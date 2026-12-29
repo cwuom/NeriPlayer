@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.isSameCopyAs
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.editing.withInfoFrom
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
@@ -94,7 +95,9 @@ internal class SongMetadataPublication(
             RestorableMetadataClearPolicy()
     ): List<Boolean> {
         localRepo().recordLyricSyncStates(changes.map { it.second })
-        val infoStored = changes.map { (_, updatedSong) -> !triggerSync || repositories().onlineSongInfo?.remember(updatedSong) != false }
+        val infoStored = changes.map { (originalSong, updatedSong) ->
+            !triggerSync || repositories().onlineSongInfo?.remember(onlineCopyOf(originalSong, updatedSong)) != false
+        }
         changes.forEach { (originalSong, updatedSong) -> showInPlayer(originalSong, updatedSong, edited = triggerSync) }
 
         val playlistsStored = runLocalPlaylistMutationSafely("updateSongsInAllPlaces") {
@@ -113,6 +116,13 @@ internal class SongMetadataPublication(
         )
         persistence.persistStateImpl()
         return infoStored.map { it && playlistsStored.isSuccess }
+    }
+
+    /** 改的是下载好的那一份时，队列里的在线版也跟着变。它的名字和封面也要记住，否则重新打开平台歌单又是旧的 */
+    private fun onlineCopyOf(originalSong: SongItem, updatedSong: SongItem): SongItem {
+        if (!LocalSongSupport.isLocalSong(updatedSong, null)) return updatedSong
+        val online = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(originalSong) && !LocalSongSupport.isLocalSong(it, null) }
+        return online?.withInfoFrom(updatedSong) ?: updatedSong
     }
 
     /** 队列和正在播放的这首马上换成新的样子 */

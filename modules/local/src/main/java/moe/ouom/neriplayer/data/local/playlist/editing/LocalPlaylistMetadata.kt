@@ -633,12 +633,12 @@ internal fun mergeSongMetadataForPersistence(
 fun SongItem.withInfoFrom(updated: SongItem): SongItem {
     val isAnotherCopy = shouldPreserveEntryPlaybackSource(this, updated)
     val info = if (isAnotherCopy) mergeSongMetadataForPersistence(this, updated) else updated
-    // 原始歌词是从各自的来源读出来的，还原时先用自己的
-    fun original(lyric: (SongItem) -> String?): String? = lyric(this).takeIf { isAnotherCopy } ?: lyric(info)
+    // 原始歌词是从各自的来源读出来的，还原时要用自己的，还不知道时也不能拿另一份的来充数
+    val originals = if (isAnotherCopy) this else info
     return info.copy(
-        originalLyric = original { it.originalLyric },
-        originalTranslatedLyric = original { it.originalTranslatedLyric },
-        originalRomanizedLyric = original { it.originalRomanizedLyric },
+        originalLyric = originals.originalLyric,
+        originalTranslatedLyric = originals.originalTranslatedLyric,
+        originalRomanizedLyric = originals.originalRomanizedLyric,
         durationMs = durationMs,
         mediaUri = mediaUri,
         localFileName = localFileName,

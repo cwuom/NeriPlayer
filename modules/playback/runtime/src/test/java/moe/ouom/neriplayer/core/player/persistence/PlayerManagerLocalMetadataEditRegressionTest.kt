@@ -58,6 +58,7 @@ import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.data.model.extension.SongLabels
@@ -838,6 +839,23 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         assertEquals("from the site", manager.currentPlaylist[0].originalLyric)
         assertEquals(listOf(online, file).map(::source), manager.currentPlaylist.map(::source))
         assertSame("the online copy goes on playing", manager.currentPlaylist[0], manager.currentSongFlow.value)
+    }
+
+    @Test
+    fun `renaming a download is also remembered for the online copy in the queue`() = runTest {
+        val (online, file) = downloadAndOnlineCopy()
+        configurePlaybackStats()
+        val names = OnlineSongInfoStore(temporaryFolder.newFile(), backgroundScope)
+        `when`(repositories.onlineSongInfo).thenReturn(names)
+        manager.publishCurrentQueue(listOf(online, file.copy(originalLyric = "from the file")), 1)
+        manager.nowPlaying.publishCurrentSong(manager.currentPlaylist[1])
+        withSuccessfulAssetWrite {
+            assertTrue(manager.updateSongCustomInfo(manager.currentPlaylist[1], null, "Edited title", "Edited artist", writeLocalMetadata = true))
+        }
+
+        assertEquals("a playlist loaded again shows the new name", "Edited title" to "Edited artist", names.refresh(online).run { customName to customArtist })
+        assertNull("not known yet, so nothing of the other copy", manager.currentPlaylist[0].originalLyric)
+        assertEquals("from the file", manager.currentPlaylist[1].originalLyric)
     }
 
     @Test
