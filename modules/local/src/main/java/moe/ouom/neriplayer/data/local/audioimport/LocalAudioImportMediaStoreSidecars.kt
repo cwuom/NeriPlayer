@@ -108,6 +108,7 @@ internal class MediaStoreSidecarResolver(
     internal val childrenCache = LinkedHashMap<String, SidecarChildrenQueryResult>(16, 0.75f, true)
     internal var cachedChildrenCount = 0
     private var failedQueries = 0
+    private val failedDirectories = HashSet<String>()
     internal val directoryCache = LinkedHashMap<String, DirectorySidecarIndex?>(16, 0.75f, true)
 
     internal data class RowReferences(
@@ -314,8 +315,7 @@ internal class MediaStoreSidecarResolver(
     internal fun children(parentUri: Uri): SidecarChildrenQueryResult? {
         val key = parentUri.toString()
         childrenCache[key]?.let { return it }
-        // 偶尔失败会重试，一直读不出来就不再为每首歌查一次
-        if (failedQueries >= MEDIA_STORE_SIDECAR_MAX_FAILED_QUERIES) return null
+        if (!mayQuery(key)) return null
         val documentId = runCatching { DocumentsContract.getDocumentId(parentUri) }
             .getOrElse {
                 runCatching { DocumentsContract.getTreeDocumentId(parentUri) }.getOrNull()
@@ -406,7 +406,7 @@ internal class MediaStoreSidecarResolver(
             null
         }
         if (queried == null) {
-            failedQueries++
+            recordFailedQuery(key)
             return null
         }
         childrenCache[key] = queried
@@ -419,6 +419,15 @@ internal class MediaStoreSidecarResolver(
             oldest.remove()
         }
         return queried
+    }
+
+    /** 偶尔失败会重试，重试次数由所有目录共用；没问过的目录总能问一次，一个坏目录不会连累其他目录 */
+    private fun mayQuery(key: String): Boolean =
+        key !in failedDirectories || failedQueries < MEDIA_STORE_SIDECAR_MAX_FAILED_QUERIES
+
+    private fun recordFailedQuery(key: String) {
+        failedQueries++
+        failedDirectories += key
     }
 
     internal data class DirectorySidecarIndex(
