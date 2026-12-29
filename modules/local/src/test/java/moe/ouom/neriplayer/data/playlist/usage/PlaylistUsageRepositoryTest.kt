@@ -444,7 +444,7 @@ class PlaylistUsageRepositoryTest {
     }
 
     @Test
-    fun `continue entry open keeps its display order`() {
+    fun `continue entry open moves it to the front`() {
         val repo = createRepository(mockContext())
         repo.recordOpen(
             id = 1L,
@@ -473,18 +473,17 @@ class PlaylistUsageRepositoryTest {
             picUrl = null,
             trackCount = 1,
             source = "netease",
-            now = 300L,
-            updateLastOpened = false
+            now = 300L
         )
 
         assertEquals(
-            listOf(200L, 100L),
+            listOf(300L, 200L),
             repo.frequentPlaylistsFlow.value.map(UsageEntry::lastOpened)
         )
-        assertEquals(listOf(2L, 1L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
-        assertEquals(100L, repo.frequentPlaylistsFlow.value.last().lastOpened)
-        assertEquals(2, repo.frequentPlaylistsFlow.value.last().openCount)
-        assertEquals(300L, repo.frequentPlaylistsFlow.value.last().counterShards.single().lastPlayedAt)
+        assertEquals(listOf(1L, 2L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
+        assertEquals(300L, repo.frequentPlaylistsFlow.value.first().lastOpened)
+        assertEquals(2, repo.frequentPlaylistsFlow.value.first().openCount)
+        assertEquals(300L, repo.frequentPlaylistsFlow.value.first().counterShards.single().lastPlayedAt)
     }
 
     @Test

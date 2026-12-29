@@ -73,15 +73,15 @@ class LastPlayedSongTest {
     private fun firstShown() = rule.runOnIdle { list.firstVisibleItemIndex }
 
     @Test
-    fun `the page opens at the last song with the one before it in sight`() {
+    fun `the page opens with the last song as the first row`() {
         page()
         assertEquals("nothing is known yet", 0, firstShown())
         last = played(30)
-        assertEquals("song 29 is the first row", 30, firstShown())
+        assertEquals("song 30 is the first row", 31, firstShown())
         rule.onNodeWithText("Song 30").assertIsDisplayed()
 
         last = played(50)
-        assertEquals("only once", 30, firstShown())
+        assertEquals("only once", 31, firstShown())
     }
 
     @Test
@@ -91,7 +91,39 @@ class LastPlayedSongTest {
         page()
         assertEquals(0, firstShown())
         shown = songs
-        assertEquals(30, firstShown())
+        assertEquals(31, firstShown())
+    }
+
+    @Test
+    fun `returning to the page scrolls again after stale rows are replaced`() {
+        last = played(30)
+        var visible by mutableStateOf(true)
+        var loaded by mutableStateOf(true)
+        rule.setContent {
+            if (visible) {
+                val rows = if (loaded) songs else emptyList()
+                AutoScrollToLastPlayedOnce(list, last, rows, itemsBefore = 1, scrollKey = "page")
+                LazyColumn(Modifier.fillMaxWidth().height(500.dp), list) {
+                    item { Box(Modifier.height(50.dp)) }
+                    itemsIndexed(rows, key = { _, song -> song.id }) { _, song -> Text(song.name, Modifier.height(50.dp)) }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(31, firstShown())
+
+        rule.runOnIdle { visible = false }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            list = LazyListState()
+            loaded = false
+            visible = true
+        }
+        rule.waitForIdle()
+        assertEquals("the loading list is back at the top", 0, firstShown())
+        rule.runOnIdle { loaded = true }
+        rule.waitForIdle()
+        assertEquals("the full list is positioned again", 31, firstShown())
     }
 
     @Test
@@ -123,7 +155,7 @@ class LastPlayedSongTest {
         val restoration = StateRestorationTester(rule)
         last = played(30)
         page(restoration)
-        assertEquals(30, firstShown())
+        assertEquals(31, firstShown())
         rule.runOnIdle { runBlocking { list.scrollToItem(0) } }
         restoration.emulateSavedInstanceStateRestore()
         assertEquals(0, firstShown())

@@ -534,8 +534,7 @@ internal fun HomeHostScreen(
                                             browseId = entry.browseId,
                                             playlistId = entry.playlistId,
                                             subtype = entry.subtype,
-                                            subtitle = entry.subtitle,
-                                            updateLastOpened = false
+                                            subtitle = entry.subtitle
                                         )
                                     }
                                     openRecent(entry, context, ::openHomeSelectedItem)
