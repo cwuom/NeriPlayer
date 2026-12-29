@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
@@ -99,8 +100,9 @@ class NeteasePlaylistSourceFetcher internal constructor(
     constructor(
         client: NeteaseClient,
         cookieRepo: NeteaseCookieRepository,
-        cacheRepo: NeteasePlaylistCacheRepository? = null
-    ) : this(ClientNeteasePlaylistSourceGateway(client, cookieRepo, cacheRepo))
+        cacheRepo: NeteasePlaylistCacheRepository? = null,
+        clock: () -> Long = { System.currentTimeMillis() }
+    ) : this(ClientNeteasePlaylistSourceGateway(client, cookieRepo, cacheRepo), clock)
 
     fun hasLogin(): Boolean = gateway.hasLogin()
 
@@ -120,6 +122,16 @@ class NeteasePlaylistSourceFetcher internal constructor(
         }
     }
 
+    /** 真要删歌之前再核对一次：歌单里现在有哪些歌，没问到或对不上时是 null */
+    suspend fun listMembers(playlistId: Long): List<SongItem>? = withContext(Dispatchers.IO) {
+        gateway.syncCookiesAndHasLogin()
+        runCatchingNonCancellation { parseNeteasePlaylistDetail(JSONObject(gateway.getPlaylistDetail(playlistId))) }
+            .onFailure { NPLogger.w(TAG, "Failed to check the NetEase playlist again: playlistId=$playlistId", it) }
+            .getOrNull()
+            ?.takeIf { it.lists(playlistId) && it.addsUp }
+            ?.orderedIds?.map(::neteasePlaceholderSong)
+    }
+
     private suspend fun fetchPlaylistAttempt(
         playlistId: Long,
         previousSignature: String?,
@@ -129,47 +141,43 @@ class NeteasePlaylistSourceFetcher internal constructor(
         val root = JSONObject(gateway.getPlaylistDetail(playlistId))
         val parsed = parseNeteasePlaylistDetail(root)
             ?: return parseNeteasePlaylistFailure(root)
-        val orderedIds = extractCompleteTrackIdsOrNull(playlistId, parsed)
-            ?: return PlaylistSourceFetchResult.Failed(
-                status = PlaylistSyncSourceStatus.INCOMPLETE,
-                message = "incompleteTrackIds=${parsed.orderedIds.size}/${parsed.trackCount}"
-            )
-        val signature = computeNeteaseTrackIdsSignature(parsed.trackCount, orderedIds + parsed.unlistedIds)
+        if (!parsed.lists(playlistId)) {
+            val reason = "got=${parsed.id}, trackIds=${parsed.orderedIds.size}/${parsed.trackCount}"
+            NPLogger.w(TAG, "NetEase playlist detail incomplete: playlistId=$playlistId, $reason")
+            return PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.INCOMPLETE, reason)
+        }
+        val signature = computeNeteaseTrackIdsSignature(parsed.trackCount, parsed.listedIds, parsed.unlistedIds)
         if (!forceRefresh && previousSignature != null && previousSignature.stillCovers(signature, startedAtMs)) {
             return PlaylistSourceFetchResult.Unchanged(
                 snapshotSignature = previousSignature,
                 displayName = parsed.nonBlankName,
                 coverUrl = parsed.nonBlankCoverUrl,
-                complete = previousSignature == signature || !parsed.countContradicted
+                complete = parsed.addsUp
             )
         }
-        val contradictedSinceMs = parsed.openContradictionSince(previousSignature, signature, startedAtMs)
-        return resolveAndCommitPlaylist(playlistId, parsed, orderedIds, signature, startedAtMs, contradictedSinceMs)
+        return resolveAndCommitPlaylist(playlistId, parsed, signature, startedAtMs)
     }
 
     private suspend fun resolveAndCommitPlaylist(
         playlistId: Long,
         parsed: ParsedNeteasePlaylist,
-        orderedIds: List<Long>,
         signature: String,
-        startedAtMs: Long,
-        contradictedSinceMs: Long?
+        startedAtMs: Long
     ): PlaylistSourceFetchResult {
-        val tracks = resolveTracks(parsed, orderedIds, readCachedSongsById(playlistId))
-        val complete = contradictedSinceMs == null && !tracks.lookupFailed
+        val tracks = resolveTracks(parsed, readCachedSongsById(playlistId))
         // 下架的歌平台一直不给详情，不能让它们挡住整个歌单
         if (tracks.missingIds.isNotEmpty()) {
-            NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${tracks.songs.size}/${orderedIds.size}")
-        } else if (!parsed.countContradicted) {
-            gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, tracks.songs, startedAtMs))
+            NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${tracks.songs.size}/${parsed.orderedIds.size}")
+        } else if (parsed.addsUp) {
+            gateway.saveCache(buildNeteaseCache(playlistId, parsed, parsed.orderedIds, tracks.songs, startedAtMs))
         }
         return PlaylistSourceFetchResult.Updated(
             songs = tracks.songs,
-            snapshotSignature = signature + tracks.retryMarker(startedAtMs, contradictedSinceMs),
+            snapshotSignature = signature + tracks.retryMarker(startedAtMs),
             displayName = parsed.nonBlankName,
             coverUrl = parsed.nonBlankCoverUrl,
-            unavailableSongs = (tracks.missingIds + parsed.unlistedIds).map(::neteasePlaceholderSong),
-            complete = complete
+            unavailableSongs = (tracks.missingIds + parsed.unlistedIds.filter { it > 0L }).map(::neteasePlaceholderSong),
+            complete = parsed.addsUp && !tracks.lookupFailed
         )
     }
 
@@ -204,14 +212,13 @@ class NeteasePlaylistSourceFetcher internal constructor(
 
     private suspend fun resolveTracks(
         parsed: ParsedNeteasePlaylist,
-        orderedIds: List<Long>,
         cachedById: Map<Long, SongItem>
     ): ResolvedNeteaseTracks {
         val known = LinkedHashMap(cachedById)
         parsed.tracks.associateByTo(known) { it.id }
-        val batches = fetchMissingSongDetails(orderedIds.filterNot { it in known })
+        val batches = fetchMissingSongDetails(parsed.orderedIds.filterNot { it in known })
         batches.filterNotNull().flatten().associateByTo(known) { it.id }
-        return ResolvedNeteaseTracks(orderedIds, known, everyBatchAnswered = null !in batches)
+        return ResolvedNeteaseTracks(parsed.orderedIds, known, everyBatchAnswered = null !in batches)
     }
 
     /** 几批一组，拿完一组才开始下一组：有一批被拒绝时后面的组还没开始，不会趁着逐个取消的空当又发出去 */
@@ -243,15 +250,15 @@ private class ResolvedNeteaseTracks(
     val lookupFailed: Boolean
         get() = missingIds.isNotEmpty() && (songs.isEmpty() || !everyBatchAnswered)
 
-    /** 有歌没拿到详情时带上试过的时间，总数对不上时带上最早看到的时间，过一阵再试；接口出错的下次同步就再试 */
-    fun retryMarker(triedAtMs: Long, contradictedSinceMs: Long?): String = when {
+    /** 有歌没拿到详情时带上试过的时间，过一阵再试；接口出错的下次同步就再试 */
+    fun retryMarker(triedAtMs: Long): String = when {
         lookupFailed -> "${UNRESOLVED_MARKER}0"
-        contradictedSinceMs != null -> "$UNRESOLVED_MARKER$contradictedSinceMs"
         missingIds.isEmpty() -> ""
         else -> "$UNRESOLVED_MARKER$triedAtMs"
     }
 }
 
+/** [listedIds] 和 [detailIds] 是回答里原样的编号，读不懂的那条是 0 */
 private data class ParsedNeteasePlaylist(
     val id: Long,
     val name: String,
@@ -259,51 +266,26 @@ private data class ParsedNeteasePlaylist(
     val playCount: Long,
     val trackCount: Int,
     val tracks: List<SongItem>,
-    val trackIds: List<Long>,
+    val listedIds: List<Long>,
+    val detailIds: List<Long>,
     val listedAsEmpty: Boolean
 ) {
-    val orderedIds: List<Long> = trackIds.ifEmpty { tracks.map { it.id } }.distinct()
+    val orderedIds: List<Long> = listedIds.filter { it > 0L }.distinct()
 
     /** 编号列表里没有、却给了详情的歌，说不清还在不在歌单里：不加，也不移除 */
-    val unlistedIds: List<Long> = tracks.map { it.id }.distinct() - orderedIds.toSet()
+    val unlistedIds: List<Long> = detailIds.distinct() - listedIds.toSet()
 
-    /** 列出的歌比说好的总数还多，列出的可以加，没列出的不能当成已移出 */
-    val countContradicted: Boolean
-        get() = trackCount < orderedIds.size + unlistedIds.size
+    /** 总数、编号和详情一首不差，才证明得了没列出的歌已经移出 */
+    val addsUp: Boolean = trackCount == listedIds.size && trackCount == orderedIds.size && unlistedIds.isEmpty()
 
-    /**
-     * 总数对不上的回答最早是什么时候看到的，对得上时是 null
-     *
-     * 过一阵再看还是同一份回答，说明平台对这个歌单就是这么算的，不能让移出的歌从此都删不掉，也给 null
-     */
-    fun openContradictionSince(previousSignature: String?, signature: String, nowMs: Long): Long? {
-        if (!countContradicted || previousSignature == signature) return null
-        val sinceMs = previousSignature?.markedAtMs(signature)?.takeIf { it in 1L..nowMs } ?: return nowMs
-        return sinceMs.takeIf { nowMs - it < NETEASE_UNRESOLVED_RETRY_MS }
-    }
+    /** 不是这个歌单，或者一首没列又不是明说没有，连能加哪些歌都说不清 */
+    fun lists(playlistId: Long): Boolean = id == playlistId && (orderedIds.isNotEmpty() || listedAsEmpty)
 
     val nonBlankName: String?
         get() = name.takeIf { it.isNotBlank() }
 
     val nonBlankCoverUrl: String?
         get() = coverUrl.takeIf { it.isNotBlank() }
-}
-
-private fun extractCompleteTrackIdsOrNull(
-    playlistId: Long,
-    parsed: ParsedNeteasePlaylist
-): List<Long>? {
-    val orderedIds = parsed.orderedIds
-    // 不是这个歌单、没说有多少首、给少了、或一首没列又不是明说没有，都不能拿来判断哪些歌已被移出
-    val listed = orderedIds.isNotEmpty() || parsed.listedAsEmpty
-    if (parsed.id != playlistId || parsed.trackCount < 0 || orderedIds.size < parsed.trackCount || !listed) {
-        NPLogger.w(
-            TAG,
-            "NetEase playlist detail incomplete: playlistId=$playlistId, got=${parsed.id}, ids=${orderedIds.size}, trackCount=${parsed.trackCount}"
-        )
-        return null
-    }
-    return orderedIds
 }
 
 /** 曲目没变就算没变化；有歌没拿到详情时，隔一段时间再试一次 */
@@ -333,15 +315,18 @@ private fun neteasePlaceholderSong(id: Long): SongItem = SongItem(
 private fun parseNeteasePlaylistDetail(root: JSONObject): ParsedNeteasePlaylist? {
     if (root.optInt("code", -1) != 200) return null
     val pl = root.optJSONObject("playlist") ?: return null
+    val detailIds = pl.optJSONArray("tracks").entryIds()
+    val trackCount = pl.optInt("trackCount", -1)
     return ParsedNeteasePlaylist(
         id = pl.optLong("id", 0L),
         name = pl.optString("name", ""),
         coverUrl = pl.optString("coverImgUrl", "").replaceFirst("http://", "https://"),
         playCount = pl.optLong("playCount", 0L),
-        trackCount = pl.optInt("trackCount", -1),
+        trackCount = trackCount,
         tracks = parseNeteaseTracksArray(pl.optJSONArray("tracks")),
-        trackIds = parseNeteaseTrackIdsArray(pl.optJSONArray("trackIds")),
-        listedAsEmpty = listsNoTracks(pl)
+        listedIds = pl.optJSONArray("trackIds").entryIds().ifEmpty { detailIds },
+        detailIds = detailIds,
+        listedAsEmpty = trackCount == 0 && listsNoTracks(pl)
     )
 }
 
@@ -388,15 +373,9 @@ private fun parseNeteaseTracksArray(tracks: JSONArray?): List<SongItem> {
     return list
 }
 
-private fun parseNeteaseTrackIdsArray(trackIds: JSONArray?): List<Long> {
-    if (trackIds == null) return emptyList()
-    val ids = ArrayList<Long>(trackIds.length())
-    for (i in 0 until trackIds.length()) {
-        val id = trackIds.optJSONObject(i)?.optLong("id", 0L) ?: 0L
-        if (id > 0L) ids.add(id)
-    }
-    return ids
-}
+/** 读不懂的条目也占一个位置，记成 0 */
+private fun JSONArray?.entryIds(): List<Long> =
+    if (this == null) emptyList() else List(length()) { optJSONObject(it)?.optLong("id", 0L)?.coerceAtLeast(0L) ?: 0L }
 
 private fun httpsUrlOrNull(raw: String): String? = raw
     .trim()
@@ -477,14 +456,23 @@ internal fun parseNeteaseUserPlaylistCandidatesPage(raw: String): ParsedNeteaseC
     )
 }
 
-internal fun computeNeteaseTrackIdsSignature(expectedTrackCount: Int, trackIds: List<Long>): String {
+/** 只在详情里出现的编号另起一段，变成正式列出时签名也会变 */
+internal fun computeNeteaseTrackIdsSignature(
+    expectedTrackCount: Int,
+    trackIds: List<Long>,
+    unlistedIds: List<Long> = emptyList()
+): String {
     val digest = MessageDigest.getInstance("SHA-256")
-    val payload = buildString(trackIds.size * 10) {
+    val payload = buildString((trackIds.size + unlistedIds.size) * 10) {
         append(expectedTrackCount)
         append('#')
         trackIds.forEach { id ->
             append(id)
             append(',')
+        }
+        unlistedIds.forEach { id ->
+            append('|')
+            append(id)
         }
     }
     val hash = digest.digest(payload.toByteArray(Charsets.UTF_8))

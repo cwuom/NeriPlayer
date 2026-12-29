@@ -47,6 +47,9 @@ interface PlaylistSourceRemoteGateway {
         forceRefresh: Boolean
     ): PlaylistSourceFetchResult
 
+    /** 来源里现在有哪些歌，只用来核对要删的；没问到或列不全时是 null */
+    suspend fun listMembers(source: PlaylistSyncSource): List<SongItem>?
+
     suspend fun loadCandidates(type: PlaylistSyncSourceType): List<PlaylistSyncSourceCandidate>
 }
 
@@ -73,6 +76,11 @@ class DefaultPlaylistSourceRemoteGateway(
             previousSignature = source.lastSnapshotSignature,
             forceRefresh = forceRefresh
         )
+    }
+
+    override suspend fun listMembers(source: PlaylistSyncSource): List<SongItem>? = when (source.sourceType) {
+        PlaylistSyncSourceType.NETEASE_PLAYLIST -> neteaseFetcher.listMembers(source.remoteId)
+        PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER -> biliFetcher.listMembers(source.remoteId)
     }
 
     override suspend fun loadCandidates(type: PlaylistSyncSourceType): List<PlaylistSyncSourceCandidate> =
@@ -440,11 +448,14 @@ class PlaylistSourceSyncManager internal constructor(
         roundCache: ConcurrentHashMap<String, PlaylistSourceFetchResult>?,
         requireAutoSyncEnabled: Boolean = false
     ): PlaylistSourceSyncResult {
-        val snapshots = LinkedHashMap<String, PlaylistSourceFetchResult>(enabledSources.size)
+        val fetched = LinkedHashMap<String, PlaylistSourceFetchResult>(enabledSources.size)
         for (source in enabledSources) {
             // 上次加歌没有做完，来源没变化也要重新对一遍
             val interrupted = source.sourceKey in interruptedSourceKeys
-            snapshots[source.sourceKey] = fetchSourceWithThrottle(source, forceRefresh || interrupted, roundCache)
+            fetched[source.sourceKey] = fetchSourceWithThrottle(source, forceRefresh || interrupted, roundCache)
+        }
+        val snapshots = confirmSourceRemovals(fetched, syncRepo.getTrackKeysBySource(playlist.id)) { sourceKey ->
+            listMembersWithThrottle(enabledSources.first { it.sourceKey == sourceKey })
         }
 
         // 在歌单提交锁 + 配置状态锁 + NonCancellable 下读取最新歌单曲目、计算归属并原子提交，
@@ -534,6 +545,16 @@ class PlaylistSourceSyncManager internal constructor(
         }
     }
 
+    private suspend fun listMembersWithThrottle(source: PlaylistSyncSource): List<SongItem>? {
+        if (!remoteGateway.hasLogin(source.sourceType)) return null
+        return throttleOf(source).withPermit { remoteGateway.listMembers(source) }
+    }
+
+    private fun throttleOf(source: PlaylistSyncSource): Semaphore = when (source.sourceType) {
+        PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER -> biliSemaphore
+        PlaylistSyncSourceType.NETEASE_PLAYLIST -> neteaseSemaphore
+    }
+
     private suspend fun fetchSourceWithThrottle(
         source: PlaylistSyncSource,
         forceRefresh: Boolean,
@@ -543,11 +564,7 @@ class PlaylistSourceSyncManager internal constructor(
             val cached = roundCache[source.sourceKey]
             if (cached is PlaylistSourceFetchResult.Updated) return cached
         }
-        val semaphore = when (source.sourceType) {
-            PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER -> biliSemaphore
-            PlaylistSyncSourceType.NETEASE_PLAYLIST -> neteaseSemaphore
-        }
-        val fetched = semaphore.withPermit {
+        val fetched = throttleOf(source).withPermit {
             remoteGateway.fetchSource(source, forceRefresh)
         }
         if (roundCache != null && fetched is PlaylistSourceFetchResult.Updated) {

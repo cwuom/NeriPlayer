@@ -7,18 +7,18 @@ import org.json.JSONObject
 /**
  * 多页接口的聚合结果
  *
- * [missingPages] 是请求失败或因风控没有再请求的分页数, 大于 0 时 [items] 只是部分内容
- * [failure] 是没拿到的原因, 碰到过风控时一定是风控那次
- * [unfinished] 表示该读的都读到了, 但平台说后面还有而又没能读到头, 不能据此认定别的都不在
+ * [missingPages] 是没拿到或信不过的分页数, 大于 0 时 [items] 只是部分内容
+ * [failure] 是没拿到的原因, 碰到过风控时一定是风控那次; 平台都答了话只是前后对不上时是 null
+ * [total] 是平台报过的最大总数, 没报过时是 0
  */
 data class BiliPagedItems<T>(
     val items: List<T>,
     val missingPages: Int = 0,
     val failure: Throwable? = null,
-    val unfinished: Boolean = false
+    val total: Int = 0
 ) {
     val isComplete: Boolean
-        get() = missingPages == 0 && !unfinished
+        get() = missingPages == 0
 }
 
 class BiliHttpStatusException(

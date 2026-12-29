@@ -70,6 +70,10 @@ class PlaylistSourceSyncRepository(
         return result
     }
 
+    /** 每个来源上次有哪些歌，不管现在归谁 */
+    internal suspend fun getTrackKeysBySource(playlistId: Long): Map<String, List<String>> =
+        dao.getManagedTracksForPlaylist(playlistId).groupBy({ it.sourceKey }, { it.identityKey })
+
     /** 上次加歌没有做完的来源 */
     internal suspend fun getInterruptedSourceKeys(playlistId: Long): Set<String> =
         dao.getSourceKeysWithTrackState(playlistId, PlaylistSyncTrackState.ADDING.name).toSet()
