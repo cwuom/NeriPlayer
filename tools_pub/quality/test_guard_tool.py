@@ -156,6 +156,7 @@ class GuardToolTest(unittest.TestCase):
         self.addCleanup(source.directory.cleanup)
         run = subprocess.run
         for trouble in (subprocess.CompletedProcess([], 128, "", "fatal: unable to access: Connection reset by peer"),
+                        # 被强行结束的 git 会留下锁，同一个文件夹里再也下载不了
                         subprocess.TimeoutExpired("git", 120)):
             root = self.folder(f"      - uses: cwuom/NeriGuard@{source.base}\n")
             waiting = [trouble]
@@ -163,6 +164,7 @@ class GuardToolTest(unittest.TestCase):
             def unreliable(command, **options):
                 if "fetch" in command and waiting:
                     answer = waiting.pop()
+                    (Path(command[command.index("-C") + 1]) / ".git/shallow.lock").write_text("", encoding="utf-8")
                     if isinstance(answer, Exception):
                         raise answer
                     return answer

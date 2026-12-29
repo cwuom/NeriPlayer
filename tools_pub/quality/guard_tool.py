@@ -74,33 +74,38 @@ def discard(folder):
     shutil.rmtree(folder, ignore_errors=True)
 
 
+def fetch_beside(folder, commit, source):
+    """Download next to a folder and rename it when everything is there. Return what went wrong, or ""."""
+    # 中途断网不能留下半份。每次都用新的文件夹：同时下载的互不影响，被强行结束的 git 留下的锁也不会挡住下一次
+    partial = Path(tempfile.mkdtemp(prefix=f"{commit}.", dir=folder.parent))
+    try:
+        problem = download(commit, source, partial)
+        if problem:
+            return problem
+        try:
+            partial.rename(folder)
+        except OSError:
+            # 别人刚好先放好了
+            if not (folder / "neriguard/cli.py").is_file():
+                raise
+        return ""
+    finally:
+        discard(partial)
+
+
 def fetched(root, source=SOURCE):
     """Return the folder with the pinned version, and download it if it is not there yet."""
     commit = pinned(root)
     folder = root / "build/neriguard" / commit
-    if not (folder / "neriguard/cli.py").is_file():
-        # 先放在旁边，拿全了再改名：中途断网不能留下半份。同时有几个在下载时各用各的文件夹
-        folder.parent.mkdir(parents=True, exist_ok=True)
-        partial = Path(tempfile.mkdtemp(prefix=f"{commit}.", dir=folder.parent))
-        try:
-            problem = download(commit, source, partial)
-            for pause in DOWNLOAD_PAUSES:
-                if not problem:
-                    break
-                print(f"guard_tool: NeriGuard could not be downloaded, trying again in {pause} seconds: {problem}", file=sys.stderr, flush=True)
-                time.sleep(pause)
-                problem = download(commit, source, partial)
-            if problem:
-                raise RuntimeError(f"NeriGuard could not be downloaded in {len(DOWNLOAD_PAUSES) + 1} attempts: {problem}")
-            try:
-                partial.rename(folder)
-            except OSError:
-                # 别人刚好先放好了
-                if not (folder / "neriguard/cli.py").is_file():
-                    raise
-        finally:
-            discard(partial)
-    return folder
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    for pause in (*DOWNLOAD_PAUSES, 0):
+        problem = "" if (folder / "neriguard/cli.py").is_file() else fetch_beside(folder, commit, source)
+        if not problem:
+            return folder
+        if pause:
+            print(f"guard_tool: NeriGuard could not be downloaded, trying again in {pause} seconds: {problem}", file=sys.stderr, flush=True)
+            time.sleep(pause)
+    raise RuntimeError(f"NeriGuard could not be downloaded in {len(DOWNLOAD_PAUSES) + 1} attempts: {problem}")
 
 
 def interpreter():
