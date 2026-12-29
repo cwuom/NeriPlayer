@@ -66,6 +66,14 @@ def download(commit, source, folder):
     return ""
 
 
+def discard(folder):
+    # git 的对象都是只读的，Windows 不肯删只读文件
+    for path in list(folder.rglob("*")) if folder.is_dir() else ():
+        if path.is_file():
+            path.chmod(0o600)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def fetched(root, source=SOURCE):
     """Return the folder with the pinned version, and download it if it is not there yet."""
     commit = pinned(root)
@@ -91,7 +99,7 @@ def fetched(root, source=SOURCE):
                 if not (folder / "neriguard/cli.py").is_file():
                     raise
         finally:
-            shutil.rmtree(partial, ignore_errors=True)
+            discard(partial)
     return folder
 
 
