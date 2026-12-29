@@ -24,7 +24,9 @@ data class BiliSubtitleLyrics(
     /** 翻译轨是否读取完整；读取失败时不应缓存缺翻译的结果 */
     val translationComplete: Boolean = true,
     /** 已经确认视频没有可用的字幕；未登录、读取失败时的空结果说明不了这一点 */
-    val confirmedAbsent: Boolean = false
+    val confirmedAbsent: Boolean = false,
+    /** 这次读取失败，沿用了别处已经发布的字幕；来源不能再发布一次，期间可能已被别的歌词接管 */
+    val reusedAfterFailure: Boolean = false
 )
 
 /** 视频提供的 CC 字幕轨道列表，供播放页的选择面板展示 */

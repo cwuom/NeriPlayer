@@ -111,7 +111,8 @@ private suspend fun resolveNowPlayingBackgroundLyrics(
     val raw = buildBackgroundRawLyrics(inputs, netease)
     val original = resolveBackgroundOriginal(inputs, raw, sources)
     val resolvedServerSource = resolveBackgroundServerLyricSource(inputs, raw, original)
-    val hasOriginal = original.isNotEmpty() || !raw.original.isNullOrBlank()
+    val hasOriginal = original.isNotEmpty() ||
+        !raw.original.takeUnless(::shouldBypassCollapsedStoredLyric).isNullOrBlank()
     val translated = resolveBackgroundTranslated(inputs, raw, sources, hasOriginal)
     val phonetic = resolveBackgroundPhonetic(inputs, netease, sources, original)
     return overlayConfirmedUserLyrics(

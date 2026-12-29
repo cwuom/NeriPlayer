@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
+import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleLyrics
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsRepository
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.lyrics.repository.LrcLibLyricsRepository
@@ -148,7 +149,7 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
                 assertEquals(listOf("你好"), withTimeout(5_000L) { oldOriginal.await() }.map { it.text })
                 val sourceAfterOldLoad = fixture.isCcOriginal()
                 fixture.subtitleOriginal = "fresh CC original"
-                val currentSubtitles = fixture.subtitles()
+                val currentSubtitles = fixture.subtitles().lyrics
 
                 assertEquals(
                     false to listOf("fresh CC original"),
@@ -198,6 +199,26 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
     ) { fixture, second ->
         assertTrue(second.isEmpty())
         assertFalse(fixture.isCcOriginal())
+    }
+
+    @Test
+    fun `reused subtitles do not take the source back from a download that arrived in between`() = runBlocking {
+        val gate = SubtitleLookupGate()
+        val fixture = Fixture(trackListGate = gate)
+        fixture.withDownloads {
+            val pending = async { fixture.subtitles() }
+            withTimeout(5_000L) { gate.entered.await() }
+            fixture.original(LyricSourcePreference.Automatic)
+            fixture.trackList = { throw connectionReset }
+            gate.release.complete(Unit)
+            val reused = withTimeout(5_000L) { pending.await() }
+            assertEquals(listOf("你好"), reused.lyrics.map { it.text })
+
+            fixture.downloadedOriginal = "[00:01.00]downloaded original"
+            fixture.original(LyricSourcePreference.Automatic)
+            fixture.publish(reused)
+            assertFalse(fixture.isCcOriginal())
+        }
     }
 
     @Test
@@ -375,10 +396,14 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
 
         fun isCcOriginal(): Boolean = PlayerLyricsProvider.isBiliCcOriginal(song)
 
-        suspend fun subtitles(): List<LyricEntry> = PlayerLyricsProvider.loadBiliSubtitleLyrics(
+        suspend fun subtitles(): BiliSubtitleLyrics = PlayerLyricsProvider.loadBiliSubtitleLyrics(
             song = song,
             biliClient = biliClient
-        ).lyrics
+        )
+
+        fun publish(subtitles: BiliSubtitleLyrics) = PlayerLyricsProvider.publishBiliOriginalSource(
+            song, PlayerLyricsProvider.currentLyricsCacheGeneration(), subtitles, subtitles.lyrics
+        )
 
         suspend fun withDownloads(block: suspend () -> Unit) {
             val previous = PlayerDependencies.replaceForTest(null)

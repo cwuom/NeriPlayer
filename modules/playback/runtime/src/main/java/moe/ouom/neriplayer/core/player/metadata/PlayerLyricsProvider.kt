@@ -1277,6 +1277,7 @@ object PlayerLyricsProvider {
         subtitles: BiliSubtitleLyrics?,
         lyrics: List<LyricEntry>
     ) {
+        if (subtitles?.reusedAfterFailure == true) return
         // 字幕没读到、也没有别的歌词顶上, 其他界面正在显示的 CC 歌词仍然有效
         if (subtitles != null && lyrics.isEmpty() && !subtitles.confirmedAbsent) return
         withLyricsCacheWriteLock {
@@ -1332,9 +1333,9 @@ object PlayerLyricsProvider {
                 cacheKey(loaded.cid)?.let { key -> biliSubtitleLyricsCache.put(key, loaded) }
             }
         }
-        val failed = loaded.lyrics.isEmpty() && !loaded.confirmedAbsent
+        if (loaded.lyrics.isNotEmpty() || loaded.confirmedAbsent || !isBiliCcOriginal(song)) return loaded
         // 等待期间其他界面可能已经读到同一份字幕; 原文已被别的来源接管时不能再把它找回来
-        return if (failed && isBiliCcOriginal(song)) cacheKey(null)?.let(biliSubtitleLyricsCache::get) ?: loaded else loaded
+        return cacheKey(null)?.let(biliSubtitleLyricsCache::get)?.copy(reusedAfterFailure = true) ?: loaded
     }
 
     /** 记录当前歌曲的原文是否由 CC 字幕提供，供翻译行判断来源 */

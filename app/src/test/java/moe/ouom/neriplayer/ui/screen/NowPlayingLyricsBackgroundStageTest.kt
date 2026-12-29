@@ -191,8 +191,10 @@ class NowPlayingLyricsBackgroundStageTest {
         }
         val stages = NowPlayingLyricsLoadStages(sources, StandardTestDispatcher(testScheduler))
         val request = request(remote)
+        val collapsed = request(remote.copy(matchedLyric = "[00:00.00]one\n[00:00.00]two\n[00:00.00]three"))
 
         assertFalse(stages.readBackground(request, stages.readFast(request)).hasDisplayableContent())
+        assertFalse(stages.readBackground(collapsed, stages.readFast(collapsed)).hasDisplayableContent())
 
         original = listOf(LyricEntry("original", 1_000L, 2_000L))
         assertEquals("translation", stages.readBackground(request, stages.readFast(request)).translatedLyrics.single().text)
