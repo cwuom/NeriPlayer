@@ -29,6 +29,19 @@ class XiaomiSuperIslandLyricLayoutTest {
     }
 
     @Test
+    fun splitFullLyric_balancesBothColumnsAndDropsWhatDoesNotFit() {
+        fun split(text: String, cover: Boolean = true, left: Int = 12, right: Int = 14) =
+            XiaomiSuperIslandLyricLayout.splitFullLyric(text, cover, left, right)
+        fun columns(left: String, right: String) = XiaomiSuperIslandLyricLayout.Split(left, right)
+
+        assertEquals(columns("Hell", "o world"), split("  Hello world  "))
+        assertEquals(columns("爱只能在", "回忆里完整"), split("爱只能在回忆里完整"))
+        assertEquals(columns("Never gonna gi", "ve you up, never g"), split("Never gonna give you up, never gonna let you down"))
+        assertEquals(columns("君の name は", "何ですか"), split("君の name は 何ですか", cover = false))
+        assertEquals(columns("a", ""), split("a"))
+    }
+
+    @Test
     fun takeByWeight_doesNotSkipAnOverflowingCharacter() {
         assertEquals("ab", XiaomiSuperIslandLyricLayout.takeByWeight("ab你c", 3))
     }
