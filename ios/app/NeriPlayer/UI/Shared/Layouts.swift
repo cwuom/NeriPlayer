@@ -57,6 +57,29 @@ nonisolated struct FlowLayout: Layout {
     }
 }
 
+/// 居中的一段字换行时，每一行尽量一样长，最后一行不会只剩一两个字
+nonisolated struct BalancedText: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        subviews.first?.sizeThatFits(Self.fitted(subviews.first, within: proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: Self.fitted(subviews.first, within: proposal))
+    }
+
+    /// 行数不变的前提下，能收到多窄就收到多窄
+    private static func fitted(_ text: LayoutSubview?, within proposal: ProposedViewSize) -> ProposedViewSize {
+        guard let text, let room = proposal.width, room.isFinite, text.sizeThatFits(.unspecified).width > room else { return proposal }
+        let widest = text.sizeThatFits(ProposedViewSize(width: room, height: nil))
+        var narrow = widest.width / 2, enough = widest.width
+        while enough - narrow > 3 {
+            let middle = (narrow + enough) / 2
+            if text.sizeThatFits(ProposedViewSize(width: middle, height: nil)).height > widest.height + 0.5 { narrow = middle } else { enough = middle }
+        }
+        return ProposedViewSize(width: enough.rounded(.up), height: nil)
+    }
+}
+
 /// 大小一样的卡片排成网格。能整除就整除，除不尽时最后一行拉宽补满，不留缺口
 nonisolated struct EvenGrid: Layout {
     var minimum: CGFloat

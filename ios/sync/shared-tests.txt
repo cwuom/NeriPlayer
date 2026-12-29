@@ -86,3 +86,6 @@ modules/local/src/test/java/moe/ouom/neriplayer/data/local/library/LocalFolderTr
 modules/local/src/test/java/moe/ouom/neriplayer/data/local/library/LocalSongLocationTest.kt
 modules/local/src/test/java/moe/ouom/neriplayer/data/local/library/LocalLibraryTestSongs.kt
 !modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/live/SoundTapTest.kt
+
+# 听歌识曲：指纹在两边要逐字节一样，流程和排序也是同一份
+modules/platform/src/test/java/moe/ouom/neriplayer/platform/recognition/**/*.kt
