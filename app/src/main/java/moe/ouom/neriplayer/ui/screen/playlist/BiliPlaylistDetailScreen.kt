@@ -617,21 +617,17 @@ fun BiliPlaylistDetailScreen(
                                 ) { index, item ->
                                     val songItem = remember(item, savedSongInfo) { item.toSongItem() }
                                     val isFavoriteSong = favoriteSongLookup.contains(songItem)
-                                    PlaylistModernListItemSurface(
-                                        coverUrl = displayHeaderCoverUrl,
-                                        offlineMode = offlineMode
-                                    ) {
+                                    val isCurrent = activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
+                                        activeSong.id == item.id
+                                    PlaylistModernListItemSurface(displayHeaderCoverUrl, offlineMode, current = isCurrent) {
                                         VideoRow(
                                             index = index + 1,
                                             video = item,
                                             songItem = songItem,
                                             isFavorite = isFavoriteSong,
                                             onFavoriteToggle = ::toggleSongFavorite,
-                                            isCurrentSong = activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
-                                                activeSong.id == item.id,
-                                            animatePlayingIndicator = activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
-                                                activeSong.id == item.id &&
-                                                isPlaying,
+                                            isCurrentSong = isCurrent,
+                                            animatePlayingIndicator = isCurrent && isPlaying,
                                             selectionMode = selectionMode,
                                             selected = selectedIds.contains(item.bvid),
                                             onToggleSelect = { toggleSelect(item.bvid) },
