@@ -338,14 +338,16 @@ class NowPlayingCoverStageTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag("page").performTouchInput {
             down(center)
-            repeat(3) { moveBy(Offset(-30f * density, 0f)) }
+            // 拖到标签有一半进了要隐去的那一段，少了就只碰到它的边，看不出有没有淡
+            repeat(3) { moveBy(Offset(-42f * density, 0f)) }
         }
         runFor(100)
-        // 唱片本身是灰的，只看标签上的绿色
-        val greens = row().let { it.take(it.size / 2) }.map { Argb.green(it) - Argb.red(it) }.dropWhile { it < 5 }.takeWhile { it >= 5 }
-        assertTrue("the label is on its way out: $greens", greens.size > 20)
-        assertTrue("it starts out of nothing: $greens", greens.first() < 128)
-        assertTrue("and gets clearer towards the middle: $greens", greens.take(20).zipWithNext().all { (a, b) -> b >= a - 2 })
+        // 唱片本身是灰的，只看标签上的绿色。圆的边缘上那一两个点本来就半透明，不算
+        val greens = row().withIndex().filter { (_, pixel) -> Argb.green(pixel) - Argb.red(pixel) >= 5 }.drop(2).dropLast(2)
+        val faded = greens.filter { it.index < SIDE_FADE }
+        assertTrue("the label is on its way out: $greens", faded.size > 20 && greens.size > faded.size + 10)
+        faded.forEach { (x, pixel) -> assertEquals("$x pixels from the edge", 255f * (x + 0.5f) / SIDE_FADE, Argb.green(pixel).toFloat(), 4f) }
+        assertTrue("nothing is taken from the rest of it", greens.drop(faded.size).all { it.value == COVERS["green"] })
     }
 
     @Test
@@ -721,6 +723,9 @@ class NowPlayingCoverStageTest {
     private companion object {
         val batches = AtomicLong()
         const val MIXED_RUN = 4
+
+        /** 封面在两侧多宽的一段里隐去 */
+        const val SIDE_FADE = 56
         val COVERS = mapOf("red" to Argb.RED, "green" to Argb.GREEN, "blue" to Argb.BLUE, "violet" to 0xFF8000FF.toInt())
     }
 }
