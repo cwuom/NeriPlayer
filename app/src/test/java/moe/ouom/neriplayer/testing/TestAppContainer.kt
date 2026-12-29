@@ -12,4 +12,6 @@ internal fun startTestContainer(application: Application) {
     application.applicationInfo.processName = Application.getProcessName()
     if (!AppContainer.isInitialized()) AppContainer.initialize(application)
     AppContainer.applicationContext.applicationInfo.processName = Application.getProcessName()
+    // 容器启动后在后台取它，撞上临时换数据库的测试就会一直攥着那个后来关掉的库，后面的类全都出错
+    AppContainer.playlistSourceSyncRepo
 }

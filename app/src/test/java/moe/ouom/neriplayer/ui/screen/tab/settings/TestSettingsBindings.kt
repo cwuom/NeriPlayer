@@ -61,11 +61,12 @@ class SettingsAppRule : ExternalResource() {
 
     override fun before() {
         val application = ApplicationProvider.getApplicationContext<Application>()
+        // First: a container that starts with the other database in place keeps using it after it was closed.
+        startTestContainer(application)
         val database = Room.inMemoryDatabaseBuilder(application, NeriUserDataDatabase::class.java).build()
         own = database
         previous = NeriUserDataDatabase.replaceForTest(database)
         earlierSaves = ManagedDownloadStorage.snapshotJobsForTest()
-        startTestContainer(application)
     }
 
     override fun after() {
