@@ -206,7 +206,8 @@ class PlaybackQueueRoomStoreRobolectricTest {
     fun `saving only the changed songs leaves the same queue as writing all of them`() = runBlocking {
         val random = Random(20_261_229)
         val queue = PlayerQueueStateStore(AppQueueSongIdentity)
-        queue.publish((1L..40L).map(::playedSong), 0)
+        // 有几首歌排了两次
+        queue.publish((1L..40L).map { playedSong(if (it > 30L) it - 30L else it) }, 0)
         val writer = PlaybackStateWriter()
         val files = ApplicationProvider.getApplicationContext<Application>().cacheDir
         val legacy = PlaybackQueueLegacyStore(File(files, "queue.json"), File(files, "playback.json"), Gson())

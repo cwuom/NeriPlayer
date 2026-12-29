@@ -48,6 +48,8 @@ internal class PlaybackStatePersistenceSnapshot private constructor(
         if (keepShuffleMode && session.shuffleEnabled) session.shuffleRestore?.playlist else null
     )
 
+    private val currentSong: SongItem? get() = queue.playlist.getOrNull(queue.currentIndex)
+
     // 在整个队列里找当前歌曲，留给 IO 线程写盘时再算，采集现场的主线程不等它
     val shuffleRestoreIndex: Int? by lazy { resolveRestoreIndex(restoreFallback) }
 
@@ -80,10 +82,8 @@ internal class PlaybackStatePersistenceSnapshot private constructor(
         return currentSongRestoreIndex() ?: fallback.takeIf { it >= 0 }
     }
 
-    private fun currentSongRestoreIndex(): Int? {
-        val currentSong = queue.playlist.getOrNull(queue.currentIndex)
-        return restorePlaylist?.let { queue.positionBeforeShuffle(it, restoreFallback, currentSong, SongItem::sameIdentityAs) }
-    }
+    private fun currentSongRestoreIndex(): Int? =
+        restorePlaylist?.let { queue.positionBeforeShuffle(it, restoreFallback, currentSong, SongItem::sameIdentityAs) }
 
     private fun emptyQueueWrite(previous: PlaybackStatePersistenceSnapshot?): PlaybackStateWrite =
         if (previous?.queue?.playlist?.isEmpty() == true && playback == previous.playback) {
@@ -107,10 +107,8 @@ internal class PlaybackStatePersistenceSnapshot private constructor(
     private fun persistedSong(index: Int): PersistedSongItem =
         SongLabels.original(queue.playlist[index]).toPersistedSongItem(includeLyrics = index == queue.currentIndex)
 
-    private fun persistedSongBeforeShuffle(song: SongItem): PersistedSongItem {
-        val currentSong = queue.playlist.getOrNull(queue.currentIndex)
-        return SongLabels.original(song).toPersistedSongItem(includeLyrics = currentSong?.sameIdentityAs(song) == true)
-    }
+    private fun persistedSongBeforeShuffle(song: SongItem): PersistedSongItem =
+        SongLabels.original(song).toPersistedSongItem(includeLyrics = currentSong?.sameIdentityAs(song) == true)
 
     /**
      * 队列还是那么长，只有少数几首换了内容时，返回要重写的几行；改得多时返回 null，整个重写
@@ -121,16 +119,19 @@ internal class PlaybackStatePersistenceSnapshot private constructor(
     fun changedSongsSince(written: PlaybackStatePersistenceSnapshot): List<PersistedQueueSong>? {
         val songs = queue.playlist
         val songsBeforeShuffle = restorePlaylist.orEmpty()
-        val changed = changedPositions(songs, written.queue.playlist, setOf(queue.currentIndex, written.queue.currentIndex))
-            ?: return null
-        val changedBeforeShuffle = changedPositions(
-            songsBeforeShuffle, written.restorePlaylist.orEmpty(), setOf(shuffleRestoreIndex, written.shuffleRestoreIndex)
-        ) ?: return null
+        val changed = changedPositions(songs, written.queue.playlist) {
+            it == queue.currentIndex || it == written.queue.currentIndex
+        } ?: return null
+        // 随机前的顺序里按歌认，同一首歌排了几次时每一份都存着歌词
+        val withLyrics = setOfNotNull(currentSong, written.currentSong)
+        val changedBeforeShuffle = changedPositions(songsBeforeShuffle, written.restorePlaylist.orEmpty()) { position ->
+            withLyrics.any { it.sameIdentityAs(songsBeforeShuffle[position]) }
+        } ?: return null
         if ((changed.size + changedBeforeShuffle.size) * 2 > songs.size + songsBeforeShuffle.size) return null
         return changed.map { PersistedQueueSong(beforeShuffle = false, it, persistedSong(it)) } +
             changedBeforeShuffle.map { PersistedQueueSong(beforeShuffle = true, it, persistedSongBeforeShuffle(songsBeforeShuffle[it])) }
     }
 
-    private fun changedPositions(now: List<SongItem>, before: List<SongItem>, withLyrics: Set<Int?>): List<Int>? =
-        if (now.size != before.size) null else now.indices.filter { now[it] !== before[it] || it in withLyrics }
+    private fun changedPositions(now: List<SongItem>, before: List<SongItem>, hasLyrics: (Int) -> Boolean): List<Int>? =
+        if (now.size != before.size) null else now.indices.filter { now[it] !== before[it] || hasLyrics(it) }
 }
