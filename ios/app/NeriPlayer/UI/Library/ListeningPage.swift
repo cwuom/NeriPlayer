@@ -47,6 +47,7 @@ struct ListeningPage: View {
             }
             .padding(.vertical, 12)
         }
+        .buildsRowMenusAtRest()
         .navigationTitle("听歌统计")
         .toolbar {
             Menu("更多", systemImage: "ellipsis") {
@@ -57,7 +58,7 @@ struct ListeningPage: View {
                     Button("自选日期…", systemImage: "calendar") { picksDates = true }
                 }
                 if let value = report.value, value.songCount > 0 {
-                    let document = ListeningDocument(report: value, period: period)
+                    let document = ListeningDocument(period: period) { [core = app.core, range = period.range] in try await core.listening(range: range, order: .time, limit: 100) }
                     ShareLink(item: document, preview: SharePreview(document.name)) { Label("导出听歌报告", systemImage: "square.and.arrow.up") }
                 }
                 Button("清空统计…", systemImage: "trash", role: .destructive) { confirmsClear = true }
@@ -68,7 +69,7 @@ struct ListeningPage: View {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearListening() } }
             Button("取消", role: .cancel) {}
         } message: { Text("时长、次数和排行都会清零，不能恢复。连接了同步的其他设备也会一起清掉。") }
-        .task(id: Query(period: period, order: order, revision: app.libraryRevision)) { await load() }
+        .task(id: Query(period: period, order: order, revision: app.activityRevision)) { await load() }
     }
 
     private struct Query: Equatable {

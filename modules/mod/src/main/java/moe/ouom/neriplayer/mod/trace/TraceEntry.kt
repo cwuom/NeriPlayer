@@ -72,7 +72,7 @@ data class TraceEntry(
         permission == null -> TraceGroup.Data
         permission.startsWith(ModPermission.Network.id) -> TraceGroup.Network
         permission.startsWith("ui.") -> TraceGroup.Screen
-        permission.endsWith(".read") || permission in PRIVATE -> TraceGroup.Data
+        permission.endsWith(".read") || permission in PRIVATE_DATA -> TraceGroup.Data
         else -> TraceGroup.Change
     }
 
@@ -93,8 +93,6 @@ data class TraceEntry(
     internal operator fun plus(next: TraceEntry): TraceEntry = copy(
         until = maxOf(until, next.until), count = count + next.count, micros = micros + next.micros, items = items + next.items
     )
-
-    private companion object {
-        val PRIVATE = setOf(ModPermission.Storage.id, ModPermission.Account.id)
-    }
 }
+
+private val PRIVATE_DATA = setOf(ModPermission.Storage.id, ModPermission.Account.id)

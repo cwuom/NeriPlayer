@@ -71,7 +71,7 @@ class ServerLikes internal constructor(
     /** 应用启动时调用一次，之后一直跟着 */
     internal fun start() {
         context.database.onFavoritesChange = ::note
-        scope.launch(Dispatchers.Default) { context.revision.collect { if (isOn) runCatchingApi { local.reload() } } }
+        scope.launch(Dispatchers.Default) { context.revision.collect { if (isOn) runCatchingApi { local.reload() } else local.forget() } }
         scope.launch(Dispatchers.Default) { held.collectLatest { sync.observe() } }
     }
 

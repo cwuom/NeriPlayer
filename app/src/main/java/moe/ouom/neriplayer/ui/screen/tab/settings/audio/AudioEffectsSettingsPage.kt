@@ -87,6 +87,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 
 @Composable
 internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier = Modifier) {
@@ -98,6 +99,7 @@ internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier 
     val editor = remember(output) { AudioEffectsEditor(route, output.deviceKey) }
     val profile = settings.profileFor(route, output.deviceKey)
     var section by rememberSaveable { mutableStateOf(AudioEffectsSection.PRESETS) }
+    MiniPlayerRevealOnPageChange { section }
     var confirmReset by remember(output) { mutableStateOf<AudioEffectsSection?>(null) }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MiuixSettingsSectionCard { AudioEffectsOverview(settings, profile, output, stats, editor) }

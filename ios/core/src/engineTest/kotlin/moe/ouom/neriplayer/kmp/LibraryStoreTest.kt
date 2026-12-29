@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.KnownFile
@@ -121,6 +122,44 @@ class LibraryStoreTest {
         assertEquals("700", store.recentlyPlayed(1).single().song.id)
         store.clearHistory()
         assertTrue(store.recentlyPlayed(10).isEmpty())
+    }
+
+    /** 列歌的页面看 revision，跟着重新读。只是又听了一首、又打开了一次，歌单里的歌没有变 */
+    @Test
+    fun playingOrOpeningSomethingDoesNotCountAsAChangeToTheLibrary() = runTest {
+        val context = LibraryContext(open()) { clock++ }
+        val store = LibraryStore(context)
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, songs(3))
+        val before = context.revision.value
+        store.recordPlay(song("1"))
+        assertEquals(before to 1L, context.revision.value to context.visits.value)
+        CollectionStore(context).recordOpen(store.playlists().single { it.id == id })
+        assertEquals(before to 2L, context.revision.value to context.visits.value)
+        val listening = ListeningStore(context)
+        val session = ListeningSession()
+        repeat(3) { listening.record(song("1"), 20_000, session) }
+        assertEquals(before to 3L, context.revision.value to context.visits.value, "算作一次播放时通知一次")
+        store.setFavorite(song("1"), true)
+        assertEquals(3L, context.visits.value)
+        assertTrue(context.revision.value > before)
+    }
+
+    /** 歌手和专辑那两栏按库里存的资料整理，资料换了就要重新整理 */
+    @Test
+    fun playingASongWithNewDetailsCountsAsAChangeToTheLibrary() = runTest {
+        val context = LibraryContext(open()) { clock++ }
+        val store = LibraryStore(context)
+        store.addToPlaylist(store.createPlaylist("跑步"), songs(3))
+        val before = context.revision.value
+        store.recordPlay(song("1").copy(artist = "改了名的歌手"))
+        assertEquals(before + 1, context.revision.value)
+        store.recordPlay(song("1").copy(artist = "改了名的歌手"))
+        store.recordPlay(song("新来的"))
+        assertEquals(before + 1, context.revision.value)
+        // 刚放几秒就暂停的，只写听了多久，资料一样会换
+        ListeningStore(context).record(song("2").copy(artist = "改了名的歌手"), 5_000, ListeningSession())
+        assertEquals(before + 2, context.revision.value)
     }
 
     @Test

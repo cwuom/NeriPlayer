@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
 import com.kyant.taglib.Picture
 import com.kyant.taglib.PropertyMap
@@ -44,25 +43,12 @@ class DownloadedAudioTagWriterTest {
     }
 
     @Test
-    fun `download tag write does not repeat companion sidecar persistence`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/metadata/" +
-                "DownloadedAudioTagWriter.kt"
-        ).readText()
-        val editableWrite = source.substringAfter("LocalMediaSupport.writeEditableMetadata(")
-            .substringBefore("if (outcome != LocalMediaMetadataWriteOutcome.SUCCESS)")
-
-        assertTrue(editableWrite.contains("persistCompanionSidecars = false"))
-    }
-
-    @Test
     fun `cover pixel budget uses long multiplication and rejects overflow`() {
         assertTrue(isCoverPixelBudgetWithin(4_000, 4_000))
         assertFalse(isCoverPixelBudgetWithin(4_001, 4_000))
         assertFalse(isCoverPixelBudgetWithin(Int.MAX_VALUE, Int.MAX_VALUE))
         assertTrue(isCoverPixelBudgetWithin(1, MAX_COVER_PIXELS.toInt()))
     }
-
 
     @Test
     fun `embedded album name strips netease source prefix`() {

@@ -39,6 +39,9 @@ class LocalPlaylistRepository internal constructor(
         state.value = listOf(LocalPlaylist(FavoritesPlaylist.SYSTEM_ID, "", songs.mapTo(mutableListOf(), RoomSongs::convert), modifiedAt = 0))
     }
 
+    /** 关着的时候不跟着曲库变，手上这份就旧了，下次要用时重新读 */
+    internal suspend fun forget() = reading.withLock { state.value = emptyList() }
+
     internal suspend fun awaitInitialized(): Boolean {
         if (state.value.isEmpty()) reload()
         return true

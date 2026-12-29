@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.lyrics.lyricon
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyriconPositionFeedTest {
@@ -262,5 +263,18 @@ class LyriconPositionFeedTest {
                 nowElapsedRealtimeNanos = 250_000_000_000L,
             )
         )
+    }
+
+    @Test
+    fun `a line sent ahead of time starts exactly when the polled position reaches it`() {
+        for (offset in listOf(-1_000L, -300L, 0L, 300L, 5_000L)) {
+            for (lyricMs in listOf(0L, 100L, 400L, 401L, 1_000L, 10_000L)) {
+                val start = mediaPositionToDisplay(lyricMs, offset)
+                fun reached(mediaMs: Long) = displayLyriconPositionMs(mediaMs, 0L, lyricOffsetMs = offset) >= lyricMs
+
+                assertTrue("offset=$offset lyric=$lyricMs", reached(start))
+                assertTrue("offset=$offset lyric=$lyricMs", start == 0L || !reached(start - 1))
+            }
+        }
     }
 }

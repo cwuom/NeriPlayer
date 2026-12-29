@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Запрашивать максимальную. Система может ограничить.</string>
     <string name="settings_hide_tablet_navigation_bar">Скрывать панель навигации в альбомном режиме</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Только для планшетов. Не включайте на дисплеях авто.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Скрывать мини-плеер при прокрутке</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Скрывает нижнюю карточку воспроизведения при прокрутке вниз и снова показывает при прокрутке вверх или смене страницы</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Закрыть после паузы длиной</string>
     <string name="settings_playback_idle_shutdown_off">Никогда</string>
     <string name="settings_playback_background_recovery">Возобновление в фоне</string>

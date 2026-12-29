@@ -1,0 +1,410 @@
+package moe.ouom.neriplayer.platform.netease.playlist
+
+import java.io.IOException
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mockito.Mockito.mock
+
+class NeteasePlaylistSourceFetcherTest {
+    @Test
+    fun `returns Unchanged when full trackIds signature matches without fetching song details`() = runTest {
+        val detailJson = """
+            {
+              "code": 200,
+              "playlist": {
+                "id": 88,
+                "name": "Daily Mix",
+                "coverImgUrl": "http://img.example/cover.jpg",
+                "trackCount": 2,
+                "tracks": [],
+                "trackIds": [{"id": 10}, {"id": 20}]
+              }
+            }
+        """.trimIndent()
+        val sig = computeNeteaseTrackIdsSignature(2, listOf(10L, 20L))
+        val gateway = FakeNeteaseGateway(detailRaw = detailJson)
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+
+        val result = fetcher.fetchPlaylist(playlistId = 88L, previousSignature = sig, forceRefresh = false)
+
+        assertTrue(result is PlaylistSourceFetchResult.Unchanged)
+        assertEquals(0, gateway.songDetailBatches.size)
+        assertEquals("https://img.example/cover.jpg", (result as PlaylistSourceFetchResult.Unchanged).coverUrl)
+    }
+
+    @Test
+    fun `fetches only missing trackIds and uses canonical Netease album prefix`() = runTest {
+        val detailJson = """
+            {
+              "code": 200,
+              "playlist": {
+                "id": 88,
+                "name": "Daily Mix",
+                "coverImgUrl": "http://img.example/cover.jpg",
+                "trackCount": 3,
+                "tracks": [
+                  {"id": 10, "name": "One", "dt": 180000, "ar": [{"id": 1, "name": "Artist 1"}], "al": {"id": 100, "name": "Alb1", "picUrl": "http://img.example/1.jpg"}}
+                ],
+                "trackIds": [{"id": 10}, {"id": 20}, {"id": 30}]
+              }
+            }
+        """.trimIndent()
+        val songDetailJson = """
+            {
+              "code": 200,
+              "songs": [
+                {"id": 20, "name": "Two", "dt": 190000, "ar": [], "al": {"id": 200, "name": "Alb2"}},
+                {"id": 30, "name": "Three", "dt": 210000, "ar": [{"id": 3, "name": "Artist 3"}], "al": {"id": 300, "name": "Alb3", "picUrl": "http://img.example/3.jpg"}}
+              ]
+            }
+        """.trimIndent()
+        val gateway = FakeNeteaseGateway(detailRaw = detailJson, songDetailRaw = songDetailJson)
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+
+        val result = fetcher.fetchPlaylist(playlistId = 88L)
+
+        assertTrue(result is PlaylistSourceFetchResult.Updated)
+        val updated = result as PlaylistSourceFetchResult.Updated
+        assertEquals(listOf(listOf(20L, 30L)), gateway.songDetailBatches)
+        assertEquals(listOf(10L, 20L, 30L), updated.songs.map { it.id })
+        assertEquals("${SongSourceTags.NETEASE}Alb1", updated.songs[0].album)
+        assertEquals("${SongSourceTags.NETEASE}Alb3", updated.songs[2].album)
+        assertEquals("netease", updated.songs[2].channelId)
+    }
+
+    @Test
+    fun `classifies 301 and 404 responses`() = runTest {
+        val authFetcher = NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = """{"code":301,"message":"login"}"""))
+        val authResult = authFetcher.fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.AUTH_REQUIRED, (authResult as PlaylistSourceFetchResult.Failed).status)
+
+        val notFoundFetcher = NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = """{"code":404,"message":"missing"}"""))
+        val notFoundResult = notFoundFetcher.fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.NOT_FOUND, (notFoundResult as PlaylistSourceFetchResult.Failed).status)
+    }
+
+    @Test
+    fun `returns INCOMPLETE and does not save cache when trackIds are empty or truncated for positive trackCount`() = runTest {
+        val emptyIdsJson = """
+            {
+              "code": 200,
+              "playlist": {
+                "id": 88,
+                "name": "Daily Mix",
+                "trackCount": 5,
+                "tracks": [],
+                "trackIds": []
+              }
+            }
+        """.trimIndent()
+        val gateway = FakeNeteaseGateway(detailRaw = emptyIdsJson)
+        val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, (result as PlaylistSourceFetchResult.Failed).status)
+        assertNull(gateway.savedCache)
+
+        val truncatedJson = """
+            {
+              "code": 200,
+              "playlist": {
+                "id": 88,
+                "name": "Daily Mix",
+                "trackCount": 5,
+                "tracks": [],
+                "trackIds": [{"id": 10}, {"id": 20}]
+              }
+            }
+        """.trimIndent()
+        val truncatedGateway = FakeNeteaseGateway(detailRaw = truncatedJson)
+        val truncatedResult = NeteasePlaylistSourceFetcher(truncatedGateway).fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, (truncatedResult as PlaylistSourceFetchResult.Failed).status)
+        assertNull(truncatedGateway.savedCache)
+    }
+
+    @Test
+    fun `songs without details are reported as unavailable instead of blocking the playlist`() = runTest {
+        val detailJson = """
+            {
+              "code": 200,
+              "playlist": {
+                "id": 88,
+                "name": "Daily Mix",
+                "trackCount": 2,
+                "tracks": [
+                  {"id": 10, "name": "One", "dt": 180000, "ar": [{"id": 1, "name": "Artist 1"}], "al": {"id": 100, "name": "Alb1", "picUrl": "http://img.example/1.jpg"}}
+                ],
+                "trackIds": [{"id": 10}, {"id": 20}]
+              }
+            }
+        """.trimIndent()
+        val gateway = FakeNeteaseGateway(detailRaw = detailJson, songDetailRaw = """{"code":200,"songs":[]}""")
+        var now = 1_000L
+        val fetcher = NeteasePlaylistSourceFetcher(gateway, clock = { now })
+
+        val updated = fetcher.fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+
+        assertEquals(listOf(10L), updated.songs.map { it.id })
+        assertEquals(listOf(20L), updated.unavailableSongs.map { it.id })
+        assertEquals("netease", updated.unavailableSongs.single().channelId)
+        assertTrue(updated.complete)
+        assertNull(gateway.savedCache)
+
+        // 过一阵子要再问一次，歌重新上架后才加得进来
+        now += NETEASE_UNRESOLVED_RETRY_MS - 1
+        assertTrue(fetcher.fetchPlaylist(88L, updated.snapshotSignature) is PlaylistSourceFetchResult.Unchanged)
+        assertEquals(1, gateway.songDetailBatches.size)
+        now += 1
+        assertTrue(fetcher.fetchPlaylist(88L, updated.snapshotSignature) is PlaylistSourceFetchResult.Updated)
+        // 系统时间被调回去时算不出隔了多久，也再问一次
+        now = 0L
+        assertTrue(fetcher.fetchPlaylist(88L, updated.snapshotSignature) is PlaylistSourceFetchResult.Updated)
+        assertEquals(3, gateway.songDetailBatches.size)
+    }
+
+    @Test
+    fun `a playlist without any song details keeps its ids and is tried again right away`() = runTest {
+        val gateway = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":1,"tracks":[],"trackIds":[{"id":10}]}}"""
+        )
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+
+        val updated = fetcher.fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertTrue(updated.songs.isEmpty())
+        assertEquals(listOf(10L), updated.unavailableSongs.map { it.id })
+        assertFalse(updated.complete)
+        assertNull(gateway.savedCache)
+
+        assertTrue(fetcher.fetchPlaylist(88L, updated.snapshotSignature) is PlaylistSourceFetchResult.Updated)
+    }
+
+    @Test
+    fun `returns INCOMPLETE when the id list cannot be trusted`() = runTest {
+        val unknownSize = FakeNeteaseGateway(detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix"}}""")
+        val track = """{"id":10,"name":"One","dt":1000,"ar":[]}"""
+        val unknownSizeWithSongs = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","tracks":[$track]}}"""
+        )
+        val repeatedIds = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":2,"tracks":[$track],"trackIds":[{"id":10},{"id":10},{"id":-1}]}}"""
+        )
+        val otherPlaylist = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":89,"name":"Mix","trackCount":1,"tracks":[$track],"trackIds":[{"id":10}]}}"""
+        )
+        listOf(unknownSize, unknownSizeWithSongs, repeatedIds, otherPlaylist).forEach { gateway ->
+            val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L)
+            assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, (result as PlaylistSourceFetchResult.Failed).status)
+            assertNull(gateway.savedCache)
+        }
+    }
+
+    @Test
+    fun `a rejected candidate page is an error, not a shorter list`() = runTest {
+        val firstPage = """{"code":200,"more":true,"playlist":[{"id":1,"name":"List 1","trackCount":10}]}"""
+        val expired = FakeNeteaseGateway(
+            detailRaw = "",
+            userPlaylistPages = mapOf(0 to firstPage, 1 to """{"code":301,"message":"login"}""")
+        )
+        assertTrue(
+            runCatching { NeteasePlaylistSourceFetcher(expired).loadUserPlaylistCandidates() }
+                .exceptionOrNull() is PlaylistSourceAuthRequiredException
+        )
+        val rejected = FakeNeteaseGateway(detailRaw = "", userPlaylistPages = mapOf(0 to """{"code":500}"""))
+        val error = runCatching { NeteasePlaylistSourceFetcher(rejected).loadUserPlaylistCandidates() }
+            .exceptionOrNull()
+        assertEquals(500, (error as NeteaseApiException).code)
+    }
+
+    @Test
+    fun `paginates all NetEase user playlists when more is true`() = runTest {
+        val page1 = """
+            {
+              "code": 200,
+              "more": true,
+              "playlist": [
+                {"id": 1, "name": "List 1", "trackCount": 10, "creator": {"nickname": "A"}},
+                {"id": 2, "name": "List 2", "trackCount": 20, "creator": {"nickname": "B"}}
+              ]
+            }
+        """.trimIndent()
+        val page2 = """
+            {
+              "code": 200,
+              "more": false,
+              "playlist": [
+                {"id": 3, "name": "List 3", "trackCount": 30, "creator": {"nickname": "C"}}
+              ]
+            }
+        """.trimIndent()
+        val gateway = FakeNeteaseGateway(
+            detailRaw = """{"code":200}""",
+            userPlaylistPages = mapOf(0 to page1, 2 to page2)
+        )
+        val candidates = NeteasePlaylistSourceFetcher(gateway).loadUserPlaylistCandidates()
+
+        assertEquals(listOf(1L, 2L, 3L), candidates.map { it.remoteId })
+        assertEquals(listOf(0, 2), gateway.playlistOffsets)
+    }
+
+    @Test
+    fun `reuses cached tracks, handles empty playlist, and classifies network and api exceptions`() = runTest {
+        val cached = CachedNeteasePlaylistDetail(
+            playlistId = 88L,
+            header = CachedNeteasePlaylistHeader(88L, "Daily", "https://img/c.jpg", 10L, 1),
+            recentTrackSignature = "1#0:10|",
+            tracks = listOf(
+                CachedNeteasePlaylistTrack(
+                    id = 10L,
+                    name = "Cached One",
+                    artist = "A1",
+                    album = "${SongSourceTags.NETEASE}Alb",
+                    albumId = 100L,
+                    durationMs = 180000L,
+                    coverUrl = "https://img/1.jpg",
+                    audioId = "10",
+                    artists = listOf(CachedNeteaseArtist(1L, "A1"))
+                )
+            ),
+            savedAtMs = 1000L
+        )
+        val detailJson = """
+            {
+              "code": 200,
+              "playlist": {
+                "id": 88,
+                "name": "Daily",
+                "coverImgUrl": "",
+                "trackCount": 1,
+                "tracks": [],
+                "trackIds": [{"id": 10}]
+              }
+            }
+        """.trimIndent()
+        val cachedGateway = FakeNeteaseGateway(detailRaw = detailJson, cached = cached)
+        val cachedResult = NeteasePlaylistSourceFetcher(cachedGateway).fetchPlaylist(88L)
+        assertTrue(cachedResult is PlaylistSourceFetchResult.Updated)
+        assertEquals(0, cachedGateway.songDetailBatches.size)
+        assertEquals(listOf("Cached One"), (cachedResult as PlaylistSourceFetchResult.Updated).songs.map { it.name })
+
+        val emptyJson = """{"code":200,"playlist":{"id":88,"name":"Empty","trackCount":0,"tracks":[],"trackIds":[]}}"""
+        val emptyResult = NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = emptyJson)).fetchPlaylist(88L)
+        assertTrue(emptyResult is PlaylistSourceFetchResult.Updated)
+        assertTrue((emptyResult as PlaylistSourceFetchResult.Updated).songs.isEmpty())
+
+        val ioResult = NeteasePlaylistSourceFetcher(
+            FakeNeteaseGateway(detailRaw = "", detailError = IOException("timeout"))
+        ).fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.NETWORK_ERROR, (ioResult as PlaylistSourceFetchResult.Failed).status)
+
+        val apiAuthResult = NeteasePlaylistSourceFetcher(
+            FakeNeteaseGateway(detailRaw = "", detailError = NeteaseApiException(301, "need login"))
+        ).fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.AUTH_REQUIRED, (apiAuthResult as PlaylistSourceFetchResult.Failed).status)
+
+        val genericResult = NeteasePlaylistSourceFetcher(
+            FakeNeteaseGateway(detailRaw = "not-json")
+        ).fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.FAILED, (genericResult as PlaylistSourceFetchResult.Failed).status)
+
+        val loggedOutFetcher = NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = "", loggedIn = false))
+        assertFalse(loggedOutFetcher.hasLogin())
+        assertTrue(loggedOutFetcher.loadUserPlaylistCandidates().isEmpty())
+    }
+
+    @Test
+    fun `handles malformed playlist elements, missing album fields, failure payloads, and client gateway login`() = runTest {
+        val detailWithEdgeEntries = """
+            {
+              "code": 200,
+              "playlist": {
+                "id": 88,
+                "name": "Mixed",
+                "coverImgUrl": "http://img.example/c.jpg",
+                "trackCount": 2,
+                "tracks": [
+                  null,
+                  {"id": 0, "name": "ZeroId"},
+                  {"id": 11, "name": ""},
+                  {"id": 10, "name": "AlbumFallback", "dt": 1000, "ar": [], "album": {"id": 5, "name": "Fallback", "picUrl": ""}},
+                  {"id": 20, "name": "NoAlbum", "dt": 2000, "ar": []}
+                ],
+                "trackIds": [null, {"id": 0}, {"id": 10}, {"id": 20}]
+              }
+            }
+        """.trimIndent()
+        val parsedResult = NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = detailWithEdgeEntries)).fetchPlaylist(88L)
+        assertTrue(parsedResult is PlaylistSourceFetchResult.Updated)
+        assertEquals(listOf(10L, 20L), (parsedResult as PlaylistSourceFetchResult.Updated).songs.map { it.id })
+
+        val missingPlaylistResult = NeteasePlaylistSourceFetcher(
+            FakeNeteaseGateway(detailRaw = """{"code":200}""")
+        ).fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.NOT_FOUND, (missingPlaylistResult as PlaylistSourceFetchResult.Failed).status)
+
+        val noMessageFail = NeteasePlaylistSourceFetcher(
+            FakeNeteaseGateway(detailRaw = """{"code":500}""")
+        ).fetchPlaylist(88L)
+        assertEquals(PlaylistSyncSourceStatus.FAILED, (noMessageFail as PlaylistSourceFetchResult.Failed).status)
+
+        listOf("""{"code":500}""", """{"code":200}""").forEach { raw ->
+            assertTrue(
+                runCatching { parseNeteaseUserPlaylistCandidatesPage(raw) }.exceptionOrNull() is NeteaseApiException
+            )
+        }
+        val page = parseNeteaseUserPlaylistCandidatesPage(
+            """{"code":200,"more":false,"playlist":[null,{"id":0,"name":"Bad"},{"id":5,"name":""},{"id":7,"name":"Good","coverImgUrl":"http://img/g.jpg","trackCount":3}]}"""
+        )
+        assertEquals(listOf(7L), page.candidates.map { it.remoteId })
+        assertEquals("https://img/g.jpg", page.candidates.single().coverUrl)
+
+        val client = mock(NeteaseClient::class.java)
+        assertTrue(applyNeteaseCookiesAndHasLogin(client, mapOf("MUSIC_U" to "token")))
+        assertFalse(applyNeteaseCookiesAndHasLogin(client, emptyMap()))
+        assertFalse(applyNeteaseCookiesAndHasLogin(client, mapOf("MUSIC_U" to "   ")))
+    }
+
+    private class FakeNeteaseGateway(
+        private val detailRaw: String,
+        private val songDetailRaw: String = """{"code":200,"songs":[]}""",
+        private val userPlaylistPages: Map<Int, String> = mapOf(0 to """{"code":200,"more":false,"playlist":[]}"""),
+        private val cached: CachedNeteasePlaylistDetail? = null,
+        private val detailError: Exception? = null,
+        private val loggedIn: Boolean = true
+    ) : NeteasePlaylistSourceGateway {
+        val songDetailBatches = mutableListOf<List<Long>>()
+        val playlistOffsets = mutableListOf<Int>()
+        var savedCache: CachedNeteasePlaylistDetail? = null
+
+        override fun hasLogin(): Boolean = loggedIn
+        override fun syncCookiesAndHasLogin(): Boolean = loggedIn
+        override suspend fun getCurrentUserId(): Long = 1L
+        override suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String {
+            playlistOffsets.add(offset)
+            return userPlaylistPages[offset] ?: """{"code":200,"more":false,"playlist":[]}"""
+        }
+        override suspend fun getPlaylistDetail(playlistId: Long): String {
+            detailError?.let { throw it }
+            return detailRaw
+        }
+        override suspend fun getSongDetail(ids: List<Long>): String {
+            songDetailBatches.add(ids)
+            return songDetailRaw
+        }
+        override fun readCache(playlistId: Long): CachedNeteasePlaylistDetail? = cached
+        override fun saveCache(cache: CachedNeteasePlaylistDetail) {
+            savedCache = cache
+        }
+    }
+}

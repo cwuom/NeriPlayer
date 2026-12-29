@@ -61,6 +61,11 @@ import java.util.UUID
 
 private const val MEDIA_NOTIFICATION_PUBLICATION_TOKEN = "moe.ouom.neriplayer.media.publication"
 
+/** 后台受限时系统会不报错地忽略 startForeground，超过这个时间改回 notify，要早于最后一次补发（3 秒） */
+private const val FOREGROUND_QUEUE_LIMIT_MS = 2_000L
+
+private data class QueuedForegroundNotification(val token: String, val deadlineMs: Long)
+
 internal data class PlaybackServiceNotificationRenderInputs(
     val song: SongItem?,
     val text: String,
@@ -169,6 +174,8 @@ internal interface PlaybackServicePresentationPort {
 
 internal class AndroidPlaybackServicePresentationPort(
     private val context: Context,
+    /** 用 startForeground 更新通知，服务不在前台或系统拒绝时返回 false */
+    private val postForegroundNotification: (Notification) -> Boolean = { false },
 ) : PlaybackServicePresentationPort {
     private val localizedContext: Context
         get() = LanguageManager.applyLanguage(context)
@@ -184,6 +191,8 @@ internal class AndroidPlaybackServicePresentationPort(
     private val notificationGeneration = UUID.randomUUID().toString()
     private var notificationSequence = 0L
     private var lastNotificationPublicationToken: String? = null
+    /** 临时通知起，最近一条交给 startForeground、还没确认系统已经发布的通知 */
+    private var queuedForeground: QueuedForegroundNotification? = null
 
     override fun initializeSession(callback: MediaSession.Callback) {
         val session = MediaSession(context, "NeriPlayerSession")
@@ -242,6 +251,7 @@ internal class AndroidPlaybackServicePresentationPort(
         manager.createNotificationChannel(channel)
     }
 
+    /** 只用来立即交给 startForeground，之后的完整通知要排在它后面 */
     override fun buildBootstrapNotification(): Notification {
         val builder = Notification.Builder(context, AudioPlayerService.CHANNEL_ID)
             .setSmallIcon(AppIconStore.notificationIconRes(context))
@@ -256,7 +266,11 @@ internal class AndroidPlaybackServicePresentationPort(
         mediaSession?.let { session ->
             builder.setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken))
         }
-        return builder.build()
+        return builder.build().withPublicationToken().also { notification ->
+            queuedForeground = QueuedForegroundNotification(
+                notification.publicationToken(), SystemClock.elapsedRealtime() + FOREGROUND_QUEUE_LIMIT_MS,
+            )
+        }
     }
 
     override fun buildMinimalForegroundNotification(): Notification =
@@ -274,9 +288,28 @@ internal class AndroidPlaybackServicePresentationPort(
     override fun publishNotification(inputs: PlaybackServiceNotificationRenderInputs) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notification = buildNotification(inputs)
-        manager.notify(AudioPlayerService.NOTIFICATION_ID, notification)
-        lastNotificationPublicationToken = notification.extras.getString(MEDIA_NOTIFICATION_PUBLICATION_TOKEN)
+        if (!publishBehindQueuedForeground(notification)) {
+            manager.notify(AudioPlayerService.NOTIFICATION_ID, notification)
+        }
+        lastNotificationPublicationToken = notification.publicationToken()
     }
+
+    /**
+     * startForeground 的通知由 ActivityManager 排队发布，系统忙时临时通知会晚于随后的 notify，把完整通知盖掉。
+     * 前一条还没发布时，新通知也走 startForeground，排在它后面。
+     */
+    private fun publishBehindQueuedForeground(notification: Notification): Boolean {
+        val ahead = queuedForeground ?: return false
+        queuedForeground = null
+        if (ahead.isPublishedOrExpired() || !postForegroundNotification(notification)) return false
+        queuedForeground = ahead.copy(token = notification.publicationToken())
+        return true
+    }
+
+    /** 查询失败按还没发布处理，不能因此丢掉这次更新 */
+    private fun QueuedForegroundNotification.isPublishedOrExpired(): Boolean =
+        SystemClock.elapsedRealtime() >= deadlineMs ||
+            runCatching { isNotificationPublicationCurrent(token) }.getOrDefault(false)
 
     override fun notificationPublicationToken(): String? = lastNotificationPublicationToken
 
@@ -379,11 +412,15 @@ internal class AndroidPlaybackServicePresentationPort(
         addMediaNotificationActions(builder, inputs, contentIntent)
         applyMediaNotificationText(builder, inputs)
         applyMediaNotificationArtwork(builder, inputs.artwork)
-        return finishNotification(builder, inputs).also { notification ->
-            notification.extras.putString(MEDIA_NOTIFICATION_PUBLICATION_TOKEN,
-                "$notificationGeneration:${++notificationSequence}")
-        }
+        return finishNotification(builder, inputs).withPublicationToken()
     }
+
+    private fun Notification.withPublicationToken(): Notification = apply {
+        extras.putString(MEDIA_NOTIFICATION_PUBLICATION_TOKEN, "$notificationGeneration:${++notificationSequence}")
+    }
+
+    private fun Notification.publicationToken(): String =
+        checkNotNull(extras.getString(MEDIA_NOTIFICATION_PUBLICATION_TOKEN))
 
     private fun applyMediaNotificationText(
         builder: Notification.Builder,

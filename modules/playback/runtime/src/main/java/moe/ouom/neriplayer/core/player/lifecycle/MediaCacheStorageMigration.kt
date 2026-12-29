@@ -91,7 +91,7 @@ private fun Cache.replaces(resource: RetainedMediaCacheResource): Boolean {
 private fun Cache.dropInterruptedImport(
     resource: RetainedMediaCacheResource,
     canImportResource: (Long) -> Boolean
-) = synchronized(this) {
+): Unit = synchronized(this) {
     if (getContentMetadata(resource.key) != resource.metadata) return
     val imported = getCachedLength(resource.key, 0L, resource.length).coerceAtLeast(0L)
     if (imported >= resource.length) return

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.lyrics.lyricon
 
 import io.github.proify.lyricon.lyric.model.Song
-import io.github.proify.lyricon.provider.CachedRemotePlayer
 import io.github.proify.lyricon.provider.LyriconProvider
 import io.github.proify.lyricon.provider.RemotePlayer
 import kotlinx.coroutines.CompletableDeferred
@@ -20,14 +19,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LyriconTranslationPublicationTest {
-    private val remote = mock(RemotePlayer::class.java)
-    private val player = CachedRemotePlayer(remote)
+    private val player = mock(RemotePlayer::class.java)
+    private var displayTranslation: Boolean? = null
     private val publications = mutableListOf<Publication>()
 
     private val provider = mock(LyriconProvider::class.java)
@@ -38,9 +38,13 @@ class LyriconTranslationPublicationTest {
         `when`(provider.player).thenReturn(player)
         controller.setEnabled(true)
         doAnswer { invocation ->
-            publications += Publication(invocation.getArgument(0), player.lastDisplayTranslation)
+            displayTranslation = invocation.getArgument(0)
             true
-        }.`when`(remote).setSong(any(Song::class.java))
+        }.`when`(player).setDisplayTranslation(anyBoolean())
+        doAnswer { invocation ->
+            publications += Publication(invocation.getArgument(0), displayTranslation)
+            true
+        }.`when`(player).setSong(any(Song::class.java))
     }
 
     @After

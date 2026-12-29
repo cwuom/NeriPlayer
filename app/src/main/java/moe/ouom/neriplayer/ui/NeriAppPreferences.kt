@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.AdvancedBlurQualityPreference
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ENHANCED_ADVANCED_BLUR_RADIUS_DP
@@ -83,7 +84,8 @@ internal class NeriAppPreferences(
     storedUsbExclusivePlayback: State<Boolean?>,
     usbExclusiveBackgroundPermissionPromptSuppressed: State<Boolean?>,
     allowMixedPlayback: State<Boolean>,
-    preemptAudioFocus: State<Boolean>
+    preemptAudioFocus: State<Boolean>,
+    miniPlayerAutoHideOnScroll: State<Boolean>
 ) {
     val storedFollowSystemDark by storedFollowSystemDark
     val dynamicColorEnabled by dynamicColorEnabled
@@ -128,6 +130,7 @@ internal class NeriAppPreferences(
     val usbExclusiveBackgroundPermissionPromptSuppressed by usbExclusiveBackgroundPermissionPromptSuppressed
     val allowMixedPlayback by allowMixedPlayback
     val preemptAudioFocus by preemptAudioFocus
+    val miniPlayerAutoHideOnScroll by miniPlayerAutoHideOnScroll
 
     val effectiveAdvancedBlurEnabled: Boolean
         get() = isAdvancedGlassBackendSupported(Build.VERSION.SDK_INT) && advancedBlurEnabled
@@ -229,6 +232,9 @@ internal fun rememberNeriAppPreferences(
     val preemptAudioFocus = repo.preemptAudioFocusFlow.collectAsStateWithLifecycle(
         initialValue = startupPlaybackPreferences.preemptAudioFocus
     )
+    val miniPlayerAutoHideOnScroll = repo.settingFlow(
+        AutoSettingsSchema.display.miniPlayerAutoHideOnScroll
+    ).collectAsStateWithLifecycle(initialValue = false)
     // collectAsStateWithLifecycle 返回的 State 实例在组合内不变，持有者只需创建一次
     return remember(startupPlaybackPreferences) {
         NeriAppPreferences(
@@ -276,7 +282,8 @@ internal fun rememberNeriAppPreferences(
             usbExclusiveBackgroundPermissionPromptSuppressed =
                 usbExclusiveBackgroundPermissionPromptSuppressed,
             allowMixedPlayback = allowMixedPlayback,
-            preemptAudioFocus = preemptAudioFocus
+            preemptAudioFocus = preemptAudioFocus,
+            miniPlayerAutoHideOnScroll = miniPlayerAutoHideOnScroll
         )
     }
 }

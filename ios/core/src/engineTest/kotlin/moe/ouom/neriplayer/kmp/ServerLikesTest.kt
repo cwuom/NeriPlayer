@@ -101,6 +101,25 @@ class ServerLikesTest {
         assertEquals(0, server.count("star"))
     }
 
+    /** 关着的时候改过收藏，再打开要看现在的，不能照关掉之前的那份去对 */
+    @Test
+    fun switchingItBackOnSeesWhatChangedMeanwhile() = likesTest {
+        server.starred += listOf("s2")
+        signIn()
+        likes.setEnabled(true)
+        until("第一次合并") { local() == setOf("s2") && status == ServerLikesStatus.SYNCED }
+        likes.setEnabled(false)
+        until("关掉") { status == ServerLikesStatus.IDLE }
+        device.library.setFavorite(song("s1"), true)
+        device.library.setFavorite(song("s2"), false)
+        server.starred.clear()
+        delay(300)
+        likes.setEnabled(true)
+        until("补上关着时新收藏的") { server.starred == setOf("s1") }
+        until("同步完成") { status == ServerLikesStatus.SYNCED }
+        assertEquals(setOf("s1") to setOf("s1"), local() to server.starred.toSet())
+    }
+
     /** 导入带来的服务器还可能被撤销，那时收藏已经合到一起就收不回来了 */
     @Test
     fun aServerThatMayStillBeUndoneIsNotSynced() = likesTest {

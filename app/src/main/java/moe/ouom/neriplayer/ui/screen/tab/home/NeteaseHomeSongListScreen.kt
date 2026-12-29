@@ -90,6 +90,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 import moe.ouom.neriplayer.ui.i18n.describeFailure
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 
@@ -120,6 +121,7 @@ fun NeteaseHomeSongListScreen(
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val loadFailedTemplate = stringResource(CoreCommonR.string.home_section_load_failed)
     val daily = rememberNeteaseDailyRecommendListState(source, offlineMode)
+    MiniPlayerRevealOnPageChange { daily?.selectedDate }
 
     LaunchedEffect(source, refreshToken, offlineMode, daily?.selectedDate) {
         // 离线时不得发起远程请求：歌曲页可以被进程恢复重新挂载，

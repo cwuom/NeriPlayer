@@ -145,7 +145,12 @@ internal suspend fun LanPlatform.openFile(stream: ResolvedStream): LanAudioFile 
 }
 
 internal suspend fun LanPlatform.coverFile(reference: String, pixels: Int): String? =
-    suspendCancellableCoroutine { waiting -> cover(reference, pixels) { path -> if (waiting.isActive) waiting.resume(path) } }
+    suspendCancellableCoroutine { waiting ->
+        cover(reference, pixels) { path ->
+            // 等的人已经走了，写好的这张没人会删
+            if (waiting.isActive) waiting.resume(path) else path?.let { File(it).delete() }
+        }
+    }
 
 internal suspend fun LanPlatform.embeddedLyrics(song: Song): String? =
     suspendCancellableCoroutine { waiting -> lyrics(song) { text -> if (waiting.isActive) waiting.resume(text) } }

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.component.overlay
 
 import androidx.compose.animation.core.DeferredTargetAnimation
-import androidx.compose.animation.core.ExperimentalAnimatableApi
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -79,7 +78,6 @@ internal fun Modifier.dialogPlacement(properties: DialogProperties, compact: Boo
  * 系统每一帧报的高度靠不住：忙的时候会把动画从头再放一遍，卡片跟着退回去。偶尔还漏掉最后一步，卡片就停在半路，
  * 按钮留在键盘后面
  */
-@OptIn(ExperimentalAnimatableApi::class)
 private class KeyboardFollower(private val scope: CoroutineScope) {
     private val height = DeferredTargetAnimation(Int.VectorConverter)
 

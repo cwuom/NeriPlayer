@@ -58,7 +58,7 @@ internal class HostHooks(
     private val arranging = Mutex()
 
     suspend fun follow(): Unit = coroutineScope {
-        launch { manager.mods.map { playback.asksBeforePlay to playback.choosesQuality }.distinctUntilChanged().drop(1).collect { withContext(main) { player.onGateChanged() } } }
+        launch { manager.mods.map { Triple(playback.asksBeforePlay, playback.choosesQuality, playback.asksWhenLimited) }.distinctUntilChanged().drop(1).collect { withContext(main) { player.onGateChanged() } } }
         on(ModHook.TrackChanged) { reportTracks() }
         on(ModHook.StateChanged) { reportStates() }
         launch { followFinishedSongs() }

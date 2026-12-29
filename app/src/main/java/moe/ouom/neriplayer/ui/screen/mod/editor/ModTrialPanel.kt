@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModUiContributions
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.focus.SelectableText
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
@@ -113,7 +113,7 @@ private fun ModTrialOutcomeCard(outcome: ModTrialOutcome, onShow: (ScriptPositio
                 at?.let { "  ${placeText(it)}" }.orEmpty(),
             style = MaterialTheme.typography.labelMedium, color = if (outcome.failed) colors.error else colors.primary
         )
-        SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
+        SelectableText(Modifier.horizontalScroll(rememberScrollState())) {
             Text(outcome.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
     }

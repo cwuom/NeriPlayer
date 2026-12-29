@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sin
+import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,7 +39,7 @@ class SpeedPitchChangeSinkTest {
     fun setUp() {
         ShadowAudioTrack.addAudioDataListener(listener)
         sink = ExposedFactory(RuntimeEnvironment.getApplication()).sink()
-        sink.configure(FORMAT, 0, null)
+        sink.configure(sinkConfig(FORMAT))
         sink.play()
     }
 

@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
@@ -83,6 +84,31 @@ class AppNavigationVisibilityComposeTest {
         composeRule.onNodeWithText("Home screen").assertIsDisplayed()
         assertSettled(Home, home)
         composeRule.runOnIdle { assertSame(home, navController.currentBackStackEntry) }
+    }
+
+    @Test
+    fun replacingArgumentsWithSingleTopCountsAsAnotherPage() {
+        composeRule.setContent {
+            navController = rememberNavController()
+            val current = rememberAppNavigationVisibility(navController, LocalLifecycleOwner.current).value
+            SideEffect { visibility = current }
+            NavHost(navController = navController, startDestination = Home) {
+                composable(Home) { Text("Home screen") }
+                composable("creator/{id}") { Text("Creator") }
+            }
+        }
+        composeRule.runOnIdle { navController.navigate("creator/a") }
+        composeRule.waitForIdle()
+        val first = composeRule.runOnIdle { checkNotNull(visibility.currentEntry) }
+
+        composeRule.runOnIdle { navController.navigate("creator/b") { launchSingleTop = true } }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            val second = checkNotNull(visibility.currentEntry)
+            assertEquals("条目 id 不变，只比较它看不出换了页", first.id, second.id)
+            assertNotEquals(first, second)
+        }
     }
 
     private fun advanceToMidTransition() {

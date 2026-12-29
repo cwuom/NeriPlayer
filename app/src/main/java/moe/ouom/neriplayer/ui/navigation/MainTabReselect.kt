@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -243,14 +244,19 @@ internal suspend fun scrollMainTabToTop(
 internal fun Modifier.scrollToTopOnTitleBarTap(scrollToTop: suspend () -> Unit): Modifier {
     val scope = rememberCoroutineScope()
     val latestScrollToTop by rememberUpdatedState(scrollToTop)
+    val revealMiniPlayer by rememberUpdatedState(LocalMiniPlayerScrollReveal.current)
     val actionLabel = stringResource(R.string.action_scroll_to_top)
     return this
         .pointerInput(scope) {
-            detectTapGestures(onTap = { scope.launch { latestScrollToTop() } })
+            detectTapGestures(onTap = {
+                revealMiniPlayer?.invoke()
+                scope.launch { latestScrollToTop() }
+            })
         }
         .semantics {
             customActions = listOf(
                 CustomAccessibilityAction(actionLabel) {
+                    revealMiniPlayer?.invoke()
                     scope.launch { latestScrollToTop() }
                     true
                 }

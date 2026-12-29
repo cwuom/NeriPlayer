@@ -18,8 +18,6 @@ struct CollectionPage: View {
     /// 服务器上的歌手，简介和热门歌曲比专辑晚到
     @State private var about: ServerArtistAbout?
     @State private var asks: ServerListQuestion?
-    /// 取到的内容是在服务器上改过几次以后的
-    @State private var loadedEdits = 0
 
     var body: some View {
         let shown = detail.value?.ref ?? ref
@@ -68,7 +66,7 @@ struct CollectionPage: View {
         } message: { if ref.platform == .subsonic { Text("会直接改动服务器上的歌单") } else { Text("会直接改动你在这个音源的账号") } }
         .modifier(ServerListQuestions(ref: shown, asks: $asks))
         .task(id: "\(attempt)-\(owner ?? "")") { await load() }
-        .task(id: app.servers.edits(of: ref)) { await reloadEdited() }
+        .task(id: app.edits(of: ref)) { await reloadEdited() }
         .task {
             guard ref.platform == .subsonic, isArtist, about == nil, let found = try? await app.core.servers.about(artist: ref) else { return }
             withAnimation(Motion.gentle) { about = found }
@@ -87,26 +85,33 @@ struct CollectionPage: View {
         let own = (detail.value?.ref.coverUrl ?? ref.coverUrl).flatMap { URL(string: $0)?.lastPathComponent }
         return results.songs.count { $0.coverUrl.flatMap { URL(string: $0)?.lastPathComponent } != own } * 2 > results.songs.count
     }
-    /// 播客有没有订阅、云盘里有什么都跟着账号走
-    private var owner: String? { isPodcast || ref.kind == .cloudDrive ? app.accounts.netease?.userId ?? "" : ref.modSource.flatMap(app.mods.source)?.owner }
+    /// 播客有没有订阅、歌单和云盘里有什么都跟着账号走，换了人就不能再看着前一个人的
+    private var owner: String? {
+        switch (ref.platform, ref.kind) {
+        case (.netease, .podcast), (.netease, .cloudDrive), (.netease, .playlist): app.accounts.netease?.userId ?? ""
+        case (.bilibili, .watchLater), (.bilibili, .favoriteFolder): app.accounts.bilibili?.userId ?? ""
+        case (.youtube, .playlist): app.accounts.youtube?.userId ?? ""
+        default: ref.modSource.flatMap(app.mods.source)?.owner
+        }
+    }
     private var canRemove: Bool {
         guard (detail.value?.ref ?? ref).isEditable else { return false }
         return ref.platform == .subsonic || ref.modSource.flatMap(app.mods.source)?.canRemove == true
     }
 
-    /// 歌单在这台设备上改过了，悄悄换成新的样子
+    /// 歌单在这台设备上改过了，悄悄换成新的样子。这次没取到，下次回到这一页再取
     private func reloadEdited() async {
-        let edits = app.servers.edits(of: ref)
-        guard edits != loadedEdits, detail.value != nil else { return loadedEdits = edits }
+        let edits = app.edits(of: ref), list = results.list
+        // 还在第一次取的时候改了，等取完再看，那时会从 load 里过来
+        guard edits > results.edits, detail.value != nil else { return }
         guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled else { return }
-        loadedEdits = edits
-        withAnimation(Motion.gentle) { (results.songs, detail) = (value.songs, .ready(value)) }
+        withAnimation(Motion.gentle) { if results.refresh(value.songs, edits: edits, of: list) { detail = .ready(value) } }
     }
 
     private func remove(_ songs: [Song], from playlist: CollectionRef) {
         app.perform {
-            if playlist.platform == .subsonic { return try await app.servers.remove(songs, from: playlist) }
-            try await app.mods.remove(songs, from: playlist)
+            if playlist.platform == .subsonic { try await app.servers.remove(songs, from: playlist) } else { try await app.mods.remove(songs, from: playlist) }
+            // 服务器的歌单随后会重新取一遍，没取到时至少移走的不再留着
             let gone = Set(songs.map(\.key))
             withAnimation(Motion.gentle) { results.songs.removeAll { gone.contains($0.key) } }
         }
@@ -148,13 +153,18 @@ struct CollectionPage: View {
         if detail.value == nil {
             detail = .loading
             let turn = app.podcasts.turn(ref.id, for: owner ?? "")
+            let edits = app.edits(of: ref)
+            // 稍后再看的编号就是账号，不能把现在这个人的当成他的
+            if ref.kind == .watchLater, owner != ref.id { return detail = .failed(.loginRequired) }
             do {
                 let value = try await app.core.catalog.detail(ref: ref)
                 guard !Task.isCancelled else { return }
                 results = PagedResults(SearchPage(songs: value.songs, collections: [], hasMore: value.next != nil, cursor: value.next, episodes: value.episodes))
                 if isPodcast, let owner, !owner.isEmpty { app.podcasts.learn(value.isSubscribed, ref.id, for: owner, asked: turn) }
+                results.edits = edits
                 withAnimation(Motion.gentle) { detail = .ready(value) }
                 try? await app.core.recordOpen(ref: value.ref)
+                await reloadEdited()
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
                 return withAnimation(Motion.gentle) { detail = .failed(error.kind) }
@@ -203,7 +213,7 @@ struct DetailShelf: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(title) { if let more = section.more { Button("查看全部") { router.open(.collection(more)) }.buttonStyle(.borderless) } }
                 if !fillsPage, !section.collections.isEmpty {
-                    Rail(section.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 132, zoom: zoom) }
+                    Rail(section.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 132, zoom: zoom) } sample: { CollectionFace(sample: $0, size: 132) }
                 }
                 if !section.songs.isEmpty { SongPages(songs: section.songs) }
             }
