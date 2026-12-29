@@ -4,8 +4,10 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoItem
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
@@ -93,6 +95,25 @@ class SearchRecognizedSongFinderTest {
 
         assertEquals(77L, matches.single().song.id)
         assertEquals("先用视频自己的封面", null, matches.single().song.customCoverUrl)
+    }
+
+    /** 外面的时限先开始算，机器忙时里面会晚一点才动手 */
+    @Test
+    fun `a late start does not lose a song found at the last moment`() = runTest {
+        var isFirst = true
+        val slow = finder(
+            bili = {
+                if (isFirst) delay(7_500)
+                isFirst = false
+                listOf(video(77L, "【周杰伦】晴天 官方MV"))
+            },
+            qq = { awaitCancellation() }
+        )
+        val found = withTimeoutOrNull(songLookupTimeout) {
+            delay(600)
+            slow.find(track)
+        }
+        assertEquals(77L, found?.matches?.single()?.song?.id)
     }
 
     @Test

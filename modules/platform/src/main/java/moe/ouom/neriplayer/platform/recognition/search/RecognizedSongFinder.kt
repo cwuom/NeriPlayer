@@ -33,8 +33,8 @@ private const val PACING_MS = 40L
 private val searchTimeout = 8.seconds
 private val metadataTimeout = 3.seconds
 
-/** 一次 [SearchRecognizedSongFinder.find] 最多要这么久 */
-internal val songLookupTimeout = searchTimeout + metadataTimeout
+/** 一次 [SearchRecognizedSongFinder.find] 最多要这么久。它在外面先开始计时，多留一秒，不能赶在封面的时限前面 */
+internal val songLookupTimeout = searchTimeout + metadataTimeout + 1.seconds
 
 /** 先搜网易云，不够像再搜 B 站，然后补上规范的歌名、歌手和封面；规则与歌单导入相同 */
 class SearchRecognizedSongFinder(
