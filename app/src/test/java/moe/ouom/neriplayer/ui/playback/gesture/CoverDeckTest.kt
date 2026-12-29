@@ -528,6 +528,28 @@ class CoverDeckTest {
         assertAtRest(1)
     }
 
+    /** 随机播放到了最后一首，再往后要重新洗牌。洗出来的第一首很可能就是刚才的上一首，它还是从右边进来 */
+    @Test
+    fun `a queue shuffled again comes in from the side it was dragged to`() {
+        own = ownStyle(always = false)
+        queue = listOf("a", "b")
+        songKey = "b"
+        place = 1
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        flick(left = true)
+        runFor(80)
+        val before = deck!!.scroll
+        place = 0
+        songKey = "a"
+        edits++
+        runFor(16)
+        assertEquals("the card that was coming in", 1, base)
+        assertTrue("$before to ${deck!!.scroll}", deck!!.scroll >= before)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(1)
+    }
+
     @Test
     fun `losing the permission in the middle of a drag lets the cover go`() {
         own = ownStyle()

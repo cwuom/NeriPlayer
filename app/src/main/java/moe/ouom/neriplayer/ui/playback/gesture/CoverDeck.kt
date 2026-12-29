@@ -208,9 +208,19 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         }
     }
 
-    /** 先看松手时去的方向，两边是同一首歌时才不会认错 */
-    private fun distanceTo(spot: CoverSpot, waited: Int): Int? =
-        listOf(waited, waited.sign, 1, -1, 2, -2).firstOrNull { it != 0 && beside(it)?.isSameAs(spot) == true }
+    /**
+     * 先看松手时去的方向，两边是同一首歌时才不会认错
+     *
+     * 那一边还不知道是哪一首（随机播放回到开头时会重新洗牌），来的就是它。它也可能是另一边的旧邻居，不能到那边去认
+     */
+    private fun distanceTo(spot: CoverSpot, waited: Int): Int? {
+        val expected = listOf(waited, waited.sign).filter { it != 0 }
+        val found = expected.firstOrNull { isAt(it, spot) }
+        if (found != null || expected.any { beside(it) == null }) return found
+        return listOf(1, -1, 2, -2).firstOrNull { isAt(it, spot) }
+    }
+
+    private fun isAt(distance: Int, spot: CoverSpot) = beside(distance)?.isSameAs(spot) == true
 
     /** 停回正在放的那张。手里还拖着的是照原来那一排算的，松手也不算数了 */
     private fun giveUpWaiting() {
