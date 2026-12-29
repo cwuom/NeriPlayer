@@ -9,8 +9,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -216,12 +214,13 @@ class NeteasePlaylistSourceFetcher internal constructor(
         return ResolvedNeteaseTracks(orderedIds, known, everyBatchAnswered = null !in batches)
     }
 
-    private suspend fun fetchMissingSongDetails(missingIds: List<Long>): List<List<SongItem>?> = coroutineScope {
-        val slots = Semaphore(NETEASE_SOURCE_SONG_DETAIL_PARALLELISM)
+    /** 几批一组，拿完一组才开始下一组：有一批被拒绝时后面的组还没开始，不会趁着逐个取消的空当又发出去 */
+    private suspend fun fetchMissingSongDetails(missingIds: List<Long>): List<List<SongItem>?> =
         missingIds.chunked(NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE)
-            .map { ids -> async { slots.withPermit { fetchSongDetailBatch(ids) } } }
-            .awaitAll()
-    }
+            .chunked(NETEASE_SOURCE_SONG_DETAIL_PARALLELISM)
+            .flatMap { group ->
+                coroutineScope { group.map { ids -> async { fetchSongDetailBatch(ids) } }.awaitAll() }
+            }
 
     /** 读完就地解析，整段回答不用留到最后；被拒绝时马上抛出，剩下的批次不再发。没给歌曲列表时是 null */
     private suspend fun fetchSongDetailBatch(ids: List<Long>): List<SongItem>? {

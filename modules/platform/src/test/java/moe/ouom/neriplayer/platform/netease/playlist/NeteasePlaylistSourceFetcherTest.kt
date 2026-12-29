@@ -1,11 +1,14 @@
 package moe.ouom.neriplayer.platform.netease.playlist
 
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
@@ -238,16 +241,24 @@ class NeteasePlaylistSourceFetcherTest {
     @Test
     fun `a refused song detail batch ends the requests that are left`() = runTest {
         val asked = AtomicInteger()
+        val firstOnesSent = CompletableDeferred<Unit>()
+        val askedAgain = CountDownLatch(1)
         val gateway = FakeNeteaseGateway(detailRaw = playlistOf((1L..3_000L).toList()), songDetail = {
-            if (asked.getAndIncrement() > 0) awaitCancellation()
+            val turn = asked.incrementAndGet()
+            if (turn == NETEASE_SOURCE_SONG_DETAIL_PARALLELISM) firstOnesSent.complete(Unit)
+            if (turn > NETEASE_SOURCE_SONG_DETAIL_PARALLELISM) askedAgain.countDown()
+            // 取消是一批一批通知的，让它卡在已经发出去的这几批上，剩下的有足够的时间钻空子
+            if (turn > 1) suspendCancellableCoroutine<Unit> { request ->
+                request.invokeOnCancellation { askedAgain.await(200, TimeUnit.MILLISECONDS) }
+            }
+            firstOnesSent.await()
             """{"code":405,"message":"slow down"}"""
         })
 
         val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Failed
 
         assertEquals(PlaylistSyncSourceStatus.FAILED, result.status)
-        // 被拒绝的那一批让出位置后，最多再有一批来得及发出去
-        assertTrue("${asked.get()} requests", asked.get() <= NETEASE_SOURCE_SONG_DETAIL_PARALLELISM + 1)
+        assertEquals("only the ones already on their way", NETEASE_SOURCE_SONG_DETAIL_PARALLELISM, asked.get())
         assertNull(gateway.savedCache)
     }
 
