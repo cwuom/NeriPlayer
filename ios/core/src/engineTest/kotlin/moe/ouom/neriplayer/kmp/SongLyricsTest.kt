@@ -169,6 +169,35 @@ class SongLyricsTest {
         assertEquals("wen jian", lyrics.load(file, embedded).lines.first().romanized)
     }
 
+    /** 安卓导出的 LRC 已经按音频的时间写好，这里的文件歌词不会再提前，照文件里的时间显示才对得上唱的 */
+    @Test
+    fun aFileExportedOnAndroidIsShownAtTheTimesWrittenInIt() = runTest {
+        val file = song("1", platform = Platform.LOCAL)
+        val exported = "[nerishift:1000]\n[00:09.00]<00:09.00>云<00:09.50>和<00:10.00>\n[00:13.00]普通一句"
+        val lyric = lyrics.load(file, LyricTexts(exported, "[00:10.00]clouds and\n[00:14.00]a plain line"))
+        assertEquals(LyricSource.FILE, lyric.source)
+        assertEquals(listOf(9_000L, 13_000L), lyric.lines.map { it.startMs })
+        assertEquals(listOf(9_000L to 9_500L, 9_500L to 10_000L), lyric.lines.first().words.map { it.startMs to it.endMs })
+        assertEquals(listOf("clouds and", "a plain line"), lyric.lines.map { it.translation }, "译文是按原来的时间写的，也要对得上")
+        val embedded = LyricTexts(repository.saved(file, exported)?.lyric.orEmpty())
+        assertEquals(listOf(9_000L, 13_000L), lyrics.load(file, embedded).lines.map { it.startMs }, "嵌进音频文件以后还是这个时间")
+
+        lyrics.save(file, lyrics.texts(file, LyricTexts(exported)).copy(translation = "[00:10.00]改过的译文"))
+        assertEquals(listOf(9_000L to "改过的译文", 13_000L to null), lyrics.load(file, null).lines.map { it.startMs to it.translation })
+
+        val plain = LyricTexts("[00:09.00]别的播放器导出的\n[00:13.00]普通一句")
+        assertEquals(listOf(9_000L, 13_000L), lyrics.load(song("2", platform = Platform.LOCAL), plain).lines.map { it.startMs })
+    }
+
+    /** 网易云的歌词播放时会照设置提前，已经提前过的要先还原，不然会早两次 */
+    @Test
+    fun anExportedFilePastedIntoAnOnlineSongIsNotAdvancedTwice() = runTest {
+        lyrics.load(song("1"), null)
+        lyrics.save(song("1"), lyrics.texts(song("1"), null).copy(lyric = "[nerishift:1000]\n[00:09.00]改过的词", translation = "", romanization = ""))
+        val pasted = lyrics.load(song("1"), null)
+        assertEquals(LyricSource.NETEASE to listOf(10_000L), pasted.source to pasted.lines.map { it.startMs })
+    }
+
     @Test
     fun clearedLyricsStayEmpty() = runTest {
         lyrics.save(song("1"), LyricTexts("", "", ""))

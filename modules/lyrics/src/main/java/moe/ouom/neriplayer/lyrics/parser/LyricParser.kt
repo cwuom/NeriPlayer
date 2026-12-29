@@ -470,12 +470,18 @@ private fun foldAdjacentLrcTranslations(
     return foldedEntries
 }
 
+/** 应用导出的 LRC 里，所有时间已经减掉了多少毫秒；不是应用导出的为 0 */
+fun exportedLrcShiftMs(lrc: String): Long =
+    lrc.substringAfter(EXPORTED_LRC_SHIFT_TAG, "").substringBefore(']').toLongOrNull() ?: 0L
+
 /**
  * 导出的文件按音频的时间写，别的播放器才能直接用。读回来时要加回减掉的那一段，
- * 不然播放时又提前一次，旁边的译文文件也对不上
+ * 不然播放时又提前一次，旁边的译文文件也对不上。
+ * 播放时不会再提前的地方，要自己按 [exportedLrcShiftMs] 减回去
  */
 private fun List<LyricEntry>.withoutExportedShift(lrc: String): List<LyricEntry> {
-    val shiftMs = lrc.substringAfter(EXPORTED_LRC_SHIFT_TAG, "").substringBefore(']').toLongOrNull() ?: return this
+    val shiftMs = exportedLrcShiftMs(lrc)
+    if (shiftMs == 0L) return this
     fun restore(timeMs: Long) = timeMs.saturatingAdd(shiftMs).coerceAtLeast(0L)
     return map { entry ->
         entry.copy(

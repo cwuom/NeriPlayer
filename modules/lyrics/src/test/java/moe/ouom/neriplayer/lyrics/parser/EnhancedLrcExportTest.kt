@@ -47,6 +47,24 @@ class EnhancedLrcExportTest {
         }
     }
 
+    /** Whatever offset applies when the file is played has to act on the original times, not on the shifted ones. */
+    @Test
+    fun `an offset changed after the export moves the exported file like the original lyrics`() {
+        val original = listOf(LyricEntry("Hello", 10_000, 12_000), LyricEntry("World", 14_000, 19_000))
+        val exported = original.toEnhancedLrcText(1_000)
+        assertEquals(1_000L, exportedLrcShiftMs(exported))
+        assertEquals("other players get the corrected times", "[00:09.00]Hello\n[00:13.00]World", exported.substringAfter('\n'))
+        val shownWith300 = original.toEnhancedLrcText(300).substringAfter('\n')
+        assertEquals(shownWith300, parseNeteaseLrc(exported).toEnhancedLrcText(300).substringAfter('\n'))
+    }
+
+    @Test
+    fun `an LRC made by another player keeps its times`() {
+        val lrc = "[ti:Song]\n[offset:500]\n[00:09.00]Hello\n[00:13.00]World"
+        assertEquals(0L, exportedLrcShiftMs(lrc))
+        assertEquals(listOf(9_000L, 13_000L), parseNeteaseLrc(lrc).map { it.startTimeMs })
+    }
+
     /** Lines before the offset have no place left in the file; they come back where playback starts. */
     @Test
     fun `a line sung before the offset is still shown from the first moment`() {
