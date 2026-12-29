@@ -14,21 +14,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.gesture.COVERS_AHEAD
 import moe.ouom.neriplayer.ui.playback.gesture.CoverDeck
@@ -49,12 +40,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylMotion
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylRow
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylRow
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSideDisc
-
-/** 横屏时封面滑到边上，在这么宽的一段里隐去 */
-private val SIDE_FADE_WIDTH = 56.dp
-
-/** 封面离开中间多远时两侧淡到底，单位是张 */
-private const val SIDE_FADE_FULL = 0.06f
 
 /** 拖动多远时角标完全隐去，单位是张 */
 private const val BADGE_GONE = 0.25f
@@ -149,33 +134,6 @@ private fun Modifier.standingCover(deck: CoverDeck, index: Int, resting: Graphic
 @Composable
 private fun Modifier.lit(deck: CoverDeck, index: Int): Modifier =
     if (LocalVinylPlayer.current == null) coverLight(deck, index) else this
-
-/** 封面上下不裁，不然投影会缺一截 */
-private fun Modifier.clipSides(room: Dp): Modifier = drawWithContent {
-    val margin = room.toPx()
-    clipRect(-margin, -size.height, size.width + margin, size.height * 2f) { this@drawWithContent.drawContent() }
-}
-
-/** 封面滑向两侧时慢慢隐去，不会被齐齐切掉一块。停着时什么也不多画 */
-private fun Modifier.fadeSides(room: Dp, deck: CoverDeck): Modifier = drawWithContent {
-    val margin = room.toPx()
-    val area = Rect(-margin, -size.height, size.width + margin, size.height * 2f)
-    val strength = coverSideFade(deck.scroll)
-    clipRect(area.left, area.top, area.right, area.bottom) {
-        if (strength == 0f) return@clipRect this@drawWithContent.drawContent()
-        val canvas = drawContext.canvas
-        canvas.saveLayer(area, Paint())
-        this@drawWithContent.drawContent()
-        val width = SIDE_FADE_WIDTH.toPx() / area.width
-        val edge = Color.Black.copy(alpha = 1f - strength)
-        val mask = Brush.horizontalGradient(0f to edge, width to Color.Black, 1f - width to Color.Black, 1f to edge, startX = area.left, endX = area.right)
-        drawRect(mask, area.topLeft, area.size, blendMode = BlendMode.DstIn)
-        canvas.restore()
-    }
-}
-
-/** 封面在正中间时边上不淡，离开一点点就淡到底，这样开始和停下时都不会突然变样 */
-internal fun coverSideFade(scroll: Float): Float = (abs(scroll - scroll.roundToInt()) / SIDE_FADE_FULL).coerceAtMost(1f)
 
 /** 画前后几首的封面，返回正在放的那张排在第几 */
 @Composable
