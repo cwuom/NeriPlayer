@@ -511,6 +511,22 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `source keeps the platform's song count when some songs are unavailable`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1", unavailableSongs = listOf(netease2))
+            )
+        )
+        val manager = manager(targetStore, gateway)
+
+        val result = manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))!!
+
+        assertEquals(1, result.addedCount)
+        assertEquals(2, syncRepo.getConfig(10L)!!.sources.single().lastTrackCount)
+    }
+
+    @Test
     fun `last synced time only moves when a source succeeded`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val gateway = FakeRemoteGateway(

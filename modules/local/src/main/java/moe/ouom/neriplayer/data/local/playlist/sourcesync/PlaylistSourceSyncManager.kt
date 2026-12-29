@@ -568,7 +568,7 @@ private fun PlaylistSyncSource.withSnapshot(snapshot: PlaylistSourceFetchResult,
             coverUrl = snapshot.coverUrl ?: coverUrl,
             lastSyncedAt = now,
             lastSnapshotSignature = snapshot.snapshotSignature,
-            lastTrackCount = snapshot.songs.size,
+            lastTrackCount = snapshot.songs.size + snapshot.unavailableSongs.size,
             lastStatus = syncedStatus(snapshot.complete),
             lastErrorMessage = null
         )
