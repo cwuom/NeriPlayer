@@ -140,6 +140,7 @@ internal class LyricsLoader(
         }
         if (isLanTemporaryServerSong(song)) return emptyList()
         val startedAtMs = System.currentTimeMillis()
+        val cacheGeneration = PlayerLyricsProvider.currentLyricsCacheGeneration()
         return PlayerLyricsProvider.getLyrics(
             song = song,
             application = engine.application,
@@ -164,7 +165,7 @@ internal class LyricsLoader(
                 preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
                 aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
             )
-        ).originalChangedByMods(modAudio(), song).also { lines ->
+        ).originalChangedByMods(modAudio(), song, cacheGeneration).also { lines ->
             NPLogger.d(
                 "NERI-PlayerManager",
                 "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +

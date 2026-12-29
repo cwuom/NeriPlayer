@@ -26,15 +26,20 @@ class ModLyricsSourceTest {
     @Test
     fun lyricsAModAddsToAnEmptyOriginalAreNotBilibiliSubtitles() = runTest {
         val biliSong = song.copy(album = "Bilibili|101", channelId = "bilibili", audioId = "170001")
+        val outdated = PlayerLyricsProvider.currentLyricsCacheGeneration()
+        PlayerLyricsProvider.clearLyricsCaches()
+        val current = PlayerLyricsProvider.currentLyricsCacheGeneration()
         PlayerLyricsProvider.markBiliCcOriginal(biliSong, fromCc = true)
         mods.changesLyrics = true
 
-        assertTrue(emptyList<LyricEntry>().originalChangedByMods(mods, biliSong).isEmpty())
-        assertEquals("credits", listOf(plain).originalChangedByMods(mods, biliSong).single().text.trim())
+        assertTrue(emptyList<LyricEntry>().originalChangedByMods(mods, biliSong, current).isEmpty())
+        assertEquals("credits", listOf(plain).originalChangedByMods(mods, biliSong, current).single().text.trim())
         assertTrue("rewritten subtitles keep their source", PlayerLyricsProvider.isBiliCcOriginal(biliSong))
 
         mods.lyricsForSilence = "[00:01.00]from the mod"
-        val added = emptyList<LyricEntry>().originalChangedByMods(mods, biliSong)
+        assertEquals(1, emptyList<LyricEntry>().originalChangedByMods(mods, biliSong, outdated).size)
+        assertTrue("an answer from before the caches were cleared", PlayerLyricsProvider.isBiliCcOriginal(biliSong))
+        val added = emptyList<LyricEntry>().originalChangedByMods(mods, biliSong, current)
         assertEquals(listOf("from the mod"), added.map { it.text })
         assertFalse(PlayerLyricsProvider.isBiliCcOriginal(biliSong))
     }
