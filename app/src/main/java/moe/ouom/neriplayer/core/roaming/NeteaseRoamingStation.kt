@@ -121,6 +121,12 @@ internal class RoamingStation<Mode : Any>(
     private class Session<Mode : Any>(val mode: Mode, val account: String?) {
         /** 用来判断队列是否还归这个场景、以及给新一批去重 */
         val songIds = LinkedHashSet<Long>()
+
+        /** 补歌失败后同一首歌上不再重试，等切到下一首再试，免得弱网下连续打接口 */
+        var refillBlockedAtSongId: Long? = null
+
+        /** 上次补歌取到、却全被名单拦下的歌。其中有放出来的，同一首歌上也值得再试一次，不然只剩一首时再也补不上 */
+        var held = emptyList<SongItem>()
     }
 
     private sealed interface OpenResult {
@@ -221,17 +227,15 @@ internal class RoamingStation<Mode : Any>(
     }
 
     private suspend fun keepQueueFilled(session: Session<Mode>) {
-        // 补歌失败后同一首歌上不再重试，等切到下一首再试，免得弱网下连续打接口
-        var refillBlockedAtSongId: Long? = null
-        // 上次补歌取到、却全被名单拦下的歌。其中有放出来的，同一首歌上也值得再试一次，不然只剩一首时再也补不上
-        var held = emptyList<SongItem>()
+        // 换场景没换成又接回来时，断网的可以马上再试；被名单拦下的再取还是那些，不能再算一次跳过
+        if (session.held.isEmpty()) session.refillBlockedAtSongId = null
         // 播放中把后面的歌标成不喜欢，能放的可能就不够了，所以拦着的歌变了也要重新数
         val dislikeChanges: Flow<Set<Any>> = port.dislikes?.blocked ?: flowOf(emptySet())
         combine(port.queue, port.currentSong, dislikeChanges) { queue, current, _ -> queue to current }.first { (queue, current) ->
             if (!isStillPlaying(session, queue)) return@first true
             val currentId = current?.id
-            val freed = held.any { port.dislikes?.blocks(it) == false }
-            if (currentId == null || currentId == refillBlockedAtSongId && !freed) return@first false
+            val freed = session.held.any { port.dislikes?.blocks(it) == false }
+            if (currentId == null || currentId == session.refillBlockedAtSongId && !freed) return@first false
             val remaining = remainingAfter(queue, currentId)
             if (remaining <= ROAMING_REFILL_THRESHOLD) {
                 val added = runCatching { collectNewSongs(session, target = 1) }
@@ -243,10 +247,10 @@ internal class RoamingStation<Mode : Any>(
                 when {
                     added == null || unchanged && added.songs.isEmpty() -> {
                         added?.used()
-                        refillBlockedAtSongId = currentId
-                        held = if (added?.disliked == true) added.held else emptyList()
+                        session.refillBlockedAtSongId = currentId
+                        session.held = if (added?.disliked == true) added.held else emptyList()
                         // 放完这首就没有了，说一声是名单拦的，不然看着像电台自己停了
-                        if (held.isNotEmpty() && remaining == 0) onFailure(session.mode, NeteaseRoamingFailure.ALL_DISLIKED, null)
+                        if (session.held.isNotEmpty() && remaining == 0) onFailure(session.mode, NeteaseRoamingFailure.ALL_DISLIKED, null)
                     }
                     // 这批歌是给发请求时的队列取的。取歌期间队列变了，或者没能加进去，
                     // 就作废，也不算放过，之后还能再取到

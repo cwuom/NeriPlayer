@@ -543,6 +543,24 @@ class NeteaseRoamingStationTest {
     }
 
     @Test
+    fun `a scene that fails to start does not make the running one count the same songs again`() = runTest {
+        var calls = 0
+        val env = StationEnv(this, batches = { if (calls++ == 0) listOf(song(1)) else listOf(song(9)) })
+        val list = env.dislike(disliked(song(9), count = 5))
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(1, list.rejected.size)
+
+        val asked = env.fetchCount
+        env.beforeFetchReturns = { throw IOException("offline") }
+        env.station.start(NeteaseRoamingModes.byId("RELAX")!!)
+        runCurrent()
+        assertEquals(NeteaseRoamingState(mode), env.station.state.value)
+        assertEquals("only the new scene asked", asked + 1, env.fetchCount)
+        assertEquals(1, list.rejected.size)
+    }
+
+    @Test
     fun `a scene that fails to start does not revive one whose queue is gone`() = runTest {
         val env = StationEnv(this)
         env.station.start(mode)

@@ -55,7 +55,7 @@ The `playback-queue` domain may only reference `SongItem`, so artist keys come f
 - Older data without ids: `artist` is split on `/`, one `artist:<lowercase name>` per artist.
 - The old joined key `artistIdentityKey()` is appended for entries written while the PR was in review.
 
-Restored queues, the play history and synced playlists only keep the artist names, not the ids. When such a NetEase song meets an entry stored by id, the entry's `title` (the artist name at the time of marking) is compared instead, otherwise blocking an artist would stop working after a restart. Artists with the same name cannot be told apart then. Songs that still have their ids are only compared by id and name key.
+Restored queues, the play history and synced playlists only keep the artist names, not the ids. When such a NetEase song meets an entry stored by id, the entry's `title` (the artist name at the time of marking) is compared instead, otherwise blocking an artist would stop working after a restart. The menu on the player page does the same, so the mark is shown and can be taken back. Artists with the same name cannot be told apart then. Songs that still have their ids are only compared by id and name key.
 
 A candidate matches when any of its artists matches. "Don't like this artist" on a duet asks which artist to mark, so blocking one artist never blocks the other's songs.
 
@@ -81,7 +81,7 @@ The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackD
 - If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for one of the songs it just blocked to be allowed again; on the last song the user is told as well.
 - Only songs that will play count as "left in the queue", so disliking upcoming songs fetches more right away.
 
-- Songs a mod adds at the end of the queue (`queueEnding`) are screened the same way. When all of them are blocked, one last song counts one skip at most, and the mod is asked again only when one of those songs is allowed again. See `EmptiedAnswers`.
+- Songs a mod adds at the end of the queue (`queueEnding`) are screened the same way. One last song counts one skip at most, and the mod is asked again only when one of those songs is allowed again. See `EmptiedAnswers`.
 
 **Play queue**
 

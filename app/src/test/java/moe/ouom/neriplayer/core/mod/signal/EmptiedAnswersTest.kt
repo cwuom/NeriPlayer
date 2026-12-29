@@ -25,7 +25,10 @@ class EmptiedAnswersTest {
         val answers = answers()
         val rounds = mutableListOf<Int>()
         backgroundScope.launch { answers.retries.collect { rounds += it } }
-        answers.emptied("last", listOf(song(1), song(2)))
+        answers.askingAt("last")
+        answers.emptied(listOf(song(1), song(2)))
+        answers.askingAt("last")
+        answers.emptied(emptyList())
         runCurrent()
         entries.value = listOf(disliked(1), disliked(2))
         runCurrent()
@@ -40,25 +43,35 @@ class EmptiedAnswersTest {
 
         entries.value = listOf(disliked(1))
         runCurrent()
-        answers.emptied("last", listOf(song(1)))
+        answers.emptied(listOf(song(1)))
         runCurrent()
         entries.value = emptyList()
         runCurrent()
         assertEquals("another answer can be freed again", listOf(0, 1, 2), rounds)
+
+        entries.value = listOf(disliked(1))
+        runCurrent()
+        answers.emptied(listOf(song(1)))
+        answers.askingAt("other")
+        entries.value = emptyList()
+        runCurrent()
+        assertEquals("that was at the end of another song", listOf(0, 1, 2), rounds)
     }
 
     @Test
     fun `one end of the queue counts one skip however often the mod is asked`() = runTest {
         val answers = answers()
         answers.askingAt("last")
-        assertFalse("nothing was passed over", answers.emptied("last", emptyList()))
-        assertTrue(answers.emptied("last", listOf(song(1))))
+        assertFalse("nothing was passed over", answers.emptied(emptyList()))
+        assertFalse(answers.counted)
+        assertTrue(answers.emptied(listOf(song(1))))
         answers.askingAt("last")
-        assertFalse(answers.emptied("last", listOf(song(1))))
+        assertFalse(answers.emptied(listOf(song(1))))
+        assertTrue("songs that come later are not counted either", answers.counted)
 
         answers.askingAt("other")
         answers.askingAt("last")
-        assertTrue("it came to the end once more", answers.emptied("last", listOf(song(1))))
+        assertTrue("it came to the end once more", answers.emptied(listOf(song(1))))
     }
 
     private fun TestScope.answers() = EmptiedAnswers(

@@ -62,7 +62,9 @@ class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
         val keys = song.dislikeArtistKeys()
         val byKey = keys.flatMap { artists[it].orEmpty() }
         if (numberedArtists.isEmpty() || !song.neteaseArtists.isNullOrEmpty() || !song.isNeteaseSource()) return byKey
-        return byKey + keys.flatMap { numberedArtists[it].orEmpty() }
+        // 几位歌手之间是带空格的斜杠，AC/DC 这样的名字自己也有斜杠
+        val names = keys + song.artist.split(" / ").map { dislikeArtistKey(0L, it) }
+        return byKey + names.flatMap { numberedArtists[it].orEmpty() }
     }
 
     /** [nowMs] 之后最早有规则到期的时刻，之前的判定都不会变。没有就是 [Long.MAX_VALUE] */

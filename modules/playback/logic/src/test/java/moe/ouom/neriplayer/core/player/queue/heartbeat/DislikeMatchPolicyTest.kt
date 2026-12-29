@@ -191,6 +191,8 @@ class DislikeMatchPolicyTest {
 
         assertSame(entry, matchBlockingEntry(rules, restored, 0L))
         assertNull(matchBlockingEntry(rules, restored.copy(artist = "Second"), 0L))
+        val slashed = rule("netease-artist:13", DislikeTarget.ARTIST, permanent = true).copy(artistName = "AC/DC")
+        assertSame(slashed, matchBlockingEntry(listOf(slashed), restored.copy(artist = "Queen / AC/DC"), 0L))
         val namesake = restored.copy(neteaseArtists = listOf(NeteaseArtistSummary(id = 99L, name = "First")))
         assertNull("another artist with the same name", matchBlockingEntry(rules, namesake, 0L))
         assertNull("the number says nothing about other sources", matchBlockingEntry(rules, restored.copy(channelId = "local"), 0L))

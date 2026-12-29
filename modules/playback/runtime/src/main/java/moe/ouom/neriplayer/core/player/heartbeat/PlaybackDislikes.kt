@@ -40,8 +40,8 @@ class PlaybackDislikes(
     /** 和别人一起听时队列是大家的，不能按一个人的名单跳 */
     private val queueIsShared: () -> Boolean,
     private val onReleased: (SongItem, DislikeEntry) -> Unit,
-    /** 拦着的歌变了，之前算好的下一首可能不对了 */
-    private val onBlockingChanged: () -> Unit = {},
+    /** 拦着的歌变了，之前算好的下一首可能不对了。歌曲信息改了、因此换了下一首时也要调用 */
+    val onBlockingChanged: () -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     @Volatile

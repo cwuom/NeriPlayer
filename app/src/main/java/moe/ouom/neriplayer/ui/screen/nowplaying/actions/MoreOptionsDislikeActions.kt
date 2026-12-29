@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
 import androidx.compose.runtime.Composable
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.core.di.AppContainer
 import kotlinx.coroutines.flow.map
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.data.model.DISLIKE_ARTIST_ID_PREFIX
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.dislikeArtistKey
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeDisplay
@@ -51,33 +53,46 @@ internal data class DislikeArtistChoice(val name: String, val keys: List<String>
     fun isMarked(artistKeys: Set<String>): Boolean = keys.any { it in artistKeys }
 }
 
-/** 拆出这首歌的每一位歌手，键的口径与 [SongItem.dislikeArtistKeys] 一致。 */
-internal fun SongItem.dislikeArtistChoices(): List<DislikeArtistChoice> {
+/**
+ * 拆出这首歌的每一位歌手，键的口径与 [SongItem.dislikeArtistKeys] 一致。
+ *
+ * 恢复的队列里网易云的歌只剩歌手名，播放时会拿 [marked] 里按编号记的条目按名字对。这里也要认出来，不然显示成没标记，也取消不掉。
+ */
+internal fun SongItem.dislikeArtistChoices(marked: List<DislikeEntry> = emptyList()): List<DislikeArtistChoice> {
+    val numbered = if (neteaseArtists.isNullOrEmpty() && isNeteaseSource()) {
+        marked.filter { it.key.startsWith(DISLIKE_ARTIST_ID_PREFIX) && !it.title.isNullOrBlank() }
+            .groupBy({ dislikeArtistKey(0L, it.title.orEmpty()) }, { it.key })
+    } else {
+        emptyMap()
+    }
     // 旧版本按整串歌手名建的键：命中时每一位都算已标记，取消任意一位都会删掉它
     val joinedKey = artistIdentityKey().takeIf { it.isNotBlank() }
     val artists = neteaseArtists.orEmpty()
         .filter { it.name.isNotBlank() }
         .map { it.id to it.name.trim() }
-        .ifEmpty { artist.split('/').map { it.trim() }.filter { it.isNotEmpty() }.map { 0L to it } }
+        .ifEmpty {
+            // AC/DC 这样的名字自己有斜杠，标记过的就不再拆开
+            artist.split(" / ").flatMap { if (dislikeArtistKey(0L, it) in numbered) listOf(it) else it.split('/') }
+                .map { it.trim() }.filter { it.isNotEmpty() }.map { 0L to it }
+        }
     return artists
         .map { (id, name) ->
             DislikeArtistChoice(
                 name = name,
-                keys = listOfNotNull(dislikeArtistKey(id, name), dislikeArtistKey(0L, name), joinedKey).distinct(),
+                keys = (listOfNotNull(dislikeArtistKey(id, name), dislikeArtistKey(0L, name), joinedKey) +
+                    numbered[dislikeArtistKey(0L, name)].orEmpty()).distinct(),
             )
         }
         .distinctBy { it.key }
 }
 
-/** 名单里歌手条目的键；只看歌手类，歌曲键不混进来。 */
+/** 名单里的歌手条目，歌曲条目不混进来。 */
 @Composable
-internal fun rememberDislikedArtistKeys(): State<Set<String>> {
+internal fun rememberDislikedArtists(): State<List<DislikeEntry>> {
     val flow = remember {
-        AppContainer.dislikedSongRepo.entriesFlow.map { entries ->
-            entries.filter { it.kind == DislikeKind.ARTIST }.mapTo(HashSet()) { it.key }
-        }
+        AppContainer.dislikedSongRepo.entriesFlow.map { entries -> entries.filter { it.kind == DislikeKind.ARTIST } }
     }
-    return flow.collectAsStateWithLifecycle(initialValue = emptySet())
+    return flow.collectAsStateWithLifecycle(initialValue = emptyList())
 }
 
 /**

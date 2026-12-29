@@ -28,6 +28,8 @@ import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
@@ -789,6 +791,23 @@ class PlayerManagerQueueRemovalTest {
             val restored = manager.currentPlaylist
             PlayerScriptPort.restoreLabels(SongLabels::original)
             assertSame("nothing to take back", restored, manager.currentPlaylist)
+        }
+    }
+
+    @Test
+    fun `a label that names a disliked artist changes what is prepared as the next song`() {
+        val songs = listOf(song(50_001), song(50_002), song(50_003))
+        val fixture = DislikesFixture(DislikeEntry("artist:singer", DislikeKind.ARTIST, permanent = true))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            fixture.installedDuring {
+                val before = fixture.blockingChanges
+                PlayerScriptPort.relabel(songs[1], songs[1].copy(name = "Clean"))
+                assertEquals("the next song is the same one", before, fixture.blockingChanges)
+                PlayerScriptPort.relabel(songs[1], songs[1].copy(artist = "Singer"))
+                assertEquals(before + 1, fixture.blockingChanges)
+                PlayerScriptPort.restoreLabels(SongLabels::original)
+                assertEquals("and back again", before + 2, fixture.blockingChanges)
+            }
         }
     }
 

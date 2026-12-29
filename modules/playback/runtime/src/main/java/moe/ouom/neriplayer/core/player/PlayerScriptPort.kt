@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
@@ -146,22 +147,29 @@ object PlayerScriptPort {
     }
 
     /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */
-    fun relabel(song: SongItem, shown: SongItem) {
+    fun relabel(song: SongItem, shown: SongItem) = keepingNextInSight {
         val after = PlayerManager.updateQueuedSong(song) { queued ->
             SongLabels.remember(queued, queued.copy(name = shown.name, artist = shown.artist, coverUrl = shown.coverUrl))
-        } ?: return
-        if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
+        }
+        if (after != null && PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
     }
 
     /** 队列里的歌都换成 [before] 给出的样子，不用换的它原样返回 */
-    fun restoreLabels(before: (SongItem) -> SongItem) {
+    fun restoreLabels(before: (SongItem) -> SongItem) = keepingNextInSight {
         PlayerManager.queueStore.projectSongs { songs ->
             val restored = songs.map(before)
             if (restored.indices.all { restored[it] === songs[it] }) songs else restored
         }
-        val current = PlayerManager.currentSongFlow.value ?: return
-        val restored = before(current)
+        val current = PlayerManager.currentSongFlow.value
+        val restored = current?.let(before)
         if (restored !== current) PlayerManager.setCurrentSongForPlayback(restored)
+    }
+
+    /** 歌手名改了，「不喜欢」的歌手可能就对上了，下一首跟着换。预取和投屏预排的还是原来那首，要重新对准 */
+    private inline fun keepingNextInSight(change: () -> Unit) {
+        val before = songAhead?.stableKey()
+        change()
+        if (songAhead?.stableKey() != before) PlaybackDislikes.installed?.onBlockingChanged?.invoke()
     }
 
     /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */
