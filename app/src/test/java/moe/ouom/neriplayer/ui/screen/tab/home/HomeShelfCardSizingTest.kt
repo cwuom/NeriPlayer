@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeShelf
 import moe.ouom.neriplayer.ui.theme.CleanDesignTokens
 import moe.ouom.neriplayer.ui.theme.LocalNeriDesign
 import moe.ouom.neriplayer.ui.theme.MaterialDesignTokens
+import moe.ouom.neriplayer.ui.theme.NeriDesignTokens
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
