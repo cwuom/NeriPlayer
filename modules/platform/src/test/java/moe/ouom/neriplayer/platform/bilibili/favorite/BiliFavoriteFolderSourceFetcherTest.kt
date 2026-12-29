@@ -141,15 +141,44 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
+    fun `an entry without type or id does not count as a listed video`() = runTest {
+        // 两首都还在收藏夹里，其中一首的条目残缺；当成列全了就会把它从本地歌单删掉
+        val blank = video(12L)
+        for (broken in listOf(blank.copy(type = 0), blank.copy(id = 0L), blank.copy(type = 0, id = 0L, title = "", bvid = ""))) {
+            val page = folder(listOf(video(11L), broken))
+            val named = FakeBiliGateway(page, ids = listOf(FavResourceId(2, 11L), FavResourceId(2, 12L))).fetch().updated()
+            assertEquals(listOf(11L), named.songs.map { it.id })
+            assertEquals(listOf(12L), named.unavailableSongs.map { it.id })
+            assertTrue(named.complete)
+
+            val unnamed = FakeBiliGateway(page, idsError = IOException("timeout")).fetch().updated()
+            assertEquals(listOf(11L), unnamed.songs.map { it.id })
+            assertFalse(unnamed.complete)
+        }
+        val onlyBroken = FakeBiliGateway(folder(listOf(blank.copy(id = 0L))), idsError = IOException("timeout"))
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, onlyBroken.fetch().failedStatus())
+    }
+
+    @Test
+    fun `a collection entry without id leaves the folder incomplete`() = runTest {
+        val updated = FakeBiliGateway(
+            folder(listOf(collection(500L))),
+            collections = mapOf(500L to { BiliCollectionSnapshot(listOf(archive(3L), archive(0L)), expectedTotal = 2) })
+        ).fetch().updated()
+        assertEquals(listOf(3L), updated.songs.map { it.id })
+        assertFalse(updated.complete)
+    }
+
+    @Test
     fun `invalid videos are unavailable even though they keep their duration`() = runTest {
         val gateway = FakeBiliGateway(
-            folder(listOf(video(1L), video(2L, title = "已失效视频"), video(3L, bvid = "")))
+            folder(listOf(video(1L), video(2L, title = "已失效视频"), video(3L, bvid = ""), video(4L, title = "")))
         )
 
         val updated = gateway.fetch().updated()
 
         assertEquals(listOf(1L), updated.songs.map { it.id })
-        assertEquals(listOf(2L, 3L), updated.unavailableSongs.map { it.id })
+        assertEquals(listOf(2L, 3L, 4L), updated.unavailableSongs.map { it.id })
         assertTrue(updated.complete)
     }
 

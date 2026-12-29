@@ -152,16 +152,18 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
 
         val listing = gateway.getAllFavFolderItems(mediaId, firstPage)
         if (listing.missingPages > 0) return incomplete(mediaId, "missingPages=${listing.missingPages}")
-        val hidden = findHiddenItems(mediaId, firstPage, listing.items)
-        if (listing.items.isEmpty() && hidden.songs.isEmpty() && !hidden.accountsForAll) {
+        // 缺类型或编号的条目认不出是哪个视频，不能算进已列出的数量，交给编号接口去查
+        val listed = listing.items.filter { it.type > 0 && it.id > 0L }
+        val hidden = findHiddenItems(mediaId, firstPage, listed)
+        if (listed.isEmpty() && hidden.songs.isEmpty() && !hidden.accountsForAll) {
             return incomplete(mediaId, "items=0/${firstPage.info.count}")
         }
-        val collections = expandCollections(listing.items)
+        val collections = expandCollections(listed)
         if (collections.missingPages > 0) {
             return incomplete(mediaId, "missingCollectionPages=${collections.missingPages}")
         }
 
-        val (playable, broken) = listedVideos(listing.items, collections).partition { it.isPlayable() }
+        val (playable, broken) = listedVideos(listed, collections).partition { it.isPlayable() }
         val complete = hidden.accountsForAll && collections.complete
         val marker = if (complete) FULL_FETCH_MARKER else PARTIAL_FETCH_MARKER
         return PlaylistSourceFetchResult.Updated(
@@ -261,7 +263,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
                 NPLogger.w(TAG, "Bili collection is gone: seasonId=${item.id}", error)
                 null
             }
-            val archives = collection?.items.orEmpty()
+            val archives = collection?.items.orEmpty().filter { it.aid > 0L }
             missingPages += collection?.missingPages ?: 0
             // 平台偶尔回一个成功但没有内容的合集，不能当成合集已经清空
             val expectedTotal = collection?.expectedTotal ?: 0
@@ -338,8 +340,9 @@ internal fun computeBiliFavSignature(page: FavResourcePage): String = buildStrin
     }
 }
 
-/** 失效视频仍留着原来的时长，只能靠标题认 */
-private fun BiliVideoItem.isPlayable(): Boolean = bvid.isNotBlank() && title != INVALID_VIDEO_TITLE
+/** 失效视频仍留着原来的时长，只能靠标题认；没给标题的也先不加 */
+private fun BiliVideoItem.isPlayable(): Boolean =
+    bvid.isNotBlank() && title.isNotBlank() && title != INVALID_VIDEO_TITLE
 
 private fun FavResourceItem.toBiliVideoItem(): BiliVideoItem = BiliVideoItem(
     id = id,

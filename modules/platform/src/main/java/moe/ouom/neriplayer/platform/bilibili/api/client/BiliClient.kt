@@ -822,6 +822,8 @@ class BiliClient(
                 val resource = FavResourceId(type = item.optInt("type"), id = item.optLong("id"))
                 if (resource.type > 0 && resource.id > 0L) add(resource)
             }
+            // 给了条目却一个都读不懂，不等于空收藏夹
+            if (isEmpty() && data.length() > 0) throw IOException("Bili favorite folder resource ids unreadable")
         }
     }
 

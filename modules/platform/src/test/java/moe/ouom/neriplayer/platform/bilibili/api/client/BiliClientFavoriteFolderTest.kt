@@ -27,7 +27,11 @@ class BiliClientFavoriteFolderTest {
         biliClientTest(route = { json("""{"code":0,"data":[]}""") }) { _, client ->
             assertTrue(client.getFavFolderResourceIds(100L).isEmpty())
         }
-        listOf("""{"code":-403,"message":"访问权限不足"}""", """{"code":0,"data":null}""").forEach { failure ->
+        listOf(
+            """{"code":-403,"message":"访问权限不足"}""",
+            """{"code":0,"data":null}""",
+            """{"code":0,"data":[null,{"id":12},{"type":2}]}"""
+        ).forEach { failure ->
             biliClientTest(route = { json(failure) }) { _, client ->
                 assertTrue(runCatching { client.getFavFolderResourceIds(100L) }.exceptionOrNull() is IOException)
             }
