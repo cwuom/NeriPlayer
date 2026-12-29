@@ -87,6 +87,12 @@ final class AppModel {
     private(set) var dislikes: [Dislike] = []
     /// 曲库改动计数，页面用它当刷新标识
     private(set) var libraryRevision: Int64 = 0
+    /// 又放了一首歌、又打开了一张歌单的次数
+    private var visits: Int64 = 0
+    /// 历史、统计和“继续播放”用的刷新标识。只列歌的页面用上面那个，不然每放一首歌都要重新读一遍
+    var activityRevision: Int64 { libraryRevision + visits }
+    /// 按播放次数、听了多久排的歌单，放过歌以后先后会变
+    func revision(for order: LocalPlaylistSortOrder?) -> Int64 { order?.field.usesPlaybackStats == true ? activityRevision : libraryRevision }
     /// 往网易云的歌单里加过几次歌，键是歌单的编号，空的是“我喜欢的音乐”
     private var neteaseEdits: [String: Int] = [:]
     /// 收藏和取消收藏过几次网易云的歌单，媒体库里那一列要跟着变
@@ -237,10 +243,18 @@ final class AppModel {
     /// `shown` 是按下时上面显示的歌，正好换了歌的话不能收藏错
     func run(_ command: PlaybackCommand, song shown: String? = nil) async {
         await start()
+        // 上次的列表当时没读出来，先再读一次，免得把它换成别的歌
+        let isLatest = await player.recallQueue()
+        // 直接问核心，界面上的状态要晚一点才跟上
+        let hasSong = core.player.current.song != nil
         switch command {
-        case .toggle: if player.hasSong { player.togglePlay() } else { await shuffleFavorites() }
-        case .play: if !player.hasSong { await shuffleFavorites() } else if !player.isPlaying { player.togglePlay() }
-        case .pause: if player.isPlaying { player.togglePlay() }
+        // 等的时候又点了别的，或者按了暂停，这一下就过时了。暂停和收藏照样算
+        case _ where !isLatest && command != .pause && command != .favorite: break
+        // 上次的列表还是读不出来时什么都不做，换成别的歌会把它盖掉
+        case .toggle where !hasSong, .play where !hasSong: if !core.player.hasUnreadSession { await shuffleFavorites() }
+        case .toggle: player.togglePlay()
+        case .play: player.set(isPlaying: true)
+        case .pause: player.set(isPlaying: false)
         case .next: player.next()
         case .previous: player.previous()
         case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }
@@ -248,17 +262,24 @@ final class AppModel {
         }
         // 状态经过核心再回来要一小会儿
         try? await Task.sleep(for: .milliseconds(120))
-        surfaces?.flush()
+        await surfaces?.flush()
     }
 
     private func shuffleFavorites() async {
+        let choice = player.choose()
         guard let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId), !songs.isEmpty else { return show("“我喜欢的音乐”还是空的", symbol: "heart.slash") }
+        guard choice == player.latestChoice else { return }
         player.shuffle(songs, playlist: LocalPlaylist.favoritesId)
     }
 
-    /// 切到后台后系统还给一小段时间，用来把刚改的歌单传上去
-    func syncBeforeSuspension() {
+    /// 切到后台后系统还给一小段时间，用来存好放到了哪里，再把刚改的歌单传上去
+    func saveBeforeSuspension() {
+        keepRunning("session") { [core] in try? await core.player.persistNow() }
         guard isReady, syncConnections.contains(where: \.isAutomatic) else { return }
+        keepRunning("sync") { [core] in try? await core.sync.syncEdits() }
+    }
+
+    private func keepRunning(_ name: String, _ work: @escaping () async -> Void) {
         let application = UIApplication.shared
         var task = UIBackgroundTaskIdentifier.invalid
         let end = {
@@ -266,9 +287,9 @@ final class AppModel {
             application.endBackgroundTask(task)
             task = .invalid
         }
-        task = application.beginBackgroundTask(withName: "sync") { MainActor.assumeIsolated(end) }
+        task = application.beginBackgroundTask(withName: name) { MainActor.assumeIsolated(end) }
         Task {
-            try? await core.sync.syncEdits()
+            await work()
             end()
         }
     }
@@ -280,6 +301,7 @@ final class AppModel {
             core.observeLibrary { [weak self] revision in
                 MainActor.assumeIsolated { self?.libraryChanged(revision.int64Value) }
             },
+            core.observeVisits { [weak self] count in MainActor.assumeIsolated { self?.visited(count.int64Value) } },
             core.sync.observe { [weak self] list in MainActor.assumeIsolated { self?.syncChanged(list) } },
             core.roaming.observe { [weak self] state in MainActor.assumeIsolated { self?.roaming = state } },
             core.dislikes.observe { [weak self] list in MainActor.assumeIsolated { self?.dislikes = list } },
@@ -329,9 +351,10 @@ final class AppModel {
     }
 
     private func accountsChanged(_ state: AccountsState) {
-        let isNewListener = state.netease != nil && state.netease?.userId != accounts.netease?.userId
+        // 换了人要读，登录失效以后重新登录的同一个人也要读，不然红心一直是灭的
+        let isNewLogin = state.netease != nil && state.netease?.isExpired == false && (state.netease?.userId != accounts.netease?.userId || accounts.netease?.isExpired == true || needsLikesSync)
         accounts = state
-        if isNewListener { Task { await syncLikes() } }
+        if isNewLogin { Task { await syncLikes() } }
     }
 
     private func libraryChanged(_ revision: Int64) {
@@ -342,9 +365,20 @@ final class AppModel {
                 let keys = Set(saved.map(\.key))
                 if keys != savedCollections { savedCollections = keys }
             }
-            guard let lists = try? await core.playlists(), lists != playlists else { return }
-            withAnimation(Motion.gentle) { playlists = lists }
+            await readPlaylists()
         }
+    }
+
+    private func visited(_ count: Int64) {
+        guard count != visits else { return }
+        visits = count
+        // 歌单上写着放过多少次
+        Task { await readPlaylists() }
+    }
+
+    private func readPlaylists() async {
+        guard let lists = try? await core.playlists(), lists != playlists else { return }
+        withAnimation(Motion.gentle) { playlists = lists }
     }
 
     func setSaved(_ ref: CollectionRef, _ wanted: Bool) {
@@ -371,7 +405,7 @@ final class AppModel {
                 let more = try await self.core.catalog.more(ref: detail.ref, cursor: cursor)
                 (songs, next, page) = (more.songs, more.cursor, page + 1)
             }
-            guard choice == self.player.choices else { return }
+            guard choice == self.player.latestChoice else { return }
             guard !songs.isEmpty else { return self.show("这里没有能放的歌", symbol: "music.note") }
             self.player.play(songs, from: detail.ref)
             // 歌手页本来就只放热门的几首
@@ -620,8 +654,9 @@ final class AppModel {
         guard url.isFileURL else { return }
         perform {
             await self.start()
+            let choice = self.player.choose()
             let songs = try await self.local.importFiles([url]).songs
-            if !songs.isEmpty { self.player.play(songs) }
+            if !songs.isEmpty, choice == self.player.latestChoice { self.player.play(songs) }
         }
     }
 
@@ -665,6 +700,7 @@ final class AppModel {
 
     func roam(_ mode: NeteaseRoamingMode) {
         guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }
+        player.choose()
         perform { try await self.core.roaming.start(mode: mode) }
     }
 
@@ -709,7 +745,7 @@ final class AppModel {
 
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
-        guard settings.favoriteTarget != .local, accounts.netease != nil else { return }
+        guard settings.favoriteTarget != .local, let account = accounts.netease, isManual || !account.isExpired else { return }
         needsLikesSync = false
         do {
             if settings.favoriteTarget == .netease {

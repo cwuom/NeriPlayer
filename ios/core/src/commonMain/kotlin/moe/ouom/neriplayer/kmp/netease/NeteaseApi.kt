@@ -301,16 +301,20 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
         }.requireNeteaseOk("user playlists").list("playlist").mapNotNull { it.toNeteasePlaylist() }
 
     suspend fun setLiked(songId: String, liked: Boolean, pinned: Any? = null) {
-        transport.weapi("/radio/like", pinned) {
+        val answer = transport.weapi("/radio/like", pinned) {
             put("alg", "itembased")
             put("trackId", songId)
             put("like", liked)
             put("time", "3")
-        }.requireNeteaseOk("like")
+        }
+        // 在别的设备上已经点过了，也算点好了
+        if (liked && answer.int("code") == ALREADY_LIKED) return
+        answer.requireNeteaseDone("like")
     }
 
     private companion object {
         const val PAGE_SIZE = 30
+        const val ALREADY_LIKED = 502
         const val DETAIL_CHUNK = 500
         const val PARALLEL_CHUNKS = 3
         const val ARTIST_SONGS = 50

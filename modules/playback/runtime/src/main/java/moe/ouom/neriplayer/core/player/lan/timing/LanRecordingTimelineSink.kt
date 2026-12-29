@@ -18,13 +18,22 @@ import java.nio.ByteBuffer
 internal class LanRecordingTimelineSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var leadUs = 0L
 
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-        val isPcm = Util.isEncodingLinearPcm(inputFormat.pcmEncoding) && inputFormat.sampleRate > 0
-        leadUs = if (isPcm) inputFormat.encoderDelay * C.MICROS_PER_SECOND / inputFormat.sampleRate else 0
-        val uncut = if (isPcm) inputFormat.buildUpon().setEncoderDelay(0).build() else inputFormat
-        super.configure(uncut, specifiedBufferSize, outputChannels)
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        val format = audioSinkConfig.format
+        val isPcm = Util.isEncodingLinearPcm(format.pcmEncoding) && format.sampleRate > 0
+        leadUs = if (isPcm) format.encoderDelay * C.MICROS_PER_SECOND / format.sampleRate else 0
+        super.configure(if (isPcm) audioSinkConfig.withFormat(format.buildUpon().setEncoderDelay(0).build()) else audioSinkConfig)
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean =
         super.handleBuffer(buffer, presentationTimeUs - leadUs, encodedAccessUnitCount)
 }
+
+/** Media3 不能在现成的配置里换格式，只能另建一份，其余几项照抄 */
+private fun AudioSink.AudioSinkConfig.withFormat(format: Format): AudioSink.AudioSinkConfig =
+    AudioSink.AudioSinkConfig.Builder(format)
+        .setPreferredBufferSizeOverride(preferredBufferSizeOverride)
+        .setOutputChannelMapping(outputChannelMapping)
+        .setTimeline(timeline)
+        .setMediaPeriodId(mediaPeriodId)
+        .build()

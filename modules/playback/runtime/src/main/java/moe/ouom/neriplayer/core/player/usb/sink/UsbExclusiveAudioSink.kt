@@ -151,10 +151,9 @@ internal class UsbExclusiveAudioSink(
         isPlayingSystemPcm() && sampleRate >= HIGH_RATE_PCM_SAMPLE_RATE_HZ
 
     private var fallbackConfigured = false
-    private var configuredFormat: Format? = null
+    private var configuration: AudioSink.AudioSinkConfig? = null
+    private val configuredFormat: Format? get() = configuration?.format
     private var compressedOutput: SystemAudioOffload? = null
-    private var configuredBufferSize = 0
-    private var configuredOutputChannels: IntArray? = null
     private var sampleRate = 0
     private var channelCount = 0
     private var pcmEncoding = C.ENCODING_PCM_16BIT
@@ -246,25 +245,20 @@ internal class UsbExclusiveAudioSink(
         return systemOffload?.supportFor(format, fallbackSink) ?: AudioOffloadSupport.DEFAULT_UNSUPPORTED
     }
 
-    override fun configure(
-        inputFormat: Format,
-        specifiedBufferSize: Int,
-        outputChannels: IntArray?
-    ) {
-        configuredFormat = inputFormat
-        configuredBufferSize = specifiedBufferSize
-        configuredOutputChannels = outputChannels?.copyOf()
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        val inputFormat = audioSinkConfig.format
+        configuration = audioSinkConfig
         sampleRate = inputFormat.sampleRate
         channelCount = inputFormat.channelCount
         pcmEncoding = inputFormat.pcmEncoding
         frameBytes = pcmFrameBytes(pcmEncoding, channelCount)
-        val fallbackReason = nativeCompatibilityFailure(inputFormat, configuredOutputChannels)
+        val fallbackReason = nativeCompatibilityFailure(audioSinkConfig)
         failoverRequested = false
         NPLogger.d(
             "NERI-UsbExclusive",
             "configure audio sink: usbEnabled=${host.usbExclusivePlaybackEnabled} " +
                 "fallbackReason=${fallbackReason ?: "none"} " +
-                "format=${inputFormatDescription(inputFormat)} bufferSize=$specifiedBufferSize"
+                "format=${inputFormatDescription(inputFormat)}"
         )
         if (!host.usbExclusivePlaybackEnabled) {
             clearSystemFallbackPlaybackSuppression()
@@ -658,10 +652,8 @@ internal class UsbExclusiveAudioSink(
             fallbackSink.reset()
         }
         fallbackConfigured = false
-        configuredFormat = null
+        configuration = null
         compressedOutput = null
-        configuredOutputChannels = null
-        configuredBufferSize = 0
         resetPlaybackCounters(keepPlayState = false)
         UsbExclusiveAudioPathTracker.updateConfigured(
             usingNative = retainedNative,
@@ -771,7 +763,8 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun configureFallback(fallbackReason: String?) {
-        val inputFormat = configuredFormat
+        val config = configuration
+        val inputFormat = config?.format
         if (isTransientUsbExclusiveOpenGate(fallbackReason.orEmpty())) {
             holdSystemFallbackForTransientOpenGate(fallbackReason.orEmpty(), inputFormat)
             return
@@ -804,7 +797,7 @@ internal class UsbExclusiveAudioSink(
             host.applyAudioFocusPolicy()
             return
         }
-        if (inputFormat == null) {
+        if (config == null || inputFormat == null) {
             closeNative()
             fallbackConfigured = false
             UsbExclusiveAudioPathTracker.updateConfigured(
@@ -821,7 +814,7 @@ internal class UsbExclusiveAudioSink(
         compatibility.applyToFallback(volume)
         compressedOutput = systemOffload?.takeIf { inputFormat.blocksPassthrough() }
         compressedOutput.watchSystemWrite {
-            fallbackSink.configure(inputFormat, configuredBufferSize, configuredOutputChannels)
+            fallbackSink.configure(config)
         }
         fallbackConfigured = true
         resetPlaybackCounters(keepPlayState = true)
@@ -873,16 +866,13 @@ internal class UsbExclusiveAudioSink(
         )
     }
 
-    private fun nativeCompatibilityFailure(
-        inputFormat: Format,
-        outputChannels: IntArray?
-    ): String? {
+    private fun nativeCompatibilityFailure(config: AudioSink.AudioSinkConfig): String? {
         UsbExclusiveAudioPathTracker.forcedSystemFallbackReason()?.let {
             return if (host.usbExclusivePlaybackEnabled) it.checkedForSystemUsbOutput() else it
         }
         if (host.usbExclusivePlaybackEnabled && useMixedSystemOutput()) return MIXED_SYSTEM_OUTPUT
-        if (!isUsbNativePcmFormat(inputFormat)) return "unsupported_input_format"
-        if (outputChannels != null) return "channel_mapping_requires_system_processor"
+        if (!isUsbNativePcmFormat(config.format)) return "unsupported_input_format"
+        if (config.outputChannelMapping != null) return "channel_mapping_requires_system_processor"
         compatibility.nativeBlockReason()?.let { return it }
         val soundConfig = resolvePlaybackSoundConfigForEngine(
             baseConfig = host.playbackSoundConfig,

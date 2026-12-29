@@ -16,7 +16,7 @@ import sqlite3
 import sys
 import tempfile
 
-from release_start_check import LOG_MARK, PACKAGE, choose_apk, run, save_evidence, sign, start_once
+from release_start_check import LOG_MARK, PACKAGE, choose_apk, device_abis, run, save_evidence, sign, start_once
 
 
 DATA = f"/data/data/{PACKAGE}"
@@ -168,7 +168,7 @@ def main(argv=None) -> int:
     arguments = parser.parse_args(argv)
     output = arguments.output
     output.mkdir(parents=True, exist_ok=True)
-    supported = run(["adb", "shell", "getprop", "ro.product.cpu.abilist"]).strip().split(",")
+    supported = device_abis()
     previous = choose_apk(list(arguments.previous_dir.rglob("*.apk")), supported)
     current = choose_apk(list(arguments.apk_dir.rglob("*.apk")), supported)
     print(f"Updating {previous.name} to {current.name}", flush=True)

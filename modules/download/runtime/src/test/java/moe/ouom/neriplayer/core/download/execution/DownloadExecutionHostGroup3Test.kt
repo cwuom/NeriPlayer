@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.execution
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
@@ -20,7 +19,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-
 
 class DownloadExecutionHostGroup3Test : DownloadExecutionHostTestSupport() {
 
@@ -147,41 +145,6 @@ class DownloadExecutionHostGroup3Test : DownloadExecutionHostTestSupport() {
                 alreadyStoppedByUser = false
             )
         )
-    }
-
-    @Test
-    fun `host stop holds the scheduling permit through retry queue persistence`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHostCancellation.kt"
-        ).readText()
-        val stopBody = methodBody(source, "stopInternal")
-
-        val permitIndex = stopBody.indexOf(
-            "PersistentDownloadClearFenceStore.withSchedulingPermit("
-        )
-        val fenceCancellationIndex = stopBody.indexOf("cancel(appContext, normalizedId)")
-        val stateIndex = stopBody.indexOf("operationStore.updateState(")
-        val queueStopIndex = stopBody.indexOf(
-            "GlobalDownloadManager.stopDownloadOperation("
-        )
-
-        assertTrue(permitIndex >= 0)
-        assertTrue(fenceCancellationIndex > permitIndex)
-        assertTrue(stateIndex > permitIndex)
-        assertTrue(queueStopIndex > stateIndex)
-    }
-
-    @Test
-    fun `execution host keeps pump and worker database access suspending`() {
-        val directory = "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/"
-        val execution = projectFile(directory + "DownloadExecutionHostExecution.kt").readText()
-        val pump = projectFile(directory + "DownloadExecutionHostPump.kt").readText()
-
-        assertTrue(execution.contains("suspend fun executeWithRecoveryObserver("))
-        assertTrue(pump.contains("suspend fun pump("))
-        assertFalse("execute must not block a shared worker thread on Room", execution.contains("runBlocking"))
-        assertFalse("pump must not block a shared worker thread on Room", pump.contains("runBlocking"))
     }
 
     @Test

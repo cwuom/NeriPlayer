@@ -32,9 +32,17 @@ data class PlayQueue(
 ) {
     val current: Song? get() = songs.getOrNull(index)
 
+    /** 还是同一批歌、同样的先后，最多换了放到哪一首，界面不用重新读整张列表 */
+    fun hasSameSongs(other: PlayQueue): Boolean = songs === other.songs
+
+    /** 除了放到哪一首，别的都没变 */
+    internal fun differsOnlyInSpot(other: PlayQueue): Boolean =
+        hasSameSongs(other) && copy(songs = emptyList(), index = 0) == other.copy(songs = emptyList(), index = 0)
+
     fun replace(items: List<Song>, startIndex: Int, playlistId: Long = 0, source: CollectionRef? = null, random: Random = Random): PlayQueue {
         val selected = items.getOrNull(startIndex)
-        val unique = items.distinctBy { it.key }
+        // 在同一张列表里点了另一首：歌还是那些，界面和存下来的都不用换
+        val unique = items.distinctBy { it.key }.let { if (it == songs) songs else it }
         if (unique.isEmpty()) return copy(songs = emptyList(), index = -1, naturalOrder = emptyList(), source = null, heartbeat = false, recommended = emptySet())
         val start = unique.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0)
         // 在同一张列表里点另一首，心动模式接着开；换了别的内容就关掉
@@ -242,6 +250,25 @@ data class PlayQueue(
         val kept = songs.take(index + 1)
         val keys = kept.mapTo(HashSet()) { it.key }
         return copy(songs = kept, naturalOrder = naturalOrder.filter { it in keys }, recommended = recommended.intersect(keys))
+    }
+
+    /** 撤销 [dropUpcoming]：去掉的接回后面，打乱之前排在哪、哪些是推荐的也还回来 */
+    fun putBack(before: PlayQueue): PlayQueue {
+        val here = songs.mapTo(HashSet()) { it.key }
+        val stayed = before.songs.take(before.index + 1).mapTo(HashSet()) { it.key }
+        // 清空以后漫游又补了歌的话，去掉的还排在它们前面
+        val place = maxOf(songs.indexOfLast { it.key in stayed }, index) + 1
+        val gone = before.songs.drop(before.index + 1).filter { it.key !in here }
+        val whole = append(gone).copy(songs = songs.take(place) + gone + songs.drop(place))
+        val keys = here + gone.map { it.key }
+        // 清空以后重新排过，或者换了一批歌的，打乱之前的顺序以现在的为准，接回来的排在末尾
+        val ordered = naturalOrder.toHashSet()
+        val isSameOrder = shuffled && before.shuffled && naturalOrder == before.naturalOrder.filter { it in ordered }
+        return whole.copy(
+            naturalOrder = if (isSameOrder) before.naturalOrder.filter { it in keys } else whole.naturalOrder,
+            // 清空以后又自己加回来的那几首，已经不算推荐的了
+            recommended = if (heartbeat) whole.recommended + gone.map { it.key }.filter { it in before.recommended } else whole.recommended
+        )
     }
 
     fun keepOnlyCurrent(): PlayQueue {

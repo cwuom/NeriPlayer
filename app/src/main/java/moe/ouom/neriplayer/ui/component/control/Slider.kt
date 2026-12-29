@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider as MaterialSlider
 import androidx.compose.material3.SliderColors
@@ -42,7 +41,6 @@ private const val SliderKnobHeldScale = 1.14f
  * Value slider. Clean: a round knob on one continuous capsule that fattens while held, instead of
  * the Material bar thumb with its gap and stop dot. [colors] only applies to Material.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Slider(
     value: Float,
@@ -55,14 +53,15 @@ internal fun Slider(
     onValueChangeFinished: (() -> Unit)? = null,
     colors: SliderColors = SliderDefaults.colors()
 ) {
+    val state = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
+    // 数值由调用方保管，每次重组都以传进来的为准
+    state.value = value
     if (!NeriDesign.isClean) {
         MaterialSlider(
-            value = value,
+            state = state,
             onValueChange = onValueChange,
             modifier = modifier,
             enabled = enabled,
-            valueRange = valueRange,
-            steps = steps,
             onValueChangeFinished = onValueChangeFinished,
             colors = if (showTicks) colors else colors.copy(
                 activeTickColor = Color.Transparent,
@@ -83,14 +82,12 @@ internal fun Slider(
     )
     val palette = cleanSliderPalette(enabled)
     MaterialSlider(
-        value = value,
+        state = state,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = source,
-        steps = steps,
-        valueRange = valueRange,
         thumb = {
             Spacer(
                 Modifier
@@ -105,7 +102,7 @@ internal fun Slider(
                     .drawBehind { drawCircle(palette.knob) }
             )
         },
-        track = { state ->
+        track = {
             Spacer(
                 Modifier
                     .fillMaxWidth()
@@ -139,7 +136,6 @@ private fun cleanSliderPalette(enabled: Boolean): CleanSliderPalette {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 /** 轨道两端各多画半个滑块宽，和滑块停在尽头时的外沿对齐，也就和上下文字左右对齐。 */
 private fun DrawScope.drawCleanTrack(
     state: SliderState,
@@ -148,8 +144,7 @@ private fun DrawScope.drawCleanTrack(
     showTicks: Boolean
 ) {
     val rtl = layoutDirection == LayoutDirection.Rtl
-    val span = (state.valueRange.endInclusive - state.valueRange.start).takeIf { it > 0f } ?: 1f
-    val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
+    val fraction = state.coercedValueAsFraction
     val rest = SliderTrackRest.toPx()
     val thickness = rest + (SliderTrackHeld.toPx() - rest) * held
     val top = (size.height - thickness) / 2f

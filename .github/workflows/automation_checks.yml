@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - '.github/**'
+      # test_ios_scope.py 会核对 ios/ 里真实的清单和构建文件，只改 iOS 的 PR 不跑 android_ci.yml
+      - 'ios/**'
   workflow_dispatch:
 
 permissions:

@@ -61,6 +61,7 @@ struct YouTubeHomePage: View {
                 .padding(.vertical, 8)
             }
         }
+        .buildsRowMenusAtRest()
         .navigationTitle("YouTube Music")
         .refreshable { await load() }
         .task(id: "\(attempt)-\(audience)") {

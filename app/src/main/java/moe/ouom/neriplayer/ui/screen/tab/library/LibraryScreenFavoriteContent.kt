@@ -119,6 +119,7 @@ import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
@@ -171,6 +172,7 @@ internal fun FavoritePlaylistList(
         }
     }
     var selectedArtistPlatform by rememberSaveable { mutableStateOf(FavoriteArtistPlatform.NETEASE) }
+    MiniPlayerRevealOnPageChange { selectedArtistPlatform }
     var sortMode by rememberSaveable { mutableStateOf(false) }
     var selectedFavoriteCategory by rememberSaveable {
         mutableIntStateOf(FAVORITE_CATEGORY_PLAYLIST)

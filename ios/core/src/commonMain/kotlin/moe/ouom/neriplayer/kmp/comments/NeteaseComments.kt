@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.kmp.net.string
 import moe.ouom.neriplayer.kmp.netease.NeteaseEpisodes
 import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+import moe.ouom.neriplayer.kmp.netease.requireNeteaseDone
 import moe.ouom.neriplayer.kmp.netease.requireNeteaseOk
 
 internal class NeteaseComments(
@@ -54,7 +55,7 @@ internal class NeteaseComments(
             put("threadId", thread)
             params()
             put("checkToken", token)
-        }.requireNeteaseOk(label)
+        }.requireNeteaseDone(label)
     }
 
     private suspend fun verifiedToken(): String {

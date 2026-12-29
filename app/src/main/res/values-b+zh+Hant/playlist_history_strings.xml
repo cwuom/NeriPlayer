@@ -52,6 +52,7 @@
         <item quantity="other">掃描匯入 %1$d 首</item>
     </plurals>
     <string name="playlist_history_action_import_backup">從備份匯入</string>
+    <string name="playlist_history_action_sync_sources">同步遠端來源（+%1$d / -%2$d）</string>
     <string name="playlist_history_action_edit">編輯播放清單</string>
     <string name="playlist_history_action_undo">復原了一步操作</string>
     <string name="playlist_history_action_undo_named">復原：%1$s</string>

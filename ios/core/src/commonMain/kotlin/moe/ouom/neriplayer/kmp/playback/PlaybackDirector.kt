@@ -10,6 +10,9 @@ import moe.ouom.neriplayer.kmp.model.Song
 internal interface PlaybackDirector {
     fun positionMs(): Long
 
+    /** 现在能不能拖进度 */
+    val canSeek: Boolean get() = true
+
     fun play(songs: List<Song>, startIndex: Int, shuffled: Boolean)
 
     /** 队列留着，换成放这一首 */

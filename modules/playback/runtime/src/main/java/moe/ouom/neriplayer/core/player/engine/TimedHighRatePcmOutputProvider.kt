@@ -19,7 +19,7 @@ internal class TimedHighRatePcmOutputProvider(
 ) :
     ForwardingAudioOutputProvider(delegate) {
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val systemOutput = super.getAudioOutput(config)
+        val systemOutput = openHalvingPcmBuffer(config) { super.getAudioOutput(it) }
         val callback = onTrackPlayback
         val output = if (callback != null && systemOutput is AudioTrackAudioOutput) {
             RoutedAudioOutput(systemOutput, callback)
@@ -51,6 +51,7 @@ private class RoutedAudioOutput(
     }
 
     override fun release() {
+        // 先让各处放开音轨，super.release() 之后它随时会在另一条线程上被释放
         onPlayback(output.audioTrack, false)
         super.release()
     }

@@ -213,7 +213,7 @@ struct DetailShelf: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(title) { if let more = section.more { Button("查看全部") { router.open(.collection(more)) }.buttonStyle(.borderless) } }
                 if !fillsPage, !section.collections.isEmpty {
-                    Rail(section.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 132, zoom: zoom) }
+                    Rail(section.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 132, zoom: zoom) } sample: { CollectionFace(sample: $0, size: 132) }
                 }
                 if !section.songs.isEmpty { SongPages(songs: section.songs) }
             }

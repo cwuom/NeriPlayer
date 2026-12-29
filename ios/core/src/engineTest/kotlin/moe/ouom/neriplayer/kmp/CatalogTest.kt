@@ -69,6 +69,20 @@ class CatalogTest {
         assertEquals(1, requests.size)
     }
 
+    /** 以前从视频页收藏的单 P 视频带着那一 P 的编号，再打开时还是那一首 */
+    @Test
+    fun aVideoSavedByAnOlderVersionIsStillTheSameSong() = runTest {
+        answer = """{"code":0,"data":{"bvid":"BV1xx","title":"一首歌","owner":{"mid":1,"name":"UP"},"pages":[{"cid":11,"page":1,"duration":60}],
+            "wbi_img":{"img_url":"https://i0.hdslb.com/${"a".repeat(32)}.png","sub_url":"https://i0.hdslb.com/${"b".repeat(32)}.png"}}}"""
+        val page = CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, "BV1xx", "一首歌")
+        val song = catalog.detail(page).songs.single()
+        assertEquals("bili:BV1xx", song.key)
+        val store = LibraryStore(context)
+        store.ensureFavorites()
+        store.setFavorite(song.copy(partId = 11), true)
+        assertEquals("bili:BV1xx:11", catalog.detail(page).songs.single().key)
+    }
+
     /** 别的平台的歌手和歌单存下后再读出来，编号要原样回来，安卓那边才认得是同一个 */
     @Test
     fun savedPagesComeBackUnchanged() = runTest {

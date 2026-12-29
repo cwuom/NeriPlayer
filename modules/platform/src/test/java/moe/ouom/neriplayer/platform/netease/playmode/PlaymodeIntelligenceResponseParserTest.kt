@@ -29,13 +29,6 @@ class PlaymodeIntelligenceResponseParserTest {
         assertEquals(listOf(1L, 2L), result.songs.map { it.id })
     }
     @Test
-    fun `code 301 means not logged in`() {
-        val result = PlaymodeIntelligenceResponseParser.parse("""{"code":301,"message":null}""")
-
-        assertTrue(result is PlaymodeIntelligenceResult.RequiresLogin)
-    }
-
-    @Test
     fun `code 200 parses the first song with netease field mapping`() {
         val raw = """
             {
@@ -188,7 +181,7 @@ class PlaymodeIntelligenceResponseParserTest {
     }
 
     @Test
-    fun `anonymous probe sample is treated as requires login`() {
+    fun `code 301 as sent to an anonymous user means not logged in`() {
         // 2026-10-19 实测：匿名 POST /api/playmode/intelligence/list -> {"code":301,"message":null}
         val result = PlaymodeIntelligenceResponseParser.parse("""{"code":301,"message":null}""")
 

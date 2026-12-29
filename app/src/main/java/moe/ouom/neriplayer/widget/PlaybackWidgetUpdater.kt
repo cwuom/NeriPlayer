@@ -47,6 +47,7 @@ internal object PlaybackWidgetUpdater {
     private const val REQUEST_NEXT = 6103
     private const val REQUEST_FAVORITE = 6104
     private const val REQUEST_FLOATING_LYRICS = 6105
+    private const val IMAGE_LEVEL_MAX = 10_000
     private var lastArtworkInput: Bitmap? = null
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
@@ -304,7 +305,7 @@ internal object PlaybackWidgetUpdater {
         views.setTextViewText(R.id.widget_subtitle, state.subtitle)
         views.setTextViewText(R.id.widget_status, state.status)
         if (hasProgress) {
-            applyPlaybackWidgetProgress(views, state)
+            applyPlaybackWidgetProgress(views, resolvedLayoutRes, state)
             views.setTextViewText(R.id.widget_duration, state.durationText)
         }
         views.setImageViewResource(
@@ -331,8 +332,7 @@ internal object PlaybackWidgetUpdater {
                 R.drawable.widget_primary_control_background,
             )
         }
-        val cornerRadiusDp = context.resources.getDimension(R.dimen.widget_background_radius) /
-            context.resources.displayMetrics.density
+        val cornerRadiusDp = playbackWidgetCornerRadiusDp(context)
         views.setInt(R.id.widget_root, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
         if (!compact) {
             listOf(R.id.widget_theme_background, R.id.widget_fallback_background, R.id.widget_main_content)
@@ -344,7 +344,7 @@ internal object PlaybackWidgetUpdater {
                     renderScale = context.resources.displayMetrics.density))
             views.setInt(R.id.widget_theme_background, "setColorFilter", android.graphics.Color.TRANSPARENT)
         } else {
-            views.setImageViewResource(R.id.widget_theme_background, R.drawable.widget_playback_clip)
+            views.setImageViewResource(R.id.widget_theme_background, playbackWidgetTintedBackgroundRes())
             views.setInt(R.id.widget_theme_background, "setColorFilter", visuals.backgroundColor)
         }
         views.setViewVisibility(R.id.widget_theme_background,
@@ -509,14 +509,23 @@ internal object PlaybackWidgetUpdater {
         state: PlaybackWidgetState,
     ): RemoteViews {
         return RemoteViews(context.packageName, layoutRes).also { views ->
-            if (isPlaybackWidgetWithProgress(layoutRes)) applyPlaybackWidgetProgress(views, state)
+            if (isPlaybackWidgetWithProgress(layoutRes)) applyPlaybackWidgetProgress(views, layoutRes, state)
         }
     }
 
     private fun applyPlaybackWidgetProgress(
         views: RemoteViews,
+        @LayoutRes layoutRes: Int,
         state: PlaybackWidgetState,
     ) {
+        if (isBasicPlaybackWidgetLayout(layoutRes)) {
+            views.setTextViewText(R.id.widget_elapsed, state.elapsedText)
+            // ProgressBar 自己会向读屏报进度，图片不会
+            views.setContentDescription(R.id.widget_progress, "${state.elapsedText} / ${state.durationText}")
+            views.setInt(R.id.widget_progress, "setImageLevel",
+                state.progress * (IMAGE_LEVEL_MAX / PLAYBACK_WIDGET_PROGRESS_MAX))
+            return
+        }
         views.setChronometer(
             R.id.widget_elapsed,
             SystemClock.elapsedRealtime() - state.positionMs.coerceAtLeast(0L),
@@ -584,7 +593,7 @@ internal object PlaybackWidgetUpdater {
         hasProgress: Boolean,
     ) {
         val strip = layoutRes == R.layout.widget_playback_4x1
-        val expanded = layoutRes == R.layout.widget_playback_4x2_expanded
+        val expanded = layoutRes == fullPlaybackWidgetLayoutRes(expanded = true)
         val spec = playbackWidgetLayoutSpec(size, hasProgress)
         val density = context.resources.displayMetrics.density
         val padding = if (strip) 8 else spec.horizontalPaddingDp
@@ -643,7 +652,7 @@ internal object PlaybackWidgetUpdater {
 
     private fun isPlaybackWidgetWithProgress(@LayoutRes layoutRes: Int): Boolean {
         return layoutRes == R.layout.widget_playback_4x2 ||
-            layoutRes == R.layout.widget_playback_4x2_expanded
+            layoutRes == R.layout.widget_playback_4x2_expanded || isBasicPlaybackWidgetLayout(layoutRes)
     }
 
     @LayoutRes
@@ -656,11 +665,7 @@ internal object PlaybackWidgetUpdater {
             return R.layout.widget_playback_4x1
         }
         if (layoutRes == R.layout.widget_playback_2x2) return layoutRes
-        return if (shouldUseExpandedFullPlaybackWidgetLayout(size)) {
-            R.layout.widget_playback_4x2_expanded
-        } else {
-            R.layout.widget_playback_4x2
-        }
+        return fullPlaybackWidgetLayoutRes(shouldUseExpandedFullPlaybackWidgetLayout(size))
     }
 
     private fun applyWidgetControlSizes(

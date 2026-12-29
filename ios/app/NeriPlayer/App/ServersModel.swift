@@ -101,8 +101,10 @@ final class ServersModel {
     func playSimilar(to collection: CollectionRef) { similar { try await $0.similarSongs(ref: collection) } }
 
     private func similar(_ find: @escaping (ServerLibrary) async throws -> [Song]) {
+        let choice = app?.player.choose()
         app?.perform {
             let songs = try await find(self.core)
+            guard choice == self.app?.player.latestChoice else { return }
             if songs.isEmpty { self.app?.show("服务器没有提供相似歌曲", symbol: "info.circle") } else { self.app?.player.play(songs) }
         }
     }
@@ -120,11 +122,13 @@ final class ServersModel {
     // MARK: 整台服务器
 
     func continueQueue(from server: String) {
+        let choice = app?.player.choose()
         app?.perform {
             guard let queue = try await self.core.savedQueue(serverId: server), !queue.songs.isEmpty else {
                 self.app?.show("服务器上还没有保存的播放列表", symbol: "info.circle")
                 return
             }
+            guard choice == self.app?.player.latestChoice else { return }
             self.app?.player.play(queue.songs, at: Int(queue.index), startMs: queue.positionMs)
             if !queue.savedBy.isEmpty { self.app?.show("接着放 \(queue.savedBy) 存下的列表", symbol: "play") }
         }

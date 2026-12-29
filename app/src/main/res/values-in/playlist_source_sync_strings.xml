@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">Sumber sinkronisasi otomatis</string>
+    <string name="playlist_source_sync_description">Lagu dari playlist NetEase dan favorit Bilibili yang ditautkan disinkronkan otomatis. Lagu yang Anda tambahkan sendiri tetap disimpan.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Favorit Bilibili</string>
+    <string name="playlist_source_sync_status_idle">Belum disinkronkan</string>
+    <string name="playlist_source_sync_status_success">Tersinkron</string>
+    <string name="playlist_source_sync_status_auth_required">Perlu login</string>
+    <string name="playlist_source_sync_status_incomplete">Data belum lengkap (lagu tetap disimpan)</string>
+    <string name="playlist_source_sync_status_not_found">Sumber tidak tersedia</string>
+    <string name="playlist_source_sync_status_network_error">Kesalahan jaringan</string>
+    <string name="playlist_source_sync_status_failed">Gagal menyinkronkan</string>
+    <string name="playlist_source_sync_offline_notice">Anda offline. Sambungkan kembali untuk menyinkronkan sumber.</string>
+    <string name="playlist_source_sync_in_progress">Sinkronisasi sedang berjalan</string>
+    <string name="playlist_source_sync_result_failed">%1$d sumber gagal disinkronkan. Lagu yang ada tetap disimpan.</string>
+    <string name="playlist_source_sync_result_partial">%1$d ditambahkan, %2$d dihapus; %3$d sumber gagal</string>
+    <string name="playlist_source_sync_result_up_to_date">Sudah yang terbaru</string>
+    <string name="playlist_source_sync_result_updated">Tersinkron: +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">Menyinkronkan sumber tertaut…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">Memeriksa %1$d sumber tertaut</string>
+    <string name="playlist_source_sync_banner_error_title">%1$d sumber tertaut bermasalah</string>
+    <string name="playlist_source_sync_banner_error_subtitle">Lagu yang ada tetap disimpan. Coba lagi atau kelola sumber.</string>
+    <string name="playlist_source_sync_retry">Coba lagi</string>
+    <string name="playlist_source_sync_manage_short">Kelola</string>
+    <string name="playlist_source_sync_picker_title">Pilih sumber sinkronisasi</string>
+    <string name="playlist_source_sync_search_hint">Cari playlist atau folder</string>
+    <string name="playlist_source_sync_picker_confirm">Simpan (%1$d)</string>
+    <string name="playlist_source_sync_login_required">Login ke platform ini dulu untuk memilih playlist atau favorit.</string>
+    <string name="playlist_source_sync_picker_empty">Tidak ada playlist atau folder yang cocok</string>
+    <string name="playlist_source_sync_add_sources">Edit sumber</string>
+    <string name="playlist_source_sync_syncing">Menyinkronkan…</string>
+    <string name="playlist_source_sync_now">Sinkronkan sekarang</string>
+    <string name="playlist_source_sync_auto_toggle">Sinkronisasi otomatis</string>
+    <string name="playlist_source_sync_last_synced">Terakhir disinkronkan: %1$s</string>
+    <string name="playlist_source_sync_never_synced">Belum pernah disinkronkan</string>
+    <string name="playlist_source_sync_empty_title">Belum ada sumber tertaut</string>
+    <string name="playlist_source_sync_empty_subtitle">Tautkan playlist NetEase dan folder favorit Bilibili untuk menggabungkannya di playlist lokal ini.</string>
+    <string name="playlist_source_sync_select_sources">Pilih sumber</string>
+    <string name="playlist_source_sync_remove_source">Lepas tautan sumber</string>
+    <string name="playlist_source_sync_remove_title">Lepas tautan sumber?</string>
+    <string name="playlist_source_sync_remove_message">“%1$s” tidak akan lagi disinkronkan ke playlist ini. Pilih apakah lagu yang hanya berasal dari sumber ini disimpan atau dihapus.</string>
+    <string name="playlist_source_sync_remove_keep_songs">Lepas tautan &amp; simpan lagu</string>
+    <string name="playlist_source_sync_remove_with_songs">Lepas tautan &amp; hapus lagunya</string>
+    <string name="playlist_source_sync_card_error">Gagal sinkron</string>
+    <string name="playlist_source_sync_card_badge">Sinkron otomatis · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="other">Menghapus %1$d lagu yang disinkronkan dari sumber ini</item>
+    </plurals>
+</resources>

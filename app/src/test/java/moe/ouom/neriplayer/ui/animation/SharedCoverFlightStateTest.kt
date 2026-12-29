@@ -76,6 +76,30 @@ class SharedCoverFlightStateTest {
     }
 
     @Test
+    fun stowedMiniPlayerKeepsItsRestingPlaceAndDropsItsArtwork() {
+        val state = SharedCoverFlightState()
+        val cover = Rect(112f, 700f, 160f, 748f)
+        val capsule = Rect(96f, 688f, 1200f, 768f)
+        state.reportSource(cover, 10f, ImageBitmap(2, 2))
+        state.reportMiniPlayerContainer(capsule)
+
+        // 收纳动画逐帧裁剪卡片，最后只剩一条细边
+        state.miniPlayerStowed = true
+        state.reportSource(Rect(112f, 766f, 160f, 768f), 10f, ImageBitmap(3, 3))
+        state.reportMiniPlayerContainer(Rect(96f, 766f, 1200f, 768f))
+        assertEquals(cover, state.miniCoverBounds)
+        assertEquals(capsule, state.miniPlayerContainerBounds)
+        assertNull(state.miniCoverBitmap)
+
+        state.miniPlayerStowed = false
+        val nextCover = Rect(20f, 500f, 68f, 548f)
+        val next = ImageBitmap(4, 4)
+        state.reportSource(nextCover, 10f, next)
+        assertEquals(nextCover, state.miniCoverBounds)
+        assertSame(next, state.miniCoverBitmap)
+    }
+
+    @Test
     fun closingMorphFollowsTheReturningMiniWithoutReplacingItsArtwork() {
         val state = SharedCoverFlightState()
         val initialCover = Rect(54f, 2096f, 159f, 2201f)
