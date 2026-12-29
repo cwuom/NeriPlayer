@@ -235,7 +235,9 @@ nonisolated final class VocalWorker: @unchecked Sendable {
                 return rest(0.001)
             }
             isFilling = false
-            if canCompute, desk.songs.count > 1, !isWaitingOut(desk.songs[1], turn: desk.turn) {
+            // 最热时只备马上要放的，下一首等这首快放完再动手
+            let isNextNear = current.seconds - Double(now) / 1000 < pace.limit
+            if canCompute, isNextNear, desk.songs.count > 1, !isWaitingOut(desk.songs[1], turn: desk.turn) {
                 if let left = restLeft(pace, store, current.feed) { return rest(left) }
                 if try prepareNext(desk.songs[1], desk, model) { return rest(0.001) }
             }
