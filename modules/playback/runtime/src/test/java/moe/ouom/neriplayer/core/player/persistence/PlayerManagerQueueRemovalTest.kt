@@ -846,6 +846,21 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `an answer is only good for the song and the queue it was asked about`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 1) { _, _ ->
+            assertTrue(PlayerScriptPort.isStillOn(songs[1], songs.toList()))
+            assertFalse("another song of the same queue", PlayerScriptPort.isStillOn(songs[0], songs))
+
+            val other = listOf(song(3), song(2))
+            manager.queueStore.publish(other, 1)
+            assertNull("the new queue is at its end as well", PlayerScriptPort.songAhead)
+            assertFalse("the same song in another queue", PlayerScriptPort.isStillOn(songs[1], songs))
+            assertTrue(PlayerScriptPort.isStillOn(songs[1], other))
+        }
+    }
+
+    @Test
     fun `an arrangement from a mod keeps the playing song and is dropped when the queue has changed since`() {
         val songs = listOf(song(1), song(2), song(3))
         withQueue(songs, currentIndex = 1) { fake, commands ->

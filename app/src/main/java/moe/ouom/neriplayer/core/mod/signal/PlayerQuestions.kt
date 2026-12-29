@@ -55,12 +55,13 @@ private suspend fun extendQueue(playback: ModPlayback) {
         emptied.askingAt(song.stableKey())
         awaitPlaying()
         delay(ENDING_SETTLE_MILLIS)
-        if (!isEnding(queue)) return@collectLatest
+        if (!isEnding(song, queue)) return@collectLatest
         // 和电台补歌一样，不要「不喜欢」名单里的歌，不然接上去也会被跳过，又要再问一次
         val screening = dislikes?.screen()
         val (more, held) = newSongs(queue, playback.more(song, queue.size)).partition { screening?.allows(it) != false }
         withContext(Dispatchers.Main) {
-            if (!isEnding(queue)) return@withContext
+            // 换了队列而新的也在结尾时，这里可能还没来得及取消。作废的回答不能接上去，也不能算跳过
+            if (!isEnding(song, queue)) return@withContext
             if (more.isEmpty()) emptied.hold(held) else if (!PlayerScriptPort.rearrangeQueue(queue, queue + more)) return@withContext
             if (screening == null) return@withContext
             screening.countOnce(emptied.counted)
@@ -69,10 +70,10 @@ private suspend fun extendQueue(playback: ModPlayback) {
     }
 }
 
-/** 队列是大家的、在别的设备上，或者用户定了放完就停时，都不替他接着放 */
-private fun isEnding(queue: List<SongItem>): Boolean {
+/** 还在 [queue] 的结尾放着 [song]。队列是大家的、在别的设备上，或者用户定了放完就停时，都不替他接着放 */
+private fun isEnding(song: SongItem, queue: List<SongItem>): Boolean {
     val timer = PlayerManager.sleepTimerManager.timerState.value
-    return PlayerScriptPort.queueIndex in queue.indices && PlayerScriptPort.songAhead == null &&
+    return PlayerScriptPort.isStillOn(song, queue) && PlayerScriptPort.queueIndex in queue.indices && PlayerScriptPort.songAhead == null &&
         PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_OFF &&
         !PlayerScriptPort.queueIsShared && !PlayerScriptPort.queueIsRemote &&
         !(timer.isActive && timer.mode == SleepTimerMode.FINISH_PLAYLIST)

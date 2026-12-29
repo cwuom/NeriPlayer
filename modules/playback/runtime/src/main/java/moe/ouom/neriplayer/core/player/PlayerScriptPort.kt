@@ -50,6 +50,10 @@ object PlayerScriptPort {
     /** 现在是哪一首 */
     val songKey: String? get() = PlayerManager.currentSongFlow.value?.stableKey()
 
+    /** 还在放 [queue] 里的 [song]。换了歌或者换了队列，为它们问来的回答就作废了 */
+    fun isStillOn(song: SongItem, queue: List<SongItem>): Boolean =
+        songKey == song.stableKey() && PlayerManager.currentQueueFlow.value == queue
+
     /** 正在和别人一起听。队列是大家的，模组不该替所有人决定 */
     val queueIsShared: Boolean get() = LanPlaybackBinding.active || PlayerManager.isListenTogetherActive()
 
