@@ -83,6 +83,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
+import moe.ouom.neriplayer.ui.screen.podcast.recordPodcastOpen
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
@@ -339,7 +340,7 @@ internal fun ExploreHostScreen(
                                 .fillMaxSize()
                                 .clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
                         ) {
-                            CompositionLocalProvider(LocalPodcastOpener provides PodcastOpener({ captureExploreScrollPosition(); openExploreSelectedItem(ExploreSelectedItem.NeteasePodcast(it)) })) {
+                            CompositionLocalProvider(LocalPodcastOpener provides PodcastOpener({ captureExploreScrollPosition(); recordPodcastOpen(it); openExploreSelectedItem(ExploreSelectedItem.NeteasePodcast(it)) })) {
                             ExploreModPlaylistOpener({ captureExploreScrollPosition(); openExploreSelectedItem(it) }) { ExploreScreen(
                                 gridState = gridState,
                                 topAppBarState = topAppBarState,

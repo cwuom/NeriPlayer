@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.ui.screen.podcast
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
 import moe.ouom.neriplayer.ui.util.savedNumber
 import moe.ouom.neriplayer.ui.util.savedString
@@ -24,6 +26,20 @@ internal class PodcastOpener(
 }
 
 internal val LocalPodcastOpener = staticCompositionLocalOf<PodcastOpener?> { null }
+
+/** 打开一档播客时记进「继续播放」，和歌单一样按最近打开排序 */
+internal fun recordPodcastOpen(radio: NeteasePodcastRadio) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.recordOpen(
+            id = radio.id,
+            name = radio.name,
+            picUrl = radio.coverUrl,
+            // 刚开的播客可能还没有单集，记 0 会被当成空歌单删掉
+            trackCount = radio.programCount.coerceAtLeast(1),
+            source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST
+        )
+    }
+}
 
 /** 导航状态只存打开时已经知道的那些，其余的打开以后重新取 */
 internal fun NeteasePodcastRadio.toSaveMap(): HashMap<String, Any?> = hashMapOf(

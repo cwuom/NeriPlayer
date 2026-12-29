@@ -237,6 +237,9 @@ private fun ContinueSlot(model: ContinueCardModel) {
     )
 }
 
+internal fun isPodcastContinueEntry(entry: UsageEntry): Boolean =
+    entry.source.equals(PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, ignoreCase = true)
+
 internal fun resolveHomeContinuePlaylist(
     entry: UsageEntry,
     lookup: Map<Long, LocalPlaylist>,
@@ -264,10 +267,19 @@ private fun ContinueCard(
     modifier: Modifier = Modifier
 ) {
     val displayName = rememberContinueDisplayName(entry)
+    val countText = continueCardCountText(entry)
     val coverUrl = rememberContinueCoverUrl(entry, localPlaylist, localFilesCoverCandidates)
     val subject = { localPlaylist?.modSubject(displayName) ?: entry.modSubject(displayName) }
-    ContinueCardSurface(entry, displayName, coverUrl, onClick, onRemove, offlineMode, modifier, subject)
+    ContinueCardSurface(entry, displayName, countText, coverUrl, onClick, onRemove, offlineMode, modifier, subject)
 }
+
+@Composable
+private fun continueCardCountText(entry: UsageEntry): String =
+    if (isPodcastContinueEntry(entry)) {
+        pluralStringResource(CoreCommonR.plurals.podcast_episode_count, entry.trackCount, entry.trackCount)
+    } else {
+        pluralStringResource(AppR.plurals.home_song_count_format, entry.trackCount, entry.trackCount)
+    }
 
 @Composable
 private fun rememberContinueDisplayName(entry: UsageEntry): String {
@@ -331,6 +343,7 @@ internal fun continueCoverPlaylist(
 private fun ContinueCardSurface(
     entry: UsageEntry,
     displayName: String,
+    countText: String,
     coverUrl: String?,
     onClick: () -> Unit,
     onRemove: () -> Unit,
@@ -354,7 +367,7 @@ private fun ContinueCardSurface(
             )
     ) {
         HomeRecordCard(coverUrl, offlineMode, interactions) {
-            ContinueCardDetails(displayName, entry.trackCount, Modifier.weight(1f))
+            ContinueCardDetails(displayName, countText, Modifier.weight(1f))
         }
         ContinueRemoveMenu(
             expanded = showMenu,
@@ -369,7 +382,7 @@ private fun ContinueCardSurface(
 }
 
 @Composable
-private fun ContinueCardDetails(displayName: String, trackCount: Int, modifier: Modifier) {
+private fun ContinueCardDetails(displayName: String, countText: String, modifier: Modifier) {
     Column(modifier) {
         Text(
             text = displayName,
@@ -380,7 +393,7 @@ private fun ContinueCardDetails(displayName: String, trackCount: Int, modifier: 
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = pluralStringResource(AppR.plurals.home_song_count_format, trackCount, trackCount),
+            text = countText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             overflow = TextOverflow.Ellipsis,

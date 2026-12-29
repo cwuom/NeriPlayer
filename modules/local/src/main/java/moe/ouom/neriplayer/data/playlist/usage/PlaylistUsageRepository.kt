@@ -162,6 +162,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
     companion object {
         const val SOURCE_LOCAL = "local"
         const val SOURCE_LOCAL_ARTIST = "localArtist"
+        const val SOURCE_NETEASE_PODCAST = "neteasePodcast"
 
         @Volatile
         private var instance: PlaylistUsageRepository? = null
