@@ -60,8 +60,11 @@ internal data class MeasuredBlur(
 
 /** 只描述这台设备，不进同步和配置导出 */
 internal class MeasuredBlurStore(context: Context, systemBuild: String = Build.VERSION.INCREMENTAL) {
+    // 这一份和进程一样久，不能带着界面的 Context
+    private val application = context.applicationContext
+
     // 光是打开也要访问磁盘，等真的要读写时再打开
-    private val preferences by lazy { openPreferences(context) }
+    private val preferences by lazy { openPreferences(application) }
     private val basis = "$MEASURING_RULES/$systemBuild"
 
     /** 要等磁盘，不能在主线程调 */

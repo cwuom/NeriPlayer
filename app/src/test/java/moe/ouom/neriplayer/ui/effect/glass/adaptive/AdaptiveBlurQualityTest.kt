@@ -301,6 +301,32 @@ class AdaptiveBlurQualityTest {
         assertEquals(emptyList<Thread>(), storage.threads)
     }
 
+    /** 界面关了，放着歌进程还在。还拿着那个界面的话，它就一直占着内存 */
+    @Test
+    fun `the result is stored without the screen it was measured on`() {
+        val screen = ClosableScreen(context)
+        val store = MeasuredBlurStore(screen)
+        screen.closed = true
+
+        store.save(MeasuredBlur(Low))
+
+        assertEquals(Low, MeasuredBlurStore(context).load().quality)
+    }
+
+    private class ClosableScreen(base: Context) : ContextWrapper(base) {
+        var closed = false
+
+        override fun getApplicationContext(): Context {
+            check(!closed) { "a closed screen is still in use" }
+            return super.getApplicationContext()
+        }
+
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            check(!closed) { "a closed screen is still in use" }
+            return super.getSharedPreferences(name, mode)
+        }
+    }
+
     /** 记下是哪些线程打开了设置文件 */
     private class StorageAccess(base: Context) : ContextWrapper(base) {
         val threads = CopyOnWriteArrayList<Thread>()
