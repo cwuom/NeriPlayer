@@ -43,23 +43,21 @@ class PlaylistSelectionMoreMenuTest {
     fun assumeDeviceUnlocked() = assumeComposeHostAvailable()
 
     @Test
-    fun secondaryActionsStayCollapsedAndInsertDispatchesOnce() {
+    fun secondaryActionsStayCollapsedAndDispatchOnce() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        var insertCount = 0
+        var curateCount = 0
         composeRule.setContent {
             MaterialTheme {
                 PlaylistSelectionActions(
                     allSelected = false,
                     onToggleSelectAll = {},
-                    canSync = true,
-                    onSync = {},
-                    canInsert = true,
-                    onInsert = { insertCount += 1 }
+                    canCurate = true,
+                    onCurate = { curateCount += 1 }
                 )
             }
         }
-        val insertText = context.getString(AppR.string.playlist_insert_action)
-        composeRule.onNodeWithText(insertText).assertDoesNotExist()
+        val curateText = context.getString(AppR.string.song_completion_choose_title)
+        composeRule.onNodeWithText(curateText).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_select_all))
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_export_playlist))
@@ -70,9 +68,12 @@ class PlaylistSelectionMoreMenuTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.cd_export_playlist))
             .assertDoesNotExist()
-        composeRule.onNodeWithText(insertText).performClick()
-        composeRule.runOnIdle { assertEquals(1, insertCount) }
-        composeRule.onNodeWithText(insertText).assertDoesNotExist()
+        // 插入和同步在底部的托盘上
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_insert_action)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.local_playlist_sync_netease_playlist)).assertDoesNotExist()
+        composeRule.onNodeWithText(curateText).performClick()
+        composeRule.runOnIdle { assertEquals(1, curateCount) }
+        composeRule.onNodeWithText(curateText).assertDoesNotExist()
     }
 
     @Test
@@ -84,8 +85,8 @@ class PlaylistSelectionMoreMenuTest {
                 PlaylistSelectionActions(
                     allSelected = false,
                     onToggleSelectAll = { selectAllCount += 1 },
-                    canInsert = false,
-                    onInsert = {}
+                    canCurate = false,
+                    onCurate = {}
                 )
             }
         }
@@ -96,7 +97,7 @@ class PlaylistSelectionMoreMenuTest {
             .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
             .performClick()
-        composeRule.onNodeWithText(context.getString(AppR.string.playlist_insert_action))
+        composeRule.onNodeWithText(context.getString(AppR.string.song_completion_choose_title))
             .assertIsNotEnabled()
     }
 
@@ -151,8 +152,8 @@ class PlaylistSelectionMoreMenuTest {
                             PlaylistSelectionActions(
                                 allSelected = false,
                                 onToggleSelectAll = {},
-                                canSync = true,
-                                onSync = {}
+                                canCurate = true,
+                                onCurate = {}
                             )
                         }
                     )
