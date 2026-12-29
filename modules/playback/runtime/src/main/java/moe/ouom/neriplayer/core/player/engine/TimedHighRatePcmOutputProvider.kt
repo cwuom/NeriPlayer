@@ -51,6 +51,7 @@ private class RoutedAudioOutput(
     }
 
     override fun release() {
+        // 先让各处放开音轨，super.release() 之后它随时会在另一条线程上被释放
         onPlayback(output.audioTrack, false)
         super.release()
     }

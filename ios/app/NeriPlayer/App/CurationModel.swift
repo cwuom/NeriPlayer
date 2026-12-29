@@ -27,8 +27,9 @@ final class CurationModel {
                   searchParallelism: Int32(searching), writeParallelism: Int32(writing))
         }
 
+        var hasWork: Bool { shared.hasWork }
         /// 选了要补封面，却一个来源都不给
-        var isUseful: Bool { shared.hasWork && (covers == .skip || usesFolderCover || usesOnlineCover) }
+        var isUseful: Bool { hasWork && (covers == .skip || usesFolderCover || usesOnlineCover) }
     }
 
     @ObservationIgnored private let core: MusicCore

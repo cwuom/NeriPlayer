@@ -82,9 +82,10 @@ struct ModActivityPage: View {
                         ForEach(day.deeds) { deed in ModDeedRow(deed: deed, isOpen: openId == deed.id) { openId = openId == deed.id ? nil : deed.id } }
                     }
                 }
+                // 跟在数字和筛选下面，字大或者屏幕矮也不会叠在一起
+                if shown.isEmpty { emptiness(deeds).listRowBackground(Color.clear).listRowSeparator(.hidden) }
             }
         }
-        .overlay { if let deeds { emptiness(deeds, shown) } }
         .animation(Motion.gentle, value: filter)
         .navigationTitle("执行轨迹")
         .navigationBarTitleDisplayMode(.inline)
@@ -190,12 +191,11 @@ struct ModActivityPage: View {
     }
 
     @ViewBuilder
-    private func emptiness(_ deeds: [ModDeed], _ shown: [ModDeed]) -> some View {
+    private func emptiness(_ deeds: [ModDeed]) -> some View {
         if deeds.isEmpty {
             ContentUnavailableView("还没有记录", systemImage: "point.topleft.down.to.point.bottomright.curvepath", description: Text("用一用这个模组，它做的事会列在这里"))
-                .allowsHitTesting(false)
-        } else if shown.isEmpty {
-            ContentUnavailableView("没有符合的记录", systemImage: "magnifyingglass").allowsHitTesting(false)
+        } else {
+            ContentUnavailableView("没有符合的记录", systemImage: "magnifyingglass")
         }
     }
 

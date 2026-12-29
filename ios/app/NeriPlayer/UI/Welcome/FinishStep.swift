@@ -119,6 +119,7 @@ struct FinishStep: View {
     /// 点一下选过的内容，回到那一步去改
     let edit: (WelcomeStep) -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let settings = app.settings
@@ -180,7 +181,8 @@ struct FinishStep: View {
                 // 有的语言这几个字很长。占两行，下面的几个选择仍然对齐
                 Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                value.font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
+                value.font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).minimumScaleFactor(typeSize.isAccessibilitySize ? 0.6 : 0.7).multilineTextAlignment(.leading)
             }
             .padding(13)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

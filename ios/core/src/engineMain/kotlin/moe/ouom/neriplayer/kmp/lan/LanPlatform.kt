@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.lan
 
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.Song
 
 /** 局域网一起听要系统帮忙的事，iOS 上由 Swift 实现。都在主线程上调用，也在主线程上回答 */
@@ -14,7 +15,7 @@ interface LanPlatform {
     fun cover(reference: String, pixels: Int, onReady: (String?) -> Unit)
 
     /** 本机文件里自带的歌词 */
-    fun lyrics(song: Song, onReady: (String?) -> Unit)
+    fun lyrics(song: Song, onReady: (LyricTexts?) -> Unit)
 }
 
 /** 房主手里的一份声音：本机文件，或者还在往缓存里下的 */

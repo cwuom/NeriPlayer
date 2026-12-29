@@ -210,7 +210,7 @@ struct ModDeedText {
     /// 搜索时看得见的字都算，技术名称也算
     static func matches(_ deed: ModDeed, _ query: String) -> Bool {
         let query = query.trimmed
-        return query.isEmpty || [title(deed), detail(deed), problem(deed), deed.name, right(deed.right)].contains { $0?.localizedCaseInsensitiveContains(query) == true }
+        return query.isEmpty || [title(deed), detail(deed), problem(deed), result(deed).map { String(localized: $0) }, deed.name, right(deed.right)].contains { $0?.localizedCaseInsensitiveContains(query) == true }
     }
 
     /// 复制和分享用的文字，和屏幕上看到的一样，再加上技术名称

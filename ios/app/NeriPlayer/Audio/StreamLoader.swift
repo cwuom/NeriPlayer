@@ -112,6 +112,20 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
     }
 
+    /// 缺的部分连着几次都要不来，多半是断网或者地址过期了
+    var isOutOfReach: Bool { cache.queue.sync { fillFailures >= 5 } }
+
+    /// 一直要不来以后，再试着要一段，通了 `isOutOfReach` 就变回来。还在歇着的时候叫它不会多要
+    func askAgain() {
+        cache.queue.sync {
+            guard let entry, entry.info.isHeadReady, let length = entry.info.contentLength else { return }
+            let from = entry.info.ranges.contiguousEnd(from: 0)
+            guard from < length else { return fillFailures = 0 }
+            guard filler == nil, !head.isWholeFile, !isPlayerFetching(from) else { return }
+            fill(entry, from: from, to: min(length, from + 2 << 20))
+        }
+    }
+
     /// 说给播放器听时拆开了的 FLAC，拆开以后有多长。别的文件是空的
     var unpackedLength: Int64? { cache.queue.sync { if case .unpacked(let audio) = guise { audio.length } else { nil } } }
 
@@ -173,33 +187,43 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private final class Filler: StreamTransferHandler {
         private weak var loader: StreamLoader?
         private(set) var offset: Int64
+        private let start: Int64
         var task: URLSessionDataTask?
-        init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset) = (loader, offset) }
+        init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset, start) = (loader, offset, offset) }
 
         func received(_ response: HTTPURLResponse) -> Bool {
-            response.statusCode == 206 && StreamLoader.problem(with: response) == nil
+            response.statusCode == 206 && StreamLoader.problem(with: response) == nil && StreamLoader.part(response)?.lowerBound == offset
                 && StreamLoader.totalLength(response) == loader?.entry?.info.contentLength
         }
 
         func received(_ data: Data) {
             guard let loader, let entry = loader.entry else { return }
-            loader.fillFailures = 0
-            try? loader.write(data, to: entry, at: offset)
-            offset += Int64(data.count)
+            do {
+                try loader.write(data, to: entry, at: offset)
+                loader.fillFailures = 0
+                offset += Int64(data.count)
+            } catch {
+                // 磁盘写不进去，再要一遍还是存不下
+                loader.fillFailures = max(loader.fillFailures, 3)
+                task?.cancel()
+            }
             loader.releaseJoined()
         }
 
         func finished(_ error: (any Error)?) {
             guard let loader else { return }
             task = nil
-            if error == nil {
+            // 说成功了却什么都没给的，再要一遍多半还是这样
+            if error == nil, offset > start {
                 loader.filler = nil
             } else {
                 loader.fillFailures += 1
-                // 失败了歇一会儿再让人来要，不连着敲服务器
-                loader.cache.queue.asyncAfter(deadline: .now() + 2) { [weak loader] in
-                    loader?.filler = nil
-                    loader?.releaseJoined()
+                // 失败了歇一会儿再让人来要，不连着敲服务器。一直要不来的越歇越久，最多一分钟
+                let rest = 2 << min(5, max(0, loader.fillFailures - 4))
+                loader.cache.queue.asyncAfter(deadline: .now() + .seconds(rest)) { [weak loader, self] in
+                    guard let loader, loader.filler === self else { return }
+                    loader.filler = nil
+                    loader.releaseJoined()
                 }
             }
             loader.releaseJoined()
@@ -269,6 +293,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         /// 正在下载的这一趟从原文件哪里开始，接下来写到哪里
         var start: Int64 = 0
         var writeOffset: Int64 = 0
+        /// 服务器不管从哪里要都从前面发起，要等它一路发到想要的地方
+        var isCatchingUp = false
         var attempts = 0
         /// 已经排好队接着喂，不用再排一次
         var isQueued = false
@@ -277,6 +303,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             self.request = request
             position = request.dataRequest?.requestedOffset ?? 0
         }
+
+        /// 正在下的这一趟接着就是 `offset`，等着就行
+        func reaches(_ offset: Int64) -> Bool { task != nil && (writeOffset == offset || isCatchingUp && writeOffset < offset) }
 
         func end(length: Int64) -> Int64 {
             guard let data = request.dataRequest else { return position }
@@ -419,7 +448,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             hand(job, sound)
         case .needs(let range, let isGuess):
             // 正在往这里下，来一点喂一点
-            guard job.task == nil || job.writeOffset != range.lowerBound else { return }
+            guard !job.reaches(range.lowerBound) else { return }
             job.task?.cancel()
             obtain(job, entry, from: range.lowerBound, to: isGuess ? range.upperBound : max(range.upperBound, audio.fileEnd(for: end)))
         case .damaged: finish(job, error: URLError(.cannotOpenFile))
@@ -458,7 +487,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             return hand(job, (data + Data(count: audio.frameBytes - data.count)).dropFirst(skipped).prefix(Int(min(Int64(audio.frameBytes), end - job.position))))
         }
         // 正在往这里下，来一点喂一点
-        guard job.task == nil || job.writeOffset != ready else { return }
+        guard !job.reaches(ready) else { return }
         job.task?.cancel()
         obtain(job, entry, from: ready, to: audio.fileEnd(for: end))
     }
@@ -539,7 +568,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
     private func fetch(_ job: Job, _ entry: CacheEntry, from: Int64, end: Int64) {
         let stop = min(end, entry.info.ranges.nextStart(after: from) ?? end)
-        (job.start, job.writeOffset) = (from, from)
+        (job.start, job.writeOffset, job.isCatchingUp) = (from, from, false)
         let transfer = Transfer(loader: self, job: job)
         job.transfer = transfer
         job.task = network.start(request(from: from, to: stop), handler: transfer)
@@ -603,6 +632,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
         let entry = openEntry()
         if response.statusCode == 206 {
+            guard Self.part(response)?.lowerBound == 0 else {
+                failWaiting(URLError(.badServerResponse))
+                return false
+            }
             entry.describe(length: Self.totalLength(response), mimeType: response.mimeType)
         } else {
             head.isWholeFile = true
@@ -664,6 +697,14 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         response.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) }
     }
 
+    /// 发来的是哪一段。中间的代理可能不管要的是哪一段，照旧发开头
+    private static func part(_ response: HTTPURLResponse) -> Range<Int64>? {
+        guard let range = response.value(forHTTPHeaderField: "Content-Range")?.lowercased(), let mark = range.range(of: "bytes") else { return nil }
+        let ends = range[mark.upperBound...].prefix { $0 != "/" }.split(separator: "-").map { Int64($0.trimmingCharacters(in: .whitespaces)) }
+        guard ends.count == 2, let first = ends[0], let last = ends[1], first <= last, last < .max else { return nil }
+        return first..<last + 1
+    }
+
     // MARK: 数据请求
 
     /// 磁盘满时先把别的歌的缓存让出来，再写一次
@@ -720,7 +761,13 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let isPart = response.statusCode == 206
         let length = isPart ? Self.totalLength(response) : response.expectedContentLength > 0 ? response.expectedContentLength : entry.info.contentLength
         guard length == entry.info.contentLength else { return refuse(job, entry) }
-        job.writeOffset = isPart ? job.start : 0
+        // 从前面发起的照样能用，只是要等；从后面发起的中间缺一块，接不上
+        // 没到要的地方就结束了的，收下来也是白收
+        guard let part = isPart ? Self.part(response) : 0..<Int64.max, part.contains(job.start) else {
+            finish(job, error: URLError(.badServerResponse))
+            return false
+        }
+        (job.writeOffset, job.isCatchingUp) = (part.lowerBound, !isPart || part.lowerBound < job.start)
         return true
     }
 
@@ -744,9 +791,14 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
     private func store(_ data: Data, _ job: Job) {
         guard jobs[ObjectIdentifier(job.request)] === job, !data.isEmpty else { return }
-        job.attempts = 0
         let entry = openEntry()
         let offset = job.writeOffset
+        // 送来了要的那一段才算通了。总发开头的服务器，再要多少遍都一样
+        if offset + Int64(data.count) > job.start {
+            (job.attempts, fillFailures) = (0, 0)
+            // 播放器这边通了，正歇着的不用再歇
+            if filler?.task == nil { filler = nil }
+        }
         // 实在写不下时不缓存，也要能接着听
         var isStored = true
         do { try write(data, to: entry, at: offset) } catch { isStored = false }
@@ -777,7 +829,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         guard jobs[ObjectIdentifier(job.request)] === job else { return }
         job.task = nil
         if (error as? URLError)?.code == .cancelled { return }
-        // 收到过数据时 attempts 是 0；一个字节都没来的“成功”也算失败，否则会原地打转
+        // 收到过要的数据时 attempts 是 0；一个字节都没来的“成功”也算失败，否则会原地打转
         job.attempts += 1
         guard job.attempts <= 5 else { return finish(job, error: error ?? URLError(.zeroByteResource)) }
         guard error != nil || job.attempts > 1 else { return advance(job) }

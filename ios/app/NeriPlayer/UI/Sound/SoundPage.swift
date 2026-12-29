@@ -157,6 +157,14 @@ private struct BalanceRow: View {
     }
 }
 
+/// 播放页菜单和音效页里能直接点的几种速度
+nonisolated enum PlaybackSpeed {
+    static let usual: [Float] = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2]
+
+    /// 菜单里总要有现在用的这一种，不然看不出放的是几倍
+    static func choices(with current: Float) -> [Float] { (usual.filter { abs($0 - current) >= 0.01 } + [current]).sorted() }
+}
+
 private struct SpeedSection: View {
     @Environment(AppModel.self) private var app
 
@@ -171,7 +179,7 @@ private struct SpeedSection: View {
             SoundSection(isOn: effects.speedEnabled) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
-                        ForEach([0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2] as [Float], id: \.self) { speed in
+                        ForEach(PlaybackSpeed.usual, id: \.self) { speed in
                             Chip(title: Text(verbatim: SoundFormat.multiplier(speed)), isSelected: abs(effects.storedSpeed - speed) < 0.01) {
                                 withAnimation(Motion.snappy) { sound.settings.effects.storedSpeed = speed }
                             }

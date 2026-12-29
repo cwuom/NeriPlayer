@@ -53,6 +53,9 @@ abstract class NeriPlayerBaseWidgetProvider(
             appWidgetIds = appWidgetIds,
             reason = "app_widget_update",
         )
+        appWidgetIds.firstOrNull()?.let { id ->
+            PlaybackWidgetSelfCheck.start(context, id, layoutRes, transparent)
+        }
     }
 
     override fun onAppWidgetOptionsChanged(

@@ -43,7 +43,7 @@ private extension ServerLikesStatus {
         case .syncing: "正在同步收藏…"
         case .synced: "收藏已同步"
         case .failed: "上次同步失败，下次打开应用或改动收藏时会再试"
-        case .held: "服务器上一下子少了很多喜欢的歌，这里先全部留着。想加回服务器，请关掉再打开这个开关；确实不要了，请在这里取消喜欢"
+        case .held: "服务器上一下子少了很多喜欢的歌，这里先全部留着。想加回服务器，请在“编辑服务器”里关掉再打开“音乐服务器收藏同步”；确实不要了，请在“我喜欢的音乐”里取消喜欢"
         default: nil
         }
     }
@@ -193,6 +193,8 @@ struct ServerArtistMore: View {
 /// 往服务器的歌单里加歌
 struct ServerPlaylistTargets: View {
     let playlists: Loadable<[CollectionRef]>
+    /// 选中的歌里有几首不是这台服务器的
+    var skipped = 0
     let retry: () -> Void
     let create: (String) -> Void
     let choose: (CollectionRef) -> Void
@@ -210,6 +212,8 @@ struct ServerPlaylistTargets: View {
                     Button { choose(item) } label: { ShelfLabel(cover: item.coverUrl, symbol: item.symbol, title: item.title, count: item.trackCount) }.buttonStyle(.plain)
                 }
             }
+        } footer: {
+            if skipped > 0 { Text("只有这台服务器上的歌能加进去，其余 \(skipped) 首会跳过") }
         }
         .listRowSeparator(.hidden)
     }

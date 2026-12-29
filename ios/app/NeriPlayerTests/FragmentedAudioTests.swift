@@ -172,6 +172,20 @@ struct FragmentedAudioTests {
         }
     }
 
+    /// 大到离谱的长度，乘起来、加起来都不能溢出
+    @Test func absurdNumbersAreNotTrusted() throws {
+        let sample = try song()
+        for bytes in [[UInt8](repeating: 0xFF, count: 4), [0x7F, 0xFF, 0xFF, 0xFF], [UInt8](repeating: 0xFF, count: 8), [0x7F] + [UInt8](repeating: 0xFF, count: 7)] {
+            for at in 0..<1_400 {
+                var broken = sample
+                broken.replaceSubrange(at..<at + bytes.count, with: bytes)
+                guard case .ready(let audio) = FragmentedAudio.read(broken, fileLength: Int64(broken.count)) else { continue }
+                #expect(audio.fragments.last!.end <= Int64(broken.count))
+                _ = audio.index.count
+            }
+        }
+    }
+
     @Test func aVeryLongOneUsesWideNumbers() throws {
         let audio = try reading(song(repeating: 1_000, claimed: 1_200))
         #expect(audio.length > 1 << 32)

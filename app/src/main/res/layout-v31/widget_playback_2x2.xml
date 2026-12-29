@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_playback_background">
-    <ImageView android:id="@+id/widget_fallback_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_playback_background" android:visibility="gone" />
-    <ImageView android:id="@+id/widget_theme_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_playback_clip" android:visibility="gone" />
+    <ImageView android:id="@+id/widget_fallback_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:visibility="gone" />
+    <ImageView android:id="@+id/widget_theme_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:visibility="gone" />
     <FrameLayout android:id="@+id/widget_album_shell" android:layout_width="match_parent" android:layout_height="match_parent">
-        <ImageView android:id="@+id/widget_album_art" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/widget_album_art" android:scaleType="fitXY" android:src="@drawable/ic_neriplayer_round" />
+        <ImageView android:id="@+id/widget_album_art" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/widget_album_art" android:scaleType="fitXY" android:src="@drawable/widget_default_artwork" />
         <ImageView android:id="@+id/widget_album_scrim" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_compact_scrim" />
     </FrameLayout>
     <RelativeLayout android:id="@+id/widget_main_content" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingStart="6dp" android:paddingTop="8dp" android:paddingEnd="6dp" android:paddingBottom="6dp">

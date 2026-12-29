@@ -27,7 +27,7 @@ private struct LyricWidgetView: View {
                     .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 Spacer(minLength: 0)
                 if let song = entry.song {
-                    CommandButton(command: .toggle, symbol: song.isPlaying ? "pause.fill" : "play.fill", title: song.isPlaying ? "暂停" : "播放", size: 14).frame(width: 34, height: 28)
+                    CommandButton(command: song.isPlaying ? .pause : .play, symbol: song.isPlaying ? "pause.fill" : "play.fill", title: song.isPlaying ? "暂停" : "播放", size: 14).frame(width: 34, height: 28)
                 }
             }
             Spacer(minLength: 0)

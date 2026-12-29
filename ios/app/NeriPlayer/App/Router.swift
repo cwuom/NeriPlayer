@@ -62,16 +62,46 @@ final class Router {
     var songSheet: SongSheetRequest?
     /// 从提示里的按钮打开的模组登录
     var signingIn: ModSignInRequest?
+    /// 从外面打开过几次。短链接要联网才知道是什么，等的时候又点了别的，就不用再跳过去
+    @ObservationIgnored var arrivals = 0
+
+    /// 现在这个标签里一层层打开的页面
+    private var path: [Route] {
+        get {
+            switch tab {
+            case .home: homePath
+            case .explore: explorePath
+            case .library: libraryPath
+            case .settings: settingsPath
+            case .playlist: playlistPath
+            }
+        }
+        set {
+            switch tab {
+            case .home: homePath = newValue
+            case .explore: explorePath = newValue
+            case .library: libraryPath = newValue
+            case .settings: settingsPath = newValue
+            case .playlist: playlistPath = newValue
+            }
+        }
+    }
 
     func open(_ route: Route) {
         showsPlayer = false
-        switch tab {
-        case .home: homePath.append(route)
-        case .explore: explorePath.append(route)
-        case .library: libraryPath.append(route)
-        case .settings: settingsPath.append(route)
-        case .playlist: playlistPath.append(route)
-        }
+        path.append(route)
+    }
+
+    /// 从应用外面点进来的。这个标签里已经开着它就回到它，不然点几次就叠几层，要按几次返回才退得完
+    func reveal(_ route: Route) {
+        guard let index = path.lastIndex(where: { Self.isSame($0, route) }) else { return open(route) }
+        showsPlayer = false
+        if index < path.count - 1 { path = Array(path[...index]) }
+    }
+
+    /// 链接里的歌单还不知道名字和封面，只比是不是同一张
+    private static func isSame(_ one: Route, _ other: Route) -> Bool {
+        if case .collection(let one) = one, case .collection(let other) = other { one.key == other.key } else { one == other }
     }
 
     func openPlayer(at spot: ModPlayerSpot) {
@@ -80,17 +110,26 @@ final class Router {
         showsPlayer = true
     }
 
-    /// 从外面打开页面时，先收起正盖在上面的面板
-    func closeSheets() {
+    /// 从外面打开页面时，先收起正盖在上面的面板。面板还没收完就换页，新的一页会是空白的
+    func closeSheets(keepsPlayer: Bool) async {
         addingToPlaylist = nil
         songSheet = nil
         signingIn = nil
         showsTogether = false
         // 页面自己弹的面板这里不认识，从最底下一起收，不然新页面会在它后面打开。引导页和播放页有自己的开关
         let settings = AppModel.shared.settings
-        guard !showsPlayer, settings.hasOnboarded, settings.hasConsented else { return }
+        guard settings.hasOnboarded, settings.hasConsented else { return }
         let scene = UIApplication.shared.windowScenes.first { $0.activationState != .background }
-        scene?.keyWindow?.rootViewController?.dismiss(animated: true)
+        guard let bottom = scene?.keyWindow?.rootViewController else { return }
+        if !showsPlayer {
+            bottom.dismiss(animated: true)
+        } else if keepsPlayer {
+            return
+        } else {
+            showsPlayer = false
+        }
+        // 正常半秒就收完了
+        for _ in 0..<30 where bottom.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func findSongs() {
@@ -98,15 +137,7 @@ final class Router {
         tab = .explore
     }
 
-    func popToRoot() {
-        switch tab {
-        case .home: homePath = []
-        case .explore: explorePath = []
-        case .library: libraryPath = []
-        case .settings: settingsPath = []
-        case .playlist: playlistPath = []
-        }
-    }
+    func popToRoot() { path = [] }
 
     /// 屏幕合上后没有侧栏了，停在侧栏歌单里的人要换到媒体库的同一张歌单
     func leaveSidebar(_ playlists: [LocalPlaylist]) {

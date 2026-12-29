@@ -7,28 +7,54 @@ enum DeepLink {
 
     static func page(_ name: String) -> URL { URL(string: "\(scheme)://page/\(name)")! }
 
+    /// 第几次点链接。刚启动时要等一会儿才能跳，这中间又点了别的，就只去最后那个
+    private static var turn = 0
+
     /// 只负责跳转，不会自己开始播放，免得网页上的链接弄出声音
     static func handle(_ url: URL, app: AppModel, router: Router) {
         guard url.scheme == scheme else { return app.open(file: url) }
-        router.closeSheets()
+        turn += 1
+        let turn = turn
+        Task {
+            await router.closeSheets(keepsPlayer: url.host() == "page" && ["player", "lyrics"].contains(url.lastPathComponent))
+            await follow(url, turn, app: app, router: router)
+        }
+    }
+
+    private static func follow(_ url: URL, _ turn: Int, app: AppModel, router: Router) async {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch url.host() {
-        case "page": open(page: url.lastPathComponent, app: app, router: router)
+        case "page":
+            // 刚启动时上次的歌还没读出来，要等一等才知道有没有播放页可开
+            if ["player", "lyrics"].contains(url.lastPathComponent) { await app.start() }
+            guard turn == self.turn else { return }
+            open(page: url.lastPathComponent, app: app, router: router)
         case "open":
             guard let link = query.first(where: { $0.name == "link" })?.value else { return }
+            router.arrivals += 1
+            let arrival = router.arrivals
             app.perform {
                 await app.start()
-                guard let content = try await app.core.catalog.openLink(text: link) else { return app.show("认不出这个链接", symbol: "link") }
+                let content: LinkContent?
+                do { content = try await app.core.catalog.openLink(text: link) } catch {
+                    // 已经去了别处，前一个链接没打开就不用再说了
+                    guard turn == self.turn, arrival == router.arrivals else { return }
+                    throw error
+                }
+                guard turn == self.turn, arrival == router.arrivals else { return }
+                guard let content else { return app.show("认不出这个链接", symbol: "link") }
                 if let page = content.collection {
                     router.tab = .explore
-                    router.open(.collection(page))
+                    router.reveal(.collection(page))
                 } else if let song = content.song {
                     router.songSheet = SongSheetRequest(kind: .info, song: song)
                 }
             }
         case "listen-together":
+            router.arrivals += 1
             app.perform {
                 await app.start()
+                guard turn == self.turn else { return }
                 app.together.read(url.absoluteString)
                 router.showsTogether = true
             }
@@ -37,6 +63,7 @@ enum DeepLink {
     }
 
     private static func open(page: String, app: AppModel, router: Router) {
+        router.arrivals += 1
         let tabs: [String: AppTab] = ["home": .home, "explore": .explore, "library": .library, "settings": .settings]
         let routes: [String: Route] = [
             "history": .history, "downloads": .downloads, "listening": .listening, "local": .localSongs, "songs": .songs, "daily": .shelf(.dailySongs),
@@ -59,7 +86,7 @@ enum DeepLink {
             router.popToRoot()
         } else if let route = routes[page] {
             router.tab = .library
-            router.open(route)
+            router.reveal(route)
         }
     }
 }

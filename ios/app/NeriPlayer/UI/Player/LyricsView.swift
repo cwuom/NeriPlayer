@@ -208,7 +208,11 @@ struct LyricsView: View {
         }
         // 不加的话，滚动时系统每一帧都把看得见的歌词重新描一遍；加了以后描一次，之后只移动
         .geometryGroup()
-        .accessibilityAction(named: "选几句歌词") { startPicking(row.id) }
+        .accessibilityAction(named: "选几句歌词") {
+            startPicking(row.id)
+            // 这样进来的没有手指按着，不说松手的话，后面点哪一句都不算数
+            pick?.lift()
+        }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { places.frames[row.id] = row.isInterlude ? nil : $0 }
         // 离开屏幕以后位置就不更新了，留着会和看得见的几句重叠
         .onDisappear { places.frames[row.id] = nil }

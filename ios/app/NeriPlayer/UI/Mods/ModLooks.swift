@@ -200,7 +200,9 @@ nonisolated struct ModFrame: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+        // 和量的时候给同样的地方。只给量出来的大小的话，里面写了百分之几的又会再乘一遍
+        let sides = sides(proposal)
+        subviews.first?.place(at: bounds.origin, proposal: .init(width: sides.width ?? proposal.width, height: sides.height ?? proposal.height))
     }
 }
 
@@ -303,7 +305,8 @@ nonisolated struct ModLine: Layout {
         let widest = fillsCross ? across ?? sizes.map(cross).max() ?? 0 : sizes.map(cross).max() ?? 0
         if align == .stretch {
             for index in subviews.indices {
-                proposals[index] = proposal(isRow || shares[index] != nil ? main(sizes[index]) : nil, widest)
+                // 只改横着的那一边，另一边还是照原来给的算。给量好的大小，写了百分之几的会再乘一遍
+                proposals[index] = proposal(shares[index] != nil ? main(sizes[index]) : isRow ? proposals[index].width : proposals[index].height, widest)
                 let size = subviews[index].sizeThatFits(proposals[index])
                 sizes[index] = isRow ? CGSize(width: sizes[index].width, height: size.height) : CGSize(width: size.width, height: shares[index] == nil ? size.height : sizes[index].height)
             }
@@ -318,13 +321,13 @@ nonisolated struct ModLine: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        let measured = measure(.init(width: isRow || fillsCross ? bounds.width : proposal.width ?? bounds.width, height: isRow ? proposal.height : fillsMain ? bounds.height : nil), subviews)
+        let measured = measure(.init(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? bounds.width, height: isRow ? proposal.height : fillsMain ? bounds.height : nil), subviews)
         let spread = justify.spread(measured.sizes.map(main), gap: gap, in: isRow ? bounds.width : bounds.height)
         var at = spread.start
         for index in subviews.indices {
             let size = measured.sizes[index], side = align.offset(cross(size), in: isRow ? bounds.height : bounds.width)
             let origin = isRow ? CGPoint(x: bounds.minX + at, y: bounds.minY + side) : CGPoint(x: bounds.minX + side, y: bounds.minY + at)
-            subviews[index].place(at: origin, proposal: .init(size))
+            subviews[index].place(at: origin, proposal: measured.proposals[index])
             at += main(size) + spread.gap
         }
     }
@@ -364,12 +367,13 @@ nonisolated struct ModFlow: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let limit = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? bounds.width
         var y = bounds.minY
-        for line in lines(bounds.width, subviews) {
+        for line in lines(limit, subviews) {
             let spread = justify.spread(line.map(\.size.width), gap: gap, in: bounds.width)
             var x = bounds.minX + spread.start
             for item in line {
-                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: .init(item.size))
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: .init(width: limit, height: nil))
                 x += item.size.width + spread.gap
             }
             y += (line.map(\.size.height).max() ?? 0) + gap
@@ -394,13 +398,16 @@ nonisolated struct ModPile: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
         for child in subviews {
-            let size = child.sizeThatFits(.init(width: bounds.width, height: fill.contains(.vertical) ? bounds.height : proposal.height))
+            let given = ProposedViewSize(
+                width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? bounds.width, height: fill.contains(.vertical) ? bounds.height : proposal.height
+            )
+            let size = child.sizeThatFits(given)
             let down: CGFloat = switch justify {
             case .start: 0
             case .end: bounds.height - size.height
             default: (bounds.height - size.height) / 2
             }
-            child.place(at: CGPoint(x: bounds.minX + align.offset(size.width, in: bounds.width), y: bounds.minY + down), proposal: .init(size))
+            child.place(at: CGPoint(x: bounds.minX + align.offset(size.width, in: bounds.width), y: bounds.minY + down), proposal: given)
         }
     }
 }

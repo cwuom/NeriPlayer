@@ -167,6 +167,9 @@ class ManagedDownloadMigrationWorkerRecoveryTest {
                     .putString("reason", reason.name)
                     .putString("phase", ManagedLibraryProcessingPhase.WAITING_FOR_RETRY.name)
                     .putString("state_kind", "waiting")
+                    // 没有进度的升级状态恢复时会直接清掉，这里要的是真的做到一半的
+                    .putInt("processed", 1)
+                    .putInt("total", 2)
                     .commit())
                 workerContext.onProcessingAccess = {
                     workerContext.onProcessingAccess = {}
@@ -176,7 +179,7 @@ class ManagedDownloadMigrationWorkerRecoveryTest {
                 val result = withMigrationWork(harness.context, *active.toTypedArray()) { worker.doWork() }
                 assertTrue(result is ListenableWorker.Result.Failure)
                 assertEquals(if (replacedDuringRestore) newer else request, store.readRequest())
-                assertEquals(if (shouldComplete) Idle else WaitingForRetry("previous", reason), processing.state.value)
+                assertEquals(if (shouldComplete) Idle else WaitingForRetry("previous", reason, processed = 1, total = 2), processing.state.value)
                 assertEquals(shouldComplete, preferences.all.isEmpty())
             } finally {
                 workerContext.onProcessingAccess = {}

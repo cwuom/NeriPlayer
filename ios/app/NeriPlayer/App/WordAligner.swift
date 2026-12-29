@@ -47,6 +47,8 @@ final class WordAligner {
     @ObservationIgnored private var warmup: Task<Void, Never>?
     /// 听不了的那份声音，不反复试
     @ObservationIgnored private var unreadable: String?
+    /// 正在听的那一份声音
+    @ObservationIgnored private var hearing: SongSource?
 
     private struct Job {
         var song: Song
@@ -80,7 +82,22 @@ final class WordAligner {
     /// 只挪了整体的时候，还可以选择每个字都换成听出来的
     var canRecalibrate: Bool { if case .done(_, _, .shifted) = phase { true } else { phase == .skipped(.hasWords) } }
 
-    func set(isOnCellular: Bool) { self.isOnCellular = isOnCellular }
+    func set(isOnCellular: Bool) {
+        guard isOnCellular != self.isOnCellular else { return }
+        self.isOnCellular = isOnCellular
+        // 听到一半离开了 Wi-Fi：停下来，等播放器自己下完，或者回到 Wi-Fi
+        guard isOnCellular, let job else { return }
+        // 看的是正在听的那一份，中途换过音质的话，播放器那边已经是另一份了
+        switch hearing ?? sound(job.song)?.source {
+        case .file: return
+        case .stream(let loader): if cache.completeFile(key: loader.key) != nil { return }
+        case nil: break
+        }
+        // 两件事可能同时在做，重来时一件也不能少
+        let isCalibrating = if case .listening = sync { true } else { false }
+        if case .listening = phase { restart() }
+        if isCalibrating { calibrate() }
+    }
 
     /// 开关变了
     func settingChanged() {
@@ -157,6 +174,7 @@ final class WordAligner {
         calibration?.cancel()
         task = nil
         calibration = nil
+        hearing = nil
         if case .listening = sync { sync = .idle }
     }
 
@@ -208,26 +226,52 @@ final class WordAligner {
         guard let plan = try await core.wordTimings.plan(request: job.request, reader: listener.readings(files)) else { throw Skip(reason: .language) }
         // 连着切歌时不白听
         while !player.isAdvancing || player.positionMs < 1_000 { try await Task.sleep(for: .milliseconds(400)) }
-        if case .stream(let loader) = playing.source, isOnCellular {
-            report(.loading)
-            while isOnCellular, cache.completeFile(key: loader.key) == nil { try await Task.sleep(for: .seconds(2)) }
-            if let file = cache.completeFile(key: loader.key) { playing.source = .file(file, key: loader.key) }
-        }
+        if case .stream = playing.source, isOnCellular { report(.loading) }
+        try await untilFree(job.song, &playing)
         report(.listening(0))
         let heard: HeardAudio
         do {
             // 进度从别的线程来，隔几个百分点报一次就够
             let steps = ProgressSteps { value in Task { @MainActor in report(.listening(value)) } }
-            heard = try await listener.hear(playing.source, song: song, seconds: playing.seconds, files: files) { steps.update($0) }
+            heard = try await hear(job.song, &playing, files) { steps.update($0) }
         } catch SongListener.Trouble.audio {
-            unreadable = song
+            // 中间换过音质或者来源的话，读不了的是换过以后的那份
+            unreadable = playing.name
             throw Skip(reason: .audio)
         }
         try Task.checkCancellation()
         // 边下边放时，下完才知道准确的长度
-        song = playing.source.identity() ?? song
+        song = playing.source.identity() ?? playing.name
         guard let found = try await core.wordTimings.align(request: job.request, plan: plan, heard: heard, song: song, model: files.revision) else { throw Skip(reason: .mismatch) }
         return (try usable(found), song)
+    }
+
+    /// 地址过期、断网时等播放器那边好了，再拿它现在用的那一份从头听
+    private func hear(
+        _ song: Song, _ playing: inout (source: SongSource, seconds: Double, name: String), _ files: LyricModelFiles, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> HeardAudio {
+        while true {
+            hearing = playing.source
+            do { return try await listener.hear(playing.source, song: playing.name, seconds: playing.seconds, files: files, progress: progress) } catch SongListener.Trouble.network {
+                while case .stream(let loader) = playing.source, loader.isOutOfReach {
+                    // 播放器停着，或者靠缓存就够放的时候，没有人会去问通了没有
+                    if !isOnCellular { loader.askAgain() }
+                    try await Task.sleep(for: .seconds(2))
+                    playing = try await playingSound(of: song)
+                }
+                try await untilFree(song, &playing)
+            }
+        }
+    }
+
+    /// 不为这个用流量：等播放器自己下完，或者回到 Wi-Fi
+    private func untilFree(_ song: Song, _ playing: inout (source: SongSource, seconds: Double, name: String)) async throws {
+        while isOnCellular, case .stream(let loader) = playing.source {
+            if let file = cache.completeFile(key: loader.key) { return playing.source = .file(file, key: loader.key) }
+            try await Task.sleep(for: .seconds(2))
+            // 等的时候换了音质，要等的就是另一份
+            playing = try await playingSound(of: song)
+        }
     }
 
     private func usable(_ times: WordTimes) throws -> WordTimes {

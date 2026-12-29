@@ -79,7 +79,7 @@ struct InsightSheet: View {
                 Text("高潮").font(.headline)
                 ForEach(Array(value.chorus.enumerated()), id: \.offset) { index, mark in
                     HStack {
-                        Text(verbatim: "\(clock(mark.startMs)) – \(clock(mark.endMs))").monospacedDigit()
+                        Text(verbatim: "\(clock(mark.startMs)) – \(clock(mark.endMs))").monospacedDigit().oneLine()
                         if index == 0 { Text(value.isChorusTentative ? "大概位置" : "主要的一段").font(.footnote).foregroundStyle(.secondary) }
                         Spacer()
                         Button("从这里听", systemImage: "play.fill") { listen(from: mark.startMs) }
@@ -109,17 +109,20 @@ struct InsightSheet: View {
             guard app.core.player.current.song?.key == song.key else { return }
         }
         app.player.seek(to: ms)
-        if !app.player.isPlaying { app.player.togglePlay() }
+        // 界面上的状态要晚一点才跟上，直接看播放器自己的
+        if !app.core.player.current.wantsToPlay { app.core.player.resume() }
     }
 
     private func load() async {
         let durationMs = isCurrent && app.player.durationMs > 0 ? app.player.durationMs : song.durationMs
         do {
-            state = .ready(try await app.core.insights.stored(song: song, durationMs: durationMs))
+            // 本机还没有结论时接着等平台的，不先说没有
+            if let known = try await app.core.insights.stored(song: song, durationMs: durationMs) { state = .ready(known) } else { state = .loading }
             state = .ready(try await app.core.insights.lookUp(song: song, durationMs: durationMs))
         } catch {
-            // 平台没答上来时，本机已有的结论照样显示
-            if !error.isCancellation, case .ready(nil) = state { state = .failed(error.kind) }
+            guard !error.isCancellation else { return }
+            // 高潮和情绪是分开问的，可能只有一项没答上来。有的那些照样显示
+            if let known = try? await app.core.insights.stored(song: song, durationMs: durationMs) { state = .ready(known) } else { state = .failed(error.kind) }
         }
     }
 }
@@ -131,7 +134,7 @@ struct MoodPage: View {
 
     var body: some View {
         let title = Mood(rawValue: mood)?.title
-        FixedSongsPage(title: title.map { String(localized: $0) } ?? mood, symbol: "waveform.path.ecg") { core in
+        FixedSongsPage(title: title.map { String(localized: $0) } ?? mood, symbol: "waveform.path.ecg", followsPlays: true) { core in
             try await core.insights.report(range: range).moods.first { $0.mood == mood }?.songs.map(\.song) ?? []
         }
     }

@@ -59,6 +59,21 @@ class LanPlaybackSchedulerTest {
         assertEquals(listOf("AUDIO_SOURCE_READY"), sent.map { it.type })
         owner.close()
     }
+    @Test fun aFailedLoadIsReportedAsSilenceOnlyWhileTheOutputIsInterrupted() = runTest {
+        for (interrupted in listOf(true, false)) {
+            val p = object : LanPlaybackPort by Port().apply({ loaded = false }) { override val preparationError = "LOCAL_TRANSFER" }
+            val sent = mutableListOf<LanMessage>(); val errors = mutableListOf<String>()
+            val owner = LanPlaybackScheduler(this, p, LanClock { testScheduler.currentTime.toDouble() }, { 0.0 }, { 0 }, { true },
+                { sent += it }, { errors += it }, interrupted = { interrupted })
+            owner.load(LanMessage("ROOM_EVENT", revision = 7, track = track, streamResource = stream, loadGeneration = 7))
+            advanceUntilIdle()
+            val code = if (interrupted) "AUDIO_SUSPENDED" else "LOCAL_TRANSFER"
+            assertEquals(listOf(LanMessage("LAN_LOAD_FAILED", revision = 7L.takeIf { interrupted }, loadGeneration = 7,
+                mediaId = stream.mediaId, code = code)), sent)
+            assertEquals(listOf(code), errors)
+            owner.close()
+        }
+    }
     @Test fun staleActionsAndCancelledLoadsNeverPlayOrAcknowledge() = runTest {
         val p = Port().apply { prepareDelay = 100 }
         val sent = mutableListOf<LanMessage>()

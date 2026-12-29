@@ -57,9 +57,9 @@ class PlaylistSubscriptionsTest {
         transport.setCookies(listOfNotNull("MUSIC_U" to user, csrf?.let { "__csrf" to it }, "appver" to "8", "deviceId" to "d").toMap())
     }
 
-    private suspend fun tap(wanted: Boolean) {
+    private suspend fun tap(wanted: Boolean): Boolean {
         saved.setSaved(list, wanted)
-        subscriptions.set(list, wanted)
+        return subscriptions.set(list, wanted)
     }
 
     private fun sent() = requests.map { it.url.substringAfter("music.163.com").substringBefore('?') }
@@ -67,8 +67,8 @@ class PlaylistSubscriptionsTest {
     @Test
     fun changesLeaveAsTheWebPlayerAndOnlySavingCarriesTheToken() = runTest {
         signIn()
-        tap(true)
-        tap(false)
+        assertTrue(tap(true))
+        assertTrue(tap(false))
 
         assertEquals(listOf("/weapi/playlist/subscribe", "/weapi/playlist/unsubscribe"), sent())
         assertEquals(listOf("""{"id":"91","csrf_token":"csrf","checkToken":"token"}""", """{"id":"91","csrf_token":"csrf"}"""), bodies)
@@ -116,8 +116,8 @@ class PlaylistSubscriptionsTest {
     fun turningSyncOffWhileTheTokenIsFetchedSendsNothing() = runTest {
         signIn()
         token = { isOn = false; "token" }
-        tap(true)
-        tap(false)
+        assertFalse(tap(true), "账号里什么都没变，界面不用重新去取")
+        assertFalse(tap(false))
         assertTrue(requests.isEmpty())
 
         // 去首页取 __csrf 的时候才关掉
@@ -175,7 +175,7 @@ class PlaylistSubscriptionsTest {
     fun anAlreadySavedPlaylistCountsAsSavedButNotAsRemoved() = runTest {
         signIn()
         answer = """{"code":501}"""
-        tap(true)
+        assertTrue(tap(true))
         assertFailsWith<NeriException> { tap(false) }
         answer = "{}"
         assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { tap(true) }.kind)
@@ -199,10 +199,10 @@ class PlaylistSubscriptionsTest {
 
     @Test
     fun onlyNeteasePlaylistsOfASignedInAccountAreSent() = runTest {
-        tap(true)
+        assertFalse(tap(true))
         signIn()
         for (other in listOf(list.copy(kind = CollectionKind.ALBUM), list.copy(platform = Platform.BILIBILI), list.copy(id = "x"))) {
-            subscriptions.set(other, false)
+            assertFalse(subscriptions.set(other, false))
         }
         assertTrue(requests.isEmpty())
 
@@ -210,7 +210,7 @@ class PlaylistSubscriptionsTest {
         val chart = list.copy(id = "93", kind = CollectionKind.CHART)
         saved.setSaved(chart, true)
         assertTrue(chart.key in saved.saved().map { it.key }, "the chart page has to find it again")
-        subscriptions.set(chart, true)
+        assertTrue(subscriptions.set(chart, true))
         assertEquals(listOf("/weapi/playlist/subscribe"), sent())
     }
 }

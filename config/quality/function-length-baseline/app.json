@@ -5,9 +5,6 @@
   "app/src/main/java/moe/ouom/neriplayer/activity/auth/NeteaseQrLoginActivity.kt": {
     "NeteaseQrLoginActivity.buildLayout()": 159
   },
-  "app/src/main/java/moe/ouom/neriplayer/core/startup/LegacyJsonCleanupScheduler.kt": {
-    "LegacyJsonCleanupScheduler.schedule(Context,String)": 156
-  },
   "app/src/main/java/moe/ouom/neriplayer/core/startup/legacy/LegacyDownloadUpgradeCoordinator.kt": {
     "LegacyDownloadUpgradeCoordinator.execute(suspend(processed:Int,total:Int)->Unit)": 231,
     "LegacyDownloadUpgradeCoordinator.materializeLegacyCoverAssets(JSONObject,DownloadLibrarySnapshot,LegacyManagedRootLookup)": 134,

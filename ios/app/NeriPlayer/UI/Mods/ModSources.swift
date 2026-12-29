@@ -203,6 +203,8 @@ struct ModFrontPage: View {
     /// 后面还有内容时从哪里接着取
     @State private var next: String?
     @State private var isLoadingMore = false
+    /// 每次从头取都是新的一张。等下一页时换过分类，哪怕又换了回来，取回来的也不能再接上去
+    @State private var list = UUID()
 
     private var key: String { "\(source.accountKey)-\(refreshes)-\(topic ?? "")" }
 
@@ -258,10 +260,14 @@ struct ModFrontPage: View {
     private func load() async {
         guard source.canExplore, loaded != key else { return }
         // 只是重新取一遍时先留着原来的
-        if loaded.map({ $0.hasPrefix("\(source.accountKey)-") && $0.hasSuffix("-\(topic ?? "")") }) != true { sections = .loading }
+        if loaded.map({ $0.hasPrefix("\(source.accountKey)-") && $0.hasSuffix("-\(topic ?? "")") }) != true {
+            // 列表已经收起来了，切回原来那一类也要重新取
+            (loaded, next, sections) = (nil, nil, .loading)
+        }
         do {
             let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: nil)
             guard !Task.isCancelled else { return }
+            (list, isLoadingMore) = (UUID(), false)
             loaded = key
             next = page.next
             withAnimation(Motion.gentle) { sections = .ready(page.sections) }
@@ -273,14 +279,13 @@ struct ModFrontPage: View {
 
     private func more(_ cursor: String) {
         isLoadingMore = true
-        let asked = key
+        let asked = list
         app.perform {
-            defer { isLoadingMore = false }
+            defer { if asked == list { isLoadingMore = false } }
             let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: cursor)
-            // 等的时候可能已经换了分类
-            guard asked == key, let list = sections.value else { return }
+            guard asked == list, let shown = sections.value else { return }
             next = page.next
-            withAnimation(Motion.gentle) { sections = .ready(list + page.sections) }
+            withAnimation(Motion.gentle) { sections = .ready(shown + page.sections) }
         }
     }
 }
