@@ -174,6 +174,16 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `the song that is playing is not counted among the ones that come next`() {
+        val chosen = listOf(songs[1], songs[2], songs[3])
+
+        assertEquals(QueueBatchResult(2), QueueBatchResult(3).withoutPlaying(chosen, playing = songs[2]))
+        assertEquals(QueueBatchResult(3), QueueBatchResult(3).withoutPlaying(chosen, playing = songs[4]))
+        assertEquals(QueueBatchResult(3), QueueBatchResult(3).withoutPlaying(chosen, playing = null))
+        assertEquals("the room took none", QueueBatchResult(0, 3), QueueBatchResult(0, 3).withoutPlaying(chosen, playing = songs[2]))
+    }
+
+    @Test
     fun `songs a mod marks as unplayable are explained and not queued`() {
         val blocked = songs[0].copy(modInfo = ModSongInfo(disabled = "Not available here"))
 

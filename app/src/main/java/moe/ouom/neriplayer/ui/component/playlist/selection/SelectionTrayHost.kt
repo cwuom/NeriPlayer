@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
@@ -288,15 +289,20 @@ private fun queueSelectedSongs(
     fun tell(result: QueueBatchResult) = queueBatchMessage(resources, result, placement)?.let(show)
     val later = { result: QueueBatchResult -> tell(result); onLater() }
     fun add(): Int {
+        val playing = PlayerManager.currentSongFlow.value
         val next = placement == QueueInsertPlacement.NEXT
         val result = if (next) PlayerManager.addToQueueNext(playable, later) else PlayerManager.addToQueueEnd(playable, later)
-        tell(result)
+        tell(result.withoutPlaying(playable, playing))
         return result.queued
     }
     if (PlayerManager.initialized || !AppContainer.isInitialized()) return add()
     selectionQueueWait.start(context, songs to placement) { if (add() > 0) onLater() }
     return 0
 }
+
+/** 正在播放的那首留在原处，不会再放一遍，说放了几首时不算它 */
+internal fun QueueBatchResult.withoutPlaying(songs: List<SongItem>, playing: SongItem?): QueueBatchResult =
+    if (queued > 0 && playing != null && songs.any { it.sameIdentityAs(playing) }) copy(queued = queued - 1) else this
 
 /** 放进去了几首，有几首房间没收。两样都没有时返回 null，那时播放器已经自己说明了原因 */
 internal fun queueBatchMessage(resources: Resources, result: QueueBatchResult, placement: QueueInsertPlacement): String? {
