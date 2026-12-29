@@ -361,6 +361,28 @@ class PlayerQueueEditOwnerTest {
     }
 
     @Test
+    fun `songs put after a queue that ends with a repeated song play next instead of the second song`() {
+        val original = queue(listOf(first, second, first), 2)
+        val more = listOf(third, fourth)
+
+        val longer = editOwner.rearrange(original, original.playlist, original.playlist + more, first)
+
+        assertEquals(original.playlist + more, longer?.playlist)
+        assertEquals("the queue goes on with third, not with second again", 2, longer?.currentIndex)
+    }
+
+    @Test
+    fun `a new order starts from the first copy of the playing song`() {
+        val original = queue(listOf(first, second, first, third), 2)
+
+        val front = editOwner.rearrange(original, original.playlist, listOf(first, third, second, first), first)
+        assertEquals("nothing after it is left out", 0, front?.currentIndex)
+
+        val shorter = editOwner.rearrange(original, original.playlist, listOf(second, first), first)
+        assertEquals(1, shorter?.currentIndex)
+    }
+
+    @Test
     fun `an answer that comes after the queue changed is dropped`() {
         val original = queue(listOf(first, second, third), 1)
 

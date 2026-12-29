@@ -186,8 +186,14 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         val latest = HashMap<String, SongItem>(keys.size * 2)
         keys.forEachIndexed { index, key -> latest.putIfAbsent(key, current.playlist[index]) }
         val songs = wanted.map { latest[identity.stableKey(it)] ?: it }
-        val index = songs.indexOfFirst { identity.sameIdentity(it, playing) }
+        val index = songs.playingRow(playing, unmovedRow(current, songs), identity::sameIdentity)
         return if (index >= 0) PlayerQueueSnapshot.from(songs, index) else PlayerQueueSnapshot.from(listOf(playing) + songs, 0)
+    }
+
+    /** 在播的歌和它前面的都没动过时，播放位置还是原来那一行，接着加歌不会跳回同一首歌的第一份。动过就是 -1 */
+    private fun unmovedRow(current: PlayerQueueSnapshot, songs: List<SongItem>): Int {
+        fun played(queue: List<SongItem>) = queue.take(current.currentIndex + 1).map(identity::stableKey)
+        return if (played(current.playlist) == played(songs)) current.currentIndex else -1
     }
 
     internal fun insertNext(
