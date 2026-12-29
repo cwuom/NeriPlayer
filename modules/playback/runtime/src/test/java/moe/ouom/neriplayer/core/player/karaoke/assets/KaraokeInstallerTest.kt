@@ -678,19 +678,20 @@ class KaraokeInstallerTest {
         val spec = checkNotNull(installer.specOf(model, NPU)?.accelerated)
         assertEquals(900, spec.setupMemoryMb)
 
-        val compiled = File(spec.directory, "neuron-8.0.0-a.bin").apply { writeBytes(ByteArray(300)) }
+        val compiled = File(checkNotNull(spec.networks).apply { mkdirs() }, "a.bin").apply { writeBytes(ByteArray(300)) }
         assertEquals(0, spec.setupMemoryMb)
+        assertFalse(spec.needsSetup)
         assertEquals(before + 300, installer.installedFiles(manifest, model).tierBytes.getValue(model.tier))
         // 换清单时不能把它当成旧版本清掉
         store.deleteUnreferenced(emptyList())
         assertTrue(compiled.exists())
 
-        // 比权重还旧，是用以前的权重编译的：要重新编译，也不再占地方
-        val outdated = File(spec.directory, "neuron-8.0.0-old.bin").apply {
-            writeBytes(ByteArray(300))
-            setLastModified(spec.file.lastModified() - 10_000L)
-        }
-        assertEquals(listOf(compiled), compiledNetworksIn(spec.directory, spec.file))
+        // 系统更新以后要重新编译，旧的不再占地方
+        val weights = checkNotNull(model.npu).file
+        val updated = KaraokeAssetStore(root, store.catalog, systemBuild = "newer")
+        assertTrue(store.isCompiled(runtime, weights))
+        assertFalse(updated.isCompiled(runtime, weights))
+        val outdated = File(checkNotNull(updated.networksDirectory(runtime, weights)).apply { mkdirs() }, "a.bin").apply { writeText("network") }
         installer.deleteUnusedNetworks(manifest)
         assertTrue(compiled.exists())
         assertFalse(outdated.exists())

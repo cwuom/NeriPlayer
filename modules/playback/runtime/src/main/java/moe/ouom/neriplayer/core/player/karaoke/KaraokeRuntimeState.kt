@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorRuntime
-import moe.ouom.neriplayer.core.player.karaoke.assets.compiledNetworksIn
+import moe.ouom.neriplayer.core.player.karaoke.assets.hasCompiledNetwork
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
@@ -71,11 +71,15 @@ internal data class KaraokeAcceleratorSpec(
     val file: File,
     val directory: File,
     val runtime: KaraokeAcceleratorRuntime,
-    val memoryMb: Int = 0
+    val memoryMb: Int = 0,
+    /** 要在手机上编译时，编译好的网络放在哪里 */
+    val networks: File? = null
 ) {
-    /** 还没在这台手机上编译过时，载入要多占的内存；要读盘，只在载入前问一次 */
-    val setupMemoryMb: Int
-        get() = runtime.setup?.takeIf { compiledNetworksIn(directory, file).isEmpty() }?.memoryMb ?: 0
+    /** 还没在这台手机上编译过；要读盘，载入以后不用再问 */
+    val needsSetup: Boolean get() = networks != null && !hasCompiledNetwork(networks)
+
+    /** 编译要多占的内存 */
+    val setupMemoryMb: Int get() = runtime.setup?.takeIf { needsSetup }?.memoryMb ?: 0
 }
 
 /** 已安装并可以载入的模型 */

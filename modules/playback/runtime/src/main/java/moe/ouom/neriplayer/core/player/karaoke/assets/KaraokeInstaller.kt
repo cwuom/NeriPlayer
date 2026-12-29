@@ -47,6 +47,9 @@ internal class KaraokeInstaller(
     /** 自动档会不会用这个加速处理器 */
     fun usesAutomatically(accelerator: KaraokeAccelerator): Boolean = accelerators[accelerator]?.automatic == true
 
+    /** 上次核对没通过，不会再用，除非用户要求再试一次 */
+    fun isRejected(accelerator: KaraokeAccelerator): Boolean = accelerators[accelerator]?.let(store::isRejected) == true
+
     /** 用户要求再试一次：以前核对没通过的记录不算数 */
     fun forgetRejection(accelerator: KaraokeAccelerator) {
         accelerators[accelerator]?.let(store::forgetRejection)
@@ -130,7 +133,9 @@ internal class KaraokeInstaller(
     private fun acceleratedSpecOf(model: KaraokeManifestModel, accelerator: KaraokeAccelerator): KaraokeAcceleratorSpec? {
         val weights = model.installedNpu(store::isInstalled) ?: return null
         val runtime = accelerators[accelerator] ?: return null
-        return KaraokeAcceleratorSpec(store.modelFile(weights.file), store.acceleratorDirectory(runtime), runtime, weights.memoryMb)
+        return KaraokeAcceleratorSpec(
+            store.modelFile(weights.file), store.acceleratorDirectory(runtime), runtime, weights.memoryMb, store.networksDirectory(runtime, weights.file)
+        )
     }
 
     /**
@@ -164,10 +169,10 @@ internal class KaraokeInstaller(
         deleteUnusedNetworks(manifest)
     }
 
-    /** 权重删掉或换过以后，用它编译出来的网络没有用了；删除时可能正在编译，所以启动时也要看一遍 */
+    /** 权重删掉、换过或者系统更新以后，以前编译出来的网络没有用了；删除时可能正在编译，所以编译完和启动时也要看一遍 */
     fun deleteUnusedNetworks(manifest: KaraokeManifest) {
         val weights = acceleratedWeights(manifest.models)
-        accelerators.values.forEach { store.deleteCompiledNetworks(it, weights) }
+        accelerators.values.forEach { store.deleteNetworksExcept(it, weights) }
     }
 
     private fun filesOf(model: KaraokeManifestModel): List<KaraokeRemoteFile> =
@@ -204,8 +209,7 @@ internal class KaraokeInstaller(
     // 新旧版本共用的文件只算一次
     private fun installedBytes(versions: List<KaraokeManifestModel>): Long =
         versions.flatMap(::filesOf).distinct().filter(store::isInstalled).sumOf { it.sizeBytes } +
-            acceleratedWeights(versions).flatMap { file -> accelerators.values.flatMap { store.compiledNetworks(it, file) } }
-                .distinct().sumOf(File::length)
+            acceleratedWeights(versions).sumOf { file -> accelerators.values.sumOf { store.networkBytes(it, file) } }
 
     private fun acceleratedWeights(models: List<KaraokeManifestModel>): List<KaraokeRemoteFile> =
         models.flatMap { listOfNotNull(it.npu?.file, it.previousNpu?.file) }.distinct().filter(store::isInstalled)
@@ -237,7 +241,7 @@ internal class KaraokeInstaller(
     ) = guardStorage {
         val runtime = accelerators[accelerator] ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         val weights = model.npu ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        val compiled = runtime.setup?.takeIf { store.compiledNetworks(runtime, weights.file).isEmpty() }?.storageBytes ?: 0L
+        val compiled = runtime.setup?.takeUnless { store.isCompiled(runtime, weights.file) }?.storageBytes ?: 0L
         requireSpace(pendingBytes(accelerator, manifest, model) + compiled)
         if (!store.isAcceleratorInstalled(runtime)) {
             installArchive(manifest.archiveOf(runtime), onProgress) { store.installAccelerator(it, runtime) }

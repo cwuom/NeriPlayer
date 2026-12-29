@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeGpuCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRemoteFile
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
@@ -728,8 +729,9 @@ class KaraokeControllerTest {
             assertEquals(dimensityRuntime.id, spec.runtime.id)
             assertEquals(900, port.last.model?.loadingMemoryMb)
 
-            val rejected = File(spec.directory, "neuron-8.0.0-a.rejected").apply { writeText("wrong results") }
-            File(spec.directory, "neuron-8.0.0-a.bin").writeText("network")
+            val networks = checkNotNull(spec.networks).apply { mkdirs() }
+            val rejected = File(networks, "a.rejected").apply { writeText("wrong results") }
+            File(networks, "a.bin").writeText("network")
             assertEquals(spec.memoryMb, port.last.model?.loadingMemoryMb)
             port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.FAILED)
             runCurrent()
@@ -741,17 +743,50 @@ class KaraokeControllerTest {
             assertFalse(rejected.exists())
             assertNotNull(port.last.model?.accelerated)
 
-            // 自动档不用它，换过去不算要求再试一次
-            rejected.writeText("wrong results")
-            port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.FAILED)
-            controller.updateSettings { it.copy(compute = KaraokeCompute.AUTO) }
-            runCurrent()
-            assertTrue(rejected.exists())
+        }
+
+    @Test
+    fun `an npu that was wrong before the restart runs again as soon as it is chosen`() {
+        val weights = KaraokeRemoteFile("npu.gguf", 7L, sha256(ByteArray(7)))
+        val networks = checkNotNull(KaraokeAssetStore(root, catalog).networksDirectory(dimensityRuntime, weights)).apply { mkdirs() }
+        val rejected = File(networks, "a.rejected").apply { writeText("wrong results") }
+        npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
+            assertEquals(KaraokeAcceleratorIssue.FAILED, controller.state.value.accelerated.issue)
+
             controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
             runCurrent()
+
             assertFalse(rejected.exists())
+            assertNull(controller.state.value.accelerated.issue)
             assertNotNull(port.last.model?.accelerated)
         }
+    }
+
+    @Test
+    fun `too little memory to compile the network offers the version for the processor`() =
+        npuTest(cpuFiles = false, runtimes = listOf(dimensityRuntime)) { controller ->
+            controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+            runCurrent()
+            port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.LOW_MEMORY)
+            runCurrent()
+
+            assertEquals(KaraokeAcceleratorIssue.LOW_MEMORY, controller.state.value.accelerated.issue)
+            assertNull(port.last.model)
+        }
+
+    @Test
+    fun `a model that ran short of memory is tried again when the setup has ended`() = npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
+        val onCpu = modelInUse()
+        port.listener.onMemoryShort(onCpu)
+        runCurrent()
+        assertNull(port.last.model)
+
+        port.listener.onSetupEnded()
+        runCurrent()
+
+        assertEquals(onCpu, port.last.model)
+        assertNull(controller.state.value.accelerated.issue)
+    }
 
     @Test
     fun `the size shown includes a network that was just compiled`() = npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
@@ -760,8 +795,8 @@ class KaraokeControllerTest {
         val spec = checkNotNull(port.last.model?.accelerated)
         val before = controller.state.value.models.single().sizeBytes
 
-        File(spec.directory, "neuron-8.0.0-a.bin").writeText("network")
-        port.listener.onSetUp()
+        File(checkNotNull(spec.networks).apply { mkdirs() }, "a.bin").writeText("network")
+        port.listener.onSetupEnded()
         runCurrent()
 
         assertEquals(before + "network".length, controller.state.value.models.single().sizeBytes)

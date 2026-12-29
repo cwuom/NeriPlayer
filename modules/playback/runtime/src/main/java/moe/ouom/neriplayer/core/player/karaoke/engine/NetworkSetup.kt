@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * 在自己的线程上准备一个要先在手机上编译的网络
@@ -10,43 +13,51 @@ import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 internal class NetworkSetup(
     val model: KaraokeModelSpec,
     private val create: () -> VocalSeparator?,
+    /** 不管成没成、还要不要都会在准备线程上调用 */
     private val onFinished: () -> Unit
 ) {
     private val lock = Any()
     private var result: Result<VocalSeparator?>? = null
     private var dropped = false
+    private val work = Runnable(::run)
 
     val finished: Boolean get() = synchronized(lock) { result != null }
 
-    fun start() = apply {
-        Thread(::run, "NeriKaraokeSetup").apply {
-            isDaemon = true
-            start()
-        }
-    }
+    fun start() = apply { Worker.execute(work) }
 
     private fun run() {
-        // 一次只准备一个：编译写的是同一个文件，尝试次数也要按先后来记
-        val made = synchronized(Turn) { if (synchronized(lock) { dropped }) null else runCatching(create) } ?: return
+        if (synchronized(lock) { dropped }) return
+        val made = runCatching(create)
         val unwanted = synchronized(lock) {
             if (!dropped) result = made
             dropped
         }
-        if (unwanted) release(made) else onFinished()
+        // 没人要的也在这个线程上放掉，做完才轮到下一个：它们共用一份尝试记录
+        if (unwanted) release(made)
+        onFinished()
     }
 
     /** 取走准备好的网络，从此由调用方关闭；准备时出的错在这里抛出 */
     fun take(): VocalSeparator? = checkNotNull(synchronized(lock) { result }).getOrThrow()
 
     /** 不要了：已经准备好的马上关掉，还在准备的等它做完再关 */
-    fun drop() = synchronized(lock) {
-        dropped = true
-        result
-    }?.let(::release)
+    fun drop() {
+        // 还在排队的直接撤掉，否则驱动卡住时会越积越多
+        Worker.remove(work)
+        synchronized(lock) {
+            dropped = true
+            result
+        }?.let(::release)
+    }
 
     private fun release(made: Result<VocalSeparator?>) {
         made.getOrNull()?.let { releaseVocalResource(it::close) }
     }
 
-    private object Turn
+    private companion object {
+        /** 一次只准备一个：编译写的是同一个文件，尝试次数也要按先后来记 */
+        val Worker = ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
+            Thread(task, "NeriKaraokeSetup").apply { isDaemon = true }
+        }.apply { allowCoreThreadTimeOut(true) }
+    }
 }

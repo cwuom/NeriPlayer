@@ -54,8 +54,8 @@ internal interface KaraokeEngineListener {
     fun onMemoryShort(model: KaraokeModelSpec)
     fun onUnloaded()
 
-    /** 要先在手机上编译的网络准备好了，磁盘上多了编译结果 */
-    fun onSetUp() = Unit
+    /** 在手机上编译网络这件事结束了，磁盘上可能多了编译结果；在准备线程上调用 */
+    fun onSetupEnded() = Unit
 }
 
 /** 重叠比例对应的窗口步长，不小于半个窗口 */
@@ -295,15 +295,14 @@ internal class KaraokeEngine(
         return null
     }
 
-    /** 要先在手机上编译的网络放到后台准备，做好之前返回 false，这段时间只放原声 */
+    /** 还没在手机上编译过的网络放到后台准备，做好之前返回 false，这段时间只放原声；编译过的和别的网络一样，用到才载入 */
     private fun isSetUp(model: KaraokeModelSpec, threads: Int): Boolean {
         if (setup?.model != model) dropSetup()
-        // 空闲太久卸载过的已经编译好，要等有窗口时再载入
-        if (model.accelerated?.runtime?.setup == null || loadedModel == model || resting) return true
+        if (setup == null && (loadedModel == model || model.accelerated?.needsSetup != true)) return true
         val running = setup ?: run {
             closeSeparator()
             if (separators.hasRoomFor(model)) {
-                setup = NetworkSetup(model, { separators.create(model, threads) }, ::wake).start()
+                setup = NetworkSetup(model, { separators.create(model, threads) }, ::endSetup).start()
             } else {
                 disableForMemory(model)
             }
@@ -311,9 +310,12 @@ internal class KaraokeEngine(
         }
         if (!running.finished) return false
         setup = null
-        if (adopt(running.take(), model, threads) == null) return false
-        listener.onSetUp()
-        return true
+        return adopt(running.take(), model, threads) != null
+    }
+
+    private fun endSetup() {
+        listener.onSetupEnded()
+        wake()
     }
 
     private fun dropSetup() {

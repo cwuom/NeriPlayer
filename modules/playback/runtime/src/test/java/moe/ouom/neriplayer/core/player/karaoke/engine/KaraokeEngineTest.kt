@@ -13,13 +13,16 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class KaraokeEngineTest {
     private val layout = KaraokeStftLayout(fftSize = 16, hop = 4, bins = 8, frames = 2_049)
@@ -30,12 +33,16 @@ class KaraokeEngineTest {
         accelerated = KaraokeAcceleratorSpec(
             File("m.gguf"),
             File("npu"),
-            checkNotNull(KaraokeDimensityCatalog.runtimeFor(KaraokeDeviceProfile(emptyList(), 8, 8_000, "MT6991", "arm64-v8a"), sdk = 31))
+            checkNotNull(KaraokeDimensityCatalog.runtimeFor(KaraokeDeviceProfile(emptyList(), 8, 8_000, "MT6991", "arm64-v8a"), sdk = 31)),
+            networks = File("npu/network-a")
         )
     )
     private var signals = 0
     private val stream = KaraokeStream(format, layout.windowFrames, lookaheadFrames = 0) { signals++ }
     private val listener = RecordingListener()
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val factory = FakeFactory()
     private var snapshot = wanted()
     private var clock = 0L
@@ -686,8 +693,56 @@ class KaraokeEngineTest {
         compiled.countDown()
         waitUntil { factory.created.size == 2 && factory.created.last().closed }
         assertFalse(factory.created.first().closed)
-        assertEquals(0, listener.setUps)
+        waitUntil { listener.setups.get() == 1 }
         assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
+    fun `setups nobody wants any more do not pile up behind the running one`() {
+        val compiling = CountDownLatch(1)
+        val compiled = CountDownLatch(1)
+        factory.onCreate = {
+            compiling.countDown()
+            assertTrue(compiled.await(5, TimeUnit.SECONDS))
+        }
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        repeat(4) {
+            snapshot = wanted(spec = compiledOnPhone)
+            assertFalse(engine.step())
+            assertTrue(compiling.await(5, TimeUnit.SECONDS))
+            snapshot = wanted(spec = compiledOnPhone).copy(enabled = false)
+            assertFalse(engine.step())
+        }
+        compiled.countDown()
+        waitUntil { listener.setups.get() == 1 }
+        snapshot = wanted(spec = compiledOnPhone)
+        waitUntil { engine.step() }
+
+        assertEquals(2, factory.attempts)
+        assertEquals(1, factory.created.count { it.closed })
+    }
+
+    @Test
+    fun `a network compiled before is loaded like any other one even after another model rested`() {
+        val networks = folder.newFolder("network-a")
+        val stored = compiledOnPhone.copy(accelerated = compiledOnPhone.accelerated?.copy(networks = networks))
+        val threads = ArrayList<String>()
+        factory.onCreate = { threads += Thread.currentThread().name }
+        attachWithAudio(frames = 4 * layout.windowFrames)
+        snapshot = wanted()
+        assertTrue(engine.step())
+        clock += TimeUnit.MINUTES.toNanos(1)
+        engine.unloadIfIdle()
+
+        // 刚才休息的是 CPU 版，这个网络还没编译过，不能让推理线程等
+        snapshot = wanted(spec = stored)
+        waitUntil { engine.step() }
+        File(networks, "a.bin").writeText("network")
+        clock += TimeUnit.MINUTES.toNanos(1)
+        engine.unloadIfIdle()
+        assertTrue(engine.step())
+
+        assertEquals(listOf(false, true, false), threads.map { it == "NeriKaraokeSetup" })
     }
 
     @Test
@@ -697,7 +752,7 @@ class KaraokeEngineTest {
         attachWithAudio(frames = 2 * layout.windowFrames)
         waitUntil { engine.step() }
 
-        assertEquals(1, listener.setUps)
+        assertEquals(1, listener.setups.get())
         assertEquals(1, factory.attempts)
         assertEquals(0.001, listener.windows.single().second, 1e-9)
     }
@@ -712,7 +767,6 @@ class KaraokeEngineTest {
 
         assertEquals(listOf(compiledOnPhone), listener.failures)
         assertEquals(1, factory.attempts)
-        assertEquals(0, listener.setUps)
 
         factory.hasRoom = false
         engine.forgetFailure()
@@ -792,10 +846,10 @@ class KaraokeEngineTest {
         val failures = ArrayList<KaraokeModelSpec>()
         val memoryShort = ArrayList<KaraokeModelSpec>()
         var reused = 0
-        var setUps = 0
+        val setups = AtomicInteger()
 
-        override fun onSetUp() {
-            setUps++
+        override fun onSetupEnded() {
+            setups.incrementAndGet()
         }
 
         override fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double) {

@@ -98,10 +98,6 @@ private data class ControllerState(
     val accelerated: KaraokeAcceleratorStatus
         get() = accelerators.getValue(compute.accelerator(accelerators.keys))
 
-    /** 换成 [next] 以后会不会主动用加速处理器；自动档不用还在试验的 */
-    fun wantsAccelerator(next: KaraokeCompute): Boolean =
-        copy(settings = settings.copy(compute = next)).run { accelerated.wantedBy(compute) }
-
     fun withAccelerator(
         accelerator: KaraokeAccelerator = accelerated.accelerator,
         transform: (KaraokeAcceleratorStatus) -> KaraokeAcceleratorStatus
@@ -158,7 +154,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         scope.launch {
             val (manifest, blocked) = withContext(environment.ioDispatcher) {
                 installer.clearLeftoverImports()
-                installer.cachedManifest()?.also(installer::deleteUnusedNetworks) to installer.supportedAccelerators.filter { environment.guards[it]?.blocked == true }
+                installer.cachedManifest()?.also(installer::deleteUnusedNetworks) to
+                    installer.supportedAccelerators.filter { environment.guards[it]?.blocked == true || installer.isRejected(it) }
             }
             for (accelerator in blocked) markFailed(accelerator, KaraokeAcceleratorIssue.FAILED)
             // 状态一确定，后台任务就会接着下载，那时必须已经知道用户选的是哪个处理器
@@ -198,7 +195,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         if (modelChanged || next.performanceMode != before.performanceMode || computeChanged) {
             // 用户重新选过，之前测出的限制不再适用，按新的选择重新试；加速处理器出过错时，只有改选了它才算要求再试一次
             // 载入失败只记了模型，换了处理器载入的就是另一份文件，同一个模型也要重新试
-            retryChoice(retryAccelerator = computeChanged && local.value.wantsAccelerator(next.compute)) {
+            retryChoice(retryAccelerator = computeChanged && next.compute != KaraokeCompute.CPU) {
                 val chosen = it.copy(settings = next, failedModelId = it.failedModelId.takeUnless { computeChanged })
                 if (computeChanged) chosen.withoutInstallFailure() else chosen
             }
@@ -434,6 +431,17 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         }
     }
 
+    // 编译期间可能删掉了模型，编译结果就没用了；下载失败的提示要留着，所以只更新占用
+    private suspend fun refreshNetworks() {
+        val manifest = local.value.manifest ?: return
+        val target = selectedModel(local.value)
+        val sizes = withContext(environment.ioDispatcher) {
+            installer.deleteUnusedNetworks(manifest)
+            installer.installedFiles(manifest, target).tierBytes
+        }
+        change(reason = null) { it.copy(tierBytes = sizes) }
+    }
+
     // 选中的模型按现在的计算方式是不是已经能用；换处理器或加速处理器出错都会改变结论，所以每次都重新算
     private fun isCovered(state: ControllerState): Boolean =
         selectedModel(state)?.let { state.accelerated.covers(it.id, state.compute, state.installedIds) } == true
@@ -537,13 +545,21 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         override fun onMemoryShort(model: KaraokeModelSpec) = whileUsing(model) { markShortOfMemory(model.id) }
 
         override fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue) = whileUsing(model) {
-            // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型
-            if (issue == KaraokeAcceleratorIssue.LOW_MEMORY && model.id !in local.value.installedIds) markShortOfMemory(model.id)
+            // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型；现场编译要的多得多，不算
+            val cpuNeedsAsMuch = model.accelerated?.runtime?.setup == null && model.id !in local.value.installedIds
+            if (issue == KaraokeAcceleratorIssue.LOW_MEMORY && cpuNeedsAsMuch) markShortOfMemory(model.id)
             else model.accelerated?.let { markFailed(it.runtime.accelerator, issue) }
         }
 
-        override fun onSetUp() {
-            scope.launch { refreshInstalled() }
+        override fun onSetupEnded() {
+            scope.launch {
+                // 编译占了很多内存，这段时间因为内存不够停用的现在可以再试
+                if (local.value.shortOfMemoryIds.isNotEmpty()) {
+                    environment.runtime.retryLoading()
+                    change("setup_ended") { it.copy(shortOfMemoryIds = emptySet()) }
+                }
+                refreshNetworks()
+            }
         }
 
         private fun markShortOfMemory(id: String) = change("memory=$id") { it.copy(shortOfMemoryIds = it.shortOfMemoryIds + id) }

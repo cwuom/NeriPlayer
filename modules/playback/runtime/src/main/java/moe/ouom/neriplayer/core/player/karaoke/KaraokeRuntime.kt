@@ -78,7 +78,7 @@ internal interface KaraokeRuntimeEvents {
     fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue)
 
     /** 在手机上编译好了一个网络，占用的空间变了 */
-    fun onSetUp()
+    fun onSetupEnded()
 }
 
 /**
@@ -207,9 +207,9 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
         KaraokeRuntimeState.updateStats { it.copy(activeModelId = "", threads = 0, memoryMb = 0) }
     }
 
-    override fun onSetUp() {
-        NPLogger.i(TAG, "network set up on this device")
-        events?.onSetUp()
+    override fun onSetupEnded() {
+        NPLogger.i(TAG, "setting up a network on this device has ended")
+        events?.onSetupEnded()
     }
 
     private fun refreshStats() {

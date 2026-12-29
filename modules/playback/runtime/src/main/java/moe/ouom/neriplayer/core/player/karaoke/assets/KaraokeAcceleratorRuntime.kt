@@ -32,7 +32,7 @@ internal class KaraokeAcceleratorRuntime(
     val setup: KaraokeAcceleratorSetup? = null
 )
 
-/** 编译结果和运行库放在同一个目录，由原生代码按模型和驱动版本命名 */
+/** 编译结果放在运行库的目录里，每份权重、每个系统版本各一个文件夹 */
 internal data class KaraokeAcceleratorSetup(val storageBytes: Long, val memoryMb: Int)
 
 /** 这台设备能用的加速处理器，每种最多一个 */
