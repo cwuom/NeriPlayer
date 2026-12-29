@@ -6,13 +6,13 @@
 
 | Item | Content |
 |---|---|
-| Document version | 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
+| Document version | 1.2, 2026-12-29: GPU mode added; 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
 | First implemented | First commit authored 2026-12-17 04:47 (UTC+8), merged as `f1d501204` the same day at 13:38, [#973](https://github.com/cwuom/NeriPlayer/pull/973) |
 | Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | Training and evaluation code | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0; version 5.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) (all versions: [10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)) |
 | Main code | [`vocalsep/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/vocalsep), [`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | Author | cwuom; the network structure and pruning of the Ultra model come from musetric, see Section 5.4 |
-| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` and `nvs-npu-3`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (not merged as of 2026-12-22) |
+| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` and `nvs-npu-3`, GPU runtime `nvs-gpu-1`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (merged on 2026-12-22) |
 
 ## 1. Abstract
 
@@ -79,7 +79,7 @@ flowchart LR
     B -->|take one window| C{Cache hit?}
     C -->|no| D[Reduce to 44.1 or 48 kHz<br/>loudness normalisation]
     D --> E[C++ STFT]
-    E --> F[Network<br/>CPU: ExecuTorch + XNNPACK<br/>NPU: ggml Hexagon]
+    E --> F[Network<br/>CPU: ExecuTorch + XNNPACK<br/>NPU: ggml Hexagon<br/>GPU: ggml OpenCL]
     F --> G[Complex mask times spectrogram]
     G --> H[C++ iSTFT<br/>restore loudness]
     H --> I[Crossfade and join]
@@ -791,7 +791,7 @@ The final comparison prevents a gap immediately after the switch. Worked example
 
 #### Result cache
 
-Replaying a song requires no recomputation. The cache key is the first 20 bytes of a SHA-256 over the model file name (which contains the first 12 hexadecimal digits of the weight hash), the name of the weights file when the NPU is used, the sample rate, the number of channels, the encoding, the number of valid frames, $N$, $H$, $F$, $T$, and the raw PCM of the window. The key contains no song metadata, and the cache files do not reveal which songs were played. The efficient and balanced settings use the same overlap, so windows keep their positions when switching between them and stored results remain valid. A seek changes the window start positions and therefore the window contents, so there are usually no cache hits after a seek.
+Replaying a song requires no recomputation. The cache key is the first 20 bytes of a SHA-256 over the model file name (which contains the first 12 hexadecimal digits of the weight hash), the name of the weights file when the NPU or GPU is used, the identifier of the runtime when the GPU is used, the sample rate, the number of channels, the encoding, the number of valid frames, $N$, $H$, $F$, $T$, and the raw PCM of the window. The key contains no song metadata, and the cache files do not reveal which songs were played. The efficient and balanced settings use the same overlap, so windows keep their positions when switching between them and stored results remain valid. A seek changes the window start positions and therefore the window contents, so there are usually no cache hits after a seek.
 
 Vocals are quantised with a step of 1/4096 and then compressed losslessly in the manner of FLAC. The file format is as follows.
 
@@ -927,7 +927,7 @@ All verification in #1052 was performed on emulators; no physical phone was test
 
 As Section 5.5 notes, quantisation and packing take about one fifth of the single-thread time of the Ultra model. On a OnePlus 15 the stock XNNPACK performs this step in a plain NEON function of KleidiAI, which takes 16.7% of the single-thread CPU time. The archive `nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip` (2,331,003 bytes), added in [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4), replaces it with a version that uses SME1 instructions only and processes several rows at a time on the matrix unit; without SME, or if the block shape does not fit, the original function still runs. The packing function itself is 1.5 to 1.8 times faster and its output is byte-identical to that of the original. Section 8.6 gives the effect on the whole model.
 
-The package is meant for chips that report `sme` but not `sme2` and has been tested only on a OnePlus 15. The selection in the app is added by [#1071](https://github.com/cwuom/NeriPlayer/pull/1071), which had not been merged as of 2026-12-22: the rule above first decides whether the compatibility package is needed; of the remaining devices, those on which every core has `sme` and none has `sme2` use the SME package, and all others the stock runtime. If the SME package is not available, an installed stock runtime remains usable.
+The package is meant for chips that report `sme` but not `sme2` and has been tested only on a OnePlus 15. The selection in the app is added by [#1071](https://github.com/cwuom/NeriPlayer/pull/1071), merged on 2026-12-22: the rule above first decides whether the compatibility package is needed; of the remaining devices, those on which every core has `sme` and none has `sme2` use the SME package, and all others the stock runtime. If the SME package is not available, an installed stock runtime remains usable.
 
 #### NPU: ggml Hexagon
 
@@ -949,7 +949,7 @@ Including the 16-bit weights, the total is about 311 MB. Slabs of 12 or 8 MB did
 
 The table was measured in continuous runs without a wake lock; under playback conditions a window takes 572 ms (Section 8.4).
 
-[`KaraokeNpuRuntime.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeNpuRuntime.kt) lists the chips for which the NPU is enabled:
+[`KaraokeNpuCatalog.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeNpuCatalog.kt) lists the chips for which the NPU is enabled:
 
 | Chip | Hexagon generation | Output checked on a phone |
 |---|---|---|
@@ -974,11 +974,29 @@ Each call of band attention consists of 384 very small problems (48 time steps �
 
 The new kernel is used only for up to 64 keys. With 128 keys it is slower (57.3 ms against 42.9 ms), so the other attention operators keep the existing path. The difference from PyTorch is unchanged (about 50 dB on random input). In `vocal-separation-v4` only the v81 package contains the new kernel. The packages for v73, v75 and v79 are named `nvs-npu-3` but still hold the files of `nvs-npu-2`, because the new version has not been checked on these chips. The switch in the app is also part of [#1071](https://github.com/cwuom/NeriPlayer/pull/1071).
 
+#### GPU: ggml OpenCL
+
+The Snapdragon 8 Gen 1 (SM8450) and 8+ Gen 1 (SM8475) are not on the list of NPU chips, so they can run the Ultra model only on the CPU. Their Adreno GPU comes with an OpenCL driver from the vendor. The app therefore has a GPU mode, which uses the ggml OpenCL backend from the same llama.cpp source. From Android 12, an ordinary app can access that driver after declaring `libOpenCL.so` in its manifest.
+
+The GPU mode shares the 16-bit weights (`nvs-p-v5-f16.gguf`), the computation graph and the pre- and post-processing with the NPU mode; only the runtime differs. The runtime `nvs-gpu-1-arm64-v8a.zip` has 1,701,220 bytes and contains the compiled backend and the source of the OpenCL kernels. A phone that already has the NPU version needs only this package to enable the GPU. As with the NPU, every operation is checked for support when the graph is built; if one is unsupported, the GPU is not used at all, and no part of the computation falls back to the CPU.
+
+The driver compiles the kernels on the phone at first use. The result is kept in the runtime directory and loaded from there afterwards. The first start therefore takes additional time, which depends on the driver and has not been measured on a phone.
+
+| Chip | GPU |
+|---|---|
+| SM8450, SM8475 | Adreno 730 |
+| SM8550 | Adreno 740 |
+| SM8650 | Adreno 750 |
+| SM8750 | Adreno 830 |
+| SM8850 | Adreno 840 |
+
+**This mode has not run on any phone.** Only one check was made: the same backend was compiled as a Windows program and ran the complete model on the Intel UHD graphics of a laptop. All 5,360 nodes were supported, the output differed from the PyTorch reference by −49.6 dB, comparable to about −50 dB for the NPU version, and a 7.7 s window took 8.95 s, 0.86 times real-time speed. Adreno uses a partly different set of kernels, so this check neither proves that the output is correct on a phone nor predicts the speed there. Auto therefore never uses the GPU; it runs only when the user selects it. A GPU failure is handled by the same rules as an NPU failure, and the two are counted separately.
+
 ### 5.9 Downloads, processor choice and fallback
 
-The Ultra model has a CPU version and an NPU version in separate files: 109.2 MB for the CPU, and 210.4 MB for the NPU plus about 2 MB for the NPU runtime. As of 2026-12-21 the Standard model exists only as a CPU version. Initially the NPU version could be installed only after the CPU version, so phones that use the NPU downloaded about 109 MB that they never used. Since [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) was merged, either version suffices. See [`KaraokeNpuChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeNpuChoice.kt), [`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) and [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt). The ExecuTorch runtime package downloaded with a CPU version is determined by the rule of Section 5.8, and the estimate of the required download includes that package.
+The Ultra model has a CPU version and an NPU version in separate files: 109.2 MB for the CPU, and 210.4 MB for the NPU plus about 2 MB for the NPU runtime. As of 2026-12-21 the Standard model exists only as a CPU version. Initially the NPU version could be installed only after the CPU version, so phones that use the NPU downloaded about 109 MB that they never used. Since [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) was merged, either version suffices. See [`KaraokeAcceleratorChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeAcceleratorChoice.kt), [`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) and [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt). The ExecuTorch runtime package downloaded with a CPU version is determined by the rule of Section 5.8, and the estimate of the required download includes that package.
 
-The processor can be set to Auto, NPU or CPU; Auto and NPU are decided in the same way.
+The processor can be set to Auto, NPU, GPU or CPU, and only the choices the phone supports are shown. Auto and NPU are decided in the same way; when the GPU is selected, the rules below apply with GPU in place of NPU. There is one difference: files that were installed only for the GPU are never used while the GPU is not selected, and the CPU version has to be downloaded first. The name, size and hash of the GPU runtime are built into the app rather than listed in the manifest, because a change to the manifest requires all files to be released again.
 
 ```text
 when "Download" is pressed:
@@ -1121,7 +1139,7 @@ The author of [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) reported th
 | `KaraokeStreamTest` | Holding and its timeout (still waiting at 1099 ms, released at 1100 ms); never above the larger volume while vocals are missing; no discontinuity when a new model takes over; continuation after the old vocals when the takeover is too late; obsolete results discarded after a seek |
 | `KaraokeEngineTest` | Obsolete work discarded after a seek; no model loading on a cache hit; rest owed under a limit not cancelled by a seek; memory shortage and idle unloading |
 | `VocalPackerTest`, `VocalResultCacheTest` | Error of at most half a step; repacking yields identical data; a single flipped bit in any byte is detected; the old format is readable; capacity and eviction |
-| `KaraokeControllerTest`, `KaraokeNpuChoiceTest`, `KaraokeInstallerTest` | Model choice under heat, battery saver, insufficient speed and memory shortage; choice and fallback with only one version installed; resumed downloads, checksums and removal of old versions |
+| `KaraokeControllerTest`, `KaraokeAcceleratorChoiceTest`, `KaraokeInstallerTest` | Model choice under heat, battery saver, insufficient speed and memory shortage; choice and fallback with only one version installed; resumed downloads, checksums and removal of old versions |
 | `KaraokeRuntimeCatalogTest` | ARM64 uses the stock runtime only when every core reports `atomics`, and the compatibility package when features are unreadable or malformed; a virtual CPU reporting `sme2` without `sme` receives the compatibility package; a stock runtime installed before the upgrade cannot satisfy the installation check or hashes of the compatibility package |
 
 The JVM tests replace the model with fake separators and real time with a fake clock. They verify the logic of scheduling and data handling but say nothing about separation quality, real thread timing, driver behaviour, energy or temperature. `KaraokeSeparationDeviceTest` runs on a phone, and only when model files are present; it checks that the output has the same length as the input and that loading succeeded, and records the speed, but does not check quality. The tests were not rerun during preparation of this document.
@@ -1522,6 +1540,7 @@ The limitations concerning devices are as follows.
 
 - Only two flagship phones were measured. For mid-range phones there is only a user report for the standard model on a Dimensity 8100 (see Section 7.1), without measurement data. Each energy value rests on two rounds, and there are no data on heat during prolonged use.
 - The cause of the difference between 463 ms without a wake lock and 572 ms with a wake lock for the NPU on the OnePlus 15 has not been determined (Section 8.4).
+- The GPU mode has not run on any phone. Whether its output is correct, its speed, its power consumption and the time needed to compile the kernels at first use are all unknown (Section 5.8).
 - The NPU paths for v73 and v79 have not been verified on a phone; the new kernel of `nvs-npu-3` has been verified only on a OnePlus 15 (v81).
 - The SME package has been tested only on a OnePlus 15 and has not been run on a phone with SME2.
 - On a slow network, collecting 7.7 s of input may take longer; this was not measured.
@@ -1591,6 +1610,7 @@ All times are UTC+8.
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) merged as `3a1efb048`: ARM64 compatibility runtime shared by karaoke and word-level lyric alignment, fixing #1046 |
 | 2026-12-22 06:08 | `vocal-separation-v4` released, `nvs-p-v5` replaces `nvs-p-v4`, weights now under CC BY-NC-SA 4.0; `nvs-npu-3` and the SME package released at the same time |
 | 2026-12-22 | Training, evaluation, export and runtime code published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)); version 5.0.0 archived on Zenodo |
+| 2026-12-29 | GPU mode and the runtime `nvs-gpu-1` added (#PRNUM) |
 
 ## 13. References
 

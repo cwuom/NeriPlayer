@@ -99,9 +99,9 @@ internal fun KaraokeLiveStats(state: KaraokeUiState) {
 
 @Composable
 private fun processorText(state: KaraokeUiState): String = when {
-    state.runtime.onNpu != state.npu.active -> stringResource(CoreCommonR.string.karaoke_stat_processor_switching)
-    state.runtime.onNpu -> stringResource(CoreCommonR.string.karaoke_compute_npu)
-    else -> stringResource(CoreCommonR.string.karaoke_stat_processor_cpu, state.runtime.threads)
+    state.runtime.accelerator != state.activeAccelerator -> stringResource(CoreCommonR.string.karaoke_stat_processor_switching)
+    else -> state.activeAccelerator?.let { stringResource(it.texts.label) }
+        ?: stringResource(CoreCommonR.string.karaoke_stat_processor_cpu, state.runtime.threads)
 }
 
 @Composable

@@ -38,6 +38,11 @@
             android:name="libcdsprpc.so"
             android:required="false"
             tools:targetApi="31" />
+        <!-- 用 GPU 计算时通过手机自带的 OpenCL 驱动访问，同样是没有也能安装 -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false"
+            tools:targetApi="31" />
         <meta-data android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
         <!-- 直接装在车机系统（Android Automotive）上时读这一份 -->

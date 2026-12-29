@@ -1,11 +1,14 @@
 package moe.ouom.neriplayer.core.player.karaoke.assets
 
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator.GPU
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator.NPU
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import mockwebserver3.Dispatcher
@@ -43,6 +46,17 @@ class KaraokeInstallerTest {
     private val ranges = ArrayList<String?>()
     private var stallHalfway = false
     private val weights = ByteArray(700_000) { (it * 31).toByte() }
+    private val npuRuntime = checkNotNull(KaraokeNpuCatalog.runtime("v81"))
+    private val gpuZip = zipOf(GPU_LIBRARY)
+
+    /** 内容由测试给出，可以真的装好；地址不在清单里，和应用内置的那个一样 */
+    private val gpuRuntime = KaraokeAcceleratorRuntime(
+        accelerator = GPU,
+        id = KaraokeGpuCatalog.RUNTIME_ID,
+        variant = ABI,
+        libraries = listOf(KaraokeRuntimeLibrary(GPU_LIBRARY, sha256(GPU_LIBRARY.toByteArray()))),
+        archive = KaraokeRemoteFile("gpu.zip", gpuZip.size.toLong(), sha256(gpuZip))
+    )
     private lateinit var root: File
     private lateinit var store: KaraokeAssetStore
 
@@ -386,7 +400,7 @@ class KaraokeInstallerTest {
         val replaced = KaraokeRemoteFile("m.pte", 700_000L, "ef".repeat(32))
         val importing = store.newImportFile(0).apply { writeText("copy") }
         (wanted + replaced).forEach { store.partFile(it).writeText("partial") }
-        val loaded = listOf(store.runtimeDirectory(ABI), store.npuDirectory("v81"))
+        val loaded = listOf(store.runtimeDirectory(ABI), store.acceleratorDirectory(npuRuntime))
         val outdated = File(root, "runtime/nvs-npu-2/v81")
         (loaded + outdated).forEach { it.mkdirs() }
 
@@ -447,15 +461,15 @@ class KaraokeInstallerTest {
         val model = manifest.models.single()
 
         val error = assertThrows(KaraokeInstallException::class.java) {
-            runBlocking { installer().installNpu(manifest, model) { _, _, _ -> } }
+            runBlocking { installer().installFor(NPU, manifest, model) { _, _, _ -> } }
         }
 
         assertEquals(KaraokeInstallFailure.CORRUPTED, error.failure)
-        assertTrue(installer().offersNpu(model))
-        assertFalse(installer().isNpuInstalled(model))
+        assertTrue(installer().offers(NPU, model))
+        assertFalse(installer().isInstalled(NPU, model))
         // 权重已经导入，只差运行库
-        assertEquals(files.getValue("npu.zip").size.toLong(), installer().pendingNpuBytes(manifest, model))
-        assertNull(installer().specOf(model)?.npu)
+        assertEquals(files.getValue("npu.zip").size.toLong(), installer().pendingBytes(NPU, manifest, model))
+        assertNull(installer().specOf(model)?.accelerated)
         installer().delete(manifest, model)
         assertFalse(store.isInstalled(checkNotNull(model.npu).file))
     }
@@ -481,14 +495,14 @@ class KaraokeInstallerTest {
         val manifest = checkNotNull(installer().cachedManifest())
         val (light, ultra) = manifest.models
         val shared = checkNotNull(light.npu).file
-        assertTrue(installer().isNpuInstalled(light))
-        assertTrue(installer().isNpuInstalled(ultra))
+        assertTrue(installer().isInstalled(NPU, light))
+        assertTrue(installer().isInstalled(NPU, ultra))
 
         // 另一个档位装了自己的 CPU 版，它的 NPU 版也要照样能用
         installer().delete(manifest, light)
         assertFalse(store.isInstalled(light.file))
         assertTrue(store.isInstalled(ultra.file))
-        assertTrue(installer().isNpuInstalled(ultra))
+        assertTrue(installer().isInstalled(NPU, ultra))
 
         installer().delete(manifest, ultra)
         assertFalse(store.isInstalled(ultra.file))
@@ -518,10 +532,10 @@ class KaraokeInstallerTest {
         val manifest = installer().refreshManifest()
         val (latest, old) = manifest.models
 
-        installer().installNpu(manifest, latest) { _, _, _ -> }
-        assertTrue(installer().isNpuInstalled(latest))
+        installer().installFor(NPU, manifest, latest) { _, _, _ -> }
+        assertTrue(installer().isInstalled(NPU, latest))
         assertTrue(installer().isInstalled(old))
-        assertFalse(installer().isNpuInstalled(old))
+        assertFalse(installer().isInstalled(NPU, old))
         assertEquals(weights.size + 9_500L, installer().installedFiles(manifest, latest).tierBytes[latest.tier])
 
         installer().install(manifest, latest) { _, _, _ -> }
@@ -540,16 +554,16 @@ class KaraokeInstallerTest {
 
         val manifest = installer().refreshManifest()
         val model = manifest.models.single()
-        assertTrue(installer().isNpuInstalled(model))
-        assertEquals(store.modelFile(old), installer().specOf(model, onNpu = true)?.npu?.file)
-        assertEquals(newer.size.toLong(), installer().pendingNpuBytes(manifest, model))
+        assertTrue(installer().isInstalled(NPU, model))
+        assertEquals(store.modelFile(old), installer().specOf(model, NPU)?.accelerated?.file)
+        assertEquals(newer.size.toLong(), installer().pendingBytes(NPU, manifest, model))
         assertEquals(old.sizeBytes, installer().installedFiles(manifest, model).tierBytes[model.tier])
 
-        installer().installNpu(manifest, model) { _, _, _ -> }
+        installer().installFor(NPU, manifest, model) { _, _, _ -> }
 
-        assertEquals(store.modelFile(checkNotNull(model.npu).file), installer().specOf(model, onNpu = true)?.npu?.file)
+        assertEquals(store.modelFile(checkNotNull(model.npu).file), installer().specOf(model, NPU)?.accelerated?.file)
         assertFalse(store.isInstalled(old))
-        assertEquals(0L, installer().pendingNpuBytes(manifest, model))
+        assertEquals(0L, installer().pendingBytes(NPU, manifest, model))
     }
 
     @Test
@@ -565,12 +579,12 @@ class KaraokeInstallerTest {
         val manifest = installer().refreshManifest()
         val (latest, kept) = manifest.models
         assertEquals("m2", latest.id)
-        assertFalse(installer().isNpuInstalled(latest))
-        assertTrue(installer().isNpuInstalled(kept))
+        assertFalse(installer().isInstalled(NPU, latest))
+        assertTrue(installer().isInstalled(NPU, kept))
 
-        installer().installNpu(manifest, latest) { _, _, _ -> }
+        installer().installFor(NPU, manifest, latest) { _, _, _ -> }
 
-        assertTrue(installer().isNpuInstalled(latest))
+        assertTrue(installer().isInstalled(NPU, latest))
         assertFalse(store.isInstalled(old))
         assertFalse(store.isInstalled(latest.file))
     }
@@ -588,7 +602,7 @@ class KaraokeInstallerTest {
         // 新版沿用同一份 NPU 权重，旧的那条不用留
         val manifest = installer().refreshManifest()
         assertEquals(listOf("m2"), manifest.models.map { it.id })
-        installer().installNpu(manifest, manifest.models.single()) { _, _, _ -> }
+        installer().installFor(NPU, manifest, manifest.models.single()) { _, _, _ -> }
 
         assertTrue(store.isInstalled(shared))
     }
@@ -599,15 +613,57 @@ class KaraokeInstallerTest {
         val manifest = checkNotNull(installer().cachedManifest())
         val model = manifest.models.single()
 
-        assertTrue(installer().canInstallNpu(manifest, model))
-        assertFalse(installer().canInstallNpu(manifest.copy(npuPackages = emptyMap()), model))
-        assertFalse(installer().canInstallNpu(manifest, model.copy(npu = null)))
+        assertTrue(installer().canInstall(NPU, manifest, model))
+        assertFalse(installer().canInstall(NPU, manifest.copy(npuPackages = emptyMap()), model))
+        assertFalse(installer().canInstall(NPU, manifest, model.copy(npu = null)))
         stubNpuRuntime()
-        assertTrue(installer().canInstallNpu(manifest.copy(npuPackages = emptyMap()), model))
+        assertTrue(installer().canInstall(NPU, manifest.copy(npuPackages = emptyMap()), model))
     }
 
-    private fun stubNpuRuntime() = KaraokeNpuCatalog.librariesFor("v81").orEmpty().forEach {
-        File(store.npuDirectory("v81"), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
+    @Test
+    fun `the gpu runs the weights of the npu version and only adds its own runtime`() = runBlocking {
+        importNpuWeights()
+        files["gpu.zip"] = gpuZip
+        val manifest = checkNotNull(installer().cachedManifest())
+        val model = manifest.models.single()
+        // 清单没有提到 GPU 的运行库，应用自己知道地址
+        assertTrue(installer().canInstall(GPU, manifest, model))
+        assertFalse(installer().canInstall(GPU, manifest, model.copy(npu = null)))
+        assertEquals(gpuZip.size.toLong(), installer().pendingBytes(GPU, manifest, model))
+
+        installer().installFor(GPU, manifest, model) { _, _, _ -> }
+
+        assertTrue(installer().isInstalled(GPU, model))
+        assertFalse(installer().isInstalled(NPU, model))
+        val installed = installer().installedFiles(manifest, model).accelerators
+        assertEquals(setOf(model.id), installed[GPU]?.installedIds)
+        assertEquals(0L, installed[GPU]?.pendingBytes)
+        assertEquals(emptySet<String>(), installed[NPU]?.installedIds)
+        val spec = checkNotNull(installer().specOf(model, GPU)?.accelerated)
+        assertEquals(GPU, spec.runtime.accelerator)
+        assertEquals(store.modelFile(checkNotNull(model.npu).file), spec.file)
+        assertEquals("gpu", File(spec.directory, GPU_LIBRARY).readText().substring(6, 9))
+    }
+
+    @Test
+    fun `a gpu runtime imported by hand replaces its half finished download`() = runBlocking {
+        importNpuWeights()
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu.gguf", files.getValue("npu.gguf")).toByteArray()
+        val part = store.partFile(checkNotNull(gpuRuntime.archive)).apply { parentFile?.mkdirs() }
+        part.writeBytes(gpuZip.copyOf(20))
+
+        val manifest = installer().refreshManifest()
+        assertEquals(gpuZip.size - 20L, installer().pendingBytes(GPU, manifest, manifest.models.single()))
+
+        assertTrue(installer().importFiles(listOf(KaraokeImportSource { gpuZip.inputStream() })).runtime)
+        assertTrue(installer().isInstalled(GPU, manifest.models.single()))
+        installer().refreshManifest()
+        assertTrue(store.isAcceleratorInstalled(gpuRuntime))
+        assertFalse(part.exists())
+    }
+
+    private fun stubNpuRuntime() = npuRuntime.libraries.forEach {
+        File(store.acceleratorDirectory(npuRuntime), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
     }
 
     /** 导入带 NPU 版的清单和 NPU 权重，运行库的校验值和应用内置的对不上，装不上 */
@@ -627,7 +683,7 @@ class KaraokeInstallerTest {
 
     private fun fileEntry(name: String, bytes: ByteArray) = """"file":"$name","size":${bytes.size},"sha256":"${hash(bytes)}""""
 
-    private fun installer() = KaraokeInstaller(store, KaraokeDownloader(OkHttpClient()), ABI, "v81", url(""))
+    private fun installer() = KaraokeInstaller(store, KaraokeDownloader(OkHttpClient()), ABI, listOf(npuRuntime, gpuRuntime), url(""))
 
     private fun url(name: String) = server.url("/release/$name").toString()
 
@@ -635,6 +691,9 @@ class KaraokeInstallerTest {
 
     private fun hash(bytes: ByteArray): String =
         sha256Of(folder.newFile().apply { writeBytes(bytes) })
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun manifestJson(): String {
         val runtime = files["rt.zip"] ?: ByteArray(1_234).also { files["rt.zip"] = it }
@@ -670,5 +729,6 @@ class KaraokeInstallerTest {
 
     private companion object {
         const val ABI = "arm64-v8a"
+        const val GPU_LIBRARY = "libnvsgpu.so"
     }
 }

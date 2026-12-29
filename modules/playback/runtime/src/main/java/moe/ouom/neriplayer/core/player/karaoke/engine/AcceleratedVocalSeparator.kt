@@ -1,16 +1,17 @@
 package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
-import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorGuard
 import java.nio.FloatBuffer
 
-/** 网络部分在 NPU 上计算，前后处理与 CPU 版完全相同 */
-internal class NpuVocalSeparator private constructor(
+/** 网络部分在 NPU 或 GPU 上计算，前后处理与 CPU 版完全相同 */
+internal class AcceleratedVocalSeparator private constructor(
+    private val bridge: VocalNetworkBridge,
     private var handle: Long,
     private val buffers: Buffers,
-    private val guard: KaraokeNpuGuard
+    private val guard: KaraokeAcceleratorGuard
 ) : VocalSeparator {
     private class Buffers(val codec: SpectrumCodec) {
         val estimate: FloatBuffer = codec.newSpectrum()
@@ -23,7 +24,7 @@ internal class NpuVocalSeparator private constructor(
 
     override fun separate(input: FloatArray, validFrames: Int, output: FloatArray) {
         val gain = codec.analyze(input, validFrames)
-        check(NpuVocalNativeBridge.run(handle, codec.spectrum, buffers.estimate)) { "npu inference failed" }
+        check(bridge.run(handle, codec.spectrum, buffers.estimate)) { "accelerated inference failed" }
         codec.synthesize(buffers.estimate, gain, output)
         if (!proven) {
             proven = true
@@ -37,26 +38,27 @@ internal class NpuVocalSeparator private constructor(
         try {
             codec.close()
         } finally {
-            NpuVocalNativeBridge.close(previous)
+            bridge.close(previous)
             // 正常关闭不算失败，即使还没来得及算完第一段；要等原生的清理也做完，它同样可能让应用退出
             if (!proven) guard.passed()
         }
     }
 
     companion object {
-        /** 内存先备齐再打开 NPU，这样申请失败时没有要收回的句柄；返回 null 时改用 CPU */
+        /** 内存先备齐再打开加速处理器，这样申请失败时没有要收回的句柄；返回 null 时改用 CPU */
         fun load(
-            npu: KaraokeNpuSpec,
+            spec: KaraokeAcceleratorSpec,
             layout: KaraokeStftLayout,
-            guard: KaraokeNpuGuard,
+            guard: KaraokeAcceleratorGuard,
             prepare: () -> Boolean = { true },
             codecFor: (KaraokeStftLayout) -> SpectrumCodec = ::SpectrumCodec
-        ): NpuVocalSeparator? {
+        ): AcceleratedVocalSeparator? {
             val buffers = allocate(layout, codecFor) ?: return null
             // prepare 载入运行库，和打开一起记在这次尝试里
-            val handle = guard.open { if (prepare()) NpuVocalNativeBridge.open(npu.directory, npu.file, layout.bins, layout.frames) else 0L }
+            val bridge = VocalNetworkBridge.of(spec.runtime.accelerator)
+            val handle = guard.open { if (prepare()) bridge.open(spec.directory, spec.file, layout.bins, layout.frames) else 0L }
             if (handle == 0L) return null
-            val separator = NpuVocalSeparator(handle, buffers, guard)
+            val separator = AcceleratedVocalSeparator(bridge, handle, buffers, guard)
             if (separator.useLayout(layout)) return separator
             separator.close()
             return null
@@ -66,7 +68,7 @@ internal class NpuVocalSeparator private constructor(
         private fun allocate(layout: KaraokeStftLayout, codecFor: (KaraokeStftLayout) -> SpectrumCodec): Buffers? = try {
             Buffers(codecFor(layout))
         } catch (error: OutOfMemoryError) {
-            NPLogger.w("NERI-Karaoke", "no memory for the npu buffers", error)
+            NPLogger.w("NERI-Karaoke", "no memory for the accelerator buffers", error)
             null
         }
     }

@@ -1,10 +1,11 @@
 package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import androidx.media3.common.C
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
-import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import org.junit.Assert.assertEquals
@@ -654,7 +655,7 @@ class KaraokeEngineTest {
 
     @Test
     fun `moving to another processor keeps the vocals that are ready and loads the model again`() {
-        val onNpu = model.copy(npu = KaraokeNpuSpec(File("m.gguf"), File("npu"), "v81", memoryMb = 470))
+        val onNpu = model.copy(accelerated = KaraokeAcceleratorSpec(File("m.gguf"), File("npu"), checkNotNull(KaraokeNpuCatalog.runtime("v81")), memoryMb = 470))
         snapshot = wanted(KaraokeTuning(threads = 4, overlapPercent = 50))
         stream.setLookahead(4 * layout.windowFrames)
         attachWithAudio(frames = 3 * layout.windowFrames)

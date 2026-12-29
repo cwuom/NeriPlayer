@@ -2,9 +2,11 @@ package moe.ouom.neriplayer.core.player.karaoke.assets
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorFiles
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeInstalledFiles
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
-import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import java.io.File
@@ -27,16 +29,21 @@ internal class KaraokeImportSummary(val manifest: Boolean, val runtime: Boolean,
 
 /**
  * 取清单、下载并安装运行库和模型
- * abi 为 null 表示这台设备没有可用的运行库，npuArchitecture 为 null 表示用不了 NPU
+ * abi 为 null 表示这台设备没有可用的运行库；accelerators 是这台设备能用的加速处理器，为空时只能用 CPU
  */
 internal class KaraokeInstaller(
     private val store: KaraokeAssetStore,
     private val downloader: KaraokeDownloader,
     private val abi: String?,
-    private val npuArchitecture: String? = null,
+    accelerators: List<KaraokeAcceleratorRuntime> = emptyList(),
     private val baseUrl: String = KARAOKE_RELEASE_BASE_URL,
     private val manifestSha256: String = KARAOKE_MANIFEST_SHA256
 ) {
+    private val accelerators = accelerators.associateBy { it.accelerator }
+
+    /** 这台设备能用哪些加速处理器，不论是否已经下载 */
+    val supportedAccelerators: Set<KaraokeAccelerator> get() = accelerators.keys
+
     fun cachedManifest(): KaraokeManifest? = store.readManifest()?.let(::usableManifest)
 
     fun clearLeftoverImports() = store.clearLeftoverImports()
@@ -61,7 +68,8 @@ internal class KaraokeInstaller(
         // 应用自带地址的运行库包不在清单里，没下载完时同样要留着续传
         val archives = abi?.let { store.catalog.archivesFor(it, manifest.runtimePackages) }.orEmpty()
         val weights = manifest.models.flatMap(::filesOf).filterNot(store::isInstalled)
-        store.deleteUnreferenced(weights + archives + manifest.runtimePackages.values + manifest.npuPackages.values)
+        val extra = accelerators.values.filterNot(store::isAcceleratorInstalled).mapNotNull { it.archive }
+        store.deleteUnreferenced(weights + archives + extra + manifest.runtimePackages.values + manifest.npuPackages.values)
     }
 
     private fun withInstalledModels(fetched: KaraokeManifest): KaraokeManifest =
@@ -78,25 +86,28 @@ internal class KaraokeInstaller(
     fun isInstalled(model: KaraokeManifestModel): Boolean =
         abi != null && store.isRuntimeInstalled(abi) && store.isInstalled(model.file)
 
-    val supportsNpu: Boolean get() = npuArchitecture != null
+    /** 这台设备能用 [accelerator] 算这个模型，不论是否已经下载；GPU 用的也是 NPU 版的权重 */
+    fun offers(accelerator: KaraokeAccelerator, model: KaraokeManifestModel): Boolean =
+        accelerator in accelerators && model.npu != null
 
-    /** 这台设备能用这个模型的 NPU 版，不论是否已经下载 */
-    fun offersNpu(model: KaraokeManifestModel): Boolean = supportsNpu && model.npu != null
-
-    /** 能下载到这个模型的 NPU 版；清单里没有这种芯片的运行库时，除非已经装好，否则下载了权重也用不了 */
-    fun canInstallNpu(manifest: KaraokeManifest, model: KaraokeManifestModel): Boolean {
-        val architecture = npuArchitecture ?: return false
-        return model.npu != null && (architecture in manifest.npuPackages || store.isNpuRuntimeInstalled(architecture))
+    /** 能下载到 [accelerator] 要用的文件；没有这种芯片的运行库时，除非已经装好，否则下载了权重也用不了 */
+    fun canInstall(accelerator: KaraokeAccelerator, manifest: KaraokeManifest, model: KaraokeManifestModel): Boolean {
+        val runtime = accelerators[accelerator] ?: return false
+        return model.npu != null && (manifest.archiveOf(runtime) != null || store.isAcceleratorInstalled(runtime))
     }
 
-    /** 能用 NPU 计算；发布页换了权重而新的还没下载时，用旧的那份 */
-    fun isNpuInstalled(model: KaraokeManifestModel): Boolean {
+    private fun KaraokeManifest.archiveOf(runtime: KaraokeAcceleratorRuntime): KaraokeRemoteFile? =
+        runtime.archive ?: npuPackages[runtime.variant]
+
+    /** 能用 [accelerator] 计算；发布页换了权重而新的还没下载时，用旧的那份 */
+    fun isInstalled(accelerator: KaraokeAccelerator, model: KaraokeManifestModel): Boolean {
         val weights = model.installedNpu(store::isInstalled) ?: return false
-        return npuArchitecture != null && store.isNpuRuntimeInstalled(npuArchitecture) && store.isInstalled(weights.file)
+        val runtime = accelerators[accelerator] ?: return false
+        return store.isAcceleratorInstalled(runtime) && store.isInstalled(weights.file)
     }
 
-    /** onNpu 只应在 [isNpuInstalled] 时传入 true */
-    fun specOf(model: KaraokeManifestModel, onNpu: Boolean = false): KaraokeModelSpec? {
+    /** [accelerator] 只应在它已经能用时传入，为 null 时用 CPU */
+    fun specOf(model: KaraokeManifestModel, accelerator: KaraokeAccelerator? = null): KaraokeModelSpec? {
         val targetAbi = abi ?: return null
         return KaraokeModelSpec(
             id = model.id,
@@ -104,14 +115,14 @@ internal class KaraokeInstaller(
             layout = model.layout,
             runtimeDirectory = store.runtimeDirectory(targetAbi),
             memoryMb = model.memoryMb,
-            npu = if (onNpu) npuSpecOf(model) else null
+            accelerated = accelerator?.let { acceleratedSpecOf(model, it) }
         )
     }
 
-    private fun npuSpecOf(model: KaraokeManifestModel): KaraokeNpuSpec? {
+    private fun acceleratedSpecOf(model: KaraokeManifestModel, accelerator: KaraokeAccelerator): KaraokeAcceleratorSpec? {
         val weights = model.installedNpu(store::isInstalled) ?: return null
-        val architecture = npuArchitecture ?: return null
-        return KaraokeNpuSpec(store.modelFile(weights.file), store.npuDirectory(architecture), architecture, weights.memoryMb)
+        val runtime = accelerators[accelerator] ?: return null
+        return KaraokeAcceleratorSpec(store.modelFile(weights.file), store.acceleratorDirectory(runtime), runtime, weights.memoryMb)
     }
 
     /**
@@ -160,15 +171,20 @@ internal class KaraokeInstaller(
     private fun needsRuntime(abi: String, model: KaraokeManifestModel): Boolean =
         if (store.isInstalled(model.file)) !store.isRuntimeInstalled(abi) else !store.isBestRuntimeInstalled(abi)
 
-    /** 读一遍磁盘：每个模型装了哪些版本、每个档位占多少空间，以及 target 的两个版本各差多少字节 */
+    /** 读一遍磁盘：每个模型装了哪些版本、每个档位占多少空间，以及 target 的每个版本各差多少字节 */
     fun installedFiles(manifest: KaraokeManifest, target: KaraokeManifestModel?) = KaraokeInstalledFiles(
         cpuIds = manifest.idsOf(::isInstalled),
-        npuIds = manifest.idsOf(::isNpuInstalled),
-        npuAvailableIds = manifest.idsOf { canInstallNpu(manifest, it) },
+        accelerators = accelerators.keys.associateWith { acceleratorFiles(it, manifest, target) },
         tierBytes = manifest.models.groupBy { it.tier }.mapValues { (_, versions) -> installedBytes(versions) },
-        cpuPendingBytes = target?.let { pendingBytes(manifest, it) } ?: 0L,
-        npuPendingBytes = target?.let { pendingNpuBytes(manifest, it) } ?: 0L
+        cpuPendingBytes = target?.let { pendingBytes(manifest, it) } ?: 0L
     )
+
+    private fun acceleratorFiles(accelerator: KaraokeAccelerator, manifest: KaraokeManifest, target: KaraokeManifestModel?) =
+        KaraokeAcceleratorFiles(
+            installedIds = manifest.idsOf { isInstalled(accelerator, it) },
+            availableIds = manifest.idsOf { canInstall(accelerator, manifest, it) },
+            pendingBytes = target?.let { pendingBytes(accelerator, manifest, it) } ?: 0L
+        )
 
     // 新旧版本共用的文件只算一次
     private fun installedBytes(versions: List<KaraokeManifestModel>): Long =
@@ -177,12 +193,12 @@ internal class KaraokeInstaller(
     private fun KaraokeManifest.idsOf(matches: (KaraokeManifestModel) -> Boolean): Set<String> =
         models.filter(matches).map { it.id }.toSet()
 
-    /** 装好这个模型的 NPU 版还要下载多少字节；发布页上没有时为 0 */
-    fun pendingNpuBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
-        val architecture = npuArchitecture ?: return 0L
-        val runtime = manifest.npuPackages[architecture].takeUnless { store.isNpuRuntimeInstalled(architecture) }
+    /** 用 [accelerator] 算这个模型还要下载多少字节；发布页上没有时为 0 */
+    fun pendingBytes(accelerator: KaraokeAccelerator, manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
+        val runtime = accelerators[accelerator] ?: return 0L
+        val archive = manifest.archiveOf(runtime).takeUnless { store.isAcceleratorInstalled(runtime) }
         val weights = model.npu?.file?.takeUnless(store::isInstalled)
-        return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
+        return listOfNotNull(archive, weights).sumOf(store::missingBytes)
     }
 
     /** @throws KaraokeInstallException */
@@ -193,16 +209,17 @@ internal class KaraokeInstaller(
     ) = guardStorage { installMissing(manifest, model, onProgress) }
 
     /** @throws KaraokeInstallException */
-    suspend fun installNpu(
+    suspend fun installFor(
+        accelerator: KaraokeAccelerator,
         manifest: KaraokeManifest,
         model: KaraokeManifestModel,
         onProgress: (KaraokeDownloadStage, Long, Long) -> Unit
     ) = guardStorage {
-        val architecture = npuArchitecture ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+        val runtime = accelerators[accelerator] ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         val weights = model.npu ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        requireSpace(pendingNpuBytes(manifest, model))
-        if (!store.isNpuRuntimeInstalled(architecture)) {
-            installArchive(manifest.npuPackages[architecture], onProgress) { store.installNpuRuntime(it, architecture) }
+        requireSpace(pendingBytes(accelerator, manifest, model))
+        if (!store.isAcceleratorInstalled(runtime)) {
+            installArchive(manifest.archiveOf(runtime), onProgress) { store.installAccelerator(it, runtime) }
         }
         if (!store.isInstalled(weights.file)) installWeights(weights.file, onProgress)
         // 新权重装好了，被它换掉的旧权重没有别的模型在用就删掉
@@ -298,7 +315,7 @@ internal class KaraokeInstaller(
 
     private fun installAnyRuntime(archive: File): Boolean =
         (abi != null && store.installRuntime(archive, abi)) ||
-            (npuArchitecture != null && store.installNpuRuntime(archive, npuArchitecture))
+            accelerators.values.any { store.installAccelerator(archive, it) }
 
     private fun usableManifest(text: String): KaraokeManifest? =
         (parseKaraokeManifest(text, KaraokeRuntimeCatalog.RUNTIME_ID) as? KaraokeManifestResult.Usable)?.manifest

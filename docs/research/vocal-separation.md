@@ -6,13 +6,13 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | 1.1，2026-12-22：加入 `nvs-p-v5` 的训练与评测；1.0 版发布于 2026-12-21 |
+| 文档版本 | 1.2，2026-12-29：加入 GPU 模式；1.1 版（2026-12-22）加入 `nvs-p-v5` 的训练与评测；1.0 版发布于 2026-12-21 |
 | 首次实现 | 首个提交写于 2026-12-17 04:47（UTC+8），同日 13:38 以 `f1d501204` 合并，[#973](https://github.com/cwuom/NeriPlayer/pull/973) |
 | 公开发布 | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)、[`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)、[`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3)、[`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | 训练与评测代码 | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，GPL-3.0，版本 5.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)（所有版本：[10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)） |
 | 主要代码 | [`vocalsep/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/vocalsep)、[`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | 作者 | cwuom；极致模型的网络结构与剪枝来自 musetric，见第 5.4 节 |
-| 覆盖范围 | 标准模型 `nvs-m-v1`，极致模型 `nvs-p-v1`、`nvs-p-v4`、`nvs-p-v5`，NPU 运行库 `nvs-npu-2`、`nvs-npu-3`，ExecuTorch 1.5.1 运行库（Maven Central 原版、ARM64 兼容包与 SME 加速包）；应用代码以 master `24621b0b3` 为准，应用改用 `nvs-p-v5` 及新运行库的改动见 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071)（截至 2026-12-22 未合并） |
+| 覆盖范围 | 标准模型 `nvs-m-v1`，极致模型 `nvs-p-v1`、`nvs-p-v4`、`nvs-p-v5`，NPU 运行库 `nvs-npu-2`、`nvs-npu-3`，GPU 运行库 `nvs-gpu-1`，ExecuTorch 1.5.1 运行库（Maven Central 原版、ARM64 兼容包与 SME 加速包）；应用代码以 master `24621b0b3` 为准，应用改用 `nvs-p-v5` 及新运行库的改动见 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071)（2026-12-22 合并） |
 
 ## 1. 摘要
 
@@ -79,7 +79,7 @@ flowchart LR
     B -->|取一个窗口| C{命中缓存？}
     C -->|否| D[降采样至 44.1 或 48 kHz<br/>响度归一化]
     D --> E[C++ STFT]
-    E --> F[网络<br/>CPU：ExecuTorch + XNNPACK<br/>NPU：ggml Hexagon]
+    E --> F[网络<br/>CPU：ExecuTorch + XNNPACK<br/>NPU：ggml Hexagon<br/>GPU：ggml OpenCL]
     F --> G[复数掩码乘以频谱]
     G --> H[C++ iSTFT<br/>恢复响度]
     H --> I[交叉淡化与拼接]
@@ -791,7 +791,7 @@ when it is done:
 
 #### 结果缓存
 
-重复播放同一首歌时无需重新计算。缓存键为以下内容的 SHA-256 的前 20 字节：模型文件名（含权重哈希的前 12 位十六进制）、使用 NPU 时的权重文件名、采样率、声道数、编码、有效帧数、 $N$、 $H$、 $F$、 $T$，以及窗口内的原始 PCM。键中不含歌曲信息，从缓存文件无法得知播放过哪些歌曲。省电档与均衡档的重叠比例相同，两者切换时窗口位置不变，已存结果可以继续使用。跳转会改变窗口起点，窗口内容随之不同，因此跳转之后通常不能命中。
+重复播放同一首歌时无需重新计算。缓存键为以下内容的 SHA-256 的前 20 字节：模型文件名（含权重哈希的前 12 位十六进制）、使用 NPU 或 GPU 时的权重文件名、使用 GPU 时的运行库编号、采样率、声道数、编码、有效帧数、 $N$、 $H$、 $F$、 $T$，以及窗口内的原始 PCM。键中不含歌曲信息，从缓存文件无法得知播放过哪些歌曲。省电档与均衡档的重叠比例相同，两者切换时窗口位置不变，已存结果可以继续使用。跳转会改变窗口起点，窗口内容随之不同，因此跳转之后通常不能命中。
 
 人声以 1/4096 的步长量化存储，再做无损压缩，思路与 FLAC 相同，文件格式如下。
 
@@ -927,7 +927,7 @@ x86_64 -> the archive named in the manifest (unchanged)
 
 第 5.5 节提到，“量化与打包”约占极致模型单线程时间的五分之一。原版 XNNPACK 在一加 15 上使用 KleidiAI 的普通 NEON 函数完成这一步，占单线程 CPU 时间的 16.7%。[`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) 增加的 `nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip`（2,331,003 字节）把它改写为只使用 SME1 指令的版本，由矩阵单元一次处理多行；运行时若没有 SME 或分块形状不符，仍执行原函数。打包函数本身快 1.5 到 1.8 倍，输出与原函数逐字节相同，整个模型的收益见第 8.6 节。
 
-该包面向报告 `sme` 而不报告 `sme2` 的芯片，只在一加 15 上测试过。应用中的选择逻辑由 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) 加入，截至 2026-12-22 尚未合并：先按上述规则判断是否需要兼容包，其余设备中所有核心都有 `sme`、都没有 `sme2` 时使用加速包，否则使用原版；加速包不可用时，已安装的原版可继续使用。
+该包面向报告 `sme` 而不报告 `sme2` 的芯片，只在一加 15 上测试过。应用中的选择逻辑由 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) 加入（2026-12-22 合并）：先按上述规则判断是否需要兼容包，其余设备中所有核心都有 `sme`、都没有 `sme2` 时使用加速包，否则使用原版；加速包不可用时，已安装的原版可继续使用。
 
 #### NPU：ggml Hexagon
 
@@ -949,7 +949,7 @@ CPU 负责每个频带输入的均方根归一化、复数掩码乘法和重叠�
 
 上表在无唤醒锁、连续运行的条件下测得；播放条件下每窗为 572 ms，见第 8.4 节。
 
-[`KaraokeNpuRuntime.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeNpuRuntime.kt) 列出启用 NPU 的芯片：
+[`KaraokeNpuCatalog.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeNpuCatalog.kt) 列出启用 NPU 的芯片：
 
 | 芯片 | Hexagon 代数 | 是否在真机上核对过输出 |
 |---|---|---|
@@ -974,11 +974,29 @@ CPU 负责每个频带输入的均方根归一化、复数掩码乘法和重叠�
 
 新内核只用于不超过 64 个键的情形。键为 128 个时它反而更慢（57.3 ms 对 42.9 ms），因此其他注意力仍走原路径。与 PyTorch 的差距不变（约 50 dB，随机输入）。`vocal-separation-v4` 中只有 v81 包使用新内核；v73、v75、v79 的包名为 `nvs-npu-3`，内容仍是 `nvs-npu-2` 的文件，因为新版没有在这些芯片上核对过。应用侧的切换同样在 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) 中。
 
+#### GPU：ggml OpenCL
+
+骁龙 8 Gen 1（SM8450）和 8+ Gen 1（SM8475）不在 NPU 的芯片列表中，运行极致模型时只能使用 CPU。它们的 Adreno GPU 带有厂商提供的 OpenCL 驱动，因此应用增加了 GPU 模式，使用同一份 llama.cpp 源码中的 ggml OpenCL 后端。普通应用在清单中声明 `libOpenCL.so` 后，自 Android 12 起可以访问该驱动。
+
+GPU 模式与 NPU 模式共用同一份 16 位权重（`nvs-p-v5-f16.gguf`）、同一张计算图和同一套前后处理，差别只有运行库。运行库 `nvs-gpu-1-arm64-v8a.zip` 为 1,701,220 字节，内含编译好的后端与 OpenCL 内核源码。已经安装 NPU 版的手机启用 GPU 时只需再下载这个包。建图时同样逐一检查各运算是否受支持，有一个不受支持就放弃 GPU，不把部分计算退回 CPU。
+
+内核在手机上首次使用时由驱动编译，编译结果存放在运行库目录中，之后直接载入。因此首次开启需要额外时间，长短取决于驱动，没有在手机上测量过。
+
+| 芯片 | GPU |
+|---|---|
+| SM8450、SM8475 | Adreno 730 |
+| SM8550 | Adreno 740 |
+| SM8650 | Adreno 750 |
+| SM8750 | Adreno 830 |
+| SM8850 | Adreno 840 |
+
+**该模式没有在任何手机上运行过。** 已完成的核对只有一项：在一台笔记本的 Intel UHD 核显上，把同一后端编译为 Windows 程序运行完整模型，5,360 个节点全部受支持，输出与 PyTorch 参考之差为 −49.6 dB，与 NPU 版的约 −50 dB 相当；每个 7.7 s 窗口耗时 8.95 s，即实时速度的 0.86 倍。Adreno 使用另一部分专用内核，这项核对不能证明手机上的输出正确，也不能推断手机上的速度。因此自动模式不使用 GPU，只有用户主动选择时才启用；GPU 失败时按与 NPU 相同的规则回退，两者的失败次数分开记录。
+
 ### 5.9 下载、处理器选择与回退
 
-极致模型有 CPU 和 NPU 两个版本，文件不同：CPU 版 109.2 MB，NPU 版 210.4 MB，另需约 2 MB 的 NPU 运行库。截至 2026-12-21，标准模型只有 CPU 版。早期须先安装 CPU 版才能安装 NPU 版，使用 NPU 的手机因此多下载约 109 MB 从不使用的文件。[#1039](https://github.com/cwuom/NeriPlayer/pull/1039) 合并后，安装任一版本即可使用，实现见 [`KaraokeNpuChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeNpuChoice.kt)、[`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) 和 [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt)。安装 CPU 版时下载的 ExecuTorch 运行库包按第 5.8 节的规则确定，所需下载量的估计也计入该包。
+极致模型有 CPU 和 NPU 两个版本，文件不同：CPU 版 109.2 MB，NPU 版 210.4 MB，另需约 2 MB 的 NPU 运行库。截至 2026-12-21，标准模型只有 CPU 版。早期须先安装 CPU 版才能安装 NPU 版，使用 NPU 的手机因此多下载约 109 MB 从不使用的文件。[#1039](https://github.com/cwuom/NeriPlayer/pull/1039) 合并后，安装任一版本即可使用，实现见 [`KaraokeAcceleratorChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeAcceleratorChoice.kt)、[`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) 和 [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt)。安装 CPU 版时下载的 ExecuTorch 运行库包按第 5.8 节的规则确定，所需下载量的估计也计入该包。
 
-处理器有自动、NPU、CPU 三个选项，自动与 NPU 的判断方式相同。
+处理器有自动、NPU、GPU、CPU 四个选项，只显示手机支持的项目。自动与 NPU 的判断方式相同；选择 GPU 时，把下面规则中的 NPU 换成 GPU 即可。唯一的不同是：没有选择 GPU 时，即使只安装了 GPU 用的文件也不会用它，须先下载 CPU 版。GPU 运行库的名称、大小和校验值由应用自带，不在清单中，因为改动清单需要重新发布全部文件。
 
 ```text
 when "Download" is pressed:
@@ -1121,7 +1139,7 @@ $$\text{误删}=\frac{\text{无人声秒中 }10\log_{10}(P_{\hat v}/P_a)>-20\tex
 | `KaraokeStreamTest` | 静候与超时（1099 ms 仍等待，1100 ms 放行）；缺人声时不超过较大的音量；换模型接管时没有跳变；来不及时接在旧人声之后；跳转后旧结果作废 |
 | `KaraokeEngineTest` | 跳转后丢弃过时的计算；命中缓存时不载入模型；受限时所欠的休息不因跳转而取消；内存不足与空闲卸载 |
 | `VocalPackerTest`、`VocalResultCacheTest` | 误差不超过半个步长；再次压缩得到相同数据；任一字节翻转一位均能检出；旧格式可读；容量与淘汰 |
-| `KaraokeControllerTest`、`KaraokeNpuChoiceTest`、`KaraokeInstallerTest` | 温度、省电、速度不足和内存不足时的模型选择；只安装一个版本时的选择与回退；断点续传、校验与旧版清理 |
+| `KaraokeControllerTest`、`KaraokeAcceleratorChoiceTest`、`KaraokeInstallerTest` | 温度、省电、速度不足和内存不足时的模型选择；只安装一个版本时的选择与回退；断点续传、校验与旧版清理 |
 | `KaraokeRuntimeCatalogTest` | 只有所有核心都报告 `atomics` 时 ARM64 才使用原版运行库，读不到特性或格式异常时选用兼容包；报告 `sme2` 而无 `sme` 的虚拟 CPU 选用兼容包；升级前安装的原版运行库不能满足兼容包的安装检查与哈希 |
 
 JVM 测试以假的分离器代替模型、以假的时钟代替真实时间，因此能验证调度与数据处理的逻辑，但不能说明模型音质、真实的线程时序、驱动行为、耗电或温度。另有在手机上运行的 `KaraokeSeparationDeviceTest`，只在放置了模型文件时执行，检查输出长度与输入相同、没有载入失败，并记录速度，不检查音质。整理本文时未重新运行这些测试。
@@ -1522,6 +1540,7 @@ E47 与第 8.6 节的盲听从两个方向说明了同一点：SDR 更高的版�
 
 - 只测量了两部旗舰手机。中端机只有天玑 8100 上标准模型的一份用户反馈（见第 7.1 节），没有测量数据。能耗每项只有两轮，没有长时间使用的发热数据。
 - NPU 在一加 15 上无唤醒锁时 463 ms、持有唤醒锁时 572 ms 的差异原因未查明（第 8.4 节）。
+- GPU 模式没有在任何手机上运行过，输出是否正确、速度、耗电以及首次编译内核所需的时间都未知（第 5.8 节）。
 - v73 和 v79 的 NPU 路径未在真机上核对；`nvs-npu-3` 的新内核只在一加 15（v81）上核对过。
 - SME 加速包只在一加 15 上测试过，没有在具备 SME2 的手机上运行过。
 - 网速较慢时，凑满 7.7 s 输入可能需要更长时间，未经实测。
@@ -1591,6 +1610,7 @@ E47 与第 8.6 节的盲听从两个方向说明了同一点：SDR 更高的版�
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) 以 `3a1efb048` 合并：卡拉 OK 与歌词逐词对齐共用的 ARM64 兼容运行库，修复 #1046 |
 | 2026-12-22 06:08 | `vocal-separation-v4` 发布，`nvs-p-v5` 取代 `nvs-p-v4`，权重改为 CC BY-NC-SA 4.0；同时发布 `nvs-npu-3` 与 SME 加速包 |
 | 2026-12-22 | 训练、评测、导出和运行库代码公开（[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)），版本 5.0.0 存档于 Zenodo |
+| 2026-12-29 | 加入 GPU 模式和运行库 `nvs-gpu-1`（#PRNUM） |
 
 ## 13. 参考文献
 
