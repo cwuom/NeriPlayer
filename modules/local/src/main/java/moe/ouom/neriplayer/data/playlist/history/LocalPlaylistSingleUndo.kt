@@ -3,7 +3,11 @@ package moe.ouom.neriplayer.data.playlist.history
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
+
+/** 提示条很快就会收起，要找的那次删除只会在最近几条里 */
+private const val RECENT_REMOVALS = 10
 
 /**
  * 单独撤销一条记录时，认出歌单里哪些歌是这条记录加的
@@ -14,14 +18,14 @@ import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 internal class LocalPlaylistSingleUndo(val entry: LocalPlaylistHistoryEntry) {
     private val restored = HashMap<String, HashSet<SyncCausalToken>>()
 
-    /** [keys] 为空时整张歌单都是刚恢复的 */
-    fun rememberRestored(playlist: LocalPlaylist?, keys: Set<String>? = null) {
-        playlist?.songs.orEmpty().forEach { song ->
-            val key = song.stableKey()
     /** 从备份恢复的歌为了保持顺序，加入时间一首比一首晚一毫秒，会晚过写下记录的时间 */
     private val latestAddedAt: Long = entry.time +
         if (entry.action == LocalPlaylistHistoryAction.IMPORT_BACKUP) entry.changes.sumOf { it.added.size } else 0
 
+    /** [keys] 为空时整张歌单都是刚恢复的 */
+    fun rememberRestored(playlist: LocalPlaylist?, keys: Set<String>? = null) {
+        playlist?.songs.orEmpty().forEach { song ->
+            val key = song.stableKey()
             if (keys == null || key in keys) restored.getOrPut(key) { HashSet() } += song.syncMembershipTokens.orEmpty()
         }
     }
@@ -60,6 +64,15 @@ internal suspend fun LocalPlaylistHistoryRecorder.followLaterReverts(
             .filter { it.key in takenOut }
             .flatMapTo(marks) { it.tokens.orEmpty() }
     }
+}
+
+/** 删掉 [deleted] 的是哪条记录；没记下来或已经被清掉时是 null */
+internal suspend fun LocalPlaylistHistoryRecorder.removalOf(deleted: LocalPlaylistSongDeleteResult): Long? {
+    val marks = deleted.song.syncMembershipTokens.orEmpty().toSet()
+    awaitIdle()
+    return summaries.value.filter { deleted.playlistId in it.playlistIds }.take(RECENT_REMOVALS)
+        .firstOrNull { summary -> changesOf(summary.id, deleted.playlistId).any { it.keysTakenOut(marks).isNotEmpty() } }
+        ?.id
 }
 
 private suspend fun LocalPlaylistHistoryRecorder.changesOf(entryId: Long, playlistId: Long): List<LocalPlaylistHistoryChange> =

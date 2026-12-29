@@ -65,6 +65,22 @@ internal class LocalPlaylistHistoryReverter(
         return revertHistoryEntries(targets, LocalPlaylistHistoryAction.ROLLBACK, playlistId)
     }
 
+    /**
+     * 删歌后马上在提示条上撤销，也记成撤销了那次删除
+     *
+     * 恢复的歌会换新的成员标识，有了这层关系，之后撤销最初的加歌才认得出它们
+     */
+    suspend fun restoreJustDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean {
+        val removal = deleteResults.firstOrNull()?.let { history?.removalOf(it) }
+            ?: return ordering.restoreDeletedSongs(deleteResults)
+        val hint = LocalPlaylistHistoryHint(
+            LocalPlaylistHistoryAction.UNDO,
+            revertOf = listOf(removal),
+            revertScope = deleteResults.first().playlistId
+        )
+        return withContext(hint) { ordering.restoreDeletedSongs(deleteResults) }
+    }
+
     private suspend fun revertHistoryEntries(
         entryIds: List<Long>,
         action: LocalPlaylistHistoryAction,

@@ -192,7 +192,7 @@ class LocalPlaylistRepository private constructor(
         ordering.removeSongsFromPlaylistByIdentityWithResult(playlistId, songs)
 
     suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean =
-        ordering.restoreDeletedSongs(deleteResults)
+        historyReverter.restoreJustDeletedSongs(deleteResults)
 
     suspend fun removeSongsFromPlaylistById(playlistId: Long, songIds: List<Long>) =
         ordering.removeSongsFromPlaylistById(playlistId, songIds)

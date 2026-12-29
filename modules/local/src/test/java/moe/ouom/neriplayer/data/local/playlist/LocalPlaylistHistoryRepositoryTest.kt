@@ -550,6 +550,22 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
     }
 
     @Test
+    fun `an added song restored from the delete message still belongs to that addition`() = runBlocking {
+        val f = fixture()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8), localSong(9)))
+        val addId = f.latestId()
+        val deleted = f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(8), localSong(9)))
+        val deleteId = f.latestId()
+
+        assertTrue(f.repository.restoreDeletedSongs(deleted))
+        assertEquals(LocalPlaylistHistoryAction.UNDO, f.actions().first())
+        assertEquals(f.latestId(), f.history.summaries.value.first { it.id == deleteId }.revertedBy)
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(addId).status)
+        assertEquals((1L..5L).toSet(), f.songIds().toSet())
+    }
+
+    @Test
     fun `an older backup import is undone completely although its songs are dated after it`() = runBlocking {
         val f = fixture()
         val imported = (11..60).map(::localSong)
