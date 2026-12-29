@@ -1,5 +1,5 @@
 # NeriGuard 的设置，用法见 tools_pub/quality/README.md 的“防止走捷径”，每一项的含义见
-# https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/configuration.md
+# https://github.com/cwuom/NeriGuard/blob/v1.1.0/docs/configuration.md
 # 要对照源码才能判断的限制（CRAP 范围、依赖规则、上帝对象、变异测试范围）
 # 和函数长度的豁免名单在 tools_pub/quality/project_guard.py
 
