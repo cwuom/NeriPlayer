@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -31,6 +33,7 @@ import org.json.JSONObject
 
 private const val TAG = "NeteasePlaylistSourceFetcher"
 private const val NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE = 300
+internal const val NETEASE_SOURCE_SONG_DETAIL_PARALLELISM = 3
 private const val NETEASE_RECENT_SIGNATURE_LIMIT = 100
 private const val NETEASE_USER_PLAYLIST_PAGE_SIZE = 100
 private const val NETEASE_USER_PLAYLIST_MAX_PAGES = 50
@@ -212,18 +215,19 @@ class NeteasePlaylistSourceFetcher internal constructor(
     }
 
     private suspend fun fetchMissingSongDetails(missingIds: List<Long>): List<SongItem> = coroutineScope {
-        val batches = missingIds.chunked(NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE)
-        val responses = batches.mapIndexed { index, ids ->
-            async { index to gateway.getSongDetail(ids) }
-        }.awaitAll().sortedBy { it.first }
-        buildList {
-            responses.forEach { (_, raw) ->
-                val root = JSONObject(raw)
-                val code = root.optInt("code", -1)
-                if (code != 200) throw NeteaseApiException(code, root.optString("message", "code $code"))
-                addAll(parseNeteaseTracksArray(root.optJSONArray("songs")))
-            }
-        }
+        val slots = Semaphore(NETEASE_SOURCE_SONG_DETAIL_PARALLELISM)
+        missingIds.chunked(NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE)
+            .map { ids -> async { slots.withPermit { fetchSongDetailBatch(ids) } } }
+            .awaitAll()
+            .flatten()
+    }
+
+    /** 读完就地解析，整段回答不用留到最后；被拒绝时马上抛出，剩下的批次不再发 */
+    private suspend fun fetchSongDetailBatch(ids: List<Long>): List<SongItem> {
+        val root = JSONObject(gateway.getSongDetail(ids))
+        val code = root.optInt("code", -1)
+        if (code != 200) throw NeteaseApiException(code, root.optString("message", "code $code"))
+        return parseNeteaseTracksArray(root.optJSONArray("songs"))
     }
 }
 

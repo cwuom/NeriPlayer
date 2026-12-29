@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.platform.netease.playlist
 
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
@@ -188,6 +191,41 @@ class NeteasePlaylistSourceFetcherTest {
         assertNull(gateway.savedCache)
 
         assertTrue(fetcher.fetchPlaylist(88L, updated.snapshotSignature) is PlaylistSourceFetchResult.Updated)
+    }
+
+    @Test
+    fun `a large playlist loads its song details a few batches at a time and keeps the order`() = runTest {
+        val ids = (1L..3_000L).toList()
+        val running = AtomicInteger()
+        val busiest = AtomicInteger()
+        val gateway = FakeNeteaseGateway(detailRaw = playlistOf(ids), songDetail = { batch ->
+            busiest.accumulateAndGet(running.incrementAndGet()) { most, now -> maxOf(most, now) }
+            delay(20)
+            running.decrementAndGet()
+            songDetailsOf(batch)
+        })
+
+        val updated = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+
+        assertEquals(ids, updated.songs.map { it.id })
+        assertTrue(updated.complete)
+        assertTrue("${busiest.get()} at once", busiest.get() <= NETEASE_SOURCE_SONG_DETAIL_PARALLELISM)
+    }
+
+    @Test
+    fun `a refused song detail batch ends the requests that are left`() = runTest {
+        val asked = AtomicInteger()
+        val gateway = FakeNeteaseGateway(detailRaw = playlistOf((1L..3_000L).toList()), songDetail = {
+            if (asked.getAndIncrement() > 0) awaitCancellation()
+            """{"code":405,"message":"slow down"}"""
+        })
+
+        val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Failed
+
+        assertEquals(PlaylistSyncSourceStatus.FAILED, result.status)
+        // 被拒绝的那一批让出位置后，最多再有一批来得及发出去
+        assertTrue("${asked.get()} requests", asked.get() <= NETEASE_SOURCE_SONG_DETAIL_PARALLELISM + 1)
+        assertNull(gateway.savedCache)
     }
 
     @Test
@@ -429,9 +467,18 @@ class NeteasePlaylistSourceFetcherTest {
         assertFalse(applyNeteaseCookiesAndHasLogin(client, mapOf("MUSIC_U" to "   ")))
     }
 
+    private fun playlistOf(ids: List<Long>): String =
+        ids.joinToString(",", """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":${ids.size},"trackIds":[""", "]}}") {
+            """{"id":$it}"""
+        }
+
+    private fun songDetailsOf(ids: List<Long>): String =
+        ids.joinToString(",", """{"code":200,"songs":[""", "]}") { """{"id":$it,"name":"Song $it","dt":1000,"ar":[]}""" }
+
     private class FakeNeteaseGateway(
         private val detailRaw: String,
         private val songDetailRaw: String = """{"code":200,"songs":[]}""",
+        private val songDetail: (suspend (List<Long>) -> String)? = null,
         private val userPlaylistPages: Map<Int, String> = mapOf(0 to """{"code":200,"more":false,"playlist":[]}"""),
         private val cached: CachedNeteasePlaylistDetail? = null,
         private val detailError: Exception? = null,
@@ -453,6 +500,7 @@ class NeteasePlaylistSourceFetcherTest {
             return detailRaw
         }
         override suspend fun getSongDetail(ids: List<Long>): String {
+            songDetail?.let { return it(ids) }
             songDetailBatches.add(ids)
             return songDetailRaw
         }
