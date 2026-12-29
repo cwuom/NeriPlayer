@@ -30,6 +30,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -79,6 +80,7 @@ private fun DownloadedSong.matchesDownloadSearch(query: String): Boolean =
         artist.contains(query, ignoreCase = true) ||
         album.contains(query, ignoreCase = true)
 
+/** [header] 不为空时排在歌曲前面跟着一起滚动。搜不到歌时它也留在原处，正在打的字和键盘不会断 */
 @Composable
 internal fun DownloadedSongsList(
     songs: List<DownloadedSong>,
@@ -93,7 +95,8 @@ internal fun DownloadedSongsList(
     onPlay: (DownloadedSong) -> Unit,
     onDeleteRequest: (DownloadedSong) -> Unit,
     onSelectionToggle: (String, Boolean) -> Unit,
-    onLongClick: (DownloadedSong) -> Unit
+    onLongClick: (DownloadedSong) -> Unit,
+    header: (@Composable (Modifier) -> Unit)? = null
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
 
@@ -101,7 +104,7 @@ internal fun DownloadedSongsList(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        if (songs.isEmpty()) {
+        if (songs.isEmpty() && header == null) {
             Box(Modifier.padding(bottom = miniPlayerHeight)) {
                 DownloadedSongsEmptyState(searchActive = searchActive)
             }
@@ -116,10 +119,11 @@ internal fun DownloadedSongsList(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 16.dp,
+                    top = if (header == null) 16.dp else 8.dp,
                     bottom = 16.dp + miniPlayerHeight
                 ).aboveSelectionTray(listState),
             ) {
+                header?.let { scrollingHeader(it, searchActive.takeIf { songs.isEmpty() }) }
                 items(songs, key = { it.deletionIdentity() }) { song ->
                     DownloadedSongItem(
                         song = song,
@@ -149,6 +153,16 @@ internal fun DownloadedSongsList(
                     .height(3.dp),
                 trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.18f)
             )
+        }
+    }
+}
+
+/** [emptySearch] 只在没有歌可列时给出，说的是搜不到还是一首也没下载 */
+private fun LazyListScope.scrollingHeader(header: @Composable (Modifier) -> Unit, emptySearch: Boolean?) {
+    item(key = "header") { Column { header(Modifier.fillMaxWidth()) } }
+    if (emptySearch != null) {
+        item(key = "empty") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { DownloadedSongsEmptyState(emptySearch) }
         }
     }
 }

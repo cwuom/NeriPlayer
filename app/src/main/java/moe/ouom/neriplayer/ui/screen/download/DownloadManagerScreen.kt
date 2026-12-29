@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalResources
@@ -83,6 +84,9 @@ import moe.ouom.neriplayer.ui.screen.playlist.toggleDisplayedSongSelection
 internal const val DOWNLOAD_MANAGER_STATS_TAG = "downloadManagerStats"
 internal const val DOWNLOAD_MANAGER_LIST_TAG = "downloadManagerList"
 internal val DownloadPageContentMaxWidth = 920.dp
+
+/** 比这还矮的窗口里，统计和搜索跟着歌曲一起滚动。固定在上面的话，多选托盘升起后一行歌都露不全 */
+private const val SCROLLING_HEADER_WINDOW_DP = 600
 
 /** 下载页面内容在宽窗口中居中并限制宽度，窄窗口仍然铺满 */
 internal fun Modifier.downloadPageContentWidth(): Modifier = this
@@ -376,13 +380,14 @@ internal fun DownloadManagerContent(
             LaunchedEffect(downloadedSongs, selection.selectionMode) {
                 selection.sanitize(downloadedSongs)
             }
-            DownloadManagerStatsCard(songCount = downloadedSongs.size, totalSize = totalSize)
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            DownloadManagerSearchField(query = searchQuery, onQueryChange = { searchQuery = it })
-
-            Spacer(modifier = Modifier.height(16.dp))
+            val header: @Composable (Modifier) -> Unit = { width ->
+                DownloadManagerStatsCard(songCount = downloadedSongs.size, totalSize = totalSize, modifier = width)
+                Spacer(modifier = Modifier.height(16.dp))
+                DownloadManagerSearchField(query = searchQuery, onQueryChange = { searchQuery = it }, modifier = width)
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+            val headerScrolls = LocalConfiguration.current.screenHeightDp < SCROLLING_HEADER_WINDOW_DP
+            if (!headerScrolls) header(Modifier.downloadPageContentWidth().padding(horizontal = 16.dp))
 
             // 多选优先退出
             BackHandler(enabled = selection.selectionMode) { selection.exitSelectionMode() }
@@ -400,7 +405,8 @@ internal fun DownloadManagerContent(
                 onPlay = onPlaySong,
                 onDeleteRequest = selection::requestDelete,
                 onSelectionToggle = selection::toggleSong,
-                onLongClick = selection::startSelectionFrom
+                onLongClick = selection::startSelectionFrom,
+                header = header.takeIf { headerScrolls }
             )
         }
     }
@@ -540,13 +546,8 @@ private fun DownloadManagerTopBar(
 }
 
 @Composable
-private fun DownloadManagerStatsCard(songCount: Int, totalSize: Long) {
-    Box(
-        modifier = Modifier
-            .downloadPageContentWidth()
-            .padding(horizontal = 16.dp)
-            .testTag(DOWNLOAD_MANAGER_STATS_TAG)
-    ) {
+private fun DownloadManagerStatsCard(songCount: Int, totalSize: Long, modifier: Modifier) {
+    Box(modifier = modifier.testTag(DOWNLOAD_MANAGER_STATS_TAG)) {
         val shape = neriRoundedShape(16.dp)
         val baseColor = MaterialTheme.colorScheme.surfaceVariant
         AdvancedGlassSurface(
@@ -605,15 +606,13 @@ private fun DownloadManagerStat(value: String, label: String) {
 }
 
 @Composable
-private fun DownloadManagerSearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun DownloadManagerSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
     if (NeriDesign.isClean) {
         CleanSearchField(
             query = query,
             onQueryChange = onQueryChange,
             placeholder = stringResource(CoreCommonR.string.download_search_hint),
-            modifier = Modifier
-                .downloadPageContentWidth()
-                .padding(horizontal = 16.dp)
+            modifier = modifier
         )
         return
     }
@@ -621,9 +620,7 @@ private fun DownloadManagerSearchField(query: String, onQueryChange: (String) ->
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier
-            .downloadPageContentWidth()
-            .padding(horizontal = 16.dp),
+        modifier = modifier,
         placeholder = { Text(stringResource(CoreCommonR.string.download_search_hint)) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(CoreCommonR.string.action_search)) },
         singleLine = true,
