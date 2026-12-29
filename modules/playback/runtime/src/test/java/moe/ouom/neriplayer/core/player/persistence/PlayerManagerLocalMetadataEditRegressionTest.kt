@@ -23,6 +23,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -305,11 +306,26 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `tags written while the song is being looked up do not cost its start position`() = runTest {
         val song = localSong(temporaryFolder.newFile("looked-up.mp3").apply { writeText("audio") }.path)
-        manager.publishCurrentQueue(listOf(song), 0)
+        assertPlaybackSurvivesTagWrite(listOf(song), 0)
+    }
+
+    @Test
+    fun `tags written while a later copy of a repeated song plays do not stop it`() = runTest {
+        val song = localSong(temporaryFolder.newFile("twice.mp3").apply { writeText("audio") }.path)
+        val other = localSong(temporaryFolder.newFile("between.mp3").apply { writeText("audio") }.path).copy(id = song.id + 1L)
+
+        assertPlaybackSurvivesTagWrite(listOf(song, other, song.copy()), 2)
+
+        assertEquals("the copy that was playing goes on", 2, manager.currentIndex)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun TestScope.assertPlaybackSurvivesTagWrite(queue: List<SongItem>, index: Int) {
+        val song = queue[index]
+        manager.publishCurrentQueue(queue, index)
         manager.nowPlaying.publishCurrentSong(song)
         val previousScopes = manager.mainScope to manager.ioScope
         val previousPlayer = manager.engine.playerForTest
