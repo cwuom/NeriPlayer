@@ -253,8 +253,14 @@ internal class ModRuntime(
         val connected = connected()
         val session = Session(modId, connected, trial && readsHistory(modId), resume)
         sessions[modId] = session
-        connected.start(modId, boot, session)
+        // 没交过去也要让空闲连接按时回收
         watchIdle()
+        try {
+            connected.start(modId, boot, session)
+        } catch (error: Exception) {
+            // 对面不知道有它，永远不会说自己启动好了。留着的话，以后每次调用都要白等到超时
+            throw IOException("mod could not be started: ${error.message}", error).also { retire(session, it) }
+        }
         return session
     }
 
@@ -296,9 +302,11 @@ internal class ModRuntime(
         }
     }
 
-    private fun retire(session: Session, reason: String) {
+    private fun retire(session: Session, reason: String) = retire(session, ModStoppedException("mod was stopped: $reason"))
+
+    private fun retire(session: Session, cause: IOException) {
         if (!sessions.remove(session.modId, session)) return
-        session.close(ModStoppedException("mod was stopped: $reason"))
+        session.close(cause)
         session.sandbox.stop(session.modId)
     }
 
@@ -329,7 +337,7 @@ internal class ModRuntime(
                 // 摘干净再说：知道以后马上又调用它的，用的就已经是新的进程
                 culprit?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
                 // 最后才告诉正在等的人，他们一收到就会接着叫：不能又碰到已经关掉的，也不能抢在停用之前把它再启动起来
-                ended.forEach { it.close(ModStoppedException("mod sandbox died")) }
+                ended.forEach(Session::lose)
             }
         }
     }
@@ -349,6 +357,10 @@ internal class ModRuntime(
 
         @Volatile
         private var lastCall = now()
+
+        /** 整个进程因为它卡住才没的，那时说的原因 */
+        @Volatile
+        private var stuck: String? = null
 
         /** 关掉以后同一个模组可能马上又启动了，晚到的内容不能送进新的那一个 */
         private val gate = Any()
@@ -384,6 +396,13 @@ internal class ModRuntime(
             calls.clear()
             cancelRequests()
             traces.sessionEnded(modId)
+        }
+
+        /** 它所在的进程没了。卡住的那一个听到的是自己的原因 */
+        fun lose() {
+            val reason = stuck ?: return close(ModStoppedException("mod sandbox died"))
+            started.completeExceptionally(ModCallException(reason))
+            close(IOException(reason))
         }
 
         fun cancelRequests() {
@@ -422,6 +441,12 @@ internal class ModRuntime(
         override fun fault(failure: ScriptFailure, message: String) {
             // 先记日志再告诉等它启动的人，他们收到以后马上就会去看原因
             events.onFault(modId, failure, message)
+            if (failure == ScriptFailure.Crashed) {
+                // 整个进程马上跟着它结束。等它的人一知道就会去叫别的模组，要先把这个进程上的全都摘掉再说
+                stuck = message
+                onSandboxDied(emptySet()) { sandbox }
+                return
+            }
             started.completeExceptionally(ModCallException(message))
             if (failure == ScriptFailure.Script) return
             // 超时或内存耗尽后脚本内部状态已不可信，关掉这一个。先摘掉再清理，下一次调用才不会落到它上面

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.mod.runtime
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -236,6 +237,75 @@ class ModRuntimeTest {
         }
     }
 
+    /**
+     * 卡死的脚本只能连同整个进程一起结束，说是谁卡住的那一刻，别的模组也还挂在这个马上要没的进程上。
+     * 等它的人一知道就去叫下一个，叫到的必须是新的进程
+     */
+    @Test
+    fun whoeverHearsThatAModIsStuckIsAnsweredByTheNextProcess() = runTest {
+        val died = mutableListOf<(Set<String>) -> Unit>()
+        val runtime = runtime { onDied -> sandbox.also { died += onDied } }
+        assertEquals(listOf(1, 2), listOf(runtime.use(MOD), runtime.use(OTHER)))
+        answers = false
+        var knownByThen = emptyList<String>()
+        val waiting = async(UnconfinedTestDispatcher(testScheduler)) {
+            val told = runCatching { runtime.use(MOD) }.exceptionOrNull()
+            knownByThen = problems.toList()
+            answers = true
+            told?.message to runtime.use(OTHER)
+        }
+        outboxes.first().fault(ScriptFailure.Crashed, STUCK)
+        died.single()(emptySet())
+        assertEquals(STUCK to 3, waiting.await())
+        assertEquals("in a new process", 2, died.size)
+        assertEquals("blamed once, before anyone hears of it", listOf(STUCK) to listOf(STUCK), knownByThen to problems)
+    }
+
+    /** 一启动就卡死的，等它启动的人要能看出是它自己的错，刚装上时才会停用它 */
+    @Test
+    fun aModThatGetsStuckWhileStartingIsToBlameForIt() = runTest {
+        val runtime = runtime {
+            object : Sandbox by sandbox {
+                override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) { outboxes += inbox }
+            }
+        }
+        val starting = async(start = CoroutineStart.UNDISPATCHED) { runCatching { runtime.start(MOD) }.exceptionOrNull() }
+        outboxes.single().fault(ScriptFailure.Crashed, STUCK)
+        val failure = starting.await()
+        assertEquals(STUCK, (failure as? ModCallException)?.message)
+        assertTrue(runtime.activeModIds.isEmpty())
+    }
+
+    /** 代码没能交过去的，对面不知道有它，永远不会说自己启动好了 */
+    @Test
+    fun aModThatCouldNotBeHandedOverIsNotWaitedFor() = runTest {
+        lateinit var runtime: ModRuntime
+        lateinit var waiting: Deferred<Throwable?>
+        var broken = true
+        var closed = 0
+        val flaky = object : Sandbox by sandbox {
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
+                if (!broken) return sandbox.start(modId, boot, inbox)
+                // 这时来的人看到它正在启动，等的就是它
+                waiting = async(start = CoroutineStart.UNDISPATCHED) { runCatching { runtime.use() }.exceptionOrNull() }
+                error("no memory")
+            }
+
+            override fun close() { closed++ }
+        }
+        runtime = runtime { flaky }
+        val told = listOf(runCatching { runtime.use() }.exceptionOrNull(), waiting.await())
+        assertEquals(List(2) { "mod could not be started: no memory" }, told.map { it?.message })
+        assertTrue("callers only expect this kind", told.all { it is IOException })
+        assertEquals("nobody had to wait", 0L, currentTime)
+        assertTrue(runtime.activeModIds.isEmpty())
+        advanceTimeBy(MINUTE)
+        assertEquals("the process is not kept for nothing", 1, closed)
+        broken = false
+        assertEquals("the next use tries once more", 1, runtime.use())
+        assertEquals(MINUTE, currentTime)
+    }
+
     /** 消息排队等着处理的时候，那个进程已经没人用、换成新的了。这时才轮到它，不能把新的一起收走，也不能把事情算到新代码头上 */
     @Test
     fun lateNewsOfADeadProcessLeavesTheNextOneAlone() = runTest {
@@ -432,6 +502,7 @@ class ModRuntimeTest {
         const val MOD = "com.example.test"
         const val OTHER = "com.example.other"
         const val CRASHED = "the script process crashed while this mod was running"
+        const val STUCK = "script stopped responding"
         const val MINUTE = 60_000L
     }
 }
