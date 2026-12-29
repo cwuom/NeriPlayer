@@ -16,8 +16,8 @@ import sys
 ALWAYS = re.compile(r"^(?:ios/|np-submodule/|\.gitmodules$|modules/mod/src/main/cpp/|"
                     r"\.github/(?:workflows/ios_|actions/ios-ipa/|scripts/(?:ios_\w+|release_artifacts|retry_on_network_failure)\.py$|"
                     r"scripts/maven-central-mirror\.init\.gradle$))")
-# 上面这些目录里两个工作流都用不到的：只在苹果平台上跑的测试、说明、开发工具，还有只给安卓和联调用的子模块
-UNUSED = re.compile(r"^(?:ios/(?:README\w*\.md$|tools/|app/NeriPlayerTests/|[^/]+/(?:shared-tests\.txt$|src/(?:apple|macos|ios)\w*Test/))|"
+# 上面这些目录里两个工作流都用不到的：核心以外只在苹果平台上跑的测试、说明、开发工具，还有只给安卓和联调用的子模块
+UNUSED = re.compile(r"^(?:ios/(?:README\w*\.md$|tools/|app/NeriPlayerTests/|(?!core/)[^/]+/(?:shared-tests\.txt$|src/(?:apple|macos|ios)\w*Test/))|"
                     r"np-submodule/(?:NeriPlayer-LTW|accompanist-lyrics-ui|miuix)(?:/|$))")
 
 
