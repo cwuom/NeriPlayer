@@ -29,10 +29,13 @@ LANE_STATUS = f"{EMULATOR_HOST}/connected-lane-status.txt"
 FIRST_EMULATOR_ARCHIVE = f"{EMULATOR_HOST}/first-emulator-attempt.zip"
 FIRST_EMULATOR_FAILURES = f"{EMULATOR_HOST}/first-emulator-failures.json"
 FOCUS_ARCHIVE = "focus-recovery-attempt-1.zip"
+FLAKY_ARCHIVE = "flaky-retry-attempt-1.zip"
 CONNECTED_RESULTS = "/build/outputs/androidTest-results/connected/"
 LOG_ONLY = "-Pandroid.testInstrumentationRunnerArguments.log=true"
 TEST_CLASS = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 TEST_METHOD = re.compile(r"[A-Za-z_$][\w$]*")
+# 应用进程崩溃时系统给的说法，掉线或系统重启时没有
+CRASHED = re.compile(r"Instrumentation run failed due to|Process crashed|Native crash")
 
 
 GRADLE_FLAGS = [
@@ -270,7 +273,7 @@ def collect_full_inventory(root: Path, module_tasks: list[str], command):
 
 def retry_failed_cases(root: Path, env: dict[str, str], modules: list[str], original: dict,
                        failed: list[tuple], app_arguments: list[str], command) -> int:
-    first_attempt = archive_reports(root, modules, "flaky-retry-attempt-1.zip")
+    first_attempt = archive_reports(root, modules, FLAKY_ARCHIVE)
     print(f"Retrying {len(failed)} failed testcase(s) once in isolation", flush=True)
     for arguments in recovery_commands(env["ANDROID_SERIAL"]):
         recovery_result = command(arguments)
@@ -390,33 +393,50 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
 
 
 def first_emulator_reports(root: Path, modules: list[str]):
-    """Yield (module, file name, content), also from the attempt before the lane was repeated for a lost window focus."""
+    """Yield (module, file name, content), also from the attempts that a repetition on the same emulator replaced."""
     for module in modules:
         for report in sorted((root / module / "build/outputs/androidTest-results/connected").rglob("TEST-*.xml")):
             yield module, report.name, report.read_bytes()
-    focus = root / EMULATOR_HOST / FOCUS_ARCHIVE
-    if focus.is_file():
-        with zipfile.ZipFile(focus) as evidence:
-            for name in evidence.namelist():
-                if CONNECTED_RESULTS in name and Path(name).match("TEST-*.xml"):
-                    yield name.partition(CONNECTED_RESULTS)[0], Path(name).name, evidence.read(name)
+    # 单独重跑时原来的报告先被清掉，中途被掐断的话只剩压缩包里的那份
+    for archive in (root / EMULATOR_HOST / name for name in (FOCUS_ARCHIVE, FLAKY_ARCHIVE)):
+        if not archive.is_file():
+            continue
+        try:
+            with zipfile.ZipFile(archive) as evidence:
+                kept = [(name, evidence.read(name)) for name in evidence.namelist()
+                        if CONNECTED_RESULTS in name and Path(name).match("TEST-*.xml")]
+        except zipfile.BadZipFile:
+            # 打包到一半就断了，这时原来的报告还没有清掉
+            yield "app", archive.name, b""
+            continue
+        for name, content in kept:
+            yield name.partition(CONNECTED_RESULTS)[0], Path(name).name, content
 
 
-def first_emulator_failures(root: Path, modules: list[str]) -> tuple[list[tuple], list[str]]:
-    """Return the cases that failed, and what could not be read."""
+def why(case: ET.Element) -> str:
+    texts = [text for tag in ("error", "failure") for one in case.findall(tag) for text in (one.get("message"), one.text) if text]
+    return " ".join(" ".join(texts).split())
+
+
+def first_emulator_failures(root: Path, modules: list[str]) -> tuple[dict[tuple, str], list[str]]:
+    """Return the cases that failed with what they said, and what could not be read."""
     failed, unreadable = {}, []
-    try:
-        for module, report, content in first_emulator_reports(root, modules):
-            try:
-                cases = list(ET.fromstring(content).iter("testcase"))
-            except ET.ParseError:
-                unreadable.append(f"{module}: unreadable report {report}")
-                continue
-            failed.update({(module, case.get("classname"), case.get("name")): None for case in cases if case_failed(case)})
-    except zipfile.BadZipFile:
-        # 打包到一半就断了，这时原来的报告还没有清掉
-        unreadable.append(f"unreadable archive {FOCUS_ARCHIVE}")
-    return list(failed), unreadable
+    for module, report, content in first_emulator_reports(root, modules):
+        try:
+            cases = list(ET.fromstring(content).iter("testcase"))
+        except ET.ParseError:
+            unreadable.append(f"{module}: unreadable report {report}")
+            continue
+        failed.update({(module, case.get("classname"), case.get("name")): why(case) for case in cases if case_failed(case)})
+    return failed, unreadable
+
+
+def has_to_pass_again(class_name: str | None, reason: str) -> bool:
+    """Tell a case from the record that the build tool adds when the run broke off, such as android-test#testRunFailed.
+
+    Nothing of that name can pass later. When the app crashed, that is right: the crash stays red, because no case may stand for it.
+    """
+    return bool(class_name) and bool(TEST_CLASS.fullmatch(class_name) or CRASHED.search(reason))
 
 
 def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
@@ -440,10 +460,9 @@ def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
         path.unlink()
     clear_reports(root, modules)
     print(f"Archived first emulator evidence: {FIRST_EMULATOR_ARCHIVE}", flush=True)
-    # 只记说得出类名的：掉线时可能留下没有名字的记录，那种没法要求它再通过
-    (root / FIRST_EMULATOR_FAILURES).write_text(
-        json.dumps([identity for identity in failed if identity[1]], indent=1) + "\n", encoding="utf-8")
-    names = [*(f"{class_name}#{name}" for _, class_name, name in failed), *unreadable] or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
+    needed = [identity for identity, reason in failed.items() if has_to_pass_again(identity[1], reason)]
+    (root / FIRST_EMULATOR_FAILURES).write_text(json.dumps(needed, indent=1) + "\n", encoding="utf-8")
+    names = [*(f"{one[1]}#{one[2]}" + ("" if TEST_CLASS.fullmatch(one[1] or "") else f" ({reason[:300]})") for one, reason in failed.items()), *unreadable] or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
     for name in names:
         print(f"::warning title=Failed on the first emulator::{name}; replaying the complete lane on a fresh emulator",
               flush=True)

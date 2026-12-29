@@ -761,6 +761,38 @@ class FirstEmulatorArchiveTest(ConnectedTestsFixture):
         self.assertEqual(self.replay((1, [self.case(BUSINESS, "one"), self.case(name="ok", class_name="OtherTest")], None),
                                      (0, [self.case(name="ok", class_name="OtherTest")], None)), 1)
 
+    def test_a_lost_emulator_is_not_a_case_that_has_to_pass_but_a_crash_of_the_app_stays_red(self):
+        # 真实的名字：模拟器中途掉线时，Android 的构建插件在报告里补这样一条
+        broken = lambda reason: (1, [self.case(reason, "testRunFailed", class_name="android-test"), self.case(name="ok")], None)
+        fine = (0, [self.case(name="ok"), self.case(name="later")], None)
+        for reason in ("Test run failed to complete. Expected 45 tests, received 30", "INSTRUMENTATION_ABORTED: System has crashed."):
+            with self.subTest(reason):
+                self.assertEqual(self.replay(broken(reason), fine), 0)
+        for reason in ("Instrumentation run failed due to 'java.lang.IllegalStateException'", "Test run failed to complete. Process crashed.", "Native crash"):
+            with self.subTest(reason):
+                self.assertEqual(self.replay(broken(reason), fine), 1)
+        self.write_report(broken("device offline")[1])
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertIn("Failed on the first emulator::android-test#testRunFailed (device offline);", self.stdout.getvalue())
+
+    def test_a_failure_is_known_when_its_isolated_retry_was_cut_off(self):
+        # 单独重跑已经清掉原来的报告，这时作业超时，后面恢复报告的那一步没有机会运行
+        self.write_report([self.case(BUSINESS, "one"), self.case(name="ok")])
+        with patch("sys.stdout", new=io.StringIO()):
+            runner.archive_reports(self.root, ["app"], runner.FLAKY_ARCHIVE)
+        runner.clear_reports(self.root, ["app"])
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertEqual([["app", "ExampleTest", "one"]], json.loads((self.root / runner.FIRST_EMULATOR_FAILURES).read_text()))
+
+    def test_an_archive_that_was_cut_off_is_named(self):
+        host = self.root / runner.EMULATOR_HOST
+        host.mkdir(parents=True)
+        (host / runner.FOCUS_ARCHIVE).write_text("half")
+        self.write_report([self.case(BUSINESS, "one")])
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertIn(f"app: unreadable report {runner.FOCUS_ARCHIVE}", self.stdout.getvalue())
+        self.assertIn("Failed on the first emulator::ExampleTest#one;", self.stdout.getvalue())
+
     def test_an_isolated_retry_on_the_fresh_emulator_still_counts(self):
         self.env[runner.FLAKY_RETRY_LIMIT_ENV] = "1"
         first = (1, [self.case(BUSINESS, "one"), self.case(BUSINESS, "two")], None)
