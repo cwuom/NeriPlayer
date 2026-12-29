@@ -1610,7 +1610,7 @@ All times are UTC+8.
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) merged as `3a1efb048`: ARM64 compatibility runtime shared by karaoke and word-level lyric alignment, fixing #1046 |
 | 2026-12-22 06:08 | `vocal-separation-v4` released, `nvs-p-v5` replaces `nvs-p-v4`, weights now under CC BY-NC-SA 4.0; `nvs-npu-3` and the SME package released at the same time |
 | 2026-12-22 | Training, evaluation, export and runtime code published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)); version 5.0.0 archived on Zenodo |
-| 2026-12-29 | GPU mode and the runtime `nvs-gpu-1` added (#PRNUM) |
+| 2026-12-29 | GPU mode and the runtime `nvs-gpu-1` added (#1322) |
 
 ## 13. References
 

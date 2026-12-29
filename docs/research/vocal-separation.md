@@ -1610,7 +1610,7 @@ E47 与第 8.6 节的盲听从两个方向说明了同一点：SDR 更高的版�
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) 以 `3a1efb048` 合并：卡拉 OK 与歌词逐词对齐共用的 ARM64 兼容运行库，修复 #1046 |
 | 2026-12-22 06:08 | `vocal-separation-v4` 发布，`nvs-p-v5` 取代 `nvs-p-v4`，权重改为 CC BY-NC-SA 4.0；同时发布 `nvs-npu-3` 与 SME 加速包 |
 | 2026-12-22 | 训练、评测、导出和运行库代码公开（[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)），版本 5.0.0 存档于 Zenodo |
-| 2026-12-29 | 加入 GPU 模式和运行库 `nvs-gpu-1`（#PRNUM） |
+| 2026-12-29 | 加入 GPU 模式和运行库 `nvs-gpu-1`（#1322） |
 
 ## 13. 参考文献
 
