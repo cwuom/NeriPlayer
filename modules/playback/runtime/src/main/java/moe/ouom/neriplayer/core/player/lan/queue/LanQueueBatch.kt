@@ -8,6 +8,9 @@ import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.lanltw.core.LanQueueCapacity
 import moe.ouom.neriplayer.lanltw.core.LanRoomPolicy
 
+/** 旧版主控一次只收一首，一首一条地排队发。交得太多，之后的切歌、点歌都要等它们发完，这么多大约三秒 */
+private const val OLDER_HOST_SONGS = 100
+
 /**
  * 一次交给房间的很多首歌
  *
@@ -21,7 +24,8 @@ internal class LanQueueBatch(requested: List<SongItem>, private val queue: LanQu
 
     init {
         val shareable = requested.mapNotNull { song -> sharedTrack(song)?.let { song to it } }
-        val fitting = LanQueueCapacity.fitting(queue, sent(shareable)).mapTo(HashSet()) { it.stableKey }
+        val most = if (queue.acceptsBatch) LanRoomPolicy.MAX_QUEUE_SONGS else OLDER_HOST_SONGS
+        val fitting = LanQueueCapacity.fitting(queue, sent(shareable)).take(most).mapTo(HashSet()) { it.stableKey }
         offered = shareable.filter { (_, track) -> track.stableKey == playing || track.stableKey in fitting }
     }
 

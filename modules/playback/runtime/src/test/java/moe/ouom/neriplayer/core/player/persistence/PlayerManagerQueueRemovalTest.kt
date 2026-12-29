@@ -449,6 +449,22 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `a whole playlist does not keep the controls of an older host busy for half a minute`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+            val playlist = listOf(song(1)) + List(1_000) { song(100L + it) }
+
+            assertEquals("the playing song needs no message", QueueBatchResult(101, refusedByRoom = 900), manager.addToQueueNext(playlist))
+
+            assertEquals("the first ones of the playlist, still in their order", List(100) { "netease:${100 + it}" },
+                edits.map { it.tracks.single().stableKey }.asReversed())
+            assertEquals("a second try takes the next ones", QueueBatchResult(100, refusedByRoom = 800),
+                manager.addToQueueEnd(playlist.drop(101)))
+        }
+    }
+
+    @Test
     fun `an older host with an empty queue starts with the first chosen song`() {
         withQueue(listOf(song(1)), currentIndex = 0) { _, _ ->
             val edits = installRoomQueue(emptyList(), 0)
