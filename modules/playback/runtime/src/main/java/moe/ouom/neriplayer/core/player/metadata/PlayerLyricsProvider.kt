@@ -1288,7 +1288,7 @@ object PlayerLyricsProvider {
     }
 
     /**
-     * 用 B 站 CC 字幕充当歌词，读不到字幕时返回空结果，保持原有的无歌词表现。
+     * 用 B 站 CC 字幕充当歌词。读取失败时沿用之前读到的字幕，都没有时返回空结果，保持原有的无歌词表现。
      */
     internal suspend fun loadBiliSubtitleLyrics(
         song: SongItem,
@@ -1297,12 +1297,11 @@ object PlayerLyricsProvider {
     ): BiliSubtitleLyrics {
         if (!options.enabled) return BiliSubtitleLyrics()
         val cacheGeneration = currentLyricsCacheGeneration()
-        val cacheKeyBase = biliSubtitleLyricsCacheKey(song, cid = null)
-        val cacheKey = cacheKeyBase?.let {
-            "$it|${options.preferredLanguage}|${options.aiSubtitleAllowed}"
+        val cacheKey = { cid: Long? ->
+            biliSubtitleLyricsCacheKey(song, cid)?.let { "$it|${options.preferredLanguage}|${options.aiSubtitleAllowed}" }
         }
-        cacheKey?.let { key ->
-            biliSubtitleLyricsCache.get(key)?.let { return it }
+        cacheKey(null)?.let { key ->
+            biliSubtitleLyricsCache.get(key)?.takeIf { it.isFinal() }?.let { return it }
         }
         val loaded = try {
             val subtitles = BiliSubtitleLyricsLoader.load(
@@ -1325,18 +1324,19 @@ object PlayerLyricsProvider {
             if (resolvedCid != null) {
                 biliSongLookupKey(song)?.let { key -> biliResolvedCidCache.put(key, resolvedCid) }
             }
-            // 首选轨道失败时结果是后备轨道, 不做缓存, 下次仍然重试首选轨道
-            if (loaded.preferredTrackMatched &&
-                loaded.translationComplete &&
-                (loaded.lyrics.isNotEmpty() || loaded.translatedLyrics.isNotEmpty())
-            ) {
-                val resolvedKey = biliSubtitleLyricsCacheKey(song, cid = loaded.cid)
-                    ?.let { "$it|${options.preferredLanguage}|${options.aiSubtitleAllowed}" }
-                resolvedKey?.let { key -> biliSubtitleLyricsCache.put(key, loaded) }
+            // 后备轨道或缺翻译的结果只在下次读取失败时使用, 不能盖掉完整的结果
+            val key = cacheKey(loaded.cid)?.takeIf { loaded.lyrics.isNotEmpty() } ?: return@withLyricsCacheWriteLock
+            if (loaded.isFinal() || biliSubtitleLyricsCache.get(key)?.isFinal() != true) {
+                biliSubtitleLyricsCache.put(key, loaded)
             }
         }
-        return loaded
+        if (loaded.lyrics.isNotEmpty() || loaded.confirmedAbsent) return loaded
+        // 这次没读到时沿用其他界面已经读到的字幕, 否则同一首歌在这里会没有原文、只剩翻译
+        return cacheKey(null)?.let(biliSubtitleLyricsCache::get) ?: loaded
     }
+
+    /** 首选轨道和翻译都读到了, 下次不必再读 */
+    private fun BiliSubtitleLyrics.isFinal(): Boolean = preferredTrackMatched && translationComplete
 
     /** 记录当前歌曲的原文是否由 CC 字幕提供，供翻译行判断来源 */
     internal fun markBiliCcOriginal(song: SongItem, fromCc: Boolean) {

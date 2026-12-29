@@ -6,7 +6,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +18,26 @@ class ModLyricsSourceTest {
     private val mods = FakeModAudio()
     private val plain = LyricEntry("spam credits", 0L, 1_000L)
     private val timed = LyricEntry("la la", 1_000L, 2_000L, listOf(WordTiming(1_000L, 1_500L, 3), WordTiming(1_500L, 2_000L, 2)))
+
+    @After
+    fun clearLyricSources() = PlayerLyricsProvider.clearLyricsCaches()
+
+    /** CC 字幕没读到时来源会保留，模组补上的原文不能再配 CC 翻译 */
+    @Test
+    fun lyricsAModAddsToAnEmptyOriginalAreNotBilibiliSubtitles() = runTest {
+        val biliSong = song.copy(album = "Bilibili|101", channelId = "bilibili", audioId = "170001")
+        PlayerLyricsProvider.markBiliCcOriginal(biliSong, fromCc = true)
+        mods.changesLyrics = true
+
+        assertTrue(emptyList<LyricEntry>().originalChangedByMods(mods, biliSong).isEmpty())
+        assertEquals("credits", listOf(plain).originalChangedByMods(mods, biliSong).single().text.trim())
+        assertTrue("rewritten subtitles keep their source", PlayerLyricsProvider.isBiliCcOriginal(biliSong))
+
+        mods.lyricsForSilence = "[00:01.00]from the mod"
+        val added = emptyList<LyricEntry>().originalChangedByMods(mods, biliSong)
+        assertEquals(listOf("from the mod"), added.map { it.text })
+        assertFalse(PlayerLyricsProvider.isBiliCcOriginal(biliSong))
+    }
 
     @Test
     fun lyricsAreNotConvertedWhenNoModChangesThem() = runTest {

@@ -166,6 +166,14 @@ class BiliSubtitleLyricsLoaderTest {
     }
 
     @Test
+    fun `answers without a readable track list confirm nothing`() = runTest {
+        for (answer in listOf("{}", """{"subtitles":null}""", """{"subtitles":{}}""")) {
+            assertFalse(answer, confirmsAbsence(fakeClient(login = true, trackList = { JSONObject(answer) })))
+        }
+        assertTrue(confirmsAbsence(fakeClient(login = true, trackList = { JSONObject("""{"subtitles":[]}""") })))
+    }
+
+    @Test
     fun `empty track list confirms nothing while an old encoded id is unresolved`() = runTest {
         val oldEncoded = biliSong().copy(audioId = null)
 
@@ -307,13 +315,14 @@ class BiliSubtitleLyricsLoaderTest {
         login: Boolean,
         tracks: List<BiliSubtitleTrack> = emptyList(),
         cues: Map<String, List<BiliSubtitleCue>> = emptyMap(),
-        calls: MutableList<String> = mutableListOf()
+        calls: MutableList<String> = mutableListOf(),
+        trackList: () -> JSONObject = { subtitleTracksPayload(tracks) }
     ): BiliClient = Mockito.mock(BiliClient::class.java, Answer { invocation ->
         val name = invocation.method.name
         calls += name
         when (name) {
             "hasLoginSession" -> login
-            "getPlayerSubtitlePayload" -> subtitleTracksPayload(tracks)
+            "getPlayerSubtitlePayload" -> trackList()
             "getSubtitlePayload" -> subtitleCuesPayload(
                 cues[invocation.getArgument<String>(0)].orEmpty()
             )

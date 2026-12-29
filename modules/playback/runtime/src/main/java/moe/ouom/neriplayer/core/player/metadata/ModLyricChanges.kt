@@ -19,6 +19,13 @@ internal suspend fun List<LyricEntry>.changedByMods(
     return if (changed == null || changed == text) this else parseNeteaseLyricsAuto(changed)
 }
 
+/** 没有原文时模组补上的歌词不是 CC 字幕，翻译和默认偏移不能再跟着 CC 走 */
+internal suspend fun List<LyricEntry>.originalChangedByMods(mods: ModAudioProvider?, song: SongItem): List<LyricEntry> {
+    val changed = changedByMods(mods, song, ModLyricKind.Original)
+    if (isEmpty() && changed.isNotEmpty()) PlayerLyricsProvider.markBiliCcOriginal(song, fromCc = false)
+    return changed
+}
+
 /** 解析器只要看到一行逐字歌词就按逐字格式读，普通时间标签的行会被丢掉，所以整首写成同一种格式 */
 private fun List<LyricEntry>.toOneFormatText(): String {
     if (none { !it.words.isNullOrEmpty() }) return toEditableLyricsText()

@@ -162,31 +162,66 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
     }
 
     @Test
-    fun `failed cc load keeps the source another surface has published`() = loadTwiceAtOnce(
-        beforeSecondAnswer = { trackList = { throw IOException("connection reset") } }
+    fun `failed cc load uses the subtitles another surface has published`() = loadTwiceAtOnce(
+        beforeSecondAnswer = { trackList = { throw connectionReset } }
     ) { fixture, second ->
-        assertTrue(second.isEmpty())
+        assertEquals(listOf("你好"), second)
         assertTrue(fixture.isCcOriginal())
         assertEquals(listOf("hello"), fixture.translated().map { it.text })
     }
 
     @Test
-    fun `subtitle files that cannot be read keep the source another surface has published`() = loadTwiceAtOnce(
-        beforeSecondAnswer = { cueFailure = IOException("connection reset") }
+    fun `subtitle files that cannot be read fall back to the published subtitles`() = loadTwiceAtOnce(
+        beforeSecondAnswer = { originalCueFailure = connectionReset; translatedCueFailure = connectionReset }
     ) { fixture, second ->
-        assertTrue(second.isEmpty())
+        assertEquals(listOf("你好"), second)
         assertTrue(fixture.isCcOriginal())
         assertEquals(listOf("hello"), fixture.translated().map { it.text })
     }
 
     @Test
-    fun `failed cc load clears the source once other lyrics replace it`() = loadTwiceAtOnce(
-        fixture = { gate -> Fixture(trackListGate = gate, amllEnabled = true) },
-        beforeSecondAnswer = { trackList = { throw IOException("connection reset") } }
+    fun `published subtitles without their translation are used after a failure and read again later`() = loadTwiceAtOnce(
+        beforeFirstAnswer = { translatedCueFailure = connectionReset },
+        beforeSecondAnswer = { trackList = { throw connectionReset } }
     ) { fixture, second ->
-        assertEquals(listOf("HelloWorld"), second)
-        assertFalse(fixture.isCcOriginal())
-        assertTrue(fixture.translated().isEmpty())
+        assertEquals(listOf("你好"), second)
+        assertTrue(fixture.isCcOriginal())
+
+        fixture.trackList = { JSONObject(TWO_TRACKS) }
+        fixture.translatedCueFailure = null
+        assertEquals(listOf("hello"), fixture.translated().map { it.text })
+    }
+
+    @Test
+    fun `load without a translation does not replace complete subtitles`() = loadTwiceAtOnce(
+        beforeSecondAnswer = { translatedCueFailure = connectionReset }
+    ) { fixture, second ->
+        assertEquals(listOf("你好"), second)
+        assertEquals(listOf("hello"), fixture.translated().map { it.text })
+    }
+
+    @Test
+    fun `failed cc load without stored subtitles keeps the published source`() = runBlocking {
+        val fixture = Fixture()
+        fixture.withDownloads {
+            fixture.publishCcSource()
+            fixture.trackList = { throw connectionReset }
+
+            assertTrue(fixture.original(LyricSourcePreference.Automatic).isEmpty())
+            assertTrue(fixture.isCcOriginal())
+        }
+    }
+
+    @Test
+    fun `failed cc load clears the source once other lyrics replace it`() = runBlocking {
+        val fixture = Fixture(amllEnabled = true)
+        fixture.withDownloads {
+            fixture.publishCcSource()
+            fixture.trackList = { throw connectionReset }
+
+            assertEquals(listOf("HelloWorld"), fixture.original(LyricSourcePreference.Automatic).map { it.text })
+            assertFalse(fixture.isCcOriginal())
+        }
     }
 
     @Test
@@ -200,16 +235,17 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
 
     /** 两个界面同时读同一首歌的字幕：先读完的已经发布 CC 歌词，另一个这时才收到回应 */
     private fun loadTwiceAtOnce(
-        fixture: (SubtitleLookupGate) -> Fixture = { gate -> Fixture(trackListGate = gate) },
+        beforeFirstAnswer: Fixture.() -> Unit = {},
         beforeSecondAnswer: Fixture.() -> Unit,
         verify: suspend (fixture: Fixture, second: List<String>) -> Unit
     ) = runBlocking {
         val gate = SubtitleLookupGate()
-        val loads = fixture(gate)
+        val loads = Fixture(trackListGate = gate)
         loads.withDownloads {
             val second = async { loads.original(LyricSourcePreference.Automatic) }
             try {
                 withTimeout(5_000L) { gate.entered.await() }
+                loads.beforeFirstAnswer()
                 assertEquals(listOf("你好"), loads.original(LyricSourcePreference.Automatic).map { it.text })
                 assertTrue(loads.isCcOriginal())
 
@@ -270,7 +306,8 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         var originalReadFailure: IOException? = null
         var subtitleOriginal = "你好"
         var trackList: () -> JSONObject = { JSONObject(TWO_TRACKS) }
-        var cueFailure: IOException? = null
+        var originalCueFailure: IOException? = null
+        var translatedCueFailure: IOException? = null
         private val subtitleGateUsed = AtomicBoolean()
         private val trackListGateUsed = AtomicBoolean()
         private val application = Mockito.mock(Application::class.java)
@@ -313,8 +350,8 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
                         trackListGate.answer(invocation) { trackList() }
                     } else trackList()
                 "getSubtitlePayload" -> {
-                    cueFailure?.let { throw it }
                     val isPrimary = invocation.getArgument<String>(0).endsWith("/zh.json")
+                    (if (isPrimary) originalCueFailure else translatedCueFailure)?.let { throw it }
                     val text = if (isPrimary) subtitleOriginal else "hello"
                     val payload = JSONObject("""{"body":[{"from":1.0,"to":4.0,"content":"$text"}]}""")
                     if (isPrimary && subtitleGate != null && subtitleGateUsed.compareAndSet(false, true)) {
@@ -345,6 +382,8 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
             biliClient = biliClient,
             biliSubtitleOptions = BiliSubtitleLyricsOptions()
         )
+
+        fun publishCcSource() = PlayerLyricsProvider.markBiliCcOriginal(song, fromCc = true)
 
         fun isCcOriginal(): Boolean = PlayerLyricsProvider.isBiliCcOriginal(song)
 
@@ -377,6 +416,7 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
     }
 
     private companion object {
+        val connectionReset = IOException("connection reset")
         const val TWO_TRACKS = """{"subtitles":[
             {"id":1,"lan":"zh-CN","lan_doc":"中文","type":0,"subtitle_url":"https://i0.hdslb.com/zh.json"},
             {"id":2,"lan":"en-US","lan_doc":"English","type":0,"subtitle_url":"https://i0.hdslb.com/en.json"}

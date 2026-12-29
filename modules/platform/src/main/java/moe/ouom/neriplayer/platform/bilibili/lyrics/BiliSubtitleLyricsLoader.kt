@@ -47,8 +47,8 @@ object BiliSubtitleLyricsLoader {
     private data class CachedTracks(
         val tracks: List<BiliSubtitleTrack>,
         val fetchedAtMs: Long,
-        /** 服务端列出了轨道却没给地址，这些轨道不在 [tracks] 里 */
-        val missingAddress: Boolean
+        /** 服务端给了列表，而且每条轨道都在 [tracks] 里；缺列表或缺地址时不算 */
+        val complete: Boolean
     )
 
     // 同一分 P 的字幕轨道在一次播放期间很少变化，缓存起来避免播放页与歌词加载重复请求
@@ -116,7 +116,7 @@ object BiliSubtitleLyricsLoader {
             val rightVideo = resolved != null || !legacyEncoded
             return BiliSubtitleLyrics(
                 cid = cid,
-                confirmedAbsent = rightVideo && candidates.isEmpty() && !listed.missingAddress
+                confirmedAbsent = rightVideo && candidates.isEmpty() && listed.complete
             )
         }
         val translatedTrack = selectBiliTranslatedSubtitleTrack(
@@ -188,8 +188,7 @@ object BiliSubtitleLyricsLoader {
         }
         val payload = client.getPlayerSubtitlePayload(avid, cid)
         val tracks = parseBiliSubtitleTracks(payload)
-        val listedCount = payload.optJSONArray("subtitles")?.length() ?: 0
-        val fetched = CachedTracks(tracks, now, missingAddress = tracks.size < listedCount)
+        val fetched = CachedTracks(tracks, now, complete = payload.optJSONArray("subtitles")?.length() == tracks.size)
         if (tracks.isNotEmpty()) {
             synchronized(trackCacheLock) {
                 if (trackCacheGeneration == cacheGeneration) {
