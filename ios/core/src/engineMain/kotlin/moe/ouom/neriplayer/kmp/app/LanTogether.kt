@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.lan.LanSessionState
 import moe.ouom.neriplayer.engine.lan.LanRooms
 import moe.ouom.neriplayer.kmp.lan.LanPlatform
 import moe.ouom.neriplayer.kmp.lan.LanPlayer
+import moe.ouom.neriplayer.kmp.lan.canSeek
 import moe.ouom.neriplayer.kmp.lan.embeddedLyrics
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
@@ -186,7 +187,7 @@ class LanTogether internal constructor(
             waitingFor = room?.members.orEmpty().filterNot { it.outputReady }.map { it.name },
             isSuspended = now.audioSuspended,
             canPlayPause = !now.active || isReady && (now.hosting || rules.playPause) || now.synced && now.audioSuspended && room?.playback?.playing == true,
-            canSeek = !now.active || isReady && (now.hosting || rules.seek),
+            canSeek = now.canSeek,
             problem = now.error,
             lyricsVersion = lyricsVersion
         )

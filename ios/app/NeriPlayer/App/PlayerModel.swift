@@ -75,6 +75,8 @@ final class PlayerModel {
     @ObservationIgnored private var skippedSegments: Int32 = 0
     /// 换歌、改了歌名、开始出声、时长确定时调用
     @ObservationIgnored var trackObservers: [() -> Void] = []
+    /// 停着的时候拖了进度
+    @ObservationIgnored var onPausedJump: (() -> Void)?
     /// 锁屏上代替歌名显示的歌词
     @ObservationIgnored var lyric: String? { didSet { nowPlaying.update(controller.current, artwork: artwork, lyric: lyric) } }
 
@@ -106,11 +108,37 @@ final class PlayerModel {
     func isCurrent(_ other: Song) -> Bool { song?.key == other.key }
 
     /// 用户选了几次要放什么。要先联网取歌的，取回来时看看是不是已经点了别的
-    @ObservationIgnored private(set) var choices = 0
+    @ObservationIgnored private var choices = 0
 
-    func choose() -> Int {
+    struct Choice: Equatable {
+        let number: Int
+        /// 等歌的时候按过暂停，取回来就不能再响
+        let pauses: Int32
+    }
+
+    var latestChoice: Choice { Choice(number: choices, pauses: controller.pauses) }
+
+    @discardableResult
+    func choose() -> Choice {
         choices += 1
-        return choices
+        return latestChoice
+    }
+
+    /// 先去取歌，取回来再放。等的时候点了别的，或者按了暂停，就不放了，返回 false
+    @discardableResult
+    func play(isShuffled: Bool = false, playlist: Int64 = 0, _ fetch: () async throws -> [Song]) async rethrows -> Bool {
+        let choice = choose(), songs = try await fetch()
+        guard choice == latestChoice else { return false }
+        if isShuffled { shuffle(songs, playlist: playlist) } else { play(songs, playlist: playlist) }
+        return true
+    }
+
+    /// 上次的列表当时没读出来的话再读一次。等的时候点了别的，或者按了暂停，返回 false
+    func recallQueue() async -> Bool {
+        guard controller.hasUnreadSession else { return true }
+        let choice = latestChoice
+        try? await controller.restoreSession()
+        return choice == latestChoice
     }
 
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
@@ -131,6 +159,7 @@ final class PlayerModel {
 
     /// 立刻放这一首，原来的队列留着
     func playNow(_ song: Song) {
+        choices += 1
         toldFailure = nil
         if let reason = song.blockedReason { return onRefused?(reason) ?? () }
         controller.playNow(song: song)
@@ -139,6 +168,12 @@ final class PlayerModel {
     func togglePlay() {
         toldFailure = nil
         controller.togglePlay()
+    }
+
+    /// 说清楚是要放还是要停的，不看界面上显示的是什么：来电停着的时候按暂停，挂断以后就不该再响
+    func set(isPlaying: Bool) {
+        toldFailure = nil
+        if !isPlaying { controller.pause() } else if !controller.current.wantsToPlay { controller.resume() }
     }
 
     func next() { controller.next() }
@@ -185,6 +220,7 @@ final class PlayerModel {
         set(\.awaitsHost, state.awaitsRoomStream)
         set(\.durationMs, state.durationMs)
         set(\.rate, state.rate)
+        let hasJumped = seeks != state.seeks
         set(\.seeks, state.seeks)
         set(\.isPreview, state.stream?.isPreview ?? false)
         set(\.quality, state.stream?.quality)
@@ -196,6 +232,7 @@ final class PlayerModel {
         set(\.replacement, state.stream?.replacement)
         nowPlaying.update(state, artwork: artwork, lyric: lyric)
         if before != (song?.key, song?.title, song?.artist, isAdvancing, durationMs) { trackObservers.forEach { $0() } }
+        if hasJumped, !isAdvancing { onPausedJump?() }
         onStateChanged?()
         if state.status == .playing { toldFailure = nil }
         if let failure = state.error, let current, toldFailure != current.key {

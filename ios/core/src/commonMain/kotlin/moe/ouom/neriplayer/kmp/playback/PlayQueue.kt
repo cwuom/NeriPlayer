@@ -252,6 +252,25 @@ data class PlayQueue(
         return copy(songs = kept, naturalOrder = naturalOrder.filter { it in keys }, recommended = recommended.intersect(keys))
     }
 
+    /** 撤销 [dropUpcoming]：去掉的接回后面，打乱之前排在哪、哪些是推荐的也还回来 */
+    fun putBack(before: PlayQueue): PlayQueue {
+        val here = songs.mapTo(HashSet()) { it.key }
+        val stayed = before.songs.take(before.index + 1).mapTo(HashSet()) { it.key }
+        // 清空以后漫游又补了歌的话，去掉的还排在它们前面
+        val place = maxOf(songs.indexOfLast { it.key in stayed }, index) + 1
+        val gone = before.songs.drop(before.index + 1).filter { it.key !in here }
+        val whole = append(gone).copy(songs = songs.take(place) + gone + songs.drop(place))
+        val keys = here + gone.map { it.key }
+        // 清空以后重新排过，或者换了一批歌的，打乱之前的顺序以现在的为准，接回来的排在末尾
+        val ordered = naturalOrder.toHashSet()
+        val isSameOrder = shuffled && before.shuffled && naturalOrder == before.naturalOrder.filter { it in ordered }
+        return whole.copy(
+            naturalOrder = if (isSameOrder) before.naturalOrder.filter { it in keys } else whole.naturalOrder,
+            // 清空以后又自己加回来的那几首，已经不算推荐的了
+            recommended = if (heartbeat) whole.recommended + gone.map { it.key }.filter { it in before.recommended } else whole.recommended
+        )
+    }
+
     fun keepOnlyCurrent(): PlayQueue {
         val playing = current ?: return copy(songs = emptyList(), index = -1, naturalOrder = emptyList(), recommended = emptySet())
         return copy(

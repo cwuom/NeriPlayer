@@ -35,7 +35,7 @@ private struct NowPlayingWidgetView: View {
                 Cover(song: song, size: 64)
                 Spacer(minLength: 0)
                 if let song {
-                    CommandButton(command: .toggle, symbol: song.isPlaying ? "pause.fill" : "play.fill", title: song.isPlaying ? "暂停" : "播放", size: 17, isMain: true).frame(width: 42, height: 42)
+                    CommandButton(command: song.isPlaying ? .pause : .play, symbol: song.isPlaying ? "pause.fill" : "play.fill", title: song.isPlaying ? "暂停" : "播放", size: 17, isMain: true).frame(width: 42, height: 42)
                 }
             }
             Spacer(minLength: 8)
@@ -122,7 +122,7 @@ private struct NowPlayingWidgetView: View {
         ZStack {
             AccessoryWidgetBackground()
             if let song {
-                Button(intent: PlaybackCommandIntent(.toggle)) {
+                Button(intent: PlaybackCommandIntent(song.isPlaying ? .pause : .play)) {
                     ZStack {
                         SongProgress(clock: song.clock).progressViewStyle(.circular)
                         Image(systemName: song.isPlaying ? "pause.fill" : "play.fill").font(.title3)

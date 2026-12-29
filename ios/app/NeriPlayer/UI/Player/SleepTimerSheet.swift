@@ -36,18 +36,20 @@ struct SleepTimerSheet: View {
                         }
                     }
                     .padding(.vertical, 8)
-                    Toggle("到点后播完这首再停", isOn: $settings.playback.sleepFinishesSong)
+                    if hasEnd { Toggle("到点后播完这首再停", isOn: $settings.playback.sleepFinishesSong) }
                     Button("开始倒计时") {
                         settings.playback.sleepMinutes = minutes
-                        app.core.player.sleepAfter(minutes: Int32(minutes), finishesSong: settings.playback.sleepFinishesSong)
+                        app.core.player.sleepAfter(minutes: Int32(minutes), finishesSong: hasEnd && settings.playback.sleepFinishesSong)
                         dismiss()
                     }
                     .frame(maxWidth: .infinity)
                     .fontWeight(.semibold)
                 } footer: { Text("\(Date.now.addingTimeInterval(Double(minutes) * 60).formatted(date: .omitted, time: .shortened)) 停止播放") }
-                Section {
-                    row("播放完当前歌曲后停止", symbol: "music.note", isOn: app.player.sleepsAtTrackEnd) { app.core.player.sleepAtTrackEnd() }
-                    row("播放完播放列表后停止", symbol: "list.bullet", isOn: app.player.sleepsAtQueueEnd) { app.core.player.sleepAtQueueEnd() }
+                if hasEnd {
+                    Section {
+                        row("播放完当前歌曲后停止", symbol: "music.note", isOn: app.player.sleepsAtTrackEnd) { app.core.player.sleepAtTrackEnd() }
+                        row("播放完播放列表后停止", symbol: "list.bullet", isOn: app.player.sleepsAtQueueEnd) { app.core.player.sleepAtQueueEnd() }
+                    }
                 }
             }
             .navigationTitle("睡眠定时")
@@ -58,6 +60,9 @@ struct SleepTimerSheet: View {
         .presentationDragIndicator(.visible)
         .onAppear { minutes = settings.playback.sleepMinutes }
     }
+
+    /// 电台放不到头，等不来“播完”
+    private var hasEnd: Bool { app.player.song?.isStation != true }
 
     private var running: some View {
         Section {

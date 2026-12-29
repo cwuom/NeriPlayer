@@ -45,6 +45,9 @@ internal interface PlaybackGate {
      */
     fun onFailure(scope: CoroutineScope, failure: FailedPlay, failuresInRow: Int, decide: (FailureAnswer) -> Unit): Boolean = false
 
+    /** 有没有模组要管只有试听和放不了的歌 */
+    val asksWhenLimited: Boolean get() = false
+
     /** [song] 只给了试听（[stream] 不为空），或者没有拿到地址。没有模组过问时返回 null */
     suspend fun limited(song: Song, stream: ResolvedStream?): LimitAnswer? = null
 

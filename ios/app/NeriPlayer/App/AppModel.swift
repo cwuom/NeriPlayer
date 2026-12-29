@@ -239,10 +239,18 @@ final class AppModel {
     /// `shown` 是按下时上面显示的歌，正好换了歌的话不能收藏错
     func run(_ command: PlaybackCommand, song shown: String? = nil) async {
         await start()
+        // 上次的列表当时没读出来，先再读一次，免得把它换成别的歌
+        let isLatest = await player.recallQueue()
+        // 直接问核心，界面上的状态要晚一点才跟上
+        let hasSong = core.player.current.song != nil
         switch command {
-        case .toggle: if player.hasSong { player.togglePlay() } else { await shuffleFavorites() }
-        case .play: if !player.hasSong { await shuffleFavorites() } else if !player.isPlaying { player.togglePlay() }
-        case .pause: if player.isPlaying { player.togglePlay() }
+        // 等的时候又点了别的，或者按了暂停，这一下就过时了。暂停和收藏照样算
+        case _ where !isLatest && command != .pause && command != .favorite: break
+        // 上次的列表还是读不出来时什么都不做，换成别的歌会把它盖掉
+        case .toggle where !hasSong, .play where !hasSong: if !core.player.hasUnreadSession { await shuffleFavorites() }
+        case .toggle: player.togglePlay()
+        case .play: player.set(isPlaying: true)
+        case .pause: player.set(isPlaying: false)
         case .next: player.next()
         case .previous: player.previous()
         case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }
@@ -254,7 +262,9 @@ final class AppModel {
     }
 
     private func shuffleFavorites() async {
+        let choice = player.choose()
         guard let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId), !songs.isEmpty else { return show("“我喜欢的音乐”还是空的", symbol: "heart.slash") }
+        guard choice == player.latestChoice else { return }
         player.shuffle(songs, playlist: LocalPlaylist.favoritesId)
     }
 
@@ -387,7 +397,7 @@ final class AppModel {
                 let more = try await self.core.catalog.more(ref: detail.ref, cursor: cursor)
                 (songs, next, page) = (more.songs, more.cursor, page + 1)
             }
-            guard choice == self.player.choices else { return }
+            guard choice == self.player.latestChoice else { return }
             guard !songs.isEmpty else { return self.show("这里没有能放的歌", symbol: "music.note") }
             self.player.play(songs, from: detail.ref)
             // 歌手页本来就只放热门的几首
@@ -636,8 +646,9 @@ final class AppModel {
         guard url.isFileURL else { return }
         perform {
             await self.start()
+            let choice = self.player.choose()
             let songs = try await self.local.importFiles([url]).songs
-            if !songs.isEmpty { self.player.play(songs) }
+            if !songs.isEmpty, choice == self.player.latestChoice { self.player.play(songs) }
         }
     }
 
@@ -681,6 +692,7 @@ final class AppModel {
 
     func roam(_ mode: NeteaseRoamingMode) {
         guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }
+        player.choose()
         perform { try await self.core.roaming.start(mode: mode) }
     }
 

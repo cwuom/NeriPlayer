@@ -324,8 +324,8 @@ private struct LocalPlaylists: View {
         }
         .buttonStyle(.plain)
         .heldMenu(covers: playlist.covers, symbol: playlist.symbol, title: Text(verbatim: playlist.displayName), detail: Text("\(playlist.songCount) 首")) {
-            Button("播放", systemImage: "play") { app.perform { app.player.play(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
-            Button("随机播放", systemImage: "shuffle") { app.perform { app.player.shuffle(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
+            Button("播放", systemImage: "play") { app.perform { try await app.player.play(playlist: playlist.id) { try await app.core.playlistSongs(id: playlist.id) } } }
+            Button("随机播放", systemImage: "shuffle") { app.perform { try await app.player.play(isShuffled: true, playlist: playlist.id) { try await app.core.playlistSongs(id: playlist.id) } } }
             if !playlist.isSystem {
                 Button("重命名", systemImage: "pencil") { edit.rename(playlist) }
                 Button("选择多个…", systemImage: "checklist") { isManaging = true }
