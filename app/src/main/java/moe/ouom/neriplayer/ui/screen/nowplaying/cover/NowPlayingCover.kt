@@ -143,6 +143,16 @@ internal class NowPlayingCoverOwner(
     val currentFailedRequest: NowPlayingCoverRequest?
         get() = failedCoverRequest?.takeIf { shouldHandleNowPlayingCoverError(it, latestRequest) }
 
+    /** 封面大图正盖着整个播放页，后面的东西一点也看不到 */
+    var previewShown by mutableStateOf(false)
+        private set
+
+    @Composable
+    fun FollowPreview() = DisposableEffect(this) {
+        previewShown = true
+        onDispose { previewShown = false }
+    }
+
     fun previewOpenFor(sessionKey: String?): Boolean =
         previewOpen && previewSessionKey == sessionKey
 
@@ -721,6 +731,7 @@ private fun NowPlayingCoverActivePreviewHost(
     onDownload: () -> Unit
 ) {
     if (visibleUrl == null) return
+    owner.FollowPreview()
     NowPlayingCoverPreviewDialog(
         coverUrl = visibleUrl,
         songName = songName,

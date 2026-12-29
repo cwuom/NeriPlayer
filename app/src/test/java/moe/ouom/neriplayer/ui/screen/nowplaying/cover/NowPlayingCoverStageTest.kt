@@ -149,6 +149,7 @@ class NowPlayingCoverStageTest {
     private val picked = mutableListOf<Pair<String, Int>>()
     private val shared = SharedCoverFlightState()
     private lateinit var lyricsFlight: NowPlayingLyricsCoverFlight
+    private lateinit var covers: NowPlayingCoverOwner
 
     private fun pick(from: SongItem, distance: Int): Boolean {
         if (inRoom) picked += from.name to distance
@@ -174,7 +175,7 @@ class NowPlayingCoverStageTest {
         val switch = CoverSongSwitch(queue, ::pick)
         val style = VinylPlayer({ }, spin, arm).takeIf { vinyl }
         composeRule.setContent {
-            val owner = rememberNowPlayingCoverOwner()
+            val owner = rememberNowPlayingCoverOwner().also { covers = it }
             lyricsFlight = rememberNowPlayingLyricsCoverFlight(updateTransition(false, label = "lyrics"))
             MaterialTheme(lightColorScheme(primaryContainer = Color.Yellow, onPrimaryContainer = Color.Yellow)) {
                 CompositionLocalProvider(
@@ -198,6 +199,7 @@ class NowPlayingCoverStageTest {
                                     coverFlight = lyricsFlight.takeIf { flights }
                                 )
                                 if (flights) NowPlayingLyricsCoverFlightLayer(lyricsFlight) { Box(it) }
+                                NowPlayingCoverPreviewHost(covers, key, song.coverUrl, song.name, false) { }
                             }
                         }
                     }
@@ -440,6 +442,29 @@ class NowPlayingCoverStageTest {
         runFor(300)
         assertEquals(paused, spin.angle, 0f)
         assertEquals(1f, arm.lift.value, 0.01f)
+    }
+
+    /** 封面大图盖住了整页，后面的唱片一直转只会费电。关掉时从停下的地方接着转，速度也不变 */
+    @Test
+    fun theRecordRestsBehindTheFullScreenCoverAndGoesOnAfterwards() {
+        show(vinyl = true)
+        composeRule.mainClock.autoAdvance = false
+        requested.value = true
+        playing.value = true
+        runFor(3_000)
+        val key = song.playbackVisualKeyAliases().first()
+        val opened = spin.angle
+        composeRule.runOnIdle { covers.openPreview(key, song.coverUrl) }
+        runFor(300)
+        assertEquals("still turning while the picture fades in", opened + 5.4f, spin.angle, 1.2f)
+        runFor(2_000)
+        val hidden = spin.angle
+        runFor(2_000)
+        assertEquals("nobody can see it", hidden, spin.angle, 0f)
+
+        composeRule.runOnIdle { covers.closePreview() }
+        runFor(160)
+        assertEquals("at full speed from the first moment on", hidden + 2.9f, spin.angle, 1.2f)
     }
 
     /** 上一首已经从队列里拿掉了，再往回拖就不该又见到它 */

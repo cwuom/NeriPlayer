@@ -111,7 +111,7 @@ private fun CoverRow(
             effect = if (deck == null) effect else Modifier.lit(deck, base).then(effect)
         )
         CompositionLocalProvider(
-            LocalVinylRow provides remember(deck, base) { VinylRow(deck, base) },
+            LocalVinylRow provides remember(deck, base, owner) { VinylRow(deck, base) { owner.previewShown } },
             LocalCoverGripped provides (deck?.deep == true && LocalVinylPlayer.current == null)
         ) { content(placement) }
     }
