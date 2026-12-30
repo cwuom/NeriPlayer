@@ -93,7 +93,7 @@ final class SystemSurfaces {
         return NowPlayingSnapshot(
             key: song.key, title: song.title, artist: song.artist, isPlaying: player.isPlaying, isMoving: player.isAdvancing, isFavorite: app.isFavorite(song),
             position: Double(player.positionMs) / 1000, duration: Double(player.durationMs) / 1000, rate: Double(player.rate), at: .now,
-            hasCover: coverKey == song.key, next: player.upcoming.prefix(4).map { .init(title: $0.title, artist: $0.artist) }, lines: hasLyricWidget ? lines : nil
+            hasCover: coverKey == song.key, next: player.upcoming(4).map { .init(title: $0.title, artist: $0.artist) }, lines: hasLyricWidget ? lines : nil
         )
     }
 

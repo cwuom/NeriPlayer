@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.playback
 
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.serialization.Serializable
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -80,53 +81,72 @@ data class PlayQueue(
         )
     }
 
+    // region 接着放哪一首，要跳过的位置由调用的人给
+
     /** 自动续播的下一步，null 表示放完就停。单曲循环返回自己 */
-    fun advance(random: Random = Random): PlayQueue? = when {
+    internal fun advance(skips: QueueSkips = NoSkips, random: Random = Random): PlayQueue? = when {
         songs.isEmpty() -> null
         repeat == RepeatMode.ONE -> this
-        index < songs.lastIndex -> copy(index = index + 1)
-        repeat == RepeatMode.ALL -> wrap(random)
-        else -> null
+        else -> ahead(skips)?.let { copy(index = it) } ?: if (repeat == RepeatMode.ALL) wrap(skips, random) else null
     }
 
     /** 手动下一首：到头总能回到开头 */
-    fun skipForward(random: Random = Random): PlayQueue? = when {
-        songs.isEmpty() -> null
-        index < songs.lastIndex -> copy(index = index + 1)
-        else -> wrap(random)
-    }
+    internal fun skipForward(skips: QueueSkips = NoSkips, random: Random = Random): PlayQueue? =
+        if (songs.isEmpty()) null else ahead(skips)?.let { copy(index = it) } ?: wrap(skips, random)
 
-    fun skipBackward(): PlayQueue? = when {
-        songs.isEmpty() -> null
-        index > 0 -> copy(index = index - 1)
-        else -> copy(index = songs.lastIndex)
-    }
+    internal fun skipBackward(skips: QueueSkips = NoSkips): PlayQueue? =
+        if (songs.isEmpty()) null else copy(index = behind(skips) ?: last(skips))
+
+    private fun ahead(skips: QueueSkips, from: Int = index): Int? = (from + 1..songs.lastIndex).firstOrNull { !skips(it) }
+
+    private fun behind(skips: QueueSkips, from: Int = index): Int? = (from - 1 downTo 0).firstOrNull { !skips(it) }
+
+    private fun first(skips: QueueSkips): Int = ahead(skips, from = -1) ?: 0
+
+    private fun last(skips: QueueSkips): Int = behind(skips, from = songs.size) ?: songs.lastIndex
 
     /** 新一轮随机重新洗牌，并避开刚放完的那首 */
-    private fun wrap(random: Random): PlayQueue {
-        if (!shuffled || songs.size < 3) return copy(index = 0)
-        val finished = current
-        val order = songs.shuffled(random).toMutableList()
-        if (order.first().key == finished?.key) order.add(order.removeAt(0))
-        return copy(songs = order, index = 0)
+    private fun wrap(skips: QueueSkips, random: Random): PlayQueue {
+        if (!shuffled || songs.size < 3) return copy(index = first(skips))
+        val order = songs.indices.shuffled(random).toMutableList()
+        if (order.firstOrNull { !skips(it) } == index) {
+            order.remove(index)
+            order.add(index)
+        }
+        return copy(songs = order.map(songs::get), index = order.indexOfFirst { !skips(it) }.coerceAtLeast(0))
     }
 
     /** 可以提前准备的下一首；下一步会重新洗牌或重复自己时没有意义 */
-    val upcoming: Song?
-        get() = when {
-            repeat == RepeatMode.ONE -> null
-            index < songs.lastIndex -> songs.getOrNull(index + 1)
-            repeat == RepeatMode.ALL && !shuffled && songs.size > 1 -> songs.first()
-            else -> null
-        }
-
-    /** 隔着 [distance] 首的那一首，正数往后。到头以后接着从另一头数；下一轮要重新洗牌时还不知道是哪一首 */
-    fun beside(distance: Int): Song? {
-        val target = index + distance
-        if (distance == 0 || index < 0 || songs.size < 2) return null
-        if (target in songs.indices) return songs[target]
-        return if (shuffled && distance > 0) null else songs[target.mod(songs.size)]
+    internal fun upcoming(skips: QueueSkips = NoSkips): Song? {
+        if (repeat == RepeatMode.ONE) return null
+        val next = ahead(skips) ?: first(skips).takeIf { repeat == RepeatMode.ALL && !shuffled && it != index }
+        return next?.let(songs::getOrNull)
     }
+
+    /** 往后或者往前数第 [distance] 首在哪，正数往后。到头以后接着从另一头数；下一轮要重新洗牌时还不知道是哪一首 */
+    internal fun indexBeside(distance: Int, skips: QueueSkips = NoSkips): Int? {
+        if (distance == 0 || index < 0 || songs.size < 2) return null
+        var at = index
+        repeat(abs(distance)) {
+            val next = if (distance > 0) ahead(skips, at) ?: first(skips).takeUnless { shuffled } else behind(skips, at) ?: last(skips)
+            // 别的都要跳过，绕一圈又是它自己，等于那边没有歌
+            at = next?.takeIf { it != at } ?: return null
+        }
+        return at
+    }
+
+    /** 从 [before] 往后换到了这里，中间越过了哪些。绕回开头时可能重新洗过牌，两边的顺序不一样 */
+    internal fun passedSince(before: PlayQueue): List<Song> =
+        if (songs === before.songs && index > before.index) songs.subList(before.index + 1, index)
+        else before.songs.drop(before.index + 1) + songs.take(index)
+
+    /** 后面紧跟着的、要跳过的那几首 */
+    internal fun skippedAhead(skips: QueueSkips): List<Song> = (index + 1..songs.lastIndex).takeWhile(skips).map(songs::get)
+
+    /** 正在放的那首删掉以后接着放哪首：从 [index] 往后找，后面没有再往前找 */
+    internal fun settled(skips: QueueSkips): PlayQueue = copy(index = ahead(skips, index - 1) ?: behind(skips) ?: index)
+
+    // endregion
 
     fun jumpTo(target: Int): PlayQueue? = if (target in songs.indices) copy(index = target) else null
 

@@ -18,6 +18,9 @@ struct PlaybackSettingsPage: View {
                 Toggle("自动跳过标注的片段", isOn: $settings.playback.skipsSegments)
             } header: { Text("哔哩哔哩") } footer: { Text("片头、片尾、赞助和非音乐内容由网友在 BilibiliSponsorBlock 标注。查询时只发送视频编号的一小段校验码。") }
             Section {
+                Toggle("播放时跳过不喜欢的歌", isOn: $settings.playback.skipsDisliked)
+            } footer: { Text("私人漫游不放名单里的歌，歌单播放轮到时跳过。自己点的歌照常播放。") }
+            Section {
                 Toggle("保留上次播放进度", isOn: $settings.playback.keepsPosition)
                 Toggle("保留循环和随机", isOn: $settings.playback.keepsMode)
             } header: { Text("重新打开以后") } footer: { Text("关掉的话，每次打开应用都从这首歌的开头放，或者回到顺序播放。") }

@@ -75,6 +75,23 @@ internal class ModHooksTest : ModPlayerCase() {
         until("the chosen song is next") { queue == listOf("甲", "丙", "乙") }
     }
 
+    /** 不喜欢的排进去也会被跳过，所以不插队。模组看到的下一首也是真的会放的那首 */
+    @Test
+    fun aDislikedSongAModChoosesStaysWhereItIs() = withPlayer {
+        core.dislikes.toggle(file("乙"))
+        val id = install(
+            script(
+                "next", listOf("playback.modify", "player.read"),
+                "neri.hook('player.beforeNext', async ({ next }) => { console.log('next ' + next?.title); return (await neri.player.queue()).items[1] })"
+            ), "playback.modify", "player.read"
+        )
+        delay(300)
+        play("甲", "乙", "丙", "丁")
+        until("the mod is asked") { "next 丙" in said(id) }
+        delay(300)
+        assertEquals(listOf("甲", "乙", "丙", "丁"), queue)
+    }
+
     @Test
     fun aModHearsWhatThePlayerDoes() = withPlayer {
         val id = install(

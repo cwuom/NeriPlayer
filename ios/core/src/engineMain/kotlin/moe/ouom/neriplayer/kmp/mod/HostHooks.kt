@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.core.mod.analysisOf
 import moe.ouom.neriplayer.core.mod.follow
 import moe.ouom.neriplayer.core.mod.reportFavoriteChanges
 import moe.ouom.neriplayer.core.mod.whileWanted
+import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.library.LibraryStore
@@ -52,7 +53,7 @@ import moe.ouom.neriplayer.mod.source.ModPlays
 internal class HostHooks(
     private val manager: ModManager, private val playback: ModPlayback, private val player: PlayerController, private val host: HostPlayer,
     private val songs: SongBridge, private val library: LibraryStore, private val insights: SongInsights, private val lines: ModLyricLines,
-    private val main: CoroutineDispatcher, private val plays: ModPlays
+    private val main: CoroutineDispatcher, private val plays: ModPlays, private val dislikes: PlaybackDislikes
 ) {
     /** 正在问队列怎么排 */
     private val arranging = Mutex()
@@ -148,9 +149,10 @@ internal class HostHooks(
             val queue = player.current.queue
             if (withContext(main) { player.isShared } || queue.repeat == RepeatMode.ONE || queue.current?.key != song.key) return@collectLatest
             // 随机播放时下一首还没有定下来
-            val next = if (queue.shuffled) null else queue.songs.getOrNull(queue.index + 1)
+            val next = if (queue.shuffled) null else player.songAhead(queue)
             val chosen = playback.next(songs.item(song), next?.let(songs::item))?.let { songs.song(it) } ?: return@collectLatest
-            if (chosen.key == song.key || chosen.key == next?.key) return@collectLatest
+            // 名单里的排进去也会被跳过
+            if (chosen.key == song.key || chosen.key == next?.key || dislikes.blocks(chosen)) return@collectLatest
             withContext(main) { if (!player.isShared && player.current.song?.key == song.key) player.playNext(listOf(chosen)) }
         }
 
@@ -180,7 +182,7 @@ internal class HostHooks(
             }
             try {
                 corrections.follow(startedQueues().map(songs::item), ::awaitPlaying) {
-                    player.current.queue.run { songs.getOrNull(index + 1) }?.let(songs::item)
+                    player.songAhead(player.current.queue)?.let(songs::item)
                 }
             } finally {
                 withContext(NonCancellable + main) { player.relabel { restored(it, corrections) } }

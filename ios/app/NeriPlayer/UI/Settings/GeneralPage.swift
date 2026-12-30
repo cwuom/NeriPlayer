@@ -101,7 +101,7 @@ struct RecommendPage: View {
                 NavigationLink(value: Route.dislikes) {
                     LabeledContent { if !app.dislikes.isEmpty { Text(app.dislikes.count, format: .number) } } label: { Text("不喜欢名单") }
                 }
-            } footer: { Text("不喜欢名单只管心动模式。") }
+            } footer: { Text("心动模式始终按名单跳过，私人漫游和歌单播放是否跳过由播放设置里的开关决定。") }
             Section {
                 Toggle("在进度条上标出高潮", isOn: $settings.insight.marksChorus)
                 Toggle("识别歌曲的情绪", isOn: $settings.insight.findsMood)

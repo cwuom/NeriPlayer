@@ -37,6 +37,8 @@ struct PlaybackSettings: Codable, Equatable {
     var keepsMode = true
     var resumesLongItems = true
     var skipsSegments = false
+    /// 私人漫游和普通队列也按「不喜欢」名单跳过
+    var skipsDisliked = true
     var findsLocalSource = false
     var findsBiliSource = false
 
@@ -56,7 +58,7 @@ struct PlaybackSettings: Codable, Equatable {
         let quality = onCellular ? cellular : wifi
         return PlaybackOptions(
             netease: quality[.netease], bilibili: quality[.bilibili], youtube: quality[.youtube],
-            keepsPosition: keepsPosition, keepsMode: keepsMode, resumesLongItems: resumesLongItems, skipsSegments: skipsSegments,
+            keepsPosition: keepsPosition, keepsMode: keepsMode, resumesLongItems: resumesLongItems, skipsSegments: skipsSegments, skipsDisliked: skipsDisliked,
             findsLocalSource: findsLocalSource, findsBiliSource: findsBiliSource,
             reportsNetease: reportsNetease, reportsBilibili: reportsBilibili, reportsServers: reportsServers
         )

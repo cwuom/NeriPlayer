@@ -54,6 +54,14 @@ struct SettingsTests {
         #expect(look.controlSize == .medium && look.lyricControlSize == .medium && look.savedAccents.isEmpty)
     }
 
+    /// 更新以后不喜欢名单直接管到歌单播放，关掉的要传到核心里
+    @Test func dislikedSongsAreSkippedUnlessSwitchedOff() {
+        let older = SettingsCoder.decode(Data(#"{"skipsSegments":true}"#.utf8), fallback: PlaybackSettings())
+        #expect(older.skipsSegments && older.skipsDisliked && older.options(onCellular: false).skipsDisliked)
+        let off = SettingsCoder.decode(Data(#"{"skipsDisliked":false}"#.utf8), fallback: PlaybackSettings())
+        #expect(!off.options(onCellular: true).skipsDisliked)
+    }
+
     @Test func resetBringsEverythingBackExceptTheWelcome() throws {
         let name = "test.reset.\(UUID())", store = try #require(UserDefaults(suiteName: name))
         defer { store.removePersistentDomain(forName: name) }
