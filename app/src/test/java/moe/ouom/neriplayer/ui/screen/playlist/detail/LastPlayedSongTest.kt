@@ -174,23 +174,28 @@ class LastPlayedSongTest {
         assertEquals(0, firstShown())
     }
 
-    /** 新的列表里没有刚点的那首，查出来的就又是更早放过的。历史晚一点才记下，有时根本来不及 */
     @Test
-    fun `a song tapped while the fresh list loads ends the jump for good`() {
-        val later = System.currentTimeMillis() + 60_000L
+    fun `a song tapped while the fresh list loads ends the jump`() {
+        page()
+        tapWhileTheFreshListLoads("another song") { last = played(33, at = AFTER_OPENING) }
+        tapWhileTheFreshListLoads("the last song itself") { last = played(30, at = AFTER_OPENING) }
+    }
+
+    /** 历史要等一会儿才记下点的歌，新的列表可能先到 */
+    @Test
+    fun `also when the history does not know the tap yet`() {
         current.value = songs[30]
         page()
-        for ((name, tap) in mapOf(
-            "the history does not know it yet" to { current.value = songs[33] },
-            "the history knows it" to { last = played(33, at = later) },
-            "the last song itself" to { last = played(30, at = later) }
-        )) {
-            rule.runOnIdle { visit++; list = LazyListState(); refreshing = true; last = played(30) }
-            assertEquals(31, firstShown())
-            rule.runOnIdle { tap() }
-            rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
-            assertEquals(name, 31, firstShown())
-        }
+        tapWhileTheFreshListLoads("another song") { current.value = songs[33] }
+    }
+
+    /** 新的列表里没有刚点的那首，查出来的又是更早放过的 */
+    private fun tapWhileTheFreshListLoads(name: String, tap: () -> Unit) {
+        rule.runOnIdle { visit++; list = LazyListState(); refreshing = true; last = played(30) }
+        assertEquals(31, firstShown())
+        rule.runOnIdle(tap)
+        rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
+        assertEquals(name, 31, firstShown())
     }
 
     private fun openSavedListAndSwipe() {
@@ -395,5 +400,6 @@ class LastPlayedSongTest {
 
     private companion object {
         const val WAIT_MS = 5_000L
+        const val AFTER_OPENING = Long.MAX_VALUE
     }
 }
