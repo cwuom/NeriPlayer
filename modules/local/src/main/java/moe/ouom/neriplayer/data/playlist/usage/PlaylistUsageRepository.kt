@@ -553,7 +553,8 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
         playlistId: String? = null,
         subtype: String? = null,
         subtitle: String? = null,
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        updateLastOpened: Boolean = true
     ) {
         // 播客列表有时不给期数，不能当成空歌单
         if (trackCount <= 0 && source != SOURCE_NETEASE_PODCAST) {
@@ -563,7 +564,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
 
         val out = synchronized(mutationLock) {
             if (deferUntilInitialLoadLocked {
-                    recordOpen(id, name, picUrl, trackCount, fid, mid, source, browseId, playlistId, subtype, subtitle, now)
+                    recordOpen(id, name, picUrl, trackCount, fid, mid, source, browseId, playlistId, subtype, subtitle, now, updateLastOpened)
                 }) return
             if (!ensureInitializedForUiLocked()) return
             val deviceId = syncCounterDeviceId()
@@ -608,13 +609,37 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                     observedDeletionTokens = observed
                 )
             }
-            val counted = updated.recordOpen(deviceId = deviceId, openedAt = now)
+            val counted = updated.recordOpen(deviceId = deviceId, openedAt = now, updateLastOpened = updateLastOpened)
             if (idx >= 0) {
                 data[idx] = counted
             } else {
                 data.add(counted)
             }
             normalizeUsageEntries(data).also(::publishUiEntries)
+        }
+        saveAsync(out)
+        triggerSync()
+    }
+
+    /**
+     * 真正开始播放时把这条记录排到最前面，只改最近打开时间，不再加打开次数
+     *
+     * 只是点开统计列表不算播放，所以打开时 [recordOpen] 传 `updateLastOpened = false`，播放后再调这里
+     */
+    fun markPlayed(
+        id: Long,
+        source: String,
+        subtype: String? = null,
+        now: Long = System.currentTimeMillis()
+    ) {
+        val out = synchronized(mutationLock) {
+            if (deferUntilInitialLoadLocked { markPlayed(id, source, subtype, now) }) return
+            if (!ensureInitializedForUiLocked()) return
+            val key = playlistUsageKey(source, id, subtype)
+            val old = _flow.value.firstOrNull { it.usageKey() == key } ?: return
+            if (now <= old.lastOpened) return
+            val updated = old.copy(lastOpened = now)
+            normalizeUsageEntries(_flow.value.map { if (it === old) updated else it }).also(::publishUiEntries)
         }
         saveAsync(out)
         triggerSync()
@@ -1250,7 +1275,8 @@ private fun SyncPlaylistUsageStat.toUsageEntry(): UsageEntry {
 
 private fun UsageEntry.recordOpen(
     deviceId: String,
-    openedAt: Long
+    openedAt: Long,
+    updateLastOpened: Boolean = true
 ): UsageEntry {
     val normalizedShards = SyncPlaybackStatMapper.normalizeCounterShards(counterShards)
     val previousShardCount = normalizedShards.fold(0L) { total, shard ->
@@ -1295,7 +1321,7 @@ private fun UsageEntry.recordOpen(
     }
     return copy(
         firstOpened = minPositiveTimestamp(firstOpened, openedAt),
-        lastOpened = maxOf(lastOpened, openedAt),
+        lastOpened = if (updateLastOpened) maxOf(lastOpened, openedAt) else lastOpened,
         openCount = maxOf(
             openCount.toLong().coerceAtLeast(0L),
             baseOpenCount.saturatingAdd(nextShardCount)

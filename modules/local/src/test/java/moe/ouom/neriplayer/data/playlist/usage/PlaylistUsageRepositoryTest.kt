@@ -487,6 +487,45 @@ class PlaylistUsageRepositoryTest {
     }
 
     @Test
+    fun `continue entry open keeps its display order when asked to`() {
+        val repo = createRepository(mockContext())
+        repo.recordOpen(id = 1L, name = "较早歌单", picUrl = null, trackCount = 1, source = "netease", now = 100L)
+        repo.recordOpen(id = 2L, name = "较新歌单", picUrl = null, trackCount = 1, source = "netease", now = 200L)
+
+        repo.recordOpen(
+            id = 1L,
+            name = "较早歌单",
+            picUrl = null,
+            trackCount = 1,
+            source = "netease",
+            now = 300L,
+            updateLastOpened = false
+        )
+
+        assertEquals(listOf(2L, 1L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
+        assertEquals(listOf(200L, 100L), repo.frequentPlaylistsFlow.value.map(UsageEntry::lastOpened))
+        assertEquals(2, repo.frequentPlaylistsFlow.value.last().openCount)
+        assertEquals(300L, repo.frequentPlaylistsFlow.value.last().counterShards.single().lastPlayedAt)
+    }
+
+    @Test
+    fun `starting playback moves the entry to the front without counting another open`() {
+        val repo = createRepository(mockContext())
+        repo.recordOpen(id = 1L, name = "较早歌单", picUrl = null, trackCount = 1, source = "netease", now = 100L)
+        repo.recordOpen(id = 2L, name = "较新歌单", picUrl = null, trackCount = 1, source = "netease", now = 200L)
+
+        repo.markPlayed(id = 1L, source = "netease", now = 400L)
+
+        assertEquals(listOf(1L, 2L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
+        assertEquals(listOf(400L, 200L), repo.frequentPlaylistsFlow.value.map(UsageEntry::lastOpened))
+        assertEquals(1, repo.frequentPlaylistsFlow.value.first().openCount)
+        assertEquals("playback does not add a play count", 100L, repo.frequentPlaylistsFlow.value.first().counterShards.single().lastPlayedAt)
+
+        repo.markPlayed(id = 2L, source = "netease", now = 150L)
+        assertEquals("an older time does not move anything", listOf(1L, 2L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
+    }
+
+    @Test
     fun `bili usage keeps uploader subtitle when reopening and refreshing`() {
         val repo = createRepository(mockContext())
 

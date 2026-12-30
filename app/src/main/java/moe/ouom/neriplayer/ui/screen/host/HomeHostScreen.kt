@@ -57,11 +57,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.podcast.knownEpisodeCount
@@ -286,6 +291,8 @@ internal fun HomeHostScreen(
     var selected by rememberSaveable(stateSaver = homeSelectedItemSaver) {
         mutableStateOf(null)
     }
+    // 从「继续播放」点进来的条目；真正开始播放后才把它排到最前面，只是点开列表不算
+    var continueOpenedEntry by remember { mutableStateOf<UsageEntry?>(null) }
     var skipDetailCloseAnimation by rememberSaveable { mutableStateOf(false) }
     // 榜单详情页当前展示的榜单类型（热门榜 / 原创榜）。它与导航身份分开保存：详情页内部切换
     // 类型时只更新这里，AnimatedContent 的 targetState 不变，因此不会触发多余的转场动画，也不会
@@ -359,6 +366,24 @@ internal fun HomeHostScreen(
                 runtimeState.pendingGridRestoreArmed = true
                 runtimeState.homeScrollAnchorIndexes = emptyMap()
             }
+        }
+    }
+
+    LaunchedEffect(selected) {
+        if (selected == null) {
+            continueOpenedEntry = null
+            return@LaunchedEffect
+        }
+        val entry = continueOpenedEntry ?: return@LaunchedEffect
+        playbackStartedFlow(
+            currentSongKey = PlayerManager.currentSongFlow.map { it?.stableKey() },
+            isPlaying = PlayerManager.isPlayingFlow,
+            songBefore = PlayerManager.currentSongFlow.value?.stableKey(),
+            playingBefore = PlayerManager.isPlayingFlow.value
+        ).first { it }
+        if (continueOpenedEntry == entry) continueOpenedEntry = null
+        AppContainer.launchBackgroundIo {
+            AppContainer.playlistUsageRepo.markPlayed(entry.id, entry.source, entry.subtype)
         }
     }
 
@@ -534,10 +559,13 @@ internal fun HomeHostScreen(
                                             browseId = entry.browseId,
                                             playlistId = entry.playlistId,
                                             subtype = entry.subtype,
-                                            subtitle = entry.subtitle
+                                            subtitle = entry.subtitle,
+                                            updateLastOpened = false
                                         )
                                     }
-                                    openRecent(entry, context, ::openHomeSelectedItem)
+                                    val target = recentSelectedItem(entry, context) ?: return@HomeScreen
+                                    continueOpenedEntry = entry
+                                    openHomeSelectedItem(target)
                                 },
                                 onSongClick = onSongClick,
                                 onBiliMusicRankMore = { activeRankType ->
@@ -788,13 +816,19 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
 private fun biliMusicRankTypeOf(cacheKey: String): BiliMusicRankType =
     BiliMusicRankType.entries.firstOrNull { it.cacheKey == cacheKey } ?: BiliMusicRankType.HOT
 
-/** 根据 UsageEntry 分发到不同平台详情 */
-private fun openRecent(
-    entry: UsageEntry,
-    context: Context,
-    onSelected: (HomeSelectedItem) -> Unit
-) {
-    recentSelectedItem(entry, context)?.let(onSelected)
+/**
+ * 等真正开始播放：换了正在放的歌，或者从暂停变为播放。只是点开列表不算。
+ *
+ * 播放器的两路状态是 StateFlow，不是 Compose 的快照状态，必须用 combine 观察；
+ * 在 snapshotFlow 里读 `.value` 只会在刚进页面时判断一次，之后播放也不会再触发。
+ */
+internal fun playbackStartedFlow(
+    currentSongKey: Flow<String?>,
+    isPlaying: Flow<Boolean>,
+    songBefore: String?,
+    playingBefore: Boolean
+): Flow<Boolean> = combine(currentSongKey, isPlaying) { songKey, playing ->
+    playing && songKey != null && (!playingBefore || songKey != songBefore)
 }
 
 internal fun recentSelectedItem(entry: UsageEntry, context: Context? = null): HomeSelectedItem? {

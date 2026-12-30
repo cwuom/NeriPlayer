@@ -65,8 +65,9 @@ internal fun rememberLastPlayedSong(
 ): LastPlayedSong? {
     val found by remember(songs, rowKey, toCome) { lastPlayIn(songs, rowKey, toCome) }.collectAsStateWithLifecycle(null)
     val last = found ?: return null
-    // 正在放的那首位置一直在走，标着的只会是旧的；这一行已经高亮，不用再标
-    val hint = if (last.song.isRowOf(playing, rowKey)) null else last.hintText()
+    val nowPlaying = stringResource(CoreCommonR.string.player_now_playing)
+    // 正在放的那首不写成“上次播放/听到 xx:xx”，直接标成正在播放
+    val hint = if (last.song.isRowOf(playing, rowKey)) nowPlaying else last.hintText()
     return remember(last, hint) { LastPlayedSong(last.song.stableKey(), last.playedAt, hint) }
 }
 

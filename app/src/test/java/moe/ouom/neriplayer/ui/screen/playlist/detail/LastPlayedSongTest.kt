@@ -218,7 +218,10 @@ class LastPlayedSongTest {
 
         rule.runOnIdle { playing = part }
         rule.waitForIdle()
-        assertNull("the row is highlighted already", mark?.hintFor(rows[1].stableKey()))
+        assertEquals(
+            "the playing row says so",
+            context.getString(CoreCommonR.string.player_now_playing), mark?.hintFor(rows[1].stableKey())
+        )
         rule.runOnIdle { playing = rows[2] }
         rule.waitForIdle()
         assertNotNull(mark?.hintFor(rows[1].stableKey()))
@@ -243,7 +246,7 @@ class LastPlayedSongTest {
     }
 
     @Test
-    fun `the mark says how far a long song got and leaves while it plays`() {
+    fun `the mark says how far a long song got and says now playing while it plays`() {
         runBlocking { AppContainer.settingsRepo.setRememberLongFormPlaybackProgress(true) }
         val history = emptyPlayHistory()
         val long = song(1, minutes = 60)
@@ -265,7 +268,10 @@ class LastPlayedSongTest {
 
         rule.runOnIdle { playing = long }
         rule.waitForIdle()
-        assertNull("the row is highlighted already", mark?.hintFor(long.stableKey()))
+        assertEquals(
+            "the playing row says so",
+            context.getString(CoreCommonR.string.player_now_playing), mark?.hintFor(long.stableKey())
+        )
         assertEquals("the page still knows where to go", long.stableKey(), mark?.stableKey)
     }
 
