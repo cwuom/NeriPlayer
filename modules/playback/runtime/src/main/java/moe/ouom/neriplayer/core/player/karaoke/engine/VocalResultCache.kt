@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
@@ -58,8 +59,12 @@ internal fun vocalResultKey(
     val digest = MessageDigest.getInstance("SHA-256")
     // 模型的文件名里带有内容的校验值，换了权重就不会再用旧结果
     digest.update(model.file.name.toByteArray())
-    // NPU 版的权重单独发布，算出的结果也和 CPU 版略有不同，各存各的
-    model.npu?.let { digest.update(it.file.name.toByteArray()) }
+    // 加速处理器用的权重单独发布，算出的结果也和 CPU 版略有不同，各存各的
+    model.accelerated?.let {
+        digest.update(it.file.name.toByteArray())
+        // NPU 的结果在有 GPU 之前就存下了，名字不能变
+        if (it.runtime.accelerator != KaraokeAccelerator.NPU) digest.update(it.runtime.id.toByteArray())
+    }
     // 布局随清单下发，同一个模型文件也可能换布局
     val layout = model.layout.at(format.modelSampleRate)
     val shape = intArrayOf(

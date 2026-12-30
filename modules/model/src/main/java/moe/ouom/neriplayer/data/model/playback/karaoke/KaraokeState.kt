@@ -26,8 +26,8 @@ data class KaraokeModelInfo(
     val memoryMb: Int = 0,
     /** 按这台设备的总内存看，是否放得下 */
     val fitsMemory: Boolean = true,
-    /** 还没装时，按这台设备和选中的处理器会下载哪一版 */
-    val downloadsNpu: Boolean = false
+    /** 还没装时，按这台设备和选中的处理器会下载哪一版；null 是 CPU 版 */
+    val downloadsFor: KaraokeAccelerator? = null
 )
 
 /** 没有使用选中的模型、暂时换成较轻模型的原因 */
@@ -117,8 +117,8 @@ data class KaraokeRuntimeStats(
     val threads: Int = 0,
     /** 最近一段直接用了以前保存的结果，没有重新计算 */
     val reused: Boolean = false,
-    /** 最近一段是用 NPU 算的 */
-    val onNpu: Boolean = false,
+    /** 最近一段是用哪个加速处理器算的，null 是 CPU */
+    val accelerator: KaraokeAccelerator? = null,
     /** 载入的模型大约占用的内存，0 表示未知或没有载入 */
     val memoryMb: Int = 0
 ) {
@@ -127,24 +127,24 @@ data class KaraokeRuntimeStats(
         get() = if (speedFactor <= 0f) 0 else (100f / speedFactor).roundToInt().coerceIn(1, 100)
 }
 
-/** 用不了 NPU、已经改用 CPU 的原因 */
-enum class KaraokeNpuIssue {
+/** 用不了加速处理器、已经改用 CPU 的原因 */
+enum class KaraokeAcceleratorIssue {
     /** 启动或计算失败 */
     FAILED,
     LOW_MEMORY
 }
 
-data class KaraokeNpuState(
-    /** 这台设备的芯片有可用的 NPU 运行库；没有时不显示切换 */
-    val supported: Boolean = false,
-    /** 选中的模型有 NPU 版 */
+/** 现在的设置对应的那个加速处理器 */
+data class KaraokeAcceleratorState(
+    val accelerator: KaraokeAccelerator = KaraokeAccelerator.NPU,
+    /** 选中的模型能用它算 */
     val offered: Boolean = false,
     val install: KaraokeInstallState = KaraokeInstallState.NotInstalled,
-    /** 装好 NPU 版还需要下载的字节数 */
+    /** 装好它需要的文件还要下载的字节数 */
     val pendingBytes: Long = 0L,
-    /** 现在的决定是用 NPU 计算 */
+    /** 现在的决定是用它计算 */
     val active: Boolean = false,
-    val issue: KaraokeNpuIssue? = null
+    val issue: KaraokeAcceleratorIssue? = null
 )
 
 /** 按机型给出的建议 */
@@ -183,8 +183,13 @@ data class KaraokeUiState(
     val pendingDownloadBytes: Long = 0L,
     val runtime: KaraokeRuntimeStats = KaraokeRuntimeStats(),
     val advice: KaraokeDeviceAdvice? = null,
-    val npu: KaraokeNpuState = KaraokeNpuState(),
+    /** 这台设备能选的计算方式；只能用 CPU 时为空，不显示切换 */
+    val computeChoices: List<KaraokeCompute> = emptyList(),
+    val accelerated: KaraokeAcceleratorState = KaraokeAcceleratorState(),
     val appliedTuning: KaraokeTuning = KaraokeTuning()
 ) {
     val ready: Boolean get() = activeModelId.isNotEmpty()
+
+    /** 现在的决定是用哪个加速处理器，null 是 CPU */
+    val activeAccelerator: KaraokeAccelerator? get() = accelerated.accelerator.takeIf { accelerated.active }
 }

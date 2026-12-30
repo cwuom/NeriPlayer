@@ -44,13 +44,14 @@ The main difference between `nvs-p-v5` and `nvs-p-v4` is not SDR but the accompa
 
 Time to process 1 second of audio, and extra energy of the whole phone (screen off, two runs each), for `nvs-p-v4`, from the release page. `nvs-p-v5` has the same computation graph; its energy was not measured separately:
 
-| Device | CPU, 1 thread | CPU, 2 threads | NPU |
-|---|---:|---:|---:|
-| A, time ↓ | 237 ms | 172 ms | 95 ms |
-| B, time ↓ | 494 ms | 322 ms | 107 ms |
-| A, energy ↓ | 0.51 J | Not measured | 0.21 J |
-| B, energy ↓ | 2.19 J | 1.90 J | 0.42 J |
+| Device | CPU, 1 thread | CPU, 2 threads | NPU | GPU |
+|---|---:|---:|---:|---:|
+| A, time ↓ | 237 ms | 172 ms | 95 ms | 87 ms |
+| B, time ↓ | 494 ms | 322 ms | 107 ms | Not measured |
+| A, energy ↓ | 0.51 J | Not measured | 0.21 J | 0.46 J |
+| B, energy ↓ | 2.19 J | 1.90 J | 0.42 J | Not measured |
 
+The GPU column was measured on 2026-12-29 with `nvs-p-v5` and the runtime `nvs-gpu-1`; the three energy rounds were 0.49, 0.45 and 0.44 J. In the same session one CPU thread took 237 ms and 0.48 J, and the NPU 75 ms and 0.24 J.
 The NPU time of device A was measured before an optimization; after [#1027](https://github.com/cwuom/NeriPlayer/pull/1027) it is about 75 ms. The new NPU kernel of `vocal-separation-v4` reduces the time per window by about another 13%, and the SME package for the CPU reduces the single-thread time by about 5% (both on device A). See section 8 of [vocal separation](../research/vocal-separation_EN.md).
 
 ## 2. Lyric alignment
@@ -230,6 +231,6 @@ The evaluation scripts of lyric alignment are public in [neri-lyric-alignment](h
 
 ## Submitting new measurements
 
-When adding phone measurements, please state the phone model and chip, Android version, app commit, model file, whether the screen was off and the charger disconnected, the number of threads or NPU, the number of runs, and the raw values. If only an average is given, please also give the number of runs and the spread.
+When adding phone measurements, please state the phone model and chip, Android version, app commit, model file, whether the screen was off and the charger disconnected, the number of threads, NPU or GPU, the number of runs, and the raw values. If only an average is given, please also give the number of runs and the spread.
 
 This page is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); see section 6 of [resource origins and licence scope](../research/resources-and-licensing_EN.md).

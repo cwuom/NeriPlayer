@@ -34,10 +34,14 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 
 private const val TAG = "ModelDownload"
 private const val MODEL_KEY = "model"
+private const val ACCELERATOR_KEY = "accelerator"
+
+/** 只有 NPU 一种加速处理器时的写法，升级时可能还有这样的任务在等 */
 private const val NPU_ONLY_KEY = "npu_only"
 private const val THEN_ENABLE_KEY = "then_enable"
 private const val UNMETERED_ONLY_KEY = "unmetered_only"
@@ -126,13 +130,14 @@ class ModelDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
 
 internal fun ModelDownloadRequest.toData(model: ModelDownload): Data = workDataOf(
     MODEL_KEY to model.name,
-    NPU_ONLY_KEY to npuOnly,
+    ACCELERATOR_KEY to accelerator?.name,
     THEN_ENABLE_KEY to thenEnable,
     UNMETERED_ONLY_KEY to unmeteredOnly
 )
 
 internal fun Data.toRequest() = ModelDownloadRequest(
-    npuOnly = getBoolean(NPU_ONLY_KEY, false),
+    accelerator = KaraokeAccelerator.entries.firstOrNull { it.name == getString(ACCELERATOR_KEY) }
+        ?: KaraokeAccelerator.NPU.takeIf { getBoolean(NPU_ONLY_KEY, false) },
     thenEnable = getBoolean(THEN_ENABLE_KEY, false),
     unmeteredOnly = getBoolean(UNMETERED_ONLY_KEY, false)
 )

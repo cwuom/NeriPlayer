@@ -3,24 +3,25 @@ package moe.ouom.neriplayer.core.player.karaoke
 import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorGuard
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorLoader
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNativeRuntime
-import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
-import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuRuntime
 import moe.ouom.neriplayer.core.player.karaoke.device.hasRoomForModel
+import moe.ouom.neriplayer.core.player.karaoke.engine.AcceleratedVocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.ExecuTorchVocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngine
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngineListener
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
 import moe.ouom.neriplayer.core.player.karaoke.engine.NoVocalResults
-import moe.ouom.neriplayer.core.player.karaoke.engine.NpuVocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalResultCache
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparatorFactory
 import moe.ouom.neriplayer.core.player.karaoke.sink.KaraokeSinkHost
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAcceleratorIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
-import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 
 private const val TAG = "NERI-Karaoke"
@@ -63,7 +64,7 @@ internal class KaraokeRuntimeHost(
     val abi: String?,
     val freeMemoryMb: () -> Int,
     val results: VocalResultCache,
-    val npuGuard: KaraokeNpuGuard
+    val guards: Map<KaraokeAccelerator, KaraokeAcceleratorGuard>
 )
 
 /** 推理线程上发生的事情，参数里的模型用来识别换模型或换权重之后才到的旧通知 */
@@ -73,8 +74,8 @@ internal interface KaraokeRuntimeEvents {
     fun onLoadFailed(model: KaraokeModelSpec)
     fun onMemoryShort(model: KaraokeModelSpec)
 
-    /** 用不了 NPU，同一个模型还可以用 CPU 算 */
-    fun onNpuUnavailable(model: KaraokeModelSpec, issue: KaraokeNpuIssue)
+    /** 用不了加速处理器，同一个模型还可以用 CPU 算 */
+    fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue)
 }
 
 /**
@@ -167,14 +168,14 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     // 换了模型、线程数或处理器，以前的速度就不再有参考价值
     private fun KaraokeRuntimeStats.measured(model: KaraokeModelSpec, threads: Int, speed: Float): KaraokeRuntimeStats {
-        val onNpu = model.npu != null
-        val comparable = speedFactor > 0f && activeModelId == model.id && this.threads == threads && this.onNpu == onNpu
+        val processor = model.accelerated?.runtime?.accelerator
+        val comparable = speedFactor > 0f && activeModelId == model.id && this.threads == threads && accelerator == processor
         return copy(
             speedFactor = if (comparable) speedFactor + SPEED_SMOOTHING * (speed - speedFactor) else speed,
             activeModelId = model.id,
             threads = threads,
             reused = false,
-            onNpu = onNpu,
+            accelerator = processor,
             memoryMb = model.workingMemoryMb
         )
     }
@@ -189,13 +190,13 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     }
 
     override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
-        NPLogger.e(TAG, "model ${model.id} could not be used, npu=${model.npu != null}", error)
-        if (model.npu != null) events?.onNpuUnavailable(model, KaraokeNpuIssue.FAILED) else events?.onLoadFailed(model)
+        NPLogger.e(TAG, "model ${model.id} could not be used, on=${model.accelerated?.runtime?.accelerator}", error)
+        if (model.accelerated != null) events?.onAcceleratorUnavailable(model, KaraokeAcceleratorIssue.FAILED) else events?.onLoadFailed(model)
     }
 
     override fun onMemoryShort(model: KaraokeModelSpec) {
         NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.workingMemoryMb} MB")
-        if (model.npu != null) events?.onNpuUnavailable(model, KaraokeNpuIssue.LOW_MEMORY) else events?.onMemoryShort(model)
+        if (model.accelerated != null) events?.onAcceleratorUnavailable(model, KaraokeAcceleratorIssue.LOW_MEMORY) else events?.onMemoryShort(model)
     }
 
     override fun onUnloaded() {
@@ -217,11 +218,12 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     private object Separators : VocalSeparatorFactory {
         override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
             val current = host ?: return null
-            val npu = model.npu
-            if (npu != null) {
+            val accelerated = model.accelerated
+            if (accelerated != null) {
+                val guard = current.guards[accelerated.runtime.accelerator] ?: return null
                 // 载入运行库也算在这次尝试里：驱动可能在载入时就让应用退出
-                return NpuVocalSeparator.load(npu, model.layout, current.npuGuard, prepare = {
-                    KaraokeNpuRuntime.ensureLoaded(npu.directory, npu.architecture)
+                return AcceleratedVocalSeparator.load(accelerated, model.layout, guard, prepare = {
+                    KaraokeAcceleratorLoader.ensureLoaded(accelerated.directory, accelerated.runtime)
                 })
             }
             val abi = current.abi ?: return null

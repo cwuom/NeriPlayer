@@ -77,7 +77,7 @@ private fun isChanged(directory: File, libraries: List<KaraokeRuntimeLibrary>): 
  *
  *     manifest.json                 最近一次取得的发布清单
  *     models/<校验值>-<文件名>      已校验的模型
- *     runtime/<运行库版本>/<ABI>/   已校验的运行库，NPU 运行库按架构分目录；.failed 是载入失败过的构建
+ *     runtime/<运行库版本>/<ABI>/   已校验的运行库，加速处理器的按芯片分目录；.failed 是载入失败过的构建
  *     downloads/                    未完成的下载，可以续传
  */
 internal class KaraokeAssetStore(
@@ -107,8 +107,8 @@ internal class KaraokeAssetStore(
 
     private fun isBuildInstalled(build: KaraokeRuntimeBuild): Boolean = build.libraries.allIn(directoryOf(build))
 
-    fun npuDirectory(architecture: String): File =
-        File(root, "$RUNTIME_DIRECTORY/${KaraokeNpuCatalog.RUNTIME_ID}/$architecture")
+    fun acceleratorDirectory(runtime: KaraokeAcceleratorRuntime): File =
+        File(root, "$RUNTIME_DIRECTORY/${runtime.id}/${runtime.variant}")
 
     fun modelFile(file: KaraokeRemoteFile): File = File(modelsDirectory, localName(file))
 
@@ -170,10 +170,8 @@ internal class KaraokeAssetStore(
     /** 装好的就是最适合这台设备的那种构建 */
     fun isBestRuntimeInstalled(abi: String): Boolean = buildsFor(abi).firstOrNull()?.let(::isBuildInstalled) == true
 
-    fun isNpuRuntimeInstalled(architecture: String): Boolean {
-        val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false
-        return libraries.allIn(npuDirectory(architecture))
-    }
+    fun isAcceleratorInstalled(runtime: KaraokeAcceleratorRuntime): Boolean =
+        runtime.libraries.allIn(acceleratorDirectory(runtime))
 
     private fun List<KaraokeRuntimeLibrary>.allIn(directory: File): Boolean = all { File(directory, it.fileName).isFile }
 
@@ -212,10 +210,8 @@ internal class KaraokeAssetStore(
         throw failure
     }
 
-    fun installNpuRuntime(archive: File, architecture: String): Boolean {
-        val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false
-        return installLibraries(archive, libraries, npuDirectory(architecture))
-    }
+    fun installAccelerator(archive: File, runtime: KaraokeAcceleratorRuntime): Boolean =
+        installLibraries(archive, runtime.libraries, acceleratorDirectory(runtime))
 
     /**
      * 解开运行库压缩包并校验。只取应用认识的那几个文件，其余内容一概忽略；
@@ -258,12 +254,12 @@ internal class KaraokeAssetStore(
     /**
      * 换上新清单后，删掉 [downloads] 以外没下载完的文件，以及旧版应用留下的其他版本运行库
      *
-     * 这个进程只会载入当前两个版本目录里的库，它们和模型、正在导入的副本都不动
+     * 这个进程只会载入当前这几个版本目录里的库，它们和模型、正在导入的副本都不动
      */
     fun deleteUnreferenced(downloads: List<KaraokeRemoteFile>) {
         val kept = downloads.map { partFile(it).name }.toSet()
         downloadsDirectory.listFiles { file -> file.name.endsWith(PART_SUFFIX) && file.name !in kept }?.forEach(File::delete)
-        val current = setOf(KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID)
+        val current = setOf(KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID, KaraokeGpuCatalog.RUNTIME_ID)
         File(root, RUNTIME_DIRECTORY).listFiles { file -> file.isDirectory && file.name !in current }
             ?.forEach { it.deleteRecursively() }
     }
