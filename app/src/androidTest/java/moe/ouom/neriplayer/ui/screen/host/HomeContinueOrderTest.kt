@@ -12,9 +12,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
@@ -34,6 +36,7 @@ class HomeContinueOrderTest {
 
     private val token = UUID.randomUUID().toString().take(6)
     private val usage by lazy { AppContainer.playlistUsageRepo }
+    private val library by lazy { LocalPlaylistRepository.getInstance(InstrumentationRegistry.getInstrumentation().targetContext) }
     private val playlists = mutableListOf<LocalPlaylist>()
 
     @Before
@@ -41,10 +44,10 @@ class HomeContinueOrderTest {
         assumeComposeHostAvailable()
         val now = System.currentTimeMillis()
         runBlocking {
-            check(AppContainer.localPlaylistRepo.awaitInitialized())
+            check(library.awaitInitialized())
             listOf("Older", "Newer").forEachIndexed { index, name ->
                 val song = SongItem(now + index, "$name song $token", "Artist", "Album", 0L, 180_000L, null)
-                playlists += AppContainer.localPlaylistRepo.createPlaylistWithPreparedSongs("$name $token", listOf(song))
+                playlists += library.createPlaylistWithPreparedSongs("$name $token", listOf(song))
             }
         }
         playlists.forEachIndexed { index, playlist ->
@@ -56,7 +59,7 @@ class HomeContinueOrderTest {
     @After
     fun clean() {
         playlists.forEach { playlist ->
-            runBlocking { AppContainer.localPlaylistRepo.deletePlaylist(playlist.id) }
+            runBlocking { library.deletePlaylist(playlist.id) }
             usage.removeEntry(playlist.id, PlaylistUsageRepository.SOURCE_LOCAL)
         }
     }
