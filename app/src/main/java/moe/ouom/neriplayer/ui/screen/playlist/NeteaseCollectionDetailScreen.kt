@@ -133,7 +133,7 @@ import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.neteaseCollectionSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
@@ -320,7 +320,8 @@ fun DetailScreen(
     offlineMode: Boolean = false
 ) {
     // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
-    val ui = loaded.copy(tracks = rememberModPlaylist(shownNeteaseCollection(playlistId, playlistSource, loaded.header?.name), loaded.tracks))
+    val arranged = rememberArrangedPlaylist(shownNeteaseCollection(playlistId, playlistSource, loaded.header?.name), loaded.tracks)
+    val ui = loaded.copy(tracks = arranged.items)
     val context = LocalContext.current
     val resources = LocalResources.current
     val loadFailure = ui.error
@@ -354,7 +355,10 @@ fun DetailScreen(
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
     var searchQuery by searchUiState.query
-    AutoScrollToLastPlayedOnce(listState, lastPlayed, tracks, itemsBefore = 2, scrollKey = playlistId, searching = searchQuery.isNotBlank())
+    AutoScrollToLastPlayedOnce(
+        listState, lastPlayed, tracks, itemsBefore = 2, scrollKey = playlistId,
+        searching = searchQuery.isNotBlank(), refreshing = ui.loading || !arranged.settled
+    )
     var headerSearchFocused by remember { mutableStateOf(false) }
     var dockedSearchFocused by remember { mutableStateOf(false) }
     val searchInputState = rememberPlaylistSearchInputState(

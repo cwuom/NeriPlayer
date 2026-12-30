@@ -37,11 +37,11 @@ internal fun rememberArrangedPlaylist(playlist: ShownPlaylist, songs: List<SongI
 /** [settled] 为 false 时模组还没答完，[items] 是原样或者上一次排好的 */
 internal class ArrangedList<T>(val items: List<T>, val settled: Boolean)
 
-/** 列表里放的不是歌曲对象的歌单 */
+/** 和 [rememberArrangedPlaylist] 一样，列表里放的不是歌曲对象 */
 @Composable
-internal fun <T : Any> rememberModPlaylistOf(playlist: ShownPlaylist, items: List<T>, asSong: (T) -> SongItem): List<T> {
-    val by = playlistArranger() ?: return items
-    return rememberArranged(playlist, by, items) { by.lists.playlistOf(playlist.source, playlist.id, playlist.title, items, asSong) }.items
+internal fun <T : Any> rememberArrangedPlaylistOf(playlist: ShownPlaylist, items: List<T>, asSong: (T) -> SongItem): ArrangedList<T> {
+    val by = playlistArranger() ?: return ArrangedList(items, settled = true)
+    return rememberArranged(playlist, by, items) { by.lists.playlistOf(playlist.source, playlist.id, playlist.title, items, asSong) }
 }
 
 /** 现在会整理这类列表的模组。换了版本、授权或设置就不相等，之前的答案要重新问 */

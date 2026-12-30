@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -86,6 +87,34 @@ class DetailReenterAutoScrollTest {
         composeRule.runOnIdle { visible = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Track 40").assertIsDisplayed()
+    }
+
+    /** 歌单先显示存下的旧列表。最近放的那首是后来在别处加进去的，旧列表里没有 */
+    @Test
+    fun aSongOnlyInTheFreshListIsFoundOnceItArrives() {
+        val saved = songs()
+        val added = saved[0].copy(id = 9_001L, name = "Added later")
+        AppContainer.playHistoryRepo.record(saved[39], now = 2_000L)
+        AppContainer.playHistoryRepo.record(added, now = 3_000L)
+        composeRule.waitUntil(5_000) { AppContainer.playHistoryRepo.historyFlow.value.size == 2 }
+        var state by mutableStateOf(
+            NeteaseCollectionDetailUiState(
+                loading = true,
+                error = null,
+                header = NeteaseCollectionHeader(13L, false, "Probe playlist", "", 0L, saved.size),
+                tracks = saved
+            )
+        )
+        composeRule.setContent {
+            MaterialTheme { DetailScreen(loaded = state, playlistId = 13L, playlistSource = "netease", onRetry = {}, onBack = {}) }
+        }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Track 40").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("Track 40").assertIsDisplayed()
+
+        composeRule.runOnIdle { state = state.copy(loading = false, tracks = saved.take(10) + added + saved.drop(10)) }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Added later").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("Added later").assertIsDisplayed()
+        composeRule.onNodeWithText("Track 40").assertDoesNotExist()
     }
 
     @Test

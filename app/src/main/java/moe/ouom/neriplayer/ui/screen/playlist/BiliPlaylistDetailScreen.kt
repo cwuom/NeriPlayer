@@ -103,7 +103,7 @@ import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylistOf
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -148,7 +148,8 @@ fun BiliPlaylistDetailScreen(
     val loaded by vm.uiState.collectAsState()
     val shownPlaylist = ShownPlaylist("bilibili", "${playlist.kind.name.lowercase()}-${playlist.mediaId}", playlist.title)
     // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
-    val ui = loaded.copy(videos = rememberModPlaylistOf(shownPlaylist, loaded.videos) { it.toSongItem() })
+    val arranged = rememberArrangedPlaylistOf(shownPlaylist, loaded.videos) { it.toSongItem() }
+    val ui = loaded.copy(videos = arranged.items)
     val pageOwner = remember(playlist.mediaId, playlist.kind) { Any() }
     LaunchedEffect(vm, pageOwner) { vm.start(playlist, owner = pageOwner, offlineMode = offlineMode) }
     SideEffect { vm.updateOfflineMode(pageOwner, offlineMode) }
@@ -493,7 +494,8 @@ fun BiliPlaylistDetailScreen(
                     // 合集一次只取十几个，上次放的可能还没取到，这时不能跳到更早放过的那个
                     AutoScrollToLastPlayedOnce(
                         listState, lastPlayed.takeIf { !ui.hasMore }, allSongItems,
-                        itemsBefore = 2, scrollKey = playlist.mediaId, searching = searchQuery.isNotBlank()
+                        itemsBefore = 2, scrollKey = playlist.mediaId,
+                        searching = searchQuery.isNotBlank(), refreshing = ui.loading || !arranged.settled
                     )
 
                     PlaylistModernVisualColorsProvider(

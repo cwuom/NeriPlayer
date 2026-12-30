@@ -114,7 +114,7 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
@@ -152,11 +152,10 @@ fun YouTubeMusicPlaylistDetailScreen(
     )
     val ui by viewModel.uiState.collectAsState()
     val hasRequestedPlaylistState = ui.playlist?.browseId == playlist.browseId
-    val visibleTracks = rememberWithSavedInfo(
-        rememberModPlaylist(
-            ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
-        )
+    val arranged = rememberArrangedPlaylist(
+        ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
     )
+    val visibleTracks = rememberWithSavedInfo(arranged.items)
     val lastPlayed = rememberLastPlayedSong(visibleTracks)
     val favoriteSnapshot = ui.favoriteSnapshot.takeIf { hasRequestedPlaylistState }
     val requestedAllTracksLoaded = hasRequestedPlaylistState && ui.allTracksLoaded
@@ -299,7 +298,8 @@ fun YouTubeMusicPlaylistDetailScreen(
         songs = visibleTracks,
         itemsBefore = 2,
         scrollKey = playlist.browseId,
-        searching = searchQuery.isNotBlank()
+        searching = searchQuery.isNotBlank(),
+        refreshing = ui.loading || !arranged.settled
     )
     val displayedTracks = rememberPlaylistSearchResults(
         query = searchQuery,

@@ -17,10 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -62,16 +66,20 @@ class LastPlayedSongTest {
     private var last by mutableStateOf<LastPlayedSong?>(null)
     private var list by mutableStateOf(LazyListState())
     private var searching by mutableStateOf(false)
+    private var refreshing by mutableStateOf(false)
 
     private fun song(index: Int, minutes: Long = 3) =
         SongItem(8_810_001L + index, "Song $index", "Artist $index", "Album", 1L, minutes * 60_000L, null)
 
-    private fun played(index: Int, at: Long = 1L) = LastPlayedSong(songs[index].stableKey(), at, "Last played")
+    private fun played(index: Int, at: Long = 1L, checked: Boolean = true) =
+        LastPlayedSong(songs[index].stableKey(), at, "Last played", checked)
 
     private fun page(restoration: StateRestorationTester? = null) {
         val content: @Composable () -> Unit = {
-            AutoScrollToLastPlayedOnce(list, last, shown, itemsBefore = 1, scrollKey = "page", searching = searching)
-            LazyColumn(Modifier.fillMaxWidth().height(500.dp), list, contentPadding = PaddingValues(bottom = 100.dp)) {
+            AutoScrollToLastPlayedOnce(
+                list, last, shown, itemsBefore = 1, scrollKey = "page", searching = searching, refreshing = refreshing
+            )
+            LazyColumn(Modifier.testTag("list").fillMaxWidth().height(500.dp), list, contentPadding = PaddingValues(bottom = 100.dp)) {
                 item { Box(Modifier.height(50.dp)) }
                 itemsIndexed(shown, key = { _, song -> song.id }) { _, song -> Text(song.name, Modifier.height(50.dp)) }
             }
@@ -102,6 +110,79 @@ class LastPlayedSongTest {
         assertEquals(0, firstShown())
         shown = songs
         assertEquals(31, firstShown())
+    }
+
+    /** 存下的旧列表里没有最近放的那首。先按旧的跳，新的到了再改过来 */
+    @Test
+    fun `a saved list is shown at once and the fresh one corrects it`() {
+        refreshing = true
+        shown = songs.filterIndexed { index, _ -> index != 12 }
+        last = played(30)
+        page()
+        assertEquals("song 30 from the saved list", 30, firstShown())
+
+        rule.runOnIdle { shown = songs; refreshing = false; last = played(30, checked = false) }
+        assertEquals("song 12 came in above, song 30 is still the first row", 31, firstShown())
+        rule.runOnIdle { last = played(12, at = 2L) }
+        assertEquals("but song 12 was played later", 13, firstShown())
+        rule.runOnIdle { last = played(50, at = 3L) }
+        assertEquals("the fresh list counts once", 13, firstShown())
+    }
+
+    @Test
+    fun `the fresh list keeps the place when the last song is the same`() {
+        refreshing = true
+        shown = songs.drop(5)
+        last = played(30)
+        page()
+        assertEquals(26, firstShown())
+        rule.runOnIdle { shown = songs; refreshing = false }
+        assertEquals("five songs came in above", 31, firstShown())
+    }
+
+    @Test
+    fun `a list touched while the fresh one loads is left alone`() {
+        openSavedListAndSwipe()
+        val place = firstShown()
+        assertTrue("further down", place > 31)
+        rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
+        assertEquals(place, firstShown())
+    }
+
+    @Test
+    fun `also when it was brought back to the top`() {
+        openSavedListAndSwipe()
+        rule.runOnIdle { runBlocking { list.scrollToItem(0) } }
+        rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
+        assertEquals(0, firstShown())
+    }
+
+    private fun openSavedListAndSwipe() {
+        refreshing = true
+        last = played(30)
+        page()
+        assertEquals(31, firstShown())
+        rule.onNodeWithTag("list").performTouchInput { swipeUp(durationMillis = 400) }
+        rule.waitForIdle()
+    }
+
+    /** 换了列表而还没查完时，小标签留着，但查出来的还不能算数 */
+    @Test
+    fun `the mark stays while a new list is looked up but does not count yet`() {
+        val history = emptyPlayHistory()
+        var listed by mutableStateOf(songs.take(3))
+        val marks = mutableListOf<Pair<Int, LastPlayedSong?>>()
+        rule.setContent { MaterialTheme { rememberLastPlayedSong(listed, playing = null).let { marks += listed.size to it } } }
+        history.record(songs[1], now = 1_000L)
+        history.record(songs[4], now = 2_000L)
+        rule.waitUntil(WAIT_MS) { marks.last().second?.checked == true }
+
+        rule.runOnIdle { marks.clear(); listed = songs.take(6) }
+        rule.waitUntil(WAIT_MS) { marks.lastOrNull()?.second?.checked == true }
+        assertEquals("the new list has a later one", songs[4].stableKey(), marks.last().second?.stableKey)
+        val first = marks.first().second
+        assertNotNull("the mark does not blink", first?.hintFor(songs[1].stableKey()))
+        assertEquals("it was found in the old list", false, first?.checked)
     }
 
     @Test

@@ -29,14 +29,20 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.podcast.rememberedPositions
 import moe.ouom.neriplayer.util.format.formatDuration
 
-/** 一个列表里最近放过的那首。[hint] 是它那一行的小标签（听到 12:30、上次播放） */
+/**
+ * 一个列表里最近放过的那首。[hint] 是它那一行的小标签（听到 12:30、上次播放）。
+ *
+ * 列表刚换过、还没在新的里面查完时 [checked] 是 false：小标签先留着，免得闪一下，但不能按它跳
+ */
 @Immutable
-internal class LastPlayedSong(val stableKey: String, val playedAt: Long, private val hint: String?) {
+internal class LastPlayedSong(
+    val stableKey: String, val playedAt: Long, private val hint: String?, val checked: Boolean = true
+) {
     fun hintFor(songKey: String): String? = hint.takeIf { songKey == stableKey }
 }
 
-/** [resumeMs] 是再放时从哪里接上，从头放时是 0 */
-private class LastPlay(val song: SongItem, val playedAt: Long, val resumeMs: Long)
+/** 在 [among] 里查出来的。[resumeMs] 是再放时从哪里接上，从头放时是 0 */
+private class LastPlay(val among: List<SongItem>, val song: SongItem, val playedAt: Long, val resumeMs: Long)
 
 /** 历史和歌单都可能有几千首，放到后台去比 */
 private fun lastPlayIn(
@@ -46,7 +52,7 @@ private fun lastPlayIn(
 ): Flow<LastPlay?> = rememberedPositions.map { positionOf ->
     AppContainer.playHistoryRepo.lastPlayedAmong(songs, rowKey, toCome)?.let {
         // 放的是视频的某一P时，整个视频以前听到的位置对不上，不写时间
-        LastPlay(it.song, it.playedAt, if (it.whole) it.song.resumablePositionMs(positionOf(it.song)) else 0L)
+        LastPlay(songs, it.song, it.playedAt, if (it.whole) it.song.resumablePositionMs(positionOf(it.song)) else 0L)
     }
 }.flowOn(Dispatchers.Default)
 
@@ -63,12 +69,14 @@ internal fun rememberLastPlayedSong(
     rowKey: ((SongItem) -> Any?)? = null,
     toCome: ((SongItem) -> Boolean)? = null
 ): LastPlayedSong? {
-    val found by remember(songs, rowKey, toCome) { lastPlayIn(songs, rowKey, toCome) }.collectAsStateWithLifecycle(null)
+    val listed = remember(songs) { songs }
+    val found by remember(listed, rowKey, toCome) { lastPlayIn(listed, rowKey, toCome) }.collectAsStateWithLifecycle(null)
     val last = found ?: return null
     val nowPlaying = stringResource(CoreCommonR.string.player_now_playing)
     // 正在放的那首不写成“上次播放/听到 xx:xx”，直接标成正在播放
     val hint = if (last.song.isRowOf(playing, rowKey)) nowPlaying else last.hintText()
-    return remember(last, hint) { LastPlayedSong(last.song.stableKey(), last.playedAt, hint) }
+    val checked = last.among === listed
+    return remember(last, hint, checked) { LastPlayedSong(last.song.stableKey(), last.playedAt, hint, checked) }
 }
 
 private fun SongItem.isRowOf(playing: SongItem?, rowKey: ((SongItem) -> Any?)?): Boolean {
@@ -94,7 +102,9 @@ private fun LastPlay.hintText(): String =
  *
  * 那首本来就看得见、用户已经自己滑开或者在搜索、或者是打开以后才点的，都留在原处。
  *
- * [itemsBefore] 是列表里歌曲前面有几项。[searching] 时列表里只有搜到的歌，和 [songs] 对不上
+ * [itemsBefore] 是列表里歌曲前面有几项。[searching] 时列表里只有搜到的歌，和 [songs] 对不上。
+ * [refreshing] 时 [songs] 是以前存下的，新的还在路上：先按旧的跳，不让人干等；新的到了再核对一次，
+ * 上次放的换成了另一首、列表也没人动过，就跳到那首
  */
 @Composable
 internal fun AutoScrollToLastPlayedOnce(
@@ -103,32 +113,51 @@ internal fun AutoScrollToLastPlayedOnce(
     songs: List<SongItem>,
     itemsBefore: Int,
     scrollKey: Any?,
-    searching: Boolean = false
+    searching: Boolean = false,
+    refreshing: Boolean = false
 ) {
     val openedAt = rememberSaveable(scrollKey) { System.currentTimeMillis() }
     var settled by rememberSaveable(scrollKey) { mutableStateOf(false) }
-    LaunchedEffect(lastPlayed?.stableKey, songs, itemsBefore, listState, searching) {
+    val jumped = remember(scrollKey, listState) { mutableStateOf<ListPlace?>(null) }
+    LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, songs, itemsBefore, listState, searching, refreshing) {
         if (searching) settled = true
-        if (settled || lastPlayed == null || lastPlayed.playedAt > openedAt) return@LaunchedEffect
+        if (settled || lastPlayed?.checked != true || lastPlayed.playedAt > openedAt) return@LaunchedEffect
         val index = songs.indexOfFirst { it.stableKey() == lastPlayed.stableKey }
         if (index < 0) return@LaunchedEffect
         val item = index + itemsBefore
-        // 等列表把歌排出来，才知道那首是不是已经看得见
+        // 等列表把歌排出来，才知道那首是不是已经看得见。跳过以后又换了歌的，下一帧才按新的排好
+        if (jumped.value != null) withFrameNanos { }
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > item }
-        val untouched = !listState.canScrollBackward && !listState.isScrollInProgress
-        settled = !untouched || listState.layoutInfo.showsWhole(item) || listState.holdAtTop(item)
+        val there = listState.isTouched(jumped.value) || listState.layoutInfo.showsWhole(item) ||
+            listState.holdAtTop(item) { jumped.value = it }
+        // 新的来之前用户滑过，以后就都不动了。没滑过时，新的一来这里就重新开始
+        if (there && refreshing) snapshotFlow { listState.isScrollInProgress }.first { it }
+        settled = there
     }
 }
+
+/** 列表停在哪：最上面那一项和它被滚掉了多少。前面插进新歌时那一项还是它 */
+private data class ListPlace(val key: Any?, val offset: Int)
+
+private fun LazyListState.place() =
+    ListPlace(layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstVisibleItemIndex }?.key, firstVisibleItemScrollOffset)
+
+/** 列表既不在顶上，也不在 [jumped]，就是用户自己滑过了 */
+private fun LazyListState.isTouched(jumped: ListPlace?): Boolean =
+    isScrollInProgress || canScrollBackward && place() != jumped
 
 /**
  * 返回重进时详情页可能先拿到旧列表，随后又换成加载态，列表一收缩位置就被挤回顶部。
  * 所以连续几帧都停在 [item] 才算到位，没到位的等下一次歌曲来了再滚。用户上手滑了就让给他
  */
-private suspend fun LazyListState.holdAtTop(item: Int): Boolean {
+private suspend fun LazyListState.holdAtTop(item: Int, onJump: (ListPlace) -> Unit): Boolean {
     var stableFrames = 0
     repeat(SCROLL_MAX_ATTEMPTS) {
         if (isScrollInProgress) return true
-        if (!isAtScrollTarget(item)) scrollToItem(item)
+        if (!isAtScrollTarget(item)) {
+            scrollToItem(item)
+            onJump(place())
+        }
         withFrameNanos { }
         stableFrames = if (isAtScrollTarget(item) && layoutInfo.totalItemsCount > item) stableFrames + 1 else 0
         if (stableFrames >= SCROLL_STABLE_FRAMES) return true
