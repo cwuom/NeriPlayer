@@ -284,6 +284,18 @@ internal class AudioDownloadPlaybackCoordinator(
         ) as? LocalPlaybackReferenceResolution.Playable)?.reference
     }
 
+    /**
+     * 往文件里写标签和歌词时用的地址。原来的文件还能用就只认它，播放时可以顶替的另一个下载文件不行
+     *
+     * 原来的文件不在了，例如下载目录搬过，才和播放一样按歌曲去找
+     */
+    suspend fun resolveLocalWriteUri(
+        context: Context,
+        song: SongItem,
+        rawLocalReference: String,
+        sourceContext: ResolvedLocalMediaSource? = null
+    ): String? = resolvePermittedLocalPlaybackUri(context, song, rawLocalReference, sourceContext)
+
     suspend fun resolvePermittedLocalPlayback(
         context: Context,
         song: SongItem,

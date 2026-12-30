@@ -623,6 +623,51 @@ class AudioDownloadExternalScannedPlaybackTest {
     }
 
     @Test
+    fun `tags go to the song's own file while playback takes another download that just finished`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        configureSelectedRootWithBridge(song)
+
+        assertEquals("playback is unchanged", LocalPlaybackReferenceResolution.Playable(alternateAudioUri.toString()),
+            coordinator.resolvePermittedLocalPlayback(context, song, song.mediaUri))
+        assertEquals(audioUri.toString(), writeReference(song))
+        assertEquals("the new download is written as itself", alternateAudioUri.toString(),
+            writeReference(song.copy(mediaUri = alternateAudioUri.toString())))
+    }
+
+    @Test
+    fun `tags follow a song whose own file is gone or belongs to the previous folder`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        rememberCurrentBridge(song)
+        assertEquals("the download folder changed", currentAudioUri.toString(), writeReference(song))
+
+        configureSelectedRootWithBridge(song)
+        externalAudioMissing = true
+        assertEquals(alternateAudioUri.toString(), writeReference(song))
+    }
+
+    @Test
+    fun `tags of a download that just finished go to the address it finished with`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        configureSelectedRootWithBridge(song)
+        val finished = storedAudio(audioUri).copy(mediaUri = alternateAudioUri.toString())
+        completedReferences.rememberCompletedAudioReference("previous queue identity", finished)
+
+        assertEquals("both addresses lead to the same file", alternateAudioUri.toString(), writeReference(song))
+    }
+
+    @Test
+    fun `tags are not written while it is unknown which file the song has`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        unknownExplicitReferences.add(requireNotNull(song.mediaUri))
+        configureSelectedRootWithBridge(song)
+
+        assertNull(writeReference(song))
+    }
+
+    private suspend fun writeReference(song: SongItem): String? =
+        coordinator.resolveLocalWriteUri(context, song, requireNotNull(song.mediaUri))
+
+    @Test
     fun `playing a committed document schedules a background catalog refresh`() = runBlocking {
         val song = scannedSong(explicit = false)
         rememberCurrentBridge(song)

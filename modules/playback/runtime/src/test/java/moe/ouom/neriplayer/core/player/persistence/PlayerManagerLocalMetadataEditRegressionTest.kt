@@ -129,6 +129,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     private var lyricProbeFailure: RuntimeException? = null
     private var lyricProbeCount = 0
     private var denyLocalPlayback = false
+    private val anotherDownload = "/music/another download.mp3"
     private var managedDownloadCached = false
     private var editSourceContext: ResolvedLocalMediaSource? = null
 
@@ -142,10 +143,12 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         `when`(repositories.youtubeMusicPlaybackRepository).thenReturn(mock(YouTubeMusicPlaybackRepository::class.java))
         val downloads = mock(PlayerDownloadAccess::class.java, Answer { invocation ->
             when (invocation.method.name) {
-                "resolvePermittedLocalPlaybackUri" -> {
+                "resolveLocalWriteUri" -> {
                     editSourceContext = invocation.getArgument(3)
                     if (denyLocalPlayback) null else invocation.getArgument<String?>(2)
                 }
+                // 播放时可以换成刚下载好的另一个文件，写文件不能跟着换
+                "resolvePermittedLocalPlaybackUri" -> anotherDownload
                 "downloadedSongs" -> emptyList<SongItem>()
                 "hasDownloadedSongCached" -> managedDownloadCached
                 else -> Answers.RETURNS_DEFAULTS.answer(invocation)
@@ -199,6 +202,17 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         assertEquals(audio.absolutePath, writable?.localFilePath)
         assertEquals(song.id, writable?.id)
         assertEquals(song.localFileName, writable?.localFileName)
+    }
+
+    @Test
+    fun `tags are written to the song's own file and not to the one playback would take`() = runTest {
+        val song = localSong(temporaryFolder.newFile("own file.mp3").apply { writeText("audio") }.path)
+        manager.publishCurrentQueue(listOf(song), 0)
+
+        withSuccessfulAssetWrite { writes ->
+            assertTrue(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
+            assertEquals(listOf(song.localFilePath), writes.map { it.localFilePath })
+        }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.queue.policy
 
 import moe.ouom.neriplayer.core.player.queue.TestQueueSongIdentity
+import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.data.model.playback.queue.RemovedQueuePlaybackAction
@@ -15,6 +16,13 @@ class PlayerQueueEditOwnerTest {
     private val second = song(2, "Second")
     private val third = song(3, "Third")
     private val fourth = song(4, "Fourth")
+
+    // 同一首歌的在线版和下载版
+    private val online = song(1, "First")
+    private val file = online.copy(localFilePath = "/music/1.flac")
+    private val copyOwner = PlayerQueueEditOwner(object : QueueSongIdentity by TestQueueSongIdentity {
+        override fun isSameCopy(song: SongItem, other: SongItem): Boolean = song.id == other.id && song.localFilePath == other.localFilePath
+    })
 
     @Test
     fun `replacing current with an earlier queue entry removes the duplicate and follows the song`() {
@@ -430,6 +438,84 @@ class PlayerQueueEditOwnerTest {
         assertNull(editOwner.rearrange(original, listOf(first, second), listOf(second, first), second))
         assertNull(editOwner.rearrange(original, original.playlist, emptyList(), second))
         assertNull(editOwner.rearrange(queue(listOf(first), -1), listOf(first), listOf(first), null))
+    }
+
+    @Test
+    fun `rearranging keeps the online and the downloaded copy of a song apart`() {
+        val original = queue(listOf(online, second, file), 2)
+
+        val swapped = copyOwner.rearrange(original, original.playlist, listOf(second, file, online), file)
+        assertEquals(listOf(second, file, online), swapped?.playlist)
+        assertEquals("the download plays, not the online copy", 1, swapped?.currentIndex)
+
+        val onlineFirst = copyOwner.rearrange(original, original.playlist, listOf(online, file, second), file)
+        assertEquals(listOf(online, file, second), onlineFirst?.playlist)
+        assertEquals("the first copy is not the one that plays", 1, onlineFirst?.currentIndex)
+
+        val sameRow = copyOwner.rearrange(original, original.playlist, listOf(file, second, online), file)
+        assertEquals("the other copy took the playing row", 0, sameRow?.currentIndex)
+    }
+
+    @Test
+    fun `an order without the playing copy puts it in front even when the other copy stays`() {
+        val original = queue(listOf(online, second, file), 2)
+
+        val dropped = copyOwner.rearrange(original, original.playlist, listOf(second, online), file)
+
+        assertEquals(listOf(file, second, online), dropped?.playlist)
+        assertEquals(0, dropped?.currentIndex)
+    }
+
+    @Test
+    fun `a copy the queue does not have yet is not replaced with the one it has`() {
+        val original = queue(listOf(online, second), 0)
+
+        val both = copyOwner.rearrange(original, original.playlist, listOf(online, second, file, file), online)
+
+        assertEquals(listOf(online, second, file, file), both?.playlist)
+        assertEquals(0, both?.currentIndex)
+    }
+
+    @Test
+    fun `a copy that changed while the order was made is still the one from its row`() {
+        val original = queue(listOf(file.copy(name = "New name"), second, online), 0)
+        val asked = listOf(online.copy(localFilePath = "/old/1.flac"), second, online)
+
+        val moved = copyOwner.rearrange(original, asked, listOf(asked[2], asked[0], second), original.playlist[0])
+
+        assertEquals(listOf(online, original.playlist[0], second), moved?.playlist)
+        assertEquals(1, moved?.currentIndex)
+    }
+
+    @Test
+    fun `queueing one copy of a song leaves the other copy where it is`() {
+        val original = queue(listOf(online, second, file, third), 1)
+
+        val end = copyOwner.insertEnd(original, file, second)
+        assertEquals(listOf(online, second, third, file), end?.queue?.playlist)
+        assertEquals(1, end?.queue?.currentIndex)
+        assertEquals(2, end?.existingIndex)
+
+        val next = copyOwner.insertNext(queue(listOf(file, second, third, online), 1), online, second)
+        assertEquals(listOf(file, second, online, third), next?.queue?.playlist)
+        assertEquals(1, next?.queue?.currentIndex)
+
+        val unknown = copyOwner.insertEnd(original, online.copy(localFilePath = "/other/1.flac"), second)
+        assertEquals("a copy the queue does not have still takes the place of the first one", 0, unknown?.existingIndex)
+    }
+
+    @Test
+    fun `queueing many songs moves the same copies as queueing them one by one`() {
+        val original = queue(listOf(online, second, file, third), 1)
+        val chosen = listOf(third, file)
+
+        val together = copyOwner.insertAll(original, chosen, second, QueueInsertPlacement.END)
+
+        assertEquals(listOf(online, second, third, file), together?.queue?.playlist)
+        assertEquals(1, together?.queue?.currentIndex)
+        assertEquals(2, together?.existingIndex)
+        val oneByOne = chosen.fold(original) { queue, song -> checkNotNull(copyOwner.insertEnd(queue, song, second)).queue }
+        assertEquals(oneByOne.playlist, together?.queue?.playlist)
     }
 
     @Test
