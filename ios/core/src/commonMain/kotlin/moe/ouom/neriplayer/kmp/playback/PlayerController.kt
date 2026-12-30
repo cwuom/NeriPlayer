@@ -299,7 +299,7 @@ class PlayerController internal constructor(
     /** 系统可能先停住引擎才通知来电，是否在播放由停住前的状态决定 */
     fun beginInterruption(wasPlaying: Boolean) {
         disturbances++
-        val shouldResume = pausedByInterruption || wasPlaying
+        val shouldResume = pausedByInterruption || wasPlaying || director?.recoversWhenIdle == true
         interruptPlayback(wasPlaying)
         // 中断本身也会调用 pause，只有之后的暂停才应该取消恢复
         pausedByInterruption = shouldResume

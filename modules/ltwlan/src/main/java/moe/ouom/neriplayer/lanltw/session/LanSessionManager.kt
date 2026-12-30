@@ -816,6 +816,8 @@ class LanSessionManager(
     }
     fun sync() {
         resumeLocalOutput()
+        // 这次中断已经过去。原因还留着的话，路上那条旧的暂停状态到了，会被 stayPaused 当成新的中断
+        mutable.update { if (it.error == "AUDIO_SUSPENDED") it.copy(error = null) else it }
         scheduler?.resetRecovery()
         send(LanMessage("SYNC"))
     }
