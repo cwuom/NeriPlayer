@@ -349,6 +349,18 @@ class PlaybackProgressOwnerTest {
         assertEquals("the length may come from the list or only from the player", listOf(1L to 45_000L, 1L to 0L, 1L to 0L, 3L to 0L), port.persisted)
     }
 
+    @Test
+    fun `finishing forgets the place of an episode of unknown length too, but only where places are kept`() {
+        val port = RecordingPort()
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+        owner.persistFinished(podcastSong(1L, 0L))
+        owner.persistFinished(song(2L, 1_800_000L))
+        owner.persistFinished(song(3L, 0L))
+        port.rememberEnabled = false
+        owner.persistFinished(podcastSong(4L, 0L))
+        assertEquals("no length, long song, song of unknown length, turned off", listOf(1L to 0L, 2L to 0L), port.persisted)
+    }
+
     private fun song(id: Long, durationMs: Long) = SongItem(
         id = id,
         name = "song $id",

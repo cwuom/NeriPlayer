@@ -123,11 +123,11 @@ class PlaybackProgressOwner(
         remember(current, positionToRemember(current, positionMs, durationMs) ?: return)
     }
 
-    /** [song] 放完了一遍，下次从头放。定时记录隔十几秒才一次，几分钟的一期可能还记着快结束的地方 */
-    fun persistFinished(song: SongItem?) {
-        val durationMs = maxOf(song?.durationMs ?: 0L, mutableDuration.value)
-        persistLongFormProgress(song, durationMs, durationMs)
-    }
+    /**
+     * [song] 放完了一遍，下次从头放。定时记录隔十几秒才一次，几分钟的一期可能还记着快结束的地方。
+     * 播客偶尔一直没有时长，那也是放完了，所以直接清掉，不去比位置和时长
+     */
+    fun persistFinished(song: SongItem?) = persistSeekPosition(song, 0L, mutableDuration.value, byListener = true)
 
     /** 跳到了 [positionMs]。用户自己跳回开头时清掉记下的位置，不然听几秒就走，下次又会跳回原来的地方；跟着房间跳的不算 */
     fun persistSeekPosition(song: SongItem?, positionMs: Long, durationMs: Long, byListener: Boolean) {
