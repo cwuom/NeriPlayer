@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
@@ -91,15 +92,19 @@ internal fun SelectionTrayHost(
     val handover = remember { SelectionHandover() }
     handover.chosen = { chosen }
     handover.leave = onDone
+    if (chosen.isEmpty()) handover.startOver()
 
-    fun save(songs: List<SongItem>) = handover.save(songs) {
-        favorite(context, songs) { saved -> scope.launch { handover.saved(songs, saved) } }
+    fun save(songs: List<SongItem>) = handover.save(songs) { onSaved ->
+        favorite(context, songs) { saved -> scope.launch { onSaved(saved) } }
     }
     // 本地文件没法同步时先说一声
     fun favoriteOrAsk(songs: List<SongItem>) {
         if (shouldConfirmFavoriteSync(songs, context)) sheets.confirmingFavorite = songs else save(songs)
     }
-    fun finishLater(songs: List<SongItem>): () -> Unit = { scope.launch { handover.finish(songs) } }
+    fun finishLater(songs: List<SongItem>): () -> Unit {
+        val finish = handover.finisher(songs)
+        return { scope.launch { finish() } }
+    }
     CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
         // 点到页面的空白处时不能落到下面那一页上，这一点与 Surface 相同
         Box(modifier.onPlaced { lift.page = it }.pointerInput(Unit) {}, propagateMinConstraints = true) {
@@ -140,6 +145,13 @@ private class SelectionHandover {
     var leave: () -> Unit = {}
     private var handled = emptyList<SongItem>()
     private var saving: List<SongItem>? = null
+    private var round = 0
+
+    /** 选中的歌清空了，之后再选就是新的一轮 */
+    fun startOver() {
+        round++
+        handled = emptyList()
+    }
 
     /** 点下去的那一刻再看一眼选中的歌：托盘收回的途中还能点到，那时已经没有了，或者还是刚处理过的那批 */
     fun offer(take: (List<SongItem>) -> Unit) {
@@ -156,16 +168,21 @@ private class SelectionHandover {
         leave()
     }
 
-    /** 连点两下爱心时，上一次写完之前不再写同一批 */
-    fun save(songs: List<SongItem>, write: () -> Unit) {
-        if (saving === songs) return
-        saving = songs
-        write()
+    /** 给要等结果的操作用。等到的时候已经是新的一轮了，就算选的是同几首歌也不能替用户退出 */
+    fun finisher(songs: List<SongItem>): () -> Unit {
+        val asked = round
+        return { if (round == asked) finish(songs) }
     }
 
-    fun saved(songs: List<SongItem>, done: Boolean) {
-        saving = null
-        if (done) finish(songs)
+    /** 连点两下爱心时，上一次写完之前不再写同一批 */
+    fun save(songs: List<SongItem>, write: (onSaved: (Boolean) -> Unit) -> Unit) {
+        if (saving === songs) return
+        saving = songs
+        val finish = finisher(songs)
+        write { done ->
+            if (saving === songs) saving = null
+            if (done) finish()
+        }
     }
 }
 
@@ -226,8 +243,9 @@ private fun BoxScope.RisingTray(
 ) {
     val risen by remember(rise) { derivedStateOf { rise.value > 0f } }
     val last = remember { LastSelection() }
-    if (chosen.isNotEmpty()) last.songs = chosen
-    if (last.songs.isEmpty() || (chosen.isEmpty() && !risen)) return
+    // 收回以后不再拿着刚才那一批
+    if (chosen.isNotEmpty() || !risen) last.songs = chosen
+    if (last.songs.isEmpty()) return
     val density = LocalDensity.current
     BoxWithConstraints(
         Modifier
@@ -258,19 +276,20 @@ private class LastSelection {
 }
 
 internal fun queueSelectedSongs(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement, onLater: () -> Unit): Int =
-    queueSelectedSongs(songs, placement, context.resources, onLater) { AppFeedback.show(context, it) }
+    queueSelectedSongs(context, songs, placement, onLater) { AppFeedback.show(context, it) }
 
 /** 从弹出的面板里放歌时用它，应用的提示条在面板后面，看不见 */
 internal fun queueSelectedSongsFromSheet(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement, onLater: () -> Unit): Int =
-    queueSelectedSongs(songs, placement, context.resources, onLater) { AppFeedback.show(context, it, preferSnackbar = false) }
+    queueSelectedSongs(context, songs, placement, onLater) { AppFeedback.show(context, it, preferSnackbar = false) }
 
 private fun queueSelectedSongs(
+    context: Context,
     songs: List<SongItem>,
     placement: QueueInsertPlacement,
-    resources: Resources,
     onLater: () -> Unit,
     show: (String) -> Unit
 ): Int {
+    val resources = context.resources
     // 模组标明放不了的歌不进队列，不然放到它时会停下来，与播放全部一致
     val playable = songs.filter { it.disabledReason == null }
     val problem = when {
@@ -284,11 +303,23 @@ private fun queueSelectedSongs(
     }
     fun tell(result: QueueBatchResult) = queueBatchMessage(resources, result, placement)?.let(show)
     val later = { result: QueueBatchResult -> tell(result); onLater() }
-    val next = placement == QueueInsertPlacement.NEXT
-    val result = if (next) PlayerManager.addToQueueNext(playable, later) else PlayerManager.addToQueueEnd(playable, later)
-    tell(result)
-    return result.queued
+    fun add(): Int {
+        val playing = PlayerManager.currentSongFlow.value
+        val next = placement == QueueInsertPlacement.NEXT
+        val result = if (next) PlayerManager.addToQueueNext(playable, later) else PlayerManager.addToQueueEnd(playable, later)
+        tell(result.withoutPlaying(playable, playing))
+        return result.queued
+    }
+    if (!AppContainer.isInitialized() || (PlayerManager.initialized && !selectionQueueWait.busy)) return add()
+    selectionQueueWait.start(
+        context, request = songs to placement, onFailed = { show(resources.getString(CoreCommonR.string.server_action_failed)) }
+    ) { if (add() > 0) onLater() }
+    return 0
 }
+
+/** 正在播放的那首留在原处，不会再放一遍，说放了几首时不算它 */
+internal fun QueueBatchResult.withoutPlaying(songs: List<SongItem>, playing: SongItem?): QueueBatchResult =
+    if (queued > 0 && playing != null && songs.any { it.sameIdentityAs(playing) }) copy(queued = queued - 1) else this
 
 /** 放进去了几首，有几首房间没收。两样都没有时返回 null，那时播放器已经自己说明了原因 */
 internal fun queueBatchMessage(resources: Resources, result: QueueBatchResult, placement: QueueInsertPlacement): String? {

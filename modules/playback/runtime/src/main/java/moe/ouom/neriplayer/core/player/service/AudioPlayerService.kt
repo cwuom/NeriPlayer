@@ -80,15 +80,21 @@ import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.withIndex
 import moe.ouom.neriplayer.core.player.timer.sleepTimerNotificationKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -563,7 +569,7 @@ class AudioPlayerService : Service() {
         line = null,
     )
     private var floatingLyricsEnabledForNotification = false
-    private var screenInteractive = true
+    private val screenInteractive = MutableStateFlow(true)
     @VisibleForTesting internal val screenInteractiveMonitor = ScreenInteractiveMonitor(this, ::onScreenInteractiveChanged)
     private var usbDeviceAttachHandlingEnabled = true
     @VisibleForTesting internal var playerInitializationJob: Job? = null
@@ -1141,8 +1147,7 @@ class AudioPlayerService : Service() {
                 }
         }
         serviceScope.launch {
-            playerHost.playbackPositionFlow
-                .filter(presentationOwner::shouldRefreshWidgetProgress)
+            widgetProgressRefreshes()
                 .collectSafely("playbackWidgetPositionFlow") {
                     updatePlaybackWidgetProgress()
                 }
@@ -1551,6 +1556,18 @@ class AudioPlayerService : Service() {
         presentationOwner.updateWidget(force, isFloatingLyricsCurrentlyEnabled())
     }
 
+    /**
+     * 熄屏时没人看得到进度条，亮屏时先补一次当时的位置再接着刷新；切歌和暂停不走这里，照常更新。
+     * 熄屏期间可能换了歌，新歌的位置碰巧落在上次刷新的那一格里也要补，否则进度停在歌曲开头
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun widgetProgressRefreshes(): Flow<Long> = screenInteractive.flatMapLatest { interactive ->
+        if (!interactive) return@flatMapLatest emptyFlow()
+        playerHost.playbackPositionFlow.withIndex()
+            .filter { (index, positionMs) -> presentationOwner.shouldRefreshWidgetProgress(positionMs) || index == 0 }
+            .map { it.value }
+    }
+
     private fun updatePlaybackWidgetProgress() {
         presentationOwner.updateWidgetProgress(isFloatingLyricsCurrentlyEnabled())
     }
@@ -1566,7 +1583,7 @@ class AudioPlayerService : Service() {
 
     private fun refreshLyricMetadata() {
         presentationOwner.refreshLyricMetadata(
-            screenInteractive = screenInteractive,
+            screenInteractive = screenInteractive.value,
             foregroundStarted = isForegroundStarted,
             lyricState = statusBarLyricState,
             floatingLyricsEnabled = isFloatingLyricsCurrentlyEnabled(),
@@ -1574,7 +1591,7 @@ class AudioPlayerService : Service() {
     }
 
     @VisibleForTesting internal fun onScreenInteractiveChanged(interactive: Boolean) {
-        screenInteractive = interactive
+        screenInteractive.value = interactive
         LyriconManager.setScreenInteractive(interactive)
         dlnaKeepAliveController.onScreenInteractiveChanged(interactive)
         if (!interactive || !presentationOwnerDelegate.isInitialized()) return

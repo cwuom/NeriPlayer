@@ -19,7 +19,7 @@ class BiliClientFavoriteFolderTest {
     @Test
     fun `resource ids keep type and id and reject failed responses`() {
         biliClientTest(
-            route = { json("""{"code":0,"data":[{"id":11,"type":2,"bvid":"BV11"},null,{"id":0,"type":2},{"id":12},{"id":500,"type":21}]}""") }
+            route = { json("""{"code":0,"data":[{"id":11,"type":2,"bvid":"BV11"},{"id":500,"type":21}]}""") }
         ) { http, client ->
             assertEquals(listOf(FavResourceId(2, 11L), FavResourceId(21, 500L)), client.getFavFolderResourceIds(100L))
             assertEquals("100", http.requestsTo("/x/v3/fav/resource/ids").single().url.queryParameter("media_id"))
@@ -27,11 +27,45 @@ class BiliClientFavoriteFolderTest {
         biliClientTest(route = { json("""{"code":0,"data":[]}""") }) { _, client ->
             assertTrue(client.getFavFolderResourceIds(100L).isEmpty())
         }
-        listOf("""{"code":-403,"message":"访问权限不足"}""", """{"code":0,"data":null}""").forEach { failure ->
+        listOf(
+            """{"code":-403,"message":"访问权限不足"}""",
+            """{"code":0,"data":null}""",
+            """{"code":0,"data":[{"id":11,"type":2},null]}""",
+            """{"code":0,"data":[{"id":11,"type":2},{"id":0,"type":2}]}""",
+            """{"code":0,"data":[{"id":11,"type":2},{"id":12}]}"""
+        ).forEach { failure ->
             biliClientTest(route = { json(failure) }) { _, client ->
-                assertTrue(runCatching { client.getFavFolderResourceIds(100L) }.exceptionOrNull() is IOException)
+                assertTrue(failure, runCatching { client.getFavFolderResourceIds(100L) }.exceptionOrNull() is IOException)
             }
         }
+    }
+
+    @Test
+    fun `a damaged id list still says which videos it names`() {
+        for (damaged in listOf("""{"id":11,"type":2},null""", """{"id":11,"type":2},{"id":12}""", """{"id":11,"type":2},{"id":11,"type":2}""")) {
+            biliClientTest(route = { json("""{"code":0,"data":[$damaged]}""") }) { _, client ->
+                val listed = client.getFavFolderResourceIdsResult(100L)
+                assertEquals(damaged, listOf(FavResourceId(2, 11L)), listed.items)
+                assertFalse(damaged, listed.addsUp)
+            }
+        }
+        for (blank in listOf("""{"code":0}""", """{"code":0,"data":{}}""")) {
+            biliClientTest(route = { json(blank) }) { _, client ->
+                val error = runCatching { client.getFavFolderResourceIdsResult(100L) }.exceptionOrNull()
+                assertTrue(blank, error is BiliBusinessException && !error.isBiliRefusal())
+            }
+        }
+    }
+
+    @Test
+    fun `only answers that turn this device away count as a refusal`() {
+        val refusals = listOf(-101, -352, -412, -509, -799).map { BiliBusinessException(it, "") } + listOf(412, 429).map(::BiliHttpStatusException)
+        val others = listOf(0, -400, -404, -500).map { BiliBusinessException(it, "") } + BiliHttpStatusException(502) + IOException("timeout")
+        val privateFolder = BiliBusinessException(-403, "")
+
+        assertTrue(refusals.all { it.isBiliRefusal() && it.endsBiliPaging() })
+        assertTrue(others.none { it.isBiliRefusal() || it.endsBiliPaging() })
+        assertTrue("other folders may still be open", privateFolder.endsBiliPaging() && !privateFolder.isBiliRefusal())
     }
 
     @Test
@@ -104,7 +138,7 @@ class BiliClientFavoriteFolderTest {
                 CREATED_LIST_ALL_PATH -> json("""{"code":0,"data":{"count":80,"list":[$FULL_FOLDER]}}""")
                 CREATED_LIST_PATH -> {
                     val page = request.url.queryParameter("pn")
-                    val refusal = if (request.url.queryParameter("up_mid") == "42") -412 else -403
+                    val refusal = mapOf("42" to -412, "43" to -500, "44" to -403).getValue(checkNotNull(request.url.queryParameter("up_mid")))
                     val code = if (page == "2") refusal else 0
                     json("""{"code":$code,"data":{"list":[{"id":$page,"title":"page $page"}]}}""")
                 }
@@ -112,7 +146,7 @@ class BiliClientFavoriteFolderTest {
             }
         }
     ) { http, client ->
-        for ((mid, lastPage) in listOf(42L to 3, 43L to 4)) {
+        for ((mid, lastPage) in listOf(42L to 3, 43L to 4, 44L to 3)) {
             val folders = client.getUserCreatedFavFolders(mid)
             val pages = http.requestsTo(CREATED_LIST_PATH).filter { it.url.queryParameter("up_mid") == mid.toString() }
             assertEquals((1..lastPage).toList(), pages.map { checkNotNull(it.url.queryParameter("pn")).toInt() }.sorted())
@@ -178,19 +212,56 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
+    fun `collected folders tell a list that was cut short from one that ended`() = biliClientTest(
+        route = { request ->
+            when (request.url.queryParameter("up_mid") to request.url.queryParameter("pn")) {
+                "3" to "2" -> json("""{"code":-412}""")
+                "4" to "1" -> json("""{"code":0,"data":null}""")
+                "5" to "2" -> json("""{"code":0,"data":{"count":5,"list":[]}}""")
+                "6" to "1" -> json("""{"code":-352,"message":"refused"}""")
+                "7" to "1" -> json("""{"code":0,"data":{"count":0,"list":null}}""")
+                else -> json("""{"code":0,"data":{"count":5,"list":[$COLLECTED_FOLDER]}}""")
+            }
+        }
+    ) { _, client ->
+        val refusedLater = client.getUserCollectedFavFoldersResult(3L)
+        assertEquals(listOf(2001L), refusedLater.items.map { it.mediaId })
+        assertFalse(refusedLater.isComplete)
+        assertTrue("code=-412" in refusedLater.failure?.message.orEmpty())
+
+        val nothingSaid = client.getUserCollectedFavFoldersResult(4L)
+        assertFalse("no data is not an account without subscriptions", nothingSaid.isComplete)
+
+        val ended = client.getUserCollectedFavFoldersResult(5L)
+        assertEquals(listOf(2001L), ended.items.map { it.mediaId })
+        assertTrue("a count that is too high must not block every update", ended.isComplete)
+
+        val refused = runCatching { client.getUserCollectedFavFoldersResult(6L) }.exceptionOrNull()
+        assertTrue(refused is IOException && "code=-352" in refused.message.orEmpty())
+        assertEquals(BiliPagedItems(emptyList<FavFolder>()), client.getUserCollectedFavFoldersResult(7L))
+    }
+
+    @Test
     fun `folder info maps counters or falls back to defaults`() = biliClientTest(
         route = { request ->
             if (request.url.encodedPath != FOLDER_INFO_PATH) {
                 null
             } else when (request.url.queryParameter("media_id")) {
                 "1001" -> json("""{"code":0,"data":$FULL_FOLDER}""")
-                "1002" -> json("""{"code":-403}""")
+                "1002" -> json("""{"code":0,"data":{"id":1002,"title":"音乐"}}""")
+                "1003" -> json("""{"code":-403,"message":"访问权限不足"}""")
+                "1004" -> json("""{"code":0}""")
+                "1005" -> json("""{"code":0,"data":{"id":1005,"title":null}}""")
                 else -> null
             }
         }
     ) { _, client ->
         assertEquals(FULL_FOLDER_MODEL, client.getFavFolderInfo(1001L))
-        assertEquals(FavFolder(0L, 0L, 0L, "", "", "", 0, null, null, null), client.getFavFolderInfo(1002L))
+        assertEquals(FavFolder(1002L, 0L, 0L, "音乐", "", "", 0, null, null, null), client.getFavFolderInfo(1002L))
+        for (folder in listOf(1003L, 1004L, 1005L)) {
+            val error = runCatching { client.getFavFolderInfo(folder) }.exceptionOrNull()
+            assertTrue("a folder without a name would vanish from the list", error is IOException)
+        }
     }
 
     @Test
@@ -235,7 +306,8 @@ class BiliClientFavoriteFolderTest {
             listOf(
                 FavResourceItem(2, 11L, "BV11", "one", "https://i0.hdslb.com/11.jpg", "i", 61, 5L, "U5", 100L, 3L, 1_700_000_000L),
                 FavResourceItem(2, 12L, "BV12", "two", "", "", 0, 0L, "", null, null, null),
-                FavResourceItem(12, 13L, null, "audio", "", "", 0, 0L, "", null, null, null)
+                FavResourceItem(12, 13L, null, "audio", "", "", 0, 0L, "", null, null, null),
+                FavResourceItem(0, 0L, null, "", "", "", 0, 0L, "", null, null, null)
             ),
             page.items
         )
@@ -265,18 +337,22 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
-    fun `only business code minus 412 skips later folder batches`() = biliClientTest(
+    fun `only risk control skips later folder batches`() = biliClientTest(
         route = { request ->
             val page = checkNotNull(request.url.queryParameter("pn")).toLong()
-            if (page == 3L) {
-                val code = if (request.url.queryParameter("media_id") == "1001") -412 else -403
-                json("""{"code":$code,"message":"refused"}""")
-            } else {
-                json(resourcePage(160, hasMore = true, page))
+            if (page != 3L) {
+                json(resourcePage(160, hasMore = page < 8, page))
+            } else when (request.url.queryParameter("media_id")) {
+                "1001" -> json("""{"code":-412,"message":"refused"}""")
+                "1003" -> json("""{"code":-352,"message":"refused"}""")
+                "1004" -> BiliTestReply("too many requests", code = 429)
+                "1005" -> json("""{"code":-101,"message":"sign in"}""")
+                "1006" -> json("""{"code":-403,"message":"private"}""")
+                else -> json("""{"code":-500,"message":"busy"}""")
             }
         }
     ) { http, client ->
-        for ((folder, lastPage) in listOf(1001L to 4, 1002L to 8)) {
+        for ((folder, lastPage) in listOf(1001L to 4, 1002L to 8, 1003L to 4, 1004L to 4, 1005L to 4, 1006L to 4)) {
             val result = client.getAllFavFolderItemsResult(folder, client.getFavFolderContents(folder))
             val pages = http.requestsTo(RESOURCE_LIST_PATH).filter { it.url.queryParameter("media_id") == folder.toString() }
             assertEquals((1..lastPage).toList(), pages.map { checkNotNull(it.url.queryParameter("pn")).toInt() }.sorted())
@@ -313,6 +389,148 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
+    fun `a folder with more pages than its total says is read to the end`() = biliClientTest(
+        route = { request ->
+            val page = checkNotNull(request.url.queryParameter("pn")).toLong()
+            val folder = checkNotNull(request.url.queryParameter("media_id")).toLong()
+            when (folder) {
+                // 说有 40 个，两页读满了还有第三页
+                1001L -> json(resourcePage(40, hasMore = page < 3, page))
+                // 标志一直说还有，后面其实是空的
+                1002L -> json(if (page <= 2) resourcePage(40, hasMore = true, page, folder = folder) else resourcePage(40, hasMore = true, folder = folder))
+                // 超出的页平台只会重复最后一页
+                1003L -> json(resourcePage(40, hasMore = true, minOf(page, 2L), folder = folder))
+                // 后面怎么都读不完
+                1004L -> json(resourcePage(15, hasMore = true, page, folder = folder))
+                1005L -> json(if (page <= 2) resourcePage(40, hasMore = true, page, folder = folder) else """{"code":-500}""")
+                1006L -> json(if (page <= 2) resourcePage(40, hasMore = true, page, folder = folder) else """{"code":0,"data":{}}""")
+                else -> if (page <= 2) json(resourcePage(40, hasMore = true, page, folder = folder)) else BiliTestReply("<html>busy</html>")
+            }
+        }
+    ) { http, client ->
+        suspend fun read(folder: Long) = client.getAllFavFolderItemsResult(folder, client.getFavFolderContents(folder))
+
+        assertEquals(BiliPagedItems(listOf(1L, 2L, 3L), total = 40), read(1001L).ids())
+        // 说好的页都读到了，只是不能据此断定少了什么
+        val firstTwo = BiliPagedItems(listOf(1L, 2L), total = 40, addsUp = false)
+        assertEquals("an empty page although more was promised", firstTwo, read(1002L).ids())
+        assertEquals("a repeated page although more was promised", firstTwo, read(1003L).ids())
+        assertEquals("the extra pages are limited", BiliPagedItems((1L..6L).toList(), total = 15, addsUp = false), read(1004L).ids())
+        val refused = read(1005L)
+        assertEquals("what was read stays usable", firstTwo.copy(failure = refused.failure), refused.ids())
+        assertTrue("the reason is kept", refused.failure is IOException)
+        val blank = read(1006L)
+        assertEquals("a blank answer proves nothing", firstTwo.copy(failure = blank.failure), blank.ids())
+        assertTrue("the reason is kept", blank.failure is BiliBusinessException)
+        val notJson = read(1007L)
+        assertEquals("neither does a page that is not JSON", firstTwo.copy(failure = notJson.failure), notJson.ids())
+        assertTrue("the reason is kept", notJson.failure != null)
+        assertEquals(6, http.requestsTo(RESOURCE_LIST_PATH).count { it.url.queryParameter("media_id") == "1004" })
+    }
+
+    @Test
+    fun `folder pages that do not fit together are not a complete folder`() {
+        val odd = mapOf(
+            "another folder" to resourcePage(30, hasMore = false, 21).replace("\"id\":1001", "\"id\":1002"),
+            "a video twice" to resourcePage(30, hasMore = false, 1, 21),
+            "an entry without a number" to resourcePage(30, hasMore = false, 21, 0),
+            "a different total" to resourcePage(29, hasMore = false, 21),
+            "no total" to resourcePage(30, hasMore = false, 21).replace(""","media_count":30""", ""),
+            "no folder" to resourcePage(30, hasMore = false, 21).replace("\"id\":1001,", ""),
+            "no word on whether more follows" to resourcePage(30, hasMore = false, 21).replace(""","has_more":false""", ""),
+            "still more" to resourcePage(30, hasMore = true, 21)
+        )
+        for ((what, second) in odd) {
+            biliClientTest(
+                route = { json(if (it.url.queryParameter("pn") == "1") resourcePage(30, hasMore = true, 1) else second) }
+            ) { _, client ->
+                val read = client.getAllFavFolderItemsResult(1001L, client.getFavFolderContents(1001L))
+                assertFalse(what, read.addsUp)
+                assertEquals("a page of another folder is a missing page", what != "another folder", read.isComplete)
+                assertNull(what, read.failure)
+                assertEquals(what, if (what == "another folder") listOf(1L) else listOf(1L, 21L), read.ids().items)
+            }
+        }
+        biliClientTest(
+            route = {
+                val empty = resourcePage(0, hasMore = false)
+                json(if (it.url.queryParameter("pn") == "1") empty.replace(",\"media_count\":0", "") else empty)
+            }
+        ) { _, client ->
+            val read = client.getAllFavFolderItemsResult(1001L, client.getFavFolderContents(1001L))
+            assertFalse("a total that was never said is not a total of 0", read.addsUp)
+        }
+        biliClientTest(
+            route = { request ->
+                val page = checkNotNull(request.url.queryParameter("pn")).toLong()
+                json(if (page == 2L) resourcePage(60, hasMore = true) else resourcePage(60, hasMore = page < 3L, page))
+            }
+        ) { _, client ->
+            val first = client.getFavFolderContents(1001L)
+            assertFalse("a hole in the middle", client.getAllFavFolderItemsResult(1001L, first).listsAll)
+        }
+        biliClientTest(
+            route = { json(if (it.url.queryParameter("pn") == "1") resourcePage(30, hasMore = true, 1) else resourcePage(30, hasMore = false, 21)) }
+        ) { _, client ->
+            val read = client.getAllFavFolderItemsResult(1001L, client.getFavFolderContents(1001L))
+            assertTrue("some videos are only left out", read.addsUp && !read.listsAll)
+        }
+        biliClientTest(route = { json(resourcePage(1, hasMore = false, 1, 21)) }) { _, client ->
+            val read = client.getAllFavFolderItemsResult(1001L, client.getFavFolderContents(1001L))
+            assertFalse("more videos than the total says", read.addsUp)
+            assertEquals(listOf(1L, 21L), read.ids().items)
+        }
+    }
+
+    @Test
+    fun `collection pages that do not fit together do not prove what is in the collection`() {
+        val videos = (1..31).map { """{"aid":$it,"bvid":"BV$it","title":"video $it"}""" }
+        val first = seasonPage(videos.take(30))
+        val last = seasonPage(videos.drop(30))
+        val damaged = mapOf(
+            "a larger total later" to last.replace("\"total\":31", "\"total\":61"),
+            "two totals on one page" to last.replace(""""page":{"total":31}""", """"page":{"total":30}"""),
+            "no total" to last.replace(""""page":{"total":31}""", """"page":{}"""),
+            "another collection" to last.replace("\"season_id\":3001", "\"season_id\":3002"),
+            "no collection" to last.replace("\"season_id\":3001,", ""),
+            "a video twice" to seasonPage(videos.take(1)),
+            "a video without a number" to seasonPage(listOf("""{"title":"x"}""")),
+            "a video less" to seasonPage(emptyList()),
+            "no videos" to """{"code":0,"data":{}}"""
+        )
+        for ((what, second) in damaged + ("nothing wrong" to last)) {
+            biliClientTest(
+                route = { request ->
+                    if (request.url.encodedPath != SEASON_ARCHIVES_PATH) null
+                    else json(if (request.url.queryParameter("page_num") == "1") first else second)
+                }
+            ) { _, client ->
+                val read = client.getAllCollectionArchivesResult(mid = 42L, seasonId = 3001L)
+                assertEquals(what, what == "nothing wrong", read.listsAll)
+                assertEquals(what, what != "another collection", read.isComplete)
+                assertTrue(what, read.items.map { it.aid }.containsAll((1L..30L).toList()))
+            }
+        }
+    }
+
+    @Test
+    fun `folder contents that cannot be read are not an empty folder`() = biliClientTest(
+        route = { request ->
+            val medias = when (request.url.queryParameter("media_id")) {
+                "1001" -> ""","medias":[null,9]"""
+                "1002" -> ""","medias":null"""
+                else -> ""
+            }
+            json("""{"code":0,"data":{"info":{"id":1001,"title":"默认收藏夹"}$medias,"has_more":false}}""")
+        }
+    ) { _, client ->
+        assertTrue(client.getFavFolderContents(1002L).items.isEmpty())
+        for (folder in listOf(1001L, 1003L)) {
+            assertTrue(runCatching { client.getFavFolderContents(folder) }.exceptionOrNull() is IOException)
+        }
+    }
+
+    @Test
     fun `folder pages run at most three at a time with a gap between chunks`() {
         val inFlight = AtomicInteger()
         val maxInFlight = AtomicInteger()
@@ -329,7 +547,7 @@ class BiliClientFavoriteFolderTest {
                     Thread.sleep(40)
                     inFlight.decrementAndGet()
                     finishedAt[page] = System.nanoTime()
-                    json(resourcePage(200, hasMore = true, page.toLong()))
+                    json(resourcePage(200, hasMore = page != "10", page.toLong()))
                 }
             }
         ) { _, client ->
@@ -445,9 +663,14 @@ class BiliClientFavoriteFolderTest {
         assertNull(http.requestsTo(SEASON_ARCHIVES_PATH).firstOrNull { it.url.queryParameter("page_size") != "30" })
     }
 
-    private fun resourcePage(count: Int, hasMore: Boolean, vararg ids: Long): String {
+    private fun BiliPagedItems<FavResourceItem>.ids() = BiliPagedItems(items.map { it.id }, missingPages, failure, total, addsUp)
+
+    private fun seasonPage(videos: List<String>): String =
+        """{"code":0,"data":{"meta":{"season_id":3001,"total":31},"page":{"total":31},"archives":[${videos.joinToString(",")}]}}"""
+
+    private fun resourcePage(count: Int, hasMore: Boolean, vararg ids: Long, folder: Long = 1001L): String {
         val medias = ids.joinToString(",") { id -> """{"type":2,"id":$id,"bvid":"BV$id","title":"item $id"}""" }
-        return """{"code":0,"data":{"info":{"id":1001,"title":"默认收藏夹","media_count":$count},"medias":[$medias],"has_more":$hasMore}}"""
+        return """{"code":0,"data":{"info":{"id":$folder,"title":"默认收藏夹","media_count":$count},"medias":[$medias],"has_more":$hasMore}}"""
     }
 
     private fun archivePage(total: Int, vararg archives: String): String =

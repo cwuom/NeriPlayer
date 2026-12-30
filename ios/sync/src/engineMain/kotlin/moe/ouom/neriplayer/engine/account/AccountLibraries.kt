@@ -3,17 +3,22 @@ package moe.ouom.neriplayer.engine.account
 import java.io.IOException
 import java.security.MessageDigest
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.platform.library.AccountLibrary
 import moe.ouom.neriplayer.platform.library.AccountPlaylist
 import moe.ouom.neriplayer.platform.library.AccountSongMatch
 import moe.ouom.neriplayer.platform.library.WRITE_PAUSE_MS
 import moe.ouom.neriplayer.platform.library.accountRequest
+import moe.ouom.neriplayer.platform.library.addVideos
 import moe.ouom.neriplayer.platform.library.asCandidate
 import moe.ouom.neriplayer.platform.library.bestMatch
 import moe.ouom.neriplayer.platform.library.inSteps
+import moe.ouom.neriplayer.platform.library.neteaseSongsNotAdded
 import moe.ouom.neriplayer.platform.library.playlistNumber
 import moe.ouom.neriplayer.platform.library.requireSignedIn
+import moe.ouom.neriplayer.platform.library.savedAmong
+import moe.ouom.neriplayer.platform.library.videoIds
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistAddOutcome
 import moe.ouom.neriplayer.platform.netease.playlist.addNeteasePlaylistSongIdsInBatches
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
@@ -87,10 +92,7 @@ class NeteaseAccount(private val requests: NeteaseAccountRequests, private val p
         // 没等到答复的那批可能已经加进去了，再看一眼歌单才知道
         val present = requests.songIds(playlist).toHashSet()
         val added = missing.count { it in result.addedIds || it in present }
-        if (added == 0) throw IOException(
-            result.rejections.values.firstOrNull()?.reason
-                ?: "$NETEASE did not confirm the songs, look at the playlist before trying again"
-        )
+        if (added == 0) throw IOException(neteaseSongsNotAdded(result.rejections.values.firstOrNull()?.code))
         added
     }
 
@@ -140,6 +142,11 @@ interface BiliAccountRequests {
 
     /** 没能读完整时抛出 */
     suspend fun videos(folder: Long): List<AccountVideo>
+
+    /** 收藏夹里每一样东西的编号，平台最多给一千个。没说清里面有什么时抛出 */
+    suspend fun resourceIds(folder: Long): List<FavResourceId>
+
+    /** 一页页翻出全部视频的编号，失效的也算。没能读完整时抛出 */
     suspend fun videoIds(folder: Long): List<Long>
 
     /** [songsOnly] 为真时先找十分钟以内的，长视频多半是合集 */
@@ -148,7 +155,9 @@ interface BiliAccountRequests {
     /** BV 号换成数字编号，认不出来时是 null */
     fun aid(bvid: String): Long?
     suspend fun create(title: String): Long
-    suspend fun add(folder: Long, aid: Long)
+
+    /** 已经在收藏夹里时返回 false */
+    suspend fun add(folder: Long, aid: Long): Boolean
     suspend fun remove(folder: Long, aids: List<Long>)
 }
 
@@ -176,14 +185,14 @@ class BiliAccount(private val requests: BiliAccountRequests, private val pauseMs
     /** 一次只能加一个，太快会被拦下 */
     override suspend fun add(playlistId: String, songs: List<SongItem>): Int = ask {
         val folder = playlistNumber(playlistId)
-        val present = requests.videoIds(folder).toHashSet()
-        inSteps(songs.map(::videoId).distinct().filterNot(present::contains), 1, pauseMs) { requests.add(folder, it.single()) }
+        val present = requests.resourceIds(folder).videoIds()
+        addVideos(songs.map(::videoId).distinct().filterNot(present::contains), pauseMs) { requests.add(folder, it) }
     }
 
     override suspend fun remove(playlistId: String, songs: List<SongItem>): Int = ask {
         val folder = playlistNumber(playlistId)
-        val present = requests.videoIds(folder).toHashSet()
-        inSteps(songs.map(::videoId).distinct().filter(present::contains), REMOVE_BATCH, pauseMs) { requests.remove(folder, it) }
+        val saved = requests.resourceIds(folder).savedAmong(songs.map(::videoId).distinct()) { requests.videoIds(folder) }
+        inSteps(saved, REMOVE_BATCH, pauseMs) { requests.remove(folder, it) }
     }
 
     override suspend fun setLiked(song: SongItem, liked: Boolean): Unit =

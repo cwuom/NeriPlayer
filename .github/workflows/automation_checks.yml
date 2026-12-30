@@ -37,6 +37,10 @@ jobs:
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
           node --test .github/scripts/*.test.cjs
 
+      # 它会读真实的 ios_core.yml；只改 iOS 工作流的 PR 不跑 android_ci.yml，不在这里跑就要等合并后才发现
+      - name: Test the settings of the change guard
+        run: python3 -B -m unittest discover -s tools_pub/quality -p 'test_guard_tool.py'
+
       - name: Validate Issue forms and labels
         run: ruby .github/scripts/check_issue_forms.rb
 

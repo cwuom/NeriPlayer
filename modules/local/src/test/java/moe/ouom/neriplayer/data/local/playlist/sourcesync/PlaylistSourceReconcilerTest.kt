@@ -294,6 +294,60 @@ class PlaylistSourceReconcilerTest {
     }
 
     @Test
+    fun `a video that came from the desktop app is not added a second time`() {
+        val source = "bili:fav:3"
+        val listed = BiliVideoItem(170001L, "BV17x411w7KC", "Song", "UP", 9L, "", 180).toCanonicalBiliSongItem()
+        val fromDesktop = song(id = -5L, album = "", channel = "bilibili").copy(audioId = "BV17x411w7KC")
+
+        val bound = plan(listOf(fromDesktop), mapOf(source to updated(listed)), emptyMap())
+        assertTrue(bound.songsToAdd.isEmpty())
+        assertEquals(detached(listed), bound.nextTracksBySource[source])
+
+        // 这首是用户自己的：来源移出时不删，用户删掉后也不会再冒出来
+        val dropped = plan(listOf(fromDesktop), mapOf(source to updated()), bound.nextTracksBySource)
+        assertTrue(dropped.songsToRemove.isEmpty())
+        val removedByUser = plan(emptyList(), mapOf(source to updated(listed)), bound.nextTracksBySource)
+        assertTrue(removedByUser.songsToAdd.isEmpty())
+    }
+
+    @Test
+    fun `one part or another video from the desktop app does not stand in for the listed video`() {
+        val listed = BiliVideoItem(170001L, "BV17x411w7KC", "Song", "UP", 9L, "", 180).toCanonicalBiliSongItem()
+        val part = song(id = -5L, album = "", channel = "bilibili").copy(audioId = "BV17x411w7KC", subAudioId = "279786")
+        val other = song(id = -6L, album = "", channel = "bilibili").copy(audioId = "BV1xx411c7mD")
+
+        val result = plan(listOf(part, other), mapOf("bili:fav:3" to updated(listed)), emptyMap())
+
+        assertEquals(listOf(listed), result.songsToAdd)
+    }
+
+    @Test
+    fun `a downloaded or rescanned video from the desktop app is not added a second time`() {
+        val source = "bili:fav:3"
+        val listed = BiliVideoItem(170001L, "BV17x411w7KC", "Song", "UP", 9L, "", 180).toCanonicalBiliSongItem()
+        val fromDesktop = song(id = -5L, album = "", channel = "bilibili").copy(audioId = "BV17x411w7KC")
+        val part = fromDesktop.copy(subAudioId = "279786")
+        fun downloaded(song: SongItem) = song.copy(
+            album = "bilibili",
+            mediaUri = "/storage/emulated/0/Music/Song.m4a",
+            localFilePath = "/storage/emulated/0/Music/Song.m4a",
+            sourceStableKey = song.stableKey()
+        )
+        fun rescanned(song: SongItem) = downloaded(song).copy(channelId = "local", audioId = "12345", subAudioId = null)
+
+        for (local in listOf(downloaded(fromDesktop), rescanned(fromDesktop))) {
+            val bound = plan(listOf(local), mapOf(source to updated(listed)), emptyMap())
+            assertTrue("${local.channelId}", bound.songsToAdd.isEmpty())
+            assertEquals(detached(listed), bound.nextTracksBySource[source])
+            assertTrue(plan(listOf(local), mapOf(source to updated()), bound.nextTracksBySource).songsToRemove.isEmpty())
+        }
+        // 本地存的只是其中一个分 P，收藏夹里的整段视频照样要加
+        for (local in listOf(downloaded(part), rescanned(part))) {
+            assertEquals(listOf(listed), plan(listOf(local), mapOf(source to updated(listed)), emptyMap()).songsToAdd)
+        }
+    }
+
+    @Test
     fun `song whose write was interrupted is added again or adopted if it did land`() {
         val adding = mapOf(neteaseA.stableKey() to PlaylistSyncTrackState.ADDING)
         val notWritten = plan(

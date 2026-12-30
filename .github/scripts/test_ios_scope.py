@@ -74,7 +74,7 @@ class IosScopeTest(unittest.TestCase):
     def test_every_input_of_the_ios_build_needs_one(self):
         for path in (SHARED, LISTED, "ios/app/NeriPlayer/App.swift", "modules/mod/src/main/cpp/engine.c",
                      "np-submodule/NeriPlayer-Core", "np-submodule/accompanist-lyrics-core", ".github/workflows/ios_ipa.yml",
-                     ".github/actions/ios-ipa/action.yml",
+                     ".github/actions/ios-ipa/action.yml", "ios/core/src/appleTest/kotlin/ShaderTest.kt",
                      ".github/scripts/ios_ipa.py", ".github/scripts/release_artifacts.py", ".gitmodules"):
             with self.subTest(path):
                 self.git("reset", "-q", "--hard", self.base)
@@ -127,7 +127,7 @@ class IosScopeTest(unittest.TestCase):
         base = self.commit()
         for path in ("np-submodule/miuix", "np-submodule/accompanist-lyrics-ui", "np-submodule/NeriPlayer-LTW",
                      "modules/lan/src/test/java/lan/RoomTest.kt", "ios/README.md", "ios/README_EN.md", "ios/tools/room.mjs",
-                     "ios/lan/shared-tests.txt", "ios/core/src/appleTest/kotlin/ShaderTest.kt", "ios/app/NeriPlayerTests/AppTests.swift"):
+                     "ios/lan/shared-tests.txt", "ios/mods/src/appleTest/kotlin/ScriptTest.kt", "ios/app/NeriPlayerTests/AppTests.swift"):
             self.write(path, "two")
         self.commit()
         self.assertEqual("needed=false\n", self.needed(base))

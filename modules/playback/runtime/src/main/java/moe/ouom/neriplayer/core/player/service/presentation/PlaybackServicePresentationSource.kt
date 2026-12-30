@@ -98,8 +98,9 @@ internal class AndroidPlaybackServicePresentationSource(
             playerSongPresent = playerHost.currentSongFlow.value != null,
             playerPositionMs = playerHost.playbackPositionFlow.value,
             roomPositionMs = roomPositionMs(),
-            buffering = playerHost.isTransportBuffering(),
-            transportActive = playerHost.isTransportActive(),
+            // 冷启动的服务还在后台恢复队列，这里触发初始化会让主线程自己把整个队列读一遍
+            buffering = playerHost.initialized && playerHost.isTransportBuffering(),
+            transportActive = playerHost.isTransportActiveWithoutInitialization(),
             enginePlaying = playerHost.isPlayingFlow.value,
             roomPlaying = roomPlaying(),
             playbackControlPlaying = playerHost.playbackControlPlayingFlow.value,

@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 
 internal class LocalPlaylistMembership(
     private val context: Context,
@@ -21,6 +22,9 @@ internal class LocalPlaylistMembership(
     private val syncMutationStore by lazySyncMutationStore
 
     fun deletedPlaylistTimestamps(): Map<Long, Long> = syncMutationStore.deletedPlaylistTimestamps()
+
+    fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken> =
+        syncMutationStore.removedMembershipTokens(playlistId)
 
     fun stampSongsForPlaylistInsert(
         songs: List<SongItem>,

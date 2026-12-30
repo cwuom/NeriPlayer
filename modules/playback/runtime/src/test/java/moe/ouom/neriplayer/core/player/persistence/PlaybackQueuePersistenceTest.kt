@@ -44,6 +44,10 @@ class PlaybackQueuePersistenceTest {
             override suspend fun replaceSnapshot(state: PersistedState, now: Long): Unit =
                 throw cancellation
 
+            override suspend fun updateSongs(
+                songs: List<PersistedQueueSong>, state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long
+            ): Unit = throw cancellation
+
             override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long): Unit =
                 throw cancellation
 

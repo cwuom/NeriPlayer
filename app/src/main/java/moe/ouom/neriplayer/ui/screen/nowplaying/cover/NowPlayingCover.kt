@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.coverFraction
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.NowPlayingCoverMount
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
@@ -146,6 +147,16 @@ internal class NowPlayingCoverOwner(
     val cachedSongKeys: Set<String> get() = decodedFramesBySongKey.keys.toSet()
     val currentFailedRequest: NowPlayingCoverRequest?
         get() = failedCoverRequest?.takeIf { shouldHandleNowPlayingCoverError(it, latestRequest) }
+
+    /** 封面大图正盖着整个播放页，后面的东西一点也看不到 */
+    var previewShown by mutableStateOf(false)
+        private set
+
+    @Composable
+    fun FollowPreview() = DisposableEffect(this) {
+        previewShown = true
+        onDispose { previewShown = false }
+    }
 
     fun previewOpenFor(sessionKey: String?): Boolean =
         previewOpen && previewSessionKey == sessionKey
@@ -334,10 +345,16 @@ internal class NowPlayingCoverOwner(
         turnedFrame = cover?.frame
         decodedFramesBySongKey.clear()
         // 没备好时也要放掉上一首的，不然新歌的封面取不到时，那张大图会一直占着
-        displayedFrame = cover?.frame
-        if (cover == null) return
+        displayedFrame = null
+        if (cover != null) adopt(songKey, cover)
+    }
+
+    /** 换了歌，但封面没有滑过来：照常从旧的渐变过去，备好的那张直接拿来用，不用再解码一遍 */
+    fun adopt(songKey: String, cover: PreparedCover) {
+        displayedFrame = cover.frame
         clearedInput = null
         decodedFramesBySongKey[songKey] = cover.frame
+        trimDecodedFrames(current = listOf(songKey))
         cover.handoff?.let {
             RetainedPlaybackCoverBitmapCache.put(
                 songKey, cover.frame.coverUrl, cover.frame.cacheKey, it.bitmap, it.decodedTargetPx, cover.frame.original
@@ -596,9 +613,10 @@ private fun NowPlayingCoverSizedPanel(
                 viewport.wideLandscape, viewport.landscape, viewport.windowWidth, maxWidth, maxHeight
             )
         }
-        val requestSizePx = with(density) { coverSize.roundToPx().coerceAtLeast(256) }
-        val sharedCoverFlight = LocalSharedCoverFlight.current
         val vinyl = LocalVinylPlayer.current
+        // 「经典唱片」里封面只是中间的标签，照标签的大小取就够清楚了
+        val requestSizePx = with(density) { (coverSize * vinyl.coverFraction()).roundToPx().coerceAtLeast(256) }
+        val sharedCoverFlight = LocalSharedCoverFlight.current
         val playbackRequested by LocalNowPlayingPlaybackSource.current.collectPlaybackRequested()
         val restScale by animateFloatAsState(
             targetValue = nowPlayingCoverRestScale(
@@ -742,6 +760,7 @@ private fun NowPlayingCoverActivePreviewHost(
     onDownload: () -> Unit
 ) {
     if (visibleUrl == null) return
+    owner.FollowPreview()
     NowPlayingCoverPreviewDialog(
         coverUrl = visibleUrl,
         songName = songName,

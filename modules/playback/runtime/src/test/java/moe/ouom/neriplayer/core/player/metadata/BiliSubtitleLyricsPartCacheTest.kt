@@ -19,6 +19,7 @@ import org.mockito.stubbing.Answer
 
 class BiliSubtitleLyricsPartCacheTest {
     private val requests = mutableListOf<String>()
+    private var whileLoadingTracks: () -> Unit = {}
     private val client = fakeClient()
 
     @Before
@@ -96,14 +97,52 @@ class BiliSubtitleLyricsPartCacheTest {
     }
 
     @Test
-    fun `song saved under a name keeps its part when a mod gives another song that name`() = runTest {
-        val song = wholeVideo().copy(artist = "Same uploader")
-        val namedLikePart = song.copy(name = "Chorus")
-        SongLabels.remember(song, namedLikePart)
+    fun `name a mod shows does not take over the part of a song saved under that name`() = runTest {
+        val song = wholeVideo()
+        val savedUnderName = song.copy(name = "Chorus", artist = "Saved")
+        val shown = SongLabels.remember(song, song.copy(name = "Chorus", artist = "Corrected"))
 
-        assertEquals("subtitles of 102", shownFor(namedLikePart))
+        assertEquals("subtitles of 102", shownFor(savedUnderName))
+        assertEquals("subtitles of 101", shownFor(shown))
+        assertEquals("subtitles of 102", shownFor(savedUnderName))
+    }
+
+    @Test
+    fun `other subtitle language chosen after a mod changed the name belongs to the same part`() = runTest {
+        val song = wholeVideo()
+        val shown = SongLabels.remember(song, song.copy(name = "Chorus", artist = "Corrected"))
+        shownFor(song)
+
+        assertEquals("subtitles of 101", shownFor(shown, language = "en-US"))
+        assertEquals("subtitles of 101", shownFor(song, language = "en-US"))
+    }
+
+    @Test
+    fun `subtitles first loaded after a mod tidied the name follow the part that is playing`() = runTest {
+        val song = wholeVideo().copy(name = "Chorus")
+        val shown = SongLabels.remember(song, song.copy(name = "Chorus (Live)", artist = "Corrected"))
+
+        assertEquals(playedPart(song), shownFor(shown))
+    }
+
+    @Test
+    fun `name a mod gives another song during the request does not receive the part found`() = runTest {
+        val song = wholeVideo().copy(artist = "Same uploader")
+        val savedUnderName = song.copy(name = "Chorus")
+        whileLoadingTracks = { SongLabels.remember(song, savedUnderName) }
+
+        assertEquals("subtitles of 102", shownFor(savedUnderName))
         assertEquals("subtitles of 101", shownFor(song))
-        assertEquals("subtitles of 102", shownFor(namedLikePart))
+    }
+
+    @Test
+    fun `subtitle choices of a song renamed by a mod belong to the part that is playing`() = runTest {
+        val song = wholeVideo()
+        val shown = SongLabels.remember(song, song.copy(name = "Chorus", artist = "Corrected"))
+
+        PlayerLyricsProvider.loadBiliSubtitleTracks(shown, client)
+
+        assertEquals(listOf("tracks 101"), requests.filter { it.startsWith("tracks") })
     }
 
     @Test
@@ -113,8 +152,12 @@ class BiliSubtitleLyricsPartCacheTest {
         assertEquals(listOf("tracks 102", "cues 102"), requests)
     }
 
-    private suspend fun shownFor(song: SongItem): String =
-        PlayerLyricsProvider.loadBiliSubtitleLyrics(song = song, biliClient = client).lyrics.single().text
+    private suspend fun shownFor(song: SongItem, language: String = ""): String =
+        PlayerLyricsProvider.loadBiliSubtitleLyrics(
+            song = song,
+            biliClient = client,
+            options = BiliSubtitleLyricsOptions(preferredLanguage = language)
+        ).lyrics.single().text
 
     /** 音频解析为这首歌选中的分 P */
     private suspend fun playedPart(song: SongItem): String = "subtitles of ${resolveBiliSong(song, client)?.cid}"
@@ -148,6 +191,7 @@ class BiliSubtitleLyricsPartCacheTest {
             "getPlayerSubtitlePayload" -> {
                 val cid = invocation.getArgument<Long>(1)
                 requests += "tracks $cid"
+                whileLoadingTracks()
                 JSONObject(
                     """{"subtitles":[{"id":1,"lan":"en-US","lan_doc":"English","type":0,
                         "subtitle_url":"https://example.invalid/$cid"}]}"""

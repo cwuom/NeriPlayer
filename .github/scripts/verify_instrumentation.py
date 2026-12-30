@@ -37,6 +37,29 @@ ASSUMPTION_TYPES = {
     "org.junit.AssumptionViolatedException",
     "org.junit.internal.AssumptionViolatedException",
 }
+# 这些用例在 CI 的竖屏手机模拟器（API 35）上本来就不执行，写类名表示整个类
+EXPECTED_SKIPS = {
+    # 要平板或横屏
+    "moe.ouom.neriplayer.activity.MainActivityTabletStartupLayoutTest",
+    "moe.ouom.neriplayer.ui.MainActivityTabletLyricsEdgeBackTest",
+    "moe.ouom.neriplayer.ui.NowPlayingLandscapeFlowTest",
+    # 要别的系统版本，兼容性作业里另外跑
+    "moe.ouom.neriplayer.activity.OldestAndroidJourneyTest",
+    "moe.ouom.neriplayer.data.stats.PlaybackStatsRepositoryReadCaptureTest#olderAndroidUsesTheConsistentFrozenFallbackForWal",
+    "moe.ouom.neriplayer.testing.RestoredLocalPlaybackThreadTest#singleRestoreWhilePlayingPublishesOriginalMetadataToSessionAndNotification",
+    "moe.ouom.neriplayer.testing.RestoredLocalPlaybackThreadTest#titleAndArtistOnlyEditsWhilePausedReachSessionAndNotificationAfterResuming",
+    # 要本机的服务器、文件，或者手动加参数
+    "moe.ouom.neriplayer.core.download.execution.server.NavidromeDownloadIntegrationTest",
+    "moe.ouom.neriplayer.core.player.engine.HighRatePcmBufferInstrumentedTest",
+    "moe.ouom.neriplayer.core.player.engine.LocalAudioPlaybackInstrumentedTest#localAudioReachesReadyAndAdvances",
+    "moe.ouom.neriplayer.core.player.karaoke.KaraokeSeparationDeviceTest",
+    "moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignDeviceTest",
+    "moe.ouom.neriplayer.data.stats.PlaybackStatsProductionCapacityTest",
+    "moe.ouom.neriplayer.ui.screen.server.MusicServerCatalogIntegrationTest",
+    "moe.ouom.neriplayer.ui.screen.server.NavidromePortableCoverIntegrationTest",
+}
+# 名单以外偶尔也会跳过一两个（前一个用例的播放服务还没退出），成功的运行里一个分片最多 2 个
+UNEXPECTED_SKIP_LIMIT = 5
 
 
 def validate_library_routes(root: Path, module_tasks: list[str]) -> set[str]:
@@ -78,7 +101,32 @@ def case_is_skipped(case: ET.Element, allow_skipped: bool) -> bool:
     return skipped
 
 
-def validate_reports(root: Path, shared_shards: int = 7) -> dict[str, set[str]]:
+def skip_reason(case: ET.Element) -> str:
+    texts = [(item.text or item.get("message") or "").strip() for tag in ("skipped", "failure") for item in case.findall(tag)]
+    line = next((text.splitlines()[0] for text in texts if text), "no reason given")
+    return line.partition(": ")[2] if line.partition(":")[0] in ASSUMPTION_TYPES else line
+
+
+def require_executed_tests(cases: dict[tuple[str, str, str], ET.Element]) -> dict[str, str]:
+    """Reject a lane whose tests were mostly skipped; return the few unexpected skips with their reasons."""
+    # 屏幕没点亮或锁着时，界面用例会一个个自己跳过，整道照样是绿的，其实什么都没测
+    executed, unexpected = {}, {}
+    for (module, class_name, name), case in cases.items():
+        skipped = case_is_skipped(case, allow_skipped=True)
+        executed[module] = executed.get(module, 0) + (not skipped)
+        if skipped and not {class_name, f"{class_name}#{name}"} & EXPECTED_SKIPS:
+            unexpected[f"{class_name}#{name}"] = skip_reason(case)
+    idle = sorted(module for module, count in executed.items() if not count)
+    if idle:
+        raise ValueError(f"Every test was skipped in {', '.join(idle)}")
+    if len(unexpected) > UNEXPECTED_SKIP_LIMIT:
+        examples = "; ".join(f"{test}: {reason}" for test, reason in list(unexpected.items())[:3])
+        raise ValueError(f"{len(unexpected)} of {len(cases)} tests were skipped without being listed in EXPECTED_SKIPS, "
+                         f"at most {UNEXPECTED_SKIP_LIMIT} may be. The emulator was probably not ready: {examples}")
+    return unexpected
+
+
+def validate_reports(root: Path, shared_shards: int = 8) -> dict[str, set[str]]:
     inventory = {"app": set(), "libraries": set(), "skipped": set()}
     dedicated_hosts = [
         (LYRICS_CLASS, LYRICS_CASES),
@@ -88,6 +136,7 @@ def validate_reports(root: Path, shared_shards: int = 7) -> dict[str, set[str]]:
     for shard in range(shared_shards + len(dedicated_hosts)):
         lane = root / f"android-instrumented-test-reports-{shard}"
         app_cases = []
+        shared_cases = {}
         library_modules = set()
         for report in lane.rglob("TEST-*.xml"):
             relative = report.relative_to(lane).as_posix()
@@ -96,6 +145,7 @@ def validate_reports(root: Path, shared_shards: int = 7) -> dict[str, set[str]]:
                 continue
             module = relative.split(marker, 1)[0]
             cases = list(ET.parse(report).iter("testcase"))
+            shared_cases.update({(module, case.get("classname"), case.get("name")): case for case in cases})
             if module == "app":
                 app_cases.extend(cases)
             elif cases:
@@ -133,6 +183,11 @@ def validate_reports(root: Path, shared_shards: int = 7) -> dict[str, set[str]]:
                 inventory["skipped"].add(key)
                 app_skipped += 1
             inventory["app"].add(key)
+        if shard < shared_shards:
+            try:
+                require_executed_tests(shared_cases)
+            except ValueError as failure:
+                raise ValueError(f"Shard {shard}: {failure}. Rerun the job of this shard") from None
         print(f"Shard {shard}: {len(app_cases)} app test cases ({app_skipped} skipped)")
     expected_file = root / "android-instrumented-test-reports-0" / EXPECTED_INVENTORY
     expected = json.loads(expected_file.read_text(encoding="utf-8"))
@@ -156,7 +211,7 @@ def validate_reports(root: Path, shared_shards: int = 7) -> dict[str, set[str]]:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports_dir", type=Path)
-    parser.add_argument("--shared-shards", type=int, default=7)
+    parser.add_argument("--shared-shards", type=int, default=8)
     parser.add_argument("--inventory-output", type=Path)
     args = parser.parse_args()
     inventory = validate_reports(args.reports_dir, args.shared_shards)

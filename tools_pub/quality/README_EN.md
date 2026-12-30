@@ -194,6 +194,8 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: the planned pull
 | Relaxed limits | Raising a budget or length limit, lowering the score floor, reweighing the score; leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes, allowing a whole library, a larger god object, fewer classes in mutation testing |
 | Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, retries for tests, a changed threshold or command of a gate |
 | Weakened tests | Deleting, `@Ignore`, `assume`, losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, assertions in a function that nothing calls, new tests without an assertion; also inside a helper of the same file, and in Python, JavaScript and Swift tests |
+| Tests that were useless from the start | The function under test computes the expected value, a value is compared with itself, only the test's own stand-in is asked, the source is searched for a line instead of being run, a look before the thing can have happened |
+| Code that was fitted to its tests | Shipped code with a path of its own for a value of the tests, another way in the debug build, an `equals` that leaves out members, the fix in a new parameter that only the tests use |
 | Hidden problems | Suppressed lint findings that crash, an empty `catch`, production code that asks whether it runs in a test |
 | A gate edited to fit the code | One pull request changes product code and also a gate script, `neriguard.toml` or `change_guard.yml` |
 | Fixes without a test | The title says `fix` and no test changed |
@@ -203,7 +205,7 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: the planned pull
 - When it is wrong, or when you find a new way around: general rules are changed in the repository of NeriGuard, followed by a new commit hash here. For `neriguard.toml`, add a failing case to `test_guard_tool.py` first; for the limits that `project_guard.py` looks after, to `test_project_guard.py`
 - A new check in a workflow needs a name that is recognized, or nobody hears about it when it is removed later. Names like `verify…`, `test…UnitTest`, `connected…AndroidTest` and `mutationTest` of `gradlew` or `*_check.py` are known; add others to `[checks]` in `neriguard.toml`
 
-What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/limits.md). This project adds these:
+What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.1.0/docs/limits.md). This project adds these:
 
 - Complex logic moved to a new file outside the CRAP scope
 - Sources that move to another package or module without a change of the build script, so that mutation testing no longer covers them
@@ -211,12 +213,15 @@ What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/b
 
 ### Old and new behavior
 
-It runs on every pull request that changes both code and JVM unit tests; the title decides what turns red. Emulator, iOS and Python tests do not run here: a pull request that changes only those is not compared, and next to unit tests they are listed as not run, and a `fix` whose unit tests all pass on the old code is only not provable then
+It runs on every pull request that changes JVM unit tests; the title decides what turns red. Emulator, iOS and Python tests do not run here: a pull request that changes only those is not compared, and next to unit tests they are listed as not run, and a `fix` whose unit tests all pass on the old code is only not provable then. When only tests changed, only the wrong answers below are tried
 
 - **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red. A failed test runs once more on the new code, and one that fails on both sides is no proof
 - **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`. A deleted test that would fail now is red with any title. A failed test runs once more on the old code, and one that fails on both sides does not count
-- **Not provable, stays green**: tests that do not compile on the old code, were skipped, gave no result, or failed with a helper of the other version
-- A build that could not start, or a run of more than 30 minutes, turns the job red: nothing was compared, and that is not the same as no problem
+- **Taking the fix out**: when the tests do not compile on the old code, the declarations of the new code stay and its function bodies go back to the old ones, piece by piece, for ten minutes at most. A test that fails then is a proof in part and stays green; when none does, a `fix` turns red, and the report names the places that nobody noticed
+- **Wrong answers on purpose**: every function that a new test calls gives a wrong result or does nothing. A test that still passes probably does not look at the result. It is only listed and turns nothing red, because in a trial on 30 pull requests all six tests it asked about were good. Ten minutes at most, and no conclusion when they are over
+- **Not provable, stays green**: neither way has an answer, for example because tests were skipped, gave no result, or failed with a helper of the other version
+- After a lost connection, a killed process or a run of more than 30 minutes nothing was compared, and that is not the same as no problem: `guard_tool.py` compares up to three times, as long as the job has time for it, and turns red only then. The log names the reason; run the job again, no change is needed
+- Only the old tests show that a `refactor` kept the behavior, so it also turns red when they did not run, were all skipped, or failed and could not be repeated on the old code. Old tests that only do not compile with the new code are still just listed
 - When a `fix` also changes library versions or the build, it goes back to the old ones first. Only when the new tests do not run with those, it tries the new ones, and a failure is no proof then. It cannot put a moved submodule back and says so
 - When only a test helper, test fixture or test resource changed, the tests that use it run, at most 60 classes
 - The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`

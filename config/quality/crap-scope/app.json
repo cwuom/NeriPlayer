@@ -1,5 +1,8 @@
 {
   "source_patterns": [
+    "moe/ouom/neriplayer/ui/effect/glass/adaptive/GpuFrameJudge.kt",
+    "moe/ouom/neriplayer/ui/effect/glass/adaptive/AdaptiveBlurQuality.kt",
+    "moe/ouom/neriplayer/ui/viewmodel/tab/BiliFolderLists.kt",
     "moe/ouom/neriplayer/ui/sync/upgrade/SyncProtocolUpgradeViewModel.kt",
     "moe/ouom/neriplayer/ui/screen/tab/home/HomeContinueSection.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryPreflight.kt",

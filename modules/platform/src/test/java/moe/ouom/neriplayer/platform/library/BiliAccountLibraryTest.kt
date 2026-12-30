@@ -31,7 +31,7 @@ class BiliAccountLibraryTest {
     private var refusedVideo: String? = null
     private var refusal = """{"code":-403,"message":"no access"}"""
     private val repeatable = mutableListOf<Boolean>()
-    private val answers = HashMap<String, String>()
+    private val answers = hashMapOf("resource/ids" to """{"code":0,"data":[]}""")
     private var cookies = mapOf("SESSDATA" to "session", "bili_jct" to "token", "DedeUserID" to "42")
 
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
@@ -80,6 +80,13 @@ class BiliAccountLibraryTest {
     }
 
     @Test
+    fun `what Bilibili says about a refused folder list stays inside the app`(): Unit = runBlocking {
+        answers["folder/created/list-all"] = """{"code":-101,"message":"13800000000 is signed out"}"""
+        val error = assertThrows(IOException::class.java) { runBlocking { library.playlists() } }
+        assertEquals("Bili created folders failed: code=-101", error.message)
+    }
+
+    @Test
     fun `a folder is read to its end or not at all`(): Unit = runBlocking {
         answers["resource/list?pn=1"] = folderPage(25, 1..20)
         answers["resource/list?pn=2"] = folderPage(25, 21..25)
@@ -125,6 +132,55 @@ class BiliAccountLibraryTest {
         )
     }
 
+    private fun folderNaming(ids: IntRange) =
+        """{"code":0,"data":[${ids.joinToString(",") { """{"id":$it,"type":2}""" }}]}"""
+
+    @Test
+    fun `a video behind the first thousand of a large folder can be removed`(): Unit = runBlocking {
+        // 编号接口最多给 1000 个，第 1015 个要翻页才看得到；只排两页，不用等几十页之间的间隔
+        answers["resource/ids"] = folderNaming(1..1000)
+        answers["resource/list?pn=1"] = folderPage(25, 1..20)
+        answers["resource/list?pn=2"] = folderPage(25, 1011..1015)
+
+        assertEquals(2, library.remove("1001", listOf(video("7"), video("1015"))))
+        assertEquals("7:2,1015:2", writes.single().second["resources"])
+
+        assertRefused("were not found in the folder") { library.remove("1001", listOf(video("7"), video("2000"))) }
+        val unreadable = listOf(
+            """{"code":-412,"message":"slow down"}""", """{"code":0,"data":{}}""",
+            """{"code":0,"data":{"info":{"id":1001,"media_count":25},"has_more":false}}""",
+            folderPage(25, 1011..1015).replace("\"id\":1001", "\"id\":1002")
+        )
+        for (answer in unreadable) {
+            answers["resource/list?pn=2"] = answer
+            assertRefused("could not be read completely") { library.remove("1001", listOf(video("7"), video("1015"))) }
+        }
+        assertEquals("nothing is removed while the folder cannot be read", 1, writes.size)
+    }
+
+    @Test
+    fun `a video behind the first thousand of a large folder does not stop the others from going in`(): Unit = runBlocking {
+        answers["resource/ids"] = folderNaming(1..1000)
+        refusedVideo = "1015"
+        refusal = """{"code":11201,"message":"already saved"}"""
+
+        assertEquals("only new ones count", 1, library.add("1001", listOf(video("1015"), video("2000"))))
+        assertEquals(listOf("1015", "2000"), writes.map { it.second["rid"] })
+        assertEquals("all of them were there", 0, library.add("1001", listOf(video("1015"))))
+        answers["resource/deal"] = """{"code":-403,"message":"no access"}"""
+        assertRefused("refused with code -403") { library.add("1001", listOf(video("1015"), video("2000"))) }
+    }
+
+    @Test
+    fun `nothing is written while the folder does not say what is in it`(): Unit = runBlocking {
+        for (answer in listOf("""{"code":0,"data":null}""", """{"code":-403,"message":"no access"}""")) {
+            answers["resource/ids"] = answer
+            assertThrows(answer, IOException::class.java) { runBlocking { library.add("1001", listOf(video("11"))) } }
+            assertThrows(answer, IOException::class.java) { runBlocking { library.remove("1001", listOf(video("11"))) } }
+        }
+        assertTrue(writes.isEmpty())
+    }
+
     @Test
     fun `videos that went in before a refusal are counted`(): Unit = runBlocking {
         refusedVideo = "13"
@@ -146,9 +202,10 @@ class BiliAccountLibraryTest {
     }
 
     @Test
-    fun `a refusal is passed on`(): Unit = runBlocking {
-        answers["resource/deal"] = """{"code":-403,"message":"no access"}"""
-        assertRefused("no access") { library.add("1001", listOf(video("11"))) }
+    fun `a refusal is passed on without what Bilibili wrote`(): Unit = runBlocking {
+        answers["resource/deal"] = """{"code":-403,"message":"13800000000 has no access"}"""
+        val refused = assertThrows(IOException::class.java) { runBlocking { library.add("1001", listOf(video("11"))) } }
+        assertEquals("Bilibili refused with code -403", refused.message)
         assertEquals("the write is sent once", 1, writes.size)
         assertRefused("no list of liked songs") { library.setLiked(video("11"), true) }
     }
