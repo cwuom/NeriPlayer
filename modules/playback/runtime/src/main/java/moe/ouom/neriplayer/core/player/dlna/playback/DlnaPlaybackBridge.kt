@@ -278,6 +278,9 @@ internal class DlnaPlaybackBridge(
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
         PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
+        playbackProgressOwner.persistFinished(nowPlaying.currentSong.value)
+        // 换到下一首时会再记一次上一首的位置，停在快结束的地方会把刚清掉的又记回去
+        playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
         val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
         if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
             port.pause()

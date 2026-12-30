@@ -70,7 +70,6 @@ internal class PlaybackQueueNavigation(
     private val currentIndex get() = queueStore.snapshot().currentIndex
     private val currentSongFlow get() = nowPlaying.currentSong
     private val playbackPositionFlow get() = playbackStatus.positionMs
-    private val playbackDurationFlow get() = playbackProgressOwner.duration
     private val repeatModeSetting get() = nowPlaying.repeatModeSetting
     private val player get() = engine.player
     private val initialized get() = engine.initialized
@@ -187,16 +186,7 @@ internal class PlaybackQueueNavigation(
 
     fun handleTrackEnded() {
         playbackProgressOwner.clearPendingSeekPosition()
-        val finishedSong = currentSongFlow.value
-        val finishedDurationMs = PlayerQueueNavigationOwner.finishedDuration(
-            song = finishedSong,
-            reportedDurationMs = playbackDurationFlow.value,
-        )
-        playbackProgressOwner.persistLongFormProgress(
-            song = finishedSong,
-            positionMs = finishedDurationMs,
-            durationMs = finishedDurationMs
-        )
+        playbackProgressOwner.persistFinished(currentSongFlow.value)
         playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, 0L)
         val isLastInPlaylist = currentIndex >= currentPlaylist.lastIndex
         NPLogger.d(

@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastController
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
@@ -174,6 +176,50 @@ class PlayerManagerQueueRemovalTest {
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
             manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 120_000L, 300_000L)
             assertEquals("only once when it stops", 95_000L, places[1L])
+        }
+    }
+
+    /** 设备自己接着放下一遍或下一期时没有停顿，手机这边不走平时的放完处理 */
+    @Test
+    fun `an episode the renderer goes on from without a gap starts over next time`() {
+        val episodes = (1L..2L).map { episode(it).copy(durationMs = 60_000L) }
+        withQueue(episodes, currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf())
+            fun nearTheEnd() {
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 45_000L)
+                manager.playbackProgressOwner.persistCurrentLongFormProgress()
+                assertEquals(45_000L, places[1L])
+            }
+            val renderer = mock(DlnaCastController::class.java)
+            `when`(renderer.isCastingActive()).thenReturn(true)
+            val local = DlnaCastManager.replaceForTest(renderer)
+            try {
+                nearTheEnd()
+                manager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_ONE)
+                manager.dlnaPlayback.onDlnaGaplessTransitionedToNext(episodes[0], null)
+                assertEquals(0, manager.currentIndex)
+                assertEquals("the next round", 0L, places[1L])
+
+                nearTheEnd()
+                manager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_OFF)
+                manager.dlnaPlayback.onDlnaGaplessTransitionedToNext(episodes[1], null)
+                assertEquals(1, manager.currentIndex)
+                assertEquals("the next episode", 0L, places[1L])
+            } finally {
+                DlnaCastManager.replaceForTest(local)
+            }
+        }
+    }
+
+    @Test
+    fun `an episode on repeat starts over next time once it has played through`() {
+        withQueue(listOf(episode(1L).copy(durationMs = 60_000L)), currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf(1L to 45_000L))
+            val listener = manager.createPlaybackPlayerListener()
+            listener.onMediaItemTransition(null, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+            assertEquals("only a finished round counts", 45_000L, places[1L])
+            listener.onMediaItemTransition(null, Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+            assertEquals(0L, places[1L])
         }
     }
 

@@ -334,6 +334,18 @@ class PlaybackProgressOwnerTest {
         assertEquals("also when the length is not known yet", listOf(1L to 0L, 1L to 60_000L, 1L to 70_000L, 3L to 0L), port.persisted)
     }
 
+    @Test
+    fun `a finished episode starts over even when the last tick was before its end`() {
+        val episode = podcastSong(1L, 60_000L)
+        val port = RecordingPort().apply { current = episode }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+        owner.persistLongFormProgress(episode, 45_000L, 60_000L)
+        owner.persistFinished(episode)
+        owner.persistFinished(song(2L, 60_000L))
+        owner.persistFinished(null)
+        assertEquals(listOf(1L to 45_000L, 1L to 0L), port.persisted)
+    }
+
     private fun song(id: Long, durationMs: Long) = SongItem(
         id = id,
         name = "song $id",

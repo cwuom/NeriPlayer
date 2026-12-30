@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.player.policy.pending.resolvePendingMediaLoadPosition
 import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackPositionForPersistence
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.fixedTimeMs
 
@@ -121,6 +122,12 @@ class PlaybackProgressOwner(
     fun persistLongFormProgress(song: SongItem?, positionMs: Long, durationMs: Long) {
         val current = song ?: return
         remember(current, positionToRemember(current, positionMs, durationMs) ?: return)
+    }
+
+    /** [song] 放完了一遍，下次从头放。定时记录隔十几秒才一次，几分钟的一期可能还记着快结束的地方 */
+    fun persistFinished(song: SongItem?) {
+        val durationMs = PlayerQueueNavigationOwner.finishedDuration(song, mutableDuration.value)
+        persistLongFormProgress(song, durationMs, durationMs)
     }
 
     /** 跳到了 [positionMs]。用户自己跳回开头时清掉记下的位置，不然听几秒就走，下次又会跳回原来的地方；跟着房间跳的不算 */
