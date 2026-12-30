@@ -45,6 +45,7 @@ class LocalPlaylistDetailLibraryRefreshTest {
         val playlists = ids.distinct().map { LocalPlaylist(id = it, name = "playlist $it") }
         val repository = mock(LocalPlaylistRepository::class.java)
         `when`(repository.playlists).thenReturn(MutableStateFlow(playlists))
+        `when`(repository.initializationReadyFlow).thenReturn(MutableStateFlow(true))
         `when`(repository.awaitInitialized()).thenReturn(true)
         val viewModel = LocalPlaylistDetailViewModel(mock(Application::class.java), { libraryRefresh }) { repository }
         try {

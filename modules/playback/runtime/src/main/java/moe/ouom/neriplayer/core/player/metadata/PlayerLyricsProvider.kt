@@ -56,6 +56,7 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleLyrics
 import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleLyricsLoader
+import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleTracks
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliPartLookup
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliAvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliCidOrNull
@@ -328,6 +329,7 @@ object PlayerLyricsProvider {
     private val neteaseRefreshInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val neteaseColdLoadLocks = ConcurrentHashMap<Long, Mutex>()
     private val neteaseLyricFiles = NeteaseLyricFiles()
+    private val neteaseLyricChecks = NeteaseLyricChecks()
     private val lyricsCacheGeneration = AtomicLong(0L)
     private val lyricsCacheStateLock = ReentrantReadWriteLock()
 
@@ -344,6 +346,7 @@ object PlayerLyricsProvider {
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             lyricsCacheGeneration.incrementAndGet()
+            neteaseLyricChecks.clear()
             amllLyricsCache.clear()
             preferredLyricSourceCache.evictAll()
             clearServerLyricsCache()
@@ -361,6 +364,7 @@ object PlayerLyricsProvider {
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             lyricsCacheGeneration.incrementAndGet()
+            neteaseLyricChecks.clear()
             amllLyricsCache.clear()
             preferredLyricSourceCache.evictAll()
             clearServerLyricsCache()
@@ -375,6 +379,7 @@ object PlayerLyricsProvider {
     fun clearPersistentLyricCache(application: Application) {
         withLyricsCacheWriteLock {
             lyricsCacheGeneration.incrementAndGet()
+            neteaseLyricChecks.clear()
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             biliSubtitleLyricsCache.evictAll()
@@ -549,12 +554,16 @@ object PlayerLyricsProvider {
 
                 val generation = currentLyricsCacheGeneration()
                 val entry = buildNeteaseLyricsCacheEntry(loader(songId))
-                writeNeteaseLyricsEntryIfCurrent(
-                    songId = songId,
-                    cache = neteaseLyricsCache,
-                    entry = entry,
-                    expectedGeneration = generation
-                )
+                if (
+                    writeNeteaseLyricsEntryIfCurrent(
+                        songId = songId,
+                        cache = neteaseLyricsCache,
+                        entry = entry,
+                        expectedGeneration = generation
+                    )
+                ) {
+                    neteaseLyricChecks.record(songId)
+                }
                 entry
             }
         } finally {
@@ -570,7 +579,7 @@ object PlayerLyricsProvider {
         cache: NeteaseLyricsCacheStore,
         loader: suspend (Long) -> String
     ) {
-        if (!PlayerDependencies.isInitialized()) {
+        if (!PlayerDependencies.isInitialized() || neteaseLyricChecks.isRecent(songId)) {
             return
         }
         if (!neteaseRefreshInFlight.add(songId)) {
@@ -580,22 +589,21 @@ object PlayerLyricsProvider {
         PlayerDependencies.launchBackgroundIo {
             try {
                 val refreshed = buildNeteaseLyricsCacheEntry(loader(songId))
-                if (
-                    !sameNeteaseLyrics(cached, refreshed)
+                if (sameNeteaseLyrics(cached, refreshed)) {
+                    if (isNeteaseLyricReply(refreshed.rawResponse)) neteaseLyricChecks.record(songId)
+                } else if (
+                    writeNeteaseLyricsEntryIfCurrent(
+                        songId = songId,
+                        cache = cache,
+                        entry = refreshed,
+                        expectedGeneration = generation
+                    )
                 ) {
-                    if (
-                        writeNeteaseLyricsEntryIfCurrent(
-                            songId = songId,
-                            cache = cache,
-                            entry = refreshed,
-                            expectedGeneration = generation
-                        )
-                    ) {
-                        NPLogger.d(
-                            "NERI-PlayerManager",
-                            "Updated NetEase lyric cache for songId=$songId"
-                        )
-                    }
+                    neteaseLyricChecks.record(songId)
+                    NPLogger.d(
+                        "NERI-PlayerManager",
+                        "Updated NetEase lyric cache for songId=$songId"
+                    )
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -1294,9 +1302,11 @@ object PlayerLyricsProvider {
         cacheKey?.let { key ->
             biliSubtitleLyricsCache.get(key)?.let { return it }
         }
+        // 等待请求时模组可能又改了名，查到的分 P 只能记在查它用的歌名下
+        val played = songAsPlayed(song)
         val loaded = try {
             val subtitles = BiliSubtitleLyricsLoader.load(
-                song = song,
+                song = played,
                 client = biliClient,
                 preferredLanguage = options.preferredLanguage,
                 aiSubtitleAllowed = options.aiSubtitleAllowed
@@ -1313,7 +1323,7 @@ object PlayerLyricsProvider {
             if (lyricsCacheGeneration.get() != cacheGeneration) return@withLyricsCacheWriteLock
             val resolvedCid = loaded.cid
             if (resolvedCid != null) {
-                song.biliPartLookupOrNull()?.let { lookup -> biliResolvedCidCache.put(lookup, resolvedCid) }
+                played.biliPartLookupOrNull()?.let { lookup -> biliResolvedCidCache.put(lookup, resolvedCid) }
             }
             // 首选轨道失败时结果是后备轨道, 不做缓存, 下次仍然重试首选轨道
             if (loaded.preferredTrackMatched &&
@@ -1327,6 +1337,10 @@ object PlayerLyricsProvider {
         }
         return loaded
     }
+
+    /** 正在放的那个分 P 有哪些字幕可选 */
+    suspend fun loadBiliSubtitleTracks(song: SongItem, biliClient: BiliClient): BiliSubtitleTracks =
+        BiliSubtitleLyricsLoader.loadTracks(songAsPlayed(song), biliClient)
 
     /** 记录当前歌曲的原文是否由 CC 字幕提供，供翻译行判断来源 */
     internal fun markBiliCcOriginal(song: SongItem, fromCc: Boolean) {
@@ -1358,16 +1372,13 @@ object PlayerLyricsProvider {
         val avid = song.biliAvidOrNull() ?: return null
         val resolvedCid = cid
             ?: song.biliCidOrNull()
-            ?: rememberedBiliCid(song)
+            ?: songAsPlayed(song).biliPartLookupOrNull()?.let { biliResolvedCidCache.get(it) }
             ?: return null
         return "$avid:$resolvedCid"
     }
 
-    /** 模组在开播后才改显示的歌名，音频仍是按原名选的，所以原名记下的分 P 也算数 */
-    private fun rememberedBiliCid(song: SongItem): Long? =
-        listOf(song, SongLabels.original(song)).firstNotNullOfOrNull { named ->
-            named.biliPartLookupOrNull()?.let { biliResolvedCidCache.get(it) }
-        }
+    /** 模组在开播后才改显示的歌名，音频仍是按原名选的分 P，找字幕也要用原名 */
+    private fun songAsPlayed(song: SongItem): SongItem = SongLabels.original(song)
 
     private fun preferredLyricSourceCacheKey(
         song: SongItem,

@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,7 +46,11 @@ class CoverDeckTest {
     val composeRule = createComposeRule()
 
     private val mod = GestureFixture()
-    private val queue = listOf("y", "z", "a", "b", "c", "d")
+    private var queue by mutableStateOf(listOf("y", "z", "a", "b", "c", "d"))
+
+    /** 正在放队列里的第几首。不写时照歌名去找，同一首歌排了几次才要写 */
+    private var place by mutableStateOf<Int?>(null)
+    private var edits by mutableIntStateOf(0)
     private var songKey by mutableStateOf("a")
     private var deck: CoverDeck? = null
     private var base = 0
@@ -55,6 +60,9 @@ class CoverDeckTest {
     private val steps = mutableListOf<Boolean>()
     private val distances = mutableListOf<Int>()
 
+    /** 外面的下拉关闭收到了多少 */
+    private var pulledDown = 0f
+
     private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) =
         show(motion, if (drag) mod.gestures(GestureArea.Cover to GestureKind.Drag) else null)
 
@@ -63,12 +71,12 @@ class CoverDeckTest {
             LocalModGestures provides gestures,
             LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
         ) {
-            Box(Modifier.size(300.dp).testTag("frame").draggable(rememberDraggableState { }, Orientation.Vertical)) {
+            Box(Modifier.size(300.dp).testTag("frame").draggable(rememberDraggableState { pulledDown += it }, Orientation.Vertical)) {
                 val current = rememberCoverDeck(own)
                 SideEffect { deck = current }
                 if (current != null) {
-                    val key = songKey
-                    val index = current.place(key) { queue.getOrNull(queue.indexOf(key) + it) }
+                    val around = (-2..2).associateWith(::spot)
+                    val index = current.place(around[0]) { around[it] }
                     LaunchedEffect(current, index, current.target) { current.follow() }
                     Box(Modifier.fillMaxSize().coverDrag(current).coverPress(current).coverCard(current, index).testTag("cover"))
                     SideEffect {
@@ -78,6 +86,12 @@ class CoverDeckTest {
                 }
             }
         }
+    }
+
+    private fun spot(distance: Int): CoverSpot? {
+        if (distance == 0) return CoverSpot(songKey, place?.toString(), edits)
+        val at = (place ?: queue.indexOf(songKey)) + distance
+        return queue.getOrNull(at)?.let { CoverSpot(it, at.toString().takeIf { place != null }, edits) }
     }
 
     private fun touch(action: TouchInjectionScope.() -> Unit) = composeRule.onNodeWithTag("frame").performTouchInput(action)
@@ -201,6 +215,83 @@ class CoverDeckTest {
         assertTrue(mod.told.isEmpty())
     }
 
+    /** 往下拉关闭播放页时手指很少走得笔直 */
+    @Test
+    fun `a pull down at a slant belongs to the page and never changes the song`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        for (sideways in listOf(-90f, 90f)) {
+            pulledDown = 0f
+            touch { swipe(center, center + Offset(sideways, 130f), durationMillis = 100) }
+            assertAtRest(0)
+            assertTrue("nothing was asked for: $steps", steps.isEmpty())
+            assertTrue("the page got the pull: $pulledDown", pulledDown > 90f)
+        }
+    }
+
+    @Test
+    fun `a swipe that is not quite level still changes the song`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch { swipe(center, center + Offset(-140f, 60f), durationMillis = 120) }
+        songKey = "b"
+        assertEquals(listOf(true), steps)
+        assertEquals("the page does not get a part of it", 0f, pulledDown, 0f)
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `a drag that turns into a pull down springs back`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-50f, 0f)) }
+            repeat(3) { moveBy(Offset(0f, 45f)) }
+            advanceEventTime(300L)
+            up()
+        }
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
+    }
+
+    private fun shortDrag(stillMillis: Long) = touch {
+        down(center)
+        repeat(3) { moveBy(Offset(-20f, 0f)) }
+        if (stillMillis > 0L) advanceEventTime(stillMillis)
+        up()
+    }
+
+    /** 拖了一小段以后停住想了想再松手，前面走得再快也不是甩 */
+    @Test
+    fun `a cover held still before it is let go was not thrown`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        shortDrag(stillMillis = 400L)
+        assertAtRest(0)
+        assertTrue("it was put back: $steps", steps.isEmpty())
+        shortDrag(stillMillis = 0L)
+        assertEquals("the same way without waiting is a throw", listOf(true), steps)
+        songKey = "b"
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `changing fingers in the middle of a drag is not a throw`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(0, center)
+            repeat(3) { moveBy(0, Offset(-15f, 0f)) }
+            down(1, center + Offset(-120f, 0f))
+            up(0)
+            repeat(3) { moveBy(1, Offset(-2f, 0f)) }
+            up(1)
+        }
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
+    }
+
     @Test
     fun `there is nothing to drag to without a song on that side`() {
         mod.canStep = false
@@ -309,6 +400,171 @@ class CoverDeckTest {
         songKey = "a"
         assertEquals(-1, distances.last())
         assertAtRest(0)
+    }
+
+    /** 再拖一次要去的是第二首。那里没有歌时封面拖不过去，不然就停在一张空的上面 */
+    @Test
+    fun `the second drag needs a second song and going back never does`() {
+        own = CoverDeckStyle(CoverSteps({ it == 1 }, ::stepped))
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        repeat(2) {
+            flick(left = true)
+            runFor(80)
+        }
+        assertEquals("there is only one song left", listOf(1), distances)
+        assertEquals(1, deck!!.target)
+        flick(left = false)
+        runFor(80)
+        assertEquals("the song still playing is always there", listOf(1, 0), distances)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(0)
+    }
+
+    /** 再往外的封面没有备，屏幕上什么也没有 */
+    @Test
+    fun `the cards never run ahead of the covers that are ready`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        repeat(4) {
+            flick(left = true)
+            runFor(80)
+        }
+        assertEquals(listOf(1, 2), distances)
+        songKey = "b"
+        runFor(80)
+        flick(left = true)
+        runFor(80)
+        assertEquals("one song arrived, so one more may follow", listOf(1, 2, 2), distances)
+        songKey = "d"
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(3)
+    }
+
+    /** 拖着的时候上一首正好放完，自动换到了旁边那张：松手时它已经在放了，不能再跳过它 */
+    @Test
+    fun `a song that starts by itself under the finger is not skipped`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-60f, 0f)) }
+        }
+        songKey = "b"
+        composeRule.waitForIdle()
+        touch {
+            advanceEventTime(300L)
+            up()
+        }
+        assertAtRest(1)
+        assertTrue("nobody asked for the song after it: $steps", steps.isEmpty())
+    }
+
+    @Test
+    fun `a drag that began on another song does not change this one`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-60f, 0f)) }
+        }
+        songKey = "elsewhere"
+        composeRule.waitForIdle()
+        touch { up() }
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
+        songKey = "a"
+        flick(left = true)
+        assertEquals("the next drag counts again", listOf(true), steps)
+    }
+
+    /** 房间一直没有换歌，封面自己回去了。这时手里拖着的还是照原来那一排算的 */
+    @Test
+    fun `waiting in vain while the cover is held changes nothing more`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        flick(left = true)
+        runFor(80)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-60f, 0f)) }
+        }
+        runFor(2_000)
+        touch { up() }
+        composeRule.mainClock.autoAdvance = true
+        assertEquals(listOf(1), distances)
+        assertAtRest(0)
+    }
+
+    @Test
+    fun `the same song queued twice in a row is two cards`() {
+        own = ownStyle(always = false)
+        queue = listOf("a", "a", "b")
+        place = 0
+        show(drag = false)
+        flick(left = true)
+        place = 1
+        assertAtRest(1)
+        flick(left = true)
+        assertEquals("the song after it is one step away, not two", listOf(1, 1), distances)
+        place = 2
+        songKey = "b"
+        assertAtRest(2)
+    }
+
+    @Test
+    fun `sorting the queue does not slide the song that keeps playing`() {
+        own = ownStyle()
+        place = 2
+        show(drag = false)
+        queue = listOf("a", "y", "z", "b")
+        place = 0
+        edits++
+        assertAtRest(0)
+        place = 1
+        songKey = "y"
+        assertAtRest(1)
+    }
+
+    /** 随机播放到了最后一首，再往后要重新洗牌。洗出来的第一首很可能就是刚才的上一首，它还是从右边进来 */
+    @Test
+    fun `a queue shuffled again comes in from the side it was dragged to`() {
+        own = ownStyle(always = false)
+        queue = listOf("a", "b")
+        songKey = "b"
+        place = 1
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        flick(left = true)
+        runFor(80)
+        val before = deck!!.scroll
+        place = 0
+        songKey = "a"
+        edits++
+        runFor(16)
+        assertEquals("the card that was coming in", 1, base)
+        assertTrue("$before to ${deck!!.scroll}", deck!!.scroll >= before)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `losing the permission in the middle of a drag lets the cover go`() {
+        own = ownStyle()
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(3) { moveBy(Offset(-60f, 0f)) }
+        }
+        composeRule.waitForIdle()
+        assertTrue(deck!!.held)
+        own = ownStyle(drag = false)
+        assertAtRest(0)
+        assertTrue(!deck!!.held)
+        touch { up() }
+        assertTrue(steps.isEmpty())
     }
 
     @Test

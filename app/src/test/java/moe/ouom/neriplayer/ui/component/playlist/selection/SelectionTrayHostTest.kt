@@ -175,6 +175,16 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `the song that is playing is not counted among the ones that come next`() {
+        val chosen = listOf(songs[1], songs[2], songs[3])
+
+        assertEquals(QueueBatchResult(2), QueueBatchResult(3).withoutPlaying(chosen, playing = songs[2]))
+        assertEquals(QueueBatchResult(3), QueueBatchResult(3).withoutPlaying(chosen, playing = songs[4]))
+        assertEquals(QueueBatchResult(3), QueueBatchResult(3).withoutPlaying(chosen, playing = null))
+        assertEquals("the room took none", QueueBatchResult(0, 3), QueueBatchResult(0, 3).withoutPlaying(chosen, playing = songs[2]))
+    }
+
+    @Test
     fun `songs a mod marks as unplayable are explained and not queued`() {
         val blocked = songs[0].copy(modInfo = ModSongInfo(disabled = "Not available here"))
 
@@ -370,6 +380,28 @@ class SelectionTrayHostTest {
         heart.performClick()
         composeRule.runOnIdle { assertEquals(listOf(chosen, chosen), favorited); favoriteWritten(true) }
         composeRule.runOnIdle { assertEquals(false, selecting) }
+    }
+
+    @Test
+    fun `a slow action from the round before does not end the new one`() {
+        accept = false
+        var added: () -> Unit = {}
+        tools = SelectionTools(onAddToPlaylist = { added = it.onAdded })
+        showPage()
+        val slowActions = listOf<Pair<() -> Any, () -> Unit>>(
+            { composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.playlist_add_to)).performClick() } to { added() },
+            { composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.favorite_add)).performClick() } to { favoriteWritten(true) },
+            { composeRule.onNodeWithText(resources.getString(R.string.selection_queue_end)).performClick() } to { agree() }
+        )
+        for ((start, finish) in slowActions) {
+            composeRule.runOnIdle { selecting = true; selected = listOf(songs[1], songs[2]) }
+            start()
+            composeRule.runOnIdle { selecting = false; selected = emptyList() }
+            composeRule.runOnIdle { selecting = true; selected = listOf(songs[2]) }
+            composeRule.runOnIdle { finish() }
+            composeRule.runOnIdle { assertEquals(true to listOf(songs[2]), selecting to selected); selecting = false; selected = emptyList() }
+            composeRule.waitForIdle()
+        }
     }
 
     @Test

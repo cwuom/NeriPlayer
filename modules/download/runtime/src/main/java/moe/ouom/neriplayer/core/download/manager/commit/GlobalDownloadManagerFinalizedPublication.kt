@@ -466,10 +466,7 @@ internal class DownloadFinalizedPublication(
             operationId = operationId
         )
         batchRequests.scheduleCompletedTaskRemoval(
-            context = context,
-            songKey = songKey,
-            expectedAttemptId = expectedAttemptId,
-            admissionTicket = admissionTicket
+            context, songKey, expectedAttemptId, admissionTicket, operationId
         )
         operationId?.let { id ->
             DownloadExecutionRoomStore.updateState(

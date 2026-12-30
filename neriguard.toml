@@ -1,5 +1,5 @@
 # NeriGuard 的设置，用法见 tools_pub/quality/README.md 的“防止走捷径”，每一项的含义见
-# https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/configuration.md
+# https://github.com/cwuom/NeriGuard/blob/v1.1.0/docs/configuration.md
 # 要对照源码才能判断的限制（CRAP 范围、依赖规则、上帝对象、变异测试范围）
 # 和函数长度的豁免名单在 tools_pub/quality/project_guard.py
 
@@ -28,6 +28,8 @@ paths = [
     ".github/scripts/quality_ratchets.py", ".github/workflows/change_guard.yml",
     "build-logic/**/src/main/**uality**", "build-logic/**/src/main/**return-value**", "build-logic/**/src/main/**utation**",
     "build-logic/**/src/main/**rap**", "build-logic/**/src/main/**overage**",
+    # 决定覆盖率不算哪些分支，和让后台线程出错的测试失败的那段
+    "build-logic/jacoco-filters/src/main/**", "build-logic/**/src/main/**LostBackgroundFailures**",
 ]
 
 # 工作流里少跑一项就会报告；常见的测试和检查命令 NeriGuard 自己认得
@@ -35,7 +37,7 @@ paths = [
 names = [
     # 先问有没有可比的（quality/guard_tool.py），再真的去比（guard_tool.py）；两步都不能少，也不能加上让它不报错的参数
     'quality/guard_tool\.py verify\b(?=.*--plan)', 'guard_tool\.py verify\b(?!.*--(?:plan|no-fail|no-control))',
-    'crapReport', 'testSyncIntegration', '(?::[\w-]+)+:jvmTest\b', 'node --test\b', '\bverify_\w+\.py\b',
+    'crapReport', 'testSyncIntegration', '(?::[\w-]+)+:(?:(?:jvm|macosArm64)Test|compileTestKotlinMacosArm64)\b', 'node --test\b', '\bverify_\w+\.py\b',
     '(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*',
     '(?:[a-z]+_)*(?:check|gates|guard|boundaries|budget|score|objects|ratchets|length|tests)\.py\b',
 ]

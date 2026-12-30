@@ -68,9 +68,7 @@ internal fun CoroutineScope.showPlaylistBatchExportCreatedPlaylist(
         snackbarHostState = snackbarHostState,
         targetPlaylistName = playlist.name,
         addedSongs = playlist.songs.toList(),
-        undoOperation = {
-            repository.deletePlaylist(playlist.id)
-        }
+        undoOperation = { repository.undoCreatedPlaylist(playlist) }
     )
 }
 
@@ -88,12 +86,8 @@ internal fun CoroutineScope.showPlaylistBatchExportAddedSongs(
         snackbarHostState = snackbarHostState,
         targetPlaylistName = targetPlaylistName,
         addedSongs = undoSongs,
-        undoOperation = {
-            if (undoSongs.isNotEmpty()) {
-                repository.removeSongsFromPlaylistByIdentity(targetPlaylistId, undoSongs)
-            }
-            true
-        }
+        // 歌单里一首都没少就不能说已经撤销：歌可能在这期间移除后又加过，或别的设备也加了
+        undoOperation = { undoSongs.isEmpty() || repository.undoAddedSongs(targetPlaylistId, undoSongs) }
     )
 }
 

@@ -5,14 +5,17 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -28,6 +31,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
@@ -43,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
@@ -217,12 +222,15 @@ class LocalPlaylistDetailSelectionScreenTest {
     private val published = MutableStateFlow(listOf(playlist))
     private val deletions = mutableListOf<List<SongItem>>()
     private var failDeletion = false
+    private val savedOrders = mutableListOf<List<Long>>()
+    private var saveOrder: (List<SongItem>) -> Unit = {}
 
     @Before
     fun showPlaylist() {
         startTestContainer(application)
         val repository = mock(LocalPlaylistRepository::class.java)
         `when`(repository.playlists).thenReturn(published)
+        `when`(repository.initializationReadyFlow).thenReturn(MutableStateFlow(true))
         runTest {
             `when`(repository.awaitInitialized()).thenReturn(true)
             doAnswer { call ->
@@ -231,6 +239,12 @@ class LocalPlaylistDetailSelectionScreenTest {
                 if (failDeletion) error("write failed")
                 songs.mapIndexed { index, song -> LocalPlaylistSongDeleteResult(playlist.id, song, index) }
             }.`when`(repository).removeSongsFromPlaylistByIdentityWithResult(eq(playlist.id), anyList())
+            doAnswer { call ->
+                val order = call.getArgument<List<SongIdentity>>(1).map { it.id }
+                savedOrders.add(order)
+                saveOrder(order.map { id -> listOf(first, second).first { it.id == id } })
+                true
+            }.`when`(repository).reorderSongs(eq(playlist.id), anyList(), isNull())
         }
         val factory = viewModelFactory {
             initializer { LocalPlaylistDetailViewModel(application) { repository } }
@@ -322,6 +336,59 @@ class LocalPlaylistDetailSelectionScreenTest {
         publish(matching)
         count(0).assertExists()
     }
+
+    @Test
+    fun `a song synced in during a drag shows up after the drag`() {
+        val synced = first.copy(id = 3L, name = "Gamma")
+        select(first)
+        saveOrder = { order -> published.value = listOf(playlist.copy(songs = (order + synced).toMutableList())) }
+
+        dragFirstBelowSecond { published.value = listOf(playlist.copy(songs = mutableListOf(first, second, synced))) }
+
+        awaitRow(synced.name)
+        assertEquals(listOf(listOf(second.id, first.id)), savedOrders)
+        val later = first.copy(id = 4L, name = "Delta")
+        publish(second, first, synced, later)
+        awaitRow(later.name)
+    }
+
+    @Test
+    fun `a drag that could not be saved goes back and keeps following the playlist`() {
+        val synced = first.copy(id = 3L, name = "Gamma")
+        select(first)
+        saveOrder = { error("write failed") }
+
+        dragFirstBelowSecond {}
+
+        assertEquals(1, savedOrders.size)
+        publish(first, second, synced)
+        awaitRow(synced.name)
+        assertTrue(top(first.name) < top(second.name))
+    }
+
+    /** 拖动期间每帧都有动画，时钟要手动走 */
+    private fun dragFirstBelowSecond(beforeRelease: () -> Unit) {
+        val handles = compose.onAllNodesWithContentDescription(
+            application.getString(CoreCommonR.string.common_drag_handle), useUnmergedTree = true
+        )
+        val from = handles[0].fetchSemanticsNode().boundsInRoot.center
+        val rowPitch = handles[1].fetchSemanticsNode().boundsInRoot.center.y - from.y
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput {
+            down(from)
+            moveBy(Offset(0f, viewConfiguration.touchSlop + 1f))
+        }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onRoot().performTouchInput { moveBy(Offset(0f, rowPitch + 20f)) }
+        compose.mainClock.advanceTimeBy(500)
+        beforeRelease()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onRoot().performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    private fun top(name: String) = compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.top
 
     private fun publish(vararg songs: SongItem) {
         compose.runOnIdle { published.value = listOf(playlist.copy(songs = songs.toMutableList())) }

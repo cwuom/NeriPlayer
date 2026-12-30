@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.podcast
 
+import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -132,17 +133,32 @@ private fun PodcastRow(
 internal fun podcastEpisodeCount(count: Int): String =
     if (count <= 0) "" else pluralStringResource(CoreCommonR.plurals.podcast_episode_count, count, count)
 
-/** 发布日期和播放次数，写在每期节目的标题下面 */
+/**
+ * 发布日期和播放次数，写在每期节目的标题下面，按歌曲编号取
+ *
+ * 滑到哪一期才写哪一期。日期要按系统的语言排版，几百期一起写的话，每翻一页列表都会卡一下
+ */
 @Composable
-internal fun rememberPodcastCaptions(programs: List<NeteasePodcastProgram>): Map<Long, String> {
+internal fun rememberPodcastCaptions(
+    programs: List<NeteasePodcastProgram>,
+    write: (Context, String, NeteasePodcastProgram) -> String = ::podcastCaption
+): (Long) -> String? {
     val context = LocalContext.current
     val plays = stringResource(CoreCommonR.string.playlist_meta_play_count)
-    return remember(programs, context, plays) {
-        programs.associate { program ->
-            val published = program.publishTimeMs.takeIf { it > 0L }
-                ?.let { DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) }
-            val played = program.listenerCount.takeIf { it > 0L }?.let { plays.format(formatPlayCount(context, it)) }
-            program.songId to listOfNotNull(published, played).joinToString(" · ")
-        }.filterValues(String::isNotEmpty)
+    // 翻页以后前面的几期没有变，写过的留着
+    val written = remember(context, plays) { HashMap<NeteasePodcastProgram, String>() }
+    return remember(programs, written) {
+        val bySong = programs.associateBy { it.songId }
+        val captionOf: (Long) -> String? = { songId ->
+            bySong[songId]?.let { program -> written.getOrPut(program) { write(context, plays, program) } }?.takeIf(String::isNotEmpty)
+        }
+        captionOf
     }
+}
+
+private fun podcastCaption(context: Context, plays: String, program: NeteasePodcastProgram): String {
+    val published = program.publishTimeMs.takeIf { it > 0L }
+        ?.let { DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) }
+    val played = program.listenerCount.takeIf { it > 0L }?.let { plays.format(formatPlayCount(context, it)) }
+    return listOfNotNull(published, played).joinToString(" · ")
 }

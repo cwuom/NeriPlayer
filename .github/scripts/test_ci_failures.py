@@ -73,6 +73,22 @@ class FailuresTest(unittest.TestCase):
         self.assertEqual([("test", "QueueTest.next song", 21, "expected:<1> but was:<2>"), ("flaky", "QueueTest.races", 0, "late")],
                          [(failure.kind, failure.name, failure.line, failure.text) for failure in failures.from_reports(self.root)])
 
+    def test_a_failed_test_on_apple_is_named_once_with_its_file(self):
+        source = self.root / "ios/core/src/appleTest/kotlin/moe/ouom/neriplayer/kmp/ShaderTest.kt"
+        results = self.root / "ios/core/build/test-results/macosArm64Test"
+        for path in (source.parent, results):
+            path.mkdir(parents=True)
+        source.write_text("", encoding="utf-8")
+        (results / "TEST-ShaderTest.xml").write_text(
+            '<testsuite><testcase name="draws[macosArm64]" classname="macosArm64Test.moe.ouom.neriplayer.kmp.ShaderTest">'
+            '<failure message="expected 1, was 2" type="kotlin.AssertionError">kotlin.AssertionError</failure></testcase></testsuite>',
+            encoding="utf-8")
+        log = ("> Task :core:macosArm64Test FAILED\n\nmoe.ouom.neriplayer.kmp.ShaderTest.draws[macosArm64] FAILED\n    kotlin.AssertionError at :0\n\n"
+               "* What went wrong:\nExecution failed for task ':core:macosArm64Test'.\n> There were failing tests. See the report\n")
+        found = failures.from_reports(self.root)
+        self.assertEqual([(source.relative_to(self.root).as_posix(), "ShaderTest.draws[macosArm64]", "expected 1, was 2")],
+                         [(one.file, one.name, one.text) for one in found + failures.unexplained(log, found)])
+
     def test_the_console_is_used_when_there_is_no_report(self):
         console = "QueueTest > next song FAILED\n    java.lang.AssertionError: expected:<1> at QueueTest.kt:21\n"
         found = failures.from_console(console)
