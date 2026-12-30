@@ -14,17 +14,17 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.lyrics.LyricPlace
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
 import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.playlist.DetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
-import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -39,19 +39,10 @@ import org.robolectric.annotation.GraphicsMode
 class NeteaseCollectionLyricSearchTest {
     @get:Rule val compose = createComposeRule()
     private val application = ApplicationProvider.getApplicationContext<Application>()
-    private val originalProcessName = application.applicationInfo.processName
     private val played = mutableListOf<Pair<Int, Long>>()
 
     @Before
-    fun setUp() {
-        application.applicationInfo.processName = Application.getProcessName()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
-    }
-
-    @After
-    fun restoreProcessName() {
-        application.applicationInfo.processName = originalProcessName
-    }
+    fun startContainer() = startTestContainer(application)
 
     @Test
     fun `a line of lyrics finds the song and the whole playlist is played from it`() {
@@ -76,7 +67,7 @@ class NeteaseCollectionLyricSearchTest {
         show(tracks, locator)
 
         compose.waitUntil(20_000L) { isShown("Song 61") && isShown("Paper boats drift past") }
-        assertEquals(false, isShown("Song 1"))
+        assertFalse(isShown("Song 1"))
     }
 
     private fun show(tracks: List<SongItem>, locator: LyricLocator = LyricLocator()) {
