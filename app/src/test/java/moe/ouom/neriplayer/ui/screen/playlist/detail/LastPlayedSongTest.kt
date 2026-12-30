@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -30,6 +31,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -67,6 +69,8 @@ class LastPlayedSongTest {
     private var list by mutableStateOf(LazyListState())
     private var searching by mutableStateOf(false)
     private var refreshing by mutableStateOf(false)
+    private var visit by mutableIntStateOf(1)
+    private val current = MutableStateFlow<SongItem?>(null)
 
     private fun song(index: Int, minutes: Long = 3) =
         SongItem(8_810_001L + index, "Song $index", "Artist $index", "Album", 1L, minutes * 60_000L, null)
@@ -77,7 +81,8 @@ class LastPlayedSongTest {
     private fun page(restoration: StateRestorationTester? = null) {
         val content: @Composable () -> Unit = {
             AutoScrollToLastPlayedOnce(
-                list, last, shown, itemsBefore = 1, scrollKey = "page", searching = searching, refreshing = refreshing
+                list, last, shown, itemsBefore = 1, scrollKey = "page $visit",
+                searching = searching, refreshing = refreshing, currentSong = current
             )
             LazyColumn(Modifier.testTag("list").fillMaxWidth().height(500.dp), list, contentPadding = PaddingValues(bottom = 100.dp)) {
                 item { Box(Modifier.height(50.dp)) }
@@ -167,6 +172,25 @@ class LastPlayedSongTest {
         rule.runOnIdle { runBlocking { list.scrollToItem(0) } }
         rule.runOnIdle { last = played(30) }
         assertEquals(0, firstShown())
+    }
+
+    /** 新的列表里没有刚点的那首，查出来的就又是更早放过的。历史晚一点才记下，有时根本来不及 */
+    @Test
+    fun `a song tapped while the fresh list loads ends the jump for good`() {
+        val later = System.currentTimeMillis() + 60_000L
+        current.value = songs[30]
+        page()
+        for ((name, tap) in mapOf(
+            "the history does not know it yet" to { current.value = songs[33] },
+            "the history knows it" to { last = played(33, at = later) },
+            "the last song itself" to { last = played(30, at = later) }
+        )) {
+            rule.runOnIdle { visit++; list = LazyListState(); refreshing = true; last = played(30) }
+            assertEquals(31, firstShown())
+            rule.runOnIdle { tap() }
+            rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
+            assertEquals(name, 31, firstShown())
+        }
     }
 
     private fun openSavedListAndSwipe() {

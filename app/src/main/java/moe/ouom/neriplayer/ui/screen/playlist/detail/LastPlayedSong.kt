@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -114,7 +115,8 @@ internal fun AutoScrollToLastPlayedOnce(
     itemsBefore: Int,
     scrollKey: Any?,
     searching: Boolean = false,
-    refreshing: Boolean = false
+    refreshing: Boolean = false,
+    currentSong: StateFlow<SongItem?> = PlayerManager.currentSongFlow
 ) {
     val openedAt = rememberSaveable(scrollKey) { System.currentTimeMillis() }
     var settled by rememberSaveable(scrollKey) { mutableStateOf(false) }
@@ -124,9 +126,16 @@ internal fun AutoScrollToLastPlayedOnce(
         snapshotFlow { listState.isScrollInProgress }.first { it }
         settled = true
     }
-    LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, songs, itemsBefore, listState, searching, refreshing) {
-        if (searching) settled = true
-        if (settled || lastPlayed?.checked != true || lastPlayed.playedAt > openedAt) return@LaunchedEffect
+    // 点了歌也作罢。历史要过一会儿才记下，新的列表可能先到，里面还不一定有那首，所以直接看换没换歌
+    LaunchedEffect(scrollKey, currentSong) {
+        val before = currentSong.value?.stableKey()
+        currentSong.first { it?.stableKey() != before }
+        settled = true
+    }
+    val playedSince = lastPlayed != null && lastPlayed.playedAt > openedAt
+    LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, playedSince, songs, itemsBefore, listState, searching, refreshing) {
+        if (searching || playedSince) settled = true
+        if (settled || lastPlayed?.checked != true) return@LaunchedEffect
         val index = songs.indexOfFirst { it.stableKey() == lastPlayed.stableKey }
         if (index < 0) return@LaunchedEffect
         val item = index + itemsBefore
