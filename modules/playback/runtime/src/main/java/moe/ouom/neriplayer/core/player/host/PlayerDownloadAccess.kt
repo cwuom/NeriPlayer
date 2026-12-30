@@ -20,6 +20,8 @@ interface PlayerDownloadAccess {
     fun scanLocalFiles(context: Context, forceRefresh: Boolean)
     fun getLocalPlaybackUri(context: Context, song: SongItem): String?
     suspend fun resolvePermittedLocalPlaybackUri(context: Context, song: SongItem, rawLocalReference: String?, sourceContext: ResolvedLocalMediaSource? = null): String?
+    /** 往文件里写标签和歌词时用的地址。原来的文件还能用就只认它，同一首歌的另一个下载文件不能顶替 */
+    suspend fun resolveLocalWriteUri(context: Context, song: SongItem, rawLocalReference: String, sourceContext: ResolvedLocalMediaSource?): String?
     suspend fun resolvePermittedLocalPlayback(context: Context, song: SongItem, rawLocalReference: String?, sourceContext: ResolvedLocalMediaSource? = null): PlayerLocalPlaybackResolution
     fun resolveIndexedLocalPlaybackReference(context: Context, song: SongItem): PlayerLocalPlaybackResolution
     fun hasRecentlyCompletedAudio(song: SongItem): Boolean

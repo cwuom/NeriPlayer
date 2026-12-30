@@ -284,6 +284,56 @@ internal class AudioDownloadPlaybackCoordinator(
         ) as? LocalPlaybackReferenceResolution.Playable)?.reference
     }
 
+    /**
+     * 往文件里写标签和歌词时用的地址。原来的文件还能用就只写它，播放时可以拿来顶替的另一个下载文件不行
+     *
+     * 原来的文件不在了，例如下载目录搬过，才和播放一样按歌曲去找。查不出它还在不在时返回 null，先不写
+     */
+    suspend fun resolveLocalWriteUri(
+        context: Context,
+        song: SongItem,
+        rawLocalReference: String,
+        sourceContext: ResolvedLocalMediaSource? = null
+    ): String? = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val playable = resolvePermittedLocalPlaybackUri(context, song, rawLocalReference, sourceContext)
+        if (playable == null || playable == rawLocalReference || isOwnAddress(appContext, song, rawLocalReference, playable)) {
+            return@withContext playable
+        }
+        val managed = isManagedDownloadSong(appContext, song)
+        // 以前的下载目录里留下的文件，播放时换成现在目录里的，写的时候也一样
+        val inFormerFolder = managed &&
+            !isManagedPlaybackReferenceCompatibleWithConfiguredSaf(rawLocalReference, ManagedDownloadStorage.configuredDirectoryUri())
+        if (inFormerFolder) return@withContext playable
+        val evidence = ManagedDownloadReferenceLookup.inspect(appContext, rawLocalReference)
+        val cancelled = isPlaybackReferenceCancelled(appContext, song, rawLocalReference)
+        when {
+            shouldUseDirectPresentLocalPlayback(rawLocalReference, managed, evidence, cancelled) -> rawLocalReference
+            evidence == ManagedDownloadReferenceLookup.Result.Present ||
+                evidence == ManagedDownloadReferenceLookup.Result.Missing -> playable
+            else -> null
+        }
+    }
+
+    /** 刚下载好的文件和导入的副本可以有几个地址，[playable] 换了写法也还是 [own] 那个文件 */
+    private fun isOwnAddress(context: Context, song: SongItem, own: String, playable: String): Boolean =
+        completedAudioReferenceRegistry.peekCompletedAudioReferenceByRawReference(own) != null ||
+            resolveIndependentExternalImportReference(context, song) == playable
+
+    private fun isManagedDownloadSong(context: Context, song: SongItem, diagnostics: PlaybackDiagnostics? = null): Boolean = try {
+        ManagedDownloadStorage.isLikelyManagedDownloadSong(context, song)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        diagnostics?.errorType = error.javaClass.name
+        NPLogger.w(
+            tag,
+            "LocalPlaybackTrace stage=download_classification_fallback id=${song.id} " +
+                "channel=${song.channelId} errorType=${error.javaClass.name}"
+        )
+        ManagedDownloadStorage.isLikelyManagedDownloadSongFast(context, song)
+    }
+
     suspend fun resolvePermittedLocalPlayback(
         context: Context,
         song: SongItem,
@@ -369,19 +419,7 @@ internal class AudioDownloadPlaybackCoordinator(
                 "core_bridge"
             )
         }
-        val isManagedDownload = try {
-            ManagedDownloadStorage.isLikelyManagedDownloadSong(appContext, song)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            diagnostics.errorType = error.javaClass.name
-            NPLogger.w(
-                tag,
-                "LocalPlaybackTrace stage=download_classification_fallback id=${song.id} " +
-                    "channel=${song.channelId} errorType=${error.javaClass.name}"
-            )
-            ManagedDownloadStorage.isLikelyManagedDownloadSongFast(appContext, song)
-        }
+        val isManagedDownload = isManagedDownloadSong(appContext, song, diagnostics)
         diagnostics.managedFull = isManagedDownload
         val rawReferenceCompatible = !isManagedDownload ||
             isManagedPlaybackReferenceCompatibleWithConfiguredSaf(

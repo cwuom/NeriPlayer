@@ -51,7 +51,7 @@
     "AudioDownloadLyricsCoordinator.download(Context,SongItem,String,String,Boolean,Long?,Long?,Boolean,String?,suspend(songKey:String,stage:String,batchSessionId:Long?,attemptId:Long?,requireActiveAttempt:Boolean,operationId:String?)->Unit,(songKey:String,stage:String,batchSessionId:Long?,attemptId:Long?,requireActiveAttempt:Boolean,operationId:String?,block:()->String?)->String?,(songKey:String,operationId:String?,sidecarReferences:DownloadedSidecarReferences)->Unit)": 280
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/AudioDownloadPlaybackCoordinator.kt": {
-    "AudioDownloadPlaybackCoordinator.resolvePermittedLocalPlayback(Context,SongItem,String?,ResolvedLocalMediaSource?)": 186,
+    "AudioDownloadPlaybackCoordinator.resolvePermittedLocalPlayback(Context,SongItem,String?,ResolvedLocalMediaSource?)": 174,
     "AudioDownloadPlaybackCoordinator.resolveReadableManagedDownload(Context,SongItem)": 155
   },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt": {
