@@ -75,6 +75,25 @@ class PlayerQueueStateStoreTest {
     }
 
     @Test
+    fun `a queued copy is only found by the same copy and the playing row goes first`() {
+        val store = PlayerQueueStateStore(object : QueueSongIdentity by TestQueueSongIdentity {
+            override fun isSameCopy(song: SongItem, other: SongItem): Boolean = song.id == other.id && song.localFilePath == other.localFilePath
+        })
+        val online = song(1, "Online")
+        val file = online.copy(localFilePath = "/music/1.flac")
+        val anotherFile = online.copy(localFilePath = "/music/1 (2).flac")
+        store.publish(listOf(online, file, online.copy(name = "Later"), song(2, "Other")), 1)
+        fun found(playing: Int): List<Int> {
+            store.select(playing)
+            return listOf(file, online, anotherFile).map { asked -> store.snapshot().playlist.indexOfFirst { it === store.songMatching(asked) } }
+        }
+
+        assertEquals("the download plays", listOf(1, 0, -1), found(playing = 1))
+        assertEquals("the second online row plays", listOf(1, 2, -1), found(playing = 2))
+        assertEquals("another song plays", listOf(1, 0, -1), found(playing = 3))
+    }
+
+    @Test
     fun `song projection updates active and shuffle restore atomically without changing selection or order`() {
         val first = song(1, "First")
         val second = song(2, "Second")
