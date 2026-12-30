@@ -31,7 +31,7 @@ internal class SyncSessionCommitter(
             ) {
                 val previous = SyncPlaylistBaseline(checkpoint = backend.playlistCheckpoint())
                 backend.savePlaylistCheckpoint(
-                    SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult) {
+                    previous.captureNext(merged.dataset.data.playlists, merged.syncResult) {
                         SyncSongDetails.record(it.songs, previous.songDetails(it.id))
                     }
                 )
