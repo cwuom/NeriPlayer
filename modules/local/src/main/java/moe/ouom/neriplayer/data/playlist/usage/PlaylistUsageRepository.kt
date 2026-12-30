@@ -624,7 +624,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
     /**
      * 真正开始播放时把这条记录排到最前面，只改最近打开时间，不再加打开次数
      *
-     * 只是点开统计列表不算播放，所以打开时 [recordOpen] 传 `updateLastOpened = false`，播放后再调这里
+     * 从「继续播放」点开看看不算播放，所以那时 [recordOpen] 传 `updateLastOpened = false`，点了播放再调这里
      */
     fun markPlayed(
         id: Long,
