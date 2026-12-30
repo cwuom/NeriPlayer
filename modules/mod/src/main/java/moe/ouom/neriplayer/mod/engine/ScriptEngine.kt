@@ -16,7 +16,7 @@ interface ScriptHost {
 enum class ScriptFailure {
     Script, Interrupted, OutOfMemory,
 
-    /** 隔离进程整个没了 */
+    /** 隔离进程整个没了，或者因为这个脚本卡死马上就要没了 */
     Crashed
 }
 

@@ -20,6 +20,49 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryBilibiliRefreshOwnerTest {
     @Test
+    fun `a rejected refresh keeps folders across cookie rotation but clears them before switching accounts`() = runTest {
+        val state = MutableStateFlow(LibraryUiState(biliAccountMid = 7L))
+        var current = cookies("initial")
+        val owner = LibraryBilibiliRefreshOwner(backgroundScope, state, { current }) { requested ->
+            if (requested["SESSDATA"] == "initial") loaded(11L) else throw IOException("refused")
+        }
+        owner.refresh()
+        testScheduler.runCurrent()
+        current = cookies("rotated")
+        owner.refresh()
+        assertEquals(listOf(11L), state.value.biliPlaylists.map { it.mediaId })
+        testScheduler.runCurrent()
+        assertEquals(listOf(11L), state.value.biliPlaylists.map { it.mediaId })
+        assertEquals("refused", state.value.biliError)
+
+        current = cookies("replacement") + ("DedeUserID" to "8")
+        owner.refresh()
+        assertEquals(8L, state.value.biliAccountMid)
+        assertTrue(state.value.biliPlaylists.isEmpty())
+        assertNull(state.value.biliError)
+        assertTrue(state.value.biliRefreshing)
+        testScheduler.runCurrent()
+        assertTrue(state.value.biliPlaylists.isEmpty())
+        assertEquals("refused", state.value.biliError)
+        assertFalse(state.value.biliRefreshing)
+
+        owner.clear()
+        assertNull(state.value.biliAccountMid)
+    }
+
+    @Test
+    fun `a partly read library shows what came in together with the reason for the rest`() = runTest {
+        val state = MutableStateFlow(LibraryUiState(biliAccountMid = 7L))
+        val owner = LibraryBilibiliRefreshOwner(backgroundScope, state, { cookies("a") }) {
+            loaded(11L).copy(error = "refused")
+        }
+        owner.refresh()
+        testScheduler.runCurrent()
+        assertEquals(listOf(11L), state.value.biliPlaylists.map { it.mediaId })
+        assertEquals("refused", state.value.biliError)
+    }
+
+    @Test
     fun `manual refreshes for the same cookies share one load and can refresh after completion`() = runTest {
         val state = MutableStateFlow(LibraryUiState())
         val result = CompletableDeferred<LibraryBilibiliLoadResult>()

@@ -31,16 +31,37 @@ import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
 /** 写入接口的原始答复，要按状态码决定重试还是放弃 */
 internal class NeteaseAnswer(val code: Int, val message: String?)
 
-/** 一页名单。[rows] 是平台给了几条，认不出来的也算，下一页从它后面接着读 */
-internal class NeteasePage<T>(val items: List<T>, val rows: Int, val hasMore: Boolean)
+/** 一页名单。[answered] 是平台给的原样，认不出来的也在里面 */
+internal class NeteasePage<T>(val items: List<T>, private val answered: List<JsonElement>, val hasMore: Boolean) {
+    /** 平台给了几条，下一页从它后面接着读 */
+    val rows: Int get() = answered.size
+
+    /** 平台不理会从哪里开始，又给了同一页。只看有没有新的不行：剩下的可能都认不出来，后面还有 */
+    fun repeats(earlier: NeteasePage<T>?): Boolean = earlier != null && answered == earlier.answered
+}
 
 /** 登录后才有的内容：收藏的专辑、关注的歌手、云盘，以及私人漫游和雷达歌单 */
 internal class NeteaseLibrary(private val transport: NeteaseTransport) {
-    suspend fun savedAlbums(userId: Long): List<CollectionRef> = savedAlbums(userId, 0, 1000).items
+    /** 要翻好几页的都得说明是哪一次登录，[pinned] 之后换过账号时直接失败，免得把两个人的拼在一起。下同 */
+    suspend fun savedAlbums(userId: Long, pinned: Any): List<CollectionRef> = all(MAX_LISTED, { it.key }) { savedAlbums(userId, it, 1000, pinned) }
+
+    /** 从头读到最后一页，翻页时重上的只留一份。平台一直说还有下一页，或者翻来翻去都是同一页时也会停下 */
+    private suspend fun <T> all(limit: Int, key: (T) -> String, load: suspend (offset: Int) -> NeteasePage<T>): List<T> {
+        val items = LinkedHashMap<String, T>()
+        var offset = 0
+        var page: NeteasePage<T>? = null
+        do {
+            val earlier = page
+            page = load(offset)
+            for (item in page.items) items.getOrPut(key(item)) { item }
+            offset += page.rows
+        } while (page.hasMore && page.rows > 0 && !page.repeats(earlier) && offset < limit)
+        return items.values.toList()
+    }
 
     /** 接口不说还有没有下一页，读到空的一页为止 */
-    suspend fun savedAlbums(userId: Long, offset: Int, limit: Int): NeteasePage<CollectionRef> {
-        val rows = transport.eapi("/mine/rn/resource/list", host = "interface3") {
+    suspend fun savedAlbums(userId: Long, offset: Int, limit: Int, pinned: Any? = null): NeteasePage<CollectionRef> {
+        val rows = transport.eapi("/mine/rn/resource/list", host = "interface3", pinned) {
             put("userId", userId.toString())
             put("offset", offset.toString())
             put("limit", limit.toString())
@@ -53,19 +74,19 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
             val info = item["dataInfo"]
             info["data"].toNeteaseAlbum()?.let { album -> album.copy(coverUrl = httpsUrl(info.string("picUrl")) ?: album.coverUrl) }
         }
-        return NeteasePage(albums, rows.size, hasMore = rows.isNotEmpty())
+        return NeteasePage(albums, rows, hasMore = rows.isNotEmpty())
     }
 
-    suspend fun followedArtists(): List<CollectionRef> = followedArtists(0, 100).items
+    suspend fun followedArtists(pinned: Any): List<CollectionRef> = all(MAX_LISTED, { it.key }) { followedArtists(it, 100, pinned) }
 
-    suspend fun followedArtists(offset: Int, limit: Int): NeteasePage<CollectionRef> {
-        val root = transport.weapi("/artist/sublist") {
+    suspend fun followedArtists(offset: Int, limit: Int, pinned: Any? = null): NeteasePage<CollectionRef> {
+        val root = transport.weapi("/artist/sublist", pinned) {
             put("limit", limit)
             put("offset", offset)
             put("total", true)
         }.requireNeteaseOk("followed artists")
         val rows = root.list("data")
-        return NeteasePage(rows.mapNotNull { it.toNeteaseArtist() }, rows.size, root.bool("hasMore"))
+        return NeteasePage(rows.mapNotNull { it.toNeteaseArtist() }, rows, root.bool("hasMore"))
     }
 
     /** 收藏的别人的歌单。接口把自己建的也放在一起，要挑出来 */
@@ -77,45 +98,40 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         }.requireNeteaseOk("saved playlists")
         if (root["playlist"] !is JsonArray) throw NeriException(ErrorKind.BAD_RESPONSE, "no list of playlists")
         val rows = root.list("playlist")
-        return NeteasePage(rows.filter { it["creator"].long("userId") != userId }.mapNotNull { it.toNeteasePlaylist() }, rows.size, root.bool("more"))
+        return NeteasePage(rows.filter { it["creator"].long("userId") != userId }.mapNotNull { it.toNeteasePlaylist() }, rows, root.bool("more"))
     }
 
     /**
      * 在 [session] 那个账号里收藏或取消收藏一张歌单。[checkToken] 只有收藏时要，取不到就不带。
      *
-     * 都准备好以后再问一次 [isWanted]，不要了就不发
+     * 都准备好以后再问一次 [isWanted]，不要了就不发，返回 false
      */
-    suspend fun setSubscribed(playlistId: Long, subscribed: Boolean, session: Any, checkToken: String?, isWanted: suspend () -> Boolean) {
+    suspend fun setSubscribed(playlistId: Long, subscribed: Boolean, session: Any, checkToken: String?, isWanted: suspend () -> Boolean): Boolean {
         val token = checkToken?.takeIf { subscribed && it.isNotBlank() }
         val answer = transport.asWebPlayer(neteasePlaylistSubscriptionPath(subscribed), session, token) { csrf ->
             if (isWanted()) buildNeteasePlaylistSubscriptionParams(playlistId, csrf, token) else null
-        } ?: return
+        } ?: return false
         if (answer.int("code") == null) throw NeriException(ErrorKind.BAD_RESPONSE, "netease subscribe: no code")
         // 本来就收藏着，也算收藏好了
-        if (subscribed && answer.int("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE) return
+        if (subscribed && answer.int("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE) return true
         answer.requireNeteaseOk("subscribe")
+        return true
     }
 
-    suspend fun cloudDrive(ref: CollectionRef): CollectionDetail {
-        val songs = ArrayList<Song>()
-        // 认不出的文件会跳过，翻页要按服务器给的条数算
-        var offset = 0
-        while (offset < MAX_CLOUD_SONGS) {
-            val page = cloudSongs(offset)
-            songs += page.items
-            offset += page.rows
-            if (page.rows == 0 || !page.hasMore) break
-        }
+    suspend fun cloudDrive(ref: CollectionRef, pinned: Any): CollectionDetail {
+        val songs = all(MAX_CLOUD_SONGS, Song::key) { cloudSongs(it, pinned) }
         return CollectionDetail(ref.copy(trackCount = songs.size, coverUrl = songs.firstNotNullOfOrNull { it.coverUrl }), songs = songs)
     }
 
-    suspend fun cloudSongs(offset: Int): NeteasePage<Song> {
-        val root = transport.weapi("/v1/cloud/get") {
+    suspend fun cloudSongs(offset: Int, pinned: Any? = null): NeteasePage<Song> {
+        val root = transport.weapi("/v1/cloud/get", pinned) {
             put("offset", offset)
             put("limit", CLOUD_PAGE)
         }.requireNeteaseOk("cloud drive")
         val rows = root.list("data")
-        return NeteasePage(rows.mapNotNull { it.toCloudSong() }, rows.size, root.bool("hasMore"))
+        // 有时不说还有没有下一页，只给总数
+        val hasMore = if (root.string("hasMore") != null) root.bool("hasMore") else offset + rows.size < (root.int("count") ?: 0)
+        return NeteasePage(rows.mapNotNull { it.toCloudSong() }, rows, hasMore)
     }
 
     /** 没匹配到曲库的上传文件，歌曲信息是空的，只能用上传时读到的标签 */
@@ -127,7 +143,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
             song.copy(
                 id = id,
                 artist = song.artist.ifBlank { string("artist").orEmpty() },
-                album = song.album.ifBlank { string("album").orEmpty() }
+                album = song.album.ifBlank { string("album").orEmpty() },
+                durationMs = song.durationMs.takeIf { it > 0 } ?: this["simpleSong"].long("dt")?.takeIf { it > 0 } ?: long("duration")?.takeIf { it > 0 } ?: 0L
             )
         }
     }
@@ -167,7 +184,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     suspend fun likedIds(userId: Long, pinned: Any? = null): List<Long> {
         val root = transport.weapi("/song/like/get", pinned) { put("uid", userId.toString()) }.requireNeteaseOk("liked ids")
         if (root["ids"] !is JsonArray) throw NeriException(ErrorKind.BAD_RESPONSE, "liked ids missing")
-        return root.list("ids").mapNotNull { it.asText()?.toLongOrNull() }
+        // 少读出一首，同步时就会当成用户取消了它
+        return root.list("ids").map { it.asText()?.toLongOrNull() ?: throw NeriException(ErrorKind.BAD_RESPONSE, "liked ids are incomplete") }
     }
 
     suspend fun ownPlaylists(userId: Long): List<CollectionRef> =
@@ -204,7 +222,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     suspend fun addTracks(playlistId: String, ids: List<Long>, pinned: Any? = null): NeteaseAnswer = answer { changeTracks("add", playlistId, ids, pinned) }
 
     suspend fun removeTracks(playlistId: String, ids: List<Long>, pinned: Any?) {
-        changeTracks("del", playlistId, ids, pinned).requireNeteaseOk("remove songs")
+        changeTracks("del", playlistId, ids, pinned).requireNeteaseDone("remove songs")
     }
 
     private suspend fun changeTracks(change: String, playlistId: String, ids: List<Long>, pinned: Any?): JsonObject =
@@ -238,7 +256,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     private suspend fun answer(request: suspend () -> JsonObject): NeteaseAnswer = try {
         request().let { NeteaseAnswer(it.int("code") ?: -1, it.string("message") ?: it.string("msg")) }
     } catch (error: NeriException) {
-        NeteaseAnswer(-1, error.message)
+        NeteaseAnswer(if (error.kind == ErrorKind.LOGIN_REQUIRED) 301 else -1, error.message)
     }
 
     /** 雷达歌单的编号是固定的，名字和封面随账号每天变 */
@@ -264,5 +282,6 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         private val RADARS = listOf("5320167908", "5362359247", "5300458264", "5327906368", "5341776086")
         private const val CLOUD_PAGE = 200
         private const val MAX_CLOUD_SONGS = 20_000
+        private const val MAX_LISTED = 10_000
     }
 }

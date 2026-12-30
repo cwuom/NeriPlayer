@@ -16,6 +16,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 - Data is stored locally by default.
 - GitHub / WebDAV sync is optional. It syncs metadata such as playlists, favorites, recent plays, and playback stats, not media files.
 - The Listen Together server lives in `np-submodule/NeriPlayer-LTW`, built on Cloudflare Workers and Durable Objects.
+- What the desktop app shares is in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core), included here as the submodule `np-submodule/NeriPlayer-Core`: the sound engine, lyric alignment, the spectrogram part of vocal separation, mod runtime scripts and examples, the YouTube solver scripts, the field numbers of sync, and the test vectors.
 
 ---
 
@@ -51,10 +52,10 @@ Documentation conventions:
 | --- | --- |
 | Android Studio | Latest stable version |
 | JDK | Compile target 17; Android 16 JVM tests in `:app` and `:playback:runtime` need 21 |
-| Kotlin | 2.4.10, JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
+| Kotlin | 2.5.0, JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`, set by the Android build script |
 | Node.js | 22, for Listen Together Worker checks |
@@ -64,11 +65,13 @@ Documentation conventions:
 Environment notes:
 
 - The repository uses Git submodules. Clone with `--recursive`, or run `git submodule update --init --recursive`.
+- Changes to `np-submodule/NeriPlayer-Core` start as a pull request in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core). After the merge, move the submodule to the new commit on its `main`. A pull request here must not point to a commit on a Core branch. When a file linked from `docs/mod` has changed, CI says so; run `python3 -B docs/mod/tools/core_links.py --write` to update the links.
 - The build script reads the Git short commit hash for the version name, so Git must be installed.
 - `build-logic` targets Java / Kotlin 17. `ksp-annotations` and `ksp-processor` use JDK 17 toolchains, so keep JDK 17 installed.
 - The Android 16 Robolectric sandbox in `:app` and `:playback:runtime` needs JDK 21.
 - For the full test suite or `verifyModularization`, set the Gradle JDK / `JAVA_HOME` to 21 and keep a Gradle-discoverable JDK 17. Production bytecode still targets 17.
 - Dependency versions are managed in `gradle/libs.versions.toml` and each module's `build.gradle.kts`.
+- Renovate proposes dependency updates. The rules are in `.github/renovate.json5`; the part shared by the three repositories and how to use it are described in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/blob/main/renovate/README.md). When a new dependency has to stay on the same version as another library, say so in the rules.
 - The app keeps resources for 15 languages, via the locale filter in `build-logic`. `values/` is English and Simplified Chinese is in `values-zh/`.
 
 ---
@@ -173,6 +176,18 @@ Release builds ship the baseline / startup profiles in `app/src/release/generate
   ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest
   ```
 - CI does not run generation or benchmarks; release builds use the committed profiles.
+
+#### Before a release
+
+CI cannot plug in a DAC or behave like a vendor's system. This command lists what has changed since the last release and needs a real phone, with the steps to try and the pull requests behind it. The release workflow writes the same list to its summary:
+
+```bash
+python3 -B tools_pub/quality/device_risks.py
+```
+
+- Areas and steps are in `config/quality/device-risks.json`. After a problem that only a real device showed, add its path and step there
+- CI also installs the last published release, imports playlists, updates to the new package and checks that every song is still there in the same order and that the app can still read it (`.github/scripts/release_upgrade_check.py`)
+- The command asks `gh` for the last published release; use `--base` when offline. The release workflow also looks at which release the checks of this commit were updated from. When they tried none, or another release was published since, the list says so
 
 #### In-app updates and delta packages
 
@@ -399,13 +414,13 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `AudioEffectsAudioSink` sits in front of the USB / system output sink and runs the `dsp/` engine of `:native` on 16 / 24 / 32-bit integer and float PCM.
 - When neutral or off, audio passes through unchanged and offload stays allowed.
 - USB exclusive output bypasses it by default to stay bit-perfect.
-- Effect configuration, built-in presets, codecs, and DSP parameter mapping live in `playback/effects` of `:model`. Parameter indices match `dsp/neri_dsp_params.h`.
+- Effect configuration, built-in presets, codecs, and DSP parameter mapping live in `playback/effects` of `:model`. Parameter indices match `native/dsp/neri_dsp_params.h` of NeriPlayer-Core, and `NeriDspParamsTest` compares them one by one.
 
 **Runtime and audio processing in `:playback:logic`**
 
 - PCM channel balance, loudness normalization, and audio visualization live in `audio/processing` and `audio/reactive`. `audio/processing` depends only on `media3.common`; the per-track loudness cache, ReplayGain / R128 tag reading, and the `AudioSink` wrapper that reads the tags live in `audio/loudness` of `:playback:runtime`. The cache stores measurements keyed by stable track identity plus the actual playing source, not gains, so old entries follow later changes to the boost limit or source offsets.
 - `runtime/stats`, `runtime/progress`, `runtime/transport`, and `runtime/quality` handle stat collection, playback progress, transport, and quality control. The host provides side effects through the matching Ports.
-- Playback commands and song startup live in `playback/start/PlaybackStartCommands.kt` and `playback/start/SongPlaybackStart.kt`. Transport and queue advancement live in `playback/PlaybackTransport.kt` and `playback/PlaybackQueueNavigation.kt`.
+- Playback commands and song startup live in `playback/start/PlaybackStartCommands.kt` and `playback/start/SongPlaybackStart.kt`. A start is split into one small class per stage in `playback/start/stage/`, and `SongPlaybackStart` only keeps their order: put new behavior into the stage it belongs to instead of adding constructor parameters to `SongPlaybackStart`. Transport and queue advancement live in `playback/PlaybackTransport.kt` and `playback/PlaybackQueueNavigation.kt`.
 
 **Queue state (`queue/state` and `queue/policy` in `:playback:logic`)**
 
@@ -536,8 +551,9 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 **`modules/native/src/main/cpp/`**
 
 - `crash/`: native crash handling.
-- `dsp/`: PCM effects engine. Its host tests live in `tests/dsp/` and run separately from the USB host gate.
-- `cmake/`: shared compile options.
+- `dsp/`, `vocalsep/`, `lyricalign/`: JNI only. The effects engine, the transforms of vocal separation and lyric alignment are implemented in `np-submodule/NeriPlayer-Core/native`.
+- `tests/dsp/`: runs the host tests of Core and the crash signal test, separately from the USB host gate.
+- `cmake/`: shared compile options, and `NeriCoreSources.cmake`, which brings in Core.
 - `usb/` is split into `control/`, `exclusive/`, `feedback/`, `iso/`, `pcm/`, `uac1/`, and `uac2/`, with host tests in `tests/usb/`.
 - `third_party/libusb/`: third-party libusb and its Android configuration.
 - CMake targets link by responsibility, and the `:native` AAR supplies `lib_neri.so`.
@@ -583,7 +599,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - The `RuntimeShader` fluid / audio-reactive background and advanced blur are enabled on Android 13+ only. Cover blur supports Android 9+, so keep the fallback path for older versions when changing animations.
 - Phonetic lyrics come from platform-provided phonetic lyrics or the phonetic field of embedded word-level lyrics. Without phonetic data, nothing is synthesized and no empty second line is shown.
 - Lyric sharing sends lyric card files from the cache directory through `FileProvider`. These files are cleanable cache, not user downloads.
-- The Lyricon / SuperLyric position feed pushes every 200 ms on its own, anchored to elapsed realtime.
+- The Lyricon position feed pushes every 200 ms on its own, anchored to elapsed realtime. A SuperLyric 4.x module receives the whole song once and follows the media session itself; a 3.x module gets one line at a time from the same feed.
 - When changing the player progress interval, check foreground / background lyric timing and SuperLyric alignment.
 
 #### Playback fallback and cache
@@ -935,7 +951,7 @@ Verification commands:
 #### 15. Modify home-screen widgets, launcher shortcuts, or global feedback
 
 1. The widget entry is `widget/PlaybackWidgetProviders.kt`, and state and color extraction are in `PlaybackWidgetState.kt` and `PlaybackWidgetVisuals.kt`.
-2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent. Gate Android 12 features such as size-mapped RemoteViews, `setViewLayoutWidth/Height`, `setAlpha`, and `setColorStateList` behind `usesResponsivePlaybackWidgetRemoteViews()`, so Honor launchers fall back to a single RemoteViews.
+2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent. Gate Android 12 features such as size-mapped RemoteViews, `setViewLayoutWidth/Height`, `setAlpha`, and `setColorStateList` behind `usesResponsivePlaybackWidgetRemoteViews()`, so Honor launchers fall back to a single RemoteViews. Honor launchers on Android 12 and older use `layout/widget_playback_4x2*_basic.xml` instead, which is also the initial layout of the 4x2 widget. Change both copies when changing how the 4x2 widget looks, and do not reference `@android:dimen` or new theme attributes directly in a layout.
 3. Playback actions end up in `AudioPlayerService`. A new action needs a check of foreground-service start policy, MediaSession state refresh, and feedback when there is no song or it is buffering.
 4. Launcher shortcuts are mapped by `navigation/LauncherShortcuts.kt`. When adding one, update `res/xml/shortcuts.xml`, localized strings, and `LauncherShortcutsTest`.
 5. Global Snackbars go through `AppFeedback` / `ViewSnackbar`. Pages do not each hold a SnackbarHost that cannot show across overlays.
@@ -994,7 +1010,7 @@ Automatic CI:
 - Candidate APKs build in parallel with tests. All three Native USB host profiles and DSP checks with and without ASan/UBSan run before packaging.
 - Final publication waits for the JVM, lint, Worker, and emulator jobs, then verifies candidate artifact identity and test reports. Shard zero validates library routes against actual sources under `modules/**/src/androidTest/{java,kotlin}`, then independently discovers all non-manual app and library tests; the union of executed cases must match that inventory exactly. A new instrumented library fails when unregistered or omitted from the lane; `baselineprofile` is a separate performance collection target.
 - Inventory discovery batches the app and all selected library connected tasks into one Gradle invocation with `log=true` and `--no-parallel`, using the same emulator serially. It clears all target reports first and archives them together. Every module must produce a nonempty report; successful discovery removes those reports so they cannot count as executed tests.
-- Separate compatibility jobs execute the legacy WAL frozen fallback case on an API 34 phone and the first-start layout case on an API 35 tablet. Both lanes use `log=false` and require exactly the target case to pass; skipped cases and unmet assumptions fail. Their reports stay outside the regular shard union and receive a separate check in the final aggregate gate.
+- Separate compatibility jobs start the app, open the main pages, play a local song and upgrade old databases on an API 28 phone, execute the legacy WAL frozen fallback case on an API 34 phone, and the first-start layout case on an API 35 tablet. All three lanes use `log=false` and require exactly the target cases to pass; skipped cases and unmet assumptions fail. Their reports stay outside the regular shard union and receive a separate check in the final aggregate gate.
 
 Manual Release:
 
@@ -1008,7 +1024,7 @@ Manual Release:
 
 Extra verification:
 
-- Older Android versions such as API 28, other tablet scenarios, and real DACs need additional verification according to change risk. Regular emulator shards use an API 35 phone configuration; the compatibility jobs cover only the two targeted regressions above.
+- API 29 to 33, other tablet scenarios, and real DACs need additional verification according to change risk. Regular emulator shards use an API 35 phone configuration; the compatibility jobs cover only the targeted cases above.
 - The independent Native CI four-ABI Debug build is outside the main CI aggregate dependency graph. Main CI normally packages arm64 Release, while manual/Nightly releases build and verify Release APKs for all four ABIs.
 - Real hardware is not a prerequisite for every release.
 
@@ -1056,7 +1072,7 @@ Complete at least the following checks before submitting.
    ```
    - The host gate runs one fixed CTest set.
    - The Android build must produce a non-empty `lib_neri.so` for each of `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
-7. For DSP changes, run its host tests separately:
+7. After moving the Core submodule or changing the JNI of the DSP, run the host tests separately:
    ```bash
    cmake -S modules/native/src/main/cpp/tests/dsp -B .tmp/dsp-host -DCMAKE_BUILD_TYPE=Release
    cmake --build .tmp/dsp-host --parallel
@@ -1121,6 +1137,7 @@ Function length and allowlists:
 - The [module graph](docs/architecture/module-graph.md) is generated by `python3 -B tools_pub/quality/module_graph.py --write`. Regenerate it after changing module dependencies or the first paragraph of a module README; `verifyModuleBoundaries` fails when it is stale.
 - Test lookups of non-public members by name (`getDeclaredField`, `declaredMemberProperties`, ...) are capped per module by `config/quality/test-reflection-budget.json` and may only decrease. When a test needs to swap global state, give the class under test a `@VisibleForTesting` hook; the global hosts already have `replaceForTest`. After removing reflection, run `python3 -B tools_pub/quality/reflection_budget.py --tighten`.
 - Changes to `config/quality/` and `tools_pub/quality/` need maintainer approval (see `.github/CODEOWNERS`).
+- Before you push, run `python3 -B tools_pub/quality/quick_check.py --tests`, which covers only what the change touches. When a gate is red, change the code; do not relax the gate or weaken a test. See [No shortcuts](tools_pub/quality/README_EN.md#no-shortcuts).
 
 #### Splitting conventions
 

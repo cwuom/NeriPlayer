@@ -10,6 +10,8 @@ final class Wallpaper {
     @ObservationIgnored private let file = URL.applicationSupportDirectory.appending(path: "wallpaper.jpg")
     @ObservationIgnored private var original: UIImage?
     @ObservationIgnored private var rendering: Task<Void, Never>?
+    /// 选一张或清除一次就加一。照片可能要从云端下载，等到的时候也许早就换了主意
+    @ObservationIgnored private var turn = 0
 
     /// 启动时调用，没设过背景就什么都不做
     func load(blur: Double) {
@@ -18,15 +20,22 @@ final class Wallpaper {
         render(blur: blur, delay: false)
     }
 
-    func set(_ data: Data, blur: Double) async -> Bool {
-        guard let picture = await ImagePipeline.decode(data, pixels: 2048), let encoded = picture.jpegData(compressionQuality: 0.88),
-              (try? encoded.write(to: file, options: .atomic)) != nil else { return false }
+    /// 换成刚选的那张。等的时候又选了别的或清除了，就什么都不做，返回 nil
+    func set(blur: () -> Double, reading: () async -> Data?) async -> Bool? {
+        turn += 1
+        let mine = turn
+        guard let data = await reading() else { return mine == turn ? false : nil }
+        let picture = await ImagePipeline.decode(data, pixels: 2048)
+        guard mine == turn else { return nil }
+        guard let picture, let encoded = picture.jpegData(compressionQuality: 0.88), (try? encoded.write(to: file, options: .atomic)) != nil else { return false }
         original = picture
-        render(blur: blur, delay: false)
+        // 等的时候可能又拖过滑块
+        render(blur: blur(), delay: false)
         return true
     }
 
     func remove() {
+        turn += 1
         rendering?.cancel()
         original = nil
         withAnimation(Motion.gentle) { image = nil }

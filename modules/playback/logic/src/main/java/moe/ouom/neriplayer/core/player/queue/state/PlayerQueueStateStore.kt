@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.core.player.queue.state
+import java.util.IdentityHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.playingRow
 import moe.ouom.neriplayer.data.model.SongItem
 
 class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
@@ -15,6 +17,10 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
         field = MutableStateFlow<List<SongItem>>(emptyList())
     val shuffleModeFlow: StateFlow<Boolean>
         field = MutableStateFlow(false)
+
+    /** 同一首歌排了几次时，换到另一次上歌没有变，只有这里看得出来 */
+    val currentIndexFlow: StateFlow<Int>
+        field = MutableStateFlow(PlayerQueueSessionSnapshot().queue.currentIndex)
 
     fun snapshot(): PlayerQueueSnapshot = current.queue
 
@@ -46,19 +52,34 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
         PlayerQueueSnapshot.from(updated, snapshot.currentIndex)
     }
 
-    fun updateSongMatching(
-        song: SongItem,
-        transform: (SongItem) -> SongItem?
-    ): SongItem? {
-        var updatedSong: SongItem? = null
-        updatePlaylist { playlist ->
-            val index = playlist.indexOfFirst { identity.sameIdentity(it, song) }
-            if (index < 0) return@updatePlaylist null
-            val updated = transform(playlist[index]) ?: return@updatePlaylist null
-            updatedSong = updated
-            playlist.toMutableList().also { it[index] = updated }
+    /**
+     * 改 [song] 的内容，返回改好的歌。队列里没有它，或者 [transform] 不想改时返回 null，队列不动
+     *
+     * 同一首歌排了几次时每一份都改，随机播放前的顺序里也改：只改一份的话，换到另一份又是旧的，
+     * 几份内容不同还会让关闭随机播放时分不清哪一份原来在哪里。先问在播的那份，别的份只在它要改时才去找
+     *
+     * [transform] 要照着给它的那一份改，每次给出新的对象：几份成了同一个对象，就再也分不清哪一份在播
+     */
+    fun updateSongMatching(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? = synchronized(lock) {
+        val queue = current.queue
+        val row = queue.playlist.playingRow(song, queue.currentIndex, identity::sameIdentity)
+        val before = queue.playlist.getOrNull(row) ?: return@synchronized null
+        val updated = transform(before) ?: return@synchronized null
+        // 两边的顺序用的是同一批对象，改完也要是同一批，还原时才认得出每一份
+        val edited = IdentityHashMap(mapOf(before to updated))
+        projectSongs { songs ->
+            songs.map { if (identity.sameIdentity(it, song)) edited.getOrPut(it) { transform(it) ?: it } else it }
         }
-        return updatedSong
+        updated
+    }
+
+    /**
+     * 队列里和 [song] 同一份的那首，没有时是 null。要改文件、存记录时用它，同一首歌的另一份不能顶替
+     *
+     * 只想让改动显示出来时用 [updateSongMatching]，那边每一份都改
+     */
+    fun songMatching(song: SongItem): SongItem? = current.queue.let { queue ->
+        queue.playlist.getOrNull(queue.playlist.playingRow(song, queue.currentIndex, identity::isSameCopy))
     }
 
     fun projectSongs(transform: (List<SongItem>) -> List<SongItem>): Boolean = synchronized(lock) {
@@ -148,6 +169,7 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
     private fun publishLocked(next: PlayerQueueSessionSnapshot) {
         current = next
         playlistFlow.value = next.queue.playlist
+        currentIndexFlow.value = next.queue.currentIndex
         shuffleModeFlow.value = next.shuffleEnabled
     }
 }

@@ -25,6 +25,9 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionAction
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
@@ -34,6 +37,9 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortSheet
 import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
 import moe.ouom.neriplayer.ui.screen.playlist.sort.labelRes
 import moe.ouom.neriplayer.ui.screen.playlist.sort.localPlaylistSortHint
+import moe.ouom.neriplayer.ui.screen.playlist.sourcesync.PlaylistSourceSyncDetailAction
+import moe.ouom.neriplayer.ui.screen.playlist.sourcesync.PlaylistSourceSyncDetailBannerHost
+import moe.ouom.neriplayer.ui.screen.playlist.sourcesync.PlaylistSourceSyncDetailSheetHost
 import moe.ouom.neriplayer.ui.component.common.LazyListItemKeys
 import moe.ouom.neriplayer.ui.component.playlist.NeteaseRemotePlaylistPickerDialog
 import moe.ouom.neriplayer.data.identity.identity
@@ -57,7 +63,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
@@ -177,6 +182,7 @@ internal fun LocalPlaylistDetailModernContent(
         var curationSongs by remember(playlistId) { mutableStateOf<List<SongItem>?>(null) }
         var showSortSheet by remember(playlistId) { mutableStateOf(false) }
         var showHistorySheet by remember(playlistId) { mutableStateOf(false) }
+        var showSourceSyncSheet by remember(playlistId) { mutableStateOf(false) }
         val sortFieldLabel = stringResource(sort.order.field.labelRes())
         // 排序视图下多选没有拖动手柄，进入多选时说明原因
         LaunchedEffect(selectionMode) {
@@ -187,9 +193,6 @@ internal fun LocalPlaylistDetailModernContent(
             }
         }
         val canCurateTab = remember(tabSongs) { !PlaylistCurationSongs(tabSongs).isEmpty }
-        val selectedDownloadableSongs = remember(selectedSongsForAction) {
-            playlistDownloadCandidates(selectedSongsForAction)
-        }
         LaunchedEffect(selectionMode, canReorderCurrentSongs) {
             if (!selectionMode || !canReorderCurrentSongs) showInsertDialog = false
         }
@@ -309,7 +312,17 @@ internal fun LocalPlaylistDetailModernContent(
             snackbarHostState = snackbarHostState,
             onBack = onBack,
             selectionCount = if (selectionMode) selectedKeysState.value.size else null,
+            selectedSongs = { selectedSongsForAction },
             onExitSelection = { exitSelectionMode() },
+            selectionTools = SelectionTools(
+                onAddToPlaylist = { exportRequest = it },
+                onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) },
+                canFavorite = !isFavorites,
+                onMove = SelectionAction(!blockSync) { showInsertDialog = true }.takeIf { canReorderCurrentSongs },
+                onSync = SelectionAction(!syncInProgress) { openNeteaseRemotePlaylistPicker() },
+                removal = SelectionRemoval(enabled = !(isLocalFilesPlaylist && deletionInProgress)) { showDeleteMultiConfirm = true },
+                busy = insertInProgress
+            ),
             onLocatePlaying = if (currentIndexInDisplay >= 0) {
                 {
                     scope.launch {
@@ -345,6 +358,11 @@ internal fun LocalPlaylistDetailModernContent(
                 }
 
                 if (!isSystemPlaylist) {
+                    PlaylistSourceSyncDetailAction(
+                        playlistId = playlistId,
+                        isSystemPlaylist = isSystemPlaylist,
+                        onOpenSheet = { showSourceSyncSheet = true }
+                    )
                     HapticIconButton(onClick = {
                         renameText =
                             playlistNameFieldValue(playlist.name, maxNameLength)
@@ -372,38 +390,6 @@ internal fun LocalPlaylistDetailModernContent(
                     selectedKeys = selectedKeysState.value,
                     displayedKeys = displayedSongKeys
                 )
-                if (selectedDownloadableSongs.isNotEmpty()) {
-                    HapticIconButton(
-                        onClick = {
-                            val selectedSongs = selectedDownloadableSongs
-                            if (selectedSongs.isNotEmpty()) {
-                                showDownloadManager = startMissingSongDownloads(context, selectedSongs)
-                                exitSelectionMode()
-                            }
-                        },
-                        enabled = !insertInProgress
-                    ) {
-                        Icon(
-                            Icons.Outlined.Download,
-                            contentDescription = stringResource(CoreCommonR.string.cd_download_selected)
-                        )
-                    }
-                }
-                HapticIconButton(
-                    onClick = {
-                        if (selectedKeysState.value.isNotEmpty()) {
-                            showDeleteMultiConfirm = true
-                        }
-                    },
-                    enabled = selectedKeysState.value.isNotEmpty() &&
-                            !insertInProgress &&
-                            !(isLocalFilesPlaylist && deletionInProgress)
-                ) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = stringResource(CoreCommonR.string.common_delete_selected)
-                    )
-                }
                 PlaylistSelectionActions(
                     allSelected = allSelected,
                     onToggleSelectAll = {
@@ -412,18 +398,7 @@ internal fun LocalPlaylistDetailModernContent(
                             displayedKeys = displayedSongKeys
                         )
                     },
-                    canExport = selectedKeysState.value.isNotEmpty(), onExport = { showExportSheet = true },
                     selectedSongs = { selectedSongsForAction },
-                    canSync = selectedKeysState.value.isNotEmpty() && !syncInProgress,
-                    onSync = { openNeteaseRemotePlaylistPicker() },
-                    canInsert = canReorderCurrentSongs &&
-                            selectedKeysState.value.isNotEmpty() &&
-                            !blockSync && !insertInProgress,
-                    onInsert = if (canReorderCurrentSongs) {
-                        { showInsertDialog = true }
-                    } else {
-                        null
-                    },
                     canCurate = !PlaylistCurationSongs(selectedSongsForAction).isEmpty,
                     onCurate = if (canCurateTab) {
                         {
@@ -436,6 +411,14 @@ internal fun LocalPlaylistDetailModernContent(
                 )
             },
             beforeList = { playlistTopBarColor ->
+                PlaylistSourceSyncDetailBannerHost(
+                    playlistId = playlistId,
+                    isSystemPlaylist = isSystemPlaylist,
+                    backgroundColor = playlistTopBarColor,
+                    offlineMode = offlineMode,
+                    snackbarHostState = snackbarHostState,
+                    onOpenSheet = { showSourceSyncSheet = true }
+                )
                 if (isLocalFilesPlaylist && shouldShowDownloadedSongDeleteProgress(
                         deleteProgress, deletingSongCount, deleteFailureDismissed
                     )
@@ -532,7 +515,7 @@ internal fun LocalPlaylistDetailModernContent(
                             offlineMode = offlineMode,
                             selectionMode = selectionMode,
                             selected = songKey in selectedKeysState.value,
-                            current = currentSongLookup.contains(song),
+                            current = playingSongKey != null && song.stableKey() == playingSongKey,
                             playing = isPlaying,
                             downloaded = songKey in downloadedSongKeys ||
                                 rememberSongDownloaded(song, downloadPresenceVersion),
@@ -832,8 +815,9 @@ internal fun LocalPlaylistDetailModernContent(
                         },
                         confirmButton = {
                             HapticTextButton(
-                                enabled = !deletesDownloadedSongs || !deletionInProgress,
+                                enabled = count > 0 && (!deletesDownloadedSongs || !deletionInProgress),
                                 onClick = {
+                                    if (selectedKeysState.value.isEmpty()) return@HapticTextButton
                                     if (deletesDownloadedSongs) {
                                         val songsToDelete = selectedDownloadedSongsForAction
                                         deletingSongCount = songsToDelete.size
@@ -895,9 +879,8 @@ internal fun LocalPlaylistDetailModernContent(
                                     val expectedSongs = if (removeAll) {
                                         emptyList()
                                     } else {
-                                        songsToRemove = localSongs.filter {
-                                            it.stableKey() in selectedKeys
-                                        }
+                                        songsToRemove = selectedSongsInSourceOrder(previousSongs, selectedKeys)
+                                        if (songsToRemove.isEmpty()) return@HapticTextButton
                                         val removeIdentities =
                                             songsToRemove.map { it.identity() }.toSet()
                                         localSongs.filterNot { it.identity() in removeIdentities }
@@ -939,7 +922,7 @@ internal fun LocalPlaylistDetailModernContent(
                 }
 
                 // 多选导出
-                if (showExportSheet) {
+                exportRequest?.let { request ->
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.local_playlist_export_to),
                         playlists = allPlaylists.filter {
@@ -948,13 +931,10 @@ internal fun LocalPlaylistDetailModernContent(
                                 context
                             )
                         },
-                        selectedCount = selectedKeysState.value.size,
-                        onDismissRequest = { showExportSheet = false },
+                        selectedCount = request.songs.size,
+                        onDismissRequest = { exportRequest = null },
                         onCreateAndExport = { name ->
-                            val songs = selectedStoredLocalSongsForExport(
-                                storedSongs = tabSongs,
-                                selectedKeys = selectedKeysState.value
-                            )
+                            val songs = request.songs
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to
@@ -968,18 +948,15 @@ internal fun LocalPlaylistDetailModernContent(
                                             repository = repo,
                                             result = result
                                         )
+                                        if (result.isSuccess) request.onAdded()
                                     }
                                 ) {
                                     repo.createPlaylistWithPreparedSongs(name, songs)
                                 }
-                                exitSelectionMode()
                             }
                         },
                         onExportToPlaylist = { target ->
-                            val songs = selectedStoredLocalSongsForExport(
-                                storedSongs = tabSongs,
-                                selectedKeys = selectedKeysState.value
-                            )
+                            val songs = request.songs
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to,
@@ -997,17 +974,18 @@ internal fun LocalPlaylistDetailModernContent(
                                             targetPlaylistName = target.name,
                                             result = result
                                         )
+                                        if (result.isSuccess) request.onAdded()
                                     }
                                 ) {
                                     repo.addPreparedSongsToPlaylistWithResult(target.id, songs)
                                 }
-                                exitSelectionMode()
                             }
                         }
                     )
                 }
 
                 if (showExportAllSheet) {
+                    val exportSongs by rememberPlaylistExportSongs(tabSongs) { showExportAllSheet = false }
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.playlist_export_to_local),
                         playlists = allPlaylists.filter {
@@ -1019,7 +997,7 @@ internal fun LocalPlaylistDetailModernContent(
                         selectedCount = tabSongs.size,
                         onDismissRequest = { showExportAllSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = tabSongs
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to
@@ -1041,7 +1019,7 @@ internal fun LocalPlaylistDetailModernContent(
                             }
                         },
                         onExportToPlaylist = { target ->
-                            val songs = tabSongs
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to,
@@ -1080,56 +1058,26 @@ internal fun LocalPlaylistDetailModernContent(
                 }
 
                 pendingNeteaseRemoteSyncConfirm?.let { pending ->
-                    val supportedCount = pending.songs.size
-                    AlertDialog(
-                        onDismissRequest = { pendingNeteaseRemoteSyncConfirm = null },
-                        title = {
-                            Text(
-                                stringResource(
-                                    CoreCommonR.string.local_playlist_sync_netease_partial_confirm_title
-                                )
+                    PendingNeteaseRemoteSyncDialog(
+                        pending = pending,
+                        onConfirm = {
+                            startNeteaseRemotePlaylistSync(
+                                target = pending.target,
+                                songs = pending.songs,
+                                unsupportedCount = pending.unsupportedCount
                             )
                         },
-                        text = {
-                            DialogMessage(
-                                "${
-                                    pluralStringResource(
-                                        AppR.plurals.local_playlist_sync_netease_partial_confirm_unsupported,
-                                        pending.unsupportedCount,
-                                        pending.unsupportedCount
-                                    )
-                                } ${
-                                    pluralStringResource(
-                                        AppR.plurals.local_playlist_sync_netease_partial_confirm_target,
-                                        supportedCount,
-                                        supportedCount,
-                                        pending.target.name
-                                    )
-                                }"
-                            )
-                        },
-                        confirmButton = {
-                            HapticTextButton(
-                                onClick = {
-                                    startNeteaseRemotePlaylistSync(
-                                        target = pending.target,
-                                        songs = pending.songs,
-                                        unsupportedCount = pending.unsupportedCount
-                                    )
-                                }
-                            ) {
-                                Text(stringResource(CoreCommonR.string.action_confirm))
-                            }
-                        },
-                        dismissButton = {
-                            HapticTextButton(
-                                onClick = { pendingNeteaseRemoteSyncConfirm = null }
-                            ) {
-                                Text(stringResource(CoreCommonR.string.action_cancel))
-                            }
-                        }
+                        onDismiss = { pendingNeteaseRemoteSyncConfirm = null }
                     )
                 }
+
+                PlaylistSourceSyncDetailSheetHost(
+                    visible = showSourceSyncSheet,
+                    playlistId = playlistId,
+                    playlistName = headerDisplayName,
+                    offlineMode = offlineMode,
+                    onDismiss = { showSourceSyncSheet = false }
+                )
 
                 // 下载管理器
                 if (showDownloadManager) {
@@ -1247,3 +1195,46 @@ internal fun LocalPlaylistDetailModernContent(
 }
 
 private const val PLAYLIST_INSERT_SCROLL_SYNC_TIMEOUT_MS = 1_500L
+
+@Composable
+private fun PendingNeteaseRemoteSyncDialog(
+    pending: PendingNeteaseRemotePlaylistSync,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val supportedCount = pending.songs.size
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(CoreCommonR.string.local_playlist_sync_netease_partial_confirm_title))
+        },
+        text = {
+            DialogMessage(
+                "${
+                    pluralStringResource(
+                        AppR.plurals.local_playlist_sync_netease_partial_confirm_unsupported,
+                        pending.unsupportedCount,
+                        pending.unsupportedCount
+                    )
+                } ${
+                    pluralStringResource(
+                        AppR.plurals.local_playlist_sync_netease_partial_confirm_target,
+                        supportedCount,
+                        supportedCount,
+                        pending.target.name
+                    )
+                }"
+            )
+        },
+        confirmButton = {
+            HapticTextButton(onClick = onConfirm) {
+                Text(stringResource(CoreCommonR.string.action_confirm))
+            }
+        },
+        dismissButton = {
+            HapticTextButton(onClick = onDismiss) {
+                Text(stringResource(CoreCommonR.string.action_cancel))
+            }
+        }
+    )
+}

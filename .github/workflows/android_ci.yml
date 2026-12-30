@@ -18,6 +18,8 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
   pull_request:
     paths-ignore:
       - '**/*.md'
@@ -33,6 +35,12 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
+      # Android 构建不读 ios/，iOS 有自己的工作流；核对 iOS 共用清单的脚本测试改由 automation_checks.yml 跑
+      # 只在 PR 上跳过：签名发布要求主线上的那个提交有完整的 Android CI 记录
+      - 'ios/**'
+      - '.github/workflows/ios_*.yml'
   workflow_dispatch:
 
 permissions:
@@ -40,6 +48,8 @@ permissions:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.caching=true
+  # gradle.properties 里的参数让 JVM 只做快速编译，适合本机短任务；Lint 和发布构建要跑十几分钟，完整优化更快
+  CI_GRADLE_JVMARGS: -Xmx5g -XX:+UseParallelGC -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -61,6 +71,10 @@ jobs:
         with:
           # PR 合并提交的第一个父提交是基线，ratchet 需要它区分本 PR 引入的违规
           fetch-depth: 2
+
+      # 打包脚本的测试会检查共用仓库里的示例模组
+      - name: Fetch the shared core
+        run: git submodule update --init np-submodule/NeriPlayer-Core
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v5
@@ -86,11 +100,176 @@ jobs:
       - name: Check quality ratchets
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: python3 -B .github/scripts/quality_ratchets.py ${BASE_REF:+--base-ref "$BASE_REF"}
+        run: python3 -B .github/scripts/quality_ratchets.py --summary "$GITHUB_STEP_SUMMARY" ${BASE_REF:+--base-ref "$BASE_REF"}
 
       - name: Prepare shared build identity
         id: metadata
         run: python3 .github/scripts/release_artifacts.py prepare --github-output "$GITHUB_OUTPUT"
+
+  # 先跑改动碰到的那部分测试，不等别的作业；完整测试照样全跑
+  # 推送时也要有这个作业：它要是跳过，依赖它的发布作业会跟着跳过
+  quick-check:
+    name: Quick check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    outputs:
+      # 编译或测试没过才为 true；前面装工具失败不算
+      broken: ${{ steps.tests.outcome == 'failure' }}
+    steps:
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@v5
+        with:
+          # 合并提交和它的两个父提交就够对比了
+          fetch-depth: 2
+          submodules: recursive
+
+      - name: Choose the tests of this change
+        id: affected
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          tasks="$(python3 -B tools_pub/quality/quick_check.py --base HEAD^1 --print-tasks)"
+          echo "$tasks"
+          if [[ -n "$tasks" ]]; then echo "tests=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Set up JDK 21
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle cache
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Cache Robolectric Android SDKs
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-sdks-v1-
+
+      - name: Prepare CI Gradle wrapper and repositories
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: ./.github/actions/android-ndk
+
+      - name: Compile and test what this change touches
+        id: tests
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        env:
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
+        run: >-
+          python3 -B tools_pub/quality/quick_check.py --only-tests --base HEAD^1 --
+          --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          --init-script .github/scripts/jvm_test_retry.init.gradle
+
+      - name: Upload quick check reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: quick-check-reports
+          path: |
+            build/reports/quick-check/**
+            **/build/reports/tests/**
+            **/build/test-results/**/*.xml
+            **/build/reports/crap/*.md
+          if-no-files-found: ignore
+
+  # 修复：新测试在旧代码上必须失败；重构：旧测试在新代码上必须照样通过；其他 PR 列出改变了哪些行为
+  # 用哪个版本来判断写在 change_guard.yml，设置取自目标分支的提交，这个文件只负责准备环境
+  old-and-new-behavior:
+    name: Old and new behavior
+    needs: quick-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 标题决定哪些结果变红，重跑时要读到改过的标题
+      pull-requests: read
+    timeout-minutes: 90
+    # 推送时也要跑完：被跳过的任务会让后面的发布任务跟着跳过
+    # 快速检查的测试没过就先不比；它因为环境问题没跑成时照常比
+    if: >-
+      ${{ !cancelled() && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
+    steps:
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          submodules: recursive
+
+      - name: Check whether there is something to compare
+        id: plan
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: python3 -B tools_pub/quality/guard_tool.py verify --base HEAD^1 --plan | tee -a "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle cache
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Cache Robolectric Android SDKs
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-sdks-v1-
+
+      - name: Prepare CI Gradle wrapper and repositories
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: ./.github/actions/android-ndk
+
+      - name: Run the changed tests against the other version
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
+        run: |
+          # 重跑作业时事件里还是旧标题，所以现查一次
+          PR_TITLE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)" || PR_TITLE="$EVENT_TITLE"
+          export PR_TITLE
+          python3 -B tools_pub/quality/guard_tool.py verify --base HEAD^1 --json build/ci/behavior.json --logs "$RUNNER_TEMP/behavior-evidence"
+
+      - name: Upload the comparison
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: old-and-new-behavior
+          path: |
+            build/ci/behavior.json
+            ${{ runner.temp }}/behavior-evidence/**
+          if-no-files-found: ignore
 
   gradle-tests:
     name: Gradle tests
@@ -143,14 +322,19 @@ jobs:
         env:
           ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
         run: >-
-          python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :playback:logic:verifyCrap :playback:runtime:verifyCrap
+          python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/gradle-tests.log --
+          ./gradlew --continue :playback:logic:verifyCrap :playback:runtime:verifyCrap
           :lyrics:verifyCrap :platform:verifyCrap :platform:verifyDomainDependencies :sync:verifyCrap :sync:verifyDomainDependencies
           :local:verifySyncIntegrationCrap :download:logic:verifyCrap :download:runtime:verifyCrap
           :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap :mod:verifyCrap
-          verifyModularization -x verifyLint --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          verifyModularization -x verifyLint -x verifyMaintainabilityScore
+          --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
           --warning-mode all --stacktrace
+
+      - name: List all failures
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/scripts/ci_failures.py --log build/ci/gradle-tests.log --output build/ci/failures.json
 
       - name: Upload Gradle test reports
         if: always()
@@ -163,6 +347,7 @@ jobs:
             **/build/reports/crap/**
             **/build/reports/domain-dependencies/**
             **/build/reports/problems/**
+            build/ci/failures.json
           if-no-files-found: ignore
 
       # 测试全部通过时图片才完整；只有默认分支的图片会被拿来比较
@@ -236,29 +421,39 @@ jobs:
 
       - name: Run lint
         run: >-
-          python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew verifyLint --warning-mode all --stacktrace
+          python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/lint.log --
+          ./gradlew --continue verifyLint --parallel "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
+
+      - name: List all failures
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/scripts/ci_failures.py --log build/ci/lint.log --output build/ci/failures.json
 
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: gradle-lint-reports
-          path: '**/build/reports/lint-results-debug.html'
+          path: |
+            **/build/reports/lint-results-debug.html
+            build/ci/failures.json
           if-no-files-found: ignore
 
   android-instrumented-tests:
     name: Android instrumented tests (${{ matrix.test_group }})
-    needs: ci-tooling
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
+    needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     # 预留首轮失败后在新模拟器上整道重跑一次的时间
     timeout-minutes: 110
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
       ORG_GRADLE_PROJECT_buildVersionTimestamp: ${{ needs.ci-tooling.outputs.build_version_timestamp }}
-    # 普通 app 测试按四个模拟器并行，库模块只在 0 号分片完整运行
+    # 普通 app 测试按八个模拟器并行，库模块只在 0 号分片完整运行
+    # 用例按哈希取余分组，八分之 n 和八分之 n+4 原是同一组，所以两组用同一种图形后端
     strategy:
       fail-fast: false
       matrix:
@@ -273,19 +468,19 @@ jobs:
               :database:connectedDebugAndroidTest :local:connectedDebugAndroidTest :ltwlan:connectedDebugAndroidTest
               :playback:runtime:connectedDebugAndroidTest :sync:connectedDebugAndroidTest
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=0
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
           - shard: 1
             test_group: shard 1
-            # 该分片在 SwiftShader 宿主上重复掉线，用 ANGLE 路径隔离图形后端影响
+            # 这组用例在 SwiftShader 宿主上重复掉线，用 ANGLE 路径隔离图形后端影响
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
             module_tests: ""
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=1
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
@@ -297,7 +492,7 @@ jobs:
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
             module_tests: ""
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=2
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
@@ -309,13 +504,60 @@ jobs:
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
             module_tests: ""
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=3
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
-          # 完整宿主触摸回归使用独立的新 AVD，隔离套件间图形状态并保留全部断言
           - shard: 4
+            test_group: shard 4
+            emulator_gpu: swiftshader
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=4
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          - shard: 5
+            test_group: shard 5
+            # 与 1 号分片同组，沿用它的图形后端
+            emulator_gpu: swangle
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=5
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          - shard: 6
+            test_group: shard 6
+            # 与 2 号分片同组，沿用它的图形后端
+            emulator_gpu: swangle
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=6
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          - shard: 7
+            test_group: shard 7
+            # 与 3 号分片同组，沿用它的图形后端
+            emulator_gpu: swiftshader
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=7
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          # 完整宿主触摸回归使用独立的新 AVD，隔离套件间图形状态并保留全部断言
+          - shard: 8
             test_group: External Lyrics host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -323,7 +565,7 @@ jobs:
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
           # 真实 Activity 旋转单独运行，避免共享图形宿主的状态影响连续性回归
-          - shard: 5
+          - shard: 9
             test_group: Player rotation host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -331,7 +573,7 @@ jobs:
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
           # 冻结参考和生产玻璃图均在 SwiftShader 宿主掉线，独立 ANGLE 宿主保留完整渲染回归
-          - shard: 6
+          - shard: 10
             test_group: Glass rendering host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -390,6 +632,20 @@ jobs:
           echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
           python3 -B .github/scripts/prepare_android_emulator.py
 
+      # adb 日志只写“read failed”，内核事件能看出是 adb 还是模拟器先断开，只含端口和状态，不含传输内容
+      # 使用独立的追踪缓冲区，不会混入其他程序的记录；boot 时钟与 /proc/uptime 一致，便于换算
+      - name: Record who closes the adb connection
+        run: |
+          if ! sudo sh -ec '
+            mkdir /sys/kernel/tracing/instances/adb
+            cd /sys/kernel/tracing/instances/adb
+            echo boot > trace_clock
+            echo "sport == 5555 || dport == 5555" > events/sock/inet_sock_set_state/filter
+            echo 1 > events/sock/inet_sock_set_state/enable
+          '; then
+            echo "::warning::The kernel does not record who closes the adb connection"
+          fi
+
       - name: Run connected Android tests
         id: connected
         # 由下方步骤区分模拟器丢失与测试失败，测试失败仍会让作业失败
@@ -401,7 +657,9 @@ jobs:
           INSTRUMENTATION_APP_ARGUMENTS: ${{ matrix.app_test_arguments }}
           INSTRUMENTATION_COLLECT_FULL_INVENTORY: ${{ matrix.shard == 0 && 'true' || 'false' }}
           # 少量失败用例各自单独重跑一次，必须全部通过并以警告标注为不稳定用例
-          INSTRUMENTATION_FLAKY_RETRY_LIMIT: 3
+          # 四个分片时每个限 3 个，全部加起来 12 个；分成八个后每个限 1 个，拆分片不能让更多失败混过去
+          # 超出的分片在新模拟器上整道重跑，首轮失败的用例在那里必须真的通过，跳过不算
+          INSTRUMENTATION_FLAKY_RETRY_LIMIT: ${{ matrix.shard < 8 && 1 || 3 }}
         with: &connected-emulator
           api-level: 35
           target: google_apis
@@ -475,7 +733,7 @@ jobs:
           exit 1
 
       - name: Verify instrumented test routing
-        if: ${{ matrix.shard < 4 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' }}
+        if: ${{ matrix.shard < 8 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' }}
         shell: python
         env:
           TEST_GROUP: ${{ matrix.test_group }}
@@ -542,6 +800,20 @@ jobs:
             grep -Ei 'out of memory|oom-kill|oom_reaper|killed process|segfault|qemu' \
               > "$diagnostics_dir/kernel-filtered.txt" || true
 
+      # 两台模拟器共用同一个 adb 服务端，最后收集一次就包含两轮；事件时间是开机后的秒数，附上当前时间用于换算
+      - name: Save the adb server log and connection events
+        if: always()
+        shell: bash
+        run: |
+          diagnostics_dir=build/reports/emulator-host
+          if ! { mkdir -p "$diagnostics_dir" && cp "${TMPDIR:-/tmp}/adb.$UID.log" "$diagnostics_dir/adb-server.log"; }; then
+            echo "::warning::The adb server log was not saved"
+          fi
+          if ! { date -u +%FT%T.%NZ; cat /proc/uptime; sudo cat /sys/kernel/tracing/instances/adb/trace; } \
+              > "$diagnostics_dir/adb-connection-states.txt"; then
+            echo "::warning::The adb connection events were not saved"
+          fi
+
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -555,10 +827,13 @@ jobs:
 
   android-compatibility-tests:
     name: Android compatibility (${{ matrix.lane }})
-    needs: ci-tooling
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
+    needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
@@ -567,15 +842,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 能安装的最旧系统：启动、主要页面、本地播放和数据库升级；其余作业都跑在 Android 14 和 15 上
+          - lane: api28-oldest
+            api_level: 28
+            profile: pixel_6
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest :database:assembleDebugAndroidTest :playback:runtime:assembleDebugAndroidTest"
           - lane: api34-wal
             api_level: 34
             profile: pixel_6
-            module_dir: modules/local
             build_tasks: ":local:assembleDebugAndroidTest"
           - lane: api35-tablet
             api_level: 35
             profile: medium_tablet
-            module_dir: app
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
     steps:
       - name: Checkout
@@ -642,8 +920,8 @@ jobs:
         with:
           name: android-compatibility-test-reports-${{ matrix.lane }}
           path: |
-            ${{ matrix.module_dir }}/build/reports/androidTests/connected/**
-            ${{ matrix.module_dir }}/build/outputs/androidTest-results/connected/**
+            **/build/reports/androidTests/connected/**
+            **/build/outputs/androidTest-results/connected/**
             build/reports/compatibility/${{ matrix.lane }}/**
           if-no-files-found: warn
           retention-days: 14
@@ -742,7 +1020,7 @@ jobs:
         if: env.NERI_SIGNING_MODE == 'unsigned'
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true --warning-mode all --stacktrace
+          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: Build signed Release for master
         if: env.NERI_SIGNING_MODE == 'signed'
@@ -753,7 +1031,7 @@ jobs:
           ORG_GRADLE_PROJECT_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :app:assembleRelease --warning-mode all --stacktrace
+          ./gradlew :app:assembleRelease "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: Verify and stage Release artifacts
         run: >-
@@ -785,7 +1063,7 @@ jobs:
     name: Release package starts
     needs: release-build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -799,6 +1077,17 @@ jobs:
           name: release-apk-candidate
           path: build/release-artifacts
 
+      # 只要最近的正式版：用户就是从它升级上来的；模型也用正式版发布，按标签名排除
+      - name: Download the last published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release list --repo cwuom/NeriPlayer --exclude-drafts --exclude-pre-releases --limit 50 --json tagName \
+            --jq '[.[].tagName | select(startswith("NeriPlayer-"))][0] // empty')"
+          echo "Last release: ${tag:?no published release was found}"
+          gh release download "$tag" --repo cwuom/NeriPlayer --dir build/previous-release --pattern '*-arm64-v8a.apk'
+
       - name: Enable KVM
         run: |
           sudo sh -c 'echo "KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"" > /etc/udev/rules.d/99-kvm4all.rules'
@@ -811,7 +1100,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
           python3 -B .github/scripts/prepare_android_emulator.py
 
-      - name: Install and start the release package
+      - name: Start the release package, then update the last release to it
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_SERIAL: emulator-5554
@@ -824,14 +1113,19 @@ jobs:
           emulator-boot-timeout: 900
           pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
-          script: python3 -B .github/scripts/release_start_check.py --apk-dir build/release-artifacts --output build/reports/release-start
+          script: >-
+            python3 -B .github/scripts/release_start_check.py --apk-dir build/release-artifacts --output build/reports/release-start &&
+            python3 -B .github/scripts/release_upgrade_check.py --previous-dir build/previous-release
+            --apk-dir build/release-artifacts --output build/reports/release-upgrade
 
       - name: Upload start reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: release-start-reports
-          path: build/reports/release-start/**
+          path: |
+            build/reports/release-start/**
+            build/reports/release-upgrade/**
           if-no-files-found: warn
 
   build:
@@ -845,9 +1139,11 @@ jobs:
       - android-compatibility-tests
       - release-build
       - release-start
+      - old-and-new-behavior
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: always()
+    # A failed gate must still be reported here; a run replaced by a newer push must not show up as a failure
+    if: ${{ !cancelled() }}
     steps:
       - name: Require every CI gate to pass
         shell: python
@@ -1002,8 +1298,43 @@ jobs:
             exit 0
           fi
           # 发布串行但不保证按提交先后完成：已发布的构建更新时，不让旧构建把渠道拉回去
+          # 查不到先后时重试，还不行就停下，不能冒险用旧构建盖掉新的
+          retry() {
+            local attempt output
+            for attempt in 1 2 3; do
+              if output="$("$@")"; then
+                printf '%s\n' "$output"
+                return 0
+              fi
+              sleep $((attempt * 5))
+            done
+            echo "::error::Cannot tell whether ci-build already serves a newer build: ${*:1:3} keeps failing. Once GitHub answers again, rerun this job; the release gate then accepts this run." >&2
+            return 1
+          }
+          asset_states="$(retry gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.state) \(.name)"')"
+          previous_assets="$(cut -d ' ' -f 2- <<< "$asset_states")"
           current_dir="${RUNNER_TEMP}/ci-channel-current"
-          if gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json 2>/dev/null; then
+          mkdir -p "$current_dir"
+          # 上传中断会留下同名但下载不了的文件，状态不是 uploaded，要当作没有
+          if grep -qxF 'uploaded build-metadata.json' <<< "$asset_states"; then
+            retry gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json --clobber
+            current_sha="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["target_sha"])' "$current_dir/build-metadata.json")"
+          else
+            # 上次替换元数据时断开就会缺这个文件；标签先于元数据移动，不会比 App 见过的构建旧
+            current_sha="$(retry gh api "repos/${REPO}/commits/${CHANNEL_TAG}" --jq .sha)"
+          fi
+          # 重新运行旧提交的 CI 会得到新的构建时间，时间比较拦不住，所以先看提交的先后
+          order="$(retry gh api "repos/${REPO}/compare/${current_sha}...${TARGET_SHA}" --jq .status)"
+          if [[ "$order" == behind ]]; then
+            if [[ -f "$current_dir/build-metadata.json" ]]; then
+              echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
+              exit 0
+            fi
+            # 渠道还坏着，App 更新不了，不能算成功
+            echo "::error::ci-build has no usable build metadata, so the app cannot update from it. Rerun the publish job of ${current_sha} or push a newer commit; ${version} is older and was not published."
+            exit 1
+          fi
+          if [[ -f "$current_dir/build-metadata.json" ]]; then
             if ! python3 - "$current_dir/build-metadata.json" build-metadata.json <<'PY'
           import json, sys
           current, candidate = (json.load(open(path))["build_timestamp"] for path in sys.argv[1:3])
@@ -1014,13 +1345,13 @@ jobs:
               exit 0
             fi
           fi
-          previous_assets="$(gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
           # APK 和补丁文件名都带版本号，先传；固定名的元数据最后覆盖，保证元数据指向的文件始终存在
+          # 标签在元数据之前移动：中途断开时宁可标签偏新，也不能让重跑的旧提交盖掉 App 已看到的构建
           gh release upload "$CHANNEL_TAG" ./*.apk ./*.npdelta --repo "$REPO" --clobber
+          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
           metadata_files=(SHA256SUMS.txt build-metadata.txt)
           [[ -f delta-manifest.json ]] && metadata_files+=(delta-manifest.json)
           gh release upload "$CHANNEL_TAG" "${metadata_files[@]}" build-metadata.json --repo "$REPO" --clobber
-          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
           gh release edit "$CHANNEL_TAG" --repo "$REPO" --title "$title" --notes "$notes" --prerelease --latest=false
           while read -r asset; do
             if [[ -n "$asset" && ! -e "$asset" ]]; then

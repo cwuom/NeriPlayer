@@ -4,7 +4,7 @@
     python3 docs/images/readme/mods.py <website>/assets/img/app
 
 The player pages are the real screenshots of the website. The shader of each bundled mod is taken from its
-source in modules/mod/src/main/assets/mod/bundled and run by Skia, the engine Android draws with. The result
+source in np-submodule/NeriPlayer-Core/mod/assets/mod/bundled and run by Skia, the engine Android draws with. The result
 goes where the app puts it: instead of the background, or between the background and the controls.
 Outputs: mods-<lang>.webp and highlight-mods-<lang>.webp. Needs skia-python, NumPy and Pillow.
 """
@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from compose import HIGHLIGHT_HEIGHT, OUT, rounded, row, save
 
-BUNDLED = OUT.parents[2] / "modules/mod/src/main/assets/mod/bundled"
+BUNDLED = OUT.parents[2] / "np-submodule/NeriPlayer-Core/mod/assets/mod/bundled"
 PHONE, GAP, CROP = 560, 40, 0.8
 
 # Song, mod, moment in seconds, and what its settings and the cover give the shader

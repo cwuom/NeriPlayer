@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 标签栏上方的迷你播放器，点开展开成整页，左右轻扫切歌
+/// 标签栏上方的迷你播放器，点开或往上划展开成整页，左右轻扫切歌
 struct MiniPlayer: View {
     /// 标签栏收起后只剩很窄一条，让位给歌名
     var isCompact = false
@@ -43,7 +43,8 @@ struct MiniPlayer: View {
             Button { player.togglePlay() } label: {
                 PlayGlyph(isPlaying: player.isPlaying, isBuffering: player.isBuffering, size: 19)
                     .frame(width: 36, height: 40)
-                    .contentShape(.rect)
+                    // 按钮看着小，手指点在边上也算
+                    .contentShape(.rect.inset(by: -5))
             }
             .buttonStyle(.pressable)
             .disabled(!app.lan.state.canPlayPause)
@@ -54,7 +55,7 @@ struct MiniPlayer: View {
                         .font(.system(size: 16))
                         .symbolEffect(.bounce.down, value: player.songChanges)
                         .frame(width: 36, height: 40)
-                        .contentShape(.rect)
+                        .contentShape(.rect.inset(by: -5))
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel("下一首")
@@ -69,13 +70,35 @@ struct MiniPlayer: View {
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 18)
             .updating($offset) { value, offset, _ in
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                guard MiniSwipe.isSideways(value.translation) else { return }
                 offset = value.translation.width * 0.35
             }
             .onEnded { value in
-                let distance = value.predictedEndTranslation.width
-                if distance < -90 { app.player.next() } else if distance > 90 { app.player.controller.stepBack() }
+                switch MiniSwipe(value.translation, heading: value.predictedEndTranslation) {
+                case .open: router.showsPlayer = true
+                case .next: app.player.next()
+                case .previous: app.player.controller.stepBack()
+                case nil: break
+                }
             }
+    }
+}
+
+/// 在迷你播放器上划的这一下算什么。斜着划只看偏得多的那个方向，往上划的时候歪一点不会切歌
+enum MiniSwipe {
+    case open, next, previous
+
+    static func isSideways(_ move: CGSize) -> Bool { abs(move.width) > abs(move.height) }
+
+    /// `heading` 是照松手时的速度会滑到哪里，轻轻一甩也算
+    init?(_ move: CGSize, heading: CGSize) {
+        if Self.isSideways(move) {
+            guard abs(heading.width) > 90 else { return nil }
+            self = heading.width < 0 ? .next : .previous
+        } else {
+            guard heading.height < -60 else { return nil }
+            self = .open
+        }
     }
 }
 
@@ -84,7 +107,10 @@ struct MiniPlayer: View {
 struct AccessoryMiniPlayer: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
-    var body: some View { MiniPlayer(isCompact: placement == .inline) }
+    var body: some View {
+        // 系统给的这一条高度固定，和标签栏的字一样不再跟着放大
+        MiniPlayer(isCompact: placement == .inline).dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
 }
 
 /// 播放与暂停图标，缓冲时在原位换成转圈

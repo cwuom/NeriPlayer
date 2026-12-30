@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberEntity
@@ -13,11 +14,27 @@ import org.junit.Assert.assertTrue
 import moe.ouom.neriplayer.data.identity.stableKey
 
 /** In-memory Room fixture for driving the download execution journal through its public entry points. */
-internal class DownloadExecutionRoomFixture {
+internal class DownloadExecutionRoomFixture(
+    payloadReads: AtomicInteger? = null,
+    mostSqlArguments: AtomicInteger? = null
+) {
     val context: Context = ApplicationProvider.getApplicationContext()
     val database: NeriUserDataDatabase = Room
         .inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java)
         .allowMainThreadQueries()
+        .apply {
+            if (payloadReads != null) {
+                setQueryCallback({ sql, _ ->
+                    mostSqlArguments?.updateAndGet { most -> maxOf(most, sql.count { it == '?' }) }
+                    val query = sql.trimStart().lowercase()
+                    if (query.startsWith("select") && "from download_operation" in query &&
+                        ("source_hint_json" in query || query.startsWith("select *"))
+                    ) {
+                        payloadReads.incrementAndGet()
+                    }
+                }, Runnable::run)
+            }
+        }
         .build()
     val operationDao get() = database.downloadOperationDao()
     val batchDao get() = database.downloadBatchDao()

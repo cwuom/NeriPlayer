@@ -3,6 +3,9 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import android.content.Context
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -15,6 +18,7 @@ import java.nio.ByteBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.route.UsbRouteTransitionOwner
 import moe.ouom.neriplayer.core.player.usb.route.UsbSinkRouteOwner
@@ -24,7 +28,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.any
 import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.mock
@@ -69,7 +72,7 @@ class UsbExclusiveAudioSinkFallbackTest {
     @Test
     fun `cached sink state is replayed when the system AudioTrack is configured`() {
         val sink = createSink()
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         verify(fallbackSink).disableTunneling()
         verify(fallbackSink, never()).setPreferredDevice(any())
         verify(fallbackSink, never()).setOutputStreamOffsetUs(5L)
@@ -83,7 +86,7 @@ class UsbExclusiveAudioSinkFallbackTest {
         sink.enableTunnelingV21()
         clearInvocations(fallbackSink)
 
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
 
         verify(fallbackSink).setAudioAttributes(attributes)
         verify(fallbackSink).setAudioSessionId(7)
@@ -92,7 +95,7 @@ class UsbExclusiveAudioSinkFallbackTest {
         verify(fallbackSink).setOutputStreamOffsetUs(5L)
         verify(fallbackSink).enableTunnelingV21()
         verify(fallbackSink, never()).disableTunneling()
-        verify(fallbackSink).configure(rawPcmFormat(), 0, null)
+        verify(fallbackSink).configure(sinkConfig(rawPcmFormat()))
     }
 
     @Test
@@ -101,18 +104,18 @@ class UsbExclusiveAudioSinkFallbackTest {
         val reason = "native_open_deferred:route_jitter"
         UsbExclusiveAudioPathTracker.forceSystemFallback(reason)
 
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         assertEquals(reason, UsbExclusiveAudioPathTracker.state.value.fallbackReason)
         assertTrue(PlayerManager.usbExclusivePlaybackPreparingFlow.value)
         sink.play()
 
-        verify(fallbackSink, never()).configure(any(), eq(0), any())
+        verify(fallbackSink, never()).configure(any())
         verify(fallbackSink, never()).play()
 
         UsbExclusiveAudioPathTracker.clearForcedSystemFallback()
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         UsbExclusiveAudioPathTracker.forceSystemFallback(reason)
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
 
         verify(fallbackSink).pause()
         verify(fallbackSink).reset()
@@ -125,13 +128,13 @@ class UsbExclusiveAudioSinkFallbackTest {
         val sink = createSink()
         UsbExclusiveAudioPathTracker.forceSystemFallback("native_open_deferred:route_jitter")
 
-        repeat(4) { sink.configure(rawPcmFormat(), 0, null) }
+        repeat(4) { sink.configure(sinkConfig(rawPcmFormat())) }
 
         assertEquals(
             List(3) { "usb_exclusive_open_gate_retry:allowWhilePlaying=true" },
             scheduledReconfigurations()
         )
-        verify(fallbackSink, never()).configure(any(), eq(0), any())
+        verify(fallbackSink, never()).configure(any())
     }
 
     @Test
@@ -141,17 +144,17 @@ class UsbExclusiveAudioSinkFallbackTest {
         val sink = createSink()
         transitionOwner.beginSystemAudioRelease()
 
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         sink.play()
 
-        verify(fallbackSink, never()).configure(any(), eq(0), any())
+        verify(fallbackSink, never()).configure(any())
         verify(fallbackSink, never()).play()
 
         transitionOwner.finishSystemAudioRelease()
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         sink.play()
 
-        verify(fallbackSink).configure(rawPcmFormat(), 0, null)
+        verify(fallbackSink).configure(sinkConfig(rawPcmFormat()))
         verify(fallbackSink).play()
         assertTrue(UsbExclusiveAudioPathTracker.state.value.sinkPlaying)
     }
@@ -166,7 +169,7 @@ class UsbExclusiveAudioSinkFallbackTest {
         verify(fallbackSink, never()).flush()
         verify(fallbackSink, never()).reset()
 
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         sink.play()
         assertTrue(UsbExclusiveAudioPathTracker.state.value.sinkPlaying)
         sink.pause()
@@ -244,11 +247,11 @@ class UsbExclusiveAudioSinkFallbackTest {
         assertTrue(sink.supportsFormat(format))
         assertEquals(AudioSink.SINK_FORMAT_SUPPORTED_WITH_TRANSCODING, sink.getFormatSupport(format))
         sink.play()
-        sink.configure(format, 0, null)
+        sink.configure(sinkConfig(format))
         val pcm = ByteBuffer.allocateDirect(4)
         `when`(fallbackSink.handleBuffer(pcm, 0L, 1)).thenReturn(true)
 
-        verify(fallbackSink).configure(format, 0, null)
+        verify(fallbackSink).configure(sinkConfig(format))
         verify(fallbackSink).play()
         assertTrue(sink.handleBuffer(pcm, 0L, 1))
         assertTrue(sink.isPlayingSystemPcm())
@@ -265,7 +268,7 @@ class UsbExclusiveAudioSinkFallbackTest {
     @Test
     fun `disabling mixed playback blocks further system writes in exclusive mode`() {
         val sink = mixedSinkWithoutDac()
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         sink.play()
         verify(fallbackSink).play()
         PlayerManager.playerPreferences.updateOutput { it.copy(allowMixedPlaybackEnabled = false) }
@@ -282,12 +285,103 @@ class UsbExclusiveAudioSinkFallbackTest {
         `when`(fallbackSink.supportsFormat(rawPcmFormat())).thenReturn(true)
 
         assertFalse(sink.supportsFormat(rawPcmFormat()))
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         sink.play()
 
-        verify(fallbackSink, never()).configure(any(), eq(0), any())
+        verify(fallbackSink, never()).configure(any())
         verify(fallbackSink, never()).play()
         assertEquals("usb_device_detached", UsbExclusiveAudioPathTracker.state.value.fallbackReason)
+    }
+
+    @Test
+    fun `channel fallback never plays or writes without the selected system DAC`() {
+        val other = usbOutput("Other")
+        for (outputs in listOf(emptyArray<AudioDeviceInfo>(), arrayOf(other))) {
+            val sink = formatFallbackSink(outputs)
+            val pcm = ByteBuffer.allocateDirect(4)
+            sink.play()
+            assertFalse(sink.handleBuffer(pcm, 0L, 1))
+            verify(fallbackSink, never()).configure(any())
+            verify(fallbackSink, never()).play()
+            verify(fallbackSink, never()).handleBuffer(pcm, 0L, 1)
+        }
+    }
+
+    @Test
+    fun `channel fallback keeps the selected DAC as the preferred output`() {
+        val target = usbOutput("Target")
+        val sink = formatFallbackSink(arrayOf(target))
+        val pcm = ByteBuffer.allocateDirect(4)
+        `when`(fallbackSink.handleBuffer(pcm, 0L, 1)).thenReturn(true)
+        sink.play()
+        assertTrue(sink.handleBuffer(pcm, 0L, 1))
+        verify(fallbackSink).setPreferredDevice(target)
+        verify(fallbackSink).play()
+    }
+
+    @Test
+    fun `unsupported 8 bit PCM only falls back to the selected system DAC`() {
+        val reason = "bit_depth_unsupported:requested=8 native=16,24,32"
+        val format = rawPcmFormat().buildUpon().setPcmEncoding(C.ENCODING_PCM_8BIT).build()
+        val pcm = ByteBuffer.allocateDirect(4)
+        for (outputs in listOf(emptyArray<AudioDeviceInfo>(), arrayOf(usbOutput("Other")))) {
+            val sink = formatFallbackSink(outputs, reason, format)
+            sink.play()
+            assertFalse(sink.handleBuffer(pcm, 0L, 1))
+            assertEquals("no_system_usb_output:$reason", UsbExclusiveAudioPathTracker.state.value.fallbackReason)
+            verify(fallbackSink, never()).configure(any())
+            verify(fallbackSink, never()).play()
+            verify(fallbackSink, never()).handleBuffer(pcm, 0L, 1)
+        }
+
+        val target = usbOutput("Target")
+        val sink = formatFallbackSink(arrayOf(target), reason, format)
+        sink.play()
+        verify(fallbackSink).setPreferredDevice(target)
+        verify(fallbackSink).configure(sinkConfig(format))
+        verify(fallbackSink).play()
+    }
+
+    private fun usbOutput(name: String): AudioDeviceInfo = mock(AudioDeviceInfo::class.java).also {
+        `when`(it.type).thenReturn(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(it.isSink).thenReturn(true)
+        `when`(it.productName).thenReturn(name)
+    }
+
+    private fun formatFallbackSink(
+        outputs: Array<AudioDeviceInfo>,
+        reason: String = "channel_count_unsupported:input=1 supported=[2]",
+        format: Format = rawPcmFormat().buildUpon().setChannelCount(1).build()
+    ): UsbExclusiveAudioSink {
+        PlayerManager.playerPreferences.updateOutput {
+            it.copy(
+                usbExclusivePlaybackEnabled = true,
+                usbExclusivePreferences = it.usbExclusivePreferences.copy(selectedDeviceKey = "usb:7:8:target")
+            )
+        }
+        val context = mock(Context::class.java)
+        val usb = mock(UsbManager::class.java)
+        val audio = mock(AudioManager::class.java)
+        val device = mock(UsbDevice::class.java)
+        val streaming = mock(UsbInterface::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(Context.USB_SERVICE)).thenReturn(usb)
+        `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(audio)
+        `when`(usb.deviceList).thenReturn(hashMapOf("dac" to device))
+        `when`(usb.hasPermission(device)).thenReturn(true)
+        `when`(device.deviceName).thenReturn("dac")
+        `when`(device.vendorId).thenReturn(7)
+        `when`(device.productId).thenReturn(8)
+        `when`(device.productName).thenReturn("Target")
+        `when`(device.interfaceCount).thenReturn(1)
+        `when`(device.getInterface(0)).thenReturn(streaming)
+        `when`(streaming.interfaceClass).thenReturn(UsbConstants.USB_CLASS_AUDIO)
+        `when`(streaming.interfaceSubclass).thenReturn(2)
+        `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(outputs)
+        UsbExclusiveAudioPathTracker.forceSystemFallback(reason)
+        return UsbExclusiveAudioSink(context, fallbackSink, observeSystemVolume = false).also {
+            it.configure(sinkConfig(format))
+        }
     }
 
     @Test

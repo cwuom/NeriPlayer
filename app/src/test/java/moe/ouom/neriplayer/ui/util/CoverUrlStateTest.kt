@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.util
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
@@ -12,6 +15,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoverUrlStateTest {
+
+    @Test
+    fun `cancelled artist probes stop before the next song and never publish a result`() = runTest {
+        val songs = List(200) { song(null).copy(id = it.toLong()) }
+        val probes = mutableListOf<Long>()
+        val published = mutableListOf<String?>()
+        val cancelled = listOf(null, "late.jpg").map { lateCover ->
+            launch {
+                val cover = resolveArtistCoverCandidates(songs) {
+                    probes += it.id
+                    cancel()
+                    lateCover
+                }
+                published += cover
+            }
+        }
+        cancelled.forEach { it.join() }
+        assertEquals(listOf(0L, 0L), probes)
+        assertTrue(published.isEmpty())
+
+        probes.clear()
+        val visible = resolveArtistCoverCandidates(songs) {
+            probes += it.id
+            if (it.id == 199L) "last.jpg" else null
+        }
+        assertEquals("last.jpg", visible)
+        assertEquals(200, probes.size)
+        probes.clear()
+        assertEquals("first.jpg", resolveArtistCoverCandidates(songs) {
+            probes += it.id
+            "first.jpg"
+        })
+        assertEquals(listOf(0L), probes)
+    }
 
     @Test
     fun `slow local cover fallback remains available during playback`() {

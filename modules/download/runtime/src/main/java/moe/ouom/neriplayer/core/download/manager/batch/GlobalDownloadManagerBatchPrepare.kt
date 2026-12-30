@@ -57,7 +57,8 @@ private class BatchDownloadStartupSelection(
     val skipTrafficRiskPrompt: Boolean,
     val cleanupBeforeStart: Boolean,
     val deferForNetworkPolicy: Boolean,
-    val userInitiated: Boolean
+    val userInitiated: Boolean,
+    val onStarted: () -> Unit
 ) {
     fun logStartupPhase(phase: String, count: Int) {
         val elapsedMs = elapsedMillisSince(startupStartedAtNs).coerceAtLeast(0L)
@@ -113,6 +114,7 @@ internal class DownloadBatchStartup(
     private val downloadBatchPreparation: DownloadBatchPreparation,
     private val batchDownloadStartupGate: BatchDownloadStartupGate
 ) {
+    /** [onStarted] 在批次真的建好以后调用，不在主线程上。用户没有同意用流量或请求已经过期时不调用 */
     internal fun startBatchDownload(
         context: Context,
         songs: List<SongItem>,
@@ -121,7 +123,8 @@ internal class DownloadBatchStartup(
         deferForNetworkPolicy: Boolean = false,
         userInitiated: Boolean = true,
         requestedAdmissionTicket: Long? = null,
-        awaitAdmissionWhenUnavailable: Boolean = true
+        awaitAdmissionWhenUnavailable: Boolean = true,
+        onStarted: () -> Unit = {}
     ): Job? {
         if (songs.isEmpty()) return null
 
@@ -146,7 +149,8 @@ internal class DownloadBatchStartup(
             skipTrafficRiskPrompt = skipTrafficRiskPrompt,
             cleanupBeforeStart = cleanupBeforeStart,
             deferForNetworkPolicy = deferForNetworkPolicy,
-            userInitiated = userInitiated
+            userInitiated = userInitiated,
+            onStarted = onStarted
         )
         selection.logStartupPhase("requested", requestedSongs.size)
         // 在等待其它批次准备前固定票据，避免旧请求跨过一次清空后获取新代次
@@ -192,7 +196,8 @@ internal class DownloadBatchStartup(
                     songs = selection.requestedSongs,
                     isBatch = true,
                     skipTrafficRiskPrompt = selection.skipTrafficRiskPrompt,
-                    networkType = networkType
+                    networkType = networkType,
+                    onStarted = selection.onStarted
                 )
             ) {
                 return null
@@ -221,6 +226,7 @@ internal class DownloadBatchStartup(
                     songKeys = selection.requestedSongKeys,
                     admissionTicket = capturedAdmissionTicket
                 )
+                selection.onStarted()
             }
             return null
         }
@@ -270,6 +276,7 @@ internal class DownloadBatchStartup(
             return
         }
         selection.logStartupPhase("durable_batch_ready", selection.requestedSongs.size)
+        selection.onStarted()
         val reusedRequests = checkNotNull(preflight.preparedSnapshot).reusedRequests
         downloadBatchHostScheduling.resumeOwnedBatchDownloadRequests(
             context = selection.appContext,
@@ -339,7 +346,8 @@ internal class DownloadBatchStartup(
             songs = admittedSongs,
             isBatch = true,
             skipTrafficRiskPrompt = selection.skipTrafficRiskPrompt,
-            networkType = networkType
+            networkType = networkType,
+            onStarted = selection.onStarted
         )
         if (preflight.trafficRiskConfirmationRequested) {
             return

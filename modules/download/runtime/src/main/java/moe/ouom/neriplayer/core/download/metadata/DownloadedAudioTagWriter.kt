@@ -10,8 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.normalizeManagedDownloadAlbumName
+import moe.ouom.neriplayer.data.local.library.localSongPrimaryArtist
 import moe.ouom.neriplayer.data.local.media.tags.EmbeddedMetadataPropertyPlan
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.libraryAlbumTitle
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.tags.normalizeWritableComments
 import moe.ouom.neriplayer.data.local.media.displayArtist
@@ -25,6 +27,7 @@ import moe.ouom.neriplayer.lyrics.embedded.STANDARD_TRANSLATED_LYRICS_METADATA_K
 import moe.ouom.neriplayer.lyrics.embedded.mergeLyricsForExternalPlayers
 import moe.ouom.neriplayer.lyrics.embedded.standardLyricsMetadataKeys
 import moe.ouom.neriplayer.lyrics.embedded.translatedLyricsMetadataKeys
+import moe.ouom.neriplayer.platform.netease.mapping.NeteaseAlbumPlacement
 import org.json.JSONObject
 import java.util.Locale
 import moe.ouom.neriplayer.core.download.StoredEntry
@@ -73,7 +76,8 @@ internal object DownloadedAudioTagWriter {
         audio: StoredEntry,
         song: SongItem,
         sidecarReferences: DownloadedSidecarReferences?,
-        standardizedLyricEmbeddingEnabled: Boolean
+        standardizedLyricEmbeddingEnabled: Boolean,
+        placement: NeteaseAlbumPlacement? = null
     ): DownloadedAudioTagWriteOutcome {
         if (!supportsEmbeddedTags(audio.logicalName)) {
             NPLogger.d(TAG, "容器不支持内嵌标签，跳过写入: file=${audio.name}")
@@ -84,7 +88,8 @@ internal object DownloadedAudioTagWriter {
             audio = audio,
             song = song,
             sidecarReferences = sidecarReferences,
-            standardizedLyricEmbeddingEnabled = standardizedLyricEmbeddingEnabled
+            standardizedLyricEmbeddingEnabled = standardizedLyricEmbeddingEnabled,
+            placement = placement
         )
         if (stagedOutcome == DownloadedAudioTagWriteOutcome.SUCCESS) {
             NPLogger.i(
@@ -101,7 +106,8 @@ internal object DownloadedAudioTagWriter {
         audio: StoredEntry,
         song: SongItem,
         sidecarReferences: DownloadedSidecarReferences?,
-        standardizedLyricEmbeddingEnabled: Boolean
+        standardizedLyricEmbeddingEnabled: Boolean,
+        placement: NeteaseAlbumPlacement?
     ): DownloadedAudioTagWriteOutcome = withContext(Dispatchers.IO) {
         val sourceReference = writableDescriptorReference(audio)
             ?: return@withContext DownloadedAudioTagWriteOutcome.FAILED.also {
@@ -148,6 +154,7 @@ internal object DownloadedAudioTagWriter {
                         song = stagedSong.copy(mediaUri = song.mediaUri),
                         standardizedLyricEmbeddingEnabled = standardizedLyricEmbeddingEnabled
                     )
+                    applyAlbumPlacement(properties, song, placement)
                     EmbeddedMetadataPropertyPlan(properties, requiredEmbeddedPropertyKeys(audioExtension, properties))
                 }
             )
@@ -253,8 +260,6 @@ internal object DownloadedAudioTagWriter {
         putSingleValue(propertyMap, "TITLE", song.displayName())
         putSingleValue(propertyMap, "ARTIST", song.displayArtist())
         putSingleValue(propertyMap, "ALBUM", normalizeEmbeddedAlbumName(song.album))
-        putSingleValue(propertyMap, "ALBUMARTIST", song.displayArtist())
-        // 来源平台的 SongItem.id 不是唱片音轨序号，保留容器已有 TRACKNUMBER
         applyEmbeddedLyricValues(
             propertyMap = propertyMap,
             audioExtension = audioExtension,
@@ -277,6 +282,30 @@ internal object DownloadedAudioTagWriter {
             )
         }
         return propertyMap
+    }
+
+    /**
+     * 写入专辑艺术家、曲目号和碟号；平台没给的保留文件里原有的
+     *
+     * 专辑艺术家不能照抄单曲的完整歌手，否则合作曲会被播放器当成另一张专辑。网易云的歌没查到时宁可空着：
+     * 客串的歌手可能排在第一位，猜错了写进文件就改不回来，空着的话媒体库之后还会再查。
+     * 其他平台没有地方可查，才用第一位歌手。来源平台的 SongItem.id 不是唱片音轨序号，不能当曲目号写
+     */
+    internal fun applyAlbumPlacement(propertyMap: PropertyMap, song: SongItem, placement: NeteaseAlbumPlacement?) {
+        val known = placement?.takeIf { it.isFor(song.libraryAlbumTitle()) }
+        val existing = propertyMap["ALBUMARTIST"].orEmpty().map(String::trim).filter(String::isNotEmpty)
+        val copiesTrack = existing.isEmpty() || existing.singleOrNull() == song.displayArtist().trim()
+        val albumArtist = known?.albumArtist
+            ?: localSongPrimaryArtist(song, unknownArtist = "").takeIf { copiesTrack && song.neteaseSourceIdOrNull() == null }
+        albumArtist?.let { putSingleValue(propertyMap, "ALBUMARTIST", it) }
+        putPosition(propertyMap, "TRACKNUMBER", known?.trackNumber)
+        putPosition(propertyMap, "DISCNUMBER", known?.discNumber)
+    }
+
+    /** 数字没变时不动，文件里写成 `7/12` 的总数也就留着 */
+    private fun putPosition(propertyMap: PropertyMap, key: String, number: Int?) {
+        val existing = propertyMap[key]?.firstOrNull()?.substringBefore('/')?.trim()?.toIntOrNull()
+        if (number != null && number != existing) putSingleValue(propertyMap, key, number.toString())
     }
 
     private suspend fun resolveEmbeddedLyrics(
@@ -511,6 +540,7 @@ internal object DownloadedAudioTagWriter {
                 "ALBUM",
                 "ALBUMARTIST",
                 "TRACKNUMBER",
+                "DISCNUMBER",
                 "NERI_STABLE_KEY",
                 "NERI_MEDIA_URI",
                 "NERI_SOURCE",

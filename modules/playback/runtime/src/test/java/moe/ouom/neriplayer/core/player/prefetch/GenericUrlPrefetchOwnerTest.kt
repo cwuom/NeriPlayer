@@ -432,6 +432,19 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
+    fun `a readable prefetched file is discarded when it no longer matches the song`() = runTest {
+        val (owner, port) = fixture()
+        port.localFallbackEnabled = true
+        port.readableLocalUris = setOf(LOCAL_URI)
+        val matches = mutableListOf<SongItem>()
+        port.localFallback = { song -> matches += song; null }
+        cache.put("key-2", SongUrlResult.Success(url = LOCAL_URI, isNeteaseLocalFallback = true), NOW_MS)
+
+        assertNull(owner.consume("key-2", QUEUE[1]))
+        assertEquals(listOf(QUEUE[1]), matches)
+    }
+
+    @Test
     fun `local urls are stored without a media prefetch and other urls are dropped`() = runTest {
         val (owner, port) = fixture()
         port.resolve = { SongUrlResult.Success(url = LOCAL_URI) }
@@ -548,6 +561,24 @@ class GenericUrlPrefetchOwnerTest {
         assertEquals(listOf("key-2"), cachePort.synchronizedKeys)
         assertTrue("a rejected descriptor is not prepared", cachePort.preparedKeys.isEmpty())
         assertEquals(0, cachePort.cacheSizeReads)
+    }
+
+    @Test
+    fun `playback waiting for the address of a preview does not wait for its download as well`() = runTest {
+        val (owner, port) = fixture()
+        val address = CompletableDeferred<SongUrlResult>()
+        port.resolve = { address.await() }
+        owner.prefetchNextTrack()
+        runCurrent()
+        // 地址还没拿到就切到这首歌，此时只知道歌曲原来的缓存键
+        demand.replace("key-2", "play")
+        val waiting = async { owner.consumedUrl("key-2", QUEUE[1]) }
+        runCurrent()
+
+        address.complete(directResult().copy(cacheKeyOverride = "key-2-preview"))
+
+        assertEquals("https://cdn.test/2.mp3", waiting.await())
+        assertTrue("the song is not downloaded ahead while playback waits", cachePort.synchronizedKeys.isEmpty())
     }
 
     @Test

@@ -15,7 +15,7 @@ plugins {
     id("build-logic.android.compose")
     alias(libs.plugins.kotlin.serialization)
     id("kotlin-parcelize")
-    id("jacoco")
+    id("build-logic.coverage")
     alias(libs.plugins.androidx.baselineprofile)
 }
 
@@ -72,6 +72,8 @@ fun ApplicationBuildType.useBenchmarkIdentity(debugSigning: ApkSigningConfig) {
 
 android {
     namespace = "moe.ouom.neriplayer"
+    // 原生车机系统自带的类库，用来知道车有没有在动。不会打进安装包，别的设备上没有
+    useLibrary("android.car")
     val suppliedBuildUuid = providers.gradleProperty("buildUuid")
         .orElse(providers.environmentVariable("NERI_BUILD_UUID")).orNull
     val buildUUID = suppliedBuildUuid?.let { value ->
@@ -506,7 +508,6 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.window)
 
@@ -542,7 +543,6 @@ dependencies {
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(testFixtures(project(":local")))
     implementation(libs.androidx.animation)
-    implementation(libs.accompanist.navigation.animation)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -577,7 +577,7 @@ dependencies {
 
     implementation(libs.material.kolor)
 
-    implementation(files("libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar"))
+    implementation(files("libs/lib-decoder-ffmpeg-media3-1.11.2-ffmpeg-6.0-api28-common-release.aar"))
 
     // Security - 加密存储
     implementation(libs.androidx.security.crypto)

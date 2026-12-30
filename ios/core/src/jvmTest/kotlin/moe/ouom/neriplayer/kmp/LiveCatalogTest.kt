@@ -26,22 +26,24 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
+import org.junit.Assume.assumeTrue
 
 /** 歌手、频道、榜单和链接，同样要设 NERI_LIVE=1 */
 class LiveCatalogTest {
     private val http = createPlatformHttpTransport()
     private val netease = NeteaseTransport(http)
     private val catalog = Catalog(
-        http, NeteaseApi(netease), NeteaseLibrary(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
-        LibraryStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()))), firstServer = { null }
+        http, NeteaseApi(netease), NeteaseLibrary(netease), NeteasePodcasts(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
+        LibraryStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()))), neteaseLogin = { null }, firstServer = { null }
     )
 
     private fun live(name: String, block: suspend () -> Unit) {
-        if (System.getenv("NERI_LIVE") != "1") return
+        assumeTrue("没有设置 NERI_LIVE=1", System.getenv("NERI_LIVE") == "1")
         runBlocking { block() }
         println("live ok: $name")
     }

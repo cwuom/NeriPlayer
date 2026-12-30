@@ -6,6 +6,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -481,7 +482,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun checkSyntax(script: String): String? = checkSyntax(ModPackage.ofScript(script))
 
     suspend fun checkSyntax(code: ModCode): String? = try {
-        runtime.check(withContext(Dispatchers.IO) { IsolateBoot("", listOf(IsolateScript(PackPaths.ENTRY, code.script)), code.importable()) })
+        // 启动检查时还要同步序列化依赖并写入共享内存
+        withContext(Dispatchers.IO) {
+            val boot = IsolateBoot("", listOf(IsolateScript(PackPaths.ENTRY, code.script)), code.importable())
+            ensureActive()
+            runtime.check(boot)
+        }
     } catch (error: IOException) {
         NPLogger.w("ModManager", "syntax could not be checked", error)
         null
@@ -876,6 +882,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     private suspend fun loadBoot(modId: String): IsolateBoot = withContext(Dispatchers.IO) {
         val mod = registry.find(modId) ?: throw ModStoppedException("mod is not installed")
+        // 调用前看过一次，排队的工夫它可能刚被停用。洛雪脚本的总开关关着时照样可以试一下，所以只看它自己的开关
+        if (!mod.switchedOn) throw ModStoppedException()
         environment.boot(mod, code(mod), settingValues(modId))
     }
 

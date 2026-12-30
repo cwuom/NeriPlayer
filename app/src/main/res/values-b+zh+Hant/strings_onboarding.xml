@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">且把新詞酌酒聽</string>
     <string name="onboarding_learning_title">接下來可以試試</string>
     <string name="onboarding_learning_now_playing_title">正在播放</string>
-    <string name="onboarding_learning_now_playing_desc">點按迷你播放器進入 Now Playing，封面頁和歌詞頁可以左右切換</string>
+    <string name="onboarding_learning_now_playing_desc">點按迷你播放器進入 Now Playing。左右滑動封面切歌，在封面以外左滑看歌詞</string>
     <string name="onboarding_learning_lyrics_title">進階歌詞</string>
     <string name="onboarding_learning_lyrics_desc">歌詞頁預設使用進階歌詞，支援逐行滾動、翻譯和長按分享</string>
     <string name="onboarding_learning_playlist_selection_title">播放清單長按多選</string>

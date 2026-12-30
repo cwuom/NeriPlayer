@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">Режим вождения</string>
+    <string name="car_drive_leave">Выйти</string>
+    <string name="car_drive_say">Назовите песню</string>
+    <string name="car_drive_empty">После остановки выйдите из режима вождения, чтобы войти в аккаунт или найти музыку</string>
+    <string name="car_drive_pick">Нажмите на плейлист, чтобы начать</string>
+</resources>

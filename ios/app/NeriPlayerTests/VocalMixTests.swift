@@ -4,16 +4,16 @@ import Testing
 
 /// 人声已经算好之后，混出来的声音对不对
 struct VocalMixTests {
-    private static let rate = 44_100, seconds = 12.0
+    private nonisolated static let rate = 44_100, seconds = 12.0
     private static let frames = Int(Double(rate) * seconds)
 
     /// 人声是一段慢慢变调的正弦，伴奏是另外两个频率。左右声道不一样，混反了能看出来
-    private static func vocal(_ frame: Int, _ channel: Int) -> Float {
+    private nonisolated static func vocal(_ frame: Int, _ channel: Int) -> Float {
         let time = Double(frame) / Double(rate)
         return Float(0.2 * sin(2 * .pi * (300 + 20 * time) * time + Double(channel)))
     }
 
-    private static func music(_ frame: Int, _ channel: Int) -> Float {
+    private nonisolated static func music(_ frame: Int, _ channel: Int) -> Float {
         let time = Double(frame) / Double(rate)
         return Float(0.15 * sin(2 * .pi * 97 * time) + 0.1 * sin(2 * .pi * 1_501 * time + 2 * Double(channel)))
     }
@@ -33,12 +33,16 @@ struct VocalMixTests {
 
     /// 像播放时那样经过系统的解码和处理节点，从 `start` 秒起读到底
     private func render(_ gains: NeriVocalGains, from start: Double = 0, vocals: VocalStore, song: URL) async throws -> [[Float]] {
-        let asset = AVURLAsset(url: song, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         let target = VocalTarget()
         target.set(gains)
         let feed = VocalFeed(target: target)
         feed.attach(vocals)
+        return try await render(from: start, feed: feed, song: song)
+    }
+
+    private func render(from start: Double = 0, feed: VocalFeed, song: URL) async throws -> [[Float]] {
+        let asset = AVURLAsset(url: song, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: Int32(Self.rate)), duration: .positiveInfinity)
         let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
@@ -112,11 +116,185 @@ struct VocalMixTests {
         defer { withExtendedLifetime(scratch) {} }
         // 只算好了第一段，后面的照原样放
         let vocals = try store(in: folder, through: 0)
+        let feed = VocalFeed(target: VocalTarget())
+        feed.attach(vocals)
+        #expect(!feed.lacks(0, seconds: 1) && feed.lacks(10_000, seconds: 1))
         let out = try await render(.init(enabled: true, vocal: 0, accompaniment: 1), vocals: vocals, song: song(in: folder))
         let solo = 2 * Self.rate
         #expect(error([Array(out[0].prefix(solo)), Array(out[1].prefix(solo))]) { Self.music($0, $1) } < -60)
         let late = 10 * Self.rate
         #expect(error([Array(out[0].dropFirst(late)), Array(out[1].dropFirst(late))], from: 10) { Self.vocal($0, $1) + Self.music($0, $1) } < -80)
+    }
+
+    /// 像音频线程那样一块一块地喂，返回混好的左声道
+    @discardableResult
+    private nonisolated func play(_ feed: VocalFeed, from first: Int, count: Int, _ sample: (Int, Int) -> Float = { Self.vocal($0, $1) + Self.music($0, $1) }) -> [Float] {
+        var mixed: [Float] = []
+        for start in stride(from: first, to: first + count, by: 1_024) {
+            var left = (0..<1_024).map { sample(start + $0, 0) }, right = (0..<1_024).map { sample(start + $0, 1) }
+            left.withUnsafeMutableBufferPointer { left in
+                right.withUnsafeMutableBufferPointer { right in
+                    feed.process(
+                        channels: [left.baseAddress!, right.baseAddress!], count: 2, stride: 1, frames: 1_024,
+                        time: CMTimeRange(start: CMTime(value: Int64(start), timescale: Int32(Self.rate)), duration: CMTime(value: 1_024, timescale: Int32(Self.rate)))
+                    )
+                }
+            }
+            mixed += left
+        }
+        return mixed
+    }
+
+    private func isOriginal(_ mixed: [Float], from first: Int) -> Bool { mixed.indices.allSatisfy { abs(mixed[$0] - Self.vocal(first + $0, 0) - Self.music(first + $0, 0)) < 1e-3 } }
+
+    /// 跳转要过一会儿才到，这中间放的还是原来那里。拿它核对出来的结果不能算到新的地方
+    @Test func theOldPlaceDoesNotSpeakForTheNewOne() throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let target = VocalTarget(), feed = VocalFeed(target: target), new = 6 * Self.rate
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        feed.attach(try store(in: folder))
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: 1_024)
+        play(feed, from: 0, count: 8_192)
+        feed.pin(6_000)
+        _ = feed.takeProbe()
+        play(feed, from: 8_192, count: 8_192)
+        let old = try #require(feed.takeProbe())
+        #expect(old.frame < Self.rate)
+        for _ in 0..<3 { feed.settle(.lost, turn: old.turn) }
+        let mixed = play(feed, from: new, count: 16_384)
+        #expect(!feed.isLostNow && !isOriginal(Array(mixed.suffix(4_096)), from: new + 12_288))
+        #expect(try #require(feed.takeProbe()).frame >= Int64(new))
+    }
+
+    /// 跳转完成了，新地方的声音还没来，人声也还没算好。旧地方对不上的结果这时才到，照样要等人声
+    @Test func aLateMismatchDoesNotStopTheWaiting() throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let target = VocalTarget(), feed = VocalFeed(target: target)
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        feed.attach(try store(in: folder, through: 0))
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: 1_024)
+        play(feed, from: 0, count: 8_192)
+        feed.pin(9_000)
+        play(feed, from: 8_192, count: 8_192)
+        let old = try #require(feed.takeProbe())
+        #expect(feed.lacks(9_000, seconds: 1))
+        feed.land()
+        feed.settle(.lost, turn: old.turn)
+        #expect(!feed.isLostNow && feed.lacks(9_000, seconds: 1))
+    }
+
+    /// 音频线程不停地跳，分离线程同时来拿。拿到的每一段都要是它说的那个位置的，跳完以后也还取得到
+    @Test func probesAreNeverMixedUp() async throws {
+        let target = VocalTarget(), feed = VocalFeed(target: target)
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: 1_024)
+        let until = ContinuousClock.now + .seconds(1)
+        async let taken: (all: Int, wrong: Int) = Task.detached {
+            var all = 0, wrong = 0
+            while ContinuousClock.now < until {
+                guard let probe = feed.takeProbe() else { continue }
+                all += 1
+                if probe.samples.indices.contains(where: { probe.samples[$0] != Float(probe.frame) + Float($0) }) { wrong += 1 }
+                feed.settle([.lost, .quiet, .shift(3)][all % 3], turn: probe.turn)
+            }
+            return (all, wrong)
+        }.value
+        async let jumps: Int = Task.detached {
+            var count = 0
+            while ContinuousClock.now < until {
+                self.play(feed, from: (count * 7_919 % 100) * 5_000, count: 4_096 + count % 3 * 1_024) { frame, _ in Float(frame) }
+                count += 1
+            }
+            return count
+        }.value
+        let (all, wrong) = await taken
+        #expect(await jumps > 100 && all > 20 && wrong == 0, "拿了 \(all) 段，\(wrong) 段不对")
+        play(feed, from: 500_000, count: 8_192) { frame, _ in Float(frame) }
+        #expect(try #require(feed.takeProbe()).frame == 500_000)
+    }
+
+    /// 播放器放的和分离用的对不上时放原声，不去乱减；跳到别处以后重新来过
+    @Test func aMismatchKeepsTheOriginal() async throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let vocals = try store(in: folder), target = VocalTarget()
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        let feed = VocalFeed(target: target)
+        feed.attach(vocals)
+        #expect(feed.covers(0, seconds: 1) && !feed.lacks(0, seconds: 1))
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: 1_024)
+        #expect(!isOriginal(Array(play(feed, from: 0, count: 8_192).suffix(4_096)), from: 4_096))
+        for time in 1...3 {
+            let from = time * 8_192, old = try #require(feed.takeProbe())
+            #expect(!feed.hasGivenUp)
+            feed.settle(.lost, turn: old.turn)
+            // 已经知道对不上了，等多久也没用
+            #expect(feed.isLostNow && !feed.covers(0, seconds: 1) && !feed.lacks(0, seconds: 1))
+            #expect(isOriginal(Array(play(feed, from: from, count: 8_192).suffix(4_096)), from: from + 4_096))
+        }
+        #expect(feed.hasGivenUp && feed.takeProbe() == nil)
+        #expect(VocalWorker.Phase.blocked(.mismatch).allowsWaiting && !VocalWorker.Phase.blocked(.format).allowsWaiting && VocalWorker.Phase.preparing.allowsWaiting)
+        feed.pin(1_000)
+        #expect(!feed.hasGivenUp && !feed.isLostNow)
+        play(feed, from: Self.rate, count: 8_192)
+        let old = try #require(feed.takeProbe())
+        feed.pin(3_000)
+        #expect(feed.covers(3_000, seconds: 1))
+        // 跳走以前取的那一段，这时才核对完
+        feed.settle(.lost, turn: old.turn)
+        #expect(!feed.isLostNow && feed.needsProbe)
+        #expect(feed.takeProbe() == nil, "不能再拿原来那里的去核对，边下边放时要等很久")
+        // 新的地方已经取好了一段，原来那里的才核对完，不能把新的丢掉
+        _ = try await render(feed: feed, song: song(in: folder))
+        let new = try #require(feed.takeProbe())
+        feed.settle(.lost, turn: old.turn)
+        #expect(!feed.isLostNow && feed.takeProbe()?.turn == new.turn)
+        feed.settle(.lost, turn: feed.turn)
+        feed.settle(.shift(12), turn: feed.turn)
+        #expect(!feed.isLostNow)
+    }
+
+    /// 发热时放慢，最热时也只有跟不上播放的设备才停
+    @Test func heatSlowsSeparationDown() throws {
+        for heat in [ProcessInfo.ThermalState.nominal, .fair] {
+            let pace = try #require(VocalWorker.Pace.at(heat, cost: 0.6))
+            #expect(pace.limit == .infinity && pace.rest(after: 2, idle: 0, ahead: 60) == 0)
+        }
+        let serious = try #require(VocalWorker.Pace.at(.serious, cost: 0.6))
+        #expect(serious.limit == .infinity && serious.rest(after: 4.5, idle: 0, ahead: 60) == 4.5)
+        #expect(serious.rest(after: 4.5, idle: 3, ahead: 60) == 1.5, "中途被叫醒，剩下的照样要歇")
+        #expect(serious.rest(after: 4.5, idle: 0, ahead: 11) == 1 && serious.rest(after: 4.5, idle: 0, ahead: 5) < 0, "快断的时候先算")
+        let critical = try #require(VocalWorker.Pace.at(.critical, cost: 0.17))
+        #expect(critical.limit == 20 && critical.rest(after: 1.5, idle: 0, ahead: 0) == 1.5 && critical.rest(after: 1.5, idle: 2, ahead: 0) < 0)
+        #expect(critical.rest(after: 3_600, idle: 0, ahead: 0) == 10)
+        #expect(VocalWorker.Pace.at(.critical, cost: 0.6) == nil)
+    }
+
+    /// 关掉伴奏再打开是重新开始，之前对不上的次数不算进来
+    @Test func openingAgainStartsTheCountOver() async throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let vocals = try store(in: folder), target = VocalTarget()
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        let feed = VocalFeed(target: target)
+        feed.attach(vocals)
+        for _ in 0..<3 { feed.settle(.lost, turn: feed.turn) }
+        #expect(feed.isLostNow)
+        feed.attach(vocals)
+        _ = try await render(feed: feed, song: song(in: folder))
+        let probe = try #require(feed.takeProbe())
+        feed.settle(.lost, turn: probe.turn)
+        #expect(feed.needsProbe, "第一次对不上还要再试")
+    }
+
+    /// 长短不一的 MP3 跳转以后能差出大半秒，也要找得回来
+    @Test func farOffPlacesAreFound() {
+        var state: UInt32 = 7
+        let whole = (0..<200_000).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return Float(Int32(bitPattern: state)) / 4_294_967_296 }
+        #expect(VocalWorker.offset(of: Array(whole[61_234..<61_234 + VocalFeed.probeFrames]), in: whole) == 61_234)
+        #expect(VocalWorker.offset(of: [Float](repeating: 0, count: 4_096), in: whole) == nil)
     }
 
     /// 换了采样率要另起一份，旧的那份可能还在音频线程上读着

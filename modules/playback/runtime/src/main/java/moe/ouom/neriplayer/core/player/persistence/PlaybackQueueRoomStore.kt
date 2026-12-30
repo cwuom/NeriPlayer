@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import androidx.room.withTransaction
+import com.google.gson.JsonParseException
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.model.lyrics.LyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.readLyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.toPersistenceJson
-import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
+import moe.ouom.neriplayer.data.model.SongTextPool
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
@@ -19,9 +21,20 @@ import moe.ouom.neriplayer.data.local.database.entity.PlaybackQueueSongEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlaybackQueueStateEntity
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 
+/** 保存下来的队列里的一行；[beforeShuffle] 是随机播放前的那份队列 */
+class PersistedQueueSong(val beforeShuffle: Boolean, val position: Int, val song: PersistedSongItem)
+
 internal interface PlaybackQueueStateStore {
     suspend fun replaceSnapshot(
         state: PersistedState,
+        now: Long
+    )
+
+    /** 只重写 [songs] 这几行和播放状态，其余的行仍是上次保存的样子 */
+    suspend fun updateSongs(
+        songs: List<PersistedQueueSong>,
+        state: PersistedPlaybackState,
+        shuffleRestoreIndex: Int?,
         now: Long
     )
 
@@ -85,6 +98,22 @@ class PlaybackQueueRoomStore(
         }
     }
 
+    override suspend fun updateSongs(
+        songs: List<PersistedQueueSong>,
+        state: PersistedPlaybackState,
+        shuffleRestoreIndex: Int?,
+        now: Long
+    ) {
+        database.withTransaction {
+            database.playbackQueueDao().upsertSongs(
+                songs.map { row ->
+                    row.song.toEntity(if (row.beforeShuffle) PLAYBACK_QUEUE_SHUFFLE_RESTORE else PLAYBACK_QUEUE_MAIN, row.position)
+                }
+            )
+            updatePlaybackState(state, shuffleRestoreIndex, now)
+        }
+    }
+
     override suspend fun updatePlaybackState(
         state: PersistedPlaybackState,
         shuffleRestoreIndex: Int?,
@@ -131,9 +160,10 @@ class PlaybackQueueRoomStore(
         return database.withTransaction {
             val dao = database.playbackQueueDao()
             val state = dao.getState() ?: return@withTransaction null
+            val texts = SongTextPool()
             PlaybackQueueRoomSnapshot(
                 state = PersistedState(
-                    playlist = dao.readQueue(PLAYBACK_QUEUE_MAIN),
+                    playlist = dao.readQueue(PLAYBACK_QUEUE_MAIN, texts),
                     index = state.currentIndex,
                     mediaUrl = state.mediaUrl,
                     positionMs = state.positionMs,
@@ -141,24 +171,26 @@ class PlaybackQueueRoomStore(
                     repeatMode = state.repeatMode,
                     shuffleEnabled = state.shuffleEnabled,
                     shuffleRestorePlaylist = if (state.shuffleEnabled == true) {
-                        dao.readQueue(PLAYBACK_QUEUE_SHUFFLE_RESTORE)
+                        dao.readQueue(PLAYBACK_QUEUE_SHUFFLE_RESTORE, texts)
                     } else {
                         null
                     },
-                    shuffleRestoreIndex = state.shuffleRestoreIndex
+                    shuffleRestoreIndex = state.shuffleRestoreIndex,
+                    heartbeatMode = state.heartbeatMode,
+                    heartbeatInsertedKeys = state.readHeartbeatKeys()
                 ),
                 updatedAt = state.updatedAt
             )
         }
     }
 
-    /** 读一页换一页，相同的歌词换页前就合并掉，内存里不会同时有整个队列的原始行 */
-    private suspend fun PlaybackQueueDao.readQueue(queueId: String): List<PersistedSongItem> {
+    /** 读一页换一页，相同的文字换页前就合并掉，内存里不会同时有整个队列的原始行；随机播放前的队列是同一批歌，也用 [texts] */
+    private suspend fun PlaybackQueueDao.readQueue(queueId: String, texts: SongTextPool): List<PersistedSongItem> {
         val songs = ArrayList<PersistedSongItem>()
         var afterPosition = -1
         do {
             val page = getSongPage(queueId, afterPosition, QUEUE_READ_PAGE_SIZE)
-            page.mapTo(songs, PlaybackQueueSongEntity::toPersistedSong)
+            page.mapTo(songs) { it.toPersistedSong(texts) }
             afterPosition = page.lastOrNull()?.position ?: afterPosition
         } while (page.size == QUEUE_READ_PAGE_SIZE)
         return songs
@@ -227,63 +259,62 @@ private fun PersistedSongItem.toEntity(
     )
 }
 
-private fun PlaybackQueueSongEntity.toPersistedSong(): PersistedSongItem {
+private fun PlaybackQueueSongEntity.toPersistedSong(texts: SongTextPool): PersistedSongItem {
     val lyrics = readLyricSyncPersistence(lyricSyncPayloadJson)
     return PersistedSongItem(
         id = id,
-        name = name,
-        artist = artist,
-        album = album,
+        name = texts.share(name),
+        artist = texts.share(artist),
+        album = texts.share(album),
         albumId = albumId,
         durationMs = durationMs,
-        coverUrl = coverUrl,
-        mediaUri = mediaUri,
-        matchedLyric = SyncLyricTexts.share(matchedLyric),
-        matchedTranslatedLyric = SyncLyricTexts.share(matchedTranslatedLyric),
-        matchedRomanizedLyric = SyncLyricTexts.share(lyrics.romanized),
-        originalRomanizedLyric = SyncLyricTexts.share(lyrics.originalRomanized),
+        coverUrl = texts.shareOrNull(coverUrl),
+        mediaUri = texts.shareOrNull(mediaUri),
+        matchedLyric = texts.shareLyric(matchedLyric),
+        matchedTranslatedLyric = texts.shareLyric(matchedTranslatedLyric),
+        matchedRomanizedLyric = texts.shareLyric(lyrics.romanized),
+        originalRomanizedLyric = texts.shareLyric(lyrics.originalRomanized),
         lyricSyncRevision = lyrics.revision,
         lyricSyncEdited = lyrics.edited,
         matchedLyricSource = matchedLyricSource?.let { value ->
             runCatching { MusicPlatform.valueOf(value) }.getOrNull()
         },
-        matchedSongId = matchedSongId,
+        matchedSongId = texts.shareOrNull(matchedSongId),
         userLyricOffsetMs = userLyricOffsetMs,
-        customCoverUrl = customCoverUrl,
-        customName = customName,
-        customArtist = customArtist,
-        originalName = originalName,
-        originalArtist = originalArtist,
-        originalCoverUrl = originalCoverUrl,
-        originalLyric = SyncLyricTexts.share(originalLyric),
-        originalTranslatedLyric = SyncLyricTexts.share(originalTranslatedLyric),
-        localFileName = localFileName,
-        localFilePath = localFilePath,
-        channelId = channelId,
-        audioId = audioId,
-        subAudioId = subAudioId,
-        playlistContextId = playlistContextId,
-        streamUrl = streamUrl,
-        explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
-            localFilePath, mediaUri, explicitLocalSourceReference
+        customCoverUrl = texts.shareOrNull(customCoverUrl),
+        customName = texts.shareOrNull(customName),
+        customArtist = texts.shareOrNull(customArtist),
+        originalName = texts.shareOrNull(originalName),
+        originalArtist = texts.shareOrNull(originalArtist),
+        originalCoverUrl = texts.shareOrNull(originalCoverUrl),
+        originalLyric = texts.shareLyric(originalLyric),
+        originalTranslatedLyric = texts.shareLyric(originalTranslatedLyric),
+        localFileName = texts.shareOrNull(localFileName),
+        localFilePath = texts.shareOrNull(localFilePath),
+        channelId = texts.shareOrNull(channelId),
+        audioId = texts.shareOrNull(audioId),
+        subAudioId = texts.shareOrNull(subAudioId),
+        playlistContextId = texts.shareOrNull(playlistContextId),
+        streamUrl = texts.shareOrNull(streamUrl),
+        explicitLocalSourceReference = texts.shareOrNull(
+            LocalSongSupport.validExplicitLocalSourceReference(localFilePath, mediaUri, explicitLocalSourceReference)
         ),
-        modInfo = lyrics.modInfo
+        modInfo = texts.shareOrNull(lyrics.modInfo)
     )
 }
 
-private fun PersistedState.toEntity(now: Long): PlaybackQueueStateEntity {
-    return PlaybackQueueStateEntity(
-        id = PLAYBACK_QUEUE_STATE_ID,
-        currentIndex = index,
-        mediaUrl = mediaUrl,
-        positionMs = positionMs,
-        shouldResumePlayback = shouldResumePlayback,
-        repeatMode = repeatMode,
-        shuffleEnabled = shuffleEnabled,
-        shuffleRestoreIndex = shuffleRestoreIndex,
-        updatedAt = now
-    )
+private fun PlaybackQueueStateEntity.readHeartbeatKeys(): List<String>? {
+    val json = heartbeatInsertedKeysJson ?: return null
+    return try {
+        playbackStateGson.fromJson(json, Array<String?>::class.java)?.filterNotNull()
+    } catch (_: JsonParseException) {
+        // 归属损坏时保留整张队列，避免关心动时误删歌曲
+        null
+    }
 }
+
+private fun PersistedState.toEntity(now: Long): PlaybackQueueStateEntity =
+    toPlaybackState().toEntity(now, shuffleRestoreIndex)
 
 private fun PersistedPlaybackState.toEntity(
     now: Long,
@@ -298,6 +329,9 @@ private fun PersistedPlaybackState.toEntity(
         repeatMode = repeatMode,
         shuffleEnabled = shuffleEnabled,
         shuffleRestoreIndex = shuffleRestoreIndex,
-        updatedAt = now
+        updatedAt = now,
+        heartbeatMode = heartbeatMode,
+        heartbeatInsertedKeysJson = heartbeatInsertedKeys?.takeIf { heartbeatMode == HeartbeatMode.ON }
+            ?.let { playbackStateGson.toJson(it) }
     )
 }

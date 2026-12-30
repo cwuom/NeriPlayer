@@ -625,6 +625,37 @@ internal fun mergeSongMetadataForPersistence(
     )
 }
 
+/**
+ * 播放队列或播放记录里的这一份换上 [updated] 的歌名、封面和歌词，每次都是新对象
+ *
+ * [updated] 可能是照着同一首歌的另一份改出来的，这一份从哪里放、本地文件在哪、有多长都不跟着变
+ */
+fun SongItem.withInfoFrom(updated: SongItem): SongItem {
+    val isAnotherCopy = shouldPreserveEntryPlaybackSource(this, updated)
+    val info = if (isAnotherCopy) mergeSongMetadataForPersistence(this, updated) else updated
+    // 原始歌词是从各自的来源读出来的，还原时要用自己的，还不知道时也不能拿另一份的来充数
+    val originals = if (isAnotherCopy) this else info
+    return info.copy(
+        originalLyric = originals.originalLyric,
+        originalTranslatedLyric = originals.originalTranslatedLyric,
+        originalRomanizedLyric = originals.originalRomanizedLyric,
+        durationMs = durationMs,
+        mediaUri = mediaUri,
+        localFileName = localFileName,
+        localFilePath = localFilePath,
+        channelId = channelId,
+        audioId = audioId,
+        subAudioId = subAudioId,
+        playlistContextId = playlistContextId,
+        sourceStableKey = sourceStableKey,
+        explicitLocalSourceReference = explicitLocalSourceReference,
+        streamUrl = streamUrl,
+        addedAt = addedAt,
+        membershipAddedAtMs = membershipAddedAtMs,
+        syncMembershipTokens = syncMembershipTokens
+    )
+}
+
 internal fun SongItem.validExplicitLocalSourceReference(): String? =
     LocalSongSupport.validExplicitLocalSourceReference(this)
 

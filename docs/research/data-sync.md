@@ -123,7 +123,9 @@ CRDT（conflict-free replicated data type，无冲突复制数据类型）允许
 - 上次开始读取远端的时刻，以及当时远端的版本（GitHub 提交号或清单指纹）。
 - 每个歌单的本地名称与远端名称的 SHA-256。
 - 每个歌单成员列表的 SHA-256，输入依次为每首歌的编号、加入时间、专辑、频道编号、音频编号和媒体地址。
-- 该地址上每个歌单此前最近四个不同的名称和成员列表的 SHA-256，用途见 4.4 节末尾。歌单没有变过就不保存这一项，旧版写下的检查点没有它也照常使用。
+- 每个歌单在该地址上最近四次被替换的名称和成员列表的 SHA-256，以及替换时歌单的修改时间，见 4.4 节。未变化的项目不记录历史。记录使用 `publishing` 表中的保留键 `@names` 和 `@members`，支持歌曲信息检查点的旧版仍能读取当前快照。
+- 用户改过信息的歌曲：自定义歌名、歌手、封面和歌词偏移的 SHA-256 前 12 位十六进制数，以及此前出现过的至多 4 个值。没有改过信息的歌曲不占空间。
+- 正在发布的歌曲信息：上传开始前记下，内容与上一项相同，在下一次成功的上传或同步后清除。
 
 哈希只能说明某一端自检查点以来是否变化，不能还原先前的内容，因此本系统的合并介于两路合并与三路合并之间。检查点保存在加密偏好中并与地址绑定，更换地址即被清除；若旧版应用单独推进了同步时间，指纹与时间不再对应，检查点随之作废。实现见 [`SyncPlaylistBaseline.kt`](../../modules/model/src/main/java/moe/ouom/neriplayer/data/model/sync/SyncPlaylistBaseline.kt)。
 
@@ -168,7 +170,7 @@ sync(backend):
       break on success
       if this is not a version conflict, or attempt == 3: fail
       remote = backend.refetch()            # read again, then merge again
-  if something was uploaded: confirm in the checkpoint the playlist names that now agree
+  if something was uploaded: confirm in the checkpoint the playlist names and song details that now agree
   if local mutation number == m0:
       apply in order: deletions and lyrics -> playlists -> write playlist checkpoint -> favourites
                -> history -> playback statistics -> other statistics -> skip ranges -> dislike list
@@ -207,11 +209,12 @@ $D$ 作用于整个歌单，不按歌曲身份划分。因此，即使 A 删除�
 
 ```text
 mergePlaylist(L, R, deletions):
+  make the user's song details in L and R agree (Section 4.3); skipped without a record of them
   (cl, cr) = compare with the checkpoint's member hash: did each side change? none without a checkpoint
   if exactly one side changed:
       P = the side that changed, S = the other     # P decides order, additions and removals
       songs = songs of P
-      for each song of S: paired -> join tokens, metadata from the side with the newer modification time;
+      for each song of S: paired -> join tokens, other metadata from the side with the newer modification time;
                           unpaired with tokens -> append; unpaired without tokens -> drop
                           (append those too if there is evidence of an explicit clear)
   else if one side is empty and the other is not:
@@ -257,13 +260,25 @@ A 的删除与新增、B 的调序与新增全部得以保留。交换两台设�
 
 旧格式的歌曲按“最早者在前”保存，且没有可靠的加入时间。迁移时把列表反转，以歌单自身的修改时间（或已有的最大加入时间）为锚点依次递减赋值。锚点不取当前时间，否则每台设备迁移出的数据各不相同，而且时间会高于所有旧删除记录。实现见 [`SyncPlaylistOrderPolicy.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/playlist/SyncPlaylistOrderPolicy.kt)。
 
-歌曲信息跟随成员合并所选的一端。若只有一端的成员发生变化，而另一端的修改时间较新，则成员取前者、信息取后者，使“A 加入了一首歌”不会抹去“B 修改了另一首歌的名称”。被选中的记录若带元数据版本 1，空字段表示用户有意清空，按原样采用；旧记录的空字段则由另一端补全。
+用户自己设置的歌曲信息（自定义歌名、歌手、封面和歌词偏移）逐首判断，先于成员合并进行。拖动任何一个歌单都会刷新全部歌单的修改时间，因此歌单时间较晚，不能说明其中某首歌的信息被改过。早期版本按歌单时间选取，会出现以下丢失：两台设备在 100 时一致；A 在 200 改了歌名，尚未同步；B 在 300 只拖动了歌单并先行同步；A 随后同步时远端较新，A 的歌名被改回。
+
+现在对每首歌比较三个指纹：本端、远端，以及检查点中该地址上次同步后的值。
+
+- 只有一端与检查点不同，取该端。
+- 两端都不同，取歌单修改时间较晚的一端；时间相同则按固定次序选取，使各设备选出同一个值：依次比较歌词偏移、封面、歌名和歌手，次序与旧版本在时间相同时比较整首歌的次序一致，因此与旧版本混用时也不会来回上传。
+- 同时启用两个同步地址时，本端的“改动”可能只是刚从另一个地址收到的。若检查点中的当前值与本端的值都曾经出现过，且两端歌单时间相同，则视为没有新的改动，同样按上述固定次序选取，避免两个值沿两个地址无休止地互相替换。
+- 上传可能已经生效，而本端没有收到响应，此时检查点仍是旧值。若远端的值恰是本端发布过、尚未得到确认的值，则以它作为上次同步后的值：本端与它不同，说明用户后来又改过，取本端。此时不比较歌单修改时间，因为其他设备收到后只要拖动过歌单，时间就会更晚。
+- 检查点中没有这项记录（更新后的首次同步）或任一端的记录由旧版本写出时，不作上述判断，仍按下一段的规则处理。
+
+选定后两端的这组信息即为一致，成员合并无论取哪一端，结果都相同。桌面端采用同一规则和同一指纹算法。同时启用两个地址时仍有两种例外。设备若先从一个地址收到旧歌名，随后拖动了歌单，再同步另一个地址，则两端都算改过，旧歌名可能因歌单时间较晚而胜过已经替换它的新歌名。若一次改名只到达了其中一个地址，用户随后又改回原来的歌名，则另一个地址看不出这次改回，改回的歌名也可能被撤销。两种情形下各设备最终仍会一致并停止上传。彻底避免需要为每首歌单独记录修改时间，会改变归档格式，本项目没有采用。实现见 [`SyncSongDetails.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/merge/song/SyncSongDetails.kt)。
+
+其余歌曲信息跟随成员合并所选的一端。若只有一端的成员发生变化，而另一端的修改时间较新，则成员取前者、信息取后者，使“A 加入了一首歌”不会抹去“B 为另一首歌换了匹配结果”。被选中的记录若带元数据版本 1，空字段表示用户有意清空，按原样采用；旧记录的空字段则由另一端补全。
 
 ### 4.4 歌单名称与歌单删除
 
 名称单独处理，因为歌曲的改动也会推进歌单的修改时间，以此判断哪一端改了名会得出错误结论。[`SyncPlaylistNamePolicy.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/merge/playlist/SyncPlaylistNamePolicy.kt) 把两端名称的哈希与检查点比较：只有一端变化时采用该端的名称；两端都变化，或都未变化却不相同时，不自动选择，本地继续显示本地名称，远端继续保留远端名称，歌曲照常同步，手动同步时提示第一对冲突名称和待处理的冲突数量。在任一端再次改名即可消除冲突。此前的实现虽报告冲突，却仍覆盖远端名称，该问题由 [#982](https://github.com/cwuom/NeriPlayer/pull/982) 修正。
 
-每个同步地址各有检查点，因此同时启用 GitHub 和 WebDAV 时，从一个地址收到的内容在另一个地址看来是本地的改动。若两台设备的改动各有一次只到达其中一个地址，两个版本就可能沿两个地址互相覆盖：每台设备在 GitHub 处发布自己的版本，又在 WebDAV 处取回另一个版本，每轮都上传且不会停止。成员列表的调序同样如此。检查点因而记录每个地址上最近四个不同的版本。若只有本地一端变化，该地址现在的版本和本地的版本都已在记录中，并且两端的修改时间相同，则没有新的编辑，不再以本地为准：名称取按 UTF-8 字节比较较大的一个，成员按 4.2 节中两端都未变化时的规则合并，结果与从哪一端合并无关。用户再次编辑会推进修改时间，仍以该次编辑为准。
+每个同步地址各有检查点，因此同时启用 GitHub 和 WebDAV 时，从一个地址收到的内容在另一个地址看来是本地的改动。若两台设备的改动各有一次只到达其中一个地址，两个版本就可能沿两个地址互相覆盖：每台设备在 GitHub 处发布自己的版本，又在 WebDAV 处取回另一个版本，每轮都上传且不会停止。成员列表的调序同样如此。若只有本地一端变化，仅当两端修改时间相同，且该地址曾在同一修改时间下分别替换过这两个版本，才按循环处理。名称按 UTF-8 字节序取较大者，成员按 4.2 节中两端都未变化时的规则合并。这样，用户改回旧名后，即使另一台设备调整排序使两端时间一致，也不会因更早的历史记录撤销改名。
 
 歌单删除以带时间戳的标志表示。删除时间不早于另一端的修改时间时，歌单保持删除，其中的歌曲被移除；否则歌单恢复，内容取未删除的一端，并在应用歌曲删除记录之后确定。歌单没有类似歌曲的标记，因此这一步依赖设备时钟。
 

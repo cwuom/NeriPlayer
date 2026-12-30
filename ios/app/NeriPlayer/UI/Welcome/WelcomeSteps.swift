@@ -71,7 +71,7 @@ struct LookStep: View {
 /// 三种播放页背景的小样，点一下选中
 struct BackgroundTiles: View {
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             ForEach(PlayerBackgroundStyle.allCases) { style in BackgroundTile(style: style) }
         }
     }
@@ -80,12 +80,15 @@ struct BackgroundTiles: View {
 private struct BackgroundTile: View {
     let style: PlayerBackgroundStyle
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let isOn = app.settings.look.playerBackground == style, sample = PlayerSample.background
         Button { withAnimation(Motion.snappy) { app.settings.look.playerBackground = style } } label: {
             VStack(spacing: 8) {
                 PlayerBackground(sample: sample, style: style)
+                    // 流体是一块自己画的画面，不收手指，也不替按钮收。不关掉的话，点在它上面没有反应
+                    .allowsHitTesting(false)
                     .frame(height: 96)
                     .clipShape(.rect(cornerRadius: 16, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.tint, lineWidth: 3).opacity(isOn ? 1 : 0) }
@@ -93,8 +96,10 @@ private struct BackgroundTile: View {
                         Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(app.settings.accent.onColor, .tint).font(.title3).padding(7)
                             .opacity(isOn ? 1 : 0).scaleEffect(isOn ? 1 : 0.5)
                     }
-                Text(style.title).font(.footnote.weight(isOn ? .semibold : .regular)).foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(style.title).font(.footnote.weight(isOn ? .semibold : .regular)).foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).minimumScaleFactor(typeSize.isAccessibilitySize ? 0.6 : 0.8).multilineTextAlignment(.center)
             }
+            .contentShape(.rect)
         }
         .buttonStyle(.pressable(0.96))
         .haptic(.selection, trigger: isOn) { _, isOn in isOn }
@@ -172,6 +177,7 @@ struct AccountsStep: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(site.platform.displayName).foregroundStyle(Color.primary)
                     if let info { Text(info.name).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                    if let info, info.isExpired { AccountStatus(info: info) }
                 }
                 Spacer()
                 Text(info == nil ? "登录" : "管理").foregroundStyle(.tint)

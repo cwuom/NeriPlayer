@@ -24,11 +24,18 @@ package moe.ouom.neriplayer.ui.screen.history
  */
 
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
+import moe.ouom.neriplayer.ui.playback.isSameCopyAs
+import moe.ouom.neriplayer.ui.playback.playingCopyOf
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
 import moe.ouom.neriplayer.ui.animation.rememberPlayingBarsState
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -36,6 +43,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,7 +59,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -62,7 +69,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.control.Checkbox
@@ -116,7 +122,9 @@ import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -125,6 +133,9 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.component.song.playingRowAccentColor
+import moe.ouom.neriplayer.ui.component.song.playingRowHighlight
+import moe.ouom.neriplayer.ui.component.song.playingRowTitleColor
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -134,6 +145,7 @@ import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
+import moe.ouom.neriplayer.ui.screen.playlist.retainExistingSongSelectionKeys
 import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
@@ -196,6 +208,7 @@ fun RecentScreen(
     // 搜索
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    MiniPlayerRevealOnPageChange { hasHistory to query }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(
@@ -209,17 +222,14 @@ fun RecentScreen(
     // 多选
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(recentSongs) { selectedKeys = retainExistingSongSelectionKeys(recentSongs.songs, selectedKeys) }
     fun exitSelection() {
         selectionMode = false
         selectedKeys = emptySet()
     }
     fun toggleSelect(key: String) {
         val updated = recentSelectionAfterToggle(selectionMode, selectedKeys, key)
-        if (updated == null) {
-            exitSelection()
-        } else {
-            selectedKeys = updated
-        }
+        if (updated == null) exitSelection() else selectedKeys = updated
     }
 
     LaunchedEffect(showSearch, selectionMode, autoShowKeyboard, hasHistory) {
@@ -235,15 +245,18 @@ fun RecentScreen(
 
     // 当前播放态
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val playingRow = remember(recentSongs, currentSong) { currentSong?.let(recentSongs.songs::playingCopyOf) }
     val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
 
     // 清空确认
     var showClearConfirm by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var pendingDeleteSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val stillInHistory = remember(history) { { songs: List<SongItem> -> songs.stillInHistory(history) } }
+    RecentSelectionTray(
+        selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
+        onDelete = { repo.removeSongs(it.stillInHistory(repo.historyFlow.value)) }, stillThere = stillInHistory
+    ) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = Color.Transparent,
@@ -274,10 +287,6 @@ fun RecentScreen(
                         selectedKeys = selectedKeys,
                         onExitSelection = { exitSelection() },
                         onSelectedKeysChange = { selectedKeys = it },
-                        onRequestDelete = { songs ->
-                            pendingDeleteSongs = songs
-                            showDeleteConfirm = true
-                        },
                         onPlaySelected = { songs ->
                             onSongClick(songs, 0)
                             exitSelection()
@@ -317,7 +326,7 @@ fun RecentScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(bottom = 16.dp + mini)
+                    contentPadding = PaddingValues(bottom = 16.dp + mini).aboveSelectionTray(listState)
                 ) {
                     itemsIndexed(
                         items = displayed.rows,
@@ -327,14 +336,15 @@ fun RecentScreen(
                         val song = row.song
                         val songKey = row.selectionKey
                         val isFavoriteSong = favoriteSongLookup?.contains(song) == true
+                        val isCurrentSong = playingRow?.isSameCopyAs(song) == true
                         RecentRowRich(
                             index = index + 1,
                             song = song,
                             downloadPresenceVersion = downloadPresenceVersion,
                             selectionMode = selectionMode,
                             selected = songKey in selectedKeys,
-                            isCurrentSong = currentSong?.sameIdentityAs(song) == true,
-                            isPlaying = currentSong?.sameIdentityAs(song) == true && isPlaying,
+                            isCurrentSong = isCurrentSong,
+                            isPlaying = isCurrentSong && isPlaying,
                             onToggleSelect = { toggleSelect(songKey) },
                             onLongPress = {
                                 if (!selectionMode) {
@@ -450,45 +460,54 @@ fun RecentScreen(
         )
     }
 
-    // 删除确认弹窗 (单条/多选共用)
-    if (showDeleteConfirm) {
-        val deleteCount = pendingDeleteSongs.size
-        val deleteMessage = if (deleteCount <= 1) {
-            val songName = pendingDeleteSongs.firstOrNull()?.displayName().orEmpty()
-            stringResource(CoreCommonR.string.download_delete_confirm, songName)
+    // 多选优先返回退出
+    BackHandler(enabled = selectionMode) { exitSelection() }
+}
+
+/** 选中的播放记录还能从托盘上删除，先问一句再交给 [onDelete]。等回答时 [stillThere] 变了，已经不在的先去掉 */
+@Composable
+internal fun RecentSelectionTray(
+    selecting: Boolean,
+    songs: () -> List<SongItem>,
+    onDone: () -> Unit,
+    onDelete: (List<SongItem>) -> Unit,
+    stillThere: (List<SongItem>) -> List<SongItem> = { it },
+    content: @Composable BoxScope.() -> Unit
+) {
+    var deleting by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    // 同一首歌可能马上又播放一遍，拿掉的不能跟着回来
+    LaunchedEffect(stillThere) { deleting = stillThere(deleting) }
+    SelectionTrayHost(
+        selecting, songs, onDone, SelectionTools(removal = SelectionRemoval { deleting = stillThere(songs()) }), Modifier.fillMaxSize(),
+        content = content
+    )
+    deleting.takeIf { it.isNotEmpty() }?.let { chosen ->
+        val message = if (chosen.size <= 1) {
+            stringResource(CoreCommonR.string.download_delete_confirm, chosen.firstOrNull()?.displayName().orEmpty())
         } else {
-            pluralStringResource(
-                AppR.plurals.download_delete_selected_confirm,
-                deleteCount,
-                deleteCount
-            )
+            pluralStringResource(AppR.plurals.download_delete_selected_confirm, chosen.size, chosen.size)
         }
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = { deleting = emptyList() },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-            text = { DialogMessage(deleteMessage) },
+            text = { DialogMessage(message) },
             confirmButton = {
-                HapticTextButton(onClick = {
-                    if (pendingDeleteSongs.isNotEmpty()) {
-                        repo.removeSongs(pendingDeleteSongs)
-                        if (selectionMode) {
-                            exitSelection()
-                        }
-                    }
-                    pendingDeleteSongs = emptyList()
-                    showDeleteConfirm = false
-                }) { Text(stringResource(CoreCommonR.string.action_delete)) }
+                HapticTextButton(onClick = { onDelete(chosen); onDone(); deleting = emptyList() }) {
+                    Text(stringResource(CoreCommonR.string.action_delete))
+                }
             },
             dismissButton = {
-                HapticTextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(stringResource(CoreCommonR.string.action_cancel))
-                }
+                HapticTextButton(onClick = { deleting = emptyList() }) { Text(stringResource(CoreCommonR.string.action_cancel)) }
             }
         )
     }
+}
 
-    // 多选优先返回退出
-    BackHandler(enabled = selectionMode) { exitSelection() }
+// 同一视频的多条历史可能共用选中键，待删项要按仓库实际删除的身份逐条保留
+private fun List<SongItem>.stillInHistory(history: List<PlayedEntry>): List<SongItem> {
+    if (isEmpty()) return this
+    val existing = history.mapTo(HashSet()) { SongIdentity(it.id, it.album, it.localFilePath ?: it.mediaUri) }
+    return filter { SongIdentity(it.id, it.album, it.localFilePath ?: it.mediaUri) in existing }
 }
 
 /** Returns null when toggling clears the last selected song and selection mode should end. */
@@ -586,7 +605,6 @@ internal fun RecentSelectionTopBar(
     selectedKeys: Set<String>,
     onExitSelection: () -> Unit,
     onSelectedKeysChange: (Set<String>) -> Unit,
-    onRequestDelete: (List<SongItem>) -> Unit,
     onPlaySelected: (List<SongItem>) -> Unit
 ) {
     val allSelected =
@@ -626,22 +644,6 @@ internal fun RecentSelectionTopBar(
                     } else {
                         stringResource(CoreCommonR.string.action_select_all)
                     }
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            HapticIconButton(
-                enabled = selectedKeys.isNotEmpty(),
-                onClick = {
-                    val selectedSongs =
-                        displayedSongs.filter { it.stableKey() in selectedKeys }
-                    if (selectedSongs.isNotEmpty()) onRequestDelete(selectedSongs)
-                }
-            ) {
-                Icon(
-                    Icons.Outlined.DeleteForever,
-                    contentDescription = stringResource(CoreCommonR.string.action_delete)
                 )
             }
 
@@ -690,7 +692,8 @@ internal fun RecentRowRich(
         label = "recent-row-scale"
     )
     val rowShape = neriRoundedShape(18.dp)
-    val rowContainerColor = if (selected) {
+    // 正在播放的行已经有底色，再盖一层选中色会发脏，有复选框就够了
+    val rowContainerColor = if (selected && !isCurrentSong) {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
     } else {
         Color.Transparent
@@ -701,6 +704,7 @@ internal fun RecentRowRich(
             .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
             .fillMaxWidth()
             .clip(rowShape)
+            .playingRowHighlight(isCurrentSong, LocalNeriTargetColorScheme.current.primary)
             .background(rowContainerColor)
             .combinedClickable(
                 onClick = recentRowClickAction(selectionMode, onToggleSelect, onClick),
@@ -729,6 +733,7 @@ internal fun RecentRowRich(
             primaryTitle = primaryTitle,
             secondaryText = secondaryText,
             downloadPresenceVersion = downloadPresenceVersion,
+            isCurrentSong = isCurrentSong,
             modifier = Modifier.weight(1f)
         )
 
@@ -776,7 +781,7 @@ private fun RecentRowLeading(
             )
         } else if (isCurrentSong) {
             PlayingIndicator(
-                color = MaterialTheme.colorScheme.primary,
+                color = playingRowAccentColor(LocalNeriTargetColorScheme.current.primary),
                 animate = isPlaying
             )
         } else {
@@ -817,12 +822,14 @@ private fun RecentRowText(
     primaryTitle: String,
     secondaryText: String,
     downloadPresenceVersion: Int,
+    isCurrentSong: Boolean,
     modifier: Modifier
 ) {
     Column(modifier) {
         val downloaded = rememberSongDownloaded(song, downloadPresenceVersion)
         Text(
             primaryTitle,
+            color = recentSongTitleColor(isCurrentSong),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium
@@ -835,6 +842,10 @@ private fun RecentRowText(
     }
 }
 
+@Composable
+private fun recentSongTitleColor(current: Boolean): Color =
+    if (current) playingRowTitleColor(LocalNeriTargetColorScheme.current.primary, MaterialTheme.colorScheme.onSurface)
+    else Color.Unspecified
 
 private val RecentPlayingBarSpecs = listOf(
     PlayingBarSpec(from = 6f, to = 18f, durationMillis = 520),

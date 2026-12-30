@@ -133,7 +133,7 @@ class LibrarySyncTest {
     /** 走真正的 WebDAV 传输和归档格式，服务器见 tools/webdav-test-server.py */
     @Test
     fun twoDevicesAgreeThroughAWebDavServer() = runTest {
-        val url = testEnvironment("NERI_WEBDAV_URL")?.takeIf { it.isNotBlank() } ?: return@runTest
+        val url = optionalService("NERI_WEBDAV_URL") ?: return@runTest
         val path = "round-trip-${temporaryDatabasePath().hashCode().toUInt()}"
         val phone = Device("手机", clock).also { it.fill() }
         val tablet = Device("平板", clock).also { it.library.ensureFavorites() }

@@ -19,22 +19,27 @@ internal class ListeningStore(private val context: LibraryContext) {
     private val database get() = context.database
 
     /**
-     * 听歌途中每半分钟写一次，不通知界面，免得列表跟着反复重读。
+     * 听歌途中每半分钟写一次，算作一次播放时才通知界面，免得列表跟着反复重读。
      *
      * 一次播放听满 30 秒算播放一次；没听满，但累计时长又凑满一整首，也算一次
      */
-    suspend fun record(shown: Song, heardMs: Long, session: ListeningSession) = database.transaction {
-        if (heardMs <= 0) return@transaction
+    suspend fun record(shown: Song, heardMs: Long, session: ListeningSession) {
+        if (heardMs <= 0) return
         val song = ShownLabels.original(shown)
-        saveSongs(listOf(song))
-        val writer = Writer(this, song, context.now())
-        val previous = writer.track()
-        val sessionMs = session.heardMs + heardMs
-        val counts = !session.counted && (sessionMs >= COUNTED_AFTER_MS || completesAnotherPass(previous, song, heardMs))
-        writer.add(previous, heardMs, plays = if (counts) 1 else 0)
-        if (counts) countForPlaylist(session.playlistId, song.key, writer)
-        session.heardMs = sessionMs
-        session.counted = session.counted || counts
+        val (isRenewed, counts) = database.transaction {
+            val isRenewed = renewSong(song)
+            val writer = Writer(this, song, context.now())
+            val previous = writer.track()
+            val sessionMs = session.heardMs + heardMs
+            val counts = !session.counted && (sessionMs >= COUNTED_AFTER_MS || completesAnotherPass(previous, song, heardMs))
+            writer.add(previous, heardMs, plays = if (counts) 1 else 0)
+            if (counts) countForPlaylist(session.playlistId, song.key, writer)
+            session.heardMs = sessionMs
+            session.counted = session.counted || counts
+            isRenewed to counts
+        }
+        context.noteListening(counts)
+        if (isRenewed) context.notifyChanged()
     }
 
     private fun completesAnotherPass(previous: SyncTrackStat?, song: Song, heardMs: Long): Boolean {
@@ -140,9 +145,15 @@ internal class ListeningStore(private val context: LibraryContext) {
             .filter { it > 0 }.minOrNull()
     }
 
-    /** 和 [songs] 一一对应，没听过的是 null */
+    /** 和 [songs] 一一对应，没听过的是 null。删掉的重复文件算在留下的那首上，所以一首歌可能有几份 */
     suspend fun records(songs: List<Song>): List<SongRecord?> = database.use {
-        songs.map { song -> trackStat(SongMapping.identityKey(song))?.let { SongRecord(it.firstPlayedAt, it.lastPlayedAt, it.playCount, it.totalListenMs) } }
+        songs.map { song ->
+            query("SELECT payload FROM track_stats WHERE identity = ? OR song_key = ?", SongMapping.identityKey(song), song.key) {
+                SyncTrackStat.serializer().unpack(it.getBlob(0))
+            }.filterNotNull().map { SongRecord(it.firstPlayedAt, it.lastPlayedAt, it.playCount, it.totalListenMs) }.reduceOrNull { all, one ->
+                SongRecord(earliest(all.firstPlayedAt, one.firstPlayedAt), maxOf(all.lastPlayedAt, one.lastPlayedAt), all.playCount + one.playCount, all.heardMs + one.heardMs)
+            }
+        }
     }
 
     // endregion

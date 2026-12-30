@@ -58,6 +58,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
+import moe.ouom.neriplayer.ui.screen.playlist.playlistSongTitleColor
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseDailyRecommendLoader
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseDailyRecommendPages
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
@@ -168,100 +169,53 @@ internal fun NeteaseDailyHistoryDateRow(state: NeteaseDailyRecommendListState) {
 
 /** 在歌曲行下方补一行推荐理由（如「超 70% 人播放」），和歌名左对齐 */
 @Composable
-internal fun NeteaseDailySongRowFrame(reason: String?, row: @Composable () -> Unit) {
+internal fun NeteaseDailySongRowFrame(reason: String?, current: Boolean = false, row: @Composable () -> Unit) {
     if (reason.isNullOrBlank()) {
         row()
         return
     }
+    // 正在播放的行有自己的底色，标签跟着换成同一个色系
+    val accent = if (current) playlistSongTitleColor(true) else MaterialTheme.colorScheme.primary
     Column {
         row()
         Text(
             text = reason,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(start = SongRowTextStart, end = 16.dp, bottom = 12.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                .background(accent.copy(alpha = 0.12f))
                 .padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }
 
 /**
- * 二级页的两个导出面板：导出选中的歌、导出整个列表。
+ * 二级页导出整个列表的面板。
  *
  * [scope] 必须是页面的作用域：点了导出面板就关，写歌单、结果提示和撤销都得活过面板
  */
 @Composable
-internal fun NeteaseHomeSongExportSheets(
-    showSelected: Boolean,
-    showAll: Boolean,
+internal fun NeteaseHomeSongExportSheet(
     songs: List<SongItem>,
-    selectedIds: Set<Long>,
     playlists: List<LocalPlaylist>,
     repo: LocalPlaylistRepository,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
-    onDismissSelected: () -> Unit,
-    onDismissAll: () -> Unit
-) {
-    if (showSelected) {
-        NeteaseHomeSongExportSheet(
-            songs = { songs.filter { it.id in selectedIds } },
-            count = selectedIds.size,
-            createOperation = "createPlaylistFromNeteaseHomeSection",
-            exportOperation = "exportSongsFromNeteaseHomeSection",
-            playlists = playlists,
-            repo = repo,
-            snackbarHostState = snackbarHostState,
-            scope = scope,
-            onDismiss = onDismissSelected,
-            // 导出选中项后面板留着，与改动前的行为一致
-            onExported = {}
-        )
-    }
-    if (showAll) {
-        NeteaseHomeSongExportSheet(
-            songs = { songs },
-            count = songs.size,
-            createOperation = "createPlaylistFromNeteaseHomeSectionAll",
-            exportOperation = "exportAllSongsFromNeteaseHomeSection",
-            playlists = playlists,
-            repo = repo,
-            snackbarHostState = snackbarHostState,
-            scope = scope,
-            onDismiss = onDismissAll,
-            onExported = onDismissAll
-        )
-    }
-}
-
-@Composable
-private fun NeteaseHomeSongExportSheet(
-    songs: () -> List<SongItem>,
-    count: Int,
-    createOperation: String,
-    exportOperation: String,
-    playlists: List<LocalPlaylist>,
-    repo: LocalPlaylistRepository,
-    snackbarHostState: SnackbarHostState,
-    scope: CoroutineScope,
-    onDismiss: () -> Unit,
-    onExported: () -> Unit
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     PlaylistExportSheet(
         title = stringResource(CoreCommonR.string.playlist_export_to_local),
         playlists = playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) },
-        selectedCount = count,
+        selectedCount = songs.size,
         onDismissRequest = onDismiss,
         onCreateAndExport = { name ->
-            val exported = songs()
             scope.launchLocalPlaylistMutation(
-                operation = createOperation,
+                operation = "createPlaylistFromNeteaseHomeSectionAll",
                 onResult = { result ->
                     scope.showPlaylistBatchExportCreatedResult(
                         context = context,
@@ -271,14 +225,13 @@ private fun NeteaseHomeSongExportSheet(
                     )
                 }
             ) {
-                repo.createPlaylistWithSongs(name, exported)
+                repo.createPlaylistWithSongs(name, songs)
             }
-            onExported()
+            onDismiss()
         },
         onExportToPlaylist = { playlist ->
-            val exported = songs()
             scope.launchLocalPlaylistMutation(
-                operation = exportOperation,
+                operation = "exportAllSongsFromNeteaseHomeSection",
                 onResult = { result ->
                     scope.showPlaylistBatchExportAddedResult(
                         context = context,
@@ -290,9 +243,9 @@ private fun NeteaseHomeSongExportSheet(
                     )
                 }
             ) {
-                repo.addSongsToPlaylistWithResult(playlist.id, exported)
+                repo.addSongsToPlaylistWithResult(playlist.id, songs)
             }
-            onExported()
+            onDismiss()
         }
     )
 }

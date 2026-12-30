@@ -6,6 +6,7 @@ import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.sync.host.SyncPlaybackActivity
 import moe.ouom.neriplayer.data.sync.schedule.SyncWorkSchedulingPolicy
 
 internal class SyncWorkScheduler(
@@ -16,17 +17,25 @@ internal class SyncWorkScheduler(
     private val automaticAllowed: () -> Boolean,
     private val markMutation: () -> Unit
 ) {
-    fun scheduleDelayed(userAction: Boolean, mark: Boolean, delayMs: Long, append: Boolean, appStartup: Boolean = false) {
+    fun scheduleFollowUp(appStartup: Boolean, delayMs: Long, playbackActive: Boolean = appStartup && SyncPlaybackActivity.isActive) {
+        // 播放中只允许一次启动补做绕过延迟，不能让每次保存进度都续上启动豁免
+        scheduleDelayed(false, false, delayMs, true, appStartup, playbackFollowUp = appStartup && playbackActive)
+    }
+
+    fun scheduleDelayed(
+        userAction: Boolean, mark: Boolean, delayMs: Long, append: Boolean,
+        appStartup: Boolean = false, playbackFollowUp: Boolean = false
+    ) {
         if (mark) markMutation()
         if (!userAction && !automaticAllowed()) return
         // 启动同步不能被等待播放结束的变更任务挡住，同一次启动请求仍按唯一任务去重
         val uniqueName = if (appStartup) "${workName}_startup" else workName
-        manager().enqueueUniqueWork(uniqueName, delayedPolicy(userAction, append), delayedRequest(userAction, delayMs, appStartup))
+        manager().enqueueUniqueWork(uniqueName, delayedPolicy(userAction, append), delayedRequest(userAction, delayMs, appStartup, playbackFollowUp))
         NPLogger.d(TAG, "Sync requested: name=$uniqueName, delayMs=$delayMs, userAction=$userAction, append=$append")
     }
 
-    fun delayedRequest(userAction: Boolean, delayMs: Long, appStartup: Boolean = false): OneTimeWorkRequest =
-        SyncWorkRequests.delayed(workerClass, workName, userAction, delayMs, appStartup)
+    fun delayedRequest(userAction: Boolean, delayMs: Long, appStartup: Boolean = false, playbackFollowUp: Boolean = false): OneTimeWorkRequest =
+        SyncWorkRequests.delayed(workerClass, workName, userAction, delayMs, appStartup, playbackFollowUp)
 
     fun schedulePeriodic() {
         val request = SyncWorkRequests.periodic(workerClass, periodicName)

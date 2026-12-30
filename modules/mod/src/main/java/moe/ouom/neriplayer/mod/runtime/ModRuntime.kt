@@ -12,11 +12,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -30,7 +32,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
+import moe.ouom.neriplayer.mod.broker.MAX_CONCURRENT_REQUESTS
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
@@ -144,12 +146,24 @@ internal class ModRuntime(
                 answer.complete(message)
             }
         }
-        lifecycle.withLock {
-            checkedAt = now()
-            connected().start(CHECK_ID, boot, inbox)
-            watchIdle()
+        var owner: Sandbox? = null
+        try {
+            lifecycle.withLock {
+                checkedAt = now()
+                val target = connected()
+                owner = target
+                // 即使启动中途断开，也要让空闲连接按时回收
+                watchIdle()
+                target.start(CHECK_ID, boot, inbox)
+            }
+            withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
+        } finally {
+            // 只保温连接，下一次检查会复用标识，取消时也要在放锁前停掉原沙箱里的实例
+            withContext(NonCancellable) {
+                runCatching { owner?.stop(CHECK_ID) }
+                    .onFailure { NPLogger.w(TAG, "could not stop syntax check", it) }
+            }
         }
-        withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
     }
 
     /**
@@ -239,12 +253,25 @@ internal class ModRuntime(
         val connected = connected()
         val session = Session(modId, connected, trial && readsHistory(modId), resume)
         sessions[modId] = session
-        connected.start(modId, boot, session)
+        // 没交过去也要让空闲连接按时回收
         watchIdle()
+        try {
+            connected.start(modId, boot, session)
+        } catch (error: Exception) {
+            // 对面不知道有它，永远不会说自己启动好了。留着的话，以后每次调用都要白等到超时
+            throw IOException("mod could not be started: ${error.message}", error).also { retire(session, it) }
+        }
         return session
     }
 
-    private suspend fun connected(): Sandbox = sandbox ?: connector.connect(::onSandboxDied).also { sandbox = it }
+    private suspend fun connected(): Sandbox {
+        sandbox?.let { return it }
+        var opened: Sandbox? = null
+        return connector.connect { running -> onSandboxDied(running) { opened } }.also {
+            opened = it
+            sandbox = it
+        }
+    }
 
     private fun watchIdle() {
         if (reaper?.isActive != true) reaper = scope.launch { reapIdleSessions() }
@@ -275,9 +302,11 @@ internal class ModRuntime(
         }
     }
 
-    private fun retire(session: Session, reason: String) {
+    private fun retire(session: Session, reason: String) = retire(session, ModStoppedException("mod was stopped: $reason"))
+
+    private fun retire(session: Session, cause: IOException) {
         if (!sessions.remove(session.modId, session)) return
-        session.close(ModStoppedException("mod was stopped: $reason"))
+        session.close(cause)
         session.sandbox.stop(session.modId)
     }
 
@@ -293,17 +322,22 @@ internal class ModRuntime(
         sandbox = null
     }
 
-    private fun onSandboxDied(running: Set<String>) {
+    /** [died] 是没了的那一个，要拿到锁以后再看：连上的那一刻就断开时，它还没有记下来 */
+    private fun onSandboxDied(running: Set<String>, died: () -> Sandbox?) {
         scope.launch {
             lifecycle.withLock {
+                // 等锁的时候它可能已经没人用、换成新的了，新的进程和里面的会话都和这次无关
+                if (died() !== sandbox) return@withLock
                 // 只记正在执行代码的，闲着的和在等应用回话的不会让它出事。几个同时在运行时说不清是谁，这次就都不记
                 val culprit = running.singleOrNull()?.takeIf(sessions::containsKey)
-                sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
+                val ended = ArrayList(sessions.values)
                 sessions.clear()
                 sandbox?.close()
                 sandbox = null
-                // 收拾完再说：知道以后马上又调用它的，用的就已经是新的进程
+                // 摘干净再说：知道以后马上又调用它的，用的就已经是新的进程
                 culprit?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
+                // 最后才告诉正在等的人，他们一收到就会接着叫：不能又碰到已经关掉的，也不能抢在停用之前把它再启动起来
+                ended.forEach(Session::lose)
             }
         }
     }
@@ -323,6 +357,10 @@ internal class ModRuntime(
 
         @Volatile
         private var lastCall = now()
+
+        /** 整个进程因为它卡住才没的，那时说的原因 */
+        @Volatile
+        private var stuck: String? = null
 
         /** 关掉以后同一个模组可能马上又启动了，晚到的内容不能送进新的那一个 */
         private val gate = Any()
@@ -360,6 +398,13 @@ internal class ModRuntime(
             traces.sessionEnded(modId)
         }
 
+        /** 它所在的进程没了。卡住的那一个听到的是自己的原因 */
+        fun lose() {
+            val reason = stuck ?: return close(ModStoppedException("mod sandbox died"))
+            started.completeExceptionally(ModCallException(reason))
+            close(IOException(reason))
+        }
+
         fun cancelRequests() {
             requests.values.forEach { it.job.cancel() }
         }
@@ -395,6 +440,12 @@ internal class ModRuntime(
         override fun fault(failure: ScriptFailure, message: String) {
             // 先记日志再告诉等它启动的人，他们收到以后马上就会去看原因
             events.onFault(modId, failure, message)
+            if (failure == ScriptFailure.Crashed) {
+                // 整个进程马上跟着它结束。等它的人一知道就会去叫别的模组，要先把这个进程上的全都摘掉再说
+                stuck = message
+                onSandboxDied(emptySet()) { sandbox }
+                return
+            }
             started.completeExceptionally(ModCallException(message))
             if (failure == ScriptFailure.Script) return
             // 超时或内存耗尽后脚本内部状态已不可信，关掉这一个。先摘掉再清理，下一次调用才不会落到它上面
@@ -450,15 +501,15 @@ internal class ModRuntime(
         private fun request(message: JsonObject) {
             val id = message.long("id") ?: return
             val operation = message.primitive("operation")?.contentOrNull ?: return
-            if (requests.size >= MAX_REQUESTS_PER_HOST) dropAbandoned()
-            if (requests.size >= MAX_CONCURRENT_REQUESTS) {
+            if (requests.size >= MAX_CONCURRENT_REQUESTS && !dropAbandoned()) {
                 settle(id, null, IOException("too many concurrent requests"))
                 return
             }
             val input = message["value"] ?: JsonNull
             val cause = causeOf(message)
             // 编号由脚本带回来，它最多只能指向这个模组自己还没答完的调用
-            val caller = message.long("call")?.toInt()?.let(calls::get)?.caller
+            val call = message.long("call")?.toInt() ?: 0
+            val caller = calls[call]?.caller
             val context = (caller ?: EmptyCoroutineContext) + if (trial) ModRehearsal else EmptyCoroutineContext
             val job = scope.launch(context, start = CoroutineStart.LAZY) {
                 try {
@@ -472,7 +523,7 @@ internal class ModRuntime(
                     settle(id, null, error)
                 }
             }
-            requests[id] = Request(job, message.long("call")?.toInt() ?: 0)
+            requests[id] = Request(job, call, online = operation == ModTraces.FETCH)
             // 还没开始执行就被取消时，协程体一行都不会运行，收尾只能放在这里
             job.invokeOnCompletion { cause ->
                 requests.remove(id)
@@ -482,13 +533,17 @@ internal class ModRuntime(
         }
 
         /**
-         * 停掉最早一个没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
+         * 停掉最早一个没人等的联网请求：发起它的那次调用已经有别的来源答上了，或者用户切走了。一个都没有时返回 false
          *
-         * 同一台服务器的名额快用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次
+         * 只在满了、不停一个新的就进不来时才用。脚本常常让几次调用共用一个请求，例如登录只续一次，
+         * 这里只知道是谁先发出来的，看不出后面还有谁在等，所以还放得下时谁也不停。
+         * 读写存储、改页面这些从来不停，停了会丢掉用户的改动
          */
-        private fun dropAbandoned() {
-            val oldest = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }.minByOrNull { it.key }
-            if (oldest != null) requests.remove(oldest.key)?.job?.cancel()
+        private fun dropAbandoned(): Boolean {
+            val left = requests.entries.filter { (_, request) -> request.online && request.call != 0 && !calls.containsKey(request.call) }
+            val oldest = left.minByOrNull { it.key } ?: return false
+            requests.remove(oldest.key)?.job?.cancel()
+            return true
         }
 
         /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */
@@ -512,7 +567,7 @@ internal class ModRuntime(
     }
 
     /** [call] 是发出这个请求的那次调用，0 表示不属于任何一次 */
-    private class Request(val job: Job, val call: Int)
+    private class Request(val job: Job, val call: Int, val online: Boolean)
 
     /** 还没有答完的一次调用 */
     private class Call(val cause: TraceCause, val caller: ModCaller?) {
@@ -536,7 +591,6 @@ internal class ModRuntime(
 
         /** 试完以后留一会儿，接着试不用再启动，定时做的事也看得到结果 */
         const val TRIAL_KEEP_MILLIS = 60_000L
-        const val MAX_CONCURRENT_REQUESTS = 32
         val json = Json { ignoreUnknownKeys = true }
 
         fun parse(payload: String?): JsonObject =

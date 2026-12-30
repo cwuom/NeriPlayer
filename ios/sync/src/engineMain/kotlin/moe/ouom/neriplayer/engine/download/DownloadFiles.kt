@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.core.download.naming.DEFAULT_DOWNLOAD_FILE_NAME_TEMPL
 import moe.ouom.neriplayer.core.download.naming.boundManagedDownloadFileName
 import moe.ouom.neriplayer.core.download.naming.normalizeManagedDownloadAlbumName
 import moe.ouom.neriplayer.core.download.naming.renderManagedDownloadBaseName
+import moe.ouom.neriplayer.data.local.playlist.artist.splitLocalArtistNames
 import moe.ouom.neriplayer.lyrics.embedded.NERI_ORIGINAL_LYRICS_METADATA_KEY
 import moe.ouom.neriplayer.lyrics.embedded.NERI_ROMANIZED_LYRICS_METADATA_KEY
 import moe.ouom.neriplayer.lyrics.embedded.STANDARD_TRANSLATED_LYRICS_METADATA_KEY
@@ -39,7 +40,8 @@ object DownloadFiles {
         "TITLE" to text.title,
         "ARTIST" to text.artist,
         "ALBUM" to normalizeManagedDownloadAlbumName(text.album).orEmpty(),
-        "ALBUMARTIST" to text.artist,
+        // 合作曲不写：照抄几位歌手会被当成另一张专辑，只写第一位又可能是客串的，安卓那边就不会再去查对的了
+        "ALBUMARTIST" to splitLocalArtistNames(text.artist, "").singleOrNull().orEmpty(),
         "NERI_STABLE_KEY" to text.identity
     ).plus(lyricTags(lyric, translation, romanization)).filter { it.second.isNotBlank() }
 

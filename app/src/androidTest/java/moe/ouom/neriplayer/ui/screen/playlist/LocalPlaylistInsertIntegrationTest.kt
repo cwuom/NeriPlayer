@@ -244,8 +244,7 @@ class LocalPlaylistInsertIntegrationTest {
     }
 
     private fun openInsertPreview(position: Int) {
-        composeRule.onNodeWithContentDescription(text(CoreCommonR.string.cd_more_actions)).performClick()
-        composeRule.onNodeWithText(text(AppR.string.playlist_insert_action)).performClick()
+        composeRule.onNodeWithContentDescription(text(AppR.string.playlist_insert_action)).performClick()
         composeRule.onNode(hasSetTextAction()).performTextReplacement(position.toString())
         composeRule.onNodeWithText(text(AppR.string.playlist_insert_preview_action)).performClick()
         composeRule.onNodeWithText(text(AppR.string.playlist_insert_preview_title)).assertIsDisplayed()
@@ -325,7 +324,7 @@ class LocalPlaylistInsertIntegrationTest {
         const val FixtureRoute = "insert-integration"
         const val SongCount = 120
         const val TargetPosition = 90
-        // Foundation 1.11.4 的滚动语义以 index * 500 + 像素偏移表示，不能当成列表序号
+        // Foundation 的滚动语义以 index * 500 + 像素偏移表示，不能当成列表序号
         const val LazyItemSemanticsStep = 500f
         const val TargetScrollOffset = 91 * LazyItemSemanticsStep
         const val UiTimeoutMs = 5_000L

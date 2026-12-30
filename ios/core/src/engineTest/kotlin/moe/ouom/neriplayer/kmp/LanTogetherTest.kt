@@ -14,6 +14,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -30,10 +31,14 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.engine.lan.LanRooms
 import moe.ouom.neriplayer.kmp.app.LanPhase
 import moe.ouom.neriplayer.kmp.app.LanRules
 import moe.ouom.neriplayer.kmp.app.LanState
@@ -42,10 +47,12 @@ import moe.ouom.neriplayer.kmp.lan.LanAudioFile
 import moe.ouom.neriplayer.kmp.lan.LanOutput
 import moe.ouom.neriplayer.kmp.lan.LanOutputListener
 import moe.ouom.neriplayer.kmp.lan.LanPlatform
+import moe.ouom.neriplayer.kmp.lan.LanPlayer
 import moe.ouom.neriplayer.kmp.lan.LanSound
 import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
 import moe.ouom.neriplayer.kmp.lyrics.LyricLine
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -53,6 +60,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.HttpRequest
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
+import moe.ouom.neriplayer.kmp.playback.PlaybackDirector
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlayerController
@@ -113,6 +121,9 @@ class LanTogetherTest {
         var loudness = 1f
         var isBroken = false
 
+        /** 通话中，系统不让出声 */
+        var isInCall = false
+
         /** 定位要多久，出声以后多久才说自己在放 */
         var cueMs = 15L
         var reportsLateMs = 0L
@@ -133,6 +144,7 @@ class LanTogetherTest {
 
         override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) {
             pause()
+            if (isInCall) return onReady("AUDIO_SUSPENDED")
             sounds += sound
             scope.launch {
                 if (sound.file == null) received += http.execute(HttpRequest(sound.url, headers = mapOf("Authorization" to "Bearer ${sound.token}"))).body
@@ -142,12 +154,12 @@ class LanTogetherTest {
             }
         }
 
-        override fun cue(positionMs: Long, onReady: (Boolean) -> Unit) {
+        override fun cue(positionMs: Long, onReady: (String?) -> Unit) {
             pause()
             base = positionMs.toDouble()
             scope.launch {
                 delay(cueMs)
-                onReady(true)
+                onReady(if (isInCall) "AUDIO_SUSPENDED" else null)
             }
         }
 
@@ -208,6 +220,8 @@ class LanTogetherTest {
         /** 给真的设备听的，要是能放的文件 */
         var audio: File? = null
         val opened = mutableListOf<String>()
+        /** 房主找一首歌要等到它完成 */
+        var openGate: Job? = null
         val covers = File(folder, ROOM_COVERS)
         val library = Device(name) { 1_790_000_000_000L }.library
         /** 界面那边的能力只能在主线程用，从别处来的在应用里会直接崩溃 */
@@ -235,13 +249,18 @@ class LanTogetherTest {
             opened += stream.cacheKey
             val file = File(folder, "${opened.size}.mp3").also { it.writeBytes(audio?.readBytes() ?: content(stream.cacheKey)) }
             val type = mimeType
-            onOpened(object : LanAudioFile {
+            val sound = object : LanAudioFile {
                 override val path = file.path
                 override val mimeType = type
                 override val lengthBytes = file.length()
                 override fun available(offset: Long): Long = lengthBytes - offset
                 override fun close() { file.delete() }
-            }, null)
+            }
+            val gate = openGate ?: return onOpened(sound, null)
+            scope.launch {
+                gate.join()
+                onOpened(sound, null)
+            }
         }
 
         override fun cover(reference: String, pixels: Int, onReady: (String?) -> Unit) {
@@ -250,7 +269,7 @@ class LanTogetherTest {
             onReady(file.path)
         }
 
-        override fun lyrics(song: Song, onReady: (String?) -> Unit) {
+        override fun lyrics(song: Song, onReady: (LyricTexts?) -> Unit) {
             onMain("lyrics")
             onReady(null)
         }
@@ -305,7 +324,7 @@ class LanTogetherTest {
     /** 走进一台真的设备开的房间，`NERI_LAN_ROOM` 是它屏幕上的地址和端口 */
     @Test
     fun visitsARealDevice() = runBlocking {
-        val address = testEnvironment("NERI_LAN_ROOM")?.takeIf { it.isNotBlank() } ?: return@runBlocking
+        val address = optionalService("NERI_LAN_ROOM") ?: return@runBlocking
         val guest = Phone("访客", 200_000)
         guest.act { guest.together.join(address, "Visitor") }
         guest.waitUntil("进房间") { guest.state.isSynced && guest.state.people.size > 1 }
@@ -326,7 +345,7 @@ class LanTogetherTest {
     /** 开一个房间等真的设备进来，`NERI_LAN_AUDIO` 是一首 200 秒的歌 */
     @Test
     fun hostsForARealDevice() = runBlocking {
-        val audio = testEnvironment("NERI_LAN_AUDIO")?.takeIf { it.isNotBlank() } ?: return@runBlocking
+        val audio = optionalService("NERI_LAN_AUDIO") ?: return@runBlocking
         val host = Phone("主人", 200_000).also { it.audio = File(audio); it.mimeType = "audio/mp4" }
         host.act { host.player.play(songs(3), 0, shuffle = false) }
         open(host)
@@ -511,6 +530,87 @@ class LanTogetherTest {
     }
 
     @Test
+    fun interruptionRecoveryDoesNotFollowThePlayerIntoOrOutOfARoom() = runTest {
+        val director = GuestControls()
+        val player = PlayerController({ song, _ -> ResolvedStream(url = "https://example.invalid/song", cacheKey = song.key) }, Journal, StandardTestDispatcher(testScheduler))
+        try {
+            player.attach(SilentEngine())
+            player.play(songs(2), 1, shuffle = false)
+            runCurrent()
+            player.pause()
+            player.takeOver(director)
+            player.beginInterruption(wasPlaying = true)
+            player.giveBack(restoresQueue = true)
+            player.resumeAfterInterruption()
+            assertEquals("2", player.current.song?.id)
+            assertEquals(PlaybackStatus.PAUSED, player.current.status)
+
+            player.beginInterruption(wasPlaying = true)
+            player.takeOver(director)
+            player.resumeAfterInterruption()
+            assertEquals(0, director.recoveries)
+        } finally {
+            player.close()
+        }
+    }
+
+    @Test
+    fun guestSleepAtTrackEndDuringACallCancelsRecovery() = runTest {
+        val director = GuestControls()
+        val player = PlayerController({ _, _ -> error("房间接管了播放") }, Journal, StandardTestDispatcher(testScheduler))
+        val platform = object : LanPlatform {
+            override fun createOutput(listener: LanOutputListener): LanOutput = error("不需要出声")
+            override fun open(stream: ResolvedStream, onOpened: (LanAudioFile?, String?) -> Unit) = Unit
+            override fun cover(reference: String, pixels: Int, onReady: (String?) -> Unit) = Unit
+            override fun lyrics(song: Song, onReady: (LyricTexts?) -> Unit) = Unit
+        }
+        val room = LanPlayer(this, player, platform, LanRooms(), { error("不需要音源") }, { null },
+            File(temporaryDatabasePath()), { testScheduler.currentTime }) {}
+        val reasons = mutableListOf<String>()
+        room.watchAudioFailure { reasons += it }
+        try {
+            player.takeOver(director)
+            player.sleepAtTrackEnd()
+            player.beginInterruption(wasPlaying = true)
+            room.roomTrackEnded(lastInPlaylist = false)
+            assertEquals(listOf("SLEEP_TIMER"), reasons)
+            assertFalse(player.current.sleepAtTrackEnd)
+            player.resumeAfterInterruption()
+            assertEquals(0, director.recoveries)
+            player.beginInterruption(wasPlaying = true)
+            room.roomTrackEnded(lastInPlaylist = false)
+            player.resumeAfterInterruption()
+            assertEquals(1, director.recoveries)
+        } finally {
+            player.close()
+        }
+    }
+
+    private class GuestControls : PlaybackDirector {
+        var recoveries = 0
+        override fun recover() { recoveries++ }
+        override fun interrupt() = Unit
+        override fun positionMs() = 0L
+        override fun play(songs: List<Song>, startIndex: Int, shuffled: Boolean) = Unit
+        override fun playNow(song: Song) = Unit
+        override fun toggle() = Unit
+        override fun resume() = Unit
+        override fun pause() = Unit
+        override fun step(direction: Int) = Unit
+        override fun select(index: Int) = Unit
+        override fun seek(positionMs: Long) = Unit
+        override fun insertNext(songs: List<Song>) = Unit
+        override fun append(songs: List<Song>) = Unit
+        override fun move(from: Int, to: Int) = Unit
+        override fun moveNext(keys: List<String>) = Unit
+        override fun remove(keys: Set<String>) = Unit
+        override fun setRepeat(mode: RepeatMode) = Unit
+        override fun setShuffled(isOn: Boolean) = Unit
+        override fun refresh(songs: List<Song>) = Unit
+        override fun sleep() = Unit
+    }
+
+    @Test
     fun phoneCallOnlyStopsOneGuest() = rooms { host, guest ->
         connect(host, guest)
         assertInSync(host, guest)
@@ -522,12 +622,91 @@ class LanTogetherTest {
         assertInSync(host, guest)
     }
 
+    /** 成员在通话，房间在换歌，还没开始放。返回的任务完成以后房主才找到那首歌 */
+    private suspend fun prepareDuringACall(host: Phone, guest: Phone): CompletableJob {
+        connect(host, guest)
+        assertInSync(host, guest)
+        guest.act { guest.player.onInterrupted() }
+        guest.waitUntil("自己停下") { guest.state.isSuspended }
+        val found = Job().also { host.openGate = it }
+        host.act { host.player.next() }
+        guest.waitUntil("房间在准备") { guest.state.songTitle == "歌 3" && guest.state.isPreparing && !guest.state.isPlaying }
+        return found
+    }
+
+    /** 通话在这一会儿结束，也要自己接着放，不用再点一下。恢复的只是自己的声音，不需要播放的权限 */
+    @Test
+    fun aCallThatEndsWhileTheRoomPreparesResumesByItself() = rooms { host, guest ->
+        val found = prepareDuringACall(host, guest)
+        host.act { host.together.changeRules(LanRules(playPause = false, queue = false, volume = false)) }
+        guest.waitUntil("没有权限") { !guest.state.canPlayPause }
+        guest.act { guest.player.resumeAfterInterruption() }
+        guest.waitUntil("通话结束") { !guest.state.isSuspended }
+        found.complete()
+        assertInSync(host, guest)
+        assertEquals("3", guest.song)
+        guest.waitUntil("不再转圈") { !guest.state.isPreparing && guest.state.problem == null }
+    }
+
+    /** 通话结束时房主正好按了暂停，成员还不知道。房间要停着 */
+    @Test
+    fun aCallThatEndsAsTheRoomStopsDoesNotStartItAgain() = rooms { host, guest ->
+        val found = prepareDuringACall(host, guest)
+        host.act {
+            host.player.pause()
+            guest.player.resumeAfterInterruption()
+        }
+        found.complete()
+        guest.waitUntil("房间停下") { !guest.state.isPreparing && !guest.state.isSuspended }
+        delay(500)
+        assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
+        assertFalse(host.state.isPreparing || host.state.isPlaying)
+    }
+
+    /** 房间停着的时候，通话结束不能替大家按播放 */
+    @Test
+    fun aCallThatEndsInAPausedRoomLeavesItPaused() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        guest.act { guest.player.onInterrupted() }
+        guest.waitUntil("自己停下") { guest.state.isSuspended }
+        host.act { host.player.pause() }
+        guest.waitUntil("房间停下") { !guest.state.isPlaying && !guest.state.isPreparing }
+        guest.act { guest.player.resumeAfterInterruption() }
+        delay(500)
+        assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
+        assertFalse(host.state.isPreparing)
+    }
+
+    /** 歌早就在手上，只是出不了声。别人照常放，自己通话结束后按一下就回来 */
+    @Test
+    fun aCallThatBeganInAPausedRoomDoesNotStopTheOthers() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        host.act { host.player.pause() }
+        guest.waitUntil("停下") { guest.status == PlaybackStatus.PAUSED && !guest.state.isPlaying }
+        guest.output!!.isInCall = true
+        host.act { host.player.resume() }
+        host.waitUntil("房主接着放") { host.status == PlaybackStatus.PLAYING }
+        guest.waitUntil("自己没算上") { guest.state.isSuspended }
+        delay(500)
+        assertEquals(PlaybackStatus.PLAYING, host.status)
+        assertNull(host.state.problem)
+        guest.output!!.isInCall = false
+        guest.act { guest.player.togglePlay() }
+        assertInSync(host, guest)
+        assertNull(guest.state.problem)
+    }
+
     @Test
     fun hostDecidesWhatGuestsMayDo() = rooms { host, guest ->
         connect(host, guest)
         assertInSync(host, guest)
+        assertTrue(guest.player.canSeek)
         host.act { host.together.changeRules(LanRules(playPause = false, queue = false, volume = false)) }
         guest.waitUntil("没有权限") { !guest.state.canPlayPause && !guest.state.canSeek && !guest.state.canSetVolume }
+        assertTrue(host.player.canSeek)
+        assertFalse(guest.player.canSeek)
         guest.act {
             guest.player.pause()
             guest.player.next()
@@ -570,6 +749,18 @@ class LanTogetherTest {
         host.act { host.player.next() }
         guest.waitUntil("换歌") { guest.song == "3" }
         assertInSync(host, guest)
+    }
+
+    /** 只差十毫秒也要追平。以前不管，和另一台自己的误差加起来就听得出来 */
+    @Test
+    fun aSmallErrorIsCaughtUpToo() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        guest.output!!.startsLateMs = 10
+        host.act { host.player.next() }
+        guest.waitUntil("换歌") { guest.song == "3" }
+        assertInSync(host, guest)
+        guest.waitUntil("追到几毫秒以内") { abs((host.output?.zeroAt ?: 0.0) - (guest.output?.zeroAt ?: 1e9)) < 6.5 }
     }
 
     @Test

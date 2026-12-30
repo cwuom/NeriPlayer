@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
+import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,7 +48,6 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BILI_SUBTITLE_LANGUAGE_AUTO
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BiliSubtitleTrack
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
-import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleLyricsLoader
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** CC 字幕选择面板的加载结果 */
@@ -89,7 +89,7 @@ internal fun BiliCcSubtitleContent(
     LaunchedEffect(songKey, retryToken) {
         state = BiliCcSubtitleState.Loading
         state = try {
-            val loaded = BiliSubtitleLyricsLoader.loadTracks(song, biliClient)
+            val loaded = PlayerLyricsProvider.loadBiliSubtitleTracks(song, biliClient)
             BiliCcSubtitleState.Ready(
                 tracks = loaded.tracks,
                 loginRequired = loaded.loginRequired

@@ -32,9 +32,18 @@
 - 缺失资料与网络错误分开处理
 - 其它来源不推测百科内容
 
+### 听歌识曲
+
+`recognition` 把一段录音变成按把握排好的歌曲：
+
+- `SongRecognitionSource` 是一家识别服务，`SongRecognizer` 同时询问所有服务，几家认出同一首歌时把握更大
+- 网易云给出的歌可以直接播放。别家只给歌名和歌手，由 `SearchRecognizedSongFinder` 先后搜索网易云和 Bilibili，再补全封面、专辑和时长
+- 接入新服务：实现 `SongRecognitionSource`，加进 `:app` 的 `AppSongRecognitionPorts`。请求太频繁被拒时抛 `RecognitionBusyException`。找歌用的是歌单导入的搜索，会带上用户的网易云登录，接入别家时要在隐私说明里写清楚
+- 网易云的识别接口不返回把握，`NeteaseMatchRanking` 把录音分成两半各问一次，位置对得上的才算有把握
+
 ### YouTube
 
-- 脚本位于 `src/main/assets/youtube`
+- 解题脚本与桌面端共用，在子模块 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/tree/main/youtube) 的 `youtube/assets`，构建时打进应用
 - `youtube/api/challenge` 管理 EJS 挑战、播放器脚本缓存、共享 JavaScriptSandbox 与本地 WebView 回退
 - `consumer-rules.pro` 保留 NewPipe 所需的 Rhino 反射入口
 - 凭据文件、键名和序列化名称须兼容已安装版本
@@ -99,9 +108,18 @@ Layers and dependencies:
 - Missing data is kept separate from network errors
 - Encyclopedia content is not inferred for other sources
 
+### Song recognition
+
+`recognition` turns a recording into songs sorted by confidence:
+
+- A `SongRecognitionSource` is one recognition service. `SongRecognizer` asks all of them at the same time, and agreement between services raises the confidence
+- Songs from NetEase can be played directly. Other services only return a title and an artist, so `SearchRecognizedSongFinder` searches NetEase and then Bilibili and fills in cover, album, and duration
+- To add a service, implement `SongRecognitionSource` and add it to `AppSongRecognitionPorts` in `:app`. Throw `RecognitionBusyException` when the service refuses because of too many requests. The lookup uses the search of the playlist import, which carries the user's NetEase login; say so in the privacy notes when another service is added
+- NetEase returns no confidence, so `NeteaseMatchRanking` asks again with each half of the recording and only trusts songs whose positions agree
+
 ### YouTube
 
-- Scripts are in `src/main/assets/youtube`
+- The solver scripts are shared with the desktop app and live in `youtube/assets` of the submodule [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/tree/main/youtube); the build packs them into the app
 - `youtube/api/challenge` owns EJS challenges, player script caching, the shared JavaScriptSandbox, and the local WebView fallback
 - `consumer-rules.pro` keeps the Rhino reflection entry points NewPipe needs
 - Credential files, keys, and serialized names must stay compatible with installed versions

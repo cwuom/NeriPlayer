@@ -35,9 +35,9 @@ class PlaylistBatchExportFeedbackSnackbarTest {
     private val context = feedbackContext()
 
     @Test
-    fun `exporting into a new playlist offers an undo that deletes it`() = runTest {
+    fun `exporting into a new playlist offers an undo of exactly that export`() = runTest {
         val playlist = LocalPlaylist(id = 9L, name = "Road trip", songs = mutableListOf(song(1L), song(2L)))
-        doAnswer { true }.`when`(repository).deletePlaylist(9L)
+        doAnswer { true }.`when`(repository).undoCreatedPlaylist(playlist)
 
         backgroundScope.showPlaylistBatchExportCreatedResult(context, host, repository, Result.success(playlist))
         runCurrent()
@@ -51,14 +51,15 @@ class PlaylistBatchExportFeedbackSnackbarTest {
         host.currentSnackbarData!!.performAction()
         runCurrent()
 
-        verify(repository).deletePlaylist(9L)
+        verify(repository).undoCreatedPlaylist(playlist)
+        verify(repository, never()).deletePlaylist(anyLong())
         assertEquals("Undid export to Road trip", host.currentSnackbarData?.visuals?.message)
     }
 
     @Test
     fun `failed undo of a new playlist is reported`() = runTest {
         val playlist = LocalPlaylist(id = 9L, name = "Road trip", songs = mutableListOf(song(1L)))
-        doAnswer { false }.`when`(repository).deletePlaylist(9L)
+        doAnswer { false }.`when`(repository).undoCreatedPlaylist(playlist)
 
         backgroundScope.showPlaylistBatchExportCreatedResult(context, host, repository, Result.success(playlist))
         runCurrent()
@@ -71,6 +72,7 @@ class PlaylistBatchExportFeedbackSnackbarTest {
     @Test
     fun `adding into an existing playlist undoes only the added songs`() = runTest {
         val added = listOf(song(3L), song(4L))
+        doAnswer { true }.`when`(repository).undoAddedSongs(5L, added)
 
         backgroundScope.showPlaylistBatchExportAddedResult(
             context = context,
@@ -86,8 +88,22 @@ class PlaylistBatchExportFeedbackSnackbarTest {
         host.currentSnackbarData!!.performAction()
         runCurrent()
 
-        verify(repository).removeSongsFromPlaylistByIdentity(5L, added)
+        verify(repository).undoAddedSongs(5L, added)
         assertEquals("Undid export to Favorites", host.currentSnackbarData?.visuals?.message)
+    }
+
+    @Test
+    fun `an export whose songs stay in the playlist is not reported as undone`() = runTest {
+        // 撤销以前歌被移除后又加了一次，仓库只认那一次加的，一首都没拿掉
+        val added = listOf(song(3L))
+        doAnswer { false }.`when`(repository).undoAddedSongs(5L, added)
+
+        backgroundScope.showPlaylistBatchExportAddedSongs(context, host, repository, 5L, "Favorites", added)
+        runCurrent()
+        host.currentSnackbarData!!.performAction()
+        runCurrent()
+
+        assertEquals("Could not undo export", host.currentSnackbarData?.visuals?.message)
     }
 
     @Test
@@ -106,7 +122,7 @@ class PlaylistBatchExportFeedbackSnackbarTest {
         host.currentSnackbarData!!.performAction()
         runCurrent()
 
-        verify(repository, never()).removeSongsFromPlaylistByIdentity(anyLong(), anyList())
+        verify(repository, never()).undoAddedSongs(anyLong(), anyList())
         assertEquals("Undid export to Favorites", host.currentSnackbarData?.visuals?.message)
     }
 
@@ -119,7 +135,7 @@ class PlaylistBatchExportFeedbackSnackbarTest {
         host.currentSnackbarData!!.dismiss()
         runCurrent()
 
-        verify(repository, never()).deletePlaylist(anyLong())
+        verify(repository, never()).undoCreatedPlaylist(playlist)
         assertNull(host.currentSnackbarData)
     }
 

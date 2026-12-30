@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.data.settings
 
 import moe.ouom.neriplayer.common.device.isLandscapeDevice
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
+import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.combine
@@ -230,6 +231,13 @@ class SettingsRepository private constructor(
         autoSettingsRepository.setNowPlayingToolbarItems(PlaybackToolbarItem.encode(items))
     }
 
+    val nowPlayingStyleFlow: Flow<NowPlayingStyle> =
+        autoSettingsRepository.nowPlayingStyleFlow.map(NowPlayingStyle::decode).distinctUntilChanged()
+
+    suspend fun setNowPlayingStyle(style: NowPlayingStyle) {
+        autoSettingsRepository.setNowPlayingStyle(style.id)
+    }
+
     val lyricCardStyleFlow: Flow<LyricCardStyle> =
         autoSettingsRepository.lyricCardStyleFlow.map(LyricCardStyle::decode).distinctUntilChanged()
 
@@ -405,6 +413,10 @@ class SettingsRepository private constructor(
                 isEntryLevelDevice = isEntryLevelBlurBuild
             )
         }
+
+    /** 没选过画质时用的是设备默认，还可以按实测调整；选过就只听用户的 */
+    val advancedBlurQualityChosenFlow: Flow<Boolean> =
+        dataStoreSettingFlow { it[SettingsKeys.ADVANCED_BLUR_QUALITY] != null }
 
     val lyricFontScaleFlow: Flow<Float> =
         dataStoreSettingFlow {
@@ -1057,6 +1069,16 @@ class SettingsRepository private constructor(
 
     suspend fun setAdvancedBlurQuality(quality: AdvancedBlurQuality) {
         autoSettingsRepository.setAdvancedBlurQuality(quality.storageValue)
+    }
+
+    /** 引导页的预设会带上画质；它就是设备默认时算作没选过，否则会被当成用户自己选的 */
+    suspend fun setPresetAdvancedBlurQuality(quality: AdvancedBlurQuality) {
+        if (advancedBlurQualityFlow.first() == quality) return
+        if (quality == AdvancedBlurQualityPreference.defaultForDevice(isDimensityBuild, isEntryLevelBlurBuild)) {
+            context.dataStore.edit { it.remove(SettingsKeys.ADVANCED_BLUR_QUALITY) }
+        } else {
+            setAdvancedBlurQuality(quality)
+        }
     }
 
     suspend fun setLyricFontScale(scale: Float) {

@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.platform.youtube.auth.YouTubeAuthRepository
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastShelfState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.bili.BiliMusicHomeRepository
 import org.junit.After
@@ -65,6 +66,7 @@ import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -98,6 +100,10 @@ class HomeBilibiliInternationalizationTest {
     @Before
     fun prepareDependencies() {
         Dispatchers.setMain(dispatcher)
+        // 语言和内容偏好存在整个进程共用的对象里，不重新读就会用到前面别的测试留下的
+        YouTubeContentSettings.initialize(ApplicationProvider.getApplicationContext())
+        val preferences = YouTubeContentSettings.preferences.value
+        restoredDependencies += { YouTubeContentSettings.publish(preferences) }
         val cookieRepo = mock(NeteaseCookieRepository::class.java) { invocation ->
             if (invocation.method.name == "withCurrentCookies") {
                 invocation.getArgument<(Map<String, String>) -> Any?>(0)(emptyMap())
@@ -130,7 +136,7 @@ class HomeBilibiliInternationalizationTest {
         `when`(settingsRepo.homeRecommendedHiddenFlow).thenReturn(MutableStateFlow(emptySet<String>()))
         `when`(settingsRepo.homeCardPodcastFlow).thenReturn(savedPodcastEnabled)
         `when`(settingsRepo.homePodcastOrderFlow).thenReturn(MutableStateFlow(HomePodcastSubSectionIds.DEFAULT_ORDER))
-        `when`(settingsRepo.homePodcastHiddenFlow).thenReturn(MutableStateFlow(setOf(HomePodcastSubSectionIds.RECOMMENDED)))
+        `when`(settingsRepo.homePodcastHiddenFlow).thenReturn(MutableStateFlow(setOf(HomePodcastSubSectionIds.RECOMMENDED, HomePodcastSubSectionIds.CATEGORIES)))
         val youtubeAuthRepo = mock(YouTubeAuthRepository::class.java)
         `when`(youtubeAuthRepo.getAuthOnce()).thenAnswer { youtubeAuth.value }
         `when`(youtubeAuthRepo.authFlow).thenReturn(youtubeAuth)
@@ -176,7 +182,7 @@ class HomeBilibiliInternationalizationTest {
         savedPodcastEnabled.value = true
         runCurrent()
         assertEquals("the hidden section is not requested", listOf("hot:all:0"), podcastRequests.calls)
-        val shown = vm.uiState.value.podcastSections.single()
+        val shown = vm.uiState.value.podcastSections.single() as HomePodcastShelfState
         assertEquals(HomePodcastSource.HOT to listOf(1L), shown.source to shown.section.items.map { it.id })
 
         internationalEnabled.value = true
@@ -350,9 +356,7 @@ class HomeBilibiliInternationalizationTest {
 
     @Test
     fun `a failed continuation retries the same cursor and a catalog change replaces both pages`() = homeTest {
-        YouTubeContentSettings.initialize(ApplicationProvider.getApplicationContext())
         val preferences = YouTubeContentSettings.preferences.value
-        restoredDependencies += { YouTubeContentSettings.publish(preferences) }
         internationalEnabled.value = true
         youtubeEnabled.value = true
         val cursor = YouTubeMusicHomeCursor("more", YouTubeMusicRequestLocale("en", "US"), setOf("more"))
@@ -379,6 +383,26 @@ class HomeBilibiliInternationalizationTest {
         YouTubeContentSettings.publish(preferences.copy(hideExplicit = !preferences.hideExplicit))
         runCurrent()
         assertEquals("new catalog", vm.uiState.value.ytMusicHomeShelves.items.single().title)
+    }
+
+    /** 应用里单独选过语言时，Android 13 起系统语言变了不会通知应用 */
+    @Test
+    fun `a system language change nobody announced reloads the feed instead of dropping every page`() = homeTest {
+        internationalEnabled.value = true
+        youtubeEnabled.value = true
+        `when`(youtubeClient.getHomeFeedPage(null)).thenAnswer { youTubePage(YouTubeContentSettings.systemLocale().language) }
+        val vm = createViewModel()
+        assertEquals("en", vm.uiState.value.ytMusicHomeShelves.items.single().title)
+
+        RuntimeEnvironment.setQualifiers("+ja-rJP")
+        repeat(2) {
+            vm.refreshYtMusicHome()
+            runCurrent()
+            assertEquals("ja", vm.uiState.value.ytMusicHomeShelves.items.single().title)
+            assertFalse(vm.uiState.value.ytMusicHomeShelves.loading)
+        }
+        // 发现变了的那一次多取一遍，之后不再多取
+        Mockito.verify(youtubeClient, Mockito.times(4)).getHomeFeedPage(null)
     }
 
     @Test

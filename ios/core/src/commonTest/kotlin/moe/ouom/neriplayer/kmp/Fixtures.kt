@@ -13,6 +13,9 @@ internal fun song(id: String, durationMs: Long = 200_000, platform: Platform = P
 
 internal fun songs(count: Int): List<Song> = (1..count).map { song(it.toString()) }
 
+/** 网易云播客的一期，存下来就是这个样子 */
+internal fun episode(id: Int): Song = song(id.toString()).copy(artist = "夜航电台", album = "夜航电台")
+
 /** 每个测试用一个独立的临时数据库文件 */
 internal expect fun temporaryDatabasePath(): String
 
@@ -39,8 +42,14 @@ internal class SilentEngine : AudioEngine {
     override fun positionMs(): Long = 0
 }
 
-/** 需要外部服务的测试靠环境变量打开，没设就跳过 */
 internal expect fun testEnvironment(name: String): String?
+
+/** 需要外部服务的测试靠环境变量打开。没设就跳过：先记一笔，再返回 null 让测试自己结束 */
+internal fun optionalService(name: String): String? =
+    testEnvironment(name)?.takeIf { it.isNotBlank() }.also { if (it == null) markSkipped(name) }
+
+/** JVM 的测试报告会写成“跳过”；苹果平台的测试框架没有这个状态，只能在日志里说一声 */
+internal expect fun markSkipped(name: String)
 
 /** 用来认出“主线程” */
 internal expect fun currentThreadId(): Long

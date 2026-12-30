@@ -18,8 +18,8 @@ import moe.ouom.neriplayer.data.local.database.entity.PlaylistMemberTokenEntity
 import moe.ouom.neriplayer.data.local.database.entity.TrackEntity
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongTextPool
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
 
@@ -36,12 +36,6 @@ internal data class LocalPlaylistRoomValidationResult(
     val playlistCount: Int,
     val memberCount: Int,
     val firstMismatch: String?
-)
-
-internal data class LocalPlaylistMemberPosition(
-    val playlistId: Long,
-    val identityKey: String,
-    val displayPosition: Int
 )
 
 /**
@@ -65,7 +59,8 @@ internal class LocalPlaylistRoomWriteSet {
     val removedPlaylistIds = ArrayList<Long>()
     val removedMembers = LinkedHashMap<Long, MutableList<String>>()
     val members = LocalPlaylistPendingRows<PlaylistMemberEntity>()
-    val positions = ArrayList<LocalPlaylistMemberPosition>()
+    /** 成员或先后变了的歌单，按新的先后列出全部歌曲；写进库里的位置由 [LocalPlaylistMemberWriter] 定 */
+    val orders = LinkedHashMap<Long, List<String>>()
     val removedTokens = ArrayList<PlaylistMemberTokenEntity>()
     val memberTokens = ArrayList<PlaylistMemberTokenEntity>()
     val tracks = LocalPlaylistPendingRows<TrackEntity>()
@@ -137,17 +132,19 @@ internal class LocalPlaylistRoomMapper(
         if (sameOrderedIdentities(previous, next)) {
             next.forEachIndexed { position, song ->
                 if (previous[position] != song) {
-                    appendMemberUpdate(playlistId, song.stableKey(), previous[position], position, song, position, changes)
+                    appendMemberUpdate(playlistId, song.stableKey(), previous[position], song, position, changes)
                 }
             }
             return
         }
-        val remaining = previous.withIndex().associateByTo(linkedMapOf()) { it.value.stableKey() }
+        val remaining = previous.associateByTo(linkedMapOf()) { it.stableKey() }
+        val order = LinkedHashSet<String>(next.size)
         next.forEachIndexed { position, song ->
             val identityKey = song.stableKey()
-            val old = remaining.remove(identityKey)
-            appendMemberUpdate(playlistId, identityKey, old?.value, old?.index, song, position, changes)
+            order += identityKey
+            appendMemberUpdate(playlistId, identityKey, remaining.remove(identityKey), song, position, changes)
         }
+        changes.orders[playlistId] = order.toList()
         remaining.forEach { (identityKey, _) ->
             changes.removedMembers.getOrPut(playlistId) { ArrayList() } += identityKey
             changes.orphanCandidates += identityKey
@@ -165,7 +162,6 @@ internal class LocalPlaylistRoomMapper(
         playlistId: Long,
         identityKey: String,
         previous: SongItem?,
-        previousPosition: Int?,
         next: SongItem,
         nextPosition: Int,
         changes: LocalPlaylistRoomWriteSet
@@ -176,8 +172,6 @@ internal class LocalPlaylistRoomMapper(
             changes.members.add { next.toMemberEntity(playlistId, identityKey, nextPosition) }
             changes.touchedTrackIdentities += identityKey
             appendTokenChanges(playlistId, identityKey, previous, next, changes)
-        } else if (previousPosition != nextPosition) {
-            changes.positions += LocalPlaylistMemberPosition(playlistId, identityKey, nextPosition)
         }
     }
 
@@ -269,25 +263,28 @@ internal class LocalPlaylistRoomMapper(
         val tracksByIdentity = tracks.associateBy(TrackEntity::identityKey)
         val membersByPlaylist = members.groupBy(PlaylistMemberEntity::playlistId)
         val tokensByPlaylist = memberTokens.groupBy(PlaylistMemberTokenEntity::playlistId)
+        val texts = SongTextPool()
         return playlists
             .sortedWith(compareBy<LocalPlaylistEntity> { it.displayPosition }.thenBy { it.playlistId })
             .map { playlist ->
                 val own = membersByPlaylist[playlist.playlistId].orEmpty()
-                toDomain(playlist, own, decodeMembers(own), tracksByIdentity, tokensByPlaylist[playlist.playlistId].orEmpty())
+                toDomain(playlist, own, decodeMembers(own, texts), tracksByIdentity, tokensByPlaylist[playlist.playlistId].orEmpty(), texts)
             }
     }
 
-    /** 以身份键索引的成员歌曲，读不懂的成员不在结果里 */
-    fun decodeMembers(members: List<PlaylistMemberEntity>): Map<String, SongItem> = buildMap(members.size) {
-        members.forEach { member -> decodeSong(member.memberPayloadJson)?.let { put(member.identityKey, it) } }
-    }
+    /** 以身份键索引的成员歌曲，读不懂的成员不在结果里；同一次读取的各页、各歌单传同一个 [texts] */
+    fun decodeMembers(members: List<PlaylistMemberEntity>, texts: SongTextPool): Map<String, SongItem> =
+        buildMap(members.size) {
+            members.forEach { member -> decodeSong(member.memberPayloadJson, texts)?.let { put(member.identityKey, it) } }
+        }
 
     fun toDomain(
         playlist: LocalPlaylistEntity,
         members: List<PlaylistMemberEntity>,
         songs: Map<String, SongItem>,
         tracks: Map<String, TrackEntity>,
-        memberTokens: List<PlaylistMemberTokenEntity>
+        memberTokens: List<PlaylistMemberTokenEntity>,
+        texts: SongTextPool
     ): LocalPlaylist {
         val tokensByMember = memberTokens.groupBy(PlaylistMemberTokenEntity::identityKey)
         val ordered = members.sortedWith(
@@ -301,8 +298,9 @@ internal class LocalPlaylistRoomMapper(
             name = playlist.name,
             songs = ordered.mapNotNullTo(mutableListOf()) { member ->
                 member.toSongItemOrNull(
-                    payload = songs[member.identityKey] ?: tracks[member.identityKey]?.let { decodeSong(it.durablePayloadJson) },
-                    tokens = tokensByMember[member.identityKey].orEmpty()
+                    payload = songs[member.identityKey] ?: tracks[member.identityKey]?.let { decodeSong(it.durablePayloadJson, texts) },
+                    tokens = tokensByMember[member.identityKey].orEmpty(),
+                    texts = texts
                 )
             },
             modifiedAt = playlist.modifiedAt,
@@ -395,7 +393,8 @@ internal class LocalPlaylistRoomMapper(
     // An undecodable member is left untouched in Room so a fixed or newer app can still read it.
     private fun PlaylistMemberEntity.toSongItemOrNull(
         payload: SongItem?,
-        tokens: List<PlaylistMemberTokenEntity>
+        tokens: List<PlaylistMemberTokenEntity>,
+        texts: SongTextPool
     ): SongItem? {
         if (payload == null) {
             NPLogger.w(TAG, "Skipping undecodable member $identityKey of playlist $playlistId")
@@ -403,7 +402,7 @@ internal class LocalPlaylistRoomMapper(
         }
         return payload.copy(
             addedAt = addedAt,
-            playlistContextId = playlistContextId,
+            playlistContextId = texts.shareOrNull(playlistContextId),
             syncMembershipTokens = tokens
                 .sortedWith(
                     compareBy<PlaylistMemberTokenEntity> { it.tokenIndex }
@@ -412,26 +411,18 @@ internal class LocalPlaylistRoomMapper(
                 )
                 .map { token ->
                     SyncCausalToken(
-                        deviceId = token.deviceId,
+                        deviceId = texts.share(token.deviceId),
                         counter = token.counter
                     )
-                },
+                }
+                // 几乎每首歌只有零或一个标记，这样不必各带一个数组
+                .toList(),
             streamUrl = null
         )
     }
 
-    /** 同一首歌常在多个歌单里，相同的歌词解析出来就共用一份 */
-    private fun decodeSong(payload: String): SongItem? {
-        val song = runCatching { gson.fromJson(payload, SongItem::class.java) }.getOrNull() ?: return null
-        return song.copy(
-            matchedLyric = SyncLyricTexts.share(song.matchedLyric),
-            matchedTranslatedLyric = SyncLyricTexts.share(song.matchedTranslatedLyric),
-            matchedRomanizedLyric = SyncLyricTexts.share(song.matchedRomanizedLyric),
-            originalLyric = SyncLyricTexts.share(song.originalLyric),
-            originalTranslatedLyric = SyncLyricTexts.share(song.originalTranslatedLyric),
-            originalRomanizedLyric = SyncLyricTexts.share(song.originalRomanizedLyric)
-        )
-    }
+    private fun decodeSong(payload: String, texts: SongTextPool): SongItem? =
+        runCatching { gson.fromJson(payload, SongItem::class.java) }.getOrNull()?.let(texts::share)
 
     private fun SongItem.withoutTransientDatabaseState(): SongItem {
         return copy(streamUrl = null)

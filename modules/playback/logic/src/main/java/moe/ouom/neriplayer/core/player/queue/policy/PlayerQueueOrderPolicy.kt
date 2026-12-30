@@ -101,7 +101,7 @@ internal fun resolvePlayerQueueRestoreOrder(
     identity: QueueSongIdentity
 ): PlayerQueueRestoreOrder? {
     if (restorePlaylist.isNullOrEmpty()) return null
-    val resolvedCurrentIndex = matchingRestoreIndex(restorePlaylist, currentSong, identity)
+    val resolvedCurrentIndex = matchingRestoreIndex(restorePlaylist, currentSong, fallbackIndex, identity)
         ?: validRestoreFallback(restorePlaylist, fallbackIndex)
     return PlayerQueueRestoreOrder(
         playlist = restorePlaylist.toList(),
@@ -112,10 +112,11 @@ internal fun resolvePlayerQueueRestoreOrder(
 private fun matchingRestoreIndex(
     playlist: List<SongItem>,
     currentSong: SongItem?,
+    fallbackIndex: Int,
     identity: QueueSongIdentity
 ): Int? {
     val song = currentSong ?: return null
-    return playlist.indexOfFirst { identity.sameIdentity(it, song) }.takeIf { it >= 0 }
+    return playlist.playingRow(song, fallbackIndex, identity::sameIdentity).takeIf { it >= 0 }
 }
 
 private fun validRestoreFallback(playlist: List<SongItem>, fallbackIndex: Int): Int =

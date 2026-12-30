@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.search
 
+import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -117,6 +118,13 @@ private val SearchFieldHeight = 50.dp
 /** 遥控器带话筒的电视能说着搜；设备没有语音识别时不显示 */
 @Composable
 private fun BigVoiceButton(onSpoken: (String) -> Unit) {
+    val listen = rememberBigVoice(onSpoken) ?: return
+    BigIconButton(Icons.Rounded.Mic, stringResource(AppR.string.tv_search_voice), listen, focusKey = "voice")
+}
+
+/** 打开系统的语音识别，听到的话交给 [onSpoken]；设备没有语音识别时返回空 */
+@Composable
+internal fun rememberBigVoice(onSpoken: (String) -> Unit): (() -> Unit)? {
     val context = LocalContext.current
     val prompt = stringResource(AppR.string.tv_search_hint)
     val intent = remember(prompt) {
@@ -126,10 +134,14 @@ private fun BigVoiceButton(onSpoken: (String) -> Unit) {
     }
     val available = remember(context) { intent.resolveActivity(context.packageManager) != null }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onSpoken)
+        spokenWords(result.resultCode, result.data)?.let(onSpoken)
     }
-    if (available) BigIconButton(Icons.Rounded.Mic, stringResource(AppR.string.tv_search_voice), { launcher.tryLaunch(intent) }, focusKey = "voice")
+    return if (available) ({ launcher.tryLaunch(intent) }) else null
 }
+
+/** 取消或出错时有的识别程序也带着字回来，只认它说识别成功的 */
+internal fun spokenWords(resultCode: Int, data: Intent?): String? =
+    data?.takeIf { resultCode == Activity.RESULT_OK }?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }
 
 internal class BigSearchHistoryState(val words: List<String>, val record: (String) -> Unit, val clear: () -> Unit)
 

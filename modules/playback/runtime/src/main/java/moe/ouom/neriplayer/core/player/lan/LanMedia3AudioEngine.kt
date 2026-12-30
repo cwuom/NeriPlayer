@@ -4,6 +4,8 @@ package moe.ouom.neriplayer.core.player.lan
 
 import androidx.annotation.VisibleForTesting
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -26,10 +28,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.engine.PlaybackExtractorsFactory
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareRenderersFactory
+import moe.ouom.neriplayer.core.player.lan.timing.LanOutputPhaseLogGate
 import moe.ouom.neriplayer.core.player.lan.timing.LanPrerollMediaAnchor
 import moe.ouom.neriplayer.core.player.lan.timing.LanRoomOutputTiming
 import moe.ouom.neriplayer.core.player.lifecycle.buildLanAudioLoadControl
@@ -42,6 +46,7 @@ import java.net.Proxy
 import java.io.File
 import android.net.Uri
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import moe.ouom.neriplayer.network.http.logHttpDiagnostics
@@ -59,6 +64,7 @@ internal class LanMedia3AudioEngine(
     private val resumeUnseekableLocally: Boolean = false,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val http = OkHttpClient.Builder().logHttpDiagnostics("lan-audio").proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
@@ -91,9 +97,17 @@ internal class LanMedia3AudioEngine(
     }
 
     private var committedOutputGeneration: Long? = null
+
+    @VisibleForTesting
+    internal fun markOutputCommittedForTest() {
+        committedOutputGeneration = generation
+    }
+
+    private var focusLossReported = false
     private var reportedErrorGeneration = Long.MIN_VALUE
     private var sleepMuted = false
     private val stalls = LanAudioStallDiagnostics()
+    private val phaseLog = LanOutputPhaseLogGate()
     private var activeSource: String? = null
     private var reportedAudioFormat: Format? = null
     val mediaId: String? get() = player.currentMediaItem?.mediaId
@@ -148,9 +162,12 @@ internal class LanMedia3AudioEngine(
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (activeSource != null && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
+                if (playWhenReady) focusLossReported = false
+                // 失去焦点后，来电转为永久失去、或本类再次 pause()，Media3 都会再报一遍；再次播放之前都不是新的中断
+                if (activeSource != null && !focusLossReported && !playWhenReady &&
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
                     NPLogger.i(LOG_TAG, "audio focus lost, room audio interrupted")
-                    onInterrupted()
+                    reportInterruption()
                 }
             }
 
@@ -159,7 +176,7 @@ internal class LanMedia3AudioEngine(
                     playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) {
                     NPLogger.i(LOG_TAG, "transient audio focus loss, room audio interrupted")
                     player.pause()
-                    onInterrupted()
+                    reportInterruption()
                 }
             }
         })
@@ -178,16 +195,13 @@ internal class LanMedia3AudioEngine(
         })
         scope.launch {
             while (isActive) {
-                val committed = committedOutputGeneration
-                if (committed == generation && !timing.hardware.prerollValid(generation)) {
-                    val starved = timing.hardware.prerollStarved(generation)
-                    committedOutputGeneration = null
-                    player.pause()
-                    val id = activeSource
-                    if (starved && onRefilled != null && id != null) onRefilled(id) else reportError()
+                if (committedOutputLost()) {
+                    // 播放器自己暂停时先等它说明原因：失去焦点只中断本机，断流让房间重新对齐，都不是故障
+                    if (timing.hardware.prerollPausedByPlayer(generation)) awaitPlayerEvents()
+                    if (committedOutputLost()) reportLostOutput()
                 }
                 if (player.isPlaying) {
-                    if (nudgeJob?.isActive != true) timing.observe(generation, now())
+                    if (nudgeJob?.isActive != true) observeOutput()
                     publish()
                 }
                 delay(if (player.playWhenReady) 200 else 500)
@@ -195,7 +209,44 @@ internal class LanMedia3AudioEngine(
         }
     }
 
+    private fun observeOutput() {
+        val elapsed = now()
+        timing.observe(generation, elapsed)
+        if (committedOutputGeneration != generation) return
+        val error = timing.errorMs
+        if (!phaseLog.due(generation, elapsed, hasValue = error != null)) return
+        NPLogger.i(LOG_TAG, "stage=output-phase generation=$generation positionMs=${player.currentPosition} " +
+            "phaseErrorMs=$error output=${timing.hardware.status} nudgeMs=$currentNudgeMs")
+    }
+
     fun updateRoomClock(offsetMs: Double, elapsedMs: Long) = timing.updateClock(offsetMs, elapsedMs)
+
+    /** 播放线程先暂停输出，再把原因发到主线程；在两边的队尾各排一次队，轮到时原因已经送达 */
+    private suspend fun awaitPlayerEvents() {
+        withTimeoutOrNull(PLAYER_EVENTS_TIMEOUT_MS) {
+            suspendCancellableCoroutine { waiting ->
+                Handler(player.playbackLooper).post { mainHandler.post { waiting.resume(Unit) } }
+            }
+        }
+    }
+
+    private fun committedOutputLost(): Boolean =
+        committedOutputGeneration == generation && !timing.hardware.prerollValid(generation)
+
+    private fun reportLostOutput() {
+        val starved = timing.hardware.prerollStarved(generation)
+        committedOutputGeneration = null
+        player.pause()
+        val id = activeSource
+        if (starved && onRefilled != null && id != null) onRefilled(id) else reportError()
+    }
+
+    private fun reportInterruption() {
+        // 已按中断上报，同一次暂停不再算作输出丢失
+        committedOutputGeneration = null
+        focusLossReported = true
+        onInterrupted()
+    }
 
     private fun reportError() {
         if (reportedErrorGeneration == generation) return
@@ -523,7 +574,8 @@ internal class LanMedia3AudioEngine(
                     false
                 } == true
                 if (!accepted && generation == ticket && mediaId == id && player.playWhenReady &&
-                    player.playbackState != Player.STATE_ENDED && player.playerError == null) {
+                    player.playbackState != Player.STATE_ENDED && player.playerError == null &&
+                    !timing.hardware.prerollPausedByPlayer(ticket)) {
                     reportError()
                 }
             }
@@ -618,6 +670,7 @@ internal class LanMedia3AudioEngine(
         private const val PREPARE_TIMEOUT_MS = 20_000L
         private const val OUTPUT_ARM_TIMEOUT_MS = 5_000L
         private const val READY_POLL_MS = 20L
+        private const val PLAYER_EVENTS_TIMEOUT_MS = 1_000L
         private const val NUDGE_SETTLE_MS = 150L
         private const val SEEK_TOLERANCE_MS = 20L
     }

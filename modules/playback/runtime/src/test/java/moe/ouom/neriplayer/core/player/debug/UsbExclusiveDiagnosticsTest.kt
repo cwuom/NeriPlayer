@@ -14,6 +14,16 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackOwner
+import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackPort
+import moe.ouom.neriplayer.core.player.usb.recovery.UsbInterruptedPlaybackSnapshot
+import moe.ouom.neriplayer.core.player.usb.recovery.toReattachAvailability
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
+import moe.ouom.neriplayer.data.settings.playback.persistPlaybackPreferenceSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -155,6 +165,87 @@ class UsbExclusiveDiagnosticsTest {
         assertTrue(snapshot.hasUsbPermission)
         assertFalse(snapshot.canRequestPermission)
         assertTrue(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "test"))
+        assertNull(context.listener)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun legacyUsbPathResumesInterruptedPlaybackAfterPermissionOnANewPort() = runTest {
+        val legacyKey = "usb:7:8:dev_bus_usb_001_002"
+        persistPlaybackPreferenceSnapshot(
+            context,
+            PlaybackPreferenceSnapshot(usbExclusivePlayback = true, usbExclusiveDeviceKey = legacyKey)
+        )
+        val port = mock(UsbInterruptedPlaybackPort::class.java)
+        val state = mock(UsbInterruptedPlaybackSnapshot::class.java)
+        `when`(state.usbEnabled).thenReturn(true)
+        `when`(state.playerInitialized).thenReturn(true)
+        `when`(state.resumeRequested).thenReturn(true)
+        `when`(state.queueSize).thenReturn(2)
+        `when`(port.snapshot()).thenReturn(state)
+        `when`(port.reattachAvailability()).thenAnswer {
+            UsbExclusiveDiagnostics.snapshot(context).toReattachAvailability()
+        }
+        val owner = UsbInterruptedPlaybackOwner(backgroundScope, port, nowElapsedMs = { 0L })
+        owner.remember("device_lost", 1, 9_000L)
+        val saved = checkNotNull(owner.intent)
+        val dac = device(3, "")
+        `when`(dac.deviceName).thenReturn("/dev/bus/usb/001/003")
+        connect(dac)
+        outputs(output(3, "USB-Audio - USB Device 0x07:0x08"))
+        val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+        assertEquals("usb:7:8:@vidpid", snapshot.selectedDeviceKey)
+        assertEquals("usb:7:8:@vidpid", snapshot.selectedUsbHostDevice?.deviceKey)
+        assertTrue(snapshot.canRequestPermission)
+
+        owner.scheduleResumeAfterDeviceAttach("attached")
+        advanceTimeBy(750L)
+        runCurrent()
+        verify(port).requestPermission("usb_device_reattach:attached")
+        verify(port, never()).resumeOnUsbRoute(saved)
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        advanceTimeBy(1_000L)
+        runCurrent()
+        verify(port).resumeOnUsbRoute(saved)
+        verify(port, never()).resumeOnSystemRoute(saved)
+        assertNull(owner.intent)
+    }
+
+    @Test
+    fun unnamedSelectionRejectsAnotherHostOfTheSameModelEvenIfOnlyOneHasPermission() {
+        val dac = device(1, "")
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        outputs(output(1, "USB Device 0x07:0x08"))
+        for (key in listOf("usb:7:8:dev_bus_usb_001_002", "usb:7:8:@vidpid")) {
+            persistPlaybackPreferenceSnapshot(context, PlaybackPreferenceSnapshot(usbExclusiveDeviceKey = key))
+            for (other in listOf(device(2, ""), device(3, "Named"))) {
+                connect(dac, other)
+                val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+                assertNull(snapshot.selectedUsbHostDevice)
+                assertNull(snapshot.selectedUsbOutput)
+                assertFalse(snapshot.canRequestPermission)
+                assertFalse(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "attached"))
+            }
+        }
+        verify(usb, never()).requestPermission(any<UsbDevice>(), any())
+    }
+
+    @Test
+    fun temporaryModelAmbiguityCannotGrantOrReplaceAnUnnamedDacRequest() {
+        val dac = device(1, "")
+        val other = device(2, "Named")
+        var retries = 0
+        val permissions = UsbPermissionRequests({ "usb:7:8:dev_bus_usb_001_002" }) { retries++ }
+        connect(dac)
+        assertFalse(permissions.ensure(context, "attached"))
+        val receiver = checkNotNull(context.listener)
+        connect(dac, other)
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        assertFalse(permissions.ensure(context, "ambiguous"))
+        assertEquals(receiver, context.listener)
+        connect(dac)
+        receiver.onReceive(context, result(requests().single(), dac))
+        assertEquals(1, retries)
         assertNull(context.listener)
     }
 

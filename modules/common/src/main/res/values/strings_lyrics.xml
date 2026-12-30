@@ -31,6 +31,12 @@
     <string name="lyrics_favorited">Favorited</string>
     <string name="lyrics_favorite">Favorite</string>
     <string name="lyrics_more_options">More options</string>
+    <string name="lyric_export_lrc">Export as LRC</string>
+    <string name="lyric_export_success">LRC exported</string>
+    <string name="lyric_export_failed">Could not export LRC</string>
+    <string name="lyric_export_not_overwritten">The existing file couldn\'t be backed up, so it was not replaced. Export under another name</string>
+    <string name="lyric_export_original_saved">The original file that couldn\'t be restored was saved to %1$s</string>
+    <string name="lyric_export_original_kept">An original file still couldn\'t be restored. Free up some space and export again to save it to the Download folder</string>
     <string name="lyric_share_selected_lines">Selected lines: %1$d</string>
     <string name="lyric_share_character_count">Characters: %1$d</string>
     <string name="lyric_share_copy_lyrics">Copy lyrics</string>

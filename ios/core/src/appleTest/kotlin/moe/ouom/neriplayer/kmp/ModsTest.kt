@@ -10,6 +10,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.kmp.app.Hearts
 import moe.ouom.neriplayer.kmp.jdk.readText
 import moe.ouom.neriplayer.kmp.mod.ModFieldKind
 import moe.ouom.neriplayer.kmp.mod.ModHaltNews
@@ -145,6 +146,7 @@ internal class ModsTest : ModTestCase() {
         assertEquals(mapOf("sid" to "1", "home" to "2"), cookies)
         assertTrue(page.isDone(cookies))
         assertFalse(page.isDone(mapOf("home" to "2")))
+        assertEquals(mapOf("sid" to "1"), page.proof(cookies), "网站自己加的那些变了，不算重新登录")
         core.mods.logins.finishWeb(id, cookies, "https://music.example.com/user/home", "Test")
         until("the account is shown") { mod(id).login?.accountName == "网页 1" }
     }
@@ -213,10 +215,10 @@ internal class ModsTest : ModTestCase() {
     @Test
     fun aFavoriteSetByAModShowsUpRightAway() = withMods {
         val id = install(LIKING, "library.write")
-        var favorites = emptySet<String>()
-        val watching = core.observeFavorites { favorites = it }
+        var hearts = Hearts()
+        val watching = core.observeFavorites { hearts = it }
         core.mods.runMenu(core.mods.menu(core.mods.about(song("7"))).single(), core.mods.about(song("7")))
-        until("the heart is filled") { song("7").key in favorites }
+        until("the heart is filled") { hearts.contains(song("7")) }
         assertEquals(emptyList(), core.mods.logs(id).filter { it.isError })
         watching.cancel()
     }

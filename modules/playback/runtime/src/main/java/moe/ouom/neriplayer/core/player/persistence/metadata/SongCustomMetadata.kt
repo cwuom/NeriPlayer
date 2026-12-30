@@ -11,9 +11,6 @@ import moe.ouom.neriplayer.core.player.metadata.resolveRestoredBaseCoverUrl
 import moe.ouom.neriplayer.core.player.metadata.shouldMaterializeRemoteLocalCover
 import moe.ouom.neriplayer.core.player.metadata.shouldSkipSongMetadataMutation
 import moe.ouom.neriplayer.core.player.metadata.shouldWriteLocalCoverMetadata
-import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
-import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
@@ -67,8 +64,6 @@ internal fun shouldSyncDownloadedMetadataAfterPlaybackHydration(): Boolean = fal
 
 internal class SongCustomMetadata(
     private val engine: PlayerEngineHandles,
-    private val nowPlaying: NowPlayingStateOwner,
-    private val queueStore: PlayerQueueStateStore,
     private val publication: SongMetadataPublication,
     private val assetWriter: LocalSongAssetWriter,
     private val mutations: SongMetadataMutations,
@@ -96,9 +91,7 @@ internal class SongCustomMetadata(
             "updateSongCustomInfo: id=${originalSong.id}, album='${originalSong.album}', customName=${customName?.take(32)}, customArtist=${customArtist?.take(32)}, customCoverUrl=${customCoverUrl?.take(64)}, restoreBase=[$restoreBaseName,$restoreBaseArtist,$restoreBaseCover], clearMatched=$clearMatchedMetadata, stack=[${port.debugStackHint()}]"
         )
 
-        val latestSong = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(originalSong) }
-            ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(originalSong) }
-            ?: originalSong
+        val latestSong = assetWriter.songToEdit(originalSong)
         val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestSong, preserveLyrics = writeLyrics)
         val isLocalSong = LocalSongSupport.isLocalSong(currentSong, engine.application)
 

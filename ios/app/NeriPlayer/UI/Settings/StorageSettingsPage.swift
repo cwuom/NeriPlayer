@@ -21,7 +21,7 @@ struct StorageSettingsPage: View {
                 Toggle("允许用移动网络下载", isOn: $settings.download.overCellular).onChange(of: settings.download.overCellular) { app.downloads.cellularAllowanceChanged() }
                 Stepper("同时下载 \(settings.download.parallel) 首", value: $settings.download.parallel, in: 1...DownloadSettings.parallelLimit)
                     .onChange(of: settings.download.parallel) { app.downloads.startNext() }
-                Toggle("自动下载喜欢的音乐", isOn: $settings.download.autoFavorites).onChange(of: settings.download.autoFavorites) { _, isOn in if isOn { askExisting() } }
+                Toggle("自动下载喜欢的音乐", isOn: $settings.download.autoFavorites).onChange(of: settings.download.autoFavorites) { _, isOn in if isOn { askExisting() } else { existing = nil } }
             } header: { Text("下载任务") } footer: { Text("新加进“我喜欢的音乐”的歌，连着 Wi‑Fi 时会自己下载。") }
             Section {
                 NavigationLink { DownloadNamePage().pageBackdrop() } label: { Text("文件名") }
@@ -43,7 +43,10 @@ struct StorageSettingsPage: View {
                 }
                 NavigationLink("存储详情") { StorageDetailsPage().pageBackdrop() }
             } header: { Text("缓存") } footer: { Text("听过的在线歌曲会留在这台设备里，再听时不花流量。超过上限会自动删掉最久没听的。清除缓存不影响下载的歌，也不影响你自己选过或改过的歌词。") }
-            .onChange(of: settings.cacheLimitMegabytes) { app.cache.setLimit(settings.cacheLimitBytes) }
+            .onChange(of: settings.cacheLimitMegabytes) {
+                app.cache.setLimit(settings.cacheLimitBytes)
+                Task { await measureCache() }
+            }
         }
         .animation(Motion.gentle, value: settings.download.followsPlayback)
         .navigationTitle("下载与缓存")
@@ -52,17 +55,24 @@ struct StorageSettingsPage: View {
             Button("全部下载") { app.downloads.add(songs, wifiOnly: true) }
             Button("只下载新加入的", role: .cancel) {}
         } message: { songs in Text("“我喜欢的音乐”里还有 \(songs.count) 首没下载，要现在一起下载吗？") }
-        .task {
-            let cached = await CacheKind.total(in: app)
-            withAnimation(Motion.gentle) { cachedBytes = cached }
-            downloadBytes = ((try? await app.core.downloads()) ?? []).reduce(0) { $0 + $1.sizeBytes }
+        .task { await measureCache() }
+        // 停在这一页时又下好几首，数字跟着变
+        .task(id: [app.downloads.downloadedKeys.count, app.downloads.resizes]) {
+            guard let files = try? await app.core.downloads(), !Task.isCancelled else { return }
+            downloadBytes = files.reduce(0) { $0 + $1.sizeBytes }
         }
+    }
+
+    private func measureCache() async {
+        let cached = await CacheKind.total(in: app)
+        withAnimation(Motion.gentle) { cachedBytes = cached }
     }
 
     private func askExisting() {
         app.perform {
             let songs = try await app.core.playlistSongs(id: LocalPlaylist.favoritesId).filter { $0.canDownload && !app.downloads.isDownloaded($0) }
-            if !songs.isEmpty { existing = songs }
+            // 查的时候可能又关掉了
+            if !songs.isEmpty, app.settings.download.autoFavorites { existing = songs }
         }
     }
 }
@@ -75,7 +85,7 @@ private struct DownloadNamePage: View {
     @FocusState private var isEditing: Bool
 
     private static let titles: [String: LocalizedStringKey] = [
-        "%title%": "歌名", "%artist%": "歌手", "%album%": "专辑", "%source%": "来源", "%id%": "歌曲编号", "%subAudioId%": "分 P 编号"
+        "%title%": "歌名", "%artist%": "歌手名", "%album%": "专辑名", "%source%": "来源", "%id%": "歌曲编号", "%subAudioId%": "分 P 编号"
     ]
 
     var body: some View {

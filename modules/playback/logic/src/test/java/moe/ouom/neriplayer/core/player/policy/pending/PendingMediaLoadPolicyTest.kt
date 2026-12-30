@@ -225,37 +225,4 @@ class PendingMediaLoadPolicyTest {
 
         assertFalse(accepted)
     }
-
-    @Test
-    fun `pending load persistence uses exposed target position`() {
-        val position = resolvePendingMediaLoadPosition(
-            pendingLoadActive = true,
-            requestedPositionMs = 0L,
-            livePlayerPositionMs = 45_000L
-        )
-
-        assertEquals(0L, position)
-    }
-
-    @Test
-    fun `media session snapshot during pending load uses pending position`() {
-        val position = resolvePendingMediaLoadPosition(
-            pendingLoadActive = true,
-            requestedPositionMs = 0L,
-            livePlayerPositionMs = 45_000L
-        )
-
-        assertEquals(0L, position)
-    }
-
-    @Test
-    fun `listen together pending local track load uses gated position`() {
-        val position = resolvePendingMediaLoadPosition(
-            pendingLoadActive = true,
-            requestedPositionMs = 0L,
-            livePlayerPositionMs = 45_000L
-        )
-
-        assertEquals(0L, position)
-    }
 }

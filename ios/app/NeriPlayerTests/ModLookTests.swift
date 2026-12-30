@@ -1,6 +1,7 @@
 import CoreHaptics
 import Foundation
 import NeriCore
+import SwiftUI
 import Testing
 @testable import NeriPlayer
 
@@ -34,7 +35,6 @@ struct ModLookTests {
         deck.release(velocity: velocity, width: 300)
     }
 
-    /// 拖得够远就去换歌；歌真的换过来以后，停着的那张换了序号，画面上没有动
     /// 摆的时候宽度收窄成最长的那一行，折成几行必须和量的时候一样，不然会压住下面的内容
     @Test func rowsBreakTheSameWayWhenTheWidthShrinksToTheLongestRow() {
         let widths: [CGFloat] = [59.7, 59.7, 76.3, 59.7, 59.7, 92.9, 59.7], gap: CGFloat = 8.1
@@ -54,6 +54,20 @@ struct ModLookTests {
         #expect([Song]().refusal == nil)
     }
 
+    /// 只能调音量的模组在 iOS 上没有用处。还能改分享文字、画页面，或者把播放状态告诉别的设备的就有，开关不能锁住
+    @Test func onlyModsWithNothingToOfferAreLocked() {
+        func rights(_ all: ModRightText...) -> [ModRight] {
+            all.map { ModRight(id: $0.rawValue, isGranted: false, isRisky: false, isNew: false, isUnsupported: $0 == .volume) }
+        }
+        #expect(rights(.volume).isIdleHere)
+        #expect(rights(.volume, .device, .playerRead).isIdleHere)
+        #expect(!rights(.volume, .share).isIdleHere)
+        #expect(!rights(.volume, .playerRead, .network).isIdleHere)
+        #expect(!rights(.volume, .page).isIdleHere)
+        #expect(!rights(.device).isIdleHere && !rights().isIdleHere)
+    }
+
+    /// 拖得够远就去换歌；歌真的换过来以后，停着的那张换了序号，画面上没有动
     @Test func aLongDragChangesTheSong() {
         let deck = deck(at: 2)
         var asked: [Bool] = []
@@ -97,7 +111,8 @@ struct ModLookTests {
         let deck = deck(at: 2)
         drag(deck, by: -200)
         #expect(deck.target == 1)
-        try await Task.sleep(for: .seconds(1.8))
+        // 机器忙的时候会晚一点，最多等五秒
+        for _ in 0..<500 where deck.target != 0 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(deck.target == 0 && deck.scroll == 0)
     }
 
@@ -119,5 +134,53 @@ struct ModLookTests {
         #expect(sizes.allSatisfy { $0 <= 16 })
         #expect(curves.count == 8)
         #expect(entries.count { $0[.event] != nil } == 2)
+    }
+
+    /// 排好以后一块内容实际有多大
+    private final class Placed { var size = CGSize.zero }
+
+    private func placed(in width: CGFloat = 200, _ make: (AnyView) -> some View) -> CGSize {
+        let note = Placed()
+        let probe = AnyView(GeometryReader { room in
+            note.size = room.size
+            return Color.red
+        })
+        _ = ImageRenderer(content: make(probe).frame(width: width, height: 100, alignment: .topLeading)).uiImage
+        return note.size
+    }
+
+    private func part(_ share: Float, _ content: AnyView) -> some View {
+        ModFrame(width: ModsViewSize(dp: nil, part: KotlinFloat(float: share)), height: ModsViewSize(dp: 20, part: nil), ratio: nil, fill: []) { content }
+    }
+
+    /// 写了占上一层百分之几的内容，不管外面怎么排、外面自己占不占满，都只乘一次
+    @Test(arguments: [ModAlign.start, .center, .stretch], [Axis.Set(), .horizontal])
+    func sharesOfTheRoomAreTakenOnce(align: ModAlign, fill: Axis.Set) {
+        let row = placed { probe in ModLine(isRow: true, gap: 0, align: align, justify: .start, fill: fill) { part(0.5, probe) } }
+        // 自己不占满的一列里，拉伸是和最宽的那一项一样宽，百分之几没有固定的说法
+        let column = align == .stretch && fill.isEmpty ? row : placed { probe in ModLine(isRow: false, gap: 0, align: align, justify: .start, fill: fill) { part(0.5, probe) } }
+        let pile = placed { probe in ModPile(align: align, justify: .start, fill: fill) { part(0.5, probe) } }
+        let flow = placed { probe in ModFlow(gap: 8, justify: .start, fillsWidth: !fill.isEmpty) { part(0.5, probe) } }
+        for size in [row, column, pile, flow] { #expect(abs(size.width - 100) < 0.5 && abs(size.height - 20) < 0.5, "\(row) \(column) \(pile) \(flow)") }
+    }
+
+    /// 高度写死的一列里，写了占百分之几高的也只乘一次；拉伸只管宽，不能把高度弄丢
+    @Test(arguments: [ModAlign.start, .center, .stretch])
+    func tallSharesOfAColumnStayTheSame(align: ModAlign) {
+        let size = placed { probe in
+            ModLine(isRow: false, gap: 0, align: align, justify: .start, fill: [.horizontal, .vertical]) {
+                ModFrame(width: ModsViewSize(dp: 30, part: nil), height: ModsViewSize(dp: nil, part: 0.5), ratio: nil, fill: []) { probe }
+                Color.blue.frame(width: 10).layoutValue(key: ModWeight.self, value: 1)
+            }
+        }
+        #expect(abs(size.height - 50) < 0.5, "\(size)")
+    }
+
+    /// 网页打不开时给重试；换地址、被规则拦下都不算出错
+    @Test func onlyRealWebFailuresAreShown() {
+        #expect(ModWebReader.trouble(URLError(.notConnectedToInternet)) == .offline)
+        #expect(ModWebReader.trouble(URLError(.timedOut)) == .timeout)
+        #expect(ModWebReader.trouble(URLError(.cancelled)) == nil)
+        #expect(ModWebReader.trouble(NSError(domain: "WebKitErrorDomain", code: 102)) == nil)
     }
 }

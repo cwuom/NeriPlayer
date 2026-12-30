@@ -42,7 +42,7 @@ struct SoundPage: View {
                 link("低音与音色", "dial.medium", changed(\.toneKeys, sound.shape.toneEnabled)) { TonePage() }
                 link("声场与空间", "dot.radiowaves.left.and.right", changed(\.spaceKeys, sound.shape.spaceEnabled)) { SpacePage() }
                 link("音量与动态", "waveform.path", changed(\.dynamicsKeys, sound.shape.dynamicsEnabled)) { DynamicsPage() }
-                link("扬声器优化", "speaker.wave.2", sound.settings.effects.speaker.enabled ? "已打开" : "关闭") { SpeakerPage() }
+                link("扬声器优化", "speaker.wave.2", sound.settings.effects.speaker.enabled ? "已打开" : "已关闭") { SpeakerPage() }
             }
             SpeedSection()
             Section {
@@ -51,7 +51,7 @@ struct SoundPage: View {
                 if sound.settings.levels { link("响度细调", "slider.horizontal.2.square", sound.settings.tuning == LevelTuning() ? nil : "已调整") { LevelTuningPage() } }
             } footer: { Text("响度均衡让每首歌听起来差不多响，量过的歌会记住。") }
             Section {
-                link("淡入淡出", "chart.line.uptrend.xyaxis", sound.settings.fades.onPlay || sound.settings.fades.onSkip ? "已打开" : "关闭") { FadePage() }
+                link("淡入淡出", "chart.line.uptrend.xyaxis", sound.settings.fades.onPlay || sound.settings.fades.onSkip ? "已打开" : "已关闭") { FadePage() }
                 link("高级与功耗", "gearshape.2", nil) { SoundAdvancedPage() }
                 Toggle(isOn: $sound.settings.mixesWithOthers) { Label("允许与其他应用同时播放", systemImage: "square.on.square") }
             } footer: { Text("同时播放打开后，锁屏和控制中心不会显示播放控制，这是系统的规定。") }
@@ -63,11 +63,11 @@ struct SoundPage: View {
     private var correction: LocalizedStringResource {
         let shape = app.sound.shape
         guard !shape.parametricBands.isEmpty else { return "没有设置" }
-        return shape.parametricEnabled ? "\(shape.parametricBands.count) 个频段" : "关闭"
+        return shape.parametricEnabled ? "\(shape.parametricBands.count) 个频段" : "已关闭"
     }
 
     private func changed(_ keys: KeyPath<SoundShape, [Float]>, _ isOn: Bool) -> LocalizedStringResource? {
-        guard isOn else { return "关闭" }
+        guard isOn else { return "已关闭" }
         return app.sound.shape[keyPath: keys] == SoundShape()[keyPath: keys] ? nil : "已调整"
     }
 
@@ -146,7 +146,7 @@ private struct BalanceRow: View {
             HStack {
                 Text("左右平衡")
                 Spacer()
-                if balance != 0 { Button("恢复") { sound.settings.balance = 0 }.font(.subheadline).buttonStyle(.borderless) }
+                if balance != 0 { Button("恢复") { sound.settings.balance = 0 }.font(.subheadline).buttonStyle(.borderless).oneLine() }
             }
             // 靠近中间时吸回正中，不然很难对准
             Slider(value: .init(get: { balance }, set: { sound.settings.balance = abs($0) < 0.06 ? 0 : $0 }), in: -1...1) {
@@ -155,6 +155,14 @@ private struct BalanceRow: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
+
+/// 播放页菜单和音效页里能直接点的几种速度
+nonisolated enum PlaybackSpeed {
+    static let usual: [Float] = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2]
+
+    /// 菜单里总要有现在用的这一种，不然看不出放的是几倍
+    static func choices(with current: Float) -> [Float] { (usual.filter { abs($0 - current) >= 0.01 } + [current]).sorted() }
 }
 
 private struct SpeedSection: View {
@@ -171,7 +179,7 @@ private struct SpeedSection: View {
             SoundSection(isOn: effects.speedEnabled) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
-                        ForEach([0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2] as [Float], id: \.self) { speed in
+                        ForEach(PlaybackSpeed.usual, id: \.self) { speed in
                             Chip(title: Text(verbatim: SoundFormat.multiplier(speed)), isSelected: abs(effects.storedSpeed - speed) < 0.01) {
                                 withAnimation(Motion.snappy) { sound.settings.effects.storedSpeed = speed }
                             }

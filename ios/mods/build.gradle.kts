@@ -63,13 +63,13 @@ kotlin {
             // 模组开的端口与局域网里的其他服务用同一套服务器
             implementation(project(":lan"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
         }
         // 用到 JDK 类型的代码不能进 commonMain, 两个平台各编译一遍
         jvmMain {
             kotlin.srcDir(jvmSharedSources)
             kotlin.srcDir("src/engineMain/kotlin")
-            dependencies { implementation("com.squareup.okhttp3:okhttp:5.4.0") }
+            dependencies { implementation("com.squareup.okhttp3:okhttp:5.5.1") }
         }
         appleMain {
             kotlin.srcDir(appleSharedSources)
@@ -90,13 +90,15 @@ kotlin {
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
     val android = rootProject.layout.projectDirectory.dir("..")
-    val runtimeScripts = android.dir("modules/mod/src/main/assets/mod")
-    val documentation = android.dir("docs/mod")
-    inputs.dir(runtimeScripts).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(documentation).withPathSensitivity(PathSensitivity.RELATIVE)
+    mapOf(
+        "NERI_MOD_ASSETS" to android.dir("np-submodule/NeriPlayer-Core/mod/assets/mod"),
+        "NERI_MOD_EXAMPLES" to android.dir("np-submodule/NeriPlayer-Core/mod/examples"),
+        "NERI_MOD_DOCS" to android.dir("docs/mod"),
+        "NERI_TEST_FIXTURES" to android.dir("modules/mod/src/test/resources"),
+    ).forEach { (name, directory) ->
+        inputs.dir(directory).withPathSensitivity(PathSensitivity.RELATIVE)
+        environment(name, directory.asFile.path)
+    }
     // 有几个测试用相对路径读资料，和安卓一样从模块目录开始
     workingDir = android.dir("modules/mod").asFile.path
-    environment("NERI_MOD_ASSETS", runtimeScripts.asFile.path)
-    environment("NERI_MOD_DOCS", documentation.asFile.path)
-    environment("NERI_TEST_FIXTURES", android.dir("modules/mod/src/test/resources").asFile.path)
 }

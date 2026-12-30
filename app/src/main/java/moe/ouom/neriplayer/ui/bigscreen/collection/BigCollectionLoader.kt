@@ -68,13 +68,16 @@ internal data class BigCollectionContent(
     /** 歌单里实际有多少首；分页加载时比 [songs] 多 */
     val total: Int = songs.size,
     /** 只有 B 站的歌单有，播放前要看有没有分段 */
-    val videos: List<BiliVideoItem>? = null
+    val videos: List<BiliVideoItem>? = null,
+    /** 这是最近播放，不是歌单 */
+    val history: Boolean = false
 )
 
 internal class BigCollectionSource(
     val content: BigCollectionContent,
     val retry: () -> Unit = {},
-    val more: BigMore = BigMore(available = false, loading = false, load = {})
+    val more: BigMore = BigMore(available = false, loading = false, load = {}),
+    val awaitingFullList: Boolean = false
 )
 
 @Composable
@@ -140,7 +143,8 @@ private fun rememberBigYouTube(playlist: YouTubeMusicPlaylist, offlineMode: Bool
             error = ui.error?.let(::playlistLoadErrorText),
             total = maxOf(ui.playlist?.trackCount ?: 0, ui.tracks.size)
         ),
-        retry = { vm.retry(owner = owner) }
+        retry = { vm.retry(owner = owner) },
+        awaitingFullList = ui.loading && !ui.allTracksLoaded
     )
 }
 
@@ -343,7 +347,8 @@ private fun rememberBigRecent(): BigCollectionSource {
         BigCollectionContent(
             songs = recent.songs,
             coverUrl = rememberSongDisplayCoverUrl(recent.songs.firstOrNull()),
-            loading = recent.songs.isEmpty() && history.isNotEmpty()
+            loading = recent.songs.isEmpty() && history.isNotEmpty(),
+            history = true
         )
     )
 }

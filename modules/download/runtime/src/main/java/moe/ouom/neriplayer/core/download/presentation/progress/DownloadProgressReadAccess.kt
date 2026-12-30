@@ -9,7 +9,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
-import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 
 object DownloadProgressReadAccess {
     const val WAITING_STORAGE_MUTATION_STATE = WAITING_STORAGE_MUTATION_OPERATION_STATE
@@ -28,12 +27,10 @@ object DownloadProgressReadAccess {
     ): Map<String, DownloadOperationHeaderRow> =
         DownloadExecutionRoomStore.readOperationHeaders(context, operationIds, database)
 
-    suspend fun listPendingRequests(
+    suspend fun listPendingSongKeys(
         context: Context,
         states: List<String>,
-        excludeUserStoppedOperations: Boolean,
+        activeSongKeys: Set<String>,
         database: NeriUserDataDatabase
-    ): List<DownloadExecutionRequest> = DownloadExecutionRoomStore.listByStates(
-        context, states, excludeUserStoppedOperations, database
-    ).map { entry -> entry.request }
+    ): Set<String> = DownloadExecutionRoomStore.listPendingSongKeys(context, states, activeSongKeys, database)
 }

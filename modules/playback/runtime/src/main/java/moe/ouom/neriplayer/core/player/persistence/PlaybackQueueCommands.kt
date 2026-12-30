@@ -9,16 +9,20 @@ import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
+import moe.ouom.neriplayer.core.player.ltw.toListenTogetherTrackOrNull
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
+import moe.ouom.neriplayer.data.ltw.playback.LISTEN_TOGETHER_MAX_SHAREABLE_QUEUE_SIZE
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.data.model.playback.queue.RemovedQueuePlaybackAction
 
@@ -171,10 +175,7 @@ internal class PlaybackQueueCommands(
             "NERI-PlayerManager",
             "moveQueueItem(): from=$fromIndex, to=$toIndex, queueSize=${updatedQueue.playlist.size}, oldIndex=$oldIndex, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
         )
-        emitQueueUpdateCommand()
-        genericUrlPrefetch.retargetNextTrack()
-
-        persistence.scheduleStatePersist(debounceMs = 0L)
+        finishQueueEdit()
     }
 
     internal fun removeQueueItemImpl(index: Int) = removeQueueItemsImpl(setOf(index))
@@ -237,9 +238,7 @@ internal class PlaybackQueueCommands(
             return
         }
         port.setCurrentSongForPlayback(queueStore.snapshot().playlist.getOrNull(queueStore.snapshot().currentIndex))
-        emitQueueUpdateCommand()
-        genericUrlPrefetch.retargetNextTrack()
-        persistence.scheduleStatePersist(debounceMs = 0L)
+        finishQueueEdit()
     }
 
     private fun stopAfterQueueRemoval() {
@@ -331,9 +330,7 @@ internal class PlaybackQueueCommands(
         }
         NPLogger.d("NERI-PlayerManager", "rearrangeQueue(): oldSize=${expected.size}, wantedSize=${wanted.size}, done=${updated != null}")
         if (updated == null) return false
-        emitQueueUpdateCommand()
-        genericUrlPrefetch.retargetNextTrack()
-        persistence.scheduleStatePersist(debounceMs = 0L)
+        finishQueueEdit()
         return true
     }
 
@@ -345,24 +342,108 @@ internal class PlaybackQueueCommands(
         addToQueueImpl(song, QueueInsertPlacement.END)
     }
 
-    private fun addToQueueImpl(song: SongItem, placement: QueueInsertPlacement) {
+    /** 队列页对某一行点“下一首播放”或“加到队尾”。同一首歌有好几份时只动这一行，正在播放的那一行不动，挪到队尾会跳过后面所有的歌 */
+    internal fun placeQueueItemImpl(row: Int, song: SongItem, placement: QueueInsertPlacement) {
+        if (!isPlayingRow(row, song)) addToQueueImpl(song, placement, row)
+    }
+
+    private fun isPlayingRow(row: Int, song: SongItem): Boolean = queueStore.snapshot().let { queue ->
+        row == queue.currentIndex && queue.playlist.getOrNull(row)?.sameIdentityAs(song) == true
+    }
+
+    /**
+     * 一次放进很多首歌，队列只改一次。正在播放的那首留在原处，也算放进去了
+     *
+     * 队列是空的、又要先确认音量时返回 0，等用户确认、歌进了队列再调用 [onQueuedLater]。房间没收几首已经在返回值里说过，那时不再说
+     */
+    internal fun addAllToQueueImpl(
+        songs: List<SongItem>, placement: QueueInsertPlacement, onQueuedLater: (QueueBatchResult) -> Unit
+    ): QueueBatchResult {
+        if (songs.isEmpty()) return QueueBatchResult(0)
+        port.ensureInitialized()
+        if (!engine.initialized) return QueueBatchResult(0)
+        return LanPlayerQueueBinding.insertAll(songs, placement.roomName) ?: addAllToOwnQueue(songs, placement, onQueuedLater)
+    }
+
+    private fun addAllToOwnQueue(
+        songs: List<SongItem>, placement: QueueInsertPlacement, onQueuedLater: (QueueBatchResult) -> Unit
+    ): QueueBatchResult {
+        if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return QueueBatchResult(0)
+        val allowed = if (port.isListenTogetherActive()) takenByRoom(songs) else songs
+        val done = QueueBatchResult(allowed.size, refusedByRoom = songs.size - allowed.size)
+        val queued = allowed.isNotEmpty() && queueAll(allowed, placement) { onQueuedLater(QueueBatchResult(allowed.size)) }
+        return if (queued) done else done.copy(queued = 0)
+    }
+
+    /** 云端房间里其他人放不了的歌不收。队列超过上限时房间会截掉一段，放不下的也不收，原来的歌才都还在 */
+    private fun takenByRoom(songs: List<SongItem>): List<SongItem> {
+        val shareable = songs.filter { !port.isLocalSong(it) && it.toListenTogetherTrackOrNull() != null }
+        return queueEdits.fitting(queueStore.snapshot(), shareable, LISTEN_TOGETHER_MAX_SHAREABLE_QUEUE_SIZE)
+    }
+
+    /** 返回歌有没有进队列。原来队列是空的就从第一首放起，要先确认音量时还没有进 */
+    private fun queueAll(songs: List<SongItem>, placement: QueueInsertPlacement, onQueuedLater: () -> Unit): Boolean {
+        if (queueStore.snapshot().playlist.isEmpty()) {
+            NPLogger.d("NERI-PlayerManager", "${placement.logName}(): queue empty, play the added songs, size=${songs.size}")
+            var asking = false
+            val started = port.startQueue(queueEdits.withoutRepeats(songs)) { if (asking) onQueuedLater() }
+            asking = !started
+            return started
+        }
+        applyBatchInsertion(songs, placement)
+        return true
+    }
+
+    private fun applyBatchInsertion(songs: List<SongItem>, placement: QueueInsertPlacement) {
+        var existingIndex = -1
+        val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
+            queueEdits.insertAll(snapshot, songs, nowPlaying.currentSong.value, placement)
+                ?.also { existingIndex = it.existingIndex }
+                ?.queue
+        }
+        // 只选了正在播放的歌时队列不用改，但用户说了要留着它，关掉心动模式时不能再把它拿走
+        if (updatedQueue == null) return keepInQueue(songs)
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "${placement.logName}(): added=${songs.size}, existingIndex=$existingIndex, queueSize=${updatedQueue.playlist.size}, " +
+                "currentIndex=${updatedQueue.currentIndex}, stack=[${port.debugStackHint()}]"
+        )
+        finishInsertion(songs, existingIndex)
+    }
+
+    private fun finishInsertion(songs: List<SongItem>, existingIndex: Int) {
+        port.noteSongPlacedInQueue(existingIndex)
+        songs.forEach(heartbeat::releaseHeartbeatOwnership)
+        finishQueueEdit()
+    }
+
+    /** 队列没变，哪些歌归心动模式所有却变了。不马上存，应用被清掉以后又会算回心动模式的 */
+    private fun keepInQueue(songs: List<SongItem>) {
+        songs.forEach(heartbeat::releaseHeartbeatOwnership)
+        persistence.scheduleStatePersist(debounceMs = 0L)
+    }
+
+    private fun addToQueueImpl(song: SongItem, placement: QueueInsertPlacement, row: Int = -1) {
         port.ensureInitialized()
         if (!engine.initialized) return
-        addToQueueIfRoomAllowed(song, placement)
+        addToQueueIfRoomAllowed(song, placement, row)
     }
 
-    private fun addToQueueIfRoomAllowed(song: SongItem, placement: QueueInsertPlacement) {
-        if (LanPlayerQueueBinding.insert(song, if (placement == QueueInsertPlacement.NEXT) "next" else "end")) return
+    private fun addToQueueIfRoomAllowed(song: SongItem, placement: QueueInsertPlacement, row: Int) {
+        if (moveRoomCopy(row, song, placement) || LanPlayerQueueBinding.insert(song, placement.roomName)) return
         if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
-        addToQueueIfSongAllowed(song, placement)
+        addToQueueIfSongAllowed(song, placement, row)
     }
 
-    private fun addToQueueIfSongAllowed(song: SongItem, placement: QueueInsertPlacement) {
+    private fun moveRoomCopy(row: Int, song: SongItem, placement: QueueInsertPlacement): Boolean =
+        row >= 0 && LanPlayerQueueBinding.moveCopy(row, song, placement, queueStore.playlistFlow.value)
+
+    private fun addToQueueIfSongAllowed(song: SongItem, placement: QueueInsertPlacement, row: Int) {
         if (port.shouldBlockLocalSongSwitch(song, PlaybackCommandSource.LOCAL)) return
-        addToQueueWithReadyPlayer(song, placement)
+        addToQueueWithReadyPlayer(song, placement, row)
     }
 
-    private fun addToQueueWithReadyPlayer(song: SongItem, placement: QueueInsertPlacement) {
+    private fun addToQueueWithReadyPlayer(song: SongItem, placement: QueueInsertPlacement, row: Int) {
         if (queueStore.snapshot().playlist.isEmpty()) {
             NPLogger.d(
                 "NERI-PlayerManager",
@@ -371,25 +452,28 @@ internal class PlaybackQueueCommands(
             port.playPlaylist(listOf(song), 0)
             return
         }
-        applyQueueInsertion(song, placement)
+        applyQueueInsertion(song, placement, row)
     }
 
-    private fun applyQueueInsertion(song: SongItem, placement: QueueInsertPlacement) {
+    private fun applyQueueInsertion(song: SongItem, placement: QueueInsertPlacement, row: Int) {
         var existingIndex = -1
         var insertedIndex = -1
         val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
-            val planned = queueEdits.insert(snapshot, song, nowPlaying.currentSong.value, placement)
+            val planned = queueEdits.insert(snapshot, song, nowPlaying.currentSong.value, placement, row)
                 ?: return@updateCurrentQueue null
             existingIndex = planned.existingIndex
             insertedIndex = planned.insertedIndex
             planned.queue
         } ?: return
-        port.noteSongPlacedInQueue(existingIndex)
-        heartbeat.releaseHeartbeatOwnership(song)
         NPLogger.d(
             "NERI-PlayerManager",
             "${placement.logName}(): song=${song.name}/${song.id}, existingIndex=$existingIndex, insertIndex=$insertedIndex, queueSize=${updatedQueue.playlist.size}, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
         )
+        finishInsertion(listOf(song), existingIndex)
+    }
+
+    /** 队列改完、当前歌没换时的三步：告诉一起听的人、重新对准下一首、马上存。当前歌换了时，起播和停止自己会做后两步 */
+    private fun finishQueueEdit() {
         emitQueueUpdateCommand()
         genericUrlPrefetch.retargetNextTrack()
         persistence.scheduleStatePersist(debounceMs = 0L)
@@ -437,11 +521,22 @@ internal class PlaybackQueueCommands(
     }
 }
 
+private val QueueInsertPlacement.roomName: String
+    get() = if (this == QueueInsertPlacement.NEXT) "next" else "end"
+
 internal interface PlaybackQueueCommandsPort {
     fun ensureInitialized()
     fun playPlaylist(list: List<SongItem>, startIndex: Int, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL)
+    /**
+     * 按 [songs] 的先后从第一首放起，开着随机播放也不打乱，与放进已有的队列一致。返回有没有真的放起来
+     *
+     * [onStarted] 在歌已经进了队列以后调用，要先确认音量时等用户确认了才会有
+     */
+    fun startQueue(songs: List<SongItem>, onStarted: () -> Unit): Boolean
     fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean
     fun shouldBlockLocalSongSwitch(song: SongItem, commandSource: PlaybackCommandSource): Boolean
+    fun isListenTogetherActive(): Boolean
+    fun isLocalSong(song: SongItem): Boolean
     fun requestUsbExclusiveLoudPlaybackConfirmation(commandSource: PlaybackCommandSource, bypassWarning: Boolean, continuePlayback: () -> Unit): Boolean
     fun updateCurrentQueue(bumpDisplayRevision: Boolean, transform: (PlayerQueueSnapshot) -> PlayerQueueSnapshot?): PlayerQueueSnapshot?
     /** 传入的歌放进队列后调用；existingIndex >= 0 表示它换掉了队列里同一首歌的旧对象，已保存的歌词覆盖要重新投影 */

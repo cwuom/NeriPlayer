@@ -10,7 +10,7 @@
 | First implemented | First commit authored 2026-12-17 04:47 (UTC+8), merged as `f1d501204` the same day at 13:38, [#973](https://github.com/cwuom/NeriPlayer/pull/973) |
 | Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | Training and evaluation code | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0; version 5.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) (all versions: [10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)) |
-| Main code | [`vocalsep/`](../../modules/native/src/main/cpp/vocalsep), [`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
+| Main code | [`vocalsep/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/vocalsep), [`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | Author | cwuom; the network structure and pruning of the Ultra model come from musetric, see Section 5.4 |
 | Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` and `nvs-npu-3`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (not merged as of 2026-12-22) |
 
@@ -152,7 +152,7 @@ analysis(stereo, g):                      synthesis(spectrum, scale):
     transpose the batch into bin x frame      skip the first N/2, times scale and reciprocal
 ```
 
-Frames are transposed in batches of 16 so that memory is written along cache lines: the spectrogram stores the frames of one bin contiguously, and writing frame by frame would cross a row for every value. An unusable layout is rejected when $N<16$, $H$ is 0 or larger than $N/2$, $T<2$, $F$ is 0 or larger than $N/2$, or $L\le N/2$ (too few samples for reflection padding). See [`neri_vocalsep_stft.cpp`](../../modules/native/src/main/cpp/vocalsep/neri_vocalsep_stft.cpp).
+Frames are transposed in batches of 16 so that memory is written along cache lines: the spectrogram stores the frames of one bin contiguously, and writing frame by frame would cross a row for every value. An unusable layout is rejected when $N<16$, $H$ is 0 or larger than $N/2$, $T<2$, $F$ is 0 or larger than $N/2$, or $L\le N/2$ (too few samples for reflection padding). See [`neri_vocalsep_stft.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/vocalsep/neri_vocalsep_stft.cpp).
 
 | Parameter | Standard model | Ultra model `nvs-p-v4` |
 |---|---:|---:|
@@ -850,20 +850,21 @@ where $m$ is the model memory stated in the manifest and $R$ the total memory, b
 
 #### Automatic mode
 
-Automatic mode starts from the balanced set and adjusts the parameters in response to three kinds of signal. Manually selected settings are applied as chosen, but overheating stops separation in that case as well.
+Automatic mode starts from the balanced set and adjusts the parameters in response to three kinds of signal. Manually selected settings are applied as chosen until the temperature reaches SEVERE. From there the load is reduced in every mode, and at CRITICAL separation stops in every mode.
 
 | Signal | Condition | Action | Recovery |
 |---|---|---|---|
 | Too slow | 2 consecutive windows below 1.6 times real time, unless "at least 1.0 times real time with a reserve of at least $c$ plus 2 s" holds | Step one: 1 more thread and a load limit of 100%. Step two: the largest recommended number of threads and 6% overlap. If that is insufficient, mark the model as too slow and switch to a lighter one | 4 consecutive windows of at least 2.0 times with sufficient reserve undo one step |
 | Temperature MODERATE | The system thermal status reaches 2 | Efficient set, load limit 50%, prefer a lighter model | Thermal status back to 0 |
-| Temperature SEVERE | The system thermal status reaches 3 | Stop separating, continue playback | Thermal status below 2 |
+| Temperature SEVERE | The system thermal status reaches 3 | Treat manually selected settings like the row above | Thermal status below 2 |
+| Temperature CRITICAL | The system thermal status reaches 4 | Stop separating, continue playback | Thermal status below 3 |
 | Battery saver | Enabled | Efficient set, load limit 70%, prefer a lighter model | Battery saver disabled |
 
 The thermal status comes from a system interface available since Android 10; earlier versions are treated as normal. Entry and exit conditions differ to prevent oscillation at the boundary. Threads are added only when the thermal status is 0 and the battery saver is off. Speeds measured under a limit are excluded, because low speed under such conditions does not show that the model cannot run at normal temperature. Changing the model or the processor, or re-enabling the mode, resets the speed record.
 
 The Xiaomi 14 Pro, for example, falls into the second row: its efficient set uses 2 threads and 70%, reduced to 50% when the phone is warm. According to the time budget above, a cycle then takes 4.95 s, still below 7.21 s, so separation can continue; with only 1 thread a cycle would take 7.58 s and fall behind.
 
-In model selection, a memory shortage triggers a change in every mode, whereas temperature, battery saver and insufficient speed do so only in automatic mode. When the phone is warm or saving power, the lightest model that meets the conditions is selected; otherwise the heaviest model lighter than the current one. If no lighter model is available, a memory shortage stops separation, and in the other cases the current model remains in use.
+In model selection, a memory shortage triggers a change in every mode, whereas temperature MODERATE, battery saver and insufficient speed do so only in automatic mode. From SEVERE on, temperature does so in every mode. When the phone is warm or saving power, the lightest model that meets the conditions is selected; otherwise the heaviest model lighter than the current one. If no lighter model is available, a memory shortage stops separation, and in the other cases the current model remains in use.
 
 ### 5.8 Inference runtimes
 
@@ -1115,7 +1116,7 @@ The author of [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) reported th
 
 | Test | What it checks |
 |---|---|
-| [`neri_vocalsep_test.cpp`](../../modules/native/src/main/cpp/tests/dsp/neri_vocalsep_test.cpp) | The FFT agrees with direct evaluation of the definition (lengths 16 to 4480); forward and inverse transforms restore the input within $2\times10^{-5}$; analysis and synthesis agree with reference data generated by PyTorch; sines at 440 Hz and 3 kHz fall into the same or an adjacent bin with the 44.1 kHz and 48 kHz layouts; invalid layouts are rejected |
+| [`neri_vocalsep_test.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_vocalsep_test.cpp) | The FFT agrees with direct evaluation of the definition (lengths 16 to 4480); forward and inverse transforms restore the input within $2\times10^{-5}$; analysis and synthesis agree with reference data generated by PyTorch; sines at 440 Hz and 3 kHz fall into the same or an adjacent bin with the 44.1 kHz and 48 kHz layouts; invalid layouts are rejected |
 | `VocalStreamAssemblerTest` | With an identity model, signals of 1 to 96 frames are joined back to the original within $10^{-6}$; agreement with an offline weighted reference; end of stream, empty streams, changes of window length |
 | `KaraokeHighRateTest` | From 88.2 to 192 kHz, the accompaniment remainder left by an identity model is below −75 dB; a 30 kHz component aliases to below −75 dB; content above the model's range is preserved |
 | `KaraokeStreamTest` | Holding and its timeout (still waiting at 1099 ms, released at 1100 ms); never above the larger volume while vocals are missing; no discontinuity when a new model takes over; continuation after the old vocals when the takeover is too late; obsolete results discarded after a seek |

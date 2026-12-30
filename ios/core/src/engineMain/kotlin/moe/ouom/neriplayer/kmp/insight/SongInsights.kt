@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.kmp.library.SongInsight
 import moe.ouom.neriplayer.kmp.library.SongMoodLine
 import moe.ouom.neriplayer.kmp.library.TagTime
 import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
@@ -48,7 +49,7 @@ class SongInsights internal constructor(
     private val context: LibraryContext,
     private val listening: ListeningStore,
     private val facts: NeteaseSongFacts,
-    private val lyrics: suspend (Song, String?) -> List<TimedLyric>
+    private val lyrics: suspend (Song, LyricTexts?) -> List<TimedLyric>
 ) {
     private val database get() = context.database
 
@@ -117,24 +118,28 @@ class SongInsights internal constructor(
         if (!showsChorus && !showsMood) return@guarded false
         if (durationMs !in MIN_LENGTH_MS..TrackInsightAnalyzer.MAX_SECONDS * 1000L) return@guarded false
         val known = row(song.key, InsightSource.Local) ?: return@guarded true
-        // 从其他设备同步来的只有情绪，没有高潮
-        known.revision < InsightRevision.LOCAL || (showsChorus && known.chorus == null) || !InsightSource.Local.coversAudio(known.audioMs, durationMs)
+        // 从其他设备同步来的只有情绪，没有高潮；换新算法以来变的只有情绪，算过的高潮一直能用
+        (showsMood && known.revision < InsightRevision.LOCAL) || (showsChorus && known.chorus == null) || !InsightSource.Local.coversAudio(known.audioMs, durationMs)
     }
 
     /** 整首都送进 [analysis] 之后调用。解出来的时长和正在播放的对不上时不保存，那是另一版录音 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun finish(song: Song, durationMs: Long, analysis: AudioAnalysis, embeddedLyrics: String?): SongInsight? = guarded {
+    suspend fun finish(song: Song, durationMs: Long, analysis: AudioAnalysis, embeddedLyrics: LyricTexts?): SongInsight? = guarded {
         withContext(Dispatchers.Default) {
             val features = analysis.finish()
             val audioMs = (features.durationSeconds * 1000).toLong()
             if (InsightSource.Local.coversAudio(audioMs, durationMs)) {
+                // 算过的高潮留着：那时可能有歌词帮着定位，后台重算时不一定有。它和这两个时长都要对得上，否则不会显示，还会每次都重算
+                val known = row(song.key, InsightSource.Local)?.takeIf { old ->
+                    old.chorus != null && listOf(audioMs, durationMs).all { InsightSource.Local.coversAudio(old.audioMs, it) }
+                }
                 val lines = lyrics(song, embeddedLyrics)
-                val found = TrackInsightAnalyzer.analyze(features, lines, song.title, InsightParts(chorus = true, mood = true)) { ensureActive() }
+                val found = TrackInsightAnalyzer.analyze(features, lines, song.title, InsightParts(chorus = known == null, mood = true)) { ensureActive() }
                 save(
                     Row(
-                        key = song.key, source = InsightSource.Local, chorus = TrackInsights.encodeChorus(found?.chorus),
+                        key = song.key, source = InsightSource.Local, chorus = known?.chorus ?: TrackInsights.encodeChorus(found?.chorus),
                         moods = TrackInsights.encodeMoods(found?.mood?.moods.orEmpty()), bpm = found?.mood?.bpm ?: 0,
-                        audioMs = audioMs, revision = InsightRevision.LOCAL, updatedAt = context.now()
+                        audioMs = known?.audioMs ?: audioMs, revision = InsightRevision.LOCAL, updatedAt = context.now()
                     )
                 )
             }

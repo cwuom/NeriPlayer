@@ -5,18 +5,17 @@ import SwiftUI
 struct DownloadsPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
-    @State private var records = Loadable<[DownloadRecord]>.loading
-    @State private var details: [String: String] = [:]
+    @State private var records = Loadable<DownloadedTracks>.loading
     @State private var deleting: [Song]?
     @State private var clearsAll = false
 
     var body: some View {
-        let list = records.value ?? []
-        let isBusy = !app.downloads.pending.isEmpty
+        let list = records.value
+        let isBusy = app.downloads.hasPending
         TrackListPage(
-            header: .init(title: String(localized: "下载"), subtitle: summary(list), covers: distinctCovers(list.map(\.song)), symbol: "arrow.down.circle"),
-            content: records.map { $0.map(\.song) }, emptyText: isBusy ? nil : "在歌曲菜单里选“下载”，没网也能听",
-            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: details, listsFiles: true,
+            header: .init(title: String(localized: "下载"), subtitle: list?.summary ?? "", covers: list?.covers ?? [], symbol: "arrow.down.circle"),
+            content: records.map(\.songs), emptyText: isBusy ? nil : "在歌曲菜单里选“下载”，没网也能听",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: list?.details ?? [:], listsFiles: true,
             retry: { Task { await load() } },
             editing: .init(removeTitle: "删除下载", remove: { deleting = $0 })
         ) {
@@ -40,19 +39,35 @@ struct DownloadsPage: View {
     /// 直接打开“文件”应用里的那个文件夹
     private var filesLink: URL? { URL(string: "shareddocuments://\(DownloadManager.folder.path(percentEncoded: true))") }
 
-    private func summary(_ list: [DownloadRecord]) -> String {
-        list.isEmpty ? "" : list.reduce(0) { $0 + $1.sizeBytes }.formatted(.byteCount(style: .file))
-    }
-
     private func load() async {
         do {
-            let list = try await app.core.downloads()
-            details = Dictionary(list.map { ($0.song.key, detail($0)) }) { first, _ in first }
+            let list = DownloadedTracks(try await app.core.downloads())
             withAnimation(Motion.gentle) { records = .ready(list) }
         } catch { if !error.isCancellation { records = .failed(error.kind) } }
     }
+}
 
-    private func detail(_ record: DownloadRecord) -> String {
+struct DownloadedTracks {
+    let songs: [Song]
+    let covers: [String]
+    let summary: String
+    let details: [String: String]
+
+    init(_ records: some Sequence<DownloadRecord>) {
+        var songs: [Song] = [], details: [String: String] = [:]
+        var bytes: Int64 = 0
+        for record in records {
+            songs.append(record.song)
+            bytes += record.sizeBytes
+            if details[record.song.key] == nil { details[record.song.key] = Self.detail(record) }
+        }
+        self.songs = songs
+        self.details = details
+        covers = distinctCovers(songs)
+        summary = songs.isEmpty ? "" : bytes.formatted(.byteCount(style: .file))
+    }
+
+    private static func detail(_ record: DownloadRecord) -> String {
         let quality = record.quality.map { String(localized: AudioQuality.named($0).title(on: record.song.platform)) }
         return [record.song.artist, quality ?? "", record.sizeBytes.formatted(.byteCount(style: .file))].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -84,13 +99,12 @@ private struct PendingSection: View {
                     } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }.padding(.vertical, -7)
                         .accessibilityLabel("更多操作")
                 }
-                if downloads.round.total > 0 { ProgressView(value: downloads.progress).animation(.linear(duration: 0.3), value: downloads.progress) }
-                if downloads.hold == .wifiOnly {
-                    Button("用移动网络继续下载", systemImage: "antenna.radiowaves.left.and.right") {
-                        app.settings.download.overCellular = true
-                        downloads.cellularAllowanceChanged()
-                    }
-                    .font(.subheadline)
+                if downloads.round.total > 0 {
+                    let progress = downloads.progress
+                    ProgressView(value: progress).animation(.linear(duration: 0.3), value: progress)
+                }
+                if downloads.isWaitingForWifi {
+                    Button("用移动网络继续下载", systemImage: "antenna.radiowaves.left.and.right") { downloads.continueOverCellular() }.font(.subheadline)
                 }
             }
             .listRowInsets(.init(top: 12, leading: 20, bottom: 10, trailing: 16))

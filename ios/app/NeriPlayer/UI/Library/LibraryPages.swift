@@ -66,7 +66,7 @@ struct PlaylistPage: View {
             case .netease: NeteaseCopySheet(songs: songs.value ?? [])
             }
         }
-        .task(id: "\(app.libraryRevision)-\(attempt)") {
+        .task(id: "\(app.revision(for: order))-\(attempt)") {
             do {
                 order = try await app.core.organizer.order(playlistId: id)
                 let list = try await app.core.playlistSongs(id: id)
@@ -89,6 +89,7 @@ struct LocalSongsPage: View {
     @State private var isSorting = false
     @State private var isImporting = false
     @State private var deleting: [Song] = []
+    @State private var attempt = 0
 
     var body: some View {
         let playlist = app.playlists.first(where: \.isLocalFiles)
@@ -96,7 +97,10 @@ struct LocalSongsPage: View {
             header: .init(title: String(localized: "本地文件"), subtitle: status, covers: playlist?.covers ?? [], symbol: "folder", playCount: playlist?.playCount),
             content: songs, playlist: playlist?.id ?? 0, emptyText: "从“文件”里选音乐，或者把歌拷到 NeriPlayer 文件夹",
             emptyAction: .init(title: "导入音乐", symbol: "plus") { isImporting = true },
-            retry: { rescan() },
+            retry: {
+                attempt += 1
+                rescan()
+            },
             editing: .init(removeTitle: "移除", remove: { deleting = $0 }),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { isSorting = true }
         ) {
@@ -128,7 +132,7 @@ struct LocalSongsPage: View {
             Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
             Button("取消", role: .cancel) {}
         } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
-        .task(id: app.libraryRevision) {
+        .task(id: "\(app.revision(for: order))-\(attempt)") {
             do {
                 order = try await app.core.organizer.order(playlistId: LocalPlaylist.filesId)
                 hidden = try await app.core.hiddenFileCount().intValue
@@ -158,6 +162,8 @@ struct FixedSongsPage: View {
     var symbol = "music.note.list"
     var emptyText: LocalizedStringKey = "这里还没有歌"
     var emptyAction: TrackListPage<EmptyView, EmptyView>.EmptyAction?
+    /// 这些歌是按听了多少挑出来的
+    var followsPlays = false
     let load: @Sendable (MusicCore) async throws -> [Song]
     @Environment(AppModel.self) private var app
     @State private var songs = Loadable<[Song]>.loading
@@ -168,7 +174,7 @@ struct FixedSongsPage: View {
             header: .init(title: title, subtitle: subtitle, covers: distinctCovers(songs.value ?? []), symbol: symbol),
             content: songs, emptyText: emptyText, emptyAction: emptyAction, retry: { attempt += 1 }
         )
-        .task(id: "\(app.libraryRevision)-\(attempt)") {
+        .task(id: "\(followsPlays ? app.activityRevision : app.libraryRevision)-\(attempt)") {
             do {
                 let list = try await load(app.core)
                 guard list != songs.value else { return }
@@ -214,7 +220,7 @@ struct LibraryArtistPage: View {
                 Button("歌手主页", systemImage: "music.microphone") { router.open(.collection(page)) }
             }
         }
-        .task(id: app.libraryRevision) { await load() }
+        .task(id: includesHeard ? app.activityRevision : app.libraryRevision) { await load() }
     }
 
     private func load() async {
@@ -252,7 +258,7 @@ struct LibraryAlbumPageView: View {
                 Button("完整专辑", systemImage: "square.stack") { router.open(.collection(page)) }
             }
         }
-        .task(id: app.libraryRevision) { await load() }
+        .task(id: includesHeard ? app.activityRevision : app.libraryRevision) { await load() }
     }
 
     private var subtitle: String {
@@ -282,20 +288,13 @@ struct LibraryFolderPageView: View {
         let folders = showsAll ? [] : (folder?.folders ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         TrackListPage(
             header: .init(title: name, subtitle: path.contains("/") ? path : "", covers: distinctCovers(folder?.allSongs ?? []), symbol: "folder.fill"),
-            content: page.map { _ in songs }, emptyText: folders.isEmpty ? "这个文件夹里已经没有本地歌曲了" : nil,
+            content: page.map { _ in songs },
+            choice: folder?.folders.isEmpty == false ? .init(title: "歌曲", first: "按文件夹", second: "全部歌曲", isSecond: $showsAll.animation(Motion.gentle)) : nil,
+            emptyText: folders.isEmpty ? "这个文件夹里已经没有本地歌曲了" : nil,
             retry: { Task { await load() } }
         ) {
             LocalRemovalButton(songs: folder?.allSongs ?? [])
         } extra: {
-            if let folder, !folder.folders.isEmpty {
-                Picker("歌曲", selection: $showsAll.animation(Motion.gentle)) {
-                    Text("按文件夹").tag(false)
-                    Text("全部歌曲").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
-                .selectionDisabled()
-            }
             ForEach(folders, id: \.path) { item in
                 FolderRow(folder: item).listRowInsets(.init(top: 7, leading: 0, bottom: 7, trailing: 0)).selectionDisabled()
             }
@@ -341,27 +340,17 @@ struct HistoryPage: View {
     var body: some View {
         TrackListPage(
             header: .init(title: String(localized: "最近播放"), covers: distinctCovers(songs.value ?? []), symbol: "clock"),
-            content: songs, emptyText: "听满十秒的歌会记在这里",
+            content: songs, choice: .init(title: "排序", first: "最近播放", second: "播放最多", isSecond: $byCount), emptyText: "听满十秒的歌会记在这里",
             emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: byCount ? counts : [:], retry: { Task { await load() } },
             editing: .init(removeTitle: "移除记录", remove: { removed in app.perform { try await app.core.removeFromHistory(keys: removed.map(\.key)) } })
         ) {
             Button("清空播放记录", systemImage: "trash", role: .destructive) { confirmsClear = true }
-        } extra: {
-            Picker("排序", selection: $byCount) {
-                Text("最近播放").tag(false)
-                Text("播放最多").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .listRowSeparator(.hidden)
-            .selectionDisabled()
-            .moveDisabled(true)
-            .deleteDisabled(true)
-        }
+        } extra: { EmptyView() }
         .alert("清空播放记录？", isPresented: $confirmsClear) {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearHistory() } }
             Button("取消", role: .cancel) {}
         }
-        .task(id: "\(app.libraryRevision)-\(byCount)") { await load() }
+        .task(id: "\(app.activityRevision)-\(byCount)") { await load() }
     }
 
     private func load() async {
@@ -389,7 +378,7 @@ struct AddToPlaylistSheet: View {
     private enum Place: Hashable { case local, netease, server(String), mod(String) }
 
     private var places: [Place] {
-        let canCopy = app.accounts.netease != nil && songs.contains { $0.platform == .netease }
+        let canCopy = app.accounts.netease != nil && songs.contains(where: \.fitsNeteasePlaylist)
         let servers = app.accounts.servers.filter { server in songs.contains { $0.serverId == server.id && !$0.isStation } }
         return [.local] + (canCopy ? [.netease] : []) + servers.map { .server($0.id) } + app.mods.sources.filter(\.canAdd).map { .mod($0.id) }
     }
@@ -411,13 +400,13 @@ struct AddToPlaylistSheet: View {
                 switch place {
                 case .local: local
                 case .netease:
-                    NeteaseTargets(playlists: remote, retry: { attempt += 1 }) { target in
+                    NeteaseTargets(songs: songs, playlists: remote, retry: { attempt += 1 }) { target in
                         app.copyToNetease(songs, target: target)
                         dismiss()
                     }
                 case .server(let id):
                     let own = songs.filter { $0.serverId == id && !$0.isStation }
-                    ServerPlaylistTargets(playlists: remote, retry: { attempt += 1 }) { name in
+                    ServerPlaylistTargets(playlists: remote, skipped: songs.count - own.count, retry: { attempt += 1 }) { name in
                         app.servers.create(name, with: own, on: id)
                         dismiss()
                     } choose: { target in

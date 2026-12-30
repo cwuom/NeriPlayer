@@ -80,7 +80,8 @@ internal class SubsonicApi(private val http: HttpTransport) {
             SearchKind.ARTISTS -> result.list("artist").mapNotNull { it.toArtist(account) }
             else -> emptyList()
         }
-        return SearchPage(songs, collections, hasMore = maxOf(songs.size, collections.size) >= PAGE_SIZE)
+        // 认不出的会跳过，满没满一页要按服务器给的条数算
+        return SearchPage(songs, collections, hasMore = listOf("song", "album", "artist").any { result.list(it).size >= PAGE_SIZE })
     }
 
     suspend fun albums(accountId: String, type: String, page: Int = 0, size: Int = 30): List<CollectionRef> {
@@ -132,11 +133,11 @@ internal class SubsonicApi(private val http: HttpTransport) {
 
     suspend fun genreSongs(ref: CollectionRef, offset: Int): SearchPage {
         val account = account(ref.id.substringBefore('/'))
-        val songs = call(
+        val rows = call(
             account, "getSongsByGenre", mapOf("genre" to ref.id.substringAfter('/'), "count" to GENRE_PAGE.toString(), "offset" to offset.toString())
-        )["songsByGenre"].list("song").mapNotNull { it.toSong(account) }
-        val hasMore = songs.size >= GENRE_PAGE
-        return SearchPage(songs, hasMore = hasMore, cursor = if (hasMore) (offset + songs.size).toString() else null)
+        )["songsByGenre"].list("song")
+        val hasMore = rows.size >= GENRE_PAGE
+        return SearchPage(rows.mapNotNull { it.toSong(account) }, hasMore = hasMore, cursor = if (hasMore) (offset + rows.size).toString() else null)
     }
 
     /** 协议只要求歌手名；新版 Navidrome 认得编号，同名的歌手才分得开 */

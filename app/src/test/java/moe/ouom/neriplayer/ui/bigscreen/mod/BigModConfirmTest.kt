@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.bigscreen.mod
 import android.app.Application
 import android.os.Looper
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,14 +11,12 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.core.mod.ModScriptLoader
@@ -37,11 +34,11 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
+import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModsViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,7 +53,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land")
 class BigModConfirmTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private val script = "/**\n * @neri 1\n * @id com.example.radio\n * @name Night Radio\n * @permission network example.com\n * @permission player.read\n */\n"
     private val installs = ArrayList<Set<*>>()
@@ -75,9 +72,6 @@ class BigModConfirmTest {
     private val vm = ModsViewModel(manager, mock(ModScriptLoader::class.java))
     private val panels = BigPanelState()
     private val navigator = BigNavigator(mutableStateOf(BigSection.entries.first()))
-
-    @Before
-    fun useARemote() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
 
     private fun sendFromThePhone(waiting: Boolean = true) {
         rule.setContent {

@@ -5,10 +5,14 @@ import SwiftUI
 struct SongRow: View {
     let song: Song
     var number: Int?
+    /// 编号是名次，前三名用主题色
+    var isRanked = false
     /// 专辑里每首封面都一样，只显示序号
     var showsCover = true
     var detail: String?
     var showsDuration = false
+    /// 播客的一期：标题都长，占两行，时长挪到第二行小字里
+    var isEpisode = false
     /// 第三行小字，例如每日推荐的理由
     var note: String?
     /// 多选时整行只负责勾选，不播放也不出菜单
@@ -16,9 +20,35 @@ struct SongRow: View {
     let play: () -> Void
 
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 播客的标题长；字很大时歌名也只看得见两三个字。这时标题占两行，时长挪到下面的小字里
+    private var isRoomy: Bool { isEpisode || typeSize.isAccessibilitySize }
 
+    /// 最外面固定只有一个视图。这里直接写 `if` 的话，列表不知道每首歌占几个，取第几行都要从头数一遍，
+    /// 几千首的歌单滑到后面每一帧都要数上千行
     var body: some View {
-        if isSelecting { summary(app.player.isCurrent(song)).padding(.trailing, 12) } else { interactive }
+        let isCurrent = app.player.isCurrent(song)
+        // 整行按钮和“更多”并排放，嵌套在一起时点“更多”可能变成播放
+        HStack(spacing: 4) {
+            if isSelecting { summary(isCurrent).padding(.trailing, 12) } else { buttons(isCurrent) }
+        }
+        .buttonStyle(.plain)
+        .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) {
+            if !isSelecting { SongMenu(song: song) }
+        }
+        .swipeActions(edge: .leading) {
+            if !isSelecting {
+                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
+                    .tint(.indigo)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if !isSelecting {
+                let liked = app.isFavorite(song)
+                Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
+                    .tint(.pink)
+            }
+        }
     }
 
     private func summary(_ isCurrent: Bool) -> some View {
@@ -27,66 +57,31 @@ struct SongRow: View {
             titles(isCurrent)
             Spacer(minLength: 0)
             DownloadIndicator(song: song)
-            if showsDuration, song.durationMs > 0 {
+            if showsDuration, !isRoomy, song.durationMs > 0 {
                 Text(clock(song.durationMs)).font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
             }
         }
         .contentShape(.rect)
     }
 
-    private var interactive: some View {
-        let isCurrent = app.player.isCurrent(song)
-        // 整行按钮和“更多”并排放，嵌套在一起时点“更多”可能变成播放
-        return HStack(spacing: 4) {
-            Button { if let reason = song.blockedReason { app.refuse(reason) } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
+    @ViewBuilder
+    private func buttons(_ isCurrent: Bool) -> some View {
+        Button { if let reason = song.blockedReason { app.refuse(reason) } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
-            Menu { SongMenu(song: song) } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 44)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("更多操作")
-        }
-        .buttonStyle(.plain)
-        .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) { SongMenu(song: song) }
-        .swipeActions(edge: .leading) {
-            Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
-                .tint(.indigo)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            let liked = app.isFavorite(song)
-            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
-                .tint(.pink)
-        }
+        MoreButton(song: song)
     }
 
     private func titles(_ isCurrent: Bool) -> some View {
-        let line = song.blockedReason ?? detail ?? song.artistLine
+        let length = isEpisode || showsDuration && isRoomy, time = length && song.durationMs > 0 ? clock(song.durationMs) : ""
+        // 放不了的歌也照样写时长，和行尾有时长时一样
+        let line = [time, song.blockedReason ?? detail ?? song.artistLine].filter { !$0.isEmpty }.joined(separator: " · ")
         let isDownloaded = app.downloads.isDownloaded(song)
         return VStack(alignment: .leading, spacing: 3) {
             Text(song.title)
                 .font(.body)
                 .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .lineLimit(1)
-            // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
-            if isDownloaded || song.requiresMembership || !line.isEmpty || !song.badges.isEmpty {
-                HStack(spacing: 5) {
-                    if isDownloaded {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("已下载")
-                    }
-                    if song.requiresMembership { Badge("VIP") }
-                    ForEach(song.badges.prefix(3), id: \.text) { Badge($0.text, tone: $0.tone) }
-                    Text(line)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
+                .lineLimit(isRoomy ? 2 : 1)
+            songSubtitle(song, line: line, isDownloaded: isDownloaded, lines: song.blockedReason != nil && typeSize.isAccessibilitySize ? 2 : 1)
             if let note { Text(note).font(.caption).foregroundStyle(.tint).lineLimit(1) }
         }
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -100,10 +95,11 @@ struct SongRow: View {
                     PlayingBars(isActive: app.player.isAdvancing, color: app.accentColor)
                 } else {
                     Text(number, format: .number.grouping(.never))
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        .font(isRanked ? .subheadline.weight(.bold).monospacedDigit() : .footnote.monospacedDigit())
+                        .foregroundStyle(isCurrent || isRanked && number <= 3 ? AnyShapeStyle(.tint) : isRanked ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...rankSize(number))
                 }
             }
             .frame(width: showsCover ? 24 : 30)
@@ -118,6 +114,73 @@ struct SongRow: View {
                     }
                 }
         }
+    }
+}
+
+/// 歌名下面那一行
+@ViewBuilder
+func songSubtitle(_ song: Song, line: String, isDownloaded: Bool, lines: Int = 1) -> some View {
+    // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
+    if isDownloaded || song.requiresMembership || !line.isEmpty || !song.badges.isEmpty {
+        HStack(spacing: 5) {
+            if isDownloaded {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("已下载")
+            }
+            if song.requiresMembership { Badge("VIP") }
+            ForEach(song.badges.prefix(3), id: \.text) { Badge($0.text, tone: $0.tone) }
+            Text(line)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(lines)
+        }
+    }
+}
+
+extension View {
+    /// 用在歌曲列表上：滑动时新露出来的行先不建“更多”菜单，停下来再补上。菜单占了一行将近一半的开销
+    func buildsRowMenusAtRest() -> some View { modifier(RowMenusAtRest()) }
+}
+
+private struct RowMenusAtRest: ViewModifier {
+    @State private var rest = ScrollRest()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(rest)
+            .onScrollPhaseChange { _, phase in rest.isResting = phase == .idle }
+    }
+}
+
+@Observable
+private final class ScrollRest {
+    var isResting = true
+}
+
+/// 一行右边的“更多”
+private struct MoreButton: View {
+    let song: Song
+    @Environment(ScrollRest.self) private var rest: ScrollRest?
+    @Environment(\.isMeasuring) private var isMeasuring
+    /// 建过就一直留着，再滑起来时不拆
+    @State private var isBuilt = false
+
+    var body: some View {
+        if !isMeasuring, isBuilt || rest?.isResting != false {
+            Menu { SongMenu(song: song) } label: { dots }
+                .accessibilityLabel("更多操作")
+                .onAppear { isBuilt = true }
+        } else { dots }
+    }
+
+    private var dots: some View {
+        Image(systemName: "ellipsis")
+            .font(.body)
+            .foregroundStyle(.secondary)
+            .frame(width: 36, height: 44)
+            .contentShape(.rect)
     }
 }
 
@@ -193,17 +256,34 @@ private struct DislikeMenu: View {
     }
 }
 
+extension EnvironmentValues {
+    /// 听歌识曲找来的歌，标题往往是视频的。菜单里真要用它时，先从这里换成记好了正经歌名的那一首
+    @Entry var settledSong: (() async throws -> Song)?
+}
+
 /// 歌曲菜单，长按和“更多”按钮共用
 struct SongMenu: View {
     let song: Song
     var showsQueueActions = true
 
+    @Environment(\.settledSong) private var settled
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
 
     var body: some View {
         // 在别人手机里的歌，这边收不进歌单，也下不了
         if song.isBorrowed { copyButton } else { actions }
+    }
+
+    private func playNow() {
+        guard let settled else { return app.player.playNow(song) }
+        app.perform { try await app.player.playNow(settled) }
+    }
+
+    /// 要放、要收、要下载之前，先换成可以用的那一首
+    private func use(_ action: @escaping (Song) -> Void) {
+        guard let settled else { return action(song) }
+        app.perform { action(try await settled()) }
     }
 
     private var copyButton: some View {
@@ -216,15 +296,15 @@ struct SongMenu: View {
     private var actions: some View {
         if showsQueueActions {
             Section {
-                Button("立刻播放，保留列表", systemImage: "play") { app.player.playNow(song) }
-                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
-                Button("加到播放列表末尾", systemImage: "text.append") { app.enqueue([song]) }
+                Button("立刻播放，保留列表", systemImage: "play") { playNow() }
+                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { use { app.playNext([$0]) } }
+                Button("加到播放列表末尾", systemImage: "text.append") { use { app.enqueue([$0]) } }
             }
         }
         Section {
             let liked = app.isFavorite(song)
-            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
-            Button("添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: [song]) }
+            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { use { app.toggleFavorite($0) } }
+            Button("添加到歌单…", systemImage: "text.badge.plus") { use { router.addingToPlaylist = AddRequest(songs: [$0]) } }
             if song.canDownload {
                 if app.downloads.isDownloaded(song) {
                     Button("删除下载", systemImage: "trash", role: .destructive) {
@@ -234,7 +314,7 @@ struct SongMenu: View {
                         }
                     }
                 } else {
-                    Button("下载歌曲", systemImage: "arrow.down.circle") { app.download([song]) }
+                    Button("下载歌曲", systemImage: "arrow.down.circle") { use { app.download([$0]) } }
                 }
             }
         }

@@ -60,7 +60,7 @@ private struct LanLobbySections: View {
                         Text(verbatim: room.address).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("加入") { lan.join(room, as: name) }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(isBlocked)
+                    Button("加入") { lan.join(room, as: name) }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(isBlocked).oneLine()
                 }
                 .transition(.opacity)
             }
@@ -72,7 +72,7 @@ private struct LanLobbySections: View {
                         .autocorrectionDisabled()
                         .submitLabel(.join)
                         .onSubmit(join)
-                    Button("加入", action: join).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(address.trimmed.isEmpty || isBlocked)
+                    Button("加入", action: join).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(address.trimmed.isEmpty || isBlocked).oneLine()
                 }
             }
         } header: { Text("附近房间") } footer: { Text("第一次使用时系统会询问能否访问本地网络，要允许才找得到房间") }
@@ -95,6 +95,8 @@ struct LanNameField: View {
             .autocorrectionDisabled()
             .onChange(of: name) { _, value in if value.count > 24 { name = String(value.prefix(24)) } }
             .onChange(of: isFocused) { _, focused in if !focused, !name.trimmed.isEmpty { app.lan.rename(name.trimmed) } }
+            // 别的页面上也能改这个名字
+            .onChange(of: app.lan.savedName) { _, saved in if !isFocused, let saved { name = saved } }
             .task {
                 await app.lan.load()
                 if name.isEmpty { name = app.lan.savedName ?? "" }
@@ -299,6 +301,7 @@ private struct LanVolumeRow: View {
 struct LanNudgeRow: View {
     let nudgeMs: Int
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -306,14 +309,20 @@ struct LanNudgeRow: View {
                 Text("微调这台设备的快慢")
                 Spacer()
                 Text("\(nudgeMs) ms").monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText(value: Double(nudgeMs))).animation(Motion.snappy, value: nudgeMs)
-                Button("归零") { app.lan.nudge(by: -nudgeMs) }.disabled(nudgeMs == 0)
+                Button("归零") { app.lan.nudge(by: -nudgeMs) }.disabled(nudgeMs == 0).oneLine()
             }
-            HStack(spacing: 6) {
-                ForEach([-100, -50, -10, 10, 50, 100], id: \.self) { step in
-                    Button { app.lan.nudge(by: step) } label: {
-                        Text(verbatim: step.formatted(.number.sign(strategy: .always()))).font(.footnote.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+            // 字很大时六个一行看不清，分成慢和快两行
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+            row {
+                ForEach([[-100, -50, -10], [10, 50, 100]], id: \.self) { steps in
+                    HStack(spacing: 6) {
+                        ForEach(steps, id: \.self) { step in
+                            Button { app.lan.nudge(by: step) } label: {
+                                Text(verbatim: step.formatted(.number.sign(strategy: .always()))).font(.footnote.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                        }
                     }
-                    .buttonStyle(.bordered)
                 }
             }
             Text("比别人慢就点正数，比别人快就点负数。改完大家会重新对齐一次").font(.footnote).foregroundStyle(.secondary)

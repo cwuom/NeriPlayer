@@ -23,6 +23,22 @@ import org.robolectric.annotation.Config
 
 class AudioOutputRouteMonitorTest {
     @Test
+    fun `display uses only a unique device on the routed output and tolerates detach`() {
+        val stale = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        val usb = device(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(usb.productName).thenReturn(" DAC ")
+        val routed = AudioEffectsOutput(AudioOutputRoute.USB)
+        assertEquals(routed.copy(displayName = "DAC"), resolveAudioOutputForDisplay(null, arrayOf(stale, usb)))
+        val second = device(AudioDeviceInfo.TYPE_USB_HEADSET)
+        assertEquals(routed, resolveAudioOutputForDisplay(routed, arrayOf(usb, second)))
+        `when`(usb.productName).thenThrow(SecurityException())
+        assertEquals(routed, resolveAudioOutputForDisplay(routed, arrayOf(usb)))
+        val named = routed.copy(displayName = "Player DAC")
+        assertEquals(named, resolveAudioOutputForDisplay(named, arrayOf(usb, second)))
+    }
+
+    @Test
     fun `media stream device changes override the connected device guess`() {
         var connected = listOf(
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
@@ -140,6 +156,31 @@ class AudioOutputRouteMonitorTest {
 @Config(sdk = [28])
 class AudioOutputRouteMonitorPlaybackTest {
     @Test
+    fun `phone model stays in external audio profile keys but never labels the output`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val outputs = mutableListOf<AudioEffectsOutput>()
+        val monitor = AudioOutputRouteMonitor(context, outputs::add)
+        val track = mock(AudioTrack::class.java)
+        val device = mock(AudioDeviceInfo::class.java)
+        `when`(track.routedDevice).thenReturn(device)
+        `when`(device.productName).thenReturn(android.os.Build.MODEL)
+        for ((type, route) in listOf(
+            AudioDeviceInfo.TYPE_USB_DEVICE to AudioOutputRoute.USB,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP to AudioOutputRoute.BLUETOOTH
+        )) {
+            `when`(device.type).thenReturn(type)
+            monitor.onTrackPlayback(track, true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val output = outputs.last()
+            assertEquals(AudioEffectsOutput(route), resolveAudioOutputForDisplay(output, emptyArray()))
+            assertEquals(AudioEffectsOutput(route), resolveAudioOutputForDisplay(null, arrayOf(device)))
+            assertEquals("${route.storageValue}:${android.os.Build.MODEL}", output.deviceKey)
+        }
+        monitor.stop()
+    }
+
+    @Test
     fun `a temporary stale track descriptor does not terminate monitoring`() {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
@@ -188,6 +229,48 @@ class AudioOutputRouteMonitorPlaybackTest {
         assertEquals(null, monitor.offloadedPlayback())
         monitor.stop()
     }
+
+    /** Media3 紧接着就在另一条线程释放音轨，主线程再移除会和它撞上，部分系统会因此崩溃 */
+    @Test
+    fun `the route listener is gone before the player may release the track`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val track = mock(AudioTrack::class.java)
+        shadowOf(Looper.getMainLooper()).pause()
+
+        monitor.onTrackPlayback(track, true)
+        assertEquals(listOf("addOnRoutingChangedListener"), routingCalls(track))
+        monitor.onTrackPlayback(track, false)
+        assertEquals(listOf("addOnRoutingChangedListener", "removeOnRoutingChangedListener"), routingCalls(track))
+
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("addOnRoutingChangedListener", "removeOnRoutingChangedListener"), routingCalls(track))
+        monitor.stop()
+    }
+
+    @Test
+    fun `the main thread never touches the listener of a playing track`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val first = mock(AudioTrack::class.java)
+        val next = mock(AudioTrack::class.java)
+
+        monitor.onTrackPlayback(first, true)
+        monitor.onTrackPlayback(next, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        monitor.stop()
+        assertEquals(listOf("addOnRoutingChangedListener"), routingCalls(first))
+        assertEquals(listOf("addOnRoutingChangedListener"), routingCalls(next))
+
+        // 引擎关闭时监听器先停，音轨随后才由播放线程交出
+        monitor.onTrackPlayback(next, false)
+        assertEquals(listOf("addOnRoutingChangedListener", "removeOnRoutingChangedListener"), routingCalls(next))
+    }
+
+    private fun routingCalls(track: AudioTrack): List<String> =
+        mockingDetails(track).invocations.map { it.method.name }.filter { it.endsWith("OnRoutingChangedListener") }
 
     @Test
     fun `a restricted product name keeps the actual route without a device key`() {

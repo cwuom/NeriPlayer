@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">Gaya pemutar</string>
+    <string name="settings_nowplaying_style_desc">Sampul besar atau piringan yang berputar</string>
+    <string name="nowplaying_style_cover">Sampul</string>
+    <string name="nowplaying_style_cover_desc">Sampul besar dengan bilah tombol sendiri</string>
+    <string name="nowplaying_style_vinyl">Piringan hitam</string>
+    <string name="nowplaying_style_vinyl_desc">Piringan yang berputar, ketuk untuk lirik</string>
+    <string name="settings_nowplaying_style_vinyl_lock">Tidak dipakai di gaya piringan hitam</string>
+    <string name="player_mode">Mode pemutaran</string>
+    <string name="player_mode_in_order">Putar berurutan</string>
+</resources>

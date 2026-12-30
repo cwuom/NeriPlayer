@@ -3,13 +3,10 @@ package moe.ouom.neriplayer.ui.component.playlist
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.LowPriority
-import androidx.compose.material.icons.outlined.Sync
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -28,22 +25,16 @@ import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.screen.mod.place.LocalModMenu
 
+/** 多选时顶栏右侧的操作。加入歌单、同步、下载、插入和移除都在底部的托盘上 */
 @Composable
 internal fun PlaylistSelectionActions(
     allSelected: Boolean,
     onToggleSelectAll: () -> Unit,
-    canExport: Boolean,
-    onExport: () -> Unit,
-    canSync: Boolean = false,
-    onSync: (() -> Unit)? = null,
-    canInsert: Boolean = false,
-    onInsert: (() -> Unit)? = null,
     canCurate: Boolean = false,
     onCurate: (() -> Unit)? = null,
     selectedSongs: () -> List<SongItem> = { emptyList() }
 ) {
     val forMods = selectionForMods(selectedSongs)
-    val hasOwnMenu = onInsert != null || onCurate != null || onSync != null
     Row {
         HapticIconButton(onClick = onToggleSelectAll) {
             Icon(
@@ -61,21 +52,11 @@ internal fun PlaylistSelectionActions(
                 )
             )
         }
-        HapticIconButton(onClick = onExport, enabled = canExport) {
-            Icon(
-                Icons.AutoMirrored.Outlined.PlaylistAdd,
-                contentDescription = stringResource(CoreCommonR.string.cd_export_playlist)
-            )
-        }
-        if (hasOwnMenu || forMods != null) {
+        if (onCurate != null || forMods != null) {
             PlaylistSelectionMoreMenu(
-                canSync = canSync,
-                onSync = onSync,
-                canInsert = canInsert,
-                onInsert = onInsert,
                 canCurate = canCurate,
                 onCurate = onCurate,
-                enabled = hasOwnMenu || LocalModMenu.current?.wants(forMods) == true,
+                enabled = onCurate != null || LocalModMenu.current?.wants(forMods) == true,
                 forMods = forMods
             )
         }
@@ -89,10 +70,6 @@ private fun selectionForMods(selectedSongs: () -> List<SongItem>): ModSubject.So
 
 @Composable
 private fun PlaylistSelectionMoreMenu(
-    canSync: Boolean,
-    onSync: (() -> Unit)?,
-    canInsert: Boolean,
-    onInsert: (() -> Unit)?,
     canCurate: Boolean,
     onCurate: (() -> Unit)?,
     enabled: Boolean,
@@ -104,17 +81,6 @@ private fun PlaylistSelectionMoreMenu(
             Icon(Icons.Filled.MoreVert, stringResource(CoreCommonR.string.cd_more_actions))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (onInsert != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(AppR.string.playlist_insert_action)) },
-                    leadingIcon = { Icon(Icons.Outlined.LowPriority, contentDescription = null) },
-                    enabled = canInsert,
-                    onClick = {
-                        expanded = false
-                        onInsert()
-                    }
-                )
-            }
             if (onCurate != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(AppR.string.song_completion_choose_title)) },
@@ -123,19 +89,6 @@ private fun PlaylistSelectionMoreMenu(
                     onClick = {
                         expanded = false
                         onCurate()
-                    }
-                )
-            }
-            if (onSync != null) {
-                DropdownMenuItem(
-                    text = {
-                        Text(stringResource(CoreCommonR.string.local_playlist_sync_netease_playlist))
-                    },
-                    leadingIcon = { Icon(Icons.Outlined.Sync, contentDescription = null) },
-                    enabled = canSync,
-                    onClick = {
-                        expanded = false
-                        onSync()
                     }
                 )
             }

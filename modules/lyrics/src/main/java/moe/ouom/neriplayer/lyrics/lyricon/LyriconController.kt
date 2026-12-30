@@ -3,10 +3,6 @@ package moe.ouom.neriplayer.lyrics.lyricon
 import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.DrawableRes
-import com.hchen.superlyricapi.SuperLyricData
-import com.hchen.superlyricapi.SuperLyricHelper
-import com.hchen.superlyricapi.SuperLyricLine
-import com.hchen.superlyricapi.SuperLyricWord
 import io.github.proify.lyricon.provider.LyriconFactory
 import io.github.proify.lyricon.provider.LyriconProvider
 import io.github.proify.lyricon.provider.ProviderLogo
@@ -28,14 +24,12 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
 
-internal class LyriconController(private var provider: LyriconProvider? = null) {
+internal class LyriconController(
+    private var provider: LyriconProvider? = null,
+    private val superLyric: SuperLyricOutput = SuperLyricOutput(),
+) {
     @Volatile
     private var enabled: Boolean = false
-    private var lastLyricIndex: Int = -1
-    private var lyrics: List<LyricEntry>? = null
-    private var translatedLyrics: List<LyricEntry>? = null
-    private var translationMatchesByIndex: Map<Int, LyricEntry> = emptyMap()
-    private var currentSong: SongItem? = null
     private var feedScope: CoroutineScope? = null
     private var feedJob: Job? = null
     @Volatile
@@ -57,9 +51,6 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
     fun initialize(context: Context, @DrawableRes logoRes: Int) {
         if (provider != null) return
         try {
-            if (SuperLyricHelper.isAvailable()) {
-                SuperLyricHelper.registerPublisher()
-            }
             provider = LyriconFactory.createProvider(
                 context = context.applicationContext,
                 // Lyricon 的状态栏歌词会优先使用 ProviderLogo。
@@ -74,7 +65,7 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
                 onDisconnected { NPLogger.d("LyriconManager", "Disconnected") }
                 onConnectTimeout { NPLogger.d("LyriconManager", "ConnectTimeout") }
             }
-            NPLogger.i("LyriconManager", "Lyric output registered: superLyricAvailable=${SuperLyricHelper.isAvailable()}")
+            NPLogger.i("LyriconManager", "Lyric output registered")
 
         } catch (e: Exception) {
             NPLogger.e("LyriconManager", "Failed to initialize LyriconProvider", e)
@@ -84,32 +75,25 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
     fun setEnabled(isEnabled: Boolean) {
         NPLogger.d("LyriconManager", "Lyric output enabled: $enabled -> $isEnabled, providerReady=${provider != null}")
         enabled = isEnabled
-        if (isEnabled) {
-            ensurePublisherRegistered()
-            // 仅在真正播放时由 setPlaybackState(true) 启动 feed
-        } else {
-            stopFeedLoop()
-            release()
-        }
+        // 启用时不用做什么，真正播放时由 setPlaybackState(true) 启动 feed
+        if (!isEnabled) release()
     }
 
     fun isInitialized(): Boolean = provider != null
 
     fun release() {
+        // 先关再撤：后台可能正在准备歌词，撤完才提交就没有人再撤它了
+        enabled = false
         stopFeedLoop()
         cancelFeedScope()
         clearPositionAnchor()
-        resetSuperLyricState()
-        enabled = false
+        songDurationMs = 0L
+        effectiveLyricOffsetMs = 0L
+        superLyric.release()
         runCatching { provider?.player?.setPlaybackState(false) }
         runCatching { provider?.unregister() }
         runCatching { provider?.destroy() }
         provider = null
-        runCatching {
-            if (SuperLyricHelper.isAvailable() && SuperLyricHelper.isPublisherRegistered()) {
-                SuperLyricHelper.unregisterPublisher()
-            }
-        }
     }
 
     fun setPlaybackState(isPlaying: Boolean) {
@@ -146,7 +130,7 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
             if (screenInteractive) {
                 runCatching { provider?.player?.setPosition(displayPositionMs) }
             }
-            updateSuperLyric(displayPositionMs)
+            superLyric.updatePosition(displayPositionMs)
         } catch (e: Exception) {
             // NPLogger.e("LyriconManager", "setPosition failed", e)
         }
@@ -196,20 +180,20 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
 
     fun setLyricOffset(lyricOffsetMs: Long) {
         effectiveLyricOffsetMs = lyricOffsetMs
+        superLyric.setLyricOffset(lyricOffsetMs)
     }
 
     fun updateSong(
-        song: SongItem,
+        song: SongItem?,
         lyrics: List<LyricEntry>?,
         translatedLyrics: List<LyricEntry>?,
         lyricOffsetMs: Long = 0L,
     ) {
         if (!enabled) return
+        if (song == null) return superLyric.release()
         try {
-            setLyricOffset(lyricOffsetMs)
-            this.lyrics = lyrics
-            this.translatedLyrics = translatedLyrics
-            translationMatchesByIndex = if (lyrics.isNullOrEmpty()) {
+            effectiveLyricOffsetMs = lyricOffsetMs
+            val translationMatchesByIndex = if (lyrics.isNullOrEmpty()) {
                 emptyMap()
             } else {
                 matchTranslationsToLineIndices(
@@ -217,28 +201,17 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
                     translations = translatedLyrics.orEmpty().filter { it.text.isNotBlank() }
                 )
             }
-            currentSong = song
+            // 和 release 用同一把锁，要么赶在撤下之前，要么看到已经关了
+            synchronized(superLyric) {
+                if (!enabled) return
+                superLyric.updateSong(song, lyrics, translationMatchesByIndex, lyricOffsetMs)
+            }
             songDurationMs = song.durationMs.coerceAtLeast(0L)
-            lastLyricIndex = -1
             positionAnchor = positionAnchor?.copy(durationMs = songDurationMs)
             val lyriconLyrics = lyrics?.mapIndexed { index, entry ->
-                val wordTimings = entry.words
-                val words = if (wordTimings != null) {
-                    var currentIndex = 0
-                    wordTimings.mapNotNull { wordTiming ->
-                        if (currentIndex + wordTiming.charCount <= entry.text.length) {
-                            val wordText = entry.text.substring(currentIndex, currentIndex + wordTiming.charCount)
-                            currentIndex += wordTiming.charCount
-                            LyricWord(
-                                text = wordText,
-                                begin = wordTiming.startTimeMs,
-                                end = wordTiming.endTimeMs
-                            )
-                        } else {
-                            null
-                        }
-                    }
-                } else null
+                val words = entry.words?.let {
+                    entry.timedWords().map { word -> LyricWord(text = word.text, begin = word.startTimeMs, end = word.endTimeMs) }
+                }
 
                 RichLyricLine(
                     begin = entry.startTimeMs,
@@ -267,83 +240,6 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
         } catch (e: Exception) {
             NPLogger.e("LyriconManager", "updateSong failed", e)
         }
-    }
-
-    private fun updateSuperLyric(positionMs: Long) {
-        try {
-            if (!SuperLyricHelper.isAvailable()) return
-
-            val lyricList = lyrics ?: return
-            val song = currentSong ?: return
-
-            val index = lyricList.indexOfLast {
-                it.startTimeMs <= positionMs
-            }
-
-            if (index < 0) return
-
-            // 避免同一句歌词被进度轮询重复发送
-            if (index == lastLyricIndex) return
-
-            lastLyricIndex = index
-
-            val line = lyricList.getOrNull(index) ?: return
-
-
-            val translation = translationMatchesByIndex[index]
-
-            var currentIndex = 0
-            val words = line.words
-                ?.mapNotNull { wordTiming ->
-                    if (currentIndex + wordTiming.charCount <= line.text.length) {
-                        val wordText =
-                            line.text.substring(currentIndex, currentIndex + wordTiming.charCount)
-                        currentIndex += wordTiming.charCount
-                        SuperLyricWord(
-                            wordText,
-                            wordTiming.startTimeMs,
-                            wordTiming.endTimeMs
-                        )
-                    } else {
-                        null
-                    }
-                }
-                ?: emptyList()
-
-
-            val data = SuperLyricData()
-                .setTitle(song.name)
-                .setArtist(song.artist)
-                .setAlbum(song.album)
-                .setLyric(
-                    SuperLyricLine(
-                        line.text,
-                        words.toTypedArray(),
-                        line.startTimeMs,
-                        line.endTimeMs
-                    )
-                )
-                .setTranslation(
-                    SuperLyricLine(
-                        translation?.text ?: ""
-                    )
-                )
-
-
-            SuperLyricHelper.sendLyric(data)
-        } catch (e: Exception) {
-            NPLogger.e("LyriconManager", "updateSuperLyric failed", e)
-        }
-    }
-
-    private fun resetSuperLyricState() {
-        lastLyricIndex = -1
-        lyrics = null
-        translatedLyrics = null
-        translationMatchesByIndex = emptyMap()
-        currentSong = null
-        songDurationMs = 0L
-        setLyricOffset(0L)
     }
 
     private fun updatePositionAnchor(positionMs: Long) {
@@ -403,13 +299,5 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
     private fun cancelFeedScope() {
         feedScope?.cancel()
         feedScope = null
-    }
-
-    private fun ensurePublisherRegistered() {
-        runCatching {
-            if (SuperLyricHelper.isAvailable() && !SuperLyricHelper.isPublisherRegistered()) {
-                SuperLyricHelper.registerPublisher()
-            }
-        }.onFailure { NPLogger.w("LyriconManager", "Failed to register the SuperLyric publisher", it) }
     }
 }

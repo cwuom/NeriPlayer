@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.engine.lan.HostAudio
 import moe.ouom.neriplayer.engine.lan.share
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.lyrics.LyricsAssembler
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -145,9 +146,14 @@ internal suspend fun LanPlatform.openFile(stream: ResolvedStream): LanAudioFile 
 }
 
 internal suspend fun LanPlatform.coverFile(reference: String, pixels: Int): String? =
-    suspendCancellableCoroutine { waiting -> cover(reference, pixels) { path -> if (waiting.isActive) waiting.resume(path) } }
+    suspendCancellableCoroutine { waiting ->
+        cover(reference, pixels) { path ->
+            // 等的人已经走了，写好的这张没人会删
+            if (waiting.isActive) waiting.resume(path) else path?.let { File(it).delete() }
+        }
+    }
 
-internal suspend fun LanPlatform.embeddedLyrics(song: Song): String? =
+internal suspend fun LanPlatform.embeddedLyrics(song: Song): LyricTexts? =
     suspendCancellableCoroutine { waiting -> lyrics(song) { text -> if (waiting.isActive) waiting.resume(text) } }
 
 /** 各家歌词默认要提前多少 */
@@ -164,7 +170,10 @@ internal fun Lyrics.toShared(names: LanSharedPresentation): LanSharedPresentatio
         LanSharedLyricLine(line.text, line.startMs, maxOf(line.startMs, line.endMs), line.words.takeIf { it.isNotEmpty() }?.map { LanSharedWordTiming(it.startMs, maxOf(it.startMs, it.endMs), it.text.length) })
     },
     translations = lines.mapNotNull { line -> line.translation?.let { LanSharedLyricLine(it, line.startMs, maxOf(line.startMs, line.endMs)) } },
-    romanized = lines.mapNotNull { line -> line.romanized?.let { LanSharedLyricLine(it, line.startMs, maxOf(line.startMs, line.endMs)) } }
+    // 收到的人要按时间重新找行。没有音译的行用占位符占住，后面那行的音译才不会放到它这里：
+    // 可能是它还没唱完下一行就开始了，也可能是两行同时开始
+    romanized = if (!hasRomanized) emptyList()
+    else lines.map { line -> LanSharedLyricLine(line.romanized ?: "//", line.startMs, maxOf(line.startMs, line.endMs), borrowsTime = true) }
 )
 
 internal fun LanSharedPresentation.toLyrics(): Lyrics? =

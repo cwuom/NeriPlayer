@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">ขออัตรารีเฟรชสูงสุด ระบบอาจยังจำกัดอยู่</string>
     <string name="settings_hide_tablet_navigation_bar">ซ่อนแถบนำทางของระบบในแนวนอน</string>
     <string name="settings_hide_tablet_navigation_bar_desc">สำหรับแท็บเล็ตเท่านั้น ควรปิดบนจอรถยนต์</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">ซ่อนมินิเพลเยอร์อัตโนมัติเมื่อเลื่อน</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">ซ่อนการ์ดเล่นเพลงด้านล่างเมื่อเลื่อนลง และแสดงอีกครั้งเมื่อเลื่อนขึ้นหรือเปลี่ยนหน้า</string>
     <string name="settings_playback_idle_shutdown_dialog_title">ปิดหลังหยุดชั่วคราวนาน</string>
     <string name="settings_playback_idle_shutdown_off">ไม่ปิด</string>
     <string name="settings_playback_background_recovery">กลับมาเล่นในเบื้องหลัง</string>
@@ -69,7 +71,7 @@
     <string name="settings_home_radar_visible">รายการในเรดาร์</string>
     <string name="settings_home_recommended_visible">รายการในเพลย์ลิสต์แนะนำ</string>
     <string name="settings_home_podcast_order">ส่วนย่อยของพอดแคสต์ NetEase</string>
-    <string name="settings_home_podcast_order_desc">พอดแคสต์แนะนำและยอดนิยม</string>
+    <string name="settings_home_podcast_order_desc">หมวดหมู่ พอดแคสต์แนะนำ และยอดนิยม</string>
     <string name="settings_home_podcast_visible">รายการพอดแคสต์ NetEase</string>
     <string name="settings_home_sub_section_expand">ขยายส่วนย่อยของ%1$s</string>
     <string name="settings_home_sub_section_collapse">ยุบส่วนย่อยของ%1$s</string>

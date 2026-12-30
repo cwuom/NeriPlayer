@@ -47,6 +47,9 @@ fun parseNeteaseRemotePlaylists(
     return result
 }
 
+/** [message] 可能是网易云回答的原话 */
+internal class NeteasePlaylistsRefusedException(val code: Int, message: String) : IOException(message)
+
 private fun parseNeteaseRemotePlaylistResponse(raw: String): JSONArray {
     if (raw.isBlank()) {
         throw IOException("NetEase playlist response is empty")
@@ -60,9 +63,7 @@ private fun parseNeteaseRemotePlaylistResponse(raw: String): JSONArray {
     val code = root.optInt("code", -1)
     if (code != 200) {
         val message = root.optString("msg", "").trim()
-        throw IOException(
-            message.ifBlank { "NetEase playlist request failed with code $code" }
-        )
+        throw NeteasePlaylistsRefusedException(code, message.ifBlank { "NetEase playlist request failed with code $code" })
     }
 
     return root.optJSONArray("playlist")

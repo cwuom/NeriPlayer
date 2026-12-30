@@ -1,0 +1,89 @@
+// 时间、数量、审批和分组的通用规则在共用仓库，这里只写和安卓、iOS 有关的部分
+// https://github.com/cwuom/NeriPlayer-Core/tree/main/renovate
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["github>cwuom/NeriPlayer-Core//renovate/policy.json5"],
+  packageRules: [
+    {
+      description: "只影响测试的依赖，CI 通过基本就能合并",
+      matchPackageNames: [
+        "/^androidx\\.(benchmark|test)[.:]/",
+        "/^org\\.(mockito|pitest|robolectric):/",
+        "junit:junit",
+        "org.gradle:test-retry-gradle-plugin",
+      ],
+      groupName: "test tools",
+      separateMinorPatch: false,
+      major: {groupName: null},
+    },
+    {
+      description: "Kotlin、KSP 和 kotlinx 要一起升，iOS 编译框架时对版本组合更严格",
+      matchPackageNames: ["/^org\\.jetbrains\\.kotlin/", "/^com\\.google\\.devtools\\.ksp/"],
+      groupName: "Kotlin",
+      dependencyDashboardApproval: true,
+      prBodyNotes: ["除了 Android CI，还要等 iOS core checks 和 iOS preview 通过。版本号在两份 CONTRIBUTING 和 `docs/implementation*.md` 里也有。"],
+    },
+    {
+      description: "AGP 和 Gradle 互相限定版本范围",
+      matchPackageNames: ["/^com\\.android\\.(application|library|test)/", "com.android.tools.build:gradle", "gradle"],
+      groupName: "Android Gradle Plugin and Gradle",
+      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        "合并前打一次 Release 包确认混淆后能启动。版本号在两份 CONTRIBUTING 和 `docs/implementation*.md` 里也有。",
+        "升级 Gradle 时，如果改动里没有 `gradle-wrapper.jar`，在根目录和 `ios/` 各运行一次 `./gradlew wrapper` 再提交。",
+      ],
+    },
+    {
+      description: "单独写了版本的 Compose 库要和 BOM 对齐；materialKolor 会带着它要的 Compose 一起换掉 BOM 里的版本",
+      matchPackageNames: ["/^androidx\\.compose[.:]/", "/^com\\.materialkolor:/"],
+      groupName: "Compose",
+      dependencyDashboardApproval: true,
+      prBodyNotes: ["在手机和平板上看一遍播放页、歌词、底部弹窗和返回手势。"],
+    },
+    {
+      description: "Media3 决定播放行为，单元测试覆盖不到",
+      matchPackageNames: ["/^androidx\\.media3:/"],
+      groupName: "Media3",
+      dependencyDashboardApproval: true,
+      prBodyNotes: [
+        "在手机上检查：切歌和缓冲、后台播放、通知和蓝牙控制、音频焦点、下载后离线播放。",
+        "`app/libs` 里的 FFmpeg 解码库要跟着重编：改 `tools_pub/ffmpeg-android/build.sh` 里的 `MEDIA3_TAG`，更新旁边的 `sources.sha256`，再运行，确认 `FfmpegFlacDecoderAvailabilityTest` 和 `ApeExtractorInstrumentedTest` 通过。",
+        "核对 `MediaCacheIndexGuard.kt` 用到的缓存表格式没有变。",
+      ],
+    },
+    {
+      description: "读写用户数据和同步归档的库",
+      matchPackageNames: ["/^androidx\\.(datastore|room|sqlite):/", "com.github.luben:zstd-jni"],
+      groupName: "storage and sync",
+      dependencyDashboardApproval: true,
+      prBodyNotes: ["用上一个正式版留下的数据覆盖安装一次，再和桌面端互相同步一次。"],
+    },
+    {
+      description: "安装包里只有 Java 接口，原生库按版本单独下载，两边必须同一版本",
+      matchPackageNames: ["org.pytorch:executorch-android"],
+      groupName: "ExecuTorch",
+      dependencyDashboardApproval: true,
+      prBodyNotes: ["不能只改版本号：先发布对应版本的运行库压缩包，再改 `KaraokeNativeRuntime.kt` 里的 `RUNTIME_ID` 和校验值。"],
+    },
+    {
+      description: "YouTube 改接口后要尽快跟上，不等周一，也不等满一周",
+      matchPackageNames: ["com.github.TeamNewPipe:NewPipeExtractor"],
+      groupName: null,
+      separateMinorPatch: false,
+      dependencyDashboardApproval: false,
+      minimumReleaseAge: null,
+      schedule: ["at any time"],
+      prBodyNotes: ["在未登录 YouTube 的情况下播放和下载各试一首。"],
+    },
+    {
+      description: "CI 的 JDK 17 和 21 是编译目标和测试环境的要求，改动时手工调整",
+      matchDatasources: ["java-version"],
+      enabled: false,
+    },
+    {
+      description: "节拍同步原型，不参与构建",
+      matchFileNames: ["tools_pub/beatsync-prototype/**"],
+      enabled: false,
+    },
+  ],
+}

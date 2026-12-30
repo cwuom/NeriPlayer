@@ -35,7 +35,7 @@ nonisolated struct NowPlayingProvider: TimelineProvider {
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(NowPlayingSnapshot.needsLyrics as CFString), nil, nil, true)
         }
         guard followsLyrics, let song, let lines = song.lines, !lines.isEmpty else { return completion(Timeline(entries: [NowPlayingEntry(date: now, song: song)], policy: .never)) }
-        let second = song.isMoving ? song.position + now.timeIntervalSince(song.at) * song.rate : song.position
+        let second = song.clock.position(at: now)
         let current = lines.lastIndex { $0.start <= second }
         var entries = [NowPlayingEntry(date: now, song: song, line: current)]
         if song.isMoving {
@@ -60,7 +60,7 @@ nonisolated extension NowPlayingSnapshot {
 /// 封面颜色糊成的底，和播放页是同一套颜色
 struct Backdrop: View {
     var body: some View {
-        if let image = NowPlayingSnapshot.backdrop.flatMap({ UIImage(contentsOfFile: $0.path) }) {
+        if let image = SharedFiles.read(.backdrop).flatMap(UIImage.init(data:)) {
             Image(uiImage: image).resizable().overlay(.black.opacity(0.16))
         } else {
             LinearGradient(colors: [Color(red: 0.24, green: 0.30, blue: 0.46), Color(red: 0.13, green: 0.16, blue: 0.26)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -74,7 +74,7 @@ struct Cover: View {
 
     var body: some View {
         Group {
-            if song?.hasCover == true, let image = NowPlayingSnapshot.cover.flatMap({ UIImage(contentsOfFile: $0.path) }) {
+            if song?.hasCover == true, let image = SharedFiles.read(.cover).flatMap(UIImage.init(data:)) {
                 Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
             } else {
                 Rectangle().fill(.white.opacity(0.14)).overlay { Image(systemName: "music.note").font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white.opacity(0.6)) }
@@ -88,13 +88,13 @@ struct Cover: View {
 
 /// 会自己走的进度条
 struct SongProgress: View {
-    let song: NowPlayingSnapshot
+    let clock: SongClock
 
     var body: some View {
-        if let interval = song.interval {
+        if let interval = clock.interval {
             ProgressView(timerInterval: interval, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
         } else {
-            ProgressView(value: song.duration > 0 ? min(1, song.position / song.duration) : 0)
+            ProgressView(value: clock.duration > 0 ? min(1, max(0, clock.position / clock.duration)) : 0)
         }
     }
 }
@@ -103,11 +103,12 @@ struct CommandButton: View {
     let command: PlaybackCommand
     let symbol: String
     let title: LocalizedStringKey
+    var song: String?
     var size: CGFloat = 18
     var isMain = false
 
     var body: some View {
-        Button(intent: PlaybackCommandIntent(command)) {
+        Button(intent: PlaybackCommandIntent(command, song: song)) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
@@ -121,13 +122,20 @@ struct CommandButton: View {
 }
 
 struct Controls: View {
-    let song: NowPlayingSnapshot
+    /// 上面显示的是哪首歌
+    let song: String?
+    let isPlaying: Bool
+    let isFavorite: Bool
+    /// 灵动岛里没地方画播放键外面的圆，只把图标放大
+    var isTight = false
 
     var body: some View {
         HStack(spacing: 0) {
-            CommandButton(command: .favorite, symbol: song.isFavorite ? "heart.fill" : "heart", title: "喜欢")
+            // 上个版本留下的灵动岛没写是哪首歌，按下去可能收藏错
+            if let song { CommandButton(command: .favorite, symbol: isFavorite ? "heart.fill" : "heart", title: "喜欢", song: song) }
             CommandButton(command: .previous, symbol: "backward.fill", title: "上一首")
-            CommandButton(command: .toggle, symbol: song.isPlaying ? "pause.fill" : "play.fill", title: song.isPlaying ? "暂停" : "播放", size: 20, isMain: true)
+            // 按图标上写的来。桌面上的可能还没跟上，按“暂停”不能反而放出声音
+            CommandButton(command: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", title: isPlaying ? "暂停" : "播放", size: isTight ? 25 : 20, isMain: !isTight)
             CommandButton(command: .next, symbol: "forward.fill", title: "下一首")
             Link(destination: URL(string: "neriplayer://page/lyrics")!) {
                 Image(systemName: "quote.bubble").font(.system(size: 18, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)

@@ -95,6 +95,8 @@ struct LyricPickBar: View {
         ViewThatFits(in: .horizontal) {
             bar(isRoomy: true)
             bar(isRoomy: false)
+            // 字很大时只留下数字，两头的按钮不能被挤出去
+            bar(isRoomy: false, count: Text(verbatim: "\(rows.count)"))
         }
         .foregroundStyle(.white)
         .buttonStyle(.pressable)
@@ -103,10 +105,10 @@ struct LyricPickBar: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private func bar(isRoomy: Bool) -> some View {
+    private func bar(isRoomy: Bool, count: Text? = nil) -> some View {
         HStack(spacing: 2) {
             Button(action: close) { icon("xmark") }.accessibilityLabel("取消")
-            Text("已选 \(rows.count) 句").font(.subheadline.weight(.semibold).monospacedDigit()).contentTransition(.numericText()).lineLimit(1).fixedSize()
+            (count ?? Text("已选 \(rows.count) 句")).accessibilityLabel("已选 \(rows.count) 句").font(.subheadline.weight(.semibold).monospacedDigit()).contentTransition(.numericText()).lineLimit(1).fixedSize()
             Spacer(minLength: 6)
             if hasTranslation {
                 let isOn = app.settings.lyricCard.showsTranslation

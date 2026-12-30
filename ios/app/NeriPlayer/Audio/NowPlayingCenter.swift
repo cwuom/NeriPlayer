@@ -2,6 +2,12 @@ import MediaPlayer
 import NeriCore
 import UIKit
 
+/// 应用外面的收藏键：问它亮不亮，按下去交给它存
+struct OutsideHeart {
+    let isLit: (Song) -> Bool
+    let set: (Song, Bool) -> Void
+}
+
 /// 锁屏、控制中心、灵动岛和耳机按键
 final class NowPlayingCenter {
     private let controller: PlayerController
@@ -16,6 +22,7 @@ final class NowPlayingCenter {
     private var shownOwn: ModShownText?
     /// 模组写的字，只对它说的那首歌有效，比歌词优先
     var own: ModShownText?
+    var heart: OutsideHeart? { didSet { refreshHeart() } }
 
     init(controller: PlayerController) {
         self.controller = controller
@@ -27,6 +34,7 @@ final class NowPlayingCenter {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             MPNowPlayingInfoCenter.default().playbackState = .stopped
             shownSong = nil
+            refreshHeart()
             return
         }
         let playing = state.status == .playing
@@ -35,7 +43,10 @@ final class NowPlayingCenter {
         else { return }
         shownOwn = own
         let own = own?.songKey == song.key ? own : nil
-        shownSong = song
+        if shownSong != song {
+            shownSong = song
+            refreshHeart()
+        }
         MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled = !song.isStation
         shownArtwork = artwork
         shownPlaying = playing
@@ -65,6 +76,28 @@ final class NowPlayingCenter {
         MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
     }
 
+    /// 换了歌，或者红心变了。只动这一个键，播放信息不重写，锁屏上的进度才不会跟着跳
+    func refreshHeart() {
+        let command = MPRemoteCommandCenter.shared().likeCommand
+        guard let heart, let song = shownSong, !song.isBorrowed else {
+            command.isEnabled = false
+            command.isActive = false
+            return
+        }
+        let isLit = heart.isLit(song)
+        command.isEnabled = true
+        command.isActive = isLit
+        command.localizedTitle = isLit ? String(localized: "取消喜欢") : String(localized: "喜欢")
+    }
+
+    /// 按的是上面显示的那首，正好换了歌也不会收藏错。`isNegative` 是系统说明了要取消，没说就按现在的反过来
+    func heartPressed(isNegative: Bool) -> MPRemoteCommandHandlerStatus {
+        guard let heart, let song = shownSong, !song.isBorrowed else { return .noActionableNowPlayingItem }
+        let isLit = heart.isLit(song), wanted = !isNegative && !isLit
+        if wanted != isLit { heart.set(song, wanted) }
+        return .success
+    }
+
     /// 在锁屏上拖动后立刻写回去，否则进度会先弹回原处
     private func refreshPosition(_ ms: Int64, playing: Bool, rate: Float) {
         let center = MPNowPlayingInfoCenter.default()
@@ -89,11 +122,19 @@ final class NowPlayingCenter {
             let target = Int64(event.positionTime * 1000)
             return onMain {
                 guard let self, self.controller.current.song != nil else { return .noActionableNowPlayingItem }
+                let canSeek = self.controller.canSeek
                 self.controller.seekTo(positionMs: target)
-                self.refreshPosition(target, playing: self.controller.current.status == .playing, rate: self.controller.current.rate)
-                return .success
+                // 房主不让控制时没有动，锁屏上的进度要退回去
+                self.refreshPosition(canSeek ? target : self.controller.positionMs(), playing: self.controller.current.status == .playing, rate: self.controller.current.rate)
+                return canSeek ? .success : .commandFailed
             }
         }
+        // 系统把它画成上一首左边的一颗星，收藏了就是实心的
+        commands.likeCommand.addTarget { @Sendable [weak self] event in
+            let isNegative = (event as? MPFeedbackCommandEvent)?.isNegative ?? false
+            return onMain { self?.heartPressed(isNegative: isNegative) ?? .commandFailed }
+        }
+        refreshHeart()
         commands.skipForwardCommand.isEnabled = false
         commands.skipBackwardCommand.isEnabled = false
     }

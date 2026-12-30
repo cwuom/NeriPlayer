@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -75,5 +76,76 @@ class LanHardwareAudioOutputLifecycleTest {
 
         assertFalse(clock.armPreroll(1))
         assertFalse("released PCM must not make the next preparation ready", output.hasHeldMusic())
+    }
+
+    @Test fun theLastPauseOfAFinishedSongIsNotAnOutputLoss() {
+        val clock = LanHardwareAudioClock()
+        val output = runningOutput(clock)
+
+        output.stop()
+        output.pause()
+
+        assertTrue(clock.prerollDiagnostics(), clock.prerollValid(1))
+        output.release()
+    }
+
+    @Test fun pausingASongThatStillHasMusicToWriteIsAnOutputLoss() {
+        val clock = LanHardwareAudioClock()
+        val output = runningOutput(clock)
+
+        output.pause()
+
+        assertFalse(clock.prerollValid(1))
+        assertTrue(clock.prerollDiagnostics(), "prerollFailure=audio-output-paused " in clock.prerollDiagnostics())
+        assertTrue("the player knows why it paused", clock.prerollPausedByPlayer(1))
+        output.release()
+    }
+
+    @Test fun anOutputThatDisappearsBeforeTheEndIsReportedIsStillALoss() {
+        val losses = mapOf<String, (LanHardwareAudioOutput) -> Unit>(
+            "audio-output-flushed" to { it.flush() },
+            "output-released" to { it.release() }
+        )
+        for ((reason, lose) in losses) {
+            val clock = LanHardwareAudioClock()
+            val output = runningOutput(clock)
+            output.stop()
+            output.pause()
+
+            lose(output)
+
+            assertFalse(reason, clock.prerollValid(1))
+            assertTrue(clock.prerollDiagnostics(), "prerollFailure=$reason " in clock.prerollDiagnostics())
+            output.release()
+        }
+    }
+
+    @Test fun aPauseThatFollowsARealLossIsNotTakenForTheCause() {
+        val clock = LanHardwareAudioClock()
+        val output = runningOutput(clock)
+        clock.failPreroll(checkNotNull(clock.plan), "route-changed")
+
+        output.pause()
+
+        assertFalse(clock.prerollPausedByPlayer(1))
+        assertTrue(clock.prerollDiagnostics(), "prerollFailure=route-changed " in clock.prerollDiagnostics())
+        output.release()
+    }
+
+    private fun runningOutput(clock: LanHardwareAudioClock): LanHardwareAudioOutput {
+        val delegate = mock(AudioTrackAudioOutput::class.java)
+        `when`(delegate.audioTrack).thenReturn(mock(AudioTrack::class.java))
+        val config = AudioOutputProvider.OutputConfig.Builder()
+            .setEncoding(C.ENCODING_PCM_16BIT)
+            .setSampleRate(48_000)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .setBufferSize(4_096)
+            .build()
+        val output = LanHardwareAudioOutput(delegate, config, mock(AudioManager::class.java), clock)
+        assertTrue(clock.armPreroll(1))
+        output.play()
+        verify(delegate).play()
+        assertTrue(clock.prerollDiagnostics(), clock.prerollValid(1))
+        return output
     }
 }

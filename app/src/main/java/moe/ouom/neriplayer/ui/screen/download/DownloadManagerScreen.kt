@@ -25,13 +25,15 @@ package moe.ouom.neriplayer.ui.screen.download
 
 
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.component.common.CleanSearchField
 import android.app.Application
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
@@ -48,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalResources
@@ -73,10 +76,16 @@ import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import moe.ouom.neriplayer.ui.screen.playlist.areDisplayedSongKeysSelected
+import moe.ouom.neriplayer.ui.screen.playlist.toggleDisplayedSongSelection
 
 internal const val DOWNLOAD_MANAGER_STATS_TAG = "downloadManagerStats"
 internal const val DOWNLOAD_MANAGER_LIST_TAG = "downloadManagerList"
 internal val DownloadPageContentMaxWidth = 920.dp
+
+/** 比这还矮的窗口里，统计和搜索跟着歌曲一起滚动。固定在上面的话，多选托盘升起后一行歌都露不全 */
+private const val SCROLLING_HEADER_WINDOW_DP = 600
 
 /** 下载页面内容在宽窗口中居中并限制宽度，窄窗口仍然铺满 */
 internal fun Modifier.downloadPageContentWidth(): Modifier = this
@@ -162,14 +171,14 @@ internal class DownloadManagerSelectionState {
         fullLibrarySelectionRequested = false
     }
 
-    fun toggleSelectAll(downloadedSongs: List<DownloadedSong>) {
-        if (isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)) {
-            fullLibrarySelectionRequested = false
-            selectedSongKeys = emptySet()
-        } else {
-            fullLibrarySelectionRequested = true
-            selectedSongKeys = downloadedSongs.mapTo(linkedSetOf(), DownloadedSong::deletionIdentity)
-        }
+    /**
+     * 搜索时只勾选看得到的 [displayedSongs]，没有搜索又全都勾上了才算要清空整个下载库
+     * 清空会连正在下载的一起取消，搜索碰巧命中全部时不能算
+     */
+    fun toggleSelectAll(displayedSongs: List<DownloadedSong>, downloadedSongs: List<DownloadedSong>, searching: Boolean) {
+        val displayedKeys = displayedSongs.mapTo(linkedSetOf(), DownloadedSong::deletionIdentity)
+        selectedSongKeys = toggleDisplayedSongSelection(selectedSongKeys, displayedKeys)
+        fullLibrarySelectionRequested = !searching && isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)
     }
 
     fun toggleSong(selectionKey: String, selected: Boolean) {
@@ -195,7 +204,7 @@ internal class DownloadManagerSelectionState {
             selectedSongKeys = selectedSongKeys
         )
         if (songsPendingDelete.isNotEmpty()) {
-            deleteEntireLibraryPending = fullLibrarySelectionRequested
+            deleteEntireLibraryPending = fullLibrarySelectionRequested && isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)
             showMultiDeleteDialog = true
         }
     }
@@ -255,6 +264,10 @@ internal class DownloadManagerSelectionState {
         if (sanitizedState.selectedSongKeys != selectedSongKeys) {
             selectedSongKeys = sanitizedState.selectedSongKeys
         }
+        // 全选以后又下载好了新歌，那首没有勾上，不能再按清空整个下载库来删
+        if (!isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)) fullLibrarySelectionRequested = false
+        val pending = songsPendingDelete.mapTo(HashSet(), DownloadedSong::deletionIdentity)
+        if (downloadedSongs.any { it.deletionIdentity() !in pending }) deleteEntireLibraryPending = false
     }
 }
 
@@ -305,6 +318,9 @@ internal fun DownloadManagerContent(
     val resources = LocalResources.current
     val selection = remember { DownloadManagerSelectionState() }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val displayedSongs = remember(downloadedSongs, searchQuery) { filterDownloadedSongs(downloadedSongs, searchQuery) }
+    val playable = remember(downloadedSongs) { PlayableDownloads() }
+    val displayedKeys = remember(displayedSongs) { displayedSongs.mapTo(HashSet(), DownloadedSong::deletionIdentity) }
     val deletionInProgress = selection.deletingSongCount > 0 ||
         isDownloadedSongDeletionRunning(deleteProgress)
 
@@ -318,72 +334,83 @@ internal fun DownloadManagerContent(
         selection.consumeDeleteResult()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Transparent)
+    SelectionTrayHost(
+        selecting = selection.selectionMode,
+        songs = {
+            downloadedSongs.filter { it.deletionIdentity() in selection.selectedSongKeys }.map(playable::of)
+        },
+        onDone = selection::exitSelectionMode,
+        tools = SelectionTools(
+            canDownload = false,
+            removal = SelectionRemoval(CoreCommonR.string.download_delete_selected, enabled = !deletionInProgress) {
+                selection.requestDeleteSelected(downloadedSongs)
+            }
+        ),
+        modifier = Modifier.fillMaxSize()
     ) {
-        DownloadManagerTopBar(
-            selectionMode = selection.selectionMode,
-            selectedCount = selection.selectedSongKeys.size,
-            allSelected = isAllDownloadedSongsSelected(
+        Column(Modifier.fillMaxSize()) {
+            DownloadManagerTopBar(
+                selectionMode = selection.selectionMode,
+                selectedCount = selection.selectedSongKeys.size,
+                allSelected = areDisplayedSongKeysSelected(selection.selectedSongKeys, displayedKeys),
+                deletionInProgress = deletionInProgress,
+                onBack = onBack,
+                onToggleSelectAll = {
+                    selection.toggleSelectAll(displayedSongs, downloadedSongs, searching = searchQuery.isNotBlank())
+                },
+                onExitSelection = selection::exitSelectionMode,
+                onOpenDownloadProgress = onOpenDownloadProgress,
+                onRefresh = onRefresh,
+                onEnterSelection = selection::enterSelectionMode,
+                onTitleBarTap = { listState.scrollToTopForReselect() }
+            )
+
+            DownloadedSongDeleteProgressCard(
+                progress = deleteProgress,
+                failureDismissed = deleteFailureDismissed,
+                onDismissFailure = onDismissDeleteFailure,
+                requestedSongCount = selection.deletingSongCount,
+                modifier = Modifier
+                    .downloadPageContentWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+
+            // 下载统计信息
+            val totalSize = remember(downloadedSongs) {
+                downloadedSongs.sumOf { it.fileSize }
+            }
+            LaunchedEffect(downloadedSongs, selection.selectionMode) {
+                selection.sanitize(downloadedSongs)
+            }
+            val header: @Composable (Modifier) -> Unit = { width ->
+                DownloadManagerStatsCard(songCount = downloadedSongs.size, totalSize = totalSize, modifier = width)
+                Spacer(modifier = Modifier.height(16.dp))
+                DownloadManagerSearchField(query = searchQuery, onQueryChange = { searchQuery = it }, modifier = width)
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+            val headerScrolls = LocalConfiguration.current.screenHeightDp < SCROLLING_HEADER_WINDOW_DP
+            if (!headerScrolls) header(Modifier.downloadPageContentWidth().padding(horizontal = 16.dp))
+
+            // 多选优先退出
+            BackHandler(enabled = selection.selectionMode) { selection.exitSelectionMode() }
+
+            DownloadedSongsList(
+                songs = displayedSongs,
+                legacyPreviewClips = legacyPreviewClips,
+                isRefreshing = isRefreshing,
+                searchActive = searchQuery.isNotBlank(),
+                listState = listState,
+                selectionMode = selection.selectionMode,
                 selectedSongKeys = selection.selectedSongKeys,
-                downloadedSongs = downloadedSongs
-            ),
-            deletionInProgress = deletionInProgress,
-            onBack = onBack,
-            onToggleSelectAll = { selection.toggleSelectAll(downloadedSongs) },
-            onDeleteSelected = { selection.requestDeleteSelected(downloadedSongs) },
-            onExitSelection = selection::exitSelectionMode,
-            onOpenDownloadProgress = onOpenDownloadProgress,
-            onRefresh = onRefresh,
-            onEnterSelection = selection::enterSelectionMode,
-            onTitleBarTap = { listState.scrollToTopForReselect() }
-        )
-
-        DownloadedSongDeleteProgressCard(
-            progress = deleteProgress,
-            failureDismissed = deleteFailureDismissed,
-            onDismissFailure = onDismissDeleteFailure,
-            requestedSongCount = selection.deletingSongCount,
-            modifier = Modifier
-                .downloadPageContentWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-
-        // 下载统计信息
-        val totalSize = remember(downloadedSongs) {
-            downloadedSongs.sumOf { it.fileSize }
+                deletionInProgress = deletionInProgress,
+                offlineMode = offlineMode,
+                onPlay = onPlaySong,
+                onDeleteRequest = selection::requestDelete,
+                onSelectionToggle = selection::toggleSong,
+                onLongClick = selection::startSelectionFrom,
+                header = header.takeIf { headerScrolls }
+            )
         }
-        LaunchedEffect(downloadedSongs, selection.selectionMode) {
-            selection.sanitize(downloadedSongs)
-        }
-        DownloadManagerStatsCard(songCount = downloadedSongs.size, totalSize = totalSize)
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        DownloadManagerSearchField(query = searchQuery, onQueryChange = { searchQuery = it })
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 多选优先退出
-        BackHandler(enabled = selection.selectionMode) { selection.exitSelectionMode() }
-
-        DownloadedSongsList(
-            downloadedSongs = downloadedSongs,
-            legacyPreviewClips = legacyPreviewClips,
-            isRefreshing = isRefreshing,
-            searchQuery = searchQuery,
-            listState = listState,
-            selectionMode = selection.selectionMode,
-            selectedSongKeys = selection.selectedSongKeys,
-            deletionInProgress = deletionInProgress,
-            offlineMode = offlineMode,
-            onPlay = onPlaySong,
-            onDeleteRequest = selection::requestDelete,
-            onSelectionToggle = selection::toggleSong,
-            onLongClick = selection::startSelectionFrom
-        )
     }
 
     selection.songToDelete?.let { song ->
@@ -422,7 +449,6 @@ private fun DownloadManagerTopBar(
     deletionInProgress: Boolean,
     onBack: () -> Unit,
     onToggleSelectAll: () -> Unit,
-    onDeleteSelected: () -> Unit,
     onExitSelection: () -> Unit,
     onOpenDownloadProgress: () -> Unit,
     onRefresh: () -> Unit,
@@ -483,15 +509,6 @@ private fun DownloadManagerTopBar(
                     )
                 }
                 IconButton(
-                    enabled = !deletionInProgress,
-                    onClick = {
-                        context.performHapticFeedback()
-                        onDeleteSelected()
-                    }
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(CoreCommonR.string.download_delete_selected))
-                }
-                IconButton(
                     onClick = {
                         context.performHapticFeedback()
                         onExitSelection()
@@ -531,13 +548,8 @@ private fun DownloadManagerTopBar(
 }
 
 @Composable
-private fun DownloadManagerStatsCard(songCount: Int, totalSize: Long) {
-    Box(
-        modifier = Modifier
-            .downloadPageContentWidth()
-            .padding(horizontal = 16.dp)
-            .testTag(DOWNLOAD_MANAGER_STATS_TAG)
-    ) {
+private fun DownloadManagerStatsCard(songCount: Int, totalSize: Long, modifier: Modifier) {
+    Box(modifier = modifier.testTag(DOWNLOAD_MANAGER_STATS_TAG)) {
         val shape = neriRoundedShape(16.dp)
         val baseColor = MaterialTheme.colorScheme.surfaceVariant
         AdvancedGlassSurface(
@@ -596,24 +608,21 @@ private fun DownloadManagerStat(value: String, label: String) {
 }
 
 @Composable
-private fun DownloadManagerSearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun DownloadManagerSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
     if (NeriDesign.isClean) {
         CleanSearchField(
             query = query,
             onQueryChange = onQueryChange,
             placeholder = stringResource(CoreCommonR.string.download_search_hint),
-            modifier = Modifier
-                .downloadPageContentWidth()
-                .padding(horizontal = 16.dp)
+            modifier = modifier
         )
         return
     }
+    MiniPlayerRevealOnPageChange { query }
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier
-            .downloadPageContentWidth()
-            .padding(horizontal = 16.dp),
+        modifier = modifier,
         placeholder = { Text(stringResource(CoreCommonR.string.download_search_hint)) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(CoreCommonR.string.action_search)) },
         singleLine = true,

@@ -171,7 +171,10 @@ internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, priva
         }
     }
 
-    private fun receive() = neri_wire_receive(checkNotNull(connection), MAX_CHUNK) { bytes, size, isComplete, error ->
+    /** 随时可能从别的线程关掉，关掉以后再要用就是普通的连接断开 */
+    private fun current() = locked { connection ?: throw failure ?: ConnectException("not connected") }
+
+    private fun receive() = neri_wire_receive(current(), MAX_CHUNK) { bytes, size, isComplete, error ->
         val content = bytes?.let { from -> ByteArray(size.toInt()).also { if (it.isNotEmpty()) it.usePinned { into -> platform.posix.memcpy(into.addressOf(0), from, size) } } }
         locked {
             isReceiving = false
@@ -183,9 +186,10 @@ internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, priva
 
     override fun write(bytes: ByteArray) {
         var sent = false
+        val target = current()
         // 内容在这一句里就复制走了，不用一直钉住
         bytes.usePinned {
-            neri_wire_send(checkNotNull(connection), it.addressOf(0), bytes.size.convert()) { error ->
+            neri_wire_send(target, it.addressOf(0), bytes.size.convert()) { error ->
                 locked { if (error == null) sent = true else if (failure == null) failure = explain(error) }
             }
         }

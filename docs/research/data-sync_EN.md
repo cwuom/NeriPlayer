@@ -123,7 +123,9 @@ Two snapshots alone cannot distinguish "the other side has just added this song"
 - The instant at which the last read of the remote began, and the remote version at that time (the GitHub commit ID or the manifest fingerprint).
 - The SHA-256 of the local name and of the remote name of each playlist.
 - The SHA-256 of each playlist's member list, computed over the ID, time added, album, channel ID, audio ID and media address of each song in turn.
-- The SHA-256 of the last four earlier names and member lists of each playlist at this address, used as described at the end of Section 4.4. The item is omitted while a playlist has not changed, and checkpoints written by older versions without it remain valid.
+- For each playlist at this address, the SHA-256 of the last four names and member lists replaced, along with the playlist modification time at each replacement (Section 4.4). Unchanged items have no history. Reserved keys `@names` and `@members` in the `publishing` map let older versions with song details support read the current snapshot.
+- For each song whose details the user has edited: the first 12 hexadecimal digits of the SHA-256 of its custom title, custom artist, custom cover and lyric offset, together with at most 4 values it had before. Songs without such edits take no space.
+- The song details being published: noted in the same form before an upload starts, and cleared after the next successful upload or sync.
 
 A hash can only indicate whether one side has changed since the checkpoint; it cannot restore the earlier content. The merge is therefore intermediate between a two-way and a three-way merge. The checkpoint is kept in the encrypted preferences and bound to the address, so changing the address clears it; if an older app version advances the sync time independently, the fingerprints no longer correspond to the time and are discarded. The implementation is in [`SyncPlaylistBaseline.kt`](../../modules/model/src/main/java/moe/ouom/neriplayer/data/model/sync/SyncPlaylistBaseline.kt).
 
@@ -168,7 +170,7 @@ sync(backend):
       break on success
       if this is not a version conflict, or attempt == 3: fail
       remote = backend.refetch()            # read again, then merge again
-  if something was uploaded: confirm in the checkpoint the playlist names that now agree
+  if something was uploaded: confirm in the checkpoint the playlist names and song details that now agree
   if local mutation number == m0:
       apply in order: deletions and lyrics -> playlists -> write playlist checkpoint -> favourites
                -> history -> playback statistics -> other statistics -> skip ranges -> dislike list
@@ -207,11 +209,12 @@ The implementation is in [`SyncPlaylistSongMergePolicy.kt`](../../modules/sync/s
 
 ```text
 mergePlaylist(L, R, deletions):
+  make the user's song details in L and R agree (Section 4.3); skipped without a record of them
   (cl, cr) = compare with the checkpoint's member hash: did each side change? none without a checkpoint
   if exactly one side changed:
       P = the side that changed, S = the other     # P decides order, additions and removals
       songs = songs of P
-      for each song of S: paired -> join tokens, metadata from the side with the newer modification time;
+      for each song of S: paired -> join tokens, other metadata from the side with the newer modification time;
                           unpaired with tokens -> append; unpaired without tokens -> drop
                           (append those too if there is evidence of an explicit clear)
   else if one side is empty and the other is not:
@@ -257,13 +260,25 @@ This design requires no additional ordering structure but has two drawbacks. Fir
 
 Songs in the old format are stored oldest first and have no reliable time added. The migration reverses the list and assigns decreasing times, anchored at the playlist's own modification time (or at the largest existing time added). The current time is not used as the anchor, since each device would then produce different migrated data, with times above all old deletion records. The implementation is in [`SyncPlaylistOrderPolicy.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/playlist/SyncPlaylistOrderPolicy.kt).
 
-Song metadata follows the side selected by the membership merge. If the members of only one side have changed while the other side has the newer modification time, members are taken from the former and metadata from the latter, so that "A added a song" does not erase "B renamed another song". If the selected record has metadata version 1, an empty field denotes a deliberate clear by the user and is adopted unchanged; empty fields of older records are filled from the other side.
+Song details set by the user (custom title, artist, cover and lyric offset) are decided for each song separately, before the membership merge. Dragging any playlist refreshes the modification time of all playlists, so a later playlist time does not show that the details of a particular song were edited. Earlier versions chose by playlist time and lost edits as follows. Two devices agree at time 100. A changes a song title at 200 and has not synchronised yet. B only drags a playlist at 300 and synchronises first. When A synchronises, the remote side is newer, and A's title is reverted.
+
+Three fingerprints are now compared for each song: the local one, the remote one, and the one the checkpoint of this address recorded after the last sync.
+
+- If only one side differs from the checkpoint, that side is adopted.
+- If both sides differ, the side with the later playlist modification time is adopted. If the times are equal, a fixed order decides, so that all devices choose the same value: lyric offset, cover, title and artist are compared in turn. This is the order in which older versions compare whole songs when the times are equal, so mixing versions does not cause repeated uploads either.
+- When two sync addresses are enabled, a local "edit" may merely have arrived from the other address. If the current value in the checkpoint and the local value have both occurred before and the playlist times are equal, there is no new edit, and the same fixed order decides. This prevents two values from replacing each other indefinitely through the two addresses.
+- An upload may have taken effect although this side never received the answer; the checkpoint then still holds the old value. If the remote value is one that this side published and that has not been confirmed, it is taken as the value after the last sync: a local value that differs from it is a later edit by the user, and the local side is adopted. The playlist times are not compared here, because any device that has received the value and then drags a playlist makes the remote time later.
+- If the checkpoint contains no such record (the first sync after the update), or if either side's entry was written by an old version, these comparisons are skipped and the rule in the next paragraph applies.
+
+Both sides then hold the same details, and the result does not depend on the side chosen by the membership merge. The desktop application uses the same rule and the same fingerprint. Two exceptions remain when two addresses are enabled. If a device receives an old title from one address, then drags a playlist and synchronises with the other address, both sides count as edited, and the old title can prevail over the newer title that had already replaced it, because its playlist time is later. If a new title reached only one of the two addresses and the user then changes it back, the other address shows no sign of that change, and the restored title can be undone. In both cases all devices still end up equal and stop uploading. Avoiding this entirely would require a modification time for each song, which would change the archive format; the project did not adopt this. The implementation is in [`SyncSongDetails.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/merge/song/SyncSongDetails.kt).
+
+All other song metadata follows the side selected by the membership merge. If the members of only one side have changed while the other side has the newer modification time, members are taken from the former and metadata from the latter, so that "A added a song" does not erase "B chose another match for a different song". If the selected record has metadata version 1, an empty field denotes a deliberate clear by the user and is adopted unchanged; empty fields of older records are filled from the other side.
 
 ### 4.4 Playlist names and playlist deletion
 
 Names are handled separately, because changes to the songs also advance the playlist's modification time, which would give a wrong answer to the question of which side renamed the playlist. [`SyncPlaylistNamePolicy.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/merge/playlist/SyncPlaylistNamePolicy.kt) compares the hash of each side's name with the checkpoint. If only one side has changed, that side's name is adopted. If both sides have changed, or neither has changed but the names differ, no automatic choice is made: the local side continues to display the local name, the remote side retains the remote name, the songs are synchronised as usual, and a manual sync reports the first conflicting pair of names and the number of pending conflicts. Renaming the playlist again on either side resolves the conflict. The previous implementation reported the conflict but still overwrote the remote name; this was corrected in [#982](https://github.com/cwuom/NeriPlayer/pull/982).
 
-Each sync address has its own checkpoint. When GitHub and WebDAV are both enabled, content received from one address therefore looks like a local edit at the other. If an edit from each of two devices once reached only one of the addresses, the two versions could overwrite each other through both addresses: every device published its own version to GitHub and then took the other version from WebDAV, so that each round uploaded and the process never ended. Reordering the member list had the same effect. The checkpoint therefore records the last four distinct versions at each address. If only the local side has changed, both the version at the address and the local version are already on record, and the two modification times are equal, no new edit exists and the local side no longer takes precedence. The name that is larger by UTF-8 byte order is then chosen, and the members are merged by the rule of Section 4.2 for two unchanged sides, whose result does not depend on the side that performs the merge. A further edit by the user advances the modification time and still takes precedence.
+Each sync address has its own checkpoint. When GitHub and WebDAV are both enabled, content received from one address therefore looks like a local edit at the other. If an edit from each of two devices once reached only one of the addresses, the two versions could overwrite each other through both addresses: every device published its own version to GitHub and then took the other version from WebDAV, so that each round uploaded and the process never ended. Reordering the member list had the same effect. When only the local side has changed, the merger treats the two versions as a loop only if both modification times match and this address has already replaced each version at that same modification time. The name that is larger by UTF-8 byte order is then chosen, and the members are merged by the rule of Section 4.2 for two unchanged sides, whose result does not depend on the side that performs the merge. This prevents earlier history from undoing a rename back to an old name when reordering playlists on another device brings the timestamps into agreement.
 
 Playlist deletion is represented by a flag with a timestamp. If the deletion time is not earlier than the other side's modification time, the playlist remains deleted and its songs are removed. Otherwise the playlist is restored with the content of the side on which it was not deleted, after the song deletion records have been applied. Playlists carry no tokens comparable to those of songs, so this step depends on device clocks.
 

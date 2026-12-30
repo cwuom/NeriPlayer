@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.api.sync.github.GitHubTreeResponseReader
 import moe.ouom.neriplayer.api.sync.github.GitHubContentConflictException
 import moe.ouom.neriplayer.api.sync.webdav.WebDavApiClient
 import moe.ouom.neriplayer.api.sync.webdav.WebDavContentConflictException
+import okhttp3.OkHttp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -196,7 +197,7 @@ class SyncTransportAndroidTest {
 
     private fun assertProductionClientVersion(requests: List<HttpRequest>) {
         assertTrue(requests.isNotEmpty())
-        assertTrue("Android APK must exercise production OkHttp 5.4.0", requests.all { it.headers["user-agent"] == "okhttp/5.4.0" })
+        assertTrue("Android APK must exercise production OkHttp ${OkHttp.VERSION}", requests.all { it.headers["user-agent"] == "okhttp/${OkHttp.VERSION}" })
     }
 
     private inline fun <T> withClient(block: (OkHttpClient) -> T): T {

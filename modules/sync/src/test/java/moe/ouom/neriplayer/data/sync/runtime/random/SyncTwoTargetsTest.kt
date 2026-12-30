@@ -4,6 +4,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -47,6 +48,11 @@ class SyncTwoTargetsTest {
             assertEquals("$order $seed: nobody edits, so nothing may be uploaded", settled, simulation.remoteVersions())
             val libraries = simulation.devices.map { it.playlists() } + simulation.remotePlaylists()
             assertEquals("$order $seed: $libraries", 1, libraries.map(::shown).distinct().size)
+            val active = libraries.first().filterNot(SyncPlaylist::isDeleted)
+            assertEquals(simulation.expectedPlaylists(), active.map { it.id }.toSet())
+            assertTrue(simulation.missingSongs(active).isEmpty())
+            val expectedOrder = if (edits.any { it.action == Action.REORDER }) listOf(2L, 1L, 3L) else listOf(3L, 2L, 1L)
+            assertEquals(expectedOrder, active.single { it.id == SyncSimulation.playlistId(0) }.songs.map { it.id })
         }
     }
 
@@ -55,10 +61,13 @@ class SyncTwoTargetsTest {
     fun `renaming back reaches both targets although another device drags playlists later`() = runTest {
         val simulation = SyncSimulation(deviceCount = 2, targetCount = 2)
         val (first, second) = simulation.devices
-        simulation.run(SYNCED + Step(0, Action.RENAME, 0, 1))
-        simulation.settle(Random(0), SyncOrder.IN_TURN)
-        simulation.run(listOf(Step(0, Action.RENAME, 0, 4)))
-        simulation.settle(Random(0), SyncOrder.IN_TURN)
+        simulation.run(SYNCED)
+        repeat(2) {
+            for (name in listOf(1, 4)) {
+                simulation.run(listOf(Step(0, Action.RENAME, 0, name)))
+                simulation.settle(Random(0), SyncOrder.IN_TURN)
+            }
+        }
 
         simulation.run(listOf(Step(0, Action.RENAME, 0, 1), Step(1, Action.REORDER_PLAYLISTS, 0, 0)))
         repeat(2) { listOf(second, first).forEach { device -> repeat(2) { device.sync(it) } } }

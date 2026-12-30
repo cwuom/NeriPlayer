@@ -108,6 +108,10 @@ class SharingTest {
         assertTrue(late.atMs >= 5_000)
         assertEquals(10_000 + late.atMs - 1_500, late.positionMs)
         assertNull(StartTiming.plan(300_000, 1_500.0, 0.0, 0, 10.0, 200_000))
+        assertEquals(StartPlan(1_500, 10_000), StartTiming.agreed(1_000, 1_500.0, 0.0, 0, 10.0, 200_000))
+        assertEquals(StartPlan(1_400, 10_000), StartTiming.agreed(1_400, 1_900.4, 400.0, 100, 10.0, 200_000))
+        assertNull(StartTiming.agreed(1_501, 1_500.0, 0.0, 0, 10.0, 200_000), "约好的时刻过了不能自己改")
+        assertNull(StartTiming.agreed(1_450, 1_500.0, 0.0, 100, 10.0, 200_000))
         assertTrue(StartTiming.isPreview("netease", 200_000, 30_000))
         assertTrue(!StartTiming.isPreview("netease", 200_000, 199_000))
     }

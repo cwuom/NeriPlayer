@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.persistence
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
+import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
@@ -76,6 +77,30 @@ class PlaybackStatePersistenceSnapshotTest {
             PersistedPlaybackState(0, shuffleEnabled = true), restore, -1
         ).toPersistedState()
         assertNull(withoutFallback.shuffleRestoreIndex)
+    }
+
+    @Test
+    fun `a song repeated in the original order is restored at the copy that was playing`() {
+        val restore = listOf(song(1L), song(2L), song(1L), song(3L))
+        for ((fallback, expected) in listOf(2 to 2, 0 to 0, 1 to 0, 9 to 0)) {
+            val state = PlaybackStatePersistenceSnapshot(
+                PlayerQueueSnapshot.from(listOf(song(1L), song(3L)), 0),
+                PersistedPlaybackState(0, shuffleEnabled = true), restore, fallback
+            ).toPersistedState()
+            assertEquals(expected, state.shuffleRestoreIndex)
+        }
+    }
+
+    @Test
+    fun `another copy of a repeated song is saved at its own place`() {
+        val restore = listOf(song(1L), song(2L), song(1L), song(3L))
+        val queue = listOf(song(1L), song(3L), song(2L), song(1L))
+        for ((start, expected) in listOf(2 to 0, 0 to 2)) {
+            val state = PlaybackStatePersistenceSnapshot(
+                PlayerQueueSnapshot.from(queue, 3), PersistedPlaybackState(3, shuffleEnabled = true), restore, start
+            ).toPersistedState()
+            assertEquals(expected, state.shuffleRestoreIndex)
+        }
     }
 
     @Test
@@ -209,6 +234,34 @@ class PlaybackStatePersistenceSnapshotTest {
         assertNull(snapshot.toPersistedState().shuffleRestorePlaylist)
         assertNull(snapshot.toPersistedState().shuffleRestoreIndex)
     }
+
+    @Test
+    fun `every copy of a song loses its stored lyrics once another song is playing`() {
+        fun played(id: Long) = song(id).copy(matchedLyric = "lyrics $id", lyricSyncEdited = false)
+        val first = played(1L)
+        val second = played(2L)
+        val again = first.copy()
+        val rest = listOf(played(4L), played(3L), played(6L), played(5L))
+        val beforeShuffle = listOf(first, second, again) + (3L..6L).map(::played)
+        fun saved(songs: List<SongItem>, playing: SongItem) = songs.indexOfFirst { it === playing }.let { index ->
+            PlaybackStatePersistenceSnapshot(
+                PlayerQueueSnapshot.from(songs, index), PersistedPlaybackState(index, shuffleEnabled = true),
+                beforeShuffle, beforeShuffle.indexOfFirst { it === playing }
+            )
+        }
+        // 随机播放时第一首放完，正在放第二首，这时把第一首拖到自己的另一份后面
+        val written = saved(listOf(first, second, again) + rest, first)
+        val now = saved(listOf(second, again, first) + rest, second)
+
+        val rows = checkNotNull(now.changedSongsSince(written))
+
+        assertEquals(now.toPersistedState().playlist, written.toPersistedState().playlist.with(rows.filterNot { it.beforeShuffle }))
+        val order = checkNotNull(written.toPersistedState().shuffleRestorePlaylist).with(rows.filter { it.beforeShuffle })
+        assertEquals("a copy with leftover lyrics is taken for another version of the song", now.toPersistedState().shuffleRestorePlaylist, order)
+    }
+
+    private fun List<PersistedSongItem>.with(rows: List<PersistedQueueSong>): List<PersistedSongItem> =
+        toMutableList().also { songs -> rows.forEach { songs[it.position] = it.song } }
 
     private fun song(id: Long) = SongItem(id, "Song $id", "Artist", "Album", id, 180_000L, null)
 }

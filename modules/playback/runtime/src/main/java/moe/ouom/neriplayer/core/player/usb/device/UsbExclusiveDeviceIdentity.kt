@@ -3,22 +3,42 @@ package moe.ouom.neriplayer.core.player.usb.device
 import android.hardware.usb.UsbDevice
 import android.media.AudioDeviceInfo
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+import moe.ouom.neriplayer.data.model.settings.usb.UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL
+import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveDeviceKey
 import java.util.Locale
 
 internal fun UsbDevice.usbExclusiveDeviceKey(product: String? = productName): String {
-    return buildUsbExclusiveDeviceKey(
-        vendorId = vendorId,
-        productId = productId,
-        label = stableUsbDeviceLabel(product)
-    )
+    val label = stableUsbDeviceLabel(product)?.let(::normalizeUsbExclusiveDeviceLabel) ?: UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL
+    return "usb:$vendorId:$productId:$label"
+}
+
+internal fun String.unnamedUsbDeviceKeyOrNull(): String? {
+    val selection = parseUsbExclusiveDeviceKey(this) ?: return null
+    if (!selection.isUnnamed) return null
+    return "usb:${selection.vendorId}:${selection.productId}:$UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL"
+}
+
+internal fun matchesSelectedUsbHostKey(currentKey: String, selectedKey: String): Boolean =
+    currentKey == normalizeUsbExclusiveDeviceKey(selectedKey)
+
+// 无名设备只能靠型号识别，同型号的未授权设备也会造成歧义
+internal fun <T> List<T>.hasAmbiguousUnnamedUsbHost(
+    selectedKey: String,
+    vendorId: (T) -> Int,
+    productId: (T) -> Int
+): Boolean {
+    val selection = parseUsbExclusiveDeviceKey(selectedKey) ?: return false
+    return selection.isUnnamed && count {
+        vendorId(it) == selection.vendorId && productId(it) == selection.productId
+    } > 1
 }
 
 internal fun UsbDevice.matchesUsbExclusiveDeviceKey(deviceKey: String): Boolean {
     if (deviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY) return true
     val selection = parseUsbExclusiveDeviceKey(deviceKey) ?: return false
-    return vendorId == selection.vendorId &&
-        productId == selection.productId &&
-        normalizeUsbExclusiveDeviceLabel(stableUsbDeviceLabel(productName)) == selection.label
+    if (vendorId != selection.vendorId || productId != selection.productId) return false
+    val label = stableUsbDeviceLabel(productName) ?: return selection.isUnnamed
+    return normalizeUsbExclusiveDeviceLabel(label) == selection.label
 }
 
 internal fun AudioDeviceInfo.matchesUsbExclusiveDeviceKey(deviceKey: String): Boolean {
@@ -35,6 +55,7 @@ internal fun usbExclusiveDeviceKeyMatchesLabel(deviceKey: String, label: String)
 
 internal fun usbExclusiveDeviceLabelFromKey(deviceKey: String): String? {
     return parseUsbExclusiveDeviceKey(deviceKey)?.label
+        ?.takeUnless { it == UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL }
         ?.replace('_', ' ')
         ?.takeIf(String::isNotBlank)
 }
@@ -111,18 +132,12 @@ private data class UsbExclusiveDeviceSelection(
     val vendorId: Int,
     val productId: Int,
     val label: String
-)
-
-private fun buildUsbExclusiveDeviceKey(
-    vendorId: Int,
-    productId: Int,
-    label: String
-): String {
-    return "usb:$vendorId:$productId:${normalizeUsbExclusiveDeviceLabel(label)}"
+) {
+    val isUnnamed: Boolean get() = label == UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL
 }
 
 private fun parseUsbExclusiveDeviceKey(deviceKey: String): UsbExclusiveDeviceSelection? {
-    val parts = deviceKey.split(':', limit = 4)
+    val parts = normalizeUsbExclusiveDeviceKey(deviceKey).split(':', limit = 4)
     if (parts.size != 4 || parts[0] != "usb") return null
     val vendorId = parts[1].toIntOrNull() ?: return null
     val productId = parts[2].toIntOrNull() ?: return null
@@ -139,11 +154,10 @@ private fun usbExclusiveDeviceKeyMatchesLabel(
     return normalizedProduct.isNotBlank() && normalizedProduct == selection.label
 }
 
-private fun UsbDevice.stableUsbDeviceLabel(product: String?): String {
+private fun UsbDevice.stableUsbDeviceLabel(product: String?): String? {
     return product
         ?.takeIf(String::isNotBlank)
         ?: manufacturerName?.takeIf(String::isNotBlank)
-        ?: deviceName
 }
 
 private val asciiLabelSeparator = Regex("[^a-z0-9]+")

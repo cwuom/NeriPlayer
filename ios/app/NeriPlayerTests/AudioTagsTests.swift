@@ -61,7 +61,7 @@ struct AudioTagsTests {
         #expect(try await text(.commonKeyTitle) == "晴天 ☀️")
         #expect(try await text(.commonKeyArtist) == "周杰伦")
         #expect(try await text(.commonKeyAlbumName) == "叶惠美")
-        #expect(await LocalScanner.lyrics(at: url)?.contains("故事的小黄花") == true)
+        #expect(await LocalScanner.lyrics(at: url)?.lyric.contains("故事的小黄花") == true)
         var picture: Data?
         for item in common where item.commonKey == .commonKeyArtwork { picture = try await item.load(.dataValue) }
         #expect((picture ?? FlacPicture.read(from: url)) == cover)
@@ -92,6 +92,30 @@ struct AudioTagsTests {
         }
         let wave = try make("e.caf", kAudioFormatLinearPCM)
         #expect(try AudioTags.embedded(in: wave) == nil)
+    }
+
+    /// 逐字的原文、翻译和音译各存各的，读回来也要分开，安卓写的名字也认得
+    @Test func ourOwnLyricsComeBackFromTheFile() async throws {
+        let frame = Data([0xff, 0xfb, 0x90, 0x64]) + Data(count: 413), frames = (0..<200).reduce(into: Data()) { data, _ in data += frame }
+        let words = "[1000,2000](1000,500,0)故事(1500,1500,0)的小黄花", mp3 = folder.appending(path: "words.mp3")
+        try frames.write(to: mp3)
+        let ours: [AudioTags.Field] = [.init(name: "LYRICS", value: "[00:01.00]故事的小黄花\n[00:01.00]flower"), .init(name: "NERI_LYRICS_ORIGINAL", value: words)]
+        for (url, name) in [(mp3, "LYRICS:TRANSLATION"), (try make("words.flac", kAudioFormatFLAC), "LYRICS_TRANSLATED"), (try make("words.m4a", kAudioFormatMPEG4AAC), "NERI_LYRICS_TRANSLATED")] {
+            #expect(try AudioTags.write(ours + [.init(name: name, value: "[00:01.00]flower"), .init(name: "NERI_LYRICS_ROMANIZED", value: "gu shi")], cover: cover, to: url))
+            let found = try #require(await LocalScanner.lyrics(at: url))
+            #expect(found.lyric == words && found.translation == "[00:01.00]flower" && found.romanization == "gu shi", "\(url.lastPathComponent)")
+        }
+        // 别的软件爱用 UTF-16
+        func wide(_ text: String) -> Data { Data([0xff, 0xfe]) + text.data(using: .utf16LittleEndian)! }
+        let body = Data([1]) + wide("LYRICS_TRANSLATED") + Data([0, 0]) + wide("一朵花"), other = folder.appending(path: "wide.mp3")
+        let tag = Data("TXXX".utf8) + withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) } + Data([0, 0]) + body
+        try (Data("ID3".utf8) + Data([3, 0, 0]) + Data([21, 14, 7, 0].map { UInt8(tag.count >> $0 & 0x7f) }) + tag + frames).write(to: other)
+        #expect(try AudioTags.lyrics(in: other).translation == "一朵花")
+        // 空行是歌词里的，只改译文时原文要原样写回去
+        let spaced = "\n[00:01.00] 故事\n\n"
+        #expect(try AudioTags.write([.init(name: "NERI_LYRICS_ORIGINAL", value: spaced)], cover: nil, to: mp3))
+        #expect(try AudioTags.lyrics(in: mp3).original == spaced)
+        #expect(try AudioTags.lyrics(in: make("none.caf", kAudioFormatLinearPCM)).original == nil)
     }
 
     @Test func releaseYearsComeInManyForms() {
@@ -249,7 +273,7 @@ struct AudioTagsTests {
             #expect(try await value(.commonKeyTitle) == "新歌名")
             #expect(try await value(.commonKeyAlbumName) == (url == mp3 ? "Kept album" : "叶惠美"))
             #expect(try Data(contentsOf: url).range(of: cover) != nil, "封面丢了：\(url.lastPathComponent)")
-            #expect(await LocalScanner.lyrics(at: url)?.isEmpty == false)
+            #expect(await LocalScanner.lyrics(at: url)?.lyric.isEmpty == false)
             #expect(try AudioTags.write([.init(name: "LYRICS", value: "")], cover: nil, to: url, keepsRest: true))
             #expect(await LocalScanner.lyrics(at: url) == nil)
         }
@@ -262,6 +286,32 @@ struct AudioTagsTests {
         try content.write(to: ancient)
         #expect(try !AudioTags.write([.init(name: "TITLE", value: "新歌名")], cover: nil, to: ancient, keepsRest: true))
         #expect(try Data(contentsOf: ancient) == content)
+    }
+
+    /// 安卓写的翻译和原文是同一种标签，靠名字区分。只换原文时翻译要留着
+    @Test func changingTheLyricsKeepsTheTranslation() async throws {
+        let frame = Data([0xff, 0xfb, 0x90, 0x64]) + Data(count: 413)
+        func words(_ name: String, _ text: String) -> Data {
+            let body = Data([3]) + Data("eng".utf8) + Data(name.utf8) + Data([0]) + Data(text.utf8)
+            return Data("USLT".utf8) + withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) } + Data([0, 0]) + body
+        }
+        let tags = words("", "old words") + words("TRANSLATION", "kept translation")
+        let url = folder.appending(path: "translated.mp3")
+        try (Data("ID3".utf8) + Data([3, 0, 0]) + Data([21, 14, 7, 0].map { UInt8(tags.count >> $0 & 0x7f) }) + tags + (0..<20).reduce(into: Data()) { data, _ in data += frame })
+            .write(to: url)
+        #expect(try AudioTags.write([.init(name: "LYRICS", value: "new words")], cover: nil, to: url, keepsRest: true))
+        let written = try Data(contentsOf: url)
+        #expect(written.range(of: Data("kept translation".utf8)) != nil && written.range(of: Data("old words".utf8)) == nil)
+        #expect(try AudioTags.write([.init(name: "LYRICS:TRANSLATION", value: "")], cover: nil, to: url, keepsRest: true))
+        #expect(try Data(contentsOf: url).range(of: Data("kept translation".utf8)) == nil)
+    }
+
+    /// 改名字之前先看文件里写着什么，没变的不写
+    @Test func labelsComeFromTheFile() async throws {
+        let url = try make("labels.m4a", kAudioFormatMPEG4AAC)
+        #expect(try AudioTags.write(fields, cover: nil, to: url))
+        let labels = await LocalScanner.labels(at: url)
+        #expect(labels.title == fields.first { $0.name == "TITLE" }?.value && labels.artist == fields.first { $0.name == "ARTIST" }?.value)
     }
 
     /// 旧的 iTunes 写 2.4 版时长度还按老写法。读错长度会跳到别处，正好遇上 0 就像是标签完了，后面的全丢
@@ -317,6 +367,20 @@ struct AudioTagsTests {
         for url in [stale, other] { try FileManager.default.setAttributes([.creationDate: Date.now.addingTimeInterval(-3600)], ofItemAtPath: url.path) }
         AudioTags.removeLeftovers(under: folder)
         #expect([stale, fresh, other].map { FileManager.default.fileExists(atPath: $0.path) } == [false, true, true])
+    }
+
+    /// 准备标签的工夫，这个位置上换成了另一首歌：不能把它盖掉，也不留下副本
+    @Test func aFileThatWasReplacedMeanwhileIsLeftAlone() throws {
+        let url = try make("replaced.flac", kAudioFormatFLAC), other = Data("another song".utf8), inside = url.deletingLastPathComponent()
+        let before = try FileManager.default.contentsOfDirectory(atPath: inside.path).sorted()
+        #expect(throws: AudioTags.Problem.replaced) {
+            try AudioTags.write(fields, cover: nil, to: url, isSame: {
+                try? other.write(to: url)
+                return false
+            })
+        }
+        #expect(try Data(contentsOf: url) == other)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: inside.path).sorted() == before)
     }
 
     @Test func leavesOtherFilesAlone() throws {

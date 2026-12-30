@@ -91,9 +91,10 @@ internal class NeteaseTransport(
             )
         }
 
-    suspend fun eapi(path: String, host: String = "interface", params: JsonObjectBuilder.() -> Unit = {}): JsonObject =
+    /** [pinned] 同 [weapi] */
+    suspend fun eapi(path: String, host: String = "interface", pinned: Any? = null, params: JsonObjectBuilder.() -> Unit = {}): JsonObject =
         withContext(Dispatchers.Default) {
-            val active = lock.withLock { session }
+            val active = activeSession(pinned)
             post(
                 session = active,
                 url = "https://$host.music.163.com/eapi$path",
@@ -186,6 +187,12 @@ internal class NeteaseTransport(
     }
 }
 
+/** 写入以后用这个：没有业务码就不知道做没做成，不能当成做好了 */
+internal fun JsonObject.requireNeteaseDone(label: String): JsonObject {
+    if (int("code") == null) throw NeriException(ErrorKind.BAD_RESPONSE, "netease $label: no code")
+    return requireNeteaseOk(label)
+}
+
 /** 业务码不是 200 时抛出，避免把风控当成“没有结果” */
 internal fun JsonObject.requireNeteaseOk(label: String): JsonObject {
     val code = int("code") ?: return this
@@ -193,7 +200,7 @@ internal fun JsonObject.requireNeteaseOk(label: String): JsonObject {
     val kind = when (code) {
         301, 302, 50000005 -> ErrorKind.LOGIN_REQUIRED
         404 -> ErrorKind.UNAVAILABLE
-        405, 406, 460, 462, 512, -460, -447 -> ErrorKind.RATE_LIMITED
+        405, 406, 408, 415, 416, 460, 462, 512, -460, -447 -> ErrorKind.RATE_LIMITED
         else -> ErrorKind.BAD_RESPONSE
     }
     throw NeriException(kind, "netease $label: code=$code ${string("message") ?: string("msg").orEmpty()}")

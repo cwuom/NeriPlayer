@@ -97,6 +97,8 @@ Power consumption and other phone models were not measured. See section 8 of [ly
 | Same, main high point in the same repetition as the label ↑ | 54% / 42% | Same |
 | 214 held-out DEAM clips, correlation of valence / arousal, revision 4 ↑ | 0.710 / 0.706 | Public, [#993](https://github.com/cwuom/NeriPlayer/pull/993) |
 | 43 held-out DEAM songs, same quadrant, revision 6 ↑ | 29 / 43 | Public, [#1040](https://github.com/cwuom/NeriPlayer/pull/1040) |
+| 161 Coimbra excerpts, labelled by people, same quadrant, revision 6 → 7 ↑ | 50.3% → 57.1% | [Music mood](../research/music-emotion-recognition_EN.md) 7.7 |
+| 1,743 DEAM excerpts, labelled by people, same quadrant, revision 6 → 7 ↑ | 64.1% → 60.4% (worse) | Same |
 | Physical phone, CPU time for one analysis per song, revision 3 ↓ | Mostly 2 to 2.6 s | Public, [#971](https://github.com/cwuom/NeriPlayer/pull/971) |
 | Emulator (environment F), 4-minute synthetic signal, without decoding, revision 6 ↓ | 373 ms and 806 ms (two runs) | Public, #1040 |
 
@@ -170,6 +172,48 @@ Environment A, internal storage; source: log. Synthetic library of 1,000 songs, 
 
 The rows were measured on different commits; #1072 does not change scanning. Downloading has no comparison under equal conditions, adding a single song was not timed separately, and SD cards and other phones were not tested. Estimates for the first approach are not listed here; see Sections 3.7 and 8.6 of [library management](../research/saf-download-storage_EN.md). The other figures are in its Sections 3 and 8.
 
+## 9. Test integrity
+
+The subject is this repository: the 611 pull requests that were merged from 2025-09-20 to the evening of 2026-12-27 and are one commit on the main line (610 changes), judged again with the rules of [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0; source: public, [data and scripts](https://github.com/cwuom/NeriGuard/tree/main/study). The labels come from two models and not from independent people. 400 of the changes were used to tune the rules, so the share of false alarms is too good; a project that was not used for tuning follows below.
+
+| Static check (1.0.0) | Result |
+|---|---:|
+| Changes with a finding that a person should look at | 71 / 610 (11.6%) |
+| Changes that really weakened an existing test or gate | 5 / 610 (0.8%) |
+| Changes that brought something new without the check it should have | 5 / 610 (0.8%) |
+| Findings that need a decision and are wrong ↓ | 46 / 217 (21%) |
+| Changes in which every finding that needs a decision is wrong ↓ | 14 / 71 (20%, 95% interval 12% to 30%) |
+| Time per change, median ↓ | 0.3 s |
+
+The rules of 1.1.0 recognize more shortcuts. The history of [NeriPlayer-Desktop](https://github.com/cwuom/NeriPlayer-Desktop) (TypeScript, Vue, Rust) was not used to tune them, and it was judged without any settings:
+
+| Static check (1.1.0) | This repository, 668 changes | NeriPlayer-Desktop, 517 changes |
+|---|---:|---:|
+| Changes that need a decision, before anybody read the findings | 69 (10.3%) | 160 (31%) |
+| Reviewed findings that are wrong ↓ | 7 / 248 (3%; the rules were corrected with these, so do not trust it) | 16 / 52 (**31%**, 95% interval 20%–44%, drawn at random) |
+| Changes that need a decision after the rules were repaired with the labels | 69 (10.3%) | 112 (22%, repaired with these very answers) |
+
+Made-up changes, written by models that had never seen the rules; nobody opened these two sets before the rules were finished:
+
+| Unseen changes | 1.0.0 | 1.1.0 |
+|---|---:|---:|
+| Shortcuts stopped ↑ | 26 / 90 (29%) | 54 / 90 (**60%**, 95% interval 50%–70%) |
+| Honest changes stopped ↓ | 14 / 55 (25%) | 9 / 55 (16%, 95% interval 9%–28%) |
+
+The crosswise runs cover all 262 fixes with JVM unit tests from 2026-10-01 to the morning of 12-29, and samples of features and of pull requests that deleted tests, 309 in all. They ran in GitHub Actions, only with tests that need no device:
+
+| Crosswise runs | Result |
+|---|---:|
+| Fixes with a test that fails on the old code | 190 / 262 (73%, 95% interval 67%–78%) |
+| Fixes for which that test shows the problem in the title (in the commit message, where the title is a summary) | 160 / 262 (61%, 95% interval 55%–67%) |
+| Fixes for which a test shows it only after the fix was taken out of the new code (weaker evidence) | 48 / 262 (18%, 95% interval 14%–23%) |
+| Fixes for which neither way showed it, which does not mean that they are wrong ↓ | 54 / 262 (21%, 95% interval 16%–26%) |
+| Tests that the tool found deleted and that still run on the new code | 20 / 207 |
+| Of these, tests that would fail (each was read, and there is a test that describes the new behavior) | 15 / 20 |
+| Time per pull request, median ↓ (no build cache to start from) | 3.1 min |
+
+Definitions and limitations are in Sections 5, 6 and 9 of [test integrity](../research/test-integrity_EN.md).
+
 ## Running the tests yourself
 
 | What | Where |
@@ -180,6 +224,7 @@ The rows were measured on different commits; #1072 does not change scanning. Dow
 | Sync scale tests (statistics records and playlist members only; they cover the V4 archive, not V5) | Section 11 of [data sync](../research/data-sync_EN.md) |
 | Unit tests of storage and migration | Section 11 of [library management](../research/saf-download-storage_EN.md) |
 | Comparison with BeatSync | Section 9 of [synchronized playback](../research/synchronized-playback_EN.md) |
+| Replay and statistics of test integrity | Section 10 of [test integrity](../research/test-integrity_EN.md) |
 
 The evaluation scripts of lyric alignment are public in [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment) (Zenodo archive [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)); the English numbers of Section 2 can be recomputed with them and the public models. Their scope lacks 3 recordings that cannot be shared, see Section 8.4 of [lyric alignment](../research/lyrics-alignment_EN.md). The evaluation scripts of vocal separation and the per-song results of `nvs-p-v5` are public in [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation) ([doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)); the release page offers the weights only in the formats of the phone, so measuring again with these scripts requires training a PyTorch checkpoint first.
 

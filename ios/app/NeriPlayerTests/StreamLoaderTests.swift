@@ -63,4 +63,81 @@ struct StreamLoaderTests {
         #expect(sent >= body.count && sent < body.count + 4 << 20, "sent \(sent) of \(body.count)")
         #expect(try Data(contentsOf: try #require(cache.completeFile(key: "song"))) == body)
     }
+
+    /// 要的是中间，来的却是开头那一段。存下来的话，这首歌以后一直是坏的
+    @Test func aPartFromTheWrongPlaceIsNotKept() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        _ = try await loader.open()
+        server.manner.withLock { $0 = .alwaysFirst }
+        let place = Int64(body.count / 2)
+        for _ in 0..<20 where loader.read(at: place, count: 1_000, asks: true) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(loader.read(at: place, count: 1_000, asks: false) == nil)
+        server.manner.withLock { $0 = .ranges }
+        for _ in 0..<100 where loader.read(at: place, count: 1_000, asks: true) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(loader.read(at: place, count: 1_000, asks: false) == body[Int(place)..<Int(place) + 1_000])
+    }
+
+    /// 播放器自己要数据时也一样：总发开头的服务器，要几遍就该算了
+    @Test @MainActor func thePlayerStopsAskingAServerThatOnlySendsTheStart() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        _ = try await loader.open()
+        server.manner.withLock { $0 = .alwaysFirst }
+        let player = AVPlayer(playerItem: AVPlayerItem(asset: loader.makeAsset()))
+        player.isMuted = true
+        player.play()
+        for _ in 0..<40 where server.requests.withLock({ $0.count }) < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        try await Task.sleep(for: .seconds(2))
+        let asked = server.requests.withLock { $0.count }
+        #expect(asked >= 2 && asked <= 12, "asked \(asked) times")
+        player.replaceCurrentItem(with: nil)
+    }
+
+    /// 系统有时不说一声就把正在传的掐断，要当成断线接着要
+    @Test @MainActor func aTransferCutByTheSystemGoesOn() async throws {
+        let body = try song(), server = try await RangeServer(body, pace: 2 << 20)
+        let cache = StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 30), network = StreamNetwork(queue: cache.queue, isLocal: true)
+        let loader = StreamLoader(source: StreamSource(key: "song", url: server.url, fileExtension: "wav"), cache: cache, network: network)
+        let player = AVPlayer(playerItem: AVPlayerItem(asset: loader.makeAsset()))
+        player.isMuted = true
+        player.play()
+        for _ in 0..<200 where player.currentTime().seconds < 1 { try await Task.sleep(for: .milliseconds(50)) }
+        let before = loader.supply.received
+        network.cutForTesting()
+        for _ in 0..<100 where loader.supply.received < before + 4 << 20 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(loader.supply.received >= before + 4 << 20 && !loader.supply.isAbandoned)
+        player.replaceCurrentItem(with: nil)
+    }
+
+    /// 文件头修正过以后，再从头来的数据不能把它盖回去
+    @Test func whatIsStoredIsNotWrittenAgain() throws {
+        let entry = CacheEntry(info: .init(key: "song", fileName: "song"), directory: scratch.folder)
+        try entry.write(Data(repeating: 1, count: 100), at: 0)
+        try entry.write(Data(repeating: 2, count: 250), at: 0)
+        try entry.write(Data(repeating: 3, count: 50), at: 200)
+        try entry.write(Data(repeating: 4, count: 100), at: 200)
+        #expect(try entry.read(at: 0, count: 400) == Data(repeating: 1, count: 100) + Data(repeating: 2, count: 150) + Data(repeating: 4, count: 50))
+        #expect(entry.info.ranges.covers(0..<300))
+    }
+
+    /// 地址过期以后不能一直等下去，也不能一直催。说成功了却没有内容的也一样
+    @Test(arguments: [RangeServer.Manner.refuses, .sendsNothing]) func listeningGivesUpOnADeadAddress(_ manner: RangeServer.Manner) async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        _ = try await loader.open()
+        server.manner.withLock { $0 = manner }
+        await #expect(throws: SongDecoder.Trouble.unreachable) { try await listen(loader) }
+        #expect(loader.isOutOfReach)
+        let asked = server.requests.withLock { $0.count }
+        #expect(asked <= 8)
+        // 人声分离给下一首做准备时每隔一会儿就来要一次，也不能照着这么快去催
+        for _ in 0..<60 where loader.read(at: 1 << 20, count: 1_000, asks: true) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(server.requests.withLock { $0.count } - asked <= 1)
+        // 通了以后播放器可能停着，不会再来要，听歌的自己也能问出来
+        server.manner.withLock { $0 = .ranges }
+        for _ in 0..<400 where loader.isOutOfReach {
+            loader.askAgain()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!loader.isOutOfReach)
+        #expect(server.requests.withLock { $0.count } - asked <= 2)
+    }
 }

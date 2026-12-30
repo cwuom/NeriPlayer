@@ -78,26 +78,6 @@ class DownloadTaskPresentationStateTest {
     }
 
     @Test
-    fun `active progress task requires downloading status and current or unattributed progress`() {
-        val queuedWithProgress = task(song(1L), DownloadStatus.QUEUED, DownloadStage.TRANSFERRING)
-        val downloadingWithoutProgress = task(song(2L), DownloadStatus.DOWNLOADING, stage = null)
-        val staleAttempt = task(song(3L), DownloadStatus.DOWNLOADING, DownloadStage.TRANSFERRING, 1L)
-            .copy(attemptId = 2L)
-        val unattributed = task(song(4L), DownloadStatus.DOWNLOADING, DownloadStage.TRANSFERRING, null)
-            .copy(attemptId = 8L)
-
-        assertNull(
-            activeDownloadTaskWithProgress(listOf(queuedWithProgress, downloadingWithoutProgress, staleAttempt))
-        )
-        assertEquals(
-            unattributed,
-            activeDownloadTaskWithProgress(
-                listOf(queuedWithProgress, downloadingWithoutProgress, staleAttempt, unattributed)
-            )
-        )
-    }
-
-    @Test
     fun `summary stabilization keeps a running single or batch job visible`() {
         val idle = DownloadTaskSummary(failedTaskCount = 1)
         val pending = DownloadTaskSummary(pendingTaskCount = 2, queuedTaskCount = 1)
@@ -275,6 +255,34 @@ class DownloadTaskPresentationStateTest {
                 emptyList()
             )
         )
+    }
+
+    @Test
+    fun `one batch alone counts the same as after merging it`() {
+        val songs = List(8) { song(it + 1L) }
+        val keys = songs.map { it.stableKey() }
+        val tasks = songs.mapIndexed { index, song ->
+            task(song, DownloadStatus.entries[index % DownloadStatus.entries.size]).copy(attemptId = index.toLong())
+        }
+        val batch = BatchDownloadPresentationState(
+            id = 4L,
+            memberAttemptIds = keys.withIndex().associate { (index, key) -> key to index.toLong().takeIf { it != 1L } },
+            terminalStates = mapOf(
+                keys[6] to BatchDownloadTerminalState.COMPLETED, keys[7] to BatchDownloadTerminalState.FAILED
+            ),
+            maximumObservedFractions = mapOf(keys[0] to 0.3f, keys[1] to 1.4f, keys[7] to 0.5f, keys[2] to 0f)
+        )
+        val finished = batch.copy(terminalStates = keys.associateWith { BatchDownloadTerminalState.COMPLETED })
+        val withoutKey = batch.copy(memberAttemptIds = batch.memberAttemptIds + ("" to 9L))
+        val empty = BatchDownloadPresentationState(id = 9L, memberAttemptIds = emptyMap())
+
+        listOf(batch, finished, withoutKey).forEach { presentation ->
+            val merged = requireNotNull(mergeBatchDownloadPresentations(listOf(presentation), tasks))
+            val expected = aggregateBatchDownloadProgress(merged, tasks)
+            assertEquals(expected, aggregateBatchDownloadProgress(listOf(presentation), tasks))
+            assertEquals(expected, aggregateBatchDownloadProgress(listOf(presentation, empty), tasks))
+        }
+        assertNull(aggregateBatchDownloadProgress(listOf(empty), tasks))
     }
 
     private fun task(

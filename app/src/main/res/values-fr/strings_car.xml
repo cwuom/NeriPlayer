@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">Mode conduite</string>
+    <string name="car_drive_leave">Quitter</string>
+    <string name="car_drive_say">Dites un titre</string>
+    <string name="car_drive_empty">À l’arrêt, quittez le mode conduite pour vous connecter ou rechercher de la musique</string>
+    <string name="car_drive_pick">Touchez une playlist pour commencer</string>
+</resources>

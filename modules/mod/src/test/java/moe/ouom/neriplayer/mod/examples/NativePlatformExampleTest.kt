@@ -89,7 +89,7 @@ class NativePlatformExampleTest {
 
     private suspend fun install() {
         val host = "localhost:${server.port}"
-        val script = File(System.getProperty("neri.mod.docs"), "examples/native-platform.js").readText()
+        val script = File(System.getProperty("neri.mod.examples"), "native-platform.js").readText()
             .replace("https://api.example.com", "http://$host").replace("@permission network api.example.com", "@permission network $host")
         // 正式的模组访问公网，测试里换成本机，所以要多给一项局域网权限
         harness.install(script.replaceFirst(" * @permission source", " * @permission source\n * @permission network.lan"))

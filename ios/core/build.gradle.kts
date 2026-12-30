@@ -38,8 +38,8 @@ kotlin {
                 implementation(project(":lan"))
                 implementation(project(":mods"))
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
                 // 自带 SQLite: 系统驱动打开数据库时要开启"加载扩展", 新系统已去掉这个功能, 会直接失败
                 implementation("androidx.sqlite:sqlite-bundled:2.6.2")
             }
@@ -50,8 +50,8 @@ kotlin {
         }
         // 苹果平台上这些类型由 :sync 里的替身提供
         jvmMain.dependencies {
-            implementation("com.squareup.okhttp3:okhttp:5.4.0")
-            implementation("org.json:json:20250517")
+            implementation("com.squareup.okhttp3:okhttp:5.5.1")
+            implementation("org.json:json:20261213")
         }
         // 同步模块里用到 JDK 类的部分没有公共声明, 用到它的代码只能两个平台各编一遍
         listOf(jvmMain, appleMain).forEach { it { kotlin.srcDir("src/engineMain/kotlin") } }
@@ -71,9 +71,13 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    val modAssets = rootProject.layout.projectDirectory.dir("../modules/mod/src/main/assets/mod")
+    listSkippedTests()
+    val modAssets = rootProject.layout.projectDirectory.dir("../np-submodule/NeriPlayer-Core/mod/assets/mod")
     inputs.dir(modAssets).withPathSensitivity(PathSensitivity.RELATIVE)
     environment("NERI_MOD_ASSETS", modAssets.asFile.path)
+    val modTexts = rootProject.layout.projectDirectory.file("app/NeriPlayer/Resources/mod-texts.json")
+    inputs.file(modTexts).withPathSensitivity(PathSensitivity.RELATIVE)
+    environment("NERI_MOD_TEXTS", modTexts.asFile.path)
     listOf("NERI_WEBDAV_URL", "NERI_ROOM_URL", "NERI_EXCHANGE", "NERI_LAN_ROOM", "NERI_LAN_AUDIO").forEach { name ->
         val value = providers.environmentVariable(name).orElse("")
         inputs.property(name, value)

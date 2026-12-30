@@ -56,7 +56,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -111,7 +113,6 @@ import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
-import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
@@ -129,6 +130,8 @@ import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -137,8 +140,7 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.ui.i18n.neteaseSyncMessage
-import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
-import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
+import moe.ouom.neriplayer.ui.playback.playingRowOf
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.modsArrangePlaylists
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
@@ -193,17 +195,17 @@ internal fun rememberPlaylistRenameUiState(name: String, maxLength: Int): Playli
     return remember(visible, text, error) { PlaylistRenameUiState(visible, text, error) }
 }
 
-internal fun areDisplayedSongKeysSelected(
-    selectedKeys: Set<String>,
-    displayedKeys: Set<String>
+internal fun <K> areDisplayedSongKeysSelected(
+    selectedKeys: Set<K>,
+    displayedKeys: Set<K>
 ): Boolean {
     return displayedKeys.isNotEmpty() && displayedKeys.all(selectedKeys::contains)
 }
 
-internal fun toggleDisplayedSongSelection(
-    selectedKeys: Set<String>,
-    displayedKeys: Set<String>
-): Set<String> {
+internal fun <K> toggleDisplayedSongSelection(
+    selectedKeys: Set<K>,
+    displayedKeys: Set<K>
+): Set<K> {
     if (displayedKeys.isEmpty()) return selectedKeys
     return if (areDisplayedSongKeysSelected(selectedKeys, displayedKeys)) {
         selectedKeys - displayedKeys
@@ -233,11 +235,14 @@ internal fun <T> snapshotDisplayOrderList(items: List<T>): List<T> {
     return items.toList()
 }
 
-internal fun selectedStoredLocalSongsForExport(
-    storedSongs: List<SongItem>,
-    selectedKeys: Set<String>
-): List<SongItem> {
-    return storedSongs.filter { it.stableKey() in selectedKeys }
+// 确认框会保存打开时的回调，提交时仍要读最新的可导出歌曲
+@Composable
+internal fun rememberPlaylistExportSongs(
+    songs: List<SongItem>,
+    onEmpty: () -> Unit
+): State<List<SongItem>> {
+    if (songs.isEmpty()) SideEffect(onEmpty)
+    return rememberUpdatedState(songs)
 }
 
 internal fun normalizeLocalPlaylistHeaderCoverModel(headerCover: String?): String {
@@ -457,7 +462,7 @@ fun LocalPlaylistDetailScreen(
 
             var showDeletePlaylistConfirm by remember { mutableStateOf(false) }
             var showDeleteMultiConfirm by remember { mutableStateOf(false) }
-            var showExportSheet by remember { mutableStateOf(false) }
+            var exportRequest by remember { mutableStateOf<SongsToAdd?>(null) }
             var showExportAllSheet by remember { mutableStateOf(false) }
             var detailSong by remember { mutableStateOf<SongItem?>(null) }
             var pendingSyncConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -508,24 +513,13 @@ fun LocalPlaylistDetailScreen(
             val localSongs = remember(playlistId) {
                 mutableStateListOf<SongItem>().also { it.addAll(playlist.songs) }
             }
+            val selectedKeysState = remember(playlistId) { mutableStateOf<Set<String>>(emptySet()) }
 
-            // 阻断 VM->UI 同步; 同时用 pendingOrderIdentities 兼容重排和批删
-            var blockSync by remember(playlistId) { mutableStateOf(false) }
-            var pendingOrderIdentities by remember(playlistId) { mutableStateOf<List<SongIdentity>?>(null) }
-            var removedIdentities by remember(playlistId) { mutableStateOf<Set<SongIdentity>>(emptySet()) }
-            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities, removedIdentities) {
-                if (!blockSync) {
-                    if (localSongs.toList() != playlist.songs) {
-                        localSongs.clear()
-                        localSongs.addAll(playlist.songs)
-                    }
-                } else if (isLocalPlaylistChangeShown(playlist.songs.map { it.identity() }, pendingOrderIdentities, removedIdentities)) {
-                    localSongs.clear()
-                    localSongs.addAll(playlist.songs)
-                    pendingOrderIdentities = null
-                    removedIdentities = emptySet()
-                    blockSync = false
-                }
+            // 改动先显示出来，保存好之前不跟着 VM 的列表变；重排和批删都用它
+            val pendingChange = remember(playlistId) { LocalPlaylistPendingChange() }
+            SyncLocalPlaylistSongs(playlist.songs, { vm.uiState.value.playlist?.songs }, pendingChange, localSongs) {
+                selectedKeysState.value = retainExistingSongSelectionKeys(playlist.songs, selectedKeysState.value)
+                if (selectedKeysState.value.isEmpty()) showDeleteMultiConfirm = false
             }
 
             fun handleLocalSongDeleteResult(
@@ -536,9 +530,9 @@ fun LocalPlaylistDetailScreen(
                 if (result.isFailure || deleteResults.isEmpty()) {
                     localSongs.clear()
                     localSongs.addAll(previousSongs)
-                    pendingOrderIdentities = null
-                    blockSync = false
-                } else if (blockSync) removedIdentities = deleteResults.map { it.song.identity() }.toSet()
+                    pendingChange.wanted = null
+                    pendingChange.blocksSync = false
+                } else if (pendingChange.blocksSync) pendingChange.removed = deleteResults.map { it.song.identity() }.toSet()
                 scope.showPlaylistSongDeleteResult(
                     context = context,
                     snackbarHostState = snackbarHostState,
@@ -549,20 +543,15 @@ fun LocalPlaylistDetailScreen(
 
             // 多选
             var selectionMode by remember(playlistId) { mutableStateOf(false) }
-            val selectedKeysState = remember(playlistId) { mutableStateOf<Set<String>>(emptySet()) }
 
             fun toggleSelect(songKey: String) {
-                selectedKeysState.value =
-                    if (selectedKeysState.value.contains(songKey)) selectedKeysState.value - songKey
-                    else selectedKeysState.value + songKey
-            }
-
-            fun clearSelection() {
-                selectedKeysState.value = emptySet()
+                val keys = selectedKeysState.value
+                selectedKeysState.value = if (songKey in keys) keys - songKey else keys + songKey
             }
 
             fun exitSelectionMode() {
-                selectionMode = false; clearSelection()
+                selectionMode = false
+                selectedKeysState.value = emptySet()
             }
 
             fun launchWithLocalSyncWarning(
@@ -787,14 +776,14 @@ fun LocalPlaylistDetailScreen(
                     val toIdx = visible.indexOfFirst { it.stableKey() == toKey }
                     if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return@rememberLocalPlaylistReorderState
                     if (visible.size == localSongs.size) {
-                        blockSync = true
+                        pendingChange.blocksSync = true
                         localSongs.add(toIdx, localSongs.removeAt(fromIdx))
                     } else {
                         val keys = visible.mapTo(ArrayList(visible.size)) { it.stableKey() }
                         keys.add(toIdx, keys.removeAt(fromIdx))
                         val merged = reorderVisiblePlaylistSlots(localSongs, keys) { it.stableKey() }
                             ?: return@rememberLocalPlaylistReorderState
-                        blockSync = true
+                        pendingChange.blocksSync = true
                         localSongs.clear()
                         localSongs.addAll(merged)
                     }
@@ -807,10 +796,10 @@ fun LocalPlaylistDetailScreen(
                         return@rememberLocalPlaylistReorderState
                     }
                     val newOrder = localSongs.map { it.identity() }
-                    pendingOrderIdentities = newOrder
-                    blockSync = true
+                    pendingChange.wanted = newOrder
+                    pendingChange.blocksSync = true
                     scope.launch {
-                        vm.reorderSongs(newOrder)
+                        vm.reorderSongs(newOrder) { pendingChange.orderWritten(newOrder) }
                     }
                 }
             )
@@ -846,7 +835,7 @@ fun LocalPlaylistDetailScreen(
             val displayOrderPlaylistForCover = rememberLocalPlaylistReorderCoverPlaylist(
                 playlist = playlist,
                 displayedSongs = baseQueue,
-                freezeOrder = reorderState.draggingItemKey != null || pendingOrderIdentities != null
+                freezeOrder = reorderState.draggingItemKey != null || pendingChange.wanted != null
             )
             val resolveHeaderCoverFallback = shouldResolveLocalPlaylistHeaderCoverFallback(
                 isListArtworkIdle
@@ -947,12 +936,13 @@ fun LocalPlaylistDetailScreen(
 
             // 当前播放 & FAB
             val currentSong by PlayerManager.currentSongFlow.collectAsState()
-            val currentSongLookup = rememberPlayingSongLookup(currentSong)
-            val currentIndexInDisplay = currentSongLookup.rememberFirstIndexIn(displayedSongs)
+            // 在歌单原本的顺序里找，排序、搜索和模组把那一行藏起来时也不改认别的行
+            val playingSongKey = remember(unfilteredQueue, currentSong) { unfilteredQueue.playingRowOf(currentSong)?.stableKey() }
+            val currentIndexInDisplay = remember(displayedSongs, playingSongKey) {
+                if (playingSongKey == null) -1 else displayedSongs.indexOfFirst { it.stableKey() == playingSongKey }
+            }
             val selectedSongsForAction by remember(tabSongs, selectedKeysState.value) {
-                derivedStateOf {
-                    selectedSongsInSourceOrder(tabSongs, selectedKeysState.value)
-                }
+                derivedStateOf { selectedSongsInSourceOrder(tabSongs, selectedKeysState.value) }
             }
             val selectedDownloadedSongsForAction by remember(
                 selectedSongsForAction,
@@ -1068,6 +1058,7 @@ fun LocalPlaylistDetailScreen(
                 }
             }
 
+            MiniPlayerRevealOnPageChange { showNeteaseSyncPreview }
             if (showNeteaseSyncPreview) {
                 LocalScanPreviewScreen(
                     isScanning = false,
@@ -1108,12 +1099,12 @@ fun LocalPlaylistDetailScreen(
             // 把排序结果写回歌单，写入前后都按身份校验，避免覆盖并发修改；buildOrder 返回 null 表示这份顺序已不适用于当前歌单
             fun persistSongOrder(buildOrder: suspend (List<SongItem>) -> List<SongItem>?) {
                 val successMessageRes = AppR.string.playlist_sort_saved
-                if (blockSync || isLocalFilesPlaylist) return
+                if (pendingChange.blocksSync || isLocalFilesPlaylist) return
                 val previousSongs = localSongs.toList()
                 val previousOrder = sortOrder
                 scope.launch {
                     val newSongs = withContext(Dispatchers.Default) { buildOrder(previousSongs) }
-                    if (blockSync || localSongs.toList() != previousSongs) return@launch
+                    if (pendingChange.blocksSync || localSongs.toList() != previousSongs) return@launch
                     val expected = previousSongs.map { it.identity() }
                     val newIdentities = newSongs?.map { it.identity() }
                     if (newIdentities == expected) {
@@ -1132,8 +1123,8 @@ fun LocalPlaylistDetailScreen(
                         return@launch
                     }
                     val historyBoundary = repo.history?.latestEntryId()
-                    blockSync = true
-                    pendingOrderIdentities = newIdentities
+                    pendingChange.blocksSync = true
+                    pendingChange.wanted = newIdentities
                     localSongs.clear()
                     localSongs.addAll(newSongs)
                     val saved = runLocalPlaylistMutationSafely("persistLocalPlaylistSort") {
@@ -1144,14 +1135,15 @@ fun LocalPlaylistDetailScreen(
                     if (saved.getOrNull() != true) {
                         localSongs.clear()
                         localSongs.addAll(previousSongs)
-                        pendingOrderIdentities = null
-                        blockSync = false
+                        pendingChange.wanted = null
+                        pendingChange.blocksSync = false
                         writeSortOrder(previousOrder)
                         snackbarHostState.showNeriSnackbar(
                             composeResources.getString(AppR.string.playlist_sort_save_failed)
                         )
                         return@launch
                     }
+                    pendingChange.orderWritten(newIdentities)
                     // 记下这次写入对应的操作记录，提示条上的撤销走记录撤销，记录里会显示成"撤销：永久应用排序"；
                     // 记录没写成时回退到按快照校验的反向重排，不能误撤更早的一次排序
                     val historyEntryId = repo.history?.entryRecordedAfter(
@@ -1253,7 +1245,7 @@ fun LocalPlaylistDetailScreen(
                 metadataProcessingVisible = metadataProcessingVisible,
                 visibleMetadataProcessingState = visibleMetadataProcessingState,
                 favoriteSongLookup = favoriteSongLookup,
-                currentSongLookup = currentSongLookup,
+                playingSongKey = playingSongKey,
                 canReorderCurrentSongs = canReorderCurrentSongs,
                 sort = sortBinding,
                 reorderState = reorderState,
@@ -1310,8 +1302,8 @@ fun LocalPlaylistDetailScreen(
                 showDeleteMultiConfirmState = LocalPlaylistDetailMutableValue(
                     { showDeleteMultiConfirm }, { showDeleteMultiConfirm = it }
                 ),
-                showExportSheetState = LocalPlaylistDetailMutableValue(
-                    { showExportSheet }, { showExportSheet = it }
+                exportRequestState = LocalPlaylistDetailMutableValue(
+                    { exportRequest }, { exportRequest = it }
                 ),
                 showExportAllSheetState = LocalPlaylistDetailMutableValue(
                     { showExportAllSheet }, { showExportAllSheet = it }
@@ -1353,10 +1345,10 @@ fun LocalPlaylistDetailScreen(
                     { renameError }, { renameError = it }
                 ),
                 pendingOrderIdentitiesState = LocalPlaylistDetailMutableValue(
-                    { pendingOrderIdentities }, { pendingOrderIdentities = it }
+                    { pendingChange.wanted }, { pendingChange.wanted = it }
                 ),
                 blockSyncState = LocalPlaylistDetailMutableValue(
-                    { blockSync }, { blockSync = it }
+                    { pendingChange.blocksSync }, { pendingChange.blocksSync = it }
                 )
             )
             LocalPlaylistDetailModernContent(modernContentScope)

@@ -11,12 +11,14 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.LocalPlaylistDao
+import moe.ouom.neriplayer.data.local.database.dao.SyncMetadataDao
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlaylistMemberEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxStatus
 import moe.ouom.neriplayer.data.local.database.entity.TrackEntity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongTextPool
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutationOutbox
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
@@ -144,8 +146,8 @@ internal class LocalPlaylistRoomStore(
         }
         if (changes.playlists.isNotEmpty()) dao.insertPlaylists(changes.playlists)
         writeChangedTracks(dao, changes)
-        changes.members.asSequence().payloadBatches { it.memberPayloadJson.length }.forEach { dao.insertMembers(it) }
-        changes.positions.forEach { dao.updateMemberPosition(it.playlistId, it.identityKey, it.displayPosition) }
+        LocalPlaylistMemberWriter(dao)
+            .write(changes.orders, changes.members.asSequence().payloadBatches { it.memberPayloadJson.length })
         changes.removedTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.deleteMemberTokenRows(it) }
         changes.memberTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.insertMemberTokens(it) }
         changes.orphanCandidates.toList().chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach {
@@ -155,7 +157,7 @@ internal class LocalPlaylistRoomStore(
 
     private suspend fun writeChangedTracks(dao: LocalPlaylistDao, changes: LocalPlaylistRoomWriteSet) {
         changes.tracks.asSequence().payloadBatches { it.durablePayloadJson.length }.forEach { candidates ->
-            val existing = dao.getTracksByIdentityKeys(candidates.map { it.identityKey }).associateBy { it.identityKey }
+            val existing = readTracks(dao, candidates.map { it.identityKey }).associateBy { it.identityKey }
             val changed = candidates.filter { existing[it.identityKey] != it }
             if (changed.isNotEmpty()) dao.insertTracks(changed)
         }
@@ -164,30 +166,71 @@ internal class LocalPlaylistRoomStore(
     suspend fun readPlaylists(): List<LocalPlaylist> {
         return database.withTransaction {
             val dao = database.localPlaylistDao()
-            dao.getPlaylists().map { readPlaylist(dao, it) }
+            val texts = SongTextPool()
+            dao.getPlaylists().map { readPlaylist(dao, it, texts) }
         }
     }
 
     /** 一次只读一个歌单里的一页；成员行自带整首歌，读不懂的那几行才去查歌曲表 */
-    private suspend fun readPlaylist(dao: LocalPlaylistDao, playlist: LocalPlaylistEntity): LocalPlaylist {
+    private suspend fun readPlaylist(
+        dao: LocalPlaylistDao,
+        playlist: LocalPlaylistEntity,
+        texts: SongTextPool
+    ): LocalPlaylist {
         val members = ArrayList<PlaylistMemberEntity>()
         val songs = HashMap<String, SongItem>()
         do {
-            val page = dao.getMemberPage(playlist.playlistId, members.lastOrNull()?.identityKey.orEmpty(), PLAYLIST_READ_PAGE_SIZE)
-            songs.putAll(mapper.decodeMembers(page))
+            val page = readMemberPage(dao, playlist.playlistId, members.lastOrNull()?.identityKey.orEmpty())
+            songs.putAll(mapper.decodeMembers(page, texts))
             // 原文解析完就放掉，几千首歌的原文同时留着比歌单本身还大
             page.mapTo(members) { it.copy(memberPayloadJson = "") }
         } while (page.size == PLAYLIST_READ_PAGE_SIZE)
         val tracks = members.map { it.identityKey }.filterNot(songs::containsKey)
             .chunked(PLAYLIST_WRITE_BATCH_SIZE)
-            .flatMap { dao.getTracksByIdentityKeys(it) }
+            .flatMap { readTracks(dao, it) }
         return mapper.toDomain(
             playlist = playlist,
             members = members,
             songs = songs,
             tracks = tracks.associateBy(TrackEntity::identityKey),
-            memberTokens = dao.getMemberTokensForPlaylist(playlist.playlistId)
+            memberTokens = dao.getMemberTokensForPlaylist(playlist.playlistId),
+            texts = texts
         )
+    }
+
+    private suspend fun readMemberPage(dao: LocalPlaylistDao, playlistId: Long, after: String): List<PlaylistMemberEntity> =
+        dao.getBoundedMemberPage(playlistId, after, PLAYLIST_READ_PAGE_SIZE, INLINE_PAYLOAD_BYTES).map { row ->
+            if (row.payloadBytes <= INLINE_PAYLOAD_BYTES) row.member else {
+                val payload = readPayload(row.payloadBytes) { start, count ->
+                    dao.getMemberPayloadChunk(playlistId, row.member.identityKey, start, count)
+                }
+                row.member.copy(memberPayloadJson = payload)
+            }
+        }
+
+    private suspend fun readTracks(dao: LocalPlaylistDao, keys: List<String>): List<TrackEntity> =
+        dao.getBoundedTracks(keys, INLINE_PAYLOAD_BYTES).map { row ->
+            if (row.payloadBytes <= INLINE_PAYLOAD_BYTES) row.track else {
+                val payload = readPayload(row.payloadBytes) { start, count ->
+                    dao.getTrackPayloadChunk(row.track.identityKey, start, count)
+                }
+                row.track.copy(durablePayloadJson = payload)
+            }
+        }
+
+    // 同一事务内按字节拼回整行再解码，分段边界可能落在 UTF-8 字符中间
+    private suspend fun readPayload(size: Int, chunk: suspend (Int, Int) -> ByteArray): String {
+        val bytes = ByteArray(size)
+        var offset = 0
+        while (offset < size) {
+            currentCoroutineContext().ensureActive()
+            val count = minOf(PAYLOAD_CHUNK_BYTES, size - offset)
+            val part = chunk(offset + 1, count)
+            if (part.size != count) throw IOException("Incomplete playlist payload")
+            part.copyInto(bytes, offset)
+            offset += count
+        }
+        return bytes.decodeToString()
     }
 
     suspend fun readPlaylistIfRoomPrimary(playlistId: Long): LocalPlaylist? {
@@ -203,7 +246,7 @@ internal class LocalPlaylistRoomStore(
             val dao = database.localPlaylistDao()
             val playlist = dao.getPlaylist(playlistId)
                 ?: return@withTransaction LocalPlaylistPreviewAuthority.RoomPrimary(null)
-            LocalPlaylistPreviewAuthority.RoomPrimary(readPlaylist(dao, playlist))
+            LocalPlaylistPreviewAuthority.RoomPrimary(readPlaylist(dao, playlist, SongTextPool()))
         }
     }
 
@@ -213,11 +256,7 @@ internal class LocalPlaylistRoomStore(
             var afterSequence = 0L
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val entries = database.syncMetadataDao().getOutboxPage(
-                    statuses = listOf(SyncOutboxStatus.PENDING),
-                    afterSequence = afterSequence,
-                    limit = PENDING_OUTBOX_PAGE_SIZE
-                )
+                val entries = readPendingOutboxPage(database.syncMetadataDao(), afterSequence)
                 if (entries.isEmpty()) break
                 for (entry in entries) {
                     currentCoroutineContext().ensureActive()
@@ -230,6 +269,21 @@ internal class LocalPlaylistRoomStore(
             if (mutations.isEmpty()) null else LocalPlaylistSyncMutationOutbox(mutations)
         }
     }
+
+    private suspend fun readPendingOutboxPage(dao: SyncMetadataDao, afterSequence: Long): List<SyncOutboxEntity> =
+        dao.getBoundedOutboxPage(
+            statuses = listOf(SyncOutboxStatus.PENDING),
+            afterSequence = afterSequence,
+            limit = PENDING_OUTBOX_PAGE_SIZE,
+            maxBytes = INLINE_PAYLOAD_BYTES
+        ).map { row ->
+            if (row.payloadBytes <= INLINE_PAYLOAD_BYTES) row.entry else {
+                val payload = readPayload(row.payloadBytes) { start, count ->
+                    dao.getOutboxPayloadChunk(row.entry.sequence, start, count)
+                }
+                row.entry.copy(mutationPayloadJson = payload)
+            }
+        }
 
     suspend fun writePendingSyncMutationOutbox(
         outbox: LocalPlaylistSyncMutationOutbox,
@@ -322,6 +376,8 @@ internal class LocalPlaylistRoomStore(
         const val LEGACY_JSON_STATE = "legacy_json"
         private const val PLAYLIST_WRITE_BATCH_SIZE = 500
         private const val PLAYLIST_READ_PAGE_SIZE = 100
+        private const val INLINE_PAYLOAD_BYTES = 1_048_576
+        private const val PAYLOAD_CHUNK_BYTES = 256 * 1024
         private const val PENDING_OUTBOX_PAGE_SIZE = 256
 
         fun sourceDigest(playlists: List<LocalPlaylist>): String {

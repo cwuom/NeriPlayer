@@ -57,9 +57,10 @@ struct CurationEntry: ViewModifier {
 
     private var running: CurableSongs.Kind? { app.completion.isRunning ? .online : app.curation.isRunning ? .files : nil }
 
+    /// 只说这张列表点进去看得到的那一种，不然圈在转，点开却是空的设置页
     private var progress: Double? {
-        if let state = app.completion.state, state.isBusy { return Double(state.progress) }
-        return app.curation.isRunning ? app.curation.state?.fraction : nil
+        if !songs.online.isEmpty, let state = app.completion.state, state.isBusy { return Double(state.progress) }
+        return !songs.files.isEmpty && app.curation.isRunning ? app.curation.state?.fraction : nil
     }
 
     /// 另一种歌等着核对时，从这张列表点进去看不到，不提示

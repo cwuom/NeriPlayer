@@ -29,7 +29,11 @@ data class PlaybackQueueStateEntity(
     @ColumnInfo(name = "shuffle_restore_index")
     val shuffleRestoreIndex: Int?,
     @ColumnInfo(name = "updated_at")
-    val updatedAt: Long
+    val updatedAt: Long,
+    @ColumnInfo(name = "heartbeat_mode")
+    val heartbeatMode: Int? = null,
+    @ColumnInfo(name = "heartbeat_inserted_keys_json")
+    val heartbeatInsertedKeysJson: String? = null
 )
 
 @Entity(

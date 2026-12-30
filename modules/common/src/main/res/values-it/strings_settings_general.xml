@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Chiede la frequenza massima. Il sistema può comunque limitarla.</string>
     <string name="settings_hide_tablet_navigation_bar">Nascondi barra di navigazione in orizzontale</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Solo tablet. Lascia disattivato sui display per auto.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Nascondi mini player allo scorrimento</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Nasconde la scheda di riproduzione inferiore scorrendo verso il basso e la mostra di nuovo scorrendo verso l\'alto o cambiando pagina</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Chiudi dopo una pausa di</string>
     <string name="settings_playback_idle_shutdown_off">Mai</string>
     <string name="settings_playback_background_recovery">Ripresa in background</string>
@@ -69,7 +71,7 @@
     <string name="settings_home_radar_visible">Voci Radar</string>
     <string name="settings_home_recommended_visible">Voci playlist consigliate</string>
     <string name="settings_home_podcast_order">Sottosezioni Podcast NetEase</string>
-    <string name="settings_home_podcast_order_desc">Podcast consigliati e popolari</string>
+    <string name="settings_home_podcast_order_desc">Categorie, podcast consigliati e popolari</string>
     <string name="settings_home_podcast_visible">Voci podcast NetEase</string>
     <string name="settings_home_sub_section_expand">Espandi sottosezioni di %1$s</string>
     <string name="settings_home_sub_section_collapse">Comprimi sottosezioni di %1$s</string>

@@ -16,6 +16,7 @@
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
 - 一起听服务端位于 `np-submodule/NeriPlayer-LTW`，基于 Cloudflare Workers 与 Durable Objects。
+- 与桌面端共用的部分在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core)，本仓库以子模块 `np-submodule/NeriPlayer-Core` 引用：音效引擎、歌词对齐、人声分离的频谱部分、模组运行时脚本和示例、YouTube 解题脚本、同步字段编号，以及跨端测试样本。
 
 ---
 
@@ -51,10 +52,10 @@
 | --- | --- |
 | Android Studio | 最新稳定版 |
 | JDK | 编译目标 17；`:app` 与 `:playback:runtime` 的 Android 16 JVM 测试需 21 |
-| Kotlin | 2.4.10，JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
+| Kotlin | 2.5.0，JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`，由 Android 构建脚本指定 |
 | Node.js | 22，用于一起听 Worker 检查 |
@@ -64,11 +65,13 @@
 环境要点：
 
 - 仓库依赖 Git 子模块，克隆时使用 `--recursive`，或执行 `git submodule update --init --recursive`。
+- `np-submodule/NeriPlayer-Core` 里的内容要先在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core) 提 PR，合并后再把子模块移到它的 `main` 上的新提交。本仓库的 PR 不能指向 Core 分支上的提交。`docs/mod` 链接到的文件有变化时 CI 会提示，运行 `python3 -B docs/mod/tools/core_links.py --write` 更新链接。
 - 构建脚本读取 Git 短提交生成版本名，需要本机安装 Git。
 - `build-logic` 的 Java / Kotlin 编译目标为 17，`ksp-annotations` 与 `ksp-processor` 使用 JDK 17 工具链，请保留 JDK 17。
 - `:app` 与 `:playback:runtime` 的 Android 16 Robolectric sandbox 需要 JDK 21。
 - 运行完整测试或 `verifyModularization` 时，将 Gradle JDK / `JAVA_HOME` 设为 21，并保留可被 Gradle 发现的 JDK 17；生产字节码目标仍为 17。
 - 依赖版本由 `gradle/libs.versions.toml` 与各模块 `build.gradle.kts` 管理。
+- 依赖更新由 Renovate 提出，规则在 `.github/renovate.json5`，三个仓库通用的部分和用法见 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/blob/main/renovate/README_ZH.md)。新增的依赖如果必须和别的库同一版本，在规则里写明。
 - 应用保留 15 种语言的资源，见 `build-logic` 的 locale filter。`values/` 是英文，简体中文在 `values-zh/`。
 
 ---
@@ -173,6 +176,18 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest
   ```
 - CI 不运行生成和基准，Release 构建直接使用已提交的 profile。
+
+#### 发布前
+
+CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。发布工作流的摘要里也有同一份清单：
+
+```bash
+python3 -B tools_pub/quality/device_risks.py
+```
+
+- 范围和步骤写在 `config/quality/device-risks.json`。某个问题只有真机才暴露时，把对应的路径和步骤补进去
+- CI 还会装上最近的正式版，导入歌单，再升级到新包，检查每首歌都在、顺序没变，应用也还读得出来（`.github/scripts/release_upgrade_check.py`）
+- 命令用 `gh` 查最近发布的正式版，离线时用 `--base` 指定。发布工作流还会看这个提交的检查试过从哪个正式版升级：没试过，或者之后又发了新的正式版，就在清单里加一条
 
 #### 应用内更新与增量包
 
@@ -399,13 +414,13 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `AudioEffectsAudioSink` 位于 USB / 系统输出 sink 之前，调用 `:native` 的 `dsp/` 引擎处理 16 / 24 / 32-bit 整数与 float PCM。
 - 中性或关闭时原样旁路并允许 offload。
 - USB 独占默认旁路以保持 bit-perfect。
-- 音效配置、内置音效、编解码与 DSP 参数映射位于 `:model` 的 `playback/effects`，参数下标与 `dsp/neri_dsp_params.h` 一致。
+- 音效配置、内置音效、编解码与 DSP 参数映射位于 `:model` 的 `playback/effects`，参数下标与 NeriPlayer-Core 的 `native/dsp/neri_dsp_params.h` 一致，`NeriDspParamsTest` 逐项核对。
 
 **`:playback:logic` 的 runtime 与音频处理**
 
 - PCM 声道平衡、响度归一化和音频可视化位于 `audio/processing` 与 `audio/reactive`。`audio/processing` 只依赖 `media3.common`；逐曲响度缓存、ReplayGain / R128 标签读取和读取标签的 `AudioSink` 包装位于 `:playback:runtime` 的 `audio/loudness`。缓存按“曲目稳定身份 + 实际音源”记录测量值而不是增益，最大提升和分源偏移改动后旧记录仍按新策略换算。
 - `runtime/stats`、`runtime/progress`、`runtime/transport`、`runtime/quality` 分别维护统计采集、播放进度、传输与音质控制，宿主通过对应 Port 提供副作用。
-- 播放命令与起播位于 `playback/start/PlaybackStartCommands.kt` 和 `playback/start/SongPlaybackStart.kt`，播放控制与队列推进分别位于 `playback/PlaybackTransport.kt` 和 `playback/PlaybackQueueNavigation.kt`。
+- 播放命令与起播位于 `playback/start/PlaybackStartCommands.kt` 和 `playback/start/SongPlaybackStart.kt`。起播按阶段拆成 `playback/start/stage/` 里的小类，`SongPlaybackStart` 只负责顺序：新的行为放进它所属的阶段，不要再给 `SongPlaybackStart` 加构造参数。播放控制与队列推进分别位于 `playback/PlaybackTransport.kt` 和 `playback/PlaybackQueueNavigation.kt`。
 
 **队列状态（`:playback:logic` 的 `queue/state` 与 `queue/policy`）**
 
@@ -536,8 +551,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 **`modules/native/src/main/cpp/`**
 
 - `crash/`：Native 崩溃处理。
-- `dsp/`：PCM 音效引擎，host 测试位于 `tests/dsp/`，单独运行，不属于 USB host 门禁。
-- `cmake/`：共享编译选项。
+- `dsp/`、`vocalsep/`、`lyricalign/`：只有 JNI。音效引擎、人声分离变换和歌词对齐的实现在 `np-submodule/NeriPlayer-Core/native`。
+- `tests/dsp/`：运行 Core 的 host 测试和崩溃信号测试，不属于 USB host 门禁。
+- `cmake/`：共享编译选项，以及引入 Core 的 `NeriCoreSources.cmake`。
 - `usb/` 按 `control/`、`exclusive/`、`feedback/`、`iso/`、`pcm/`、`uac1/`、`uac2/` 拆分，host 测试位于 `tests/usb/`。
 - `third_party/libusb/`：第三方 libusb 和 Android 配置。
 - CMake 目标按职责链接，`lib_neri.so` 由 `:native` AAR 提供。
@@ -583,7 +599,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `RuntimeShader` 流体 / 音频响应背景与高级模糊仅在 Android 13+ 启用，封面模糊支持 Android 9+，修改动效时保留低版本降级路径。
 - 歌词音译来自平台返回的音译歌词或内嵌逐字歌词的 phonetic 字段，没有音译数据时不合成，也不显示空的第二行。
 - 歌词分享通过 `FileProvider` 分享缓存目录中的歌词卡片文件，该文件属于可清理缓存，不是用户下载内容。
-- Lyricon / SuperLyric 的位置 feed 独立按 200 ms 推送，使用 elapsed realtime 锚点。
+- Lyricon 的位置 feed 独立按 200 ms 推送，使用 elapsed realtime 锚点。SuperLyric 4.x 模块一次收下整首歌，自己跟着媒体会话走；3.x 模块靠同一个 feed 一行一行发。
 - 修改播放器进度刷新间隔时，同步检查前后台歌词时序和 SuperLyric 对齐。
 
 #### 播放兜底与缓存
@@ -935,7 +951,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 15. 修改桌面小组件、启动器快捷方式或全局反馈
 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
-2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
+2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。Android 12 及以下的荣耀桌面改用 `layout/widget_playback_4x2*_basic.xml`，它也是 4x2 的初始布局；改 4x2 外观时两份一起改，也不要在布局里直接引用 `@android:dimen` 或新的主题属性。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
 4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、各语言字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。
@@ -994,7 +1010,7 @@ adb logcat | grep NeriPlayer
 - 候选 APK 与测试并行构建，打包前运行 Native USB 三组 host profile 及 DSP 的普通、ASan/UBSan 检查。
 - 最终发布等待 JVM、lint、Worker 与模拟器作业完成，并核验候选产物身份和测试报告。0 号分片先按 `modules/**/src/androidTest/{java,kotlin}` 的实际源码校验库路由，再独立枚举 app 和库的非手动测试清单，最终执行并集必须与该清单完全一致。新增含仪器源码的库未登记或未进入分片会失败，性能采集模块 `baselineprofile` 单独验证。
 - 清单枚举把 app 和全部受检库的 connected 任务合并到一次 Gradle 调用，使用 `log=true` 与 `--no-parallel` 在同一模拟器上串行发现。先清理全部目标报告，再统一归档；每个模块都必须有非空报告，成功后清除发现报告，避免混入实际执行结果。
-- 独立兼容作业在 API 34 手机上执行旧 WAL 冻结回退用例，在 API 35 平板上执行首次启动布局用例。两条 lane 使用 `log=false`，只允许指定用例实际通过，skip 或前置条件不满足均失败；报告不加入普通分片并集，由最终聚合门禁单独复核。
+- 独立兼容作业在 API 28 手机上启动应用、打开主要页面、播放本地歌曲并升级旧数据库，在 API 34 手机上执行旧 WAL 冻结回退用例，在 API 35 平板上执行首次启动布局用例。三条 lane 使用 `log=false`，只允许指定用例实际通过，skip 或前置条件不满足均失败；报告不加入普通分片并集，由最终聚合门禁单独复核。
 
 手动 Release：
 
@@ -1008,7 +1024,7 @@ adb logcat | grep NeriPlayer
 
 额外验证：
 
-- API 28 等旧系统、其它平板场景与真实 DAC 验证按变更风险补充；常规模拟器分片使用 API 35 手机配置，兼容作业只覆盖上述两条指定回归。
+- API 29 到 33、其它平板场景与真实 DAC 验证按变更风险补充；常规模拟器分片使用 API 35 手机配置，兼容作业只覆盖上述指定用例。
 - 独立 Native CI 的四 ABI Debug 编译不在主 CI 聚合门禁的依赖图内；主 CI 通常打包 arm64 Release，手动/夜间发行实际编译并校验四个 ABI 的 Release APK。
 - 真实硬件不是每次发布的前置条件。
 
@@ -1056,7 +1072,7 @@ adb logcat | grep NeriPlayer
    ```
    - host gate 固定执行同一组 CTest。
    - Android 编译需确认 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 均生成非空 `lib_neri.so`。
-7. 修改 DSP 时，单独运行其 host 测试：
+7. 移动 Core 子模块或修改 DSP 的 JNI 时，单独运行 host 测试：
    ```bash
    cmake -S modules/native/src/main/cpp/tests/dsp -B .tmp/dsp-host -DCMAKE_BUILD_TYPE=Release
    cmake --build .tmp/dsp-host --parallel
@@ -1121,6 +1137,7 @@ adb logcat | grep NeriPlayer
 - [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
 - 测试按名字查找非公开成员（`getDeclaredField`、`declaredMemberProperties` 等）的次数受 `config/quality/test-reflection-budget.json` 按模块约束，只减不增。测试需要替换全局状态时给被测类加 `@VisibleForTesting` 钩子，全局宿主已有 `replaceForTest`；反射减少后运行 `python3 -B tools_pub/quality/reflection_budget.py --tighten` 收紧预算。
 - `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
+- 推送前运行 `python3 -B tools_pub/quality/quick_check.py --tests`，它只跑改动碰到的部分。门禁变红时改代码，不要放宽门禁或削弱测试，见 [防止走捷径](tools_pub/quality/README.md#防止走捷径)。
 
 #### 拆分约定
 

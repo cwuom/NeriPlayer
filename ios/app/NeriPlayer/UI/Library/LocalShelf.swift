@@ -31,6 +31,12 @@ struct LocalShelf: View {
     @State private var albums: [LibraryGroup] = []
     @State private var folders: [LibraryFolder] = []
     @State private var filter = ""
+    /// 上次整理时曲库是哪一版。从歌手页退回来时没有变过，就不用再整理
+    @State private var indexed: Int64?
+    /// 整理好了还没排先后，等到要看时才排
+    @State private var needsSorting = false
+
+    private struct Wanted: Equatable { let revision: Int64; let isShown: Bool }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -55,23 +61,37 @@ struct LocalShelf: View {
                 folderRows
             }
         }
-        .onChange(of: section) { filter = "" }
+        .onChange(of: section) {
+            filter = ""
+            if needsSorting, section != .playlists { sort() }
+        }
         .onChange(of: artistOrder) { withAnimation(Motion.gentle) { sort() } }
         .onChange(of: albumOrder) { withAnimation(Motion.gentle) { sort() } }
         .onChange(of: folderOrder) { withAnimation(Motion.gentle) { sort() } }
-        .task(id: app.libraryRevision) {
-            do {
-                let value = try await app.core.libraryIndex()
+        .task(id: Wanted(revision: app.libraryRevision, isShown: section != .playlists)) { await prepare() }
+    }
+
+    /// 歌单那一栏用不到。等手上停下来再在后面整理，不和打开页面的动画抢，点过去时已经备好了
+    private func prepare() async {
+        let revision = app.libraryRevision, isShown = section != .playlists
+        guard indexed != revision else { return }
+        if !isShown { guard (try? await Task.sleep(for: .seconds(1.5))) != nil else { return } }
+        do {
+            let value = try await app.core.libraryIndex()
+            guard !Task.isCancelled else { return }
+            if isShown {
                 withAnimation(Motion.gentle) {
                     index = .ready(value)
                     sort()
                 }
-            } catch { if !error.isCancellation { index = .failed(error.kind) } }
-        }
+            } else { (index, needsSorting) = (.ready(value), true) }
+            indexed = revision
+        } catch { if !error.isCancellation { index = .failed(error.kind) } }
     }
 
     private func sort() {
         guard let value = index.value else { return }
+        needsSorting = false
         artists = artistOrder.sort(value.artists)
         // 没有专辑信息的那一组不参与排序，始终垫在最后
         albums = albumOrder.sort(value.albums.filter { !$0.name.isEmpty }) + value.albums.filter(\.name.isEmpty)
@@ -109,7 +129,7 @@ struct LocalShelf: View {
     @ViewBuilder
     private func groups(_ list: [LibraryGroup]) -> some View {
         placeholder(isEmpty: list.isEmpty, symbol: section == .artists ? "music.microphone" : "square.stack")
-        CoverGrid(items: list, id: \.self) { group, side in
+        CoverGrid(items: list, id: \.identity) { group, side in
             let isArtist = group.kind == .artist
             NavigationLink(value: Route.group(kind: group.kind, name: group.name, artist: group.artist, key: group.key)) {
                 VStack(alignment: isArtist ? .center : .leading, spacing: 7) {
@@ -142,6 +162,8 @@ struct LocalShelf: View {
 }
 
 extension LibraryGroup {
+    /// 歌手没有编号，按名字归的组，名字不会重复
+    var identity: String { key.isEmpty ? name : key }
     var displayName: String { kind == .album && name.isEmpty ? String(localized: "未知专辑") : name }
     /// 合辑没有统一的歌手
     var albumArtist: String { name.isEmpty || !artist.isEmpty ? artist : String(localized: "群星") }
@@ -178,6 +200,8 @@ struct FolderRow: View {
             }
         }
         .buttonStyle(.plain)
+        // 放在文件夹页的列表里时，系统会在外面再加一个箭头，被切掉一半
+        .navigationLinkIndicatorVisibility(.hidden)
         .heldMenu(covers: [folder.coverUrl].compactMap { $0 }, symbol: "folder.fill", title: Text(verbatim: name), detail: Text("\(folder.songCount) 首")) {
             Button("从本地库移除", systemImage: "minus.circle", role: .destructive) { isRemoving = true }
         }
@@ -261,11 +285,12 @@ private struct LocalPlaylists: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
-                ShelfButton("新建歌单", symbol: "plus") {
+                ShelfButton("新建", symbol: "plus") {
                     name = ""
                     isNaming = true
                 }
-                ShelfButton("导入歌单", symbol: "square.and.arrow.down") { isImporting = true }
+                .accessibilityLabel("新建歌单")
+                ShelfButton("导入", symbol: "square.and.arrow.down") { isImporting = true }.accessibilityLabel("导入歌单")
                 Menu {
                     Button("管理歌单", systemImage: "checklist") { isManaging = true }.disabled(app.playlists.allSatisfy(\.isSystem))
                     Button("歌单操作记录", systemImage: "clock.arrow.circlepath") { showsHistory = true }
@@ -301,8 +326,8 @@ private struct LocalPlaylists: View {
         }
         .buttonStyle(.plain)
         .heldMenu(covers: playlist.covers, symbol: playlist.symbol, title: Text(verbatim: playlist.displayName), detail: Text("\(playlist.songCount) 首")) {
-            Button("播放", systemImage: "play") { app.perform { app.player.play(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
-            Button("随机播放", systemImage: "shuffle") { app.perform { app.player.shuffle(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
+            Button("播放", systemImage: "play") { app.perform { try await app.player.play(playlist: playlist.id) { try await app.core.playlistSongs(id: playlist.id) } } }
+            Button("随机播放", systemImage: "shuffle") { app.perform { try await app.player.play(isShuffled: true, playlist: playlist.id) { try await app.core.playlistSongs(id: playlist.id) } } }
             if !playlist.isSystem {
                 Button("重命名", systemImage: "pencil") { edit.rename(playlist) }
                 Button("选择多个…", systemImage: "checklist") { isManaging = true }

@@ -30,6 +30,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.BufferedSource
 import okio.buffer
 import okio.source
@@ -380,6 +381,30 @@ class LosslessSourceResolverInputTest {
         }
     }
 
+    /** 同一视频的两首歌都没写明分 P 时算同一首，下载好的临时文件不能混用 */
+    @Test
+    fun partsOfOneBilibiliVideoKeepTheirOwnDownloads() = runBlocking {
+        val requests = AtomicInteger()
+        val resolver = resolver(OkHttpClient.Builder().addInterceptor { chain ->
+            requests.incrementAndGet()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(chain.request().url.encodedPath.toResponseBody("audio/mp4".toMediaType())).build()
+        }.build())
+        val whole = SongItem(8L, "Whole concert", "UP", "Bilibili", 0L, 1_000L, null, channelId = "bilibili", audioId = "8")
+
+        // 两个分 P 的音频规格一样，只看规格分不开
+        suspend fun download(url: String, song: SongItem) =
+            prepare(resolver, url, song = song, representation = "30280|high|audio/mp4|192").streamFile()
+
+        val first = download("https://media.example.test/part-1", whole)
+        val second = download("https://media.example.test/part-2", whole.copy(name = "Chorus"))
+
+        assertEquals("/part-1", first.readText())
+        assertEquals("/part-2", second.readText())
+        assertEquals(first, download("https://mirror.example.test/new-address", whole))
+        assertEquals("a finished download is reused for the same song", 2, requests.get())
+    }
+
     private fun pinFullCache(resolver: LosslessSourceResolver) {
         val staging = File(temporaryFolder.root, "dlna_staging").apply { mkdirs() }
         val active = File(staging, "active.audio")
@@ -399,9 +424,11 @@ class LosslessSourceResolverInputTest {
         resolver: LosslessSourceResolver,
         audioReference: String,
         coverReference: String? = null,
-        options: DlnaDeviceOptions = DlnaDeviceOptions()
+        options: DlnaDeviceOptions = DlnaDeviceOptions(),
+        song: SongItem = track(coverReference),
+        representation: String? = null
     ): LosslessSourceResolver.ResolutionOutcome.Ready {
-        val outcome = prepareOutcome(resolver, audioReference, coverReference, options)
+        val outcome = prepareOutcome(resolver, audioReference, coverReference, options, song, representation)
         assertTrue("expected ready media, got $outcome", outcome is LosslessSourceResolver.ResolutionOutcome.Ready)
         return (outcome as LosslessSourceResolver.ResolutionOutcome.Ready).also { preparations.add(it) }
     }
@@ -410,16 +437,20 @@ class LosslessSourceResolverInputTest {
         resolver: LosslessSourceResolver,
         audioReference: String,
         coverReference: String? = null,
-        options: DlnaDeviceOptions = DlnaDeviceOptions()
+        options: DlnaDeviceOptions = DlnaDeviceOptions(),
+        song: SongItem = track(coverReference),
+        representation: String? = null
     ): LosslessSourceResolver.ResolutionOutcome = resolver.prepareForCast(
-            song = SongItem(1L, "Track", "Artist", "Album", 0L, 1_000L, coverReference),
+            song = song,
             generationId = 1L,
-            urlResult = SongUrlResult.Success(audioReference),
+            urlResult = SongUrlResult.Success(audioReference, representationIdentity = representation),
             requestedLosslessQuality = false,
             device = DlnaDevice("uuid:input-test", "Renderer", "http://127.0.0.1/desc.xml", "127.0.0.1"),
             options = options,
             isCancelled = { false }
         )
+
+    private fun track(cover: String?) = SongItem(1L, "Track", "Artist", "Album", 0L, 1_000L, cover)
 
     private fun LosslessSourceResolver.ResolutionOutcome.Ready.streamFile(): File =
         (streamContent as DlnaMediaServer.StreamContent.FileContent).file

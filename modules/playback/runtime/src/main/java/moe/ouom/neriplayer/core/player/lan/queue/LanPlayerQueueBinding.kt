@@ -9,12 +9,21 @@ import moe.ouom.neriplayer.data.model.lan.LanQueueEditResult
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import java.util.IdentityHashMap
 import java.util.UUID
 
 private const val MAX_REMEMBERED_SOURCES = 4000
 
 private const val TAG = "LAN-Queue"
+
+/** 手动切歌时那一边还有没有歌。单曲循环也在两头绕回去，和房主那边算目标的规则一样 */
+internal fun LanQueueState.hasStep(forward: Boolean): Boolean {
+    val index = entries.indexOfFirst { it.id == currentId }
+    if (index < 0 || entries.size < 2) return false
+    return repeatMode != 0 || (if (forward) index < entries.lastIndex else index > 0)
+}
 
 /** 本地移动先显示，确认的房间队列与待确认的移动分别保存 */
 internal object LanPlayerQueueBinding {
@@ -139,6 +148,25 @@ internal object LanPlayerQueueBinding {
             anchorId = anchorId.takeUnless { placement == "prepend" || placement == "end" }, placement = placement))
     }
 
+    /**
+     * 同一首歌在房间里有好几份时按编号挪用户点的那一份，正在播放的那份不动。只有一份时返回 false，照常交给主控决定位置
+     *
+     * [current] 是界面上的队列，确定要挪才拿来换掉手上的旧内容：逐首对照很长的队列会卡住点击
+     */
+    fun moveCopy(row: Int, song: SongItem, placement: QueueInsertPlacement, current: List<SongItem>): Boolean {
+        val queue = projectedState ?: return false
+        val target = repeatedEntry(row, song, queue) ?: return false
+        if (target == queue.currentId) return true
+        refreshVisibleSongs(current)
+        // 旧版主控的 INSERT 只认第一份，只能按编号挪到这台设备看到的当前歌曲后面。恰好在这时切歌会排在新的那首前面，再点一次就好
+        return if (placement == QueueInsertPlacement.END) moveEntry(target, null, "end") else moveEntry(target, queue.currentId, "after")
+    }
+
+    private fun repeatedEntry(row: Int, song: SongItem, queue: LanQueueState): String? = occurrenceId(row, song)?.takeIf {
+        val key = queue.entries[row].track.stableKey
+        queue.entries.count { it.track.stableKey == key } > 1
+    }
+
     private fun stageOrderEdit(edit: LanQueueEdit): Boolean {
         val dispatch = onCommand ?: return false
         val confirmed = state ?: return false
@@ -157,6 +185,20 @@ internal object LanPlayerQueueBinding {
     fun insert(song: SongItem, placement: String): Boolean = consume(PlaybackCommandSource.LOCAL) {
         remember(listOf(song))
         track(song)?.let { LanQueueEdit("INSERT", tracks = listOf(it), placement = placement) }
+    }
+
+    /** 一次放进很多首歌，正在播放的歌留在原处。不在房间里时返回 null */
+    fun insertAll(requested: List<SongItem>, placement: String): QueueBatchResult? {
+        if (!LanPlaybackBinding.active) return null
+        val queue = projectedState ?: return QueueBatchResult(0, refusedByRoom = requested.size)
+        val offer = LanQueueBatch(requested, queue, placement)
+        if (offer.songs.isNotEmpty()) {
+            remember(offer.songs)
+            NPLogger.d(TAG, "stage=edit type=INSERT placement=$placement tracks=${offer.songs.size}/${requested.size} " +
+                "batch=${queue.acceptsBatch} revision=${queue.revision}")
+            offer.edits().forEach { onCommand?.invoke(it) }
+        }
+        return QueueBatchResult(offer.songs.size, requested.size - offer.songs.size)
     }
 
     fun replaceCurrent(song: SongItem, source: PlaybackCommandSource): Boolean = consume(source) {
@@ -237,6 +279,14 @@ internal object LanPlayerQueueBinding {
     fun shuffle(enabled: Boolean, source: PlaybackCommandSource): Boolean = consume(source) {
         LanQueueEdit("MODE", shuffleEnabled = enabled)
     }
+
+    /** 随机和循环一次提交，null 的不变 */
+    fun modes(repeatMode: Int?, shuffleEnabled: Boolean?, source: PlaybackCommandSource): Boolean = consume(source) {
+        LanQueueEdit("MODE", repeatMode = repeatMode, shuffleEnabled = shuffleEnabled)
+    }
+
+    /** 不在房间里时是 null */
+    fun hasStep(forward: Boolean): Boolean? = projectedState?.hasStep(forward)
 
     fun step(direction: Int, force: Boolean, source: PlaybackCommandSource): Boolean = consume(source) {
         LanQueueEdit("STEP", placement = when { direction < 0 -> "previous"; force -> "next_force"; else -> "next" })

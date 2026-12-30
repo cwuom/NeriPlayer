@@ -134,10 +134,12 @@ internal class ModDeedsTest : ModPlayerCase() {
         val watching = core.mods.radio.observe { state = it }
         runOnlyMenu(file("甲"))
         until("it plays") { state.modId == ID && !state.isStarting && core.player.current.song?.title == "from all 0-0" }
-        val waiting = core.player.current.queue.songs.size
+        val waiting = core.player.current.queue.songs.map { it.key }
         runOnlyMenu(file("甲"))
         until("the script stopped it") { state == ModRadioState() && said(ID).last() == "now off" }
-        assertEquals("from all 0-0" to waiting, core.player.current.song?.title to core.player.current.queue.songs.size, "正在放的和排好的都留着")
+        assertEquals("from all 0-0", core.player.current.song?.title)
+        // 停下之前可能又接上了几首
+        assertEquals(waiting, core.player.current.queue.songs.map { it.key }.take(waiting.size), "正在放的和排好的都留着")
 
         runOnlyMenu(modSong("a"))
         until("it follows the song") { core.player.current.song?.title == "from a 0-0" && !state.isStarting }
@@ -162,8 +164,8 @@ internal class ModDeedsTest : ModPlayerCase() {
         val comment = first.comments.first()
         assertEquals(listOf("小明", "好听", "4", "2"), listOf(comment.userName, comment.text, comment.likes.toString(), comment.replyCount.toString()))
         assertEquals("回复 c1", core.comments.replies(modSong("a"), "c1", 1, null).comments.single().text)
-        core.comments.setLiked(modSong("a"), "c1", true)
-        core.comments.send(modSong("a"), "我也喜欢", "c1", null)
+        core.comments.setLiked(modSong("a"), "c1", true, "")
+        core.comments.send(modSong("a"), "我也喜欢", "c1", null, "")
         until("both arrive") { asked("comment") == listOf("comment 我也喜欢 c1") && asked("likeComment") == listOf("likeComment c1 true") }
         assertEquals(ErrorKind.MOD, assertFailsWith<NeriException> { core.comments.page(modSong("broken"), CommentSort.NEWEST, 1, null) }.kind)
     }
@@ -173,7 +175,7 @@ internal class ModDeedsTest : ModPlayerCase() {
         install(PLATFORM.replace("  name: '示例音乐',", "  name: '示例音乐',\n  login: { fields: [{ key: 'user', title: '名字' }], submit: async ({ user }) => ({ name: user, session: {} }) },").replace(" * @permission source", " * @permission source\n * @permission account"), "account")
         until("it can comment") { core.comments.modRights(modSong("a"))?.needsSignIn == true }
         assertEquals("好听", core.comments.page(modSong("a"), CommentSort.HOT, 1, null).comments.single().text)
-        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { core.comments.send(modSong("a"), "你好", null, null) }.kind)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { core.comments.send(modSong("a"), "你好", null, null, "") }.kind)
         assertEquals(emptyList(), mod(ID).syncs, "没登录就没有账号可以同步")
         assertFailsWith<NeriException> { core.resolveForDownload(modSong("guests"), AudioQuality.HIGH) }
         val follow = assertNotNull(core.mods.deeds.follow(modSong("guests")))
@@ -182,7 +184,7 @@ internal class ModDeedsTest : ModPlayerCase() {
         until("the sign-in opens") { surface.signIns == listOf(ID) }
         core.mods.logins.signIn(ID, mapOf("user" to "小明"))
         until("the account counts") { core.comments.modRights(modSong("a"))?.needsSignIn == false && mod(ID).syncs.size == 2 }
-        core.comments.send(modSong("a"), "你好", null, null)
+        core.comments.send(modSong("a"), "你好", null, null, "")
         assertEquals(1, asked("comment").size)
     }
 

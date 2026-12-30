@@ -48,9 +48,12 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
   - 完整的署名、引用和修改说明见 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)
 - 歌词读音表 `nla-pron-v3.bin`
   - 随歌词对齐模型下载，由 [pypinyin](https://github.com/mozillazg/python-pinyin) 与 [pinyin-data](https://github.com/mozillazg/pinyin-data)（MIT）、[CMUdict](https://github.com/cmusphinx/cmudict)（BSD 类许可）、[UniDic](https://clrd.ninjal.ac.jp/unidic/)（BSD-3-Clause）、[ToJyutping](https://github.com/CanCLID/ToJyutping)（BSD-2-Clause）和 [rime-cantonese](https://github.com/rime/rime-cantonese) 的词表（CC BY 4.0，经删减和转换）整理而来
-- [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 与 [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
+- [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 与 [SoLoader nativeloader](https://github.com/facebook/soloader) 0.13.0
   - 引用：ExecuTorch Android 接口的依赖，fbjni 的原生库随上述运行库一起下载
   - 许可：Apache-2.0
+- [NeteaseCloudMusic-Audio-Recognize-Reverse](https://github.com/XiaoMengXinX/NeteaseCloudMusic-Audio-Recognize-Reverse)
+  - 引用：听歌识曲的声音指纹算法。[`recognition/fingerprint/`](modules/platform/src/main/java/moe/ouom/neriplayer/platform/recognition/fingerprint/) 参照它用 Kotlin 重新实现，不含网易云音乐的二进制文件
+  - 许可：GPL-3.0
 - libc++
   - 引用：随上述运行库一起下载的 `libc++_shared.so`
   - 许可：Apache-2.0 WITH LLVM-exception
@@ -108,9 +111,12 @@ This document covers selected source code and models. Dependencies, submodules, 
   - The [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt) has the full credits, citations and modifications
 - Lyric pronunciation table `nla-pron-v3.bin`
   - Downloaded with the alignment models. Compiled from [pypinyin](https://github.com/mozillazg/python-pinyin) and [pinyin-data](https://github.com/mozillazg/pinyin-data) (MIT), [CMUdict](https://github.com/cmusphinx/cmudict) (BSD-style license), [UniDic](https://clrd.ninjal.ac.jp/unidic/) (BSD-3-Clause), [ToJyutping](https://github.com/CanCLID/ToJyutping) (BSD-2-Clause), and the word list of [rime-cantonese](https://github.com/rime/rime-cantonese) (CC BY 4.0, shortened and converted)
-- [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 and [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
+- [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 and [SoLoader nativeloader](https://github.com/facebook/soloader) 0.13.0
   - Contribution: dependencies of the ExecuTorch Android interface. The native fbjni library is downloaded with the runtime above
   - License: Apache-2.0
+- [NeteaseCloudMusic-Audio-Recognize-Reverse](https://github.com/XiaoMengXinX/NeteaseCloudMusic-Audio-Recognize-Reverse)
+  - Contribution: the audio fingerprint algorithm for song recognition. [`recognition/fingerprint/`](modules/platform/src/main/java/moe/ouom/neriplayer/platform/recognition/fingerprint/) reimplements it in Kotlin and contains no NetEase binaries
+  - License: GPL-3.0
 - libc++
   - Contribution: `libc++_shared.so`, downloaded with the runtime above
   - License: Apache-2.0 WITH LLVM-exception

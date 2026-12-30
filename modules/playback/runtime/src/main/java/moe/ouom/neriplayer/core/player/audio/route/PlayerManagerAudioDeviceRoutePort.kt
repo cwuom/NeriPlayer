@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
 import moe.ouom.neriplayer.core.player.audio.mediaPortId
 import moe.ouom.neriplayer.core.player.audio.mediaProductName
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -175,10 +176,16 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         PlayerManager.shouldMuteListenTogetherListenerForAudioRouteLoss()
 
     override fun suppressPlayback(reason: String) {
+        // 房间的声音不经过普通播放器，静音普通播放器停不下它，还会让通知栏的播放键只恢复音量
+        if (LanPlaybackBinding.interrupt()) return
         PlayerManager.playbackVolume.suppressPlaybackForAudioRouteLoss(reason)
     }
 
+    override fun dropWaitingPlayback() = PlayerManager.playbackTransport.dropWaitingPlayback()
+
     override fun pausePlayback(reason: String) {
+        dropWaitingPlayback()
+        if (LanPlaybackBinding.interrupt()) return
         PlayerManager.playbackTransport.pauseForAudioRouteLoss(reason)
     }
 

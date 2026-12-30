@@ -9,6 +9,9 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 }
+
+neriCoreTestResources("fixtures")
+
 dependencies {
     api(project(":model"))
     implementation(project(":common"))
@@ -26,4 +29,5 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp)
     testImplementation(libs.robolectric)
+    testImplementation(libs.mockito.core)
 }

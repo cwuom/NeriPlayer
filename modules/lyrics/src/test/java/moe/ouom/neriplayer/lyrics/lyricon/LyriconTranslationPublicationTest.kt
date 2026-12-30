@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.lyrics.lyricon
 
 import io.github.proify.lyricon.lyric.model.Song
-import io.github.proify.lyricon.provider.CachedRemotePlayer
 import io.github.proify.lyricon.provider.LyriconProvider
 import io.github.proify.lyricon.provider.RemotePlayer
 import kotlinx.coroutines.CompletableDeferred
@@ -11,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
-import moe.ouom.neriplayer.lyrics.output.LyriconOutputSink
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
 import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
 import org.junit.After
@@ -20,14 +18,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LyriconTranslationPublicationTest {
-    private val remote = mock(RemotePlayer::class.java)
-    private val player = CachedRemotePlayer(remote)
+    private val player = mock(RemotePlayer::class.java)
+    private var displayTranslation: Boolean? = null
     private val publications = mutableListOf<Publication>()
 
     private val provider = mock(LyriconProvider::class.java)
@@ -38,9 +37,13 @@ class LyriconTranslationPublicationTest {
         `when`(provider.player).thenReturn(player)
         controller.setEnabled(true)
         doAnswer { invocation ->
-            publications += Publication(invocation.getArgument(0), player.lastDisplayTranslation)
+            displayTranslation = invocation.getArgument(0)
             true
-        }.`when`(remote).setSong(any(Song::class.java))
+        }.`when`(player).setDisplayTranslation(anyBoolean())
+        doAnswer { invocation ->
+            publications += Publication(invocation.getArgument(0), displayTranslation)
+            true
+        }.`when`(player).setSong(any(Song::class.java))
     }
 
     @After
@@ -63,7 +66,7 @@ class LyriconTranslationPublicationTest {
             },
             stableKey = { it.id.toString() },
             sameIdentity = { song, current -> song.id == current?.id },
-            sink = controllerOutputSink(),
+            sink = ControllerOutputSink(controller),
         )
 
         for (id in 1L..2L) {
@@ -93,21 +96,6 @@ class LyriconTranslationPublicationTest {
         assertEquals("plain", publication.song?.lyrics?.single()?.text)
         assertEquals(null, publication.song?.lyrics?.single()?.translation)
         assertEquals(false, publication.displayTranslation)
-    }
-
-    private fun controllerOutputSink(): LyriconOutputSink = object : LyriconOutputSink {
-        override fun updateSong(
-            song: SongItem,
-            lyrics: List<LyricEntry>?,
-            translatedLyrics: List<LyricEntry>?,
-            lyricOffsetMs: Long,
-        ) = controller.updateSong(song, lyrics, translatedLyrics, lyricOffsetMs)
-
-        override fun setPlaybackState(playing: Boolean) = controller.setPlaybackState(playing)
-
-        override fun setLyricOffset(offsetMs: Long) = controller.setLyricOffset(offsetMs)
-
-        override fun setPosition(positionMs: Long) = controller.setPosition(positionMs)
     }
 
     private fun line(text: String) = LyricEntry(text = text, startTimeMs = 0, endTimeMs = 1_000)

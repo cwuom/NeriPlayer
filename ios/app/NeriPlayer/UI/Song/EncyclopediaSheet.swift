@@ -79,18 +79,16 @@ struct EncyclopediaSheet: View {
         if !value.relatedPlaylists.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("收录它的歌单")
-                Rail {
-                    ForEach(value.relatedPlaylists, id: \.key) { playlist in
-                        Button { open(playlist) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                CoverImage(reference: playlist.coverUrl, size: 130, cornerRadius: 12, symbol: playlist.symbol)
-                                Text(playlist.title).font(.footnote.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
-                            }
-                            .frame(width: 130, alignment: .leading)
-                            .contentShape(.rect)
+                Rail(value.relatedPlaylists, id: \.key, words: { cardWords($0.title) }) { playlist in
+                    Button { open(playlist) } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            CoverImage(reference: playlist.coverUrl, size: 130, cornerRadius: 12, symbol: playlist.symbol)
+                            Text(playlist.title).font(.footnote.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                         }
-                        .buttonStyle(.pressable(0.95))
+                        .frame(width: 130, alignment: .leading)
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.pressable(0.95))
                 }
             }
         }
@@ -195,9 +193,11 @@ struct ExpandableText: View {
 /// 自己听这首歌的记录
 struct SongRecordView: View {
     let record: SongRecord
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        EvenGrid(minimum: 130) {
+        // 字很大时一格放不下完整的日期，一行一格
+        EvenGrid(minimum: typeSize.isAccessibilitySize ? 220 : 130) {
             tile("播放次数", Text("\(record.playCount) 次"))
             tile("一共听了", Text(Duration.milliseconds(record.heardMs), format: .units(allowed: [.hours, .minutes], width: .abbreviated)))
             if record.firstPlayedAt > 0 { tile("第一次听", day(record.firstPlayedAt)) }

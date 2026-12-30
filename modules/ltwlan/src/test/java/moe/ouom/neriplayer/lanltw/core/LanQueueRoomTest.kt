@@ -226,6 +226,25 @@ class LanQueueRoomTest {
         assertFalse(f.room.snapshot().playback.playAfterPreparation)
     }
 
+    /** 成员说清楚要哪一首时，房主那边的队列已经变过也不会放成别的，那一首没了也不会让大家停下来 */
+    @Test fun aMemberPickingFromAnOlderQueueGetsThatSongOrNothing() {
+        val f = Fixture()
+        f.initial(listOf(1, 2, 3))
+        val seen = f.version()
+        val (_, second, third) = f.ids()
+        f.edit("host", "MOVE", seen, target = third, anchor = second, placement = "before")
+        f.edit("member", "SELECT", seen, target = second)
+        assertEquals(second, f.currentId())
+        assertEquals("netease:2", f.room.snapshot().playback.track?.stableKey)
+
+        f.edit("host", "REMOVE", f.version(), ids = listOf(third))
+        val playback = f.room.snapshot().playback
+        f.edit("member", "SELECT", seen, target = third)
+        assertEquals(second, f.currentId())
+        assertEquals("nobody is paused", playback, f.room.snapshot().playback)
+        assertTrue(f.sent.any { it.first == "member" && it.second.code == "STALE" })
+    }
+
     @Test fun rapidStepsAdvanceFromTheLatestSelectionWhileSourceIsStillPreparing() {
         val f = Fixture()
         f.initial(listOf(1, 2, 3))
@@ -310,6 +329,17 @@ class LanQueueRoomTest {
         assertEquals(before, f.ids())
         assertEquals(before.first(), f.currentId())
         assertEquals(audio, f.room.snapshot().playback)
+    }
+
+    @Test fun addingTheCurrentSongAgainMovesItsOtherCopySoTheRoomSkipsNothing() {
+        for ((placement, order) in mapOf("end" to listOf(0, 1, 3, 2), "next" to listOf(0, 2, 1, 3))) {
+            val f = Fixture()
+            f.initial(listOf(1, 2, 1, 3))
+            val before = f.ids()
+            f.edit("member", "INSERT", f.version(), tracks = listOf(1), placement = placement)
+            assertEquals(placement, order.map(before::get), f.ids())
+            assertEquals(before.first(), f.currentId())
+        }
     }
 
     @Test fun addingToPlayNextAfterClearingTheRoomStartsANewQueue() {

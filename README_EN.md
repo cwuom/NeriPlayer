@@ -27,8 +27,8 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Stable" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=Downloads" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-en.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-en.svg" /></a>
   <img alt="Android 9 and newer" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 and newer, preview" src="https://img.shields.io/badge/iOS-18%2B%20preview-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram channel" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
@@ -110,7 +110,7 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 
 The research-relevant parts of NeriPlayer have their own technical documents in English and Chinese, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each covers the method, the origin of its parameters, results, failed attempts, and limitations, and gives a source for every number. Start with the [index](./docs/research/README_EN.md).
 
-**Two model projects, with training code, evaluation code, and models all public:**
+**Three projects that can be used on their own, with public code and data:**
 
 - **On-device word-level lyric alignment**<br>
   Adds the sung time of every word to existing lyrics in Mandarin, Cantonese, Japanese, and English. Two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. On 20 English JamendoLyrics songs, the single model `nla-t-v2` has a median word-onset error of 0.045 s with 94.7% of words within 0.3 s (6 of the songs were used for tuning)<br>
@@ -118,21 +118,24 @@ The research-relevant parts of NeriPlayer have their own technical documents in 
 - **On-device real-time vocal separation**<br>
   The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference, and measured energy. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (Standard) and 10.90 dB (Ultra)<br>
   [Document](./docs/research/vocal-separation_EN.md) · [Code](https://github.com/cwuom/neri-vocal-separation) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+- **Test integrity in AI-assisted development (NeriGuard)**<br>
+  Finds changes after which tests guarantee less, and fixes without evidence: it compares both versions of the tests and runs each on the code of the other. In a sample of 60 fixes, the tests of 31 showed the problem in the title on the old code.<br>
+  [Document](./docs/research/test-integrity_EN.md) · [Code and data](https://github.com/cwuom/NeriGuard) · [Case studies](https://github.com/cwuom/NeriGuard/blob/main/docs/case-studies.md)
 
 **Other documents:**
 
 | Document | Content |
 | :--- | :--- |
-| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
-| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
-| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
-| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
 | [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
 | [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
+| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
+| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
+| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
+| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
 | [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
 | [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
 
-**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root. "Cite this repository" on GitHub generates APA and BibTeX from it. If you use the lyric alignment or vocal separation method or models, also cite the matching DOI above. Ready-made BibTeX entries are under [How to cite](./docs/research/README_EN.md#how-to-cite). When citing specific numbers, give the document name and the commit.
+**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root. "Cite this repository" on GitHub generates APA and BibTeX from it. If you use the lyric alignment or vocal separation method or models, also cite the matching DOI above; if you use the rules or data of test integrity, also cite NeriGuard. Ready-made BibTeX entries are under [How to cite](./docs/research/README_EN.md#how-to-cite). When citing specific numbers, give the document name and the commit.
 
 ## Install
 
@@ -212,6 +215,7 @@ The songs you like are often spread over several apps. In NeriPlayer, one song c
 <img src="docs/images/readme/sources-en.svg" width="100%" alt="Illustration: songs from YouTube Music, Bilibili, NetEase Cloud Music, your music server, and files on your phone all lead into one queue" />
 
 - **Find**: pick a platform in Explore and search, or paste a link someone sent you
+- **Identify a song**: when you do not know the title, tap the microphone at the top right of Explore and let the phone listen for a few seconds. It also recognizes songs playing in other apps and in files on the phone
 - **Queue**: tap Play Next to put a song first in line, or drag songs in the queue to reorder them
 - **Mix**: one playlist of your own can hold both online songs and songs on your phone
 - **When a song will not play**: NetEase Cloud Music songs are retried at a lower quality. With Playback source fallback turned on, the app also looks for the same song on other sources
@@ -344,6 +348,7 @@ It is the same file to install. When the app finds itself on a TV or an Android 
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Car screens in three shapes. The wide one has the player on the left and lyrics lighting up word by word on the right, the ultra-wide one below shows the library on the right, and the upright one shows albums with the player along the bottom" />
 
 - **In the car, the player stays in view**: skip and pause are always there while you browse playlists or read the lyrics. Buttons and text are larger, one tap is enough, and the sources you installed work here as well
+- **Driving mode for the road**: a few large buttons and lists that start with one tap, or just say what you want to hear
 - **Wide, upright, and ultra-wide screens all fit**: the player sits on the left of a wide screen and along the bottom of an upright one
 
 Whether a car lets you install other apps is up to its maker. If the app guesses the device wrong, change it under Interface in Settings.

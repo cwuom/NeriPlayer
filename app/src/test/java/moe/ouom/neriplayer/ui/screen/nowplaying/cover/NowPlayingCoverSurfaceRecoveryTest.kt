@@ -94,6 +94,27 @@ class NowPlayingCoverSurfaceRecoveryTest {
         composeRule.runOnIdle { assertSame("被动层与重建端点保留同一张解码图", blue, owner.displayedFrame?.decodedBitmap) }
     }
 
+    /** 滑着换歌以后新封面没有加载出来，转场用的那一层不能又画出上一首的封面 */
+    @Test
+    fun theCoverOfTheSongBeforeDoesNotComeBackWhenTheNewOneFails() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            owner = rememberNowPlayingCoverOwner()
+            Box(Modifier.size(120.dp).testTag(PassiveTag)) { PassiveNowPlayingCoverImage(owner, source, Modifier.size(120.dp)) }
+        }
+        publish("first", artwork(android.graphics.Color.RED))
+        advance(320)
+        assertEquals(1, artworkNodeCount(PassiveTag, "first"))
+
+        composeRule.runOnIdle {
+            // 别的测试解码过的封面还留在缓存里，所以用一首没出现过的
+            owner.turnTo("surface-recovery-missing", null)
+            source = NowPlayingCoverSource("content://surface-recovery/missing", "surface-recovery-missing", emptyList(), "cache-missing", "missing")
+        }
+        advance(320)
+        assertEquals("no picture at all, only the placeholder", 0, artworkNodeCount(PassiveTag, "first", "missing"))
+    }
+
     @Composable
     private fun PanelContent() {
         SharedTransitionLayout {

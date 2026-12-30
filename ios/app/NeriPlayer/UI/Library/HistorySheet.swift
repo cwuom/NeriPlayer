@@ -186,12 +186,13 @@ struct PlaylistHistorySheet: View {
         }
         .opacity(change.isReverted ? 0.65 : 1)
         .padding(.vertical, 4)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 46 }
     }
 
     private var detail: ((PlaylistChange) -> String)? {
         { change in
             var parts: [String] = []
-            if playlistId == 0, change.action != .create, change.action != .delete_, change.action != .rename, let first = change.playlistNames.first {
+            if playlistId == 0, change.action != .create, change.action != .delete_, change.action != .rename, let first = change.playlistName {
                 parts.append(change.playlistNames.count > 1 ? String(localized: "\(first) 等 \(change.playlistNames.count) 个歌单") : first)
             }
             if !change.samples.isEmpty { parts.append(change.samples.joined(separator: "、")) }
@@ -200,7 +201,7 @@ struct PlaylistHistorySheet: View {
     }
 
     private func actions(_ change: PlaylistChange) -> some View {
-        HStack(spacing: 10) {
+        ButtonRow {
             if change.isReverted {
                 if change.revertingId != 0 {
                     Button("重做", systemImage: "arrow.uturn.forward") { ask(change, target: change.revertingId, redo: true) }
@@ -226,7 +227,7 @@ struct PlaylistHistorySheet: View {
             if doomed.count > 1 || doomed.contains(where: { $0.songCount > 0 }) {
                 question = .delete(change, target: target, redo: redo, doomed: doomed)
             } else {
-                run(change.id) { try await $0.undo(id: target, playlistId: playlistId) }
+                run(change.id, redo: redo) { try await $0.undo(id: target, playlistId: playlistId) }
             }
         }
     }
@@ -235,19 +236,20 @@ struct PlaylistHistorySheet: View {
         switch question {
         case .clear: app.perform { try await app.core.history.clear(playlistId: playlistId); await load() }
         case .rollBack(let change): run(change.id) { try await $0.rollBack(id: change.id, playlistId: playlistId) }
-        case .delete(let change, let target, _, _): run(change.id) { try await $0.undo(id: target, playlistId: playlistId) }
+        case .delete(let change, let target, let redo, _): run(change.id, redo: redo) { try await $0.undo(id: target, playlistId: playlistId) }
         }
     }
 
-    private func run(_ id: Int64, _ work: @escaping (PlaylistHistory) async throws -> RevertOutcome) {
+    private func run(_ id: Int64, redo: Bool = false, _ work: @escaping (PlaylistHistory) async throws -> RevertOutcome) {
         guard busy == nil else { return }
         busy = id
+        let symbol = redo ? "arrow.uturn.forward" : "arrow.uturn.backward"
         Task {
             defer { busy = nil }
             do {
                 switch try await work(app.core.history) {
-                case .done: app.show("已撤销", symbol: "arrow.uturn.backward")
-                case .partial: app.show("部分内容之后又被改动过，已撤销能撤销的部分", symbol: "arrow.uturn.backward")
+                case .done: app.show(redo ? "已重做" : "已撤销", symbol: symbol)
+                case .partial: app.show(redo ? "部分内容之后又被改动过，已重做能重做的部分" : "部分内容之后又被改动过，已撤销能撤销的部分", symbol: symbol)
                 case .nothingToDo: app.show("当前已经是操作前的状态", symbol: "info.circle")
                 default: app.show("这条记录已失效", symbol: "exclamationmark.triangle")
                 }
@@ -283,10 +285,19 @@ struct PlaylistHistorySheet: View {
 }
 
 extension PlaylistChange {
+    /// 系统歌单在记录里也是固定的中文名
+    var playlistName: String? {
+        switch playlistIds.first?.int64Value {
+        case LocalPlaylist.favoritesId: String(localized: "我喜欢的音乐")
+        case LocalPlaylist.filesId: String(localized: "本地文件")
+        default: playlistNames.first
+        }
+    }
+
     var date: Date { Date(timeIntervalSince1970: Double(time) / 1000) }
 
     var title: String {
-        let name = playlistNames.first ?? ""
+        let name = playlistName ?? ""
         return switch action {
         case .create: String(localized: "新建歌单「\(name)」")
         case .delete_: String(localized: "删除歌单「\(name)」")
@@ -328,8 +339,8 @@ private struct ChangeSongs: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let songs {
-                part("加入", songs.added)
-                part("移除", songs.removed)
+                part("加入的歌", songs.added)
+                part("移除的歌", songs.removed)
                 part("调整位置", songs.moved)
             }
         }

@@ -105,6 +105,8 @@ struct SafeModeView: View {
                 return
             }
             suspects = []
+            // 停用的模组换过的字也不用了，还在用的几个读出来以后会再换
+            ReplacedTexts.forget()
             modsNote = count == 0 ? "没有正在用的模组" : "已停用 \(Int(count)) 个模组"
         }
     }

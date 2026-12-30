@@ -60,8 +60,7 @@ struct WallpaperControls: View {
             guard let item else { return }
             self.isReading = true
             Task {
-                let data = try? await item.loadTransferable(type: Data.self)
-                let isSet = if let data { await app.wallpaper.set(data, blur: settings.look.wallpaperBlur) } else { false }
+                guard let isSet = await app.wallpaper.set(blur: { settings.look.wallpaperBlur }, reading: { try? await item.loadTransferable(type: Data.self) }) else { return }
                 self.isReading = false
                 picked = nil
                 if !isSet { app.show("这张图片打不开，换一张试试", symbol: "photo.badge.exclamationmark") }
@@ -70,7 +69,10 @@ struct WallpaperControls: View {
         if hasPicture {
             slider("模糊", value: $settings.look.wallpaperBlur, in: LookSettings.blurRange) { Text($0, format: .number.precision(.fractionLength(0))) }
             slider("浓淡", value: $settings.look.wallpaperOpacity, in: LookSettings.opacityRange) { Text($0, format: .percent.precision(.fractionLength(0))) }
-            Button("清除背景", role: .destructive) { app.wallpaper.remove() }
+            Button("清除背景", role: .destructive) {
+                app.wallpaper.remove()
+                (self.isReading, picked) = (false, nil)
+            }
         }
     }
 }
@@ -112,7 +114,7 @@ struct AccentPicker: View {
                             .fill(choice.color)
                             .frame(width: 30, height: 30)
                             .overlay {
-                                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(choice.onColor).opacity(choice == selection ? 1 : 0)
+                                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(choice.onColor).opacity(choice == selection ? 1 : 0).accessibilityHidden(true)
                             }
                             .contentShape(.circle.inset(by: -5))
                     }
@@ -125,7 +127,7 @@ struct AccentPicker: View {
                     .labelsHidden()
                     .overlay {
                         // 点击要落到下面的取色器上
-                        if selection == .custom { Image(systemName: "checkmark").font(.caption2.weight(.black)).foregroundStyle(.white).shadow(radius: 2).allowsHitTesting(false) }
+                        if selection == .custom { Image(systemName: "checkmark").font(.caption2.weight(.black)).foregroundStyle(.white).shadow(radius: 2).allowsHitTesting(false).accessibilityHidden(true) }
                     }
             }
             // 跟随封面时选的颜色只是备用，淡一些，点一下就改用它
@@ -213,7 +215,8 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
-        case .classic: "经典"
+        // “经典”另外还是曲库里一类老歌的名字，译成别的语言是两个词
+        case .classic: "经典图标"
         case .sakura: "樱"
         case .minimal: "极简"
         case .wave: "律动"
@@ -294,7 +297,7 @@ struct HomeLayoutPage: View {
                     blocks.move(fromOffsets: from, toOffset: to)
                     app.settings.home.arrange(blocks)
                 }
-            } footer: { Text("拖动右边的横线调整先后，最上面的大卡片固定显示。没有内容的栏目会自动收起来。") }
+            } footer: { Text("拖动右边的横线调整先后。没有内容的栏目会自动收起来。") }
                 .disabled(isReplaced)
             Button("恢复默认") { withAnimation(Motion.gentle) { app.settings.home = HomeLayout() } }.disabled(isReplaced || layout == HomeLayout())
         }

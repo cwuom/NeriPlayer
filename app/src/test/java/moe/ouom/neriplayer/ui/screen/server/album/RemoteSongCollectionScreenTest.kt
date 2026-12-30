@@ -14,9 +14,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableSharedFlow
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.ui.screen.mod.list.FakeListMods
 import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayLabelRes
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
@@ -38,10 +41,14 @@ class RemoteSongCollectionScreenTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val songs = List(3) { SongItem(it + 1L, "歌曲 $it", "歌手", "专辑", 0L, 200_000L, null, channelId = "a.b", audioId = "$it") }
     private val played = ArrayList<Int>()
+    private val commands = MutableSharedFlow<PlaybackCommand>(extraBufferCapacity = 8)
 
-    private fun show(description: String) {
+    private fun command(type: String, source: PlaybackCommandSource = PlaybackCommandSource.LOCAL) = commands.tryEmit(PlaybackCommand(type, source))
+
+    private fun show(description: String, onRemove: ((List<SongItem>, () -> Unit) -> Unit)? = null) {
         val page = RemoteSongCollection(
-            "mod-album:a.b:1", "叶惠美", "", null, songs, loading = false, error = null, onRetry = {}, about = RemoteCollectionAbout(emptyList(), description)
+            "mod-album:a.b:1", "叶惠美", "", null, songs, loading = false, error = null, onRetry = {},
+            about = RemoteCollectionAbout(emptyList(), description), onRemove = onRemove
         )
         rule.setContent {
             FakeListMods { items, _ -> items }.Provide { MaterialTheme { RemoteSongCollectionScreen(page, {}, { _, index -> played += index }, false) } }
@@ -155,7 +162,7 @@ class RemoteSongCollectionScreenTest {
         val queue = mutableStateOf(songs.take(1))
         lateinit var playAll: CollectionPlayAll
         rule.setContent {
-            playAll = rememberCollectionPlayAll(page.value, ready = true, queue = queue.value, onFailed = {}) { played += 0 }
+            playAll = rememberCollectionPlayAll(page.value, ready = true, queue = queue.value, commands = commands, onFailed = {}) { played += 0 }
         }
         rule.runOnIdle { playAll.start(false) }
         queue.value = songs.take(1).map { it.copy(name = "补全以后的名字") }
@@ -179,7 +186,7 @@ class RemoteSongCollectionScreenTest {
             "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, onLoadMore = {}, playsWhole = true
         )
         rule.setContent {
-            playAll = rememberCollectionPlayAll(page, ready = true, queue = queue.value, onFailed = {}) { played += 0 }
+            playAll = rememberCollectionPlayAll(page, ready = true, queue = queue.value, commands = commands, onFailed = {}) { played += 0 }
         }
         rule.runOnIdle { playAll.start(false) }
         queue.value = songs
@@ -191,6 +198,29 @@ class RemoteSongCollectionScreenTest {
         rule.runOnIdle { assertEquals(true, playAll.busy) }
         queue.value = songs
         rule.runOnIdle { assertEquals("something was played into an empty queue", false, playAll.busy) }
+    }
+
+    /** 队列里还是那些歌，只是用户点了其中一首 */
+    @Test
+    fun playingAllGivesUpWhenASongIsChosenFromTheQueue() {
+        lateinit var playAll: CollectionPlayAll
+        val page = RemoteSongCollection(
+            "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, onLoadMore = {}, playsWhole = true
+        )
+        rule.setContent {
+            playAll = rememberCollectionPlayAll(page, ready = true, queue = songs, commands = commands, onFailed = {}) { played += 0 }
+        }
+        rule.runOnIdle { playAll.start(false) }
+        rule.runOnIdle { command("NEXT") }
+        rule.runOnIdle { command("PLAY_FROM_QUEUE", PlaybackCommandSource.REMOTE_SYNC) }
+        rule.runOnIdle { assertEquals("the queue only moved on", true, playAll.busy) }
+
+        rule.runOnIdle { command("PLAY_FROM_QUEUE") }
+        rule.runOnIdle { assertEquals(false, playAll.busy) }
+
+        rule.runOnIdle { playAll.start(false) }
+        rule.runOnIdle { assertEquals("an earlier choice does not count again", true, playAll.busy) }
+        assertEquals(emptyList<Int>(), played)
     }
 
     @Test
@@ -208,9 +238,29 @@ class RemoteSongCollectionScreenTest {
         rule.waitForIdle()
         assertEquals("a tap chooses the song", emptyList<Int>(), played)
         assertEquals(1, shown(context.resources.getQuantityString(AppR.plurals.common_selected_count, 1, 1)))
+        assertEquals("the chosen song can be queued", 1, shown(context.getString(AppR.string.selection_queue_next)))
         tap(CoreCommonR.string.cd_exit_select)
+        rule.waitForIdle()
+        assertEquals("the tray leaves with the selection", 0, shown(context.getString(AppR.string.selection_queue_next)))
         rule.onNodeWithText("歌曲 1", useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(1, played.size)
+    }
+
+    @Test
+    fun chosenSongsLeaveAListThatCanBeChangedOnceTheUserAgrees() {
+        var agreed: (() -> Unit)? = null
+        val removed = ArrayList<List<SongItem>>()
+        show("", onRemove = { songs, onAgreed -> removed += songs; agreed = onAgreed })
+        tap(CoreCommonR.string.playlist_multi_select)
+        for (index in listOf(2, 0)) rule.onNodeWithText("歌曲 $index", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        tap(CoreCommonR.string.mod_removal_confirm)
+        rule.waitForIdle()
+        assertEquals("in the order of the page", listOf(listOf(songs[0], songs[2])), removed)
+        assertEquals("the songs stay chosen until then", 1, shown(context.getString(AppR.string.selection_queue_next)))
+        rule.runOnIdle { agreed!!.invoke() }
+        rule.waitForIdle()
+        assertEquals(0, shown(context.getString(AppR.string.selection_queue_next)))
     }
 }

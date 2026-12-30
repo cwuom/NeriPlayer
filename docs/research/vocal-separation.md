@@ -10,7 +10,7 @@
 | 首次实现 | 首个提交写于 2026-12-17 04:47（UTC+8），同日 13:38 以 `f1d501204` 合并，[#973](https://github.com/cwuom/NeriPlayer/pull/973) |
 | 公开发布 | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)、[`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)、[`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3)、[`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | 训练与评测代码 | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，GPL-3.0，版本 5.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)（所有版本：[10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)） |
-| 主要代码 | [`vocalsep/`](../../modules/native/src/main/cpp/vocalsep)、[`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
+| 主要代码 | [`vocalsep/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/vocalsep)、[`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | 作者 | cwuom；极致模型的网络结构与剪枝来自 musetric，见第 5.4 节 |
 | 覆盖范围 | 标准模型 `nvs-m-v1`，极致模型 `nvs-p-v1`、`nvs-p-v4`、`nvs-p-v5`，NPU 运行库 `nvs-npu-2`、`nvs-npu-3`，ExecuTorch 1.5.1 运行库（Maven Central 原版、ARM64 兼容包与 SME 加速包）；应用代码以 master `24621b0b3` 为准，应用改用 `nvs-p-v5` 及新运行库的改动见 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071)（截至 2026-12-22 未合并） |
 
@@ -152,7 +152,7 @@ analysis(stereo, g):                      synthesis(spectrum, scale):
     transpose the batch into bin x frame      skip the first N/2, times scale and reciprocal
 ```
 
-以 16 帧为一批再转置，是为了沿缓存行写入内存：频谱按频点连续存放，逐帧写入会使每写一个数都跨越一行。布局不可用时拒绝创建，条件为 $N<16$、 $H$ 为 0 或大于 $N/2$、 $T<2$、 $F$ 为 0 或大于 $N/2$，或 $L\le N/2$（反射填充取不到足够的采样）。实现见 [`neri_vocalsep_stft.cpp`](../../modules/native/src/main/cpp/vocalsep/neri_vocalsep_stft.cpp)。
+以 16 帧为一批再转置，是为了沿缓存行写入内存：频谱按频点连续存放，逐帧写入会使每写一个数都跨越一行。布局不可用时拒绝创建，条件为 $N<16$、 $H$ 为 0 或大于 $N/2$、 $T<2$、 $F$ 为 0 或大于 $N/2$，或 $L\le N/2$（反射填充取不到足够的采样）。实现见 [`neri_vocalsep_stft.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/vocalsep/neri_vocalsep_stft.cpp)。
 
 | 参数 | 标准模型 | 极致模型 `nvs-p-v4` |
 |---|---:|---:|
@@ -850,20 +850,21 @@ $$1.3m+150\le R/20$$
 
 #### 自动模式
 
-自动模式以均衡档为起点，根据三类信号调整参数。手动选择的档位按原样执行，但过热时同样停止分离。
+自动模式以均衡档为起点，根据三类信号调整参数。手动选择的档位按原样执行，直到温度达到 SEVERE：此时所有档位都降低负载，达到 CRITICAL 时都停止分离。
 
 | 信号 | 条件 | 动作 | 恢复 |
 |---|---|---|---|
 | 速度不足 | 连续 2 个窗口低于 1.6 倍实时，且不满足“达到 1.0 倍实时、余量不少于 $c$ 加 2 s” | 第一级：增加 1 个线程，占用上限改为 100%；第二级：使用推荐的最多线程数，重叠 6%；仍不足则将该模型标记为过慢，换用更轻的模型 | 连续 4 个窗口不低于 2.0 倍且余量充足时，退回一级 |
 | 温度 MODERATE | 系统热状态达到 2 | 省电档，占用上限 50%，优先换用更轻的模型 | 热状态回到 0 |
-| 温度 SEVERE | 系统热状态达到 3 | 停止分离，继续播放 | 热状态低于 2 |
+| 温度 SEVERE | 系统热状态达到 3 | 手动档位也按上一行处理 | 热状态低于 2 |
+| 温度 CRITICAL | 系统热状态达到 4 | 停止分离，继续播放 | 热状态低于 3 |
 | 系统省电模式 | 已开启 | 省电档，占用上限 70%，优先换用更轻的模型 | 关闭省电模式 |
 
 热状态取自 Android 10 起提供的系统接口，更早的版本视为正常。进入与解除的条件不同，以避免在临界点反复切换。只有在热状态为 0 且未开启省电模式时才允许增加线程；受限期间测得的速度不计入判断，因为此时速度慢并不说明该模型在正常温度下无法运行。更换模型、更换处理器或重新开启功能时，速度记录清零。
 
 以小米 14 Pro 为例，它属于第二行，省电档为 2 线程、70%，发热时再降至 50%。按上文的时间预算，一轮为 4.95 s，仍小于 7.21 s，分离可以继续；若只用 1 线程，一轮为 7.58 s，即无法跟上。
 
-选择模型时，内存不足在任何模式下都会触发更换，温度、省电和速度不足只在自动模式下触发。发热或省电时换用满足条件的最轻模型，其他情况下换用比当前模型轻的模型中最重的一个。没有更轻的模型可换时，内存不足将停止分离，其余情况继续使用当前模型。
+选择模型时，内存不足在任何模式下都会触发更换，温度 MODERATE、省电和速度不足只在自动模式下触发，温度达到 SEVERE 后同样适用于所有模式。发热或省电时换用满足条件的最轻模型，其他情况下换用比当前模型轻的模型中最重的一个。没有更轻的模型可换时，内存不足将停止分离，其余情况继续使用当前模型。
 
 ### 5.8 推理运行库
 
@@ -1115,7 +1116,7 @@ $$\text{误删}=\frac{\text{无人声秒中 }10\log_{10}(P_{\hat v}/P_a)>-20\tex
 
 | 测试 | 检查内容 |
 |---|---|
-| [`neri_vocalsep_test.cpp`](../../modules/native/src/main/cpp/tests/dsp/neri_vocalsep_test.cpp) | FFT 与按定义直接计算的结果一致（长度 16 到 4480）；正反变换还原，误差不超过 $2\times10^{-5}$；分析、合成与 PyTorch 生成的参考数据一致；440 Hz 和 3 kHz 的正弦在 44.1 kHz 与 48 kHz 布局下落在同一个或相邻频点；非法布局被拒绝 |
+| [`neri_vocalsep_test.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_vocalsep_test.cpp) | FFT 与按定义直接计算的结果一致（长度 16 到 4480）；正反变换还原，误差不超过 $2\times10^{-5}$；分析、合成与 PyTorch 生成的参考数据一致；440 Hz 和 3 kHz 的正弦在 44.1 kHz 与 48 kHz 布局下落在同一个或相邻频点；非法布局被拒绝 |
 | `VocalStreamAssemblerTest` | 模型替换为“原样输出”后，1 到 96 帧的各种长度都能拼回原信号，误差不超过 $10^{-6}$；与离线加权结果一致；曲尾、空流、窗口长度变化 |
 | `KaraokeHighRateTest` | 88.2 到 192 kHz 下，“原样输出”模型留下的伴奏残差低于 −75 dB；30 kHz 的成分折叠后低于 −75 dB；高于模型频宽的内容得到保留 |
 | `KaraokeStreamTest` | 静候与超时（1099 ms 仍等待，1100 ms 放行）；缺人声时不超过较大的音量；换模型接管时没有跳变；来不及时接在旧人声之后；跳转后旧结果作废 |

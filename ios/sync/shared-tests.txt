@@ -20,6 +20,7 @@ modules/sync/src/test/java/moe/ouom/neriplayer/data/sync/sanitize/*.kt
 !modules/sync/src/test/java/moe/ouom/neriplayer/data/sync/merge/playlist/SyncPlaylistDeletionPolicyTest.kt
 modules/model/src/test/java/moe/ouom/neriplayer/data/model/insight/*.kt
 modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analysis/*.kt
+modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analysis/mood/*.kt
 modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/live/*.kt
 modules/local/src/test/java/moe/ouom/neriplayer/data/stats/insight/TrackInsightCodecTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/playlistimport/link/PlaylistImportLinkTest.kt
@@ -29,6 +30,7 @@ modules/platform/src/test/java/moe/ouom/neriplayer/platform/library/AccountSongM
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/bilibili/lyrics/BiliSubtitleParserTest.kt
 modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/*.kt
 !modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/BilingualLyricDisplayTest.kt
+!modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/EnhancedLrcExportTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/netease/api/crypto/NeteaseClientLogCipherTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/netease/api/request/NeteaseScrobbleRequestTest.kt
 modules/model/src/test/java/moe/ouom/neriplayer/data/model/heartbeat/*.kt
@@ -85,3 +87,6 @@ modules/local/src/test/java/moe/ouom/neriplayer/data/local/library/LocalFolderTr
 modules/local/src/test/java/moe/ouom/neriplayer/data/local/library/LocalSongLocationTest.kt
 modules/local/src/test/java/moe/ouom/neriplayer/data/local/library/LocalLibraryTestSongs.kt
 !modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/live/SoundTapTest.kt
+
+# 听歌识曲：指纹在两边要逐字节一样，流程和排序也是同一份
+modules/platform/src/test/java/moe/ouom/neriplayer/platform/recognition/**/*.kt

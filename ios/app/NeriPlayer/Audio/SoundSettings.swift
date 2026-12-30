@@ -110,6 +110,12 @@ nonisolated struct SoundProfile: Codable, Equatable, Sendable {
     static let flat = "flat"
     static let custom = "custom"
 
+    /// 自己调了哪一项
+    mutating func adjust(_ shape: SoundShape) {
+        guard shape != sound else { return }
+        self = SoundProfile(enabled: true, presetId: shape == SoundShape() ? Self.flat : Self.custom, sound: shape)
+    }
+
     /// 换风格时留着耳机校正
     mutating func apply(preset id: String, _ shape: SoundShape) {
         var next = shape
@@ -138,7 +144,7 @@ nonisolated struct SpeakerTuning: Codable, Equatable, Sendable {
     var stereoExpand: Float = 0.3
 }
 
-nonisolated struct ToneBand: Codable, Equatable, Sendable {
+nonisolated struct ToneBand: Codable, Hashable, Sendable {
     var enabled = true
     var type = Kind.peak.rawValue
     var frequencyHz: Float = 1000

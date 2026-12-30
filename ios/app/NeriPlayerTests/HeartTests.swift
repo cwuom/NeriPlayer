@@ -1,0 +1,81 @@
+import Foundation
+import NeriCore
+import Testing
+@testable import NeriPlayer
+
+@MainActor struct HeartTests {
+    private let scratch = Scratch()
+
+    private func song(_ id: String, artist: String, album: String) -> Song {
+        Song(
+            platform: .netease, id: id, title: "歌 \(id)", artist: artist, album: album, durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+    }
+
+    private struct Refused: Error {}
+
+    /// 撤销导入要等账号换回来，等多久红心都不能趁这时候先对上
+    @Test func heartsAreNotSyncedWhileAnImportIsUndone() async throws {
+        var ends = 0, starts = 0
+        func waitForEnd(_ count: Int) async throws { for _ in 0..<200 where ends < count { try await Task.sleep(for: .milliseconds(20)) } }
+        let hold = LikesHold(wait: .milliseconds(100)) { starts += 1 } onEnd: { ends += 1 }
+        #expect(!hold.isOn)
+        hold.start()
+        try await hold.during {
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(hold.isOn && ends == 0)
+        }
+        #expect(hold.isOn && ends == 0, "做完以后还要再等一会儿")
+        try await waitForEnd(1)
+        #expect(!hold.isOn && ends == 1 && starts == 1)
+        // 没做成的也一样，不能从此再也不对了
+        await #expect(throws: Refused.self) { try await hold.during { throw Refused() } }
+        #expect(hold.isOn)
+        try await waitForEnd(2)
+        #expect(!hold.isOn && ends == 2 && starts == 2)
+    }
+
+    /// 自己点的同步不等“撤销”过去，但要等账号换完
+    @Test func aSyncTheUserAsksForWaitsUntilTheAccountsAreSettled() async throws {
+        let hold = LikesHold(wait: .seconds(60)) {}
+        var isDone = false
+        let change = Task {
+            try await hold.during {
+                try await Task.sleep(for: .milliseconds(200))
+                isDone = true
+            }
+        }
+        for _ in 0..<100 where !hold.isOn { await Task.yield() }
+        await hold.settled()
+        #expect(isDone && hold.isOn)
+        try await change.value
+        await hold.settled()
+    }
+
+    /// 界面靠收到的名单决定亮不亮，单集和普通歌曲都要点得亮、灭得掉
+    @Test func tappedHeartsReachTheApp() async throws {
+        let folder = scratch.folder
+        let core = MusicCore(
+            config: CoreConfig(
+                databasePath: folder.appending(path: "library.db").path, documentsPath: folder.path, downloadsPath: folder.path,
+                syncPath: folder.path, syncCachePath: folder.path, deviceName: "test", mods: .app(support: folder)
+            ),
+            vault: KeychainVault()
+        )
+        var hearts: Hearts?
+        let watching = core.observeFavorites { shown in MainActor.assumeIsolated { hearts = shown } }
+        defer { watching.cancel() }
+        func waitFor(_ song: Song, isLit: Bool) async throws -> Bool {
+            for _ in 0..<200 where hearts?.contains(song: song) != isLit { try await Task.sleep(for: .milliseconds(20)) }
+            return hearts?.contains(song: song) == isLit
+        }
+        for song in [song("1", artist: "歌手", album: "专辑"), song("2", artist: "夜航电台", album: "夜航电台")] {
+            try await core.setFavorite(song: song, favorite: true)
+            #expect(try await waitFor(song, isLit: true))
+            #expect(try await core.localFavoriteKeys().contains(song.key))
+            try await core.setFavorite(song: song, favorite: false)
+            #expect(try await waitFor(song, isLit: false))
+        }
+    }
+}

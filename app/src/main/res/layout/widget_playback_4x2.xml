@@ -13,7 +13,6 @@
         android:layout_gravity="center"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_playback_background"
         android:visibility="gone" />
 
     <ImageView
@@ -23,7 +22,6 @@
         android:layout_gravity="center"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_playback_clip"
         android:visibility="gone" />
 
     <LinearLayout
@@ -60,7 +58,7 @@
                     android:layout_height="match_parent"
                     android:contentDescription="@string/widget_album_art"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_neriplayer_round" />
+                    android:src="@drawable/widget_default_artwork" />
             </FrameLayout>
 
             <LinearLayout

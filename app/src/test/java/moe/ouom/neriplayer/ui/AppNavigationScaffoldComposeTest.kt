@@ -12,25 +12,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -39,9 +46,23 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalRaisedSelectionTrays
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayGap
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHeight
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayLift
+import moe.ouom.neriplayer.ui.feedback.NeriSnackbarTestTag
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppDragBounds
 import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
@@ -50,6 +71,7 @@ import moe.ouom.neriplayer.ui.navigation.LocalAppDragBounds
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderState
 import moe.ouom.neriplayer.ui.theme.NeriTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -83,7 +105,16 @@ class AppNavigationScaffoldComposeTest {
     private var observedMiniPlayerBounds: Rect? = null
     private var observedDensity = 1f
     private var expandRequests = 0
+    private val snackbars = SnackbarHostState()
+    private val trayRise = mutableFloatStateOf(0f)
     private val barFrames = mutableListOf<BarFrame>()
+
+    @After
+    fun finishUpgrade() = runBlocking<Unit> {
+        ManagedLibraryProcessingCoordinator.state.value.operationId?.let {
+            ManagedLibraryProcessingCoordinator.complete(application, it)
+        }
+    }
 
     @Test
     fun movingPlaybackControlsDoNotRecomposeAnIdlePlaylist() {
@@ -163,6 +194,55 @@ class AppNavigationScaffoldComposeTest {
         composeRule.runOnIdle {
             assertEquals(listOf(Destinations.Library.route, Destinations.Home.route), selectedRoutes)
         }
+    }
+
+    @Test
+    fun appNoticesStayAboveARaisedSelectionTrayUnlessThePlayerCoversIt() {
+        showScaffold(UiStyle.Material, hasSong = true)
+        composeRule.runOnIdle {
+            CoroutineScope(Dispatchers.Main).launch(start = CoroutineStart.UNDISPATCHED) {
+                snackbars.showSnackbar("notice", duration = SnackbarDuration.Indefinite)
+            }
+        }
+        fun noticeBottom(): Dp {
+            composeRule.waitForIdle()
+            return composeRule.onNodeWithTag(NeriSnackbarTestTag).getUnclippedBoundsInRoot().bottom
+        }
+        val resting = noticeBottom()
+
+        composeRule.runOnIdle { trayRise.floatValue = 1f }
+        assertEquals((resting - SelectionTrayHeight - SelectionTrayGap).value, noticeBottom().value, 0.5f)
+
+        composeRule.runOnIdle { showNowPlaying = true }
+        val overPlayer = noticeBottom()
+        composeRule.runOnIdle { trayRise.floatValue = 0f }
+        assertEquals("the tray is under the player page", noticeBottom(), overPlayer)
+    }
+
+    @Test
+    fun theUpgradeNoticeSlidesOverThePageAndKeepsItsTextWhileItLeaves() {
+        showScaffold(UiStyle.Material)
+        val page = recordLayoutFrame()
+        composeRule.mainClock.autoAdvance = false
+
+        val upgrade = beginUpgrade()
+        val settled = assertNoticeSlidesIn("升级开始")
+        assertSamePageLayout("升级提示只能盖在页面上，不能把页面往下推", page, recordLayoutFrame())
+
+        composeRule.onNodeWithContentDescription(application.getString(CoreCommonR.string.action_collapse))
+            .performClick()
+        assertNoticeSlidesOut("点了收起", settled)
+        assertSamePageLayout("收起后页面不能留下空位", page, recordLayoutFrame())
+
+        composeRule.onNodeWithTag("scaffoldHost").performTouchInput {
+            down(Offset(centerX, 10.dp.toPx()))
+            repeat(6) { moveBy(Offset(0f, 8.dp.toPx())) }
+            up()
+        }
+        assertEquals("从顶部下拉后应回到原位", settled, assertNoticeSlidesIn("从顶部下拉"), 0.5f)
+
+        runBlocking { ManagedLibraryProcessingCoordinator.complete(application, upgrade) }
+        assertNoticeSlidesOut("升级完成", settled)
     }
 
     @Test
@@ -332,10 +412,11 @@ class AppNavigationScaffoldComposeTest {
                             null, null, "ime-fixture", "ime-fixture", false
                         ) },
                         baseBlurRequested = baseBlurRequested,
-                        snackbarHostState = remember { SnackbarHostState() },
+                        snackbarHostState = snackbars,
                         onMainTabSelected = selectedRoutes::add,
                         onExpandNowPlaying = { expandRequests++ }
                     ) { layoutInsets ->
+                        LocalRaisedSelectionTrays.current.Register(remember { SelectionTrayLift(trayRise) })
                         val miniPlayerHeight = LocalMiniPlayerHeight.current
                         val (miniPlayerBounds, tabBarBounds) = LocalAppDragBounds.current.value
                         val density = LocalDensity.current.density
@@ -358,6 +439,43 @@ class AppNavigationScaffoldComposeTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    private fun beginUpgrade(): String = runBlocking {
+        val operation = checkNotNull(
+            ManagedLibraryProcessingCoordinator.tryBeginExclusive(
+                application,
+                ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE,
+                ManagedLibraryProcessingPhase.UPGRADING_DATABASE
+            )
+        )
+        ManagedLibraryProcessingCoordinator.updateProgress(application, operation, processed = 1, total = 4)
+        operation
+    }
+
+    /** 逐帧记录提示标题的位置，不在页面上的帧记为 null */
+    private fun noticePositions(): List<Float?> = List(40) {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText(
+            application.getString(CoreCommonR.string.managed_library_processing_upgrade_title)
+        ).fetchSemanticsNodes().singleOrNull()?.positionInRoot?.y
+    }
+
+    private fun assertNoticeSlidesIn(message: String): Float {
+        val positions = noticePositions()
+        val settled = positions.last()
+        assertNotNull("$message 后应显示升级提示: $positions", settled)
+        val moving = positions.filterNotNull().filter { it < checkNotNull(settled) - 0.5f }
+        assertTrue("$message 后提示应从上方滑入: $positions", moving.distinct().size >= 3)
+        return checkNotNull(settled)
+    }
+
+    private fun assertNoticeSlidesOut(message: String, settled: Float) {
+        val positions = noticePositions()
+        assertNull("$message 后提示应离开: $positions", positions.last())
+        val moving = positions.filterNotNull().filter { it < settled - 0.5f }
+        assertTrue("$message 后提示应带着文字向上滑出: $positions", moving.distinct().size >= 3)
     }
 
     private fun clickTab(destination: Destinations) {

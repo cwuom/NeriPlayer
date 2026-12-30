@@ -27,8 +27,8 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Kararl%C4%B1" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%C4%B0ndirme" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-tr.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-tr.svg" /></a>
   <img alt="Android 9 ve üzeri" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 ve üzeri, önizleme" src="https://img.shields.io/badge/iOS-18%2B%20%C3%B6nizleme-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram kanalı" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
@@ -116,8 +116,11 @@ NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik 
 - **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
   Karaoke modunun iki modeli, akış zamanlaması, CPU ve NPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
   [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+- **Yapay zeka destekli geliştirmede test güvenilirliği (NeriGuard)**<br>
+  Bir değişikliğin testleri zayıflatıp zayıflatmadığını ve bir düzeltmenin kanıtı olup olmadığını denetler: testlerin iki sürümünü karşılaştırır ve her birini diğer sürümün kodunda çalıştırır<br>
+  [Belge](./docs/research/test-integrity_EN.md) · [Kod ve veriler](https://github.com/cwuom/NeriGuard)
 
-Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
+Diğer belgeler: [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
 
 **Atıf**: projeye atıf için depo kökündeki [`CITATION.cff`](./CITATION.cff) dosyasını kullanın. Söz hizalama veya vokal ayırma yöntemini ya da modellerini kullanırsanız yukarıdaki ilgili DOI'ye de atıf yapın. Hazır BibTeX kayıtları [atıf bölümündedir](./docs/research/README_EN.md#how-to-cite).
 
@@ -199,6 +202,7 @@ Sevdiğiniz şarkılar çoğu zaman birkaç uygulamaya dağılmıştır. NeriPla
 <img src="docs/images/readme/sources-en.svg" width="100%" alt="Örnek çizim: YouTube Music, Bilibili, NetEase Cloud Music, kendi müzik sunucunuz ve telefonunuzdaki dosyalardan gelen şarkılar tek bir kuyrukta birleşiyor" />
 
 - **Bulun**: **Keşfet** bölümünde platformu seçip arayın veya size gönderilen bağlantıyı yapıştırın
+- **Şarkıyı tanıyın**: Adını bilmediğiniz bir şarkı için **Keşfet** sayfasının sağ üstündeki mikrofona dokunun ve telefonun birkaç saniye dinlemesine izin verin. Diğer uygulamalarda çalan şarkıları ve telefondaki dosyaları da tanır
 - **Sıraya koyun**: **Sıradaki olarak çal** ile bir şarkıyı öne alın, kuyruktaki şarkıları sürükleyerek yerini değiştirin
 - **Karıştırın**: kendi oluşturduğunuz bir listede çevrimiçi şarkılar ve telefonunuzdaki şarkılar birlikte durabilir
 - **Bir şarkı çalmazsa**: NetEase Cloud Music şarkıları daha düşük kalitede yeniden denenir. **Şarkı çalınamazsa başka kaynak dene** açıksa uygulama aynı şarkıyı başka kaynaklarda da arar
@@ -331,6 +335,7 @@ Kurulan dosya aynıdır. Uygulama televizyonda veya Android araç ekranında ça
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Üç farklı biçimde araç ekranı. Yatay ekranda solda oynatıcı, sağda kelime kelime aydınlanan sözler; alttaki çok geniş ekranda sağda kütüphane; dikey ekranda albümler ve altta oynatıcı" />
 
 - **Araçta oynatıcı hep görünür**: listelere bakarken veya sözleri okurken şarkı geçme ve duraklatma düğmeleri kaybolmaz. Düğmeler ve yazılar daha büyüktür, tek dokunuş yeter; kurduğunuz kaynaklar burada da çalışır
+- **Yolda sürüş modu**: birkaç büyük düğme ve tek dokunuşla başlayan listeler kalır, isterseniz dinlemek istediğinizi söyleyebilirsiniz
 - **Yatay, dikey ve çok geniş ekranlara uyar**: oynatıcı yatay ekranda solda, dikey ekranda altta durur
 
 Araca başka uygulama kurulup kurulamayacağına üretici karar verir. Uygulama cihazı yanlış tanırsa ayarlardaki Arayüz bölümünden değiştirebilirsiniz.

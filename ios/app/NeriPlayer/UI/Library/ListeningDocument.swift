@@ -4,25 +4,26 @@ import UniformTypeIdentifiers
 
 /// 导出的听歌报告，内容和安卓的 Markdown 报告一致
 struct ListeningDocument: Transferable {
-    let report: ListeningReport
     let period: ListeningPeriod
+    /// 报告里写的是按时长排的，和页面上现在怎么排没有关系，所以导出时自己去取
+    let load: @Sendable () async throws -> ListeningReport
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: UTType(filenameExtension: "md") ?? .plainText) { document in
-            Data(document.markdown.utf8)
+            Data(document.markdown(of: try await document.load()).utf8)
         }
         .suggestedFileName { "\($0.name).md" }
     }
 
     nonisolated var name: String { "NeriPlayer-\(String(localized: "听歌报告"))" }
 
-    var markdown: String {
+    func markdown(of report: ListeningReport) -> String {
         var text = "# \(String(localized: "听歌报告"))\n\n\(escape(period.title))\n"
         guard report.songCount > 0 else { return text + "\n\(String(localized: "这段时间还没有听歌"))\n" }
         text += "\n" + escape(String(localized: "听了 \(listeningTime(report.totalMs))，共播放 \(Int(report.playCount)) 次，听过 \(Int(report.songCount)) 首歌，\(Int(report.activeDays)) 天留下了收听记录。")) + "\n"
         if let best = report.songs.first { text += "\n" + escape(String(localized: "收听时间最长的歌曲是《\(best.song.title)》。")) + "\n" }
         text += "\n## \(String(localized: "收听节律"))\n\n"
-        text += rhythm.map { "- \(escape($0))\n" }.joined()
+        text += rhythm(of: report).map { "- \(escape($0))\n" }.joined()
         text += "\n## \(String(localized: "歌曲排行（按收听时长）"))\n\n"
         text += ranked(report.songs.map { ("\($0.song.title) — \($0.song.artist)", $0.heardMs, $0.playCount) })
         text += "\n## \(String(localized: "歌手排行（按收听时长）"))\n\n"
@@ -30,7 +31,7 @@ struct ListeningDocument: Transferable {
         return text
     }
 
-    private var rhythm: [String] {
+    private func rhythm(of report: ListeningReport) -> [String] {
         var lines = [
             String(localized: "每个收听日平均 \(listeningTime(report.averageDayMs))"),
             String(localized: "每次播放平均 \(listeningTime(report.averagePlayMs))")

@@ -34,7 +34,7 @@ data class RestoreReport(val createdPlaylists: Int, val mergedPlaylists: Int, va
  *
  * 恢复只添不减：已有的歌单补上缺的歌，没有的新建，播放次数取大的那份
  */
-internal class LibraryBackup(private val context: LibraryContext, private val sync: LibrarySync) {
+internal class LibraryBackup(private val context: LibraryContext, private val sync: LibrarySync, private val hasSynced: () -> Boolean) {
     private val database = context.database
 
     /** 安卓不认识的字段会跳过，所以多写了一项收藏的歌单和专辑 */
@@ -87,12 +87,15 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         if (content.version !in SUPPORTED) return null
         val report = context.edit {
             val before = playlistStates()
-            val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID })
-            recordChange(before, playlistStates(), context.now(), PlaylistAction.IMPORT)
+            val edits = storedEdits()
+            val adopted = HashSet<Long>()
+            val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID }, edits, adopted)
+            recordChange(before, playlistStates(), context.now(), PlaylistAction.IMPORT, adopted = adopted)
             addSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted })
             addHistory(content.recentPlays)
-            adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true)
-            saveDislikeBook(dislikeBook().merging(content.dislikeEntries, content.dislikeDeletions, context.now()))
+            adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true, edits)
+            // 备份里取消过的，不能把现在还不喜欢的也取消掉
+            saveDislikeBook(dislikeBook().adding(content.dislikeEntries, context.now()))
             report
         }
         sync.restoreStatistics(content.playbackStats, content.playbackStatBuckets, content.playbackStatsClearedAt)
@@ -103,43 +106,62 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
     private fun Database.Session.addSavedCollections(collections: List<SyncFavoritePlaylist>) {
         val known = query("SELECT source, id, is_deleted FROM saved_collections") { (it.getText(0) to it.getLong(1)) to (it.getLong(2) != 0L) }.toMap()
         val now = context.now()
-        putSavedCollections(collections.mapNotNull { item ->
+        val added = collections.mapNotNull { item ->
             when (known[item.source to item.id]) {
                 null -> item
                 true -> item.copy(modifiedAt = maxOf(item.modifiedAt, now))
                 false -> null
             }
-        })
+        }
+        putSavedCollections(added)
+        noteRestored(added.map(::restoredCollection), now)
     }
 
-    private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>): RestoreReport {
+    private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>, edits: MutableMap<String, StoredEdit>, adopted: MutableSet<Long>): RestoreReport {
         var created = 0
         var merged = 0
         var songs = 0
+        // 后面几张还没建的也算用掉了，不然会被当成同一张，歌加到别人那里去
+        val reserved = playlists.mapTo(HashSet()) { it.id }
+        // 按名字只认恢复之前就有的，这次建的可能因为重名改过名，正好和备份里的另一张一样。编号对得上的也留给编号，一张只认一次
+        val named = query("SELECT name, id FROM playlists WHERE is_favorites = 0 ORDER BY id DESC") { it.getText(0) to it.getLong(1) }
+            .filter { it.second !in reserved }.toMap(HashMap())
+        val names = playlists.mapTo(HashSet()) { it.name.trim() }
+        val restored = HashSet<String>()
         for (playlist in playlists) {
-            val target = existing(playlist)
-            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now()).also { created++ }
-            val added = addSongs(id, playlist.normalizedForDisplayOrder().songs)
+            val target = existing(playlist, named)
+            // 空的当成新建的一张：接着用原来的编号，同步时会被当成在这里清空了
+            val knownId = if (playlist.songs.isEmpty()) 0L else playlist.id
+            val id = target ?: insertPlaylist(freePlaylistName(playlist.name, others = names), context.now(), knownId, reserved).also {
+                created++
+                if (it == knownId) adopted += it
+            }
+            // 每台设备都有“我喜欢的音乐”，还没和云端对过时，里面的几首是刚装好时点的
+            val isAsBackedUp = id in adopted || isUntouched(id) || (id == FAVORITES_ID && !hasSynced())
+            val added = addSongs(id, playlist.normalizedForDisplayOrder().songs, edits)
+            // 恢复不算在这里改过，修改时间还是备份里的。算成刚改的话，第一次同步就会用旧的顺序和歌曲信息盖掉云端更新的
+            if (isAsBackedUp && added > 0) setVersion(id, playlist.modifiedAt)
+            if (added > 0) restored += restoredPlaylist(id)
             if (target != null && added > 0) merged++
             songs += added
         }
+        noteRestored(restored, context.now())
         return RestoreReport(created, merged, songs)
     }
 
     /** 先按编号认，再按名字认 */
-    private fun Database.Session.existing(playlist: SyncPlaylist): Long? {
+    private fun Database.Session.existing(playlist: SyncPlaylist, named: MutableMap<String, Long>): Long? {
         if (SyncSystemPlaylists.isFavorites(playlist.id, playlist.name)) return FAVORITES_ID
-        return queryOne("SELECT id FROM playlists WHERE id = ?", playlist.id) { it.getLong(0) }
-            ?: queryOne("SELECT id FROM playlists WHERE name = ? AND is_favorites = 0 ORDER BY id LIMIT 1", playlist.name) { it.getLong(0) }
+        return queryOne("SELECT id FROM playlists WHERE id = ?", playlist.id) { it.getLong(0) } ?: named.remove(playlist.name)
     }
 
-    private fun Database.Session.addSongs(id: Long, songs: List<SyncSong>): Int {
+    private fun Database.Session.addSongs(id: Long, songs: List<SyncSong>, edits: MutableMap<String, StoredEdit>): Int {
         val records = songs.map { SongMapping.toSong(it) to it }.distinctBy { it.first.key }
         addMissingSongs(records.map { it.first })
         // 新加进来的才算，已经在歌单里的歌保持原来的位置
         val payloads = records.associate { (song, sync) -> song.key to SyncSong.serializer().pack(sync) }
         val added = insertOnTop(id, records.map { it.first }, context.now(), payloads)
-        adoptEdits(records.map { (song, sync) -> sync to song }, onlyMissing = true)
+        adoptEdits(records.map { (song, sync) -> sync to song }, onlyMissing = true, edits)
         return added
     }
 
@@ -155,6 +177,7 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             added
         ) { (play, song) -> arrayOf(song.key, play.playedAt, play.resumePositionMs, SyncSong.serializer().pack(play.song)) }
         executeEach("UPDATE history SET last_played_at = ? WHERE song_key = ?", moved) { (key, time) -> arrayOf(time, key) }
+        noteRestored(added.flatMap { (play) -> play.song.deletionKeys().map(::restoredPlay) }, context.now())
     }
 
     /**
@@ -179,14 +202,7 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             overruled += keys
         }
         removeSyncRows(SyncRowKind.PLAY_DELETION, overruled)
-        val times = records.associate { (play, song) -> song.key to maxOf(play.playedAt, known[song.key] ?: Long.MIN_VALUE) }
-        var latest = Long.MIN_VALUE
-        return times.entries.sortedBy { it.value }.mapNotNull { (key, time) ->
-            val floor = maxOf(latest, deletions[key] ?: Long.MIN_VALUE)
-            if (floor < time) return@mapNotNull null
-            latest = floor.nextMoment()
-            key to latest
-        }
+        return movedPast(deletions, records.associate { (play, song) -> song.key to maxOf(play.playedAt, known[song.key] ?: Long.MIN_VALUE) })
     }
 
     /** 一条一条写，统计有几万行也不会在内存里拼成一整份 */

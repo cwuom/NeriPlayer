@@ -3,13 +3,19 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.cards
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ZoomInMap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
-import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.CoverLyricsSwitch
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.CoverPageSwitches
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingControlSettings
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingStyleSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsBackgroundImageSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsUiStyleSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeAutoModeListItem
@@ -55,6 +61,7 @@ internal val ThemeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
 )
 
 internal val NowPlayingCards: Map<SettingsCard, SettingsCardContent> = mapOf(
+    SettingsCard.NowPlayingStyle to { PlayerStyleCard(it) },
     SettingsCard.NowPlayingCover to { CoverCard(it) },
     SettingsCard.NowPlayingProgress to { ProgressCard(it) },
     SettingsCard.NowPlayingControls to { ControlsCard(it) },
@@ -136,13 +143,29 @@ private fun DisplayCard(context: SettingsCardContext) {
         context.preferences,
         context.scope,
         AutoSettingsKeys.PREFER_HIGH_REFRESH_RATE,
-        AutoSettingsKeys.HIDE_TABLET_NAVIGATION_BAR
+        AutoSettingsKeys.HIDE_TABLET_NAVIGATION_BAR,
+        AutoSettingsKeys.MINI_PLAYER_AUTO_HIDE_ON_SCROLL
     )
     InterfaceChoiceSetting()
 }
 
 @Composable
+private fun rememberPlayerStyle(context: SettingsCardContext): State<NowPlayingStyle> =
+    context.bindings.repository.nowPlayingStyleFlow.collectAsStateWithLifecycle(initialValue = NowPlayingStyle.COVER)
+
+@Composable
+private fun PlayerStyleCard(context: SettingsCardContext) {
+    MiuixSettingsSectionIntro(
+        title = stringResource(CoreCommonR.string.settings_nowplaying_style),
+        description = stringResource(CoreCommonR.string.settings_nowplaying_style_desc)
+    )
+    val style by rememberPlayerStyle(context)
+    NowPlayingStyleSelector(style) { chosen -> context.scope.launch { context.bindings.repository.setNowPlayingStyle(chosen) } }
+}
+
+@Composable
 private fun CoverCard(context: SettingsCardContext) {
+    val style by rememberPlayerStyle(context)
     MiuixSettingsSectionIntro(
         title = stringResource(CoreCommonR.string.settings_card_now_playing_cover),
         description = stringResource(CoreCommonR.string.settings_card_now_playing_cover_desc)
@@ -151,10 +174,9 @@ private fun CoverCard(context: SettingsCardContext) {
         context.preferences,
         context.scope,
         AutoSettingsKeys.SHOW_COVER_SOURCE_BADGE,
-        AutoSettingsKeys.NOW_PLAYING_SONG_TITLE_MARQUEE_ENABLED,
-        AutoSettingsKeys.NOW_PLAYING_IMMERSIVE_MODE
+        AutoSettingsKeys.NOW_PLAYING_SONG_TITLE_MARQUEE_ENABLED
     )
-    CoverLyricsSwitch(context.preferences, context.scope)
+    CoverPageSwitches(context.preferences, style == NowPlayingStyle.VINYL, context.scope)
 }
 
 @Composable

@@ -26,6 +26,14 @@ internal class LibraryContext(
     /** 曲库每次变化加一，界面据此重新读取 */
     val revision = MutableStateFlow(0L)
 
+    /** 又放了一首歌、又打开了一张歌单，加一。歌单里的歌没变，列歌的页面不用跟着重新读 */
+    val visits = MutableStateFlow(0L)
+
+    /** 听歌时长每写一次加一，不通知。首页回来时看它变没变，决定要不要重新排常听的歌手 */
+    @Volatile
+    var listened = 0L
+        private set
+
     /** 每次用户改动后加一，自动同步据此安排时间 */
     val edits = MutableStateFlow(0L)
 
@@ -36,6 +44,15 @@ internal class LibraryContext(
 
     /** 同步期间也允许发生的变化，例如下载完成、播放了一首歌 */
     suspend fun <T> change(block: Database.Session.() -> T): T = database.transaction(block).also { notifyChanged() }
+
+    /** 只记下放过什么、打开过什么 */
+    suspend fun <T> log(block: Database.Session.() -> T): T = database.transaction(block).also { visits.update { it + 1 } }
+
+    /** 听歌时长写进去了。[counts] 是算作放了一次 */
+    fun noteListening(counts: Boolean) {
+        listened++
+        if (counts) visits.update { it + 1 }
+    }
 
     /** 会和同步结果冲突的改动。计数在数据库队列里加，和写回时的检查不会交错 */
     suspend fun <T> edit(block: Database.Session.() -> T): T =
@@ -104,7 +121,7 @@ internal fun Database.Session.value(name: String): String? =
 
 internal fun Database.Session.setValue(name: String, value: String?) {
     if (value == null) execute("DELETE FROM key_values WHERE name = ?", name)
-    else execute("INSERT OR REPLACE INTO key_values(name, value) VALUES (?, ?)", name, value)
+    else execute("INSERT INTO key_values(name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value WHERE value != excluded.value", name, value)
 }
 
 /** 本机在同步数据里的编号，第一次用到时生成 */
@@ -146,12 +163,18 @@ internal fun <T : Any> Database.Session.syncRow(kind: SyncRowKind, key: String, 
     queryOne("SELECT payload FROM sync_rows WHERE kind = ? AND row_key = ?", kind.name, key) { it.getBlob(0) }?.let { format.unpack(it) }
 
 internal fun <T> Database.Session.putSyncRows(kind: SyncRowKind, format: SerializationStrategy<T>, rows: List<T>, key: (T) -> String) =
-    executeEach("INSERT OR REPLACE INTO sync_rows(kind, row_key, payload) VALUES (?, ?, ?)", rows) { arrayOf(kind.name, key(it), format.pack(it)) }
+    executeEach(PUT_SYNC_ROW, rows) { arrayOf(kind.name, key(it), format.pack(it)) }
 
+/** 换成 [rows] 这些，不在里面的删掉。每次同步都会走到这里，内容没变的不重写 */
 internal fun <T> Database.Session.replaceSyncRows(kind: SyncRowKind, format: SerializationStrategy<T>, rows: List<T>, key: (T) -> String) {
-    execute("DELETE FROM sync_rows WHERE kind = ?", kind.name)
-    putSyncRows(kind, format, rows, key)
+    val next = rows.associateBy(key)
+    val gone = query("SELECT row_key FROM sync_rows WHERE kind = ?", kind.name) { it.getText(0) }.filterNot(next::containsKey)
+    removeSyncRows(kind, gone)
+    executeEach(PUT_SYNC_ROW, next.entries.toList()) { (name, row) -> arrayOf(kind.name, name, format.pack(row)) }
 }
+
+internal const val PUT_SYNC_ROW =
+    "INSERT INTO sync_rows(kind, row_key, payload) VALUES (?, ?, ?) ON CONFLICT(kind, row_key) DO UPDATE SET payload = excluded.payload WHERE payload != excluded.payload"
 
 internal fun Database.Session.removeSyncRows(kind: SyncRowKind, keys: List<String>) =
     executeEach("DELETE FROM sync_rows WHERE kind = ? AND row_key = ?", keys) { arrayOf(kind.name, it) }

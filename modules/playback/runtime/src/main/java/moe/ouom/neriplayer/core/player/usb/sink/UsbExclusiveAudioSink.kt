@@ -151,10 +151,9 @@ internal class UsbExclusiveAudioSink(
         isPlayingSystemPcm() && sampleRate >= HIGH_RATE_PCM_SAMPLE_RATE_HZ
 
     private var fallbackConfigured = false
-    private var configuredFormat: Format? = null
+    private var configuration: AudioSink.AudioSinkConfig? = null
+    private val configuredFormat: Format? get() = configuration?.format
     private var compressedOutput: SystemAudioOffload? = null
-    private var configuredBufferSize = 0
-    private var configuredOutputChannels: IntArray? = null
     private var sampleRate = 0
     private var channelCount = 0
     private var pcmEncoding = C.ENCODING_PCM_16BIT
@@ -246,25 +245,20 @@ internal class UsbExclusiveAudioSink(
         return systemOffload?.supportFor(format, fallbackSink) ?: AudioOffloadSupport.DEFAULT_UNSUPPORTED
     }
 
-    override fun configure(
-        inputFormat: Format,
-        specifiedBufferSize: Int,
-        outputChannels: IntArray?
-    ) {
-        configuredFormat = inputFormat
-        configuredBufferSize = specifiedBufferSize
-        configuredOutputChannels = outputChannels?.copyOf()
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        val inputFormat = audioSinkConfig.format
+        configuration = audioSinkConfig
         sampleRate = inputFormat.sampleRate
         channelCount = inputFormat.channelCount
         pcmEncoding = inputFormat.pcmEncoding
         frameBytes = pcmFrameBytes(pcmEncoding, channelCount)
-        val fallbackReason = nativeCompatibilityFailure(inputFormat, configuredOutputChannels)
+        val fallbackReason = nativeCompatibilityFailure(audioSinkConfig)
         failoverRequested = false
         NPLogger.d(
             "NERI-UsbExclusive",
             "configure audio sink: usbEnabled=${host.usbExclusivePlaybackEnabled} " +
                 "fallbackReason=${fallbackReason ?: "none"} " +
-                "format=${inputFormatDescription(inputFormat)} bufferSize=$specifiedBufferSize"
+                "format=${inputFormatDescription(inputFormat)}"
         )
         if (!host.usbExclusivePlaybackEnabled) {
             clearSystemFallbackPlaybackSuppression()
@@ -434,16 +428,11 @@ internal class UsbExclusiveAudioSink(
             ) {
                 return false
             }
-            if (shouldFlushIdleNativeQueueAfterStalledWrite(playing, runtimeReport)) {
-                flushIdleNativeQueueAfterStalledWrite(runtimeReport)
+            if (isIdleNativeQueueFull(playing, runtimeReport)) {
+                clearNativeBackpressureState()
                 return false
             }
-            if (
-                isFirstCompletionStallRecoveryWindowOpen(
-                    playing, nativeTransportStarted, firstCompletionStallRecoveryAttempts,
-                    nativeTransportStartedAtMs, nowMs
-                ) && isNativeTransportStalledBeforeFirstCompletion(runtimeReport)
-            ) {
+            if (isFirstCompletionStalled(runtimeReport, nowMs)) {
                 firstCompletionStallRecoveryAttempts += 1
                 val restarted = restartNativeTransportForShortDisruption(
                     reason = "sink_first_completion_stalled",
@@ -658,10 +647,8 @@ internal class UsbExclusiveAudioSink(
             fallbackSink.reset()
         }
         fallbackConfigured = false
-        configuredFormat = null
+        configuration = null
         compressedOutput = null
-        configuredOutputChannels = null
-        configuredBufferSize = 0
         resetPlaybackCounters(keepPlayState = false)
         UsbExclusiveAudioPathTracker.updateConfigured(
             usingNative = retainedNative,
@@ -711,10 +698,7 @@ internal class UsbExclusiveAudioSink(
                 UsbExclusiveSessionController.state.value.lastError
                     ?.takeUnless { it.isBlank() || it == "none" }
                     ?: "native_open_failed"
-                ).heldWithoutSystemUsbOutput {
-                    compatibility.systemUsbOutput = systemUsbAudioOutput(context, host.usbExclusivePreferences.selectedDeviceKey)
-                    compatibility.systemUsbOutput != null
-                }
+                ).checkedForSystemUsbOutput()
             if (isTransientUsbExclusiveOpenGate(openError)) {
                 holdSystemFallbackForTransientOpenGate(openError, inputFormat)
                 return
@@ -768,8 +752,14 @@ internal class UsbExclusiveAudioSink(
         )
     }
 
+    private fun String.checkedForSystemUsbOutput(): String = heldWithoutSystemUsbOutput {
+        compatibility.systemUsbOutput = systemUsbAudioOutput(context, host.usbExclusivePreferences.selectedDeviceKey)
+        compatibility.systemUsbOutput != null
+    }
+
     private fun configureFallback(fallbackReason: String?) {
-        val inputFormat = configuredFormat
+        val config = configuration
+        val inputFormat = config?.format
         if (isTransientUsbExclusiveOpenGate(fallbackReason.orEmpty())) {
             holdSystemFallbackForTransientOpenGate(fallbackReason.orEmpty(), inputFormat)
             return
@@ -802,7 +792,7 @@ internal class UsbExclusiveAudioSink(
             host.applyAudioFocusPolicy()
             return
         }
-        if (inputFormat == null) {
+        if (config == null || inputFormat == null) {
             closeNative()
             fallbackConfigured = false
             UsbExclusiveAudioPathTracker.updateConfigured(
@@ -815,11 +805,11 @@ internal class UsbExclusiveAudioSink(
             return
         }
         closeNative()
-        if (!reportedFallbackReason.isUsbFormatMismatch()) compatibility.systemUsbOutput = null
+        if (!reportedFallbackReason.requiresSystemUsbOutput()) compatibility.systemUsbOutput = null
         compatibility.applyToFallback(volume)
         compressedOutput = systemOffload?.takeIf { inputFormat.blocksPassthrough() }
         compressedOutput.watchSystemWrite {
-            fallbackSink.configure(inputFormat, configuredBufferSize, configuredOutputChannels)
+            fallbackSink.configure(config)
         }
         fallbackConfigured = true
         resetPlaybackCounters(keepPlayState = true)
@@ -871,14 +861,13 @@ internal class UsbExclusiveAudioSink(
         )
     }
 
-    private fun nativeCompatibilityFailure(
-        inputFormat: Format,
-        outputChannels: IntArray?
-    ): String? {
-        UsbExclusiveAudioPathTracker.forcedSystemFallbackReason()?.let { return it }
+    private fun nativeCompatibilityFailure(config: AudioSink.AudioSinkConfig): String? {
+        UsbExclusiveAudioPathTracker.forcedSystemFallbackReason()?.let {
+            return if (host.usbExclusivePlaybackEnabled) it.checkedForSystemUsbOutput() else it
+        }
         if (host.usbExclusivePlaybackEnabled && useMixedSystemOutput()) return MIXED_SYSTEM_OUTPUT
-        if (!isUsbNativePcmFormat(inputFormat)) return "unsupported_input_format"
-        if (outputChannels != null) return "channel_mapping_requires_system_processor"
+        if (!isUsbNativePcmFormat(config.format)) return "unsupported_input_format"
+        if (config.outputChannelMapping != null) return "channel_mapping_requires_system_processor"
         compatibility.nativeBlockReason()?.let { return it }
         val soundConfig = resolvePlaybackSoundConfigForEngine(
             baseConfig = host.playbackSoundConfig,
@@ -924,6 +913,11 @@ internal class UsbExclusiveAudioSink(
 
     private fun refreshRuntimeAfterStalledWrite(nowMs: Long): String =
         pcmWriter.refreshRuntimeAfterStalledWrite(nativeHandle, nowMs)
+
+    private fun isFirstCompletionStalled(runtimeReport: String, nowMs: Long): Boolean =
+        isFirstCompletionStallRecoveryWindowOpen(
+            playing, nativeTransportStarted, firstCompletionStallRecoveryAttempts, nativeTransportStartedAtMs, nowMs
+        ) && isFirstCompletionStallConfirmed(runtimeReport) { pcmWriter.freshRuntimeReport(nativeHandle, nowMs) }
 
     private fun recordBenignNativeBackpressure(
         nowMs: Long,
@@ -1711,18 +1705,6 @@ internal class UsbExclusiveAudioSink(
         nativeQualityRecoveryState = UsbExclusiveAudioQualityRecoveryPolicy.reset(handle)
     }
 
-    private fun flushIdleNativeQueueAfterStalledWrite(runtimeReport: String) {
-        val flushed = nativeHandle != 0L && UsbExclusiveSessionController.flushPlayerPcm(nativeHandle)
-        nativeTransportStarted = false
-        nativeHasQueuedPcm = false
-        nativeTransportStartedAtMs = 0L
-        resetPlaybackCounters(keepPlayState = true)
-        NPLogger.w(
-            "NERI-UsbExclusive",
-            "flush idle native USB queue after stalled write: flushed=$flushed runtime=$runtimeReport"
-        )
-    }
-
     private fun shouldHoldSystemFallbackForNativeFailure(reason: String): Boolean {
         if (reason == MIXED_SYSTEM_OUTPUT) {
             return host.usbExclusivePlaybackEnabled && !host.allowMixedPlaybackEnabled
@@ -1812,7 +1794,11 @@ private fun UsbExclusiveRuntimeMetrics.hasFatalLegacyFailure(runtimeReport: Stri
     return lastError != "none" && lastError.isNotBlank()
 }
 
-internal fun shouldFlushIdleNativeQueueAfterStalledWrite(playing: Boolean, runtimeReport: String): Boolean {
+/**
+ * 暂停时渲染器会继续送数据直到环写满，这是正常背压，队列里是恢复后要接着播的音频。
+ * 这时不能冲队列：冲掉后渲染器马上再写满，每一轮都丢掉一整环，恢复时进度会跳过这些音频
+ */
+internal fun isIdleNativeQueueFull(playing: Boolean, runtimeReport: String): Boolean {
     if (playing) return false
     if (!runtimeReport.contains("source=player_pcm")) return false
     val metrics = runtimeReport.usbRuntimeMetrics()
@@ -1835,6 +1821,14 @@ internal fun isNativeTransportStalledBeforeFirstCompletion(runtimeReport: String
     return metrics.running == true && metrics.transportFailed != true &&
         metrics.isQueueFull && metrics.lastError == "none"
 }
+
+/**
+ * 满环的健康报告会缓存 250 ms，比首次完成的 220 ms 窗口还长。暂停后从满环恢复时，
+ * 缓存里可能还是刚启动那一刻的零完成，重启会断一下声音，所以先用新报告再确认一次
+ */
+internal inline fun isFirstCompletionStallConfirmed(cachedReport: String, freshReport: () -> String): Boolean =
+    isNativeTransportStalledBeforeFirstCompletion(cachedReport) &&
+        isNativeTransportStalledBeforeFirstCompletion(freshReport())
 
 private fun String.hasTransfersInFlightWithoutCompletion(): Boolean =
     valueAfter("completedTransfers")?.toIntOrNull() == 0 && valueAfter("inFlight")?.toIntOrNull() != 0

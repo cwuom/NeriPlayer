@@ -8,16 +8,34 @@ import Synchronization
 /// 找不到时最多是文字没有换，不影响别的。没有模组改文字时什么都不装
 nonisolated enum ReplacedTexts {
     private static let table = Mutex<[String: String]>([:])
-    private static let saved = "mod.texts"
+    private static let saved = "mod.texts", savedBy = "mod.texts.by"
 
     static func restore(_ defaults: UserDefaults = .standard) {
-        if let last = defaults.dictionary(forKey: saved) as? [String: String], !last.isEmpty { apply(last) }
+        let last = remembered(defaults)
+        if !last.isEmpty { apply(last) }
+    }
+
+    /// 存的是界面上的键，换个版本同一个键可能已经是另一处的字，所以只认这一版自己存的。别的版本存的等模组重新说
+    static func remembered(_ defaults: UserDefaults, by app: String = AppVersion.installed) -> [String: String] {
+        guard defaults.string(forKey: savedBy) == app else { return [:] }
+        return defaults.dictionary(forKey: saved) as? [String: String] ?? [:]
+    }
+
+    static func remember(_ texts: [String: String], _ defaults: UserDefaults = .standard, by app: String = AppVersion.installed) {
+        defaults.set(texts.isEmpty ? nil : texts, forKey: saved)
+        defaults.set(texts.isEmpty ? nil : app, forKey: savedBy)
+    }
+
+    /// 在安全模式里停用了模组。这时应用多半还没有读过模组，但后台任务可能已经读过
+    static func forget() {
+        remember([:])
+        table.withLock { $0 = [:] }
     }
 
     /// 返回有没有变化
     static func set(_ texts: [String: String], _ defaults: UserDefaults = .standard) -> Bool {
         guard table.withLock({ $0 != texts }) else { return false }
-        defaults.set(texts.isEmpty ? nil : texts, forKey: saved)
+        remember(texts, defaults)
         apply(texts)
         return true
     }

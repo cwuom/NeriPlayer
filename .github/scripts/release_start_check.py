@@ -17,6 +17,8 @@ import zipfile
 PACKAGE = "moe.ouom.neriplayer"
 ACTIVITY = f"{PACKAGE}/{PACKAGE}.activity.MainActivity"
 PASSWORD = "throwaway"
+# 每次启动前写进日志：清空日志可能失败，靠它分清哪些行是这次启动的
+LOG_MARK = "NeriReleaseCheck"
 
 
 def run(command, check=True, timeout=60) -> str:
@@ -38,6 +40,12 @@ def run(command, check=True, timeout=60) -> str:
     return result.stdout
 
 
+def device_abis() -> list[str]:
+    """Return the ABIs of the device, best first. An emulator can drop out for a moment between two checks."""
+    run(["adb", "wait-for-device"])
+    return run(["adb", "shell", "getprop", "ro.product.cpu.abilist"]).strip().split(",")
+
+
 def apk_abis(apk: Path) -> set[str]:
     with zipfile.ZipFile(apk) as archive:
         return {match.group(1) for name in archive.namelist() if (match := re.match(r"lib/([^/]+)/", name))}
@@ -57,9 +65,12 @@ def sign(apk: Path, directory: Path, android_home: Path) -> Path:
                      key=lambda path: [int(part) for part in re.findall(r"\d+", path.parent.name)])
     if not signers:
         raise RuntimeError(f"No apksigner in {android_home}/build-tools")
-    keystore, signed = directory / "throwaway.jks", directory / "signed.apk"
-    run(["keytool", "-genkeypair", "-keystore", keystore, "-storepass", PASSWORD, "-keypass", PASSWORD,
-         "-alias", "start", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2", "-dname", "CN=start check"])
+    # 新旧两个包可能同名，不能签到同一个文件里
+    keystore, signed = directory / "throwaway.jks", directory / f"signed-{len(list(directory.glob('signed-*')))}-{apk.name}"
+    # 同一个目录里的安装包用同一把钥匙，新版才能覆盖安装旧版
+    if not keystore.exists():
+        run(["keytool", "-genkeypair", "-keystore", keystore, "-storepass", PASSWORD, "-keypass", PASSWORD,
+             "-alias", "start", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2", "-dname", "CN=start check"])
     run([signers[-1], "sign", "--ks", keystore, "--ks-pass", f"pass:{PASSWORD}", "--out", signed, apk])
     return signed
 
@@ -91,6 +102,7 @@ def start_once(name: str, output: Path, seconds: int, adb=run, sleep=time.sleep)
     try:
         adb(["adb", "shell", "am", "force-stop", PACKAGE])
         adb(["adb", "logcat", "-b", "all", "-c"], False)
+        adb(["adb", "shell", "log", "-t", LOG_MARK, name])
         launch = adb(["adb", "shell", "am", "start", "-W", "-n", ACTIVITY], False)
         sleep(seconds)
         # 读不到崩溃记录或界面状态也算失败，不能当成没有崩溃；pidof 找不到进程时本来就返回非零
@@ -114,7 +126,7 @@ def main(argv=None) -> int:
     parser.add_argument("--seconds", type=int, default=20, help="how long the app has to stay up after a start")
     arguments = parser.parse_args(argv)
     arguments.output.mkdir(parents=True, exist_ok=True)
-    supported = run(["adb", "shell", "getprop", "ro.product.cpu.abilist"]).strip().split(",")
+    supported = device_abis()
     apk = choose_apk(list(arguments.apk_dir.rglob("*.apk")), supported)
     print(f"Starting {apk.name} on a device with {supported}", flush=True)
     with tempfile.TemporaryDirectory() as directory:

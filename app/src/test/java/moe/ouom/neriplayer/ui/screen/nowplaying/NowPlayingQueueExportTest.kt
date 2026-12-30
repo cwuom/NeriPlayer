@@ -30,14 +30,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -60,18 +59,10 @@ class NowPlayingQueueExportTest {
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private val songs = (1..3).map { song(it) }
-    private var originalProcessName: String? = null
 
     @Before
     fun prepareContainer() {
-        originalProcessName = application.applicationInfo.processName
-        application.applicationInfo.processName = Application.getProcessName()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
-    }
-
-    @After
-    fun restoreProcessName() {
-        application.applicationInfo.processName = originalProcessName
+        startTestContainer(application)
     }
 
     @Test

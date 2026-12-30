@@ -128,7 +128,7 @@
     <string name="onboarding_controls_preview_lyric_12">Let the new words meet the wine</string>
     <string name="onboarding_learning_title">Things to try next</string>
     <string name="onboarding_learning_now_playing_title">Now Playing</string>
-    <string name="onboarding_learning_now_playing_desc">Tap the mini player, then swipe between cover and lyrics</string>
+    <string name="onboarding_learning_now_playing_desc">Tap the mini player to open it. Swipe the cover to change songs, or swipe left below it for lyrics</string>
     <string name="onboarding_learning_lyrics_title">Advanced lyrics</string>
     <string name="onboarding_learning_lyrics_desc">Scrolls line by line, with translations. Long-press a line to share.</string>
     <string name="onboarding_learning_playlist_selection_title">Long-press a playlist song</string>

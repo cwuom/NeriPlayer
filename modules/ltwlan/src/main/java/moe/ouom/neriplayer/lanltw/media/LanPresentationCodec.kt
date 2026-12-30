@@ -12,12 +12,15 @@ object LanPresentationCodec {
     fun encode(value: LanSharedPresentation): ByteArray =
         encodeJson(value).also { check(it.size <= MAX_BYTES) { "METADATA_LIMIT" } }
 
+    /** 歌词装不下或有错时先去掉译文和音译，原文还能送到；还不行才整份不送 */
     internal fun encodeForTransfer(value: LanSharedPresentation): ByteArray {
-        if (validLyrics(value)) {
-            val bytes = encodeJson(value)
+        val plain = value.copy(translations = emptyList(), romanized = emptyList())
+        for (choice in listOf(value, plain)) {
+            if (!validLyrics(choice)) continue
+            val bytes = encodeJson(choice)
             if (bytes.size <= MAX_BYTES) return bytes
         }
-        return encode(value.copy(lyrics = emptyList(), translations = emptyList(), romanized = emptyList()))
+        return encode(plain.copy(lyrics = emptyList()))
     }
 
     fun decode(bytes: ByteArray): LanSharedPresentation {

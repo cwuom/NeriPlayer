@@ -13,11 +13,13 @@ import moe.ouom.neriplayer.lyrics.parser.withoutLyricCredits
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -40,6 +42,7 @@ import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeSyllable
 import com.mocharealm.accompanist.lyrics.core.model.synced.SyncedLine
 import com.mocharealm.accompanist.lyrics.core.parser.AutoParser
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.movesWithEveryFrame
 import moe.ouom.neriplayer.data.settings.lyrics.scaledLyricFontSize
 import kotlin.math.abs
 import kotlin.math.max
@@ -105,6 +108,91 @@ fun AdvancedLyricsView(
         return
     }
 
+    val safeCurrentPosition = (currentTimeMs + lyricOffsetMs)
+        .coerceAtLeast(0L)
+        .coerceAtMost(Int.MAX_VALUE.toLong())
+    val initialIndex = remember {
+        initialAdvancedLyricIndex(syncedLyrics.lines, safeCurrentPosition.toInt(), animateViewportScroll)
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    // 进度一秒更新好几次，只放进状态让列表自己读。下面那层的参数不变，排版和各行歌词就不用跟着重组
+    val listPosition = rememberUpdatedState(safeCurrentPosition.toInt())
+    val movesWithEveryFrame = remember(syncedLyrics) { syncedLyrics.movesWithEveryFrame() }
+    // 没有逐字歌词也没有呼吸点时，没有内容需要逐帧时间，不必让屏幕一直唤醒
+    val renderPositionProvider = if (movesWithEveryFrame) {
+        rememberInterpolatedPlaybackPositionProvider(
+            currentTimeMs = safeCurrentPosition,
+            isPlaying = isPlaying,
+            playbackSpeed = playbackSpeed,
+            frameIntervalNanos = if (lowPowerRendering) {
+                InterpolatedPlaybackLowPowerFrameIntervalNanos
+            } else {
+                InterpolatedPlaybackDefaultFrameIntervalNanos
+            }
+        )
+    } else {
+        null
+    }
+
+    AdvancedLyricsList(
+        syncedLyrics = syncedLyrics,
+        lyrics = lyrics,
+        listState = listState,
+        currentPosition = { listPosition.value },
+        renderCurrentPosition = renderPositionProvider,
+        modifier = modifier,
+        textColor = textColor,
+        lyricFontScale = lyricFontScale,
+        translationFontScale = translationFontScale,
+        baseFontSizeSp = baseFontSizeSp,
+        showLyricTranslation = showLyricTranslation,
+        lyricBlurEnabled = lyricBlurEnabled,
+        lyricBlurAmount = lyricBlurAmount,
+        animateViewportScroll = animateViewportScroll,
+        userScrollEnabled = userScrollEnabled,
+        lowPowerRendering = lowPowerRendering,
+        useAdditiveBlend = useAdditiveBlend,
+        offset = offset,
+        keepAliveZone = keepAliveZone,
+        playedLyricViewportFraction = playedLyricViewportFraction,
+        topFadeLength = topFadeLength,
+        bottomFadeLength = bottomFadeLength,
+        bottomContentInset = bottomContentInset,
+        brightness = brightness,
+        onLyricLongClick = onLyricLongClick,
+        onSeekTo = onSeekTo
+    )
+}
+
+@Composable
+private fun AdvancedLyricsList(
+    syncedLyrics: SyncedLyrics,
+    lyrics: List<LyricEntry>,
+    listState: LazyListState,
+    currentPosition: () -> Int,
+    renderCurrentPosition: (() -> Int)?,
+    modifier: Modifier,
+    textColor: Color,
+    lyricFontScale: Float,
+    translationFontScale: Float,
+    baseFontSizeSp: Float,
+    showLyricTranslation: Boolean,
+    lyricBlurEnabled: Boolean,
+    lyricBlurAmount: Float,
+    animateViewportScroll: Boolean,
+    userScrollEnabled: Boolean,
+    lowPowerRendering: Boolean,
+    useAdditiveBlend: Boolean,
+    offset: Dp,
+    keepAliveZone: Dp,
+    playedLyricViewportFraction: Float,
+    topFadeLength: Dp,
+    bottomFadeLength: Dp,
+    bottomContentInset: Dp,
+    brightness: LyricBrightness,
+    onLyricLongClick: ((LyricEntry) -> Unit)?,
+    onSeekTo: (Long) -> Unit
+) {
     val lineSpacingScale = LocalLyricLineSpacingScale.current
     val normalFontSize = scaledLyricFontSize(baseFontSizeSp, lyricFontScale).sp
     val accompanimentFontSize = scaledLyricFontSize(baseFontSizeSp * 0.62f, lyricFontScale).sp
@@ -140,23 +228,6 @@ fun AdvancedLyricsView(
         )
     }
     val blurDelta = (lyricBlurAmount * 0.45f).coerceIn(0f, 4f)
-    val safeCurrentPosition = (currentTimeMs + lyricOffsetMs)
-        .coerceAtLeast(0L)
-        .coerceAtMost(Int.MAX_VALUE.toLong())
-    val initialIndex = remember {
-        initialAdvancedLyricIndex(syncedLyrics.lines, safeCurrentPosition.toInt(), animateViewportScroll)
-    }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
-    val renderPositionProvider = rememberInterpolatedPlaybackPositionProvider(
-        currentTimeMs = safeCurrentPosition,
-        isPlaying = isPlaying,
-        playbackSpeed = playbackSpeed,
-        frameIntervalNanos = if (lowPowerRendering) {
-            InterpolatedPlaybackLowPowerFrameIntervalNanos
-        } else {
-            InterpolatedPlaybackDefaultFrameIntervalNanos
-        }
-    )
 
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
@@ -178,8 +249,8 @@ fun AdvancedLyricsView(
             KaraokeLyricsView(
                 listState = listState,
                 lyrics = syncedLyrics,
-                currentPosition = { safeCurrentPosition.toInt() },
-                renderCurrentPosition = renderPositionProvider,
+                currentPosition = currentPosition,
+                renderCurrentPosition = renderCurrentPosition,
                 onLineClicked = { line -> onSeekTo(line.start.toLong()) },
                 onLinePressed = { line ->
                     val entry = resolvePressedLyricEntry(line, lyrics)

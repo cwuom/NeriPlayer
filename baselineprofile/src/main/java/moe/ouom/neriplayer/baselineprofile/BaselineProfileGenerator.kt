@@ -9,7 +9,8 @@ import org.junit.runner.RunWith
 /**
  * 生成 app/src/release/generated/baselineProfiles 下的 baseline / startup profile：
  * ./gradlew :app:generateBaselineProfile
- * 需要已连接 API 33+ 的模拟器或设备（更低版本需 root）。
+ * 需要已连接 API 33+ 的模拟器或设备（更低版本需 root），播客那一段还要能上网。
+ * 播放页、选歌托盘这类主路径改名或搬家以后要重新生成，旧的规则对不上新的类，用户第一次打开时就会先解释执行。
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -72,6 +73,45 @@ class BaselineProfileGenerator {
         openBenchmarkPlaylist()
         repeat(OPEN_SONG_ROUNDS) { round -> playSongAndOpenNowPlaying(index = round) }
         scrollAndSkipInPlaylist()
+    }
+
+    /** 播放页里滑动封面和看歌词，再从歌单里选歌排队。两种样式画封面的代码不一样，各走一遍。 */
+    @Test
+    fun playerStylesAndQueue() = rule.collect(packageName = targetPackage) {
+        killProcess()
+        setOnboardingCompleted(true)
+        preparePlaybackFixture()
+        killProcess()
+        pressHome()
+        startActivityAndWait()
+        waitForMainScreen()
+        openBenchmarkPlaylist()
+        setNowPlayingStyle("vinyl")
+        openNowPlaying(index = 0)
+        swipeCovers()
+        readLyricsFromRecord()
+        closeNowPlaying()
+        setNowPlayingStyle("cover")
+        openNowPlaying(index = 1)
+        swipeCovers()
+        closeNowPlaying()
+        queueSelectedSongs()
+    }
+
+    /** 播客的列表和详情，要有网络。 */
+    @Test
+    fun podcasts() {
+        clearTargetAppData()
+        rule.collect(packageName = targetPackage) {
+            killProcess()
+            setOnboardingCompleted(true)
+            useMainlandContent()
+            killProcess()
+            pressHome()
+            startActivityAndWait()
+            waitForMainScreen()
+            browsePodcasts()
+        }
     }
 
     private companion object {

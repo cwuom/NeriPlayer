@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Höchste Rate anfragen. Das System kann sie begrenzen.</string>
     <string name="settings_hide_tablet_navigation_bar">Navigationsleiste im Querformat ausblenden</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Nur Tablets. Auf Autodisplays ausgeschaltet lassen.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Mini-Player beim Scrollen ausblenden</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Blendet die untere Wiedergabekarte beim Herunterscrollen aus und beim Hochscrollen oder Seitenwechsel wieder ein</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Beenden nach Pause von</string>
     <string name="settings_playback_idle_shutdown_off">Nie</string>
     <string name="settings_playback_background_recovery">Hintergrundwiedergabe fortsetzen</string>
@@ -69,7 +71,7 @@
     <string name="settings_home_radar_visible">Inhalte des Radars</string>
     <string name="settings_home_recommended_visible">Inhalte empfohlener Playlists</string>
     <string name="settings_home_podcast_order">Unterbereiche der NetEase-Podcasts</string>
-    <string name="settings_home_podcast_order_desc">Empfohlene und beliebte Podcasts</string>
+    <string name="settings_home_podcast_order_desc">Kategorien, empfohlene und beliebte Podcasts</string>
     <string name="settings_home_podcast_visible">Inhalte der NetEase-Podcasts</string>
     <string name="settings_home_sub_section_expand">%1$s-Unterbereiche ausklappen</string>
     <string name="settings_home_sub_section_collapse">%1$s-Unterbereiche einklappen</string>

@@ -25,7 +25,7 @@ class HomeOrderExampleTest {
     fun setUp() {
         HostEngine.require()
         harness = ModTestHarness(folder.root)
-        runBlocking { harness.install(File(System.getProperty("neri.mod.docs"), "examples/home-order.js").readText()) }
+        runBlocking { harness.install(File(System.getProperty("neri.mod.examples"), "home-order.js").readText()) }
     }
 
     @After

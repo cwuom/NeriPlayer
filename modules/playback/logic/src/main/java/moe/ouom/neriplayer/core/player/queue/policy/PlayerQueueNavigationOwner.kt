@@ -103,6 +103,10 @@ object PlayerQueueNavigationOwner {
         return index
     }
 
+    /** 离 [currentIndex] 有 [distance] 首的地方有没有歌。要重新洗牌时 [indexBeside] 说不出是哪一首，这里照样是有 */
+    fun hasSongBeside(queueSize: Int, currentIndex: Int, distance: Int, repeatMode: Int): Boolean =
+        queueSize > 1 && (repeatMode != QueueRepeatMode.OFF || currentIndex + distance in 0 until queueSize)
+
     private fun wrappedNextStep(repeatMode: Int, force: Boolean): QueueNavigationStep? = when {
         force || repeatMode == QueueRepeatMode.ALL -> QueueNavigationStep(0, reshuffleAtWrap = true)
         // 单曲循环只约束自动续播: 手动切歌在队尾仍要能回到开头, 否则最后一首的"下一首"完全失效
@@ -162,18 +166,10 @@ object PlayerQueueNavigationOwner {
         fallbackIndex: Int,
         identity: QueueSongIdentity,
     ): PlayerQueueSnapshot? {
-        val restoreOrder = resolvePlayerQueueRestoreOrder(
-            restorePlaylist = restorePlaylist,
-            currentSong = currentSong,
-            fallbackIndex = fallbackIndex,
-            identity = identity,
-        ) ?: return null
-        val latestSongs = reorderQueueSongsPreservingLatestMetadata(
-            currentQueue = current.playlist,
-            requestedQueue = restoreOrder.playlist,
-            identity = identity,
-        ) ?: return null
-        return selectedRestoredQueue(latestSongs, currentSong, restoreOrder.currentIndex, identity)
+        if (restorePlaylist.isNullOrEmpty()) return null
+        val restored = reorderQueue(current.playlist, restorePlaylist, fallbackIndex, identity) ?: return null
+        val position = currentSong?.let { restored.positions.getOrNull(current.currentIndex) } ?: fallbackIndex
+        return selectedRestoredQueue(restored.songs, currentSong, position, identity)
     }
 
     private fun selectedRestoredQueue(

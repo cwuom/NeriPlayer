@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
@@ -48,12 +49,21 @@ internal data class BiliProfile(val mid: Long, val name: String, val avatarUrl: 
 internal class BiliApi(private val http: HttpTransport) {
     private val lock = Mutex()
     private var loginCookies: Map<String, String> = emptyMap()
+
+    /** [loginCookies] 是哪个账号的 */
+    private var loginUser: String? = null
     private var anonymousCookies: Map<String, String> = emptyMap()
     private var anonymousAt = 0L
     private var mixinKey: String? = null
     private var mixinAt = 0L
 
-    suspend fun setCookies(cookies: Map<String, String>) = lock.withLock { loginCookies = cookies }
+    /** 看过详情的单 P 视频，要放的时候不用再问一遍它的那一 P */
+    private val onlyParts = LinkedHashMap<String, Long>()
+
+    suspend fun setCookies(cookies: Map<String, String>, userId: String? = null) = lock.withLock {
+        loginCookies = cookies
+        loginUser = userId
+    }
 
     // region 搜索与列表
 
@@ -111,12 +121,14 @@ internal class BiliApi(private val http: HttpTransport) {
         val title = data.string("title") ?: ref.title
         val cover = httpsUrl(data.string("pic")) ?: ref.coverUrl
         val pages = data.list("pages")
+        pages.singleOrNull().long("cid")?.let { rememberOnlyPart(ref.id, it) }
         val songs = pages.mapNotNull { page ->
             val cid = page.long("cid") ?: return@mapNotNull null
             Song(
                 platform = Platform.BILIBILI,
                 id = ref.id,
-                partId = cid,
+                // 只有一 P 的和搜索结果、收藏夹里的是同一首，安卓也这样认
+                partId = if (pages.size > 1) cid else 0,
                 title = if (pages.size > 1) page.string("part") ?: title else title,
                 artist = owner.string("name").orEmpty(),
                 album = if (pages.size > 1) title else "",
@@ -147,18 +159,35 @@ internal class BiliApi(private val http: HttpTransport) {
                 )
             }
 
-    /** 收藏夹里所有视频的数字编号，不含音频和合集 */
-    suspend fun favoriteIds(folder: Long): List<Long> =
-        get(appendQuery("https://api.bilibili.com/x/v3/fav/resource/ids", mapOf("media_id" to folder.toString(), "platform" to "web")))
-            .requireBiliOk("favorite ids").list("data").filter { it.int("type") == 2 }.mapNotNull { it.long("id") }
+    /**
+     * 收藏夹里每一样东西的类型和数字编号，平台最多给一千个，正好给满时后面可能还有
+     *
+     * 空收藏夹会明确给出空数组。没给，或者有一个读不懂时抛出：少报一个，就看不出已经给满了
+     */
+    suspend fun favoriteIds(folder: Long): List<Pair<Int, Long>> {
+        val named = get(appendQuery("https://api.bilibili.com/x/v3/fav/resource/ids", mapOf("media_id" to folder.toString(), "platform" to "web")))
+            .requireBiliOk("favorite ids")["data"] as? JsonArray ?: throw unreadable(folder.toString())
+        return named.map { item ->
+            val type = item.int("type")?.takeIf { it > 0 } ?: throw unreadable(folder.toString())
+            type to (item.resourceId() ?: throw unreadable(folder.toString()))
+        }
+    }
+
+    private fun JsonElement.resourceId(): Long? = long("id")?.takeIf { it > 0 }
+
+    private fun unreadable(folder: String) = NeriException(ErrorKind.BAD_RESPONSE, "bilibili did not say what is in the folder $folder")
 
     /** 只有自己看得到的新收藏夹，返回编号 */
     suspend fun createFavorites(title: String): Long =
         act("https://api.bilibili.com/x/v3/fav/folder/add", mapOf("title" to title, "privacy" to "1"))["data"].long("id")
             ?: throw NeriException(ErrorKind.BAD_RESPONSE, "bilibili did not say which folder was created")
 
-    suspend fun addFavorite(folder: Long, aid: Long) {
-        act("https://api.bilibili.com/x/v3/fav/resource/deal", mapOf("rid" to aid.toString(), "type" to "2", "add_media_ids" to folder.toString()))
+    /** 已经在收藏夹里时返回 false */
+    suspend fun addFavorite(folder: Long, aid: Long): Boolean {
+        val answer = send("https://api.bilibili.com/x/v3/fav/resource/deal", mapOf("rid" to aid.toString(), "type" to "2", "add_media_ids" to folder.toString()))
+        if (answer.int("code") == ALREADY_SAVED) return false
+        answer.requireBiliOk("action")
+        return true
     }
 
     suspend fun removeFavorites(folder: Long, aids: List<Long>) {
@@ -172,23 +201,44 @@ internal class BiliApi(private val http: HttpTransport) {
     suspend fun favoriteFolder(ref: CollectionRef, isWhole: Boolean = false): CollectionDetail {
         val songs = ArrayList<Song>()
         var cover = ref.coverUrl
+        readFavorites(ref.id, isWhole) { data ->
+            cover = cover ?: httpsUrl(data["info"].string("cover"))
+            data.list("medias").mapNotNullTo(songs) { it.toFavoriteSong() }
+        }
+        return CollectionDetail(ref.copy(coverUrl = cover, trackCount = songs.size), songs = songs)
+    }
+
+    /** 收藏夹里所有视频的数字编号，失效的也算。一页页翻，读不完就抛出 */
+    suspend fun favoriteVideoIds(folder: Long): List<Long> = buildList {
+        readFavorites(folder.toString(), isWhole = true) { data ->
+            data.list("medias").filter { it.int("type") == 2 }.mapNotNullTo(this) { it.resourceId() }
+        }
+    }
+
+    private suspend fun readFavorites(folder: String, isWhole: Boolean, read: (JsonElement?) -> Unit) {
         var page = 1
         while (page <= MAX_FAVORITE_PAGES) {
             val data = get(
                 appendQuery(
                     "https://api.bilibili.com/x/v3/fav/resource/list",
-                    mapOf("media_id" to ref.id, "pn" to page.toString(), "ps" to "20", "order" to "mtime", "platform" to "web")
+                    mapOf("media_id" to folder, "pn" to page.toString(), "ps" to "20", "order" to "mtime", "platform" to "web")
                 )
             ).requireBiliOk("favorite folder")["data"]
-            cover = cover ?: httpsUrl(data["info"].string("cover"))
-            data.list("medias").mapNotNullTo(songs) { it.toFavoriteSong() }
+            if (isWhole && !data.describes(folder)) throw unreadable(folder)
+            read(data)
             if (!data.bool("has_more")) break
             page++
-            if (isWhole && page > MAX_FAVORITE_PAGES) throw NeriException(ErrorKind.BAD_RESPONSE, "the folder ${ref.id} is too long to be read completely")
+            if (isWhole && page > MAX_FAVORITE_PAGES) throw NeriException(ErrorKind.BAD_RESPONSE, "the folder $folder is too long to be read completely")
             // 连续翻页太快会触发 412 风控
             delay(PAGE_GAP_MS)
         }
-        return CollectionDetail(ref.copy(coverUrl = cover, trackCount = songs.size), songs = songs)
+    }
+
+    /** 成功却没说是哪个收藏夹，没带内容这个字段，或者给了条目却一个都读不懂，都不等于空的 */
+    private fun JsonElement?.describes(folder: String): Boolean {
+        val items = list("medias")
+        if (this !is JsonObject || "medias" !in this || this["info"].string("id") != folder) return false
+        return items.isEmpty() || items.any { it.resourceId() != null }
     }
 
     private fun JsonElement.toFavoriteSong(): Song? {
@@ -207,7 +257,12 @@ internal class BiliApi(private val http: HttpTransport) {
     }
 
     suspend fun profile(): BiliProfile? {
-        val data = get(NAV_URL)["data"]
+        val answer = get(NAV_URL)
+        if (answer.int("code") == SIGNED_OUT) return null
+        // 被风控拦下来不等于没登录
+        if (answer.asksForVerification()) throw NeriException(ErrorKind.RATE_LIMITED, "bilibili wants a verification")
+        val data = answer.requireBiliOk("profile")["data"]
+        if (data.string("isLogin") == null) throw NeriException(ErrorKind.BAD_RESPONSE, "bilibili did not say who is signed in")
         if (!data.bool("isLogin")) return null
         return BiliProfile(
             mid = data.long("mid") ?: return null,
@@ -264,10 +319,20 @@ internal class BiliApi(private val http: HttpTransport) {
         return song.partId.takeIf { it > 0 } ?: partId(bvid, page)
     }
 
-    private suspend fun partId(bvid: String, page: Int): Long =
-        get(appendQuery("https://api.bilibili.com/x/player/pagelist", mapOf("bvid" to bvid)))
+    /** 看过详情、只有一 P 的视频，那一 P 的编号 */
+    internal suspend fun onlyPart(bvid: String): Long? = lock.withLock { onlyParts[bvid] }
+
+    private suspend fun rememberOnlyPart(bvid: String, cid: Long) = lock.withLock {
+        if (onlyParts.size >= MAX_ONLY_PARTS) onlyParts.remove(onlyParts.keys.first())
+        onlyParts[bvid] = cid
+    }
+
+    private suspend fun partId(bvid: String, page: Int): Long {
+        if (page == 1) onlyPart(bvid)?.let { return it }
+        return get(appendQuery("https://api.bilibili.com/x/player/pagelist", mapOf("bvid" to bvid)))
             .requireBiliOk("page list").list("data").getOrNull(page - 1).long("cid")
             ?: throw NeriException(ErrorKind.UNAVAILABLE, "bilibili video has no part $page: $bvid")
+    }
 
     private suspend fun audioStreams(bvid: String, cid: Long): List<BiliAudioStreamInfo> {
         repeat(EMPTY_AUDIO_RETRIES) { attempt ->
@@ -346,9 +411,13 @@ internal class BiliApi(private val http: HttpTransport) {
         parseJsonObject(response.requireSuccess("bilibili").text())
     }
 
-    /** 以登录的账号做一次操作。结果不明时不重试，免得同一条评论发两遍 */
-    internal suspend fun act(url: String, form: Map<String, String>): JsonObject = withContext(Dispatchers.Default) {
-        val cookies = lock.withLock { loginCookies }
+    /** 以登录的账号做一次操作，写明了 [userId] 就只能是那个账号。结果不明时不重试，免得同一条评论发两遍 */
+    internal suspend fun act(url: String, form: Map<String, String>, userId: String? = null): JsonObject = send(url, form, userId).requireBiliOk("action")
+
+    /** 平台拒绝时也把回答交出去，由调用的地方看是为什么 */
+    private suspend fun send(url: String, form: Map<String, String>, userId: String? = null): JsonObject = withContext(Dispatchers.Default) {
+        val (cookies, owner) = lock.withLock { loginCookies to loginUser }
+        if (userId != null && userId != owner) throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to this bilibili account")
         val csrf = cookies["bili_jct"].takeUnless { cookies["SESSDATA"].isNullOrBlank() || it.isNullOrBlank() }
             ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "bilibili login needed")
         val response = http.execute(
@@ -359,13 +428,16 @@ internal class BiliApi(private val http: HttpTransport) {
                 body = encodeQuery(form + ("csrf" to csrf)).encodeToByteArray()
             )
         )
-        parseJsonObject(response.requireSuccess("bilibili action").text()).requireBiliOk("action")
+        parseJsonObject(response.requireSuccess("bilibili action").text())
     }
 
     /** 记到观看历史里，[seconds] 是播放位置，-1 表示看完了。账号暂停了历史记录时什么都不发 */
     suspend fun reportProgress(bvid: String, part: Long, seconds: Long) {
-        if (lock.withLock { loginCookies["SESSDATA"].isNullOrBlank() }) return
+        val login = lock.withLock { loginCookies["SESSDATA"] }
+        if (login.isNullOrBlank()) return
         if (get("https://api.bilibili.com/x/v2/history/shadow").requireBiliOk("history switch").bool("data")) return
+        // 问的工夫换了账号，不能记到新的那个头上
+        if (lock.withLock { loginCookies["SESSDATA"] } != login) return
         act(
             "https://api.bilibili.com/x/click-interface/web/heartbeat",
             mapOf("bvid" to bvid, "cid" to part.toString(), "type" to "3", "played_time" to seconds.toString())
@@ -442,6 +514,10 @@ internal class BiliApi(private val http: HttpTransport) {
         internal val STREAM_HEADERS = mapOf("Referer" to REFERER, "User-Agent" to USER_AGENT)
         private const val NAV_URL = "https://api.bilibili.com/x/web-interface/nav"
         private const val MUSIC_ZONE = "3"
+        private const val SIGNED_OUT = -101
+        /** 要收藏的已经在收藏夹里 */
+        private const val ALREADY_SAVED = 11201
+        private const val MAX_ONLY_PARTS = 200
         /** DASH 16 与 Hi-Res 相关标志位 */
         private const val DASH_FLAGS = "4048"
         private const val VERIFICATION_RETRIES = 2

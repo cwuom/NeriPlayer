@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab
 import androidx.work.Data
 import androidx.work.WorkInfo
 import java.util.UUID
+import moe.ouom.neriplayer.core.download.storage.migration.migrationProgressToWorkData
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.migration.composePersistedMigrationReadResults
@@ -115,4 +116,39 @@ class SettingsDownloadDirectoryMigrationSnapshotTest {
         assertTrue(snapshot.shouldPreserveUi)
         assertFalse(snapshot.shouldResume)
     }
+
+    @Test
+    fun `a running move shows whichever count is further along`() {
+        assertEquals(3, shownFiles(savedByStore = 2, reportedByWorker = 3))
+        assertEquals(3, shownFiles(savedByStore = 3, reportedByWorker = 2))
+        assertEquals(2, shownFiles(savedByStore = null, reportedByWorker = 2))
+        assertEquals(2, shownFiles(savedByStore = 2, reportedByWorker = null))
+    }
+
+    private fun shownFiles(savedByStore: Int?, reportedByWorker: Int?): Int? {
+        val work = mock(WorkInfo::class.java)
+        `when`(work.id).thenReturn(UUID.fromString("22222222-2222-2222-2222-222222222222"))
+        `when`(work.state).thenReturn(WorkInfo.State.RUNNING)
+        `when`(work.progress).thenReturn(reportedByWorker?.let { migrationProgressToWorkData(copied(it)) } ?: Data.EMPTY)
+        return composePersistedMigrationUiSnapshot(
+            request = null,
+            journal = null,
+            workInfos = listOf(work),
+            readProgress = { savedByStore?.let(::copied) },
+            checkpointReadFailed = false
+        ).progress?.processedFiles
+    }
+
+    private fun copied(files: Int) = MigrationProgress(
+        stage = MigrationStage.COPYING,
+        totalFiles = 4,
+        processedFiles = files,
+        copiedFiles = files,
+        copiedBytes = files * 10L,
+        totalBytes = 40,
+        metadataFilesProcessed = 0,
+        metadataFilesTotal = 4,
+        cleanupFilesProcessed = 0,
+        cleanupFilesTotal = 4
+    )
 }

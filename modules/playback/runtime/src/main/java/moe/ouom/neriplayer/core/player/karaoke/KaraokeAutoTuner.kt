@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.karaoke
 
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeHeat
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_OVERLAP_PERCENT_MIN
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDeviceAdvice
@@ -19,7 +20,7 @@ private const val SAVER_BUDGET_PERCENT = 70
 
 /**
  * 自动档的决策：机型推荐是起点，再按省电模式、温度和实测速度调整
- * 其余档位照用户选的参数执行，不替用户改
+ * 其余档位照用户选的参数执行，只有系统已经明显降频时才一起降低负载
  */
 internal class KaraokeAutoTuner {
     private var relief = 0
@@ -74,26 +75,34 @@ internal class KaraokeAutoTuner {
         settings: KaraokeSettings,
         advice: KaraokeDeviceAdvice,
         condition: KaraokePowerCondition,
-        coolingDown: Boolean = condition.warm
+        heat: KaraokeHeat = KaraokeHeat().next(condition)
     ): KaraokeTuning {
         val automatic = settings.performanceMode == KaraokePerformanceMode.AUTO
-        val hot = condition.warm || coolingDown
-        powerLimited = automatic && (hot || condition.powerSave)
+        val hot = heat.forced || (automatic && heat.easing)
+        powerLimited = hot || (automatic && condition.powerSave)
         val allowAcceleration = automatic && !powerLimited && condition.cool
         if (allowAcceleration != canAccelerate) {
             // 受限时的慢窗口不代表设备在正常温度下跑不动这个模型
             reset()
             canAccelerate = allowAcceleration
         }
-        if (!automatic) {
-            return advice.tuningFor(settings.performanceMode, settings.customTuning)
-        }
+        val chosen = advice.tuningFor(settings.performanceMode, settings.customTuning)
         if (powerLimited) {
             val ceiling = if (hot) WARM_BUDGET_PERCENT else SAVER_BUDGET_PERCENT
-            return advice.efficient.copy(cpuBudgetPercent = minOf(advice.efficient.cpuBudgetPercent, ceiling))
+            val custom = settings.performanceMode == KaraokePerformanceMode.CUSTOM
+            val tuning = if (custom) advice.efficient.lighterOf(chosen) else advice.efficient
+            return tuning.copy(cpuBudgetPercent = minOf(tuning.cpuBudgetPercent, ceiling))
         }
-        return relieve(advice.balanced, advice.maxThreads)
+        return if (automatic) relieve(chosen, advice.maxThreads) else chosen
     }
+
+    // 自定义的参数可能比省电档还省，限制负载时不能反而调高
+    // 占用上限除外：受限时快断流也不放开，沿用太低的上限会一直跟不上
+    private fun KaraokeTuning.lighterOf(other: KaraokeTuning) = copy(
+        threads = minOf(threads, other.threads),
+        overlapPercent = minOf(overlapPercent, other.overlapPercent),
+        lookaheadSeconds = minOf(lookaheadSeconds, other.lookaheadSeconds)
+    )
 
     // 仅在温度正常且没有省电限制时，允许提高并行度
     private fun relieve(tuning: KaraokeTuning, maxThreads: Int): KaraokeTuning = when (relief) {

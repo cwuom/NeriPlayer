@@ -5,14 +5,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.PlaylistAction
 import moe.ouom.neriplayer.kmp.library.PlaylistHistory
 import moe.ouom.neriplayer.kmp.library.RevertOutcome
+import moe.ouom.neriplayer.kmp.library.SyncRowKind
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.library.playlistJoin
+import moe.ouom.neriplayer.kmp.library.syncRows
+import moe.ouom.neriplayer.kmp.library.toText
 
 class PlaylistHistoryTest {
     private var clock = 1_000_000L
@@ -84,6 +89,39 @@ class PlaylistHistoryTest {
         assertEquals(third, store.playlists()[2].id)
     }
 
+    /** 另一台设备时钟更快，它的删除记录比这台手机的时间还晚 */
+    @Test
+    fun anUndoneDeletionIsNewerThanItsRecordOnASlowClock() = runTest {
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, songs(2))
+        store.deletePlaylists(listOf(id))
+        val deletedAt = clock + LONG
+        context.database.transaction { execute("UPDATE playlist_deletions SET deleted_at = ? WHERE playlist_id = ?", deletedAt, id) }
+        val deletion = history.list(0).first { it.action == PlaylistAction.DELETE }
+        assertEquals(RevertOutcome.DONE, history.undo(deletion.id, 0))
+        suspend fun version() = context.database.use { queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } }
+        assertEquals(deletedAt + 1, version())
+        // 接着编辑或再删一次，也不能退回本机的时间
+        store.renamePlaylist(id, "夜跑")
+        store.addToPlaylist(id, songs(3))
+        val edited = version()!!
+        assertTrue(edited > deletedAt + 1)
+        // 第二次是旧页面上重复提交的
+        repeat(2) { store.deletePlaylists(listOf(id)) }
+        val again = context.database.use { queryOne("SELECT deleted_at FROM playlist_deletions WHERE playlist_id = ?", id) { it.getLong(0) } }
+        assertEquals(edited, again)
+    }
+
+    @Test
+    fun aNewPlaylistNeverTakesTheIdOfADeletedOne() = runTest {
+        val id = store.createPlaylist("跑步")
+        // 编号来自时钟更快的设备
+        val ahead = id + LONG
+        context.database.transaction { execute("UPDATE playlists SET id = ? WHERE id = ?", ahead, id) }
+        store.deletePlaylists(listOf(ahead))
+        assertTrue(store.createPlaylist("睡前") > ahead)
+    }
+
     @Test
     fun rollingBackUndoesEverythingAfterIt() = runTest {
         val id = store.createPlaylist("跑步")
@@ -138,6 +176,102 @@ class PlaylistHistoryTest {
         assertEquals(listOf("2", "1", "3"), ids(id))
         assertEquals(RevertOutcome.NOTHING_TO_DO, history.undo(removal.id, id))
         assertEquals(1, history.deletedByUndo(history.list(id).last().id, id).size)
+    }
+
+    @Test
+    fun aSongAddedAgainStaysWhenItsFirstAdditionIsUndone() = runTest {
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, songs(2))
+        val add = history.list(id).first()
+        store.removeFromPlaylist(id, keys(1))
+        store.addToPlaylist(id, songs(1))
+        assertEquals(RevertOutcome.PARTIAL, history.undo(add.id, id))
+        assertEquals(listOf("1"), ids(id), "后来重新加的那首是用户的新决定")
+        assertEquals(RevertOutcome.PARTIAL, history.undo(add.id, id))
+        assertEquals(listOf("1"), ids(id))
+        assertEquals(RevertOutcome.DONE, history.rollBack(add.id, id), "回退照样回到加歌之前")
+        assertTrue(ids(id).isEmpty())
+    }
+
+    @Test
+    fun aSongThatCameBackThroughUndoStillBelongsToItsAddition() = runTest {
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, songs(3))
+        val add = history.list(id).first()
+        store.removeFromPlaylist(id, keys(2))
+        history.undo(history.list(id).first().id, id)
+        assertEquals(listOf("1", "2", "3"), ids(id))
+        assertEquals(RevertOutcome.DONE, history.undo(add.id, id))
+        assertTrue(ids(id).isEmpty())
+        // 重做、连歌单一起删掉又恢复，歌都换了编号，再撤销一次
+        history.undo(history.list(id).first().id, id)
+        assertEquals(listOf("1", "2", "3"), ids(id))
+        store.deletePlaylists(listOf(id))
+        history.undo(history.list(id).first().id, id)
+        assertEquals(listOf("1", "2", "3"), ids(id))
+        assertEquals(RevertOutcome.DONE, history.undo(add.id, id))
+        assertTrue(ids(id).isEmpty())
+    }
+
+    /** 新加的歌总要排在现有的歌后面，别的设备时钟更快时，先后两次加入记的是同一个时间 */
+    @Test
+    fun aFastClockElsewhereDoesNotMixUpTwoAdditions() = runTest {
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, listOf(song("9")))
+        context.database.transaction { execute("UPDATE playlist_items SET added_at = ? WHERE playlist_id = ?", clock + LONG, id) }
+        suspend fun joinedAt() = context.database.use { playlistJoin(id, "netease:1")!!.joinedAt }
+        store.addToPlaylist(id, songs(1))
+        val add = history.list(id).first()
+        val first = joinedAt()
+        store.removeFromPlaylist(id, keys(1))
+        store.addToPlaylist(id, songs(1))
+        assertEquals(first, joinedAt())
+        assertEquals(RevertOutcome.PARTIAL, history.undo(add.id, id))
+        assertEquals(listOf("1", "9"), ids(id))
+    }
+
+    @Test
+    fun aSongAnotherDeviceAddedTooIsNotTakenAway() = runTest {
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, songs(3))
+        val add = history.list(id).first()
+        val own = tokens(id, 1)
+        // 同步把两边加入的编号合在一起；第二首是别的设备删掉又加回来的，只剩它的编号
+        setTokens(id, 1, "$own\nother:7")
+        setTokens(id, 2, "other:9")
+        assertEquals(RevertOutcome.PARTIAL, history.undo(add.id, id))
+        assertEquals(listOf("1", "2"), ids(id))
+        assertEquals(listOf("other:7", "other:9"), listOf(tokens(id, 1), tokens(id, 2)))
+        val removed = context.database.use { syncRows(SyncRowKind.SONG_DELETION, SyncPlaylistSongDeletion.serializer()) }
+            .associate { it.songId to it.removedMembershipTokens.toText() }
+        assertEquals(own, removed[1L], "只告诉别的设备取消了自己那一次")
+        assertFalse(2L in removed)
+        assertTrue(3L in removed)
+    }
+
+    /** 旧版本留下的记录只写了歌名，认不出是哪一次加的 */
+    @Test
+    fun anOldRecordOnlyTakesBackWhatWasNotAddedLater() = runTest {
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, songs(2))
+        val add = history.list(id).first()
+        context.database.transaction {
+            val payload = queryOne("SELECT payload FROM playlist_changes WHERE id = ?", add.id) { it.getText(0) }!!
+            val old = payload.replace(Regex(",\"(joinedAt\":\\d+|tokens\":\"[^\"]*\")"), "")
+            assertFalse("joinedAt" in old || "tokens" in old)
+            execute("UPDATE playlist_changes SET payload = ? WHERE id = ?", old, add.id)
+        }
+        clock += LONG
+        store.removeFromPlaylist(id, keys(1))
+        store.addToPlaylist(id, songs(1))
+        assertEquals(RevertOutcome.PARTIAL, history.undo(add.id, id))
+        assertEquals(listOf("1"), ids(id))
+    }
+
+    private suspend fun tokens(playlist: Long, song: Int) = context.database.use { playlistJoin(playlist, "netease:$song")!!.tokens.toText() }
+
+    private suspend fun setTokens(playlist: Long, song: Int, tokens: String) = context.database.transaction {
+        execute("UPDATE playlist_items SET tokens = ? WHERE playlist_id = ? AND song_key = ?", tokens, playlist, "netease:$song")
     }
 
     @Test

@@ -53,7 +53,7 @@ private val PageSearchAliases = mapOf(
         "platform"
     ),
     SettingsPage.Personalization to listOf("home", "start", "startup", "keyboard", "shouye", "qidong"),
-    SettingsPage.NowPlaying to listOf("now playing", "player", "cover", "badge", "controls", "immersive", "bofangye", "fengmian"),
+    SettingsPage.NowPlaying to listOf("now playing", "player", "cover", "vinyl", "badge", "controls", "immersive", "bofangye", "fengmian"),
     SettingsPage.Language to listOf(
         "language", "locale", "language and region", "region", "country", "yuyan",
         "界面语言", "内容语言", "语言与地区", "国家", "地区"
@@ -127,6 +127,11 @@ private val SettingSearchAliases = mapOf(
     "playback_service_idle_shutdown_minutes" to listOf("notification", "foreground", "idle", "tuichu"),
     "hide_tablet_navigation_bar" to listOf(
         "navigation bar", "system bar", "landscape", "daohanglan", "导航栏", "系统栏", "横屏", "车机"
+    ),
+    "mini_player_auto_hide_on_scroll" to listOf(
+        "mini player", "playback card", "bottom player", "auto hide", "scroll", "collapse",
+        "bofang kapian", "mini bofangqi", "zidong shouqi", "xiahua yincang",
+        "播放卡片", "迷你播放器", "底部播放条", "自动收起", "下滑隐藏", "滑动收起"
     ),
     "always_record_logs_enabled" to listOf("log", "crash", "diagnostic", "rizhi"),
     "local_only_mode" to listOf("offline", "local player", "no network", "bendi", "lixian", "离线", "本地播放器", "纯本地"),
@@ -255,6 +260,9 @@ private val SettingSearchAliases = mapOf(
         "菜单"
     ),
     "predictive_back_preview_enabled" to listOf("predictive back", "back gesture", "preview", "yuce fanhui", "预测性返回"),
+    "nowplaying_style" to listOf(
+        "vinyl", "record", "disc", "turntable", "player style", "changpian", "heijiao", "唱片", "黑胶", "碟片", "唱臂", "左右滑动", "切歌"
+    ),
     "nowplaying_immersive_mode" to listOf("immersive", "fullscreen", "status bar", "chenjin", "沉浸"),
     "nowplaying_song_title_marquee_enabled" to listOf(
         "marquee",

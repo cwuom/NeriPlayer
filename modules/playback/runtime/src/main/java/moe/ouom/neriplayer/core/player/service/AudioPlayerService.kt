@@ -80,14 +80,21 @@ import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.withIndex
 import moe.ouom.neriplayer.core.player.timer.sleepTimerNotificationKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -112,7 +119,6 @@ import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPre
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.core.player.ltw.toSongItem
 import moe.ouom.neriplayer.data.ltw.playback.currentTrack
-import moe.ouom.neriplayer.core.player.presentation.widget.playbackWidgetProgressRefreshBucket
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionCallback
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionControlPort
 import moe.ouom.neriplayer.core.player.service.car.UCAR_ACTION_COLLECT
@@ -527,7 +533,9 @@ class AudioPlayerService : Service() {
         )
     }
     private val artworkOwner: PlaybackArtworkOwner get() = artworkOwnerDelegate.value
-    @VisibleForTesting internal var presentationPortDelegate = lazy { AndroidPlaybackServicePresentationPort(this) }
+    @VisibleForTesting internal var presentationPortDelegate = lazy {
+        AndroidPlaybackServicePresentationPort(this, ::postForegroundNotification)
+    }
     private val presentationPort: AndroidPlaybackServicePresentationPort get() = presentationPortDelegate.value
     @VisibleForTesting internal var presentationOwnerDelegate = lazy {
         PlaybackServicePresentationOwner(
@@ -561,7 +569,7 @@ class AudioPlayerService : Service() {
         line = null,
     )
     private var floatingLyricsEnabledForNotification = false
-    private var screenInteractive = true
+    private val screenInteractive = MutableStateFlow(true)
     @VisibleForTesting internal val screenInteractiveMonitor = ScreenInteractiveMonitor(this, ::onScreenInteractiveChanged)
     private var usbDeviceAttachHandlingEnabled = true
     @VisibleForTesting internal var playerInitializationJob: Job? = null
@@ -726,7 +734,8 @@ class AudioPlayerService : Service() {
         override fun resume() = resumeFromMediaSession()
         override fun playSelection(selection: CarPlaybackSelection) = playCarSelection(selection)
         override fun playQueueItem(id: Long) {
-            val index = carQueueIndex(playerHost.currentQueueFlow.value, id) ?: return
+            val queue = playerHost.currentQueueSnapshot()
+            val index = carQueueIndex(queue.playlist, id, queue.currentIndex) ?: return
             if (!promoteMediaSessionPlayback()) return
             playerHost.playFromQueue(index)
             updateAll()
@@ -1138,16 +1147,14 @@ class AudioPlayerService : Service() {
                 }
         }
         serviceScope.launch {
-            playerHost.playbackPositionFlow
-                .map(::playbackWidgetProgressRefreshBucket)
-                .distinctUntilChanged()
+            widgetProgressRefreshes()
                 .collectSafely("playbackWidgetPositionFlow") {
                     updatePlaybackWidgetProgress()
                 }
         }
         serviceScope.launch {
             playerHost.playbackSoundStateFlow.collectSafely("playbackSoundStateFlow") {
-                updatePlaybackState()
+                updatePlaybackSoundPresentation()
             }
         }
 
@@ -1539,8 +1546,26 @@ class AudioPlayerService : Service() {
         LanPlaybackArtwork.update(bitmap?.let { LanPlaybackBinding.track(song)?.stableKey }, bitmap)
     }
 
+    private fun updatePlaybackSoundPresentation() {
+        updatePlaybackState()
+        // 变速时立即切换小组件的计时方式
+        updatePlaybackWidget()
+    }
+
     private fun updatePlaybackWidget(force: Boolean = false) {
         presentationOwner.updateWidget(force, isFloatingLyricsCurrentlyEnabled())
+    }
+
+    /**
+     * 熄屏时没人看得到进度条，亮屏时先补一次当时的位置再接着刷新；切歌和暂停不走这里，照常更新。
+     * 熄屏期间可能换了歌，新歌的位置碰巧落在上次刷新的那一格里也要补，否则进度停在歌曲开头
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun widgetProgressRefreshes(): Flow<Long> = screenInteractive.flatMapLatest { interactive ->
+        if (!interactive) return@flatMapLatest emptyFlow()
+        playerHost.playbackPositionFlow.withIndex()
+            .filter { (index, positionMs) -> presentationOwner.shouldRefreshWidgetProgress(positionMs) || index == 0 }
+            .map { it.value }
     }
 
     private fun updatePlaybackWidgetProgress() {
@@ -1558,7 +1583,7 @@ class AudioPlayerService : Service() {
 
     private fun refreshLyricMetadata() {
         presentationOwner.refreshLyricMetadata(
-            screenInteractive = screenInteractive,
+            screenInteractive = screenInteractive.value,
             foregroundStarted = isForegroundStarted,
             lyricState = statusBarLyricState,
             floatingLyricsEnabled = isFloatingLyricsCurrentlyEnabled(),
@@ -1566,7 +1591,7 @@ class AudioPlayerService : Service() {
     }
 
     @VisibleForTesting internal fun onScreenInteractiveChanged(interactive: Boolean) {
-        screenInteractive = interactive
+        screenInteractive.value = interactive
         LyriconManager.setScreenInteractive(interactive)
         dlnaKeepAliveController.onScreenInteractiveChanged(interactive)
         if (!interactive || !presentationOwnerDelegate.isInitialized()) return
@@ -1842,6 +1867,9 @@ class AudioPlayerService : Service() {
         UsbExclusiveSystemSoundGuard.forceRelease(this, reason)
         StartupAudioFocusController.forceRelease(reason)
     }
+
+    private fun postForegroundNotification(notification: Notification): Boolean =
+        isForegroundStarted && startForegroundImmediately(notification, "behind_temporary_notification", verbose = false)
 
     private fun startForegroundImmediately(
         notification: Notification,

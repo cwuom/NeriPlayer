@@ -5,6 +5,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
+import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainPlan
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
@@ -35,7 +37,7 @@ class AudioChainSinkTest {
         native = native,
         clock = { now },
         createBuilder = { AudioChainBuilder(native) { task -> background += task } }
-    ).also { it.configure(format(), 0, null) }
+    ).also { it.configure(sinkConfig(format())) }
 
     @Test
     fun `without a chain the decoder buffer itself goes through and nothing is created`() {
@@ -234,14 +236,14 @@ class AudioChainSinkTest {
     fun `seeking clears the tail and the same format keeps the chain`() {
         link.plan = plan(AudioNodeKind.DELAY)
         play()
-        sink.configure(format(), 0, null)
+        sink.configure(sinkConfig(format()))
         play()
         assertEquals(1, native.log.count { it.startsWith("build") })
 
         sink.flush()
         assertEquals("reset", native.log.last())
 
-        sink.configure(format(sampleRate = 96_000), 0, null)
+        sink.configure(sinkConfig(format(sampleRate = 96_000)))
         play()
         assertEquals("configure 96000x2", native.log.last { it.startsWith("configure") })
         assertEquals("install abrupt", native.log.last { it.startsWith("install") })
@@ -273,11 +275,11 @@ class AudioChainSinkTest {
     @Test
     fun `offloaded audio and strange formats say why nothing happens`() {
         link.plan = plan(AudioNodeKind.GAIN)
-        sink.configure(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build(), 0, null)
+        sink.configure(sinkConfig(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build()))
         play()
         assertEquals(AudioChainReason.OFFLOAD, link.status(now).reason)
 
-        sink.configure(format(channelCount = 12), 0, null)
+        sink.configure(sinkConfig(format(channelCount = 12)))
         play()
         assertEquals(AudioChainReason.FORMAT, link.status(now).reason)
 
@@ -305,7 +307,7 @@ class AudioChainSinkTest {
 
         native.available = false
         native.refuseBuild = true
-        sink.configure(format(sampleRate = 44_100), 0, null)
+        sink.configure(sinkConfig(format(sampleRate = 44_100)))
         play()
         assertEquals(AudioChainReason.UNAVAILABLE, link.status(now).reason)
     }
@@ -358,6 +360,38 @@ class AudioChainSinkTest {
         assertEquals(listOf(1f, 1f), native.switches)
         assertEquals(2, delegate.lastAdded())
         assertEquals(1, native.livePrograms.size)
+    }
+
+    @Test
+    fun `background fallback keeps only the previous and next candidate alive`() {
+        val builder = AudioChainBuilder(native) { task -> background += task }
+        val pcm = checkNotNull(PcmFormat.from(format(sampleRate = 192_000), 2))
+        val plan = shared(
+            "a" to AudioNodeKind.DELAY, "b" to AudioNodeKind.GAIN, "c" to AudioNodeKind.PEAK,
+            "large" to AudioNodeKind.DELAY, "large" to AudioNodeKind.DELAY, "d" to AudioNodeKind.GAIN
+        )
+        native.memory = 4
+        assertNull(builder.poll(plan, pcm))
+        background.removeFirst().run()
+
+        assertEquals(2, native.peakPrograms)
+        assertTrue(background.isEmpty())
+        val result = checkNotNull(builder.poll(plan, pcm))
+        assertEquals(listOf("a", "b", "c", "d"), result.chain.used.nodes.map { it.owner })
+        assertEquals(setOf("large"), result.chain.left)
+        builder.forget()
+        builder.free(result.program)
+        assertEquals(setOf(result.program), native.livePrograms.keys)
+        runBackground()
+        assertTrue(native.livePrograms.isEmpty())
+
+        val fresh = builder.build(plan, pcm)
+        assertEquals(4, native.livePrograms.size)
+        runBackground()
+        assertEquals(setOf(fresh.program), native.livePrograms.keys)
+        builder.free(fresh.program)
+        runBackground()
+        assertTrue(native.livePrograms.isEmpty())
     }
 
     @Test
@@ -481,6 +515,7 @@ class AudioChainSinkTest {
         override var available = true
         val log = mutableListOf<String>()
         val livePrograms = mutableMapOf<Long, Int>()
+        var peakPrograms = 0
         var fadeBlocks = 1
         var refuseBuild = false
 
@@ -514,7 +549,10 @@ class AudioChainSinkTest {
             log += "build $nodes"
             duringBuild()
             if (refuseBuild || nodes > memory) return 0L
-            return nextHandle++.also { livePrograms[it] = nodes }
+            return nextHandle++.also {
+                livePrograms[it] = nodes
+                peakPrograms = maxOf(peakPrograms, livePrograms.size)
+            }
         }
 
         override fun free(program: Long) {

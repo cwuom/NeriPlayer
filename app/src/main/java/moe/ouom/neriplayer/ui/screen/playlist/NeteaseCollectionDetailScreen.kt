@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
@@ -121,6 +120,9 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
@@ -368,9 +370,7 @@ fun DetailScreen(
     fun toggleSelect(id: Long) {
         selectedIds = if (selectedIds.contains(id)) selectedIds - id else selectedIds + id
     }
-    fun clearSelection() { selectedIds = emptySet() }
-    fun selectAll() { selectedIds = tracks.map { it.id }.toSet() }
-    fun exitSelection() { selectionMode = false; clearSelection();}
+    fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
 
     // 收藏歌单
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
@@ -393,7 +393,6 @@ fun DetailScreen(
         )
     }
 
-    var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -442,7 +441,20 @@ fun DetailScreen(
         enter = fadeIn() + slideInVertically { it / 6 },
         exit = fadeOut() + slideOutVertically { it / 6 }
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        val searchContext = rememberPlaylistSearchContext()
+        val displayedTracks = rememberPlaylistSearchResults(
+            query = searchQuery,
+            items = tracks,
+            tokens = { song -> song.playlistSearchValues(searchContext) },
+            buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
+        )
+        SelectionTrayHost(
+            selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection,
+            SelectionTools(
+                onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) }
+            ),
+            Modifier.fillMaxSize()
+        ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = Color.Transparent
@@ -529,8 +541,7 @@ fun DetailScreen(
                             colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                         )
                     } else {
-                        val allSelected =
-                            selectedIds.size == tracks.size && tracks.isNotEmpty()
+                        val displayedIds = remember(displayedTracks) { displayedTracks.mapTo(HashSet()) { it.id } }
                         TopAppBar(
                     title = {
                         Text(
@@ -547,28 +558,11 @@ fun DetailScreen(
                                 }
                             },
                             actions = {
-                                HapticIconButton(
-                                    onClick = {
-                                        if (selectedIds.isNotEmpty()) {
-                                            val selectedSongs =
-                                                tracks.filter { it.id in selectedIds }
-                                            showDownloadManager = startMissingSongDownloads(context, selectedSongs)
-                                            exitSelection()
-                                        }
-                                    },
-                                    enabled = selectedIds.isNotEmpty()
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Download,
-                                        contentDescription = stringResource(CoreCommonR.string.cd_download_selected)
-                                    )
-                                }
                                 PlaylistSelectionActions(
-                                    allSelected = allSelected,
+                                    allSelected = areDisplayedSongKeysSelected(selectedIds, displayedIds),
                                     onToggleSelectAll = {
-                                        if (allSelected) clearSelection() else selectAll()
+                                        selectedIds = toggleDisplayedSongSelection(selectedIds, displayedIds)
                                     },
-                                    canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
                                     selectedSongs = { ui.tracks.filter { it.id in selectedIds } }
                                 )
                             },
@@ -592,13 +586,6 @@ fun DetailScreen(
                             searchFocusRequester
                         },
                         dockedProgress = chrome.searchDockedVisualProgress
-                    )
-                    val searchContext = rememberPlaylistSearchContext()
-                    val displayedTracks = rememberPlaylistSearchResults(
-                        query = searchQuery,
-                        items = tracks,
-                        tokens = { song -> song.playlistSearchValues(searchContext) },
-                        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
                     )
                     val trackCount = ui.header?.trackCount ?: tracks.size
                     val heroTitle = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title)
@@ -731,9 +718,7 @@ fun DetailScreen(
                             ) {
                             LazyColumn(
                                 state = listState,
-                                contentPadding = PaddingValues(
-                                    bottom = 24.dp + miniPlayerHeight
-                                ),
+                                contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight).aboveSelectionTray(listState),
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 item {
@@ -799,15 +784,13 @@ fun DetailScreen(
                                     itemsIndexed(
                                         displayedTracks,
                                         key = { _, it -> it.stableKey() }) { index, item ->
-                                        PlaylistModernListItemSurface(
-                                            coverUrl = displayCoverUrl,
-                                            offlineMode = offlineMode
-                                        ) {
+                                        val isCurrent = currentSong?.sameIdentityAs(item) == true
+                                        PlaylistModernListItemSurface(displayCoverUrl, offlineMode, current = isCurrent) {
                                             SongRow(
                                                 downloadPresenceVersion = downloadPresenceVersion,
                                                 index = index + 1,
                                                 song = item,
-                                                isCurrentSong = currentSong?.sameIdentityAs(item) == true,
+                                                isCurrentSong = isCurrent,
                                                 animatePlayingIndicator = isPlaying,
                                                 isFavorite = { favoriteSongLookup.contains(item) },
                                                 onFavoriteToggle = ::toggleSongFavorite,
@@ -872,40 +855,6 @@ fun DetailScreen(
                 }
 
                 // 导出面板 //
-                if (showExportSheet) {
-                    PlaylistExportSheet(
-                        title = stringResource(CoreCommonR.string.playlist_export_to_local),
-                        playlists = allPlaylists.filterNot {
-                            LocalFilesPlaylist.isSystemPlaylist(it, context)
-                        },
-                        selectedCount = selectedIds.size,
-                        onDismissRequest = { showExportSheet = false },
-                        onCreateAndExport = { name ->
-                            val songs = tracks
-                                .filter { selectedIds.contains(it.id) }
-                            scope.launchExportToNewLocalPlaylist(
-                                operation = "createPlaylistFromNetease",
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                name = name,
-                                songs = songs
-                            )
-                        },
-                        onExportToPlaylist = { playlist ->
-                            val songs = tracks
-                                .filter { selectedIds.contains(it.id) }
-                            scope.launchExportToLocalPlaylist(
-                                operation = "exportSongsFromNetease",
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                target = playlist,
-                                songs = songs
-                            )
-                        }
-                    )
-                }
                 if (showExportAllSheet) {
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.playlist_export_to_local),

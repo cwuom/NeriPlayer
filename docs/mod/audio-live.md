@@ -44,7 +44,7 @@ neri.ui.effect('bars', {
 
 `level`（音量）和 `beat`（节拍）照旧可以一起用。
 
-`spectrum` 有 64 个点，两个点之间会平滑过渡。想要一格一格的柱子，就像上面那样先取整再加 0.5。完整的例子见 [spectrum-bars.js](./examples/spectrum-bars.js)。
+`spectrum` 有 64 个点，两个点之间会平滑过渡。想要一格一格的柱子，就像上面那样先取整再加 0.5。完整的例子见 [spectrum-bars.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/spectrum-bars.js)。
 
 编辑器和 AI 工具里的预览图没有歌在放，用的是编出来的声音，跟着预览的秒数、音量和节拍变化。
 

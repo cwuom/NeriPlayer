@@ -38,6 +38,7 @@ struct ServerPage: View {
     @AppStorage("server.albums.order") private var orderName = ServerAlbumOrder.newest.name
     @AppStorage("server.liked") private var liked = Liked.songs
     @State private var shuffles = 0
+    @State private var refreshes = 0
     @State private var isNaming = false
     @Namespace private var zoom
 
@@ -47,13 +48,15 @@ struct ServerPage: View {
         ScrollView {
             tabs
             options
-            PagedContent(id: key, zoom: zoom, emptyText: tab.emptyText) { page, _ in try await load(page) }
+            PagedContent(id: "\(key)-\(refreshes)", zoom: zoom, emptyText: tab.emptyText) { page, _ in try await load(page) }
         }
+        .buildsRowMenusAtRest()
+        .refreshable { refreshes += 1 }
         .navigationTitle(name)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             Button("随机播放", systemImage: "shuffle") {
-                app.perform { app.player.play(try await app.core.catalog.serverRandomSongs(serverId: id)) }
+                app.perform { try await app.player.play { try await app.core.catalog.serverRandomSongs(serverId: id) } }
             }
             Menu("更多", systemImage: "ellipsis") { menu }
         }
@@ -109,7 +112,7 @@ struct ServerPage: View {
                     .contentShape(.rect)
                 }
                 Spacer()
-                if order == .random { Button("换一批", systemImage: "arrow.clockwise") { shuffles += 1 }.font(.subheadline.weight(.medium)).labelStyle(.titleAndIcon) }
+                if order == .random { Button("换一批", systemImage: "arrow.clockwise") { shuffles += 1 }.font(.subheadline.weight(.medium)).labelStyle(.titleAndIcon).oneLine() }
             }
             .frame(minHeight: 34)
             .padding(.horizontal, 20)
@@ -166,8 +169,8 @@ struct ServerPage: View {
         }
     }
 
-    private func whole(_ list: [CollectionRef]) -> SearchPage { SearchPage(songs: [], collections: list, hasMore: false, cursor: nil) }
-    private func whole(_ list: [Song]) -> SearchPage { SearchPage(songs: list, collections: [], hasMore: false, cursor: nil) }
+    private func whole(_ list: [CollectionRef]) -> SearchPage { SearchPage(songs: [], collections: list, hasMore: false, cursor: nil, episodes: [:]) }
+    private func whole(_ list: [Song]) -> SearchPage { SearchPage(songs: list, collections: [], hasMore: false, cursor: nil, episodes: [:]) }
 }
 
 private extension ServerAlbumOrder {

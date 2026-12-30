@@ -14,7 +14,6 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.comments.CommentPage
 import moe.ouom.neriplayer.data.model.comments.CommentPlatform
@@ -32,6 +31,7 @@ import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.platform.comments.repository.CommentRepository
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaRepository
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaResult
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.viewmodel.CommentViewModel
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.viewmodel.SongEncyclopediaUiState
@@ -54,7 +54,7 @@ class SongEncyclopediaContentTest {
 
     @Before
     fun initialize() {
-        if (!AppContainer.isInitialized()) AppContainer.initialize(context)
+        startTestContainer(context)
     }
 
     @After

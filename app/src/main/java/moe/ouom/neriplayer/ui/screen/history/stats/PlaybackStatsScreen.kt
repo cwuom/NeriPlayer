@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.model.stats.TrackStat
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.history.stats.mood.LocalTrackMoods
 import moe.ouom.neriplayer.ui.screen.history.stats.mood.PlaybackStatsMoodInsights
 import moe.ouom.neriplayer.ui.screen.history.stats.mood.rememberTrackMoods
@@ -89,6 +90,7 @@ fun PlaybackStatsScreen(
     val firstWeekday = WeekFields.of(LocalConfiguration.current.locales[0]).firstDayOfWeek
     val dates = selection.dates(today, firstWeekday)
     val sort = if (showRankings) PlaybackStatsSort.valueOf(sortMode.name) else PlaybackStatsSort.LISTEN_TIME
+    MiniPlayerRevealOnPageChange { Triple(selection, showRankings, sortMode) }
     val query = rememberPlaybackStatsQuery(selection.period, sort, queryDay.nowMillis).copy(range = dates?.toStatsTimeRange(zone))
     val pageRequestState = remember(query) { mutableStateOf(StatsPageRequest()) }
     var pageRequest by pageRequestState

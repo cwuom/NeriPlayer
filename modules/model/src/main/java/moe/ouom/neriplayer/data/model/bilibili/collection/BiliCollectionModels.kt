@@ -32,10 +32,18 @@ data class FavResourceItem(
     val favTime: Long?
 )
 
+/** 收藏夹里一个条目的编号，列表接口略过的失效视频也查得到 */
+data class FavResourceId(
+    val type: Int,
+    val id: Long
+)
+
 data class FavResourcePage(
     val info: FavFolder,
     val items: List<FavResourceItem>,
-    val hasMore: Boolean
+    val hasMore: Boolean,
+    /** 这一页有没有写明总数；没写时 [info] 里的 0 只是拿来显示的 */
+    val saysTotal: Boolean = true
 )
 
 data class CollectionMeta(

@@ -68,9 +68,7 @@ internal fun CoroutineScope.showPlaylistBatchExportCreatedPlaylist(
         snackbarHostState = snackbarHostState,
         targetPlaylistName = playlist.name,
         addedSongs = playlist.songs.toList(),
-        undoOperation = {
-            repository.deletePlaylist(playlist.id)
-        }
+        undoOperation = { repository.undoCreatedPlaylist(playlist) }
     )
 }
 
@@ -88,12 +86,8 @@ internal fun CoroutineScope.showPlaylistBatchExportAddedSongs(
         snackbarHostState = snackbarHostState,
         targetPlaylistName = targetPlaylistName,
         addedSongs = undoSongs,
-        undoOperation = {
-            if (undoSongs.isNotEmpty()) {
-                repository.removeSongsFromPlaylistByIdentity(targetPlaylistId, undoSongs)
-            }
-            true
-        }
+        // 歌单里一首都没少就不能说已经撤销：歌可能在这期间移除后又加过，或别的设备也加了
+        undoOperation = { undoSongs.isEmpty() || repository.undoAddedSongs(targetPlaylistId, undoSongs) }
     )
 }
 
@@ -103,7 +97,8 @@ internal fun CoroutineScope.showPlaylistBatchExportFailure(
 ) {
     val message = context.getString(CoreCommonR.string.playlist_export_failed)
     if (snackbarHostState == null) {
-        AppFeedback.show(context, message)
+        // 没有写成时选歌的面板可能还开着，应用的提示条会被它挡住
+        AppFeedback.show(context, message, preferSnackbar = false)
     } else {
         launch { snackbarHostState.showNeriSnackbar(message) }
     }

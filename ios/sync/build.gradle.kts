@@ -35,9 +35,11 @@ kotlin {
         commonMain {
             kotlin.srcDir(commonSharedSources)
             dependencies {
+                // SQLite 也带着这个库，同名的替身会让苹果平台链接失败
+                api("androidx.annotation:annotation:1.9.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
             }
         }
         // 用到 JDK 类型的代码不能进 commonMain, 两个平台各编译一遍
@@ -45,10 +47,10 @@ kotlin {
             kotlin.srcDir(jvmSharedSources)
             kotlin.srcDir("src/engineMain/kotlin")
             dependencies {
-                implementation("com.github.luben:zstd-jni:1.5.7-20")
-                implementation("com.squareup.okhttp3:okhttp:5.4.0")
-                implementation("com.google.code.gson:gson:2.14.0")
-                implementation("org.json:json:20250517")
+                implementation("com.github.luben:zstd-jni:1.6.0-3")
+                implementation("com.squareup.okhttp3:okhttp:5.5.1")
+                implementation("com.google.code.gson:gson:2.15.0")
+                implementation("org.json:json:20261213")
             }
         }
         appleMain {
@@ -69,5 +71,7 @@ kotlin {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    environment("NERI_TEST_FIXTURES", rootProject.layout.projectDirectory.dir("../modules/sync/src/test/resources").asFile.path)
+    val fixtures = rootProject.layout.projectDirectory.dir("../np-submodule/NeriPlayer-Core/fixtures")
+    inputs.dir(fixtures).withPathSensitivity(PathSensitivity.RELATIVE)
+    environment("NERI_TEST_FIXTURES", fixtures.asFile.path)
 }

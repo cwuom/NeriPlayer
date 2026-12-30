@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
 import moe.ouom.neriplayer.core.player.persistence.withPlaybackState
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
@@ -18,6 +19,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 
 class PlaybackStateWriterTest {
     @get:Rule
@@ -102,6 +105,53 @@ class PlaybackStateWriterTest {
     }
 
     @Test
+    fun `progress saves reuse the owned shuffle order and confirmed selection without rereading songs`() = runTest {
+        val songs = List(10_000) { SongItem(it + 1L, "Track $it", "Artist", "Album", 1L, 180_000L, null) }
+        var reads = 0
+        val counted = object : AbstractList<SongItem>() {
+            override val size = songs.size
+            override fun get(index: Int): SongItem {
+                reads++
+                return songs[index]
+            }
+        }
+        val restore = mock(PlayerQueueSnapshot::class.java)
+        `when`(restore.playlist).thenReturn(counted)
+        val queue = PlayerQueueSnapshot.from(songs.reversed(), 0)
+        val session = PlayerQueueSessionSnapshot(queue, true, restore)
+        val writer = PlaybackStateWriter()
+        val room = MemoryRoomStore()
+        val legacy = legacyStore()
+        suspend fun save(current: PlayerQueueSessionSnapshot, progress: Long) {
+            val playback = PersistedPlaybackState(current.queue.currentIndex, positionMs = progress)
+            writer.write(PlaybackStatePersistenceSnapshot(current, playback, true), room, legacy)
+        }
+
+        save(session, 0L)
+        assertTrue(reads >= songs.size)
+        reads = 0
+        repeat(10) { save(session, it + 1L) }
+        save(session, 10L)
+        assertEquals(0, reads)
+        assertEquals(9_999, room.state?.shuffleRestoreIndex)
+        assertEquals(listOf("replace") + List(10) { "update" }, room.operations)
+
+        val next = session.copy(queue = queue.selecting(1))
+        save(next, 11L)
+        assertEquals(9_998, room.state?.shuffleRestoreIndex)
+        // 换歌后把原来的顺序从头到尾找一遍
+        assertEquals(10_000, reads)
+        val replaced = PlayerQueueSnapshot.from(listOf(songs[1], songs[0]), 1)
+        save(next.copy(queue = replaced), 12L)
+        assertEquals(0, room.state?.shuffleRestoreIndex)
+        assertEquals("replace", room.operations.last())
+        save(next, 13L)
+        save(next.copy(shuffleRestore = queue), 14L)
+        assertEquals(1, room.state?.shuffleRestoreIndex)
+        assertEquals("replace", room.operations.last())
+    }
+
+    @Test
     fun `moving through a shuffled queue updates the restore position without rewriting the queue`() = runTest {
         val writer = PlaybackStateWriter()
         val room = MemoryRoomStore()
@@ -123,6 +173,56 @@ class PlaybackStateWriterTest {
         writer.write(shuffled(2), room, legacy)
         assertEquals(0, room.state?.shuffleRestoreIndex)
         assertEquals(listOf("replace", "update", "update"), room.operations)
+    }
+
+    @Test
+    fun `local songs that get their lyrics while playing do not rewrite a long queue each time`() = runTest {
+        var queueMaterializations = 0
+        val writer = PlaybackStateWriter { value ->
+            queueMaterializations++
+            value.toPersistedState()
+        }
+        val room = MemoryRoomStore()
+        val legacy = legacyStore()
+        val songs = List(1_000) { SongItem(it + 1L, "Track $it", "Artist", "Album", 1L, 180_000L, null) }
+        val store = PlayerQueueStateStore(AppQueueSongIdentity)
+        store.publish(songs, 0)
+        writer.write(snapshot(store.snapshot(), 0L), room, legacy)
+
+        for (index in 1..3) {
+            store.select(index)
+            writer.write(snapshot(store.snapshot(), 0L), room, legacy)
+            store.updateSongMatching(songs[index]) {
+                it.copy(name = "Named $index", matchedLyric = "[00:00.00]$index", lyricSyncEdited = false)
+            }
+            writer.write(snapshot(store.snapshot(), 1_000L), room, legacy)
+        }
+
+        assertEquals("the whole queue is written once", 1, queueMaterializations)
+        assertEquals("the song and the one played before it", listOf(listOf(0, 1), listOf(1, 2), listOf(2, 3)), room.updatedPositions)
+        val saved = checkNotNull(room.state).playlist
+        assertEquals(listOf("Track 0", "Named 1", "Named 2", "Named 3", "Track 4"), saved.take(5).map { it.name })
+        assertEquals("only the playing song keeps its lyrics", listOf(3), saved.indices.filter { saved[it].matchedLyric != null })
+    }
+
+    @Test
+    fun `a failed song update still saves the whole queue to the fallback file`() = runTest {
+        val writer = PlaybackStateWriter()
+        val room = MemoryRoomStore()
+        val legacy = legacyStore()
+        val songs = List(4) { SongItem(it + 1L, "Track $it", "Artist", "Album", 1L, 180_000L, null) }
+        val store = PlayerQueueStateStore(AppQueueSongIdentity)
+        store.publish(songs, 0)
+        writer.write(snapshot(store.snapshot(), 0L), room, legacy)
+
+        store.updateSongMatching(songs[2]) { it.copy(name = "Renamed") }
+        room.failUpdate = true
+        assertEquals(PlaybackQueuePersistTarget.LEGACY_JSON, writer.write(snapshot(store.snapshot(), 1_000L), room, legacy))
+        assertEquals(listOf("Track 0", "Track 1", "Renamed", "Track 3"), legacy.read()?.playlist?.map { it.name })
+
+        room.failUpdate = false
+        writer.write(snapshot(store.snapshot(), 2_000L), room, legacy)
+        assertEquals(listOf("replace", "songs", "legacy", "replace"), room.operations)
     }
 
     @Test
@@ -265,6 +365,7 @@ class PlaybackStateWriterTest {
 
     private class MemoryRoomStore : PlaybackQueueStateStore {
         val operations = mutableListOf<String>()
+        val updatedPositions = mutableListOf<List<Int>>()
         var state: PersistedState? = null
         var failReplacement = false
         var failUpdate = false
@@ -277,6 +378,18 @@ class PlaybackStateWriterTest {
             beforeReplace()
             if (failReplacement) throw IOException("Room replacement unavailable")
             this.state = state
+        }
+
+        override suspend fun updateSongs(
+            songs: List<PersistedQueueSong>, state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long
+        ) {
+            operations.add("songs")
+            updatedPositions += songs.map { it.position }
+            if (failUpdate) throw IOException("Room song update unavailable")
+            val stored = checkNotNull(this.state)
+            this.state = stored.copy(
+                playlist = stored.playlist.toMutableList().also { rows -> songs.forEach { rows[it.position] = it.song } }
+            ).withPlaybackState(state)
         }
 
         override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {

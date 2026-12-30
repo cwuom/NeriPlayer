@@ -15,6 +15,7 @@ class CommentErrorTextTest {
             CommentError.NOT_FOUND to AppR.string.comment_error_not_found,
             CommentError.CLOSED to AppR.string.comment_error_closed,
             CommentError.SERVER to AppR.string.comment_error_server,
+            CommentError.THROTTLED to AppR.string.server_failure_rate_limited,
             CommentError.API to AppR.string.comment_error_unavailable,
             CommentError.UNKNOWN to AppR.string.comment_error_unknown
         )

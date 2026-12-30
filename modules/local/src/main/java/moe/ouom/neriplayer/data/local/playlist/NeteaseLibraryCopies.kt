@@ -37,6 +37,12 @@ class NeteaseLibraryCopies private constructor(
         return songId != null && songId in copies
     }
 
+    /** 收藏、改歌单都会重算一遍，内容没变就当作同一份，订阅的界面不用跟着重建整个列表 */
+    override fun equals(other: Any?): Boolean =
+        this === other || other is NeteaseLibraryCopies && copies == other.copies && imported == other.imported
+
+    override fun hashCode(): Int = copies.keys.hashCode()
+
     companion object {
         val EMPTY = NeteaseLibraryCopies(emptyMap(), emptyList())
 

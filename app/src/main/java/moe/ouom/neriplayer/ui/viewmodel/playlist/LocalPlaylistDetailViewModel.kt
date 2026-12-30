@@ -45,6 +45,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
@@ -92,6 +93,9 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     private val libraryRefresh: () -> LocalLibraryAutoRefresh? = {
         if (AppContainer.isInitialized()) AppContainer.localLibraryAutoRefresh else null
     },
+    private val requestEnterSync: (Long) -> Unit = { id ->
+        if (AppContainer.isInitialized()) AppContainer.launchPlaylistSourceSync { requestPlaylistEnterAutoSync(id) }
+    },
     playlistRepository: () -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(application) }
 ) : AndroidViewModel(application) {
     private companion object {
@@ -123,7 +127,11 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
 
     fun start(id: Long) {
         // 再次进入同一歌单会复用这个 ViewModel 并提前返回，刷新请求要放在前面
-        if (id == LocalFilesPlaylist.SYSTEM_ID) libraryRefresh()?.requestRefresh()
+        if (id == LocalFilesPlaylist.SYSTEM_ID) {
+            libraryRefresh()?.requestRefresh()
+        } else if (id != FavoritesPlaylist.SYSTEM_ID) {
+            requestEnterSync(id)
+        }
         if (playlistId == id && uiState.value.playlist?.id == id) return
         playlistId = id
         playlistCollectJob?.cancel()
@@ -132,7 +140,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         metadataProcessingState.value = LocalMetadataProcessingState()
         uiState.value = LocalPlaylistDetailUiState(requestedPlaylistId = id)
         playlistCollectJob = viewModelScope.launch {
-            launch {
+            // 歌单已经在内存里时，再从数据库读一遍整张歌单也只会被丢掉
+            if (!repo.initializationReadyFlow.value) launch {
                 val preview = runCatching { repo.readFastPlaylist(id) }
                     .onFailure { error ->
                         NPLogger.w(TAG, "读取本地歌单首屏快照失败: playlistId=$id", error)
@@ -253,8 +262,12 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         launchPlaylistMutation("moveSong") { repo.moveSong(playlistId, from, to) }
     }
 
-    fun reorderSongs(newOrder: List<SongIdentity>) {
-        launchPlaylistMutation("reorderSongs") { repo.reorderSongs(playlistId, newOrder) }
+    /** 写完或写不进去都会调 [onFinished]，这时 [uiState] 已经是保存后的样子 */
+    fun reorderSongs(newOrder: List<SongIdentity>, onFinished: () -> Unit) {
+        viewModelScope.launch {
+            runLocalPlaylistMutationSafely("reorderSongs") { repo.reorderSongs(playlistId, newOrder) }
+            onFinished()
+        }
     }
 
     fun removeSong(songId: Long) {

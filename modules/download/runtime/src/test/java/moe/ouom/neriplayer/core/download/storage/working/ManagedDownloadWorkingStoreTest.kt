@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.storage.working
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import java.io.File
+import java.io.FilenameFilter
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -43,6 +44,52 @@ class ManagedDownloadWorkingStoreTest {
         assertTrue(File(stagingDir, "batch_42").isDirectory)
         assertEquals("npdl_batch_42_Song.m4a.download", operationFile.name)
         assertFalse(operationFile.exists())
+    }
+
+    @Test
+    fun `confirmed commits leave no historical directories for the next resume lookup`() {
+        val files = tempFolder.newFolder("files")
+        val store = ManagedDownloadWorkingStore
+        repeat(3_000) { index ->
+            val operation = "op-$index"
+            val file = store.createWorkingFile(files, "key-$index", "Song.mp3", operation)
+            store.buildWorkingResumeMetadataFile(file).writeText("{}")
+            store.deleteCommittedWorkingMetadata(file, operation)
+        }
+        var enumerations = 0
+        val staging = object : File(files, "download_staging") {
+            override fun listFiles(filter: FilenameFilter?): Array<File>? =
+                super.listFiles(filter)?.map { child ->
+                    object : File(child.path) {
+                        override fun listFiles(filter: FilenameFilter?): Array<File>? {
+                            enumerations++
+                            return super.listFiles(filter)
+                        }
+                    }
+                }?.toTypedArray<File>()
+        }
+        assertTrue(staging.isDirectory)
+        assertTrue(store.listPendingResumableDownloadsInDirectory(staging).isEmpty())
+        assertEquals(0, enumerations)
+    }
+
+    @Test
+    fun `committed cleanup keeps a retry an unknown file and another operation directory`() {
+        val files = tempFolder.newFolder("files")
+        val store = ManagedDownloadWorkingStore
+        val file = store.createWorkingFile(files, "key", "Song.mp3", "batch/42")
+        val parent = requireNotNull(file.parentFile)
+        val retry = File(parent, "retry.download").apply { writeText("retry") }
+        val unknown = File(parent, "other").apply { writeText("untouched") }
+        store.deleteCommittedWorkingMetadata(file, "batch/42")
+        assertEquals("retry", retry.readText())
+        assertEquals("untouched", unknown.readText())
+        assertTrue(retry.delete())
+        assertTrue(unknown.delete())
+        store.deleteCommittedWorkingMetadata(file, "different")
+        assertTrue(parent.isDirectory)
+        store.deleteCommittedWorkingMetadata(file, "batch/42")
+        assertFalse(parent.exists())
     }
 
     @Test

@@ -28,7 +28,8 @@ internal data class LocalPlaylistSyncMutation(
     val removedSongDeletions: List<PlaylistSongDeletionRemoval> = emptyList(),
     val deletedPlaylistIds: List<Long> = emptyList(),
     val clearedPlaylistDeletionIds: List<Long> = emptyList(),
-    val restoredPlaylistIds: List<Long> = emptyList()
+    val restoredPlaylistIds: List<Long> = emptyList(),
+    val deletedPlaylistTimestamps: Map<Long, Long> = emptyMap()
 ) {
     val isEmpty: Boolean
         get() = addedSongDeletions.isEmpty() &&
@@ -52,7 +53,8 @@ internal data class LocalPlaylistSyncMutation(
                 (clearedPlaylistDeletionIds + other.clearedPlaylistDeletionIds).distinct(),
             restoredPlaylistIds = (
                 restoredPlaylistIds.orEmpty() + other.restoredPlaylistIds.orEmpty()
-            ).distinct()
+            ).distinct(),
+            deletedPlaylistTimestamps = other.deletedPlaylistTimestamps + deletedPlaylistTimestamps
         )
     }
 }
@@ -102,7 +104,10 @@ private fun readPlaylistMutation(value: JsonElement): LocalPlaylistSyncMutation 
         removedSongDeletions = fields.mutationArray("removedSongDeletions").map(::readPlaylistSongDeletionRemoval),
         deletedPlaylistIds = fields.mutationArray("deletedPlaylistIds").map(::readPlaylistMutationLong),
         clearedPlaylistDeletionIds = fields.mutationArray("clearedPlaylistDeletionIds").map(::readPlaylistMutationLong),
-        restoredPlaylistIds = fields.optionalMutationArray("restoredPlaylistIds").map(::readPlaylistMutationLong)
+        restoredPlaylistIds = fields.optionalMutationArray("restoredPlaylistIds").map(::readPlaylistMutationLong),
+        deletedPlaylistTimestamps = fields.get("deletedPlaylistTimestamps")?.mutationObject()?.entrySet()?.associate { (id, time) ->
+            id.toLong() to readPlaylistMutationLong(time).also { require(it > 0L) }
+        }.orEmpty()
     )
 }
 
@@ -190,6 +195,11 @@ internal interface LocalPlaylistSyncMutationStore {
 
     fun markSyncMutation(): Long
 
+    fun deletedPlaylistTimestamps(): Map<Long, Long> = emptyMap()
+
+    /** 从这个歌单移除过的歌当时用的成员标识 */
+    fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken> = emptySet()
+
     fun apply(mutation: LocalPlaylistSyncMutation)
 
     /** 将墓碑落盘和本地版本推进绑定到同一次存储提交 */
@@ -212,7 +222,18 @@ internal class SecureLocalPlaylistSyncMutationStore(
 
     override fun markSyncMutation(): Long = storage.markSyncMutation()
 
+    override fun deletedPlaylistTimestamps(): Map<Long, Long> = storage.getDeletedPlaylistTimestamps()
+
+    override fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken> =
+        storage.getPlaylistSongDeletions()
+            .filter { it.playlistId == playlistId }
+            .flatMapTo(HashSet()) { it.removedMembershipTokens.orEmpty() }
+
     override fun apply(mutation: LocalPlaylistSyncMutation) {
+        if (mutation.deletedPlaylistTimestamps.isNotEmpty()) {
+            applyAndMarkMutation(mutation)
+            return
+        }
         if (mutation.addedSongDeletions.isNotEmpty()) {
             storage.addPlaylistSongDeletions(mutation.addedSongDeletions)
         }
@@ -232,7 +253,8 @@ internal class SecureLocalPlaylistSyncMutationStore(
             },
             deletedPlaylistIds = mutation.deletedPlaylistIds,
             clearedPlaylistDeletionIds = mutation.clearedPlaylistDeletionIds,
-            restoredPlaylistIds = mutation.restoredPlaylistIds.orEmpty().toSet()
+            restoredPlaylistIds = mutation.restoredPlaylistIds.orEmpty().toSet(),
+            deletedPlaylistTimestamps = mutation.deletedPlaylistTimestamps
         )
     }
 }

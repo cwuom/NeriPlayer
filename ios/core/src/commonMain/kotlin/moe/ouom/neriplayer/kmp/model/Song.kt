@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 enum class Platform { LOCAL, NETEASE, BILIBILI, YOUTUBE, SUBSONIC, MOD }
@@ -45,15 +46,16 @@ data class Song(
     /** 这首歌现在放不了的原因，由模组写给用户看。能放时为空 */
     val blockedReason: String? = null
 ) {
-    val key: String
-        get() = when (platform) {
-            Platform.LOCAL -> "local:$id"
-            Platform.NETEASE -> "netease:$id"
-            Platform.BILIBILI -> if (partId > 0) "bili:$id:$partId" else "bili:$id"
-            Platform.YOUTUBE -> "youtube:$id"
-            Platform.SUBSONIC -> "subsonic:$id"
-            Platform.MOD -> "mod:$id"
-        }
+    /** 列表、队列和收藏到处拿它比对，一次就是上千首，每次现拼很慢 */
+    @Transient
+    val key: String = when (platform) {
+        Platform.LOCAL -> "local:$id"
+        Platform.NETEASE -> "netease:$id"
+        Platform.BILIBILI -> if (partId > 0) "bili:$id:$partId" else "bili:$id"
+        Platform.YOUTUBE -> "youtube:$id"
+        Platform.SUBSONIC -> "subsonic:$id"
+        Platform.MOD -> "mod:$id"
+    }
 
     /** 在局域网里跟着别人的手机听的歌，这台设备上没有，不能收藏、下载，也不进历史 */
     val isBorrowed: Boolean get() = platform == Platform.LOCAL && id.startsWith(BORROWED)
@@ -61,9 +63,26 @@ data class Song(
     /** 音乐服务器上存的网络电台，没有结尾，不能拖动、下载和评分。[id] 是 `radio:账号标识/电台标识` */
     val isStation: Boolean get() = platform == Platform.SUBSONIC && id.startsWith(STATION)
 
+    /** 可能是网易云播客的一期。歌单里存的歌不带歌手编号，同步来的老数据连专辑编号也没有，这些要问过网易云才知道 */
+    internal val mayBeEpisode: Boolean
+        get() = platform == Platform.NETEASE && (!hasCatalogNumber || album.startsWith(EPISODE_ALBUM))
+
+    /** 平台没给编号时写的是 0，不能当成曲库里有这个歌手 */
+    private val hasCatalogNumber: Boolean get() = (listOf(albumId) + artists.map { it.id }).any { (it?.toLongOrNull() ?: 0L) > 0L }
+
+    /** 看样子就是网易云播客的一期：没有专辑和歌手的编号，两处都写着播客的名字。规则和安卓的 neteasePodcastNameOrNull 一致 */
+    val isEpisode: Boolean
+        get() = mayBeEpisode && (album.isNotBlank() && album == artist || album.startsWith(EPISODE_ALBUM))
+
+    /** 能不能放进网易云的歌单。播客的一期不是曲库里的歌 */
+    val fitsNeteasePlaylist: Boolean get() = platform == Platform.NETEASE && !isEpisode
+
     companion object {
         internal const val BORROWED = "lan-session:"
         internal const val STATION = "radio:"
+
+        /** 网易云的歌曲详情里，单集的专辑名用它开头 */
+        private const val EPISODE_ALBUM = "[DJ节目]"
     }
 }
 
@@ -77,7 +96,9 @@ enum class CollectionKind {
     /** 歌手或频道的某一栏：全部专辑、全部合集。YouTube 的 [CollectionRef.ownerId] 是这一栏的参数 */
     CREATOR_ITEMS,
     /** 音乐服务器上的一个流派，编号就是流派名 */
-    GENRE
+    GENRE,
+    /** 网易云的一档播客，里面每一期是一首歌 */
+    PODCAST
 }
 
 /** 歌单、专辑、歌手、收藏夹在列表里的样子，点进去再按 [kind] 取详情 */
@@ -118,8 +139,15 @@ data class CollectionDetail(
     /** 完整的歌曲列表在另一个页面上，[songs] 只是其中几首 */
     val allSongs: CollectionRef? = null,
     /** 粉丝数，不知道时为 0 */
-    val followers: Long = 0
+    val followers: Long = 0,
+    /** 登录的账号有没有订阅这档播客 */
+    val isSubscribed: Boolean = false,
+    /** 播客每一期的发布时间和收听次数，键是 [Song.key] */
+    val episodes: Map<String, EpisodeFacts> = emptyMap()
 )
+
+/** 播客里的一期，[publishedAt] 是毫秒时间戳，不知道的都是 0 */
+data class EpisodeFacts(val publishedAt: Long, val plays: Long)
 
 enum class SectionKind { ALBUMS, SEASONS, SONGS, ARTISTS, PLAYLISTS, OTHER }
 
@@ -155,19 +183,21 @@ data class Shelf(
 enum class ShelfId {
     DAILY_SONGS, DAILY_PLAYLISTS, RECOMMENDED_PLAYLISTS, LATEST_SONGS, LATEST_ALBUMS, HOT_ARTISTS, CHARTS,
     SOARING_SONGS, PRIVATE_RADAR, RADAR_PLAYLISTS, SELECTED_PLAYLISTS, BILI_HOT, BILI_CHARTS, HOT_SONGS, NEW_SONGS, SERVER_RECENT, SERVER_RANDOM,
-    YOUTUBE_PICKS
+    YOUTUBE_PICKS, PODCASTS, HOT_PODCASTS
 }
 
 data class HotSearch(val word: String, val note: String, val isRising: Boolean)
 
-enum class SearchKind { SONGS, VIDEOS, PLAYLISTS, ALBUMS, ARTISTS }
+enum class SearchKind { SONGS, VIDEOS, PLAYLISTS, ALBUMS, ARTISTS, PODCASTS }
 
 data class SearchPage(
     val songs: List<Song> = emptyList(),
     val collections: List<CollectionRef> = emptyList(),
     val hasMore: Boolean = false,
     /** 下一页要带回来的游标；按页码翻页的平台为 null */
-    val cursor: String? = null
+    val cursor: String? = null,
+    /** 同 [CollectionDetail.episodes] */
+    val episodes: Map<String, EpisodeFacts> = emptyMap()
 )
 
 /**
@@ -187,8 +217,8 @@ enum class AudioQuality {
     companion object {
         fun fromName(name: String?): AudioQuality = entries.firstOrNull { it.name == name } ?: HIGH
 
-        /** 这个平台能选的档位，从低到高 */
-        fun options(platform: Platform): List<AudioQuality> = keys(platform).keys.toList()
+        /** 这个平台能选的档位，从低到高。B 站那种封装的杜比全景声系统播放器解不了，选了也放不出来，不列 */
+        fun options(platform: Platform): List<AudioQuality> = keys(platform).keys.filter { it != DOLBY }
 
         internal fun fromKey(platform: Platform, key: String): AudioQuality? = keys(platform).entries.firstOrNull { it.value == key }?.key
 

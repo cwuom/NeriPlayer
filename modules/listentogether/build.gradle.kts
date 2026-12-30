@@ -6,6 +6,7 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 
 plugins {
     id("build-logic.android.feature-library")
+    id("build-logic.coverage")
     alias(libs.plugins.kotlin.serialization)
 }
 

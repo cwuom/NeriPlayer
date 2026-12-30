@@ -254,7 +254,7 @@
 ## 5. 抗更新的保证
 
 - 公开的名字登记在 [`api-level-1.txt`](../../modules/mod/src/test/resources/api-level-1.txt)，`ModApiSurfaceTest` 把它和引擎里实际存在的名字逐个对照，缺任何一个都会失败。
-- [`docs/mod/examples`](../mod/examples) 和全部自带模组在 `:mod` 的测试里用真正的引擎运行。测试在电脑上编译同一份 C 代码，不是模拟出来的。
+- [示例模组](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples) 和全部自带模组在 `:mod` 的测试里用真正的引擎运行。测试在电脑上编译同一份 C 代码，不是模拟出来的。
 - 行为必须改变时新增第 2 级接口，由清单里的 `@neri` 决定用哪一级。
 
 ## 6. 实测开销

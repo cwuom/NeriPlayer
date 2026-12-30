@@ -144,6 +144,10 @@ internal fun aggregateBatchDownloadProgress(
     presentations: Collection<BatchDownloadPresentationState>,
     tasks: List<DownloadTask>
 ): BatchDownloadOverallProgress? {
+    // 平时只有一个批次，没有重叠可合并，不必为每首歌再建一份成员
+    presentations.singleOrNull { presentation -> presentation.memberAttemptIds.isNotEmpty() }
+        ?.takeIf { presentation -> presentation.memberAttemptIds.keys.none(String::isBlank) }
+        ?.let { presentation -> return aggregateBatchDownloadProgress(presentation, tasks) }
     val mergedPresentation = mergeBatchDownloadPresentations(presentations, tasks)
         ?: return null
     return aggregateBatchDownloadProgress(mergedPresentation, tasks)
@@ -629,15 +633,6 @@ private fun currentTaskProgress(
 ): DownloadProgress? {
     return task.progress?.takeIf { progress ->
         progress.attemptId == null || progress.attemptId == task.attemptId
-    }
-}
-
-internal fun activeDownloadTaskWithProgress(tasks: List<DownloadTask>): DownloadTask? {
-    return tasks.firstOrNull { task ->
-        task.status == DownloadStatus.DOWNLOADING &&
-            task.progress?.let { progress ->
-                progress.attemptId == null || progress.attemptId == task.attemptId
-            } == true
     }
 }
 

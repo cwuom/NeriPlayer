@@ -6,7 +6,16 @@ import UIKit
 @Observable
 final class PlayerModel {
     private(set) var song: Song?
-    private(set) var queue: [Song] = []
+    private(set) var queue: [Song] = [] { didSet { knownRows = nil } }
+    /// 队列页用的行。标识先取好，免得每画一次都向曲库那边把上千首问一遍
+    var queueRows: [QueueRow] {
+        let songs = queue
+        if let knownRows { return knownRows }
+        let rows = songs.enumerated().map { QueueRow(id: $1.key, index: $0, song: $1) }
+        knownRows = rows
+        return rows
+    }
+    @ObservationIgnored private var knownRows: [QueueRow]?
     private(set) var queueIndex = -1
     /// 队列是从哪张本地歌单放起来的，0 表示不是
     private(set) var queuePlaylist: Int64 = 0
@@ -66,6 +75,8 @@ final class PlayerModel {
     @ObservationIgnored private var skippedSegments: Int32 = 0
     /// 换歌、改了歌名、开始出声、时长确定时调用
     @ObservationIgnored var trackObservers: [() -> Void] = []
+    /// 停着的时候拖了进度
+    @ObservationIgnored var onPausedJump: (() -> Void)?
     /// 锁屏上代替歌名显示的歌词
     @ObservationIgnored var lyric: String? { didSet { nowPlaying.update(controller.current, artwork: artwork, lyric: lyric) } }
 
@@ -76,6 +87,12 @@ final class PlayerModel {
             nowPlaying.update(controller.current, artwork: artwork, lyric: lyric)
         }
     }
+
+    /// 锁屏、控制中心和灵动岛上的收藏键
+    @ObservationIgnored var outsideHeart: OutsideHeart? { didSet { nowPlaying.heart = outsideHeart } }
+
+    /// 红心变了，外面的那颗也要跟着变
+    func heartsChanged() { nowPlaying.refreshHeart() }
 
     init(controller: PlayerController) {
         self.controller = controller
@@ -96,15 +113,53 @@ final class PlayerModel {
 
     func isCurrent(_ other: Song) -> Bool { song?.key == other.key }
 
+    /// 用户选了几次要放什么。要先联网取歌的，取回来时看看是不是已经点了别的
+    @ObservationIgnored private var choices = 0
+
+    struct Choice: Equatable {
+        let number: Int
+        /// 等歌的时候按过暂停，取回来就不能再响
+        let pauses: Int32
+        /// 等歌的时候来过电话、拔过耳机，也不能再响：本来就停着时不算暂停，要另外记
+        let disturbances: Int32
+    }
+
+    var latestChoice: Choice { Choice(number: choices, pauses: controller.pauses, disturbances: controller.disturbances) }
+
+    @discardableResult
+    func choose() -> Choice {
+        choices += 1
+        return latestChoice
+    }
+
+    /// 先去取歌，取回来再放。等的时候点了别的、按了暂停或者拔了耳机，就不放了，返回 false
+    @discardableResult
+    func play(isShuffled: Bool = false, playlist: Int64 = 0, _ fetch: () async throws -> [Song]) async rethrows -> Bool {
+        let choice = choose(), songs = try await fetch()
+        guard choice == latestChoice else { return false }
+        if isShuffled { shuffle(songs, playlist: playlist) } else { play(songs, playlist: playlist) }
+        return true
+    }
+
+    /// 上次的列表当时没读出来的话再读一次。等的时候点了别的、按了暂停或者拔了耳机，返回 false
+    func recallQueue() async -> Bool {
+        guard controller.hasUnreadSession else { return true }
+        let choice = latestChoice
+        try? await controller.restoreSession()
+        return choice == latestChoice
+    }
+
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
     /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
     func play(_ songs: [Song], at index: Int = 0, playlist: Int64 = 0, from source: CollectionRef? = nil, startMs: Int64 = 0) {
+        choices += 1
         toldFailure = nil
         if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: Int32(index), shuffle: false, playlistId: playlist, source: source, positionMs: startMs)
     }
 
     func shuffle(_ songs: [Song], playlist: Int64 = 0, from source: CollectionRef? = nil) {
+        choices += 1
         toldFailure = nil
         if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: -1, shuffle: true, playlistId: playlist, source: source, positionMs: 0)
@@ -112,14 +167,30 @@ final class PlayerModel {
 
     /// 立刻放这一首，原来的队列留着
     func playNow(_ song: Song) {
+        choices += 1
         toldFailure = nil
         if let reason = song.blockedReason { return onRefused?(reason) ?? () }
         controller.playNow(song: song)
     }
 
+    /// 先准备好这一首，再立刻放它。等的时候点了别的、按了暂停或者拔了耳机，就不放了，返回 false
+    @discardableResult
+    func playNow(_ fetch: () async throws -> Song) async rethrows -> Bool {
+        let choice = choose(), song = try await fetch()
+        guard choice == latestChoice else { return false }
+        playNow(song)
+        return true
+    }
+
     func togglePlay() {
         toldFailure = nil
         controller.togglePlay()
+    }
+
+    /// 说清楚是要放还是要停的，不看界面上显示的是什么：来电停着的时候按暂停，挂断以后就不该再响
+    func set(isPlaying: Bool) {
+        toldFailure = nil
+        if !isPlaying { controller.pause() } else if !controller.current.wantsToPlay { controller.resume() }
     }
 
     func next() { controller.next() }
@@ -148,9 +219,9 @@ final class PlayerModel {
         }
         // 队列对象没换就不用重新桥接整张列表
         if lastQueue !== state.queue {
+            // 多数时候只是换到下一首，歌还是那些
+            if lastQueue?.hasSameSongs(other: state.queue) != true { queue = state.queue.songs.map { $0 } }
             lastQueue = state.queue
-            let songs = state.queue.songs
-            if songs != queue { queue = songs }
             set(\.queueIndex, Int(state.queue.index))
             set(\.queuePlaylist, state.queue.playlistId)
             set(\.queueSource, state.queue.source)
@@ -166,6 +237,7 @@ final class PlayerModel {
         set(\.awaitsHost, state.awaitsRoomStream)
         set(\.durationMs, state.durationMs)
         set(\.rate, state.rate)
+        let hasJumped = seeks != state.seeks
         set(\.seeks, state.seeks)
         set(\.isPreview, state.stream?.isPreview ?? false)
         set(\.quality, state.stream?.quality)
@@ -177,6 +249,7 @@ final class PlayerModel {
         set(\.replacement, state.stream?.replacement)
         nowPlaying.update(state, artwork: artwork, lyric: lyric)
         if before != (song?.key, song?.title, song?.artist, isAdvancing, durationMs) { trackObservers.forEach { $0() } }
+        if hasJumped, !isAdvancing { onPausedJump?() }
         onStateChanged?()
         if state.status == .playing { toldFailure = nil }
         if let failure = state.error, let current, toldFailure != current.key {
@@ -222,4 +295,10 @@ final class PlayerModel {
 extension [Song] {
     /// 模组说一首都放不了时的原因，只要有一首能放就是空
     var refusal: String? { allSatisfy { $0.blockedReason != nil } ? first?.blockedReason : nil }
+}
+
+struct QueueRow: Identifiable {
+    let id: String
+    let index: Int
+    let song: Song
 }

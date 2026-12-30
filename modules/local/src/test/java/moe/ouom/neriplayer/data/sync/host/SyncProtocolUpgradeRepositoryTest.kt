@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.common.storage.VolatileSharedPreferences
+import moe.ouom.neriplayer.data.model.sync.SyncProvider
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
@@ -287,6 +288,13 @@ class SyncProtocolUpgradeRepositoryTest {
         assertTrue(otherAccount.contains(SyncProtocolUpgradeRepository.githubTargetHash("owner", "repo")))
     }
 
+    @Test fun `each configured target names the service it belongs to`() {
+        assertEquals(mapOf(
+            SyncProtocolUpgradeRepository.githubTargetHash("owner", "repo") to SyncProvider.GITHUB,
+            SyncProtocolUpgradeRepository.webDavTargetHash("https://example.test/dav", "music", "user") to SyncProvider.WEBDAV
+        ), readConfiguredProviders(githubConfiguration(), webDavConfiguration()))
+    }
+
     @Test fun `incomplete credentials are excluded from startup target registration`() {
         for (missing in listOf("github_token", "repo_owner", "repo_name")) {
             assertTrue(readConfiguredTargets(githubConfiguration() - missing, emptyMap()).isEmpty())
@@ -316,7 +324,7 @@ class SyncProtocolUpgradeRepositoryTest {
             .newInstance(readOnlyPreferences(webDavConfiguration()))
 
         val failure = assertThrows(SyncStorageUnavailableException::class.java) {
-            SyncProtocolUpgradeRepository.configuredTargetIds(github, webDav)
+            SyncProtocolUpgradeRepository.configuredTargets(github, webDav)
         }
         assertEquals("Secure sync storage is unavailable", failure.message)
     }
@@ -329,7 +337,10 @@ class SyncProtocolUpgradeRepositoryTest {
         "server_url" to "https://example.test/dav", "base_path" to "music", "username" to "user", "password" to "fixture"
     )
 
-    private fun readConfiguredTargets(githubValues: Map<String, Any>, webDavValues: Map<String, Any>): Set<String> {
+    private fun readConfiguredTargets(githubValues: Map<String, Any>, webDavValues: Map<String, Any>): Set<String> =
+        readConfiguredProviders(githubValues, webDavValues).keys
+
+    private fun readConfiguredProviders(githubValues: Map<String, Any>, webDavValues: Map<String, Any>): Map<String, SyncProvider> {
         val githubPreferences = readOnlyPreferences(githubValues)
         val webDavPreferences = readOnlyPreferences(webDavValues)
         // local 测试不能直接引用 sync 的 internal 构造器，只绕过平台加密入口，配置判断仍调用真实存储
@@ -345,7 +356,7 @@ class SyncProtocolUpgradeRepositoryTest {
             mockConstruction(WebDavStorage::class.java, withSettings().defaultAnswer { call ->
                 call.method.invoke(webDav, *call.arguments)
             }).use {
-                SyncProtocolUpgradeRepository.configuredTargetIds(mock(Context::class.java))
+                SyncProtocolUpgradeRepository.configuredTargets(mock(Context::class.java))
             }
         }
         assertEquals(originalGithub, github.snapshot())

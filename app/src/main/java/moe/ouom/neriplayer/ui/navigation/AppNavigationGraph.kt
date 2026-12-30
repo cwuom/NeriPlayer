@@ -40,6 +40,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
+import moe.ouom.neriplayer.ui.screen.recognition.registerSongRecognitionRoute
 
 internal val navigationGson: Gson by lazy(LazyThreadSafetyMode.PUBLICATION) { Gson() }
 
@@ -201,6 +202,7 @@ private fun NavGraphBuilder.registerLibraryAndUtilityRoutes(
         navController, presentation.coherentFeedbackEnabled, presentation.offlineMode,
         mediaActions.playSongs, mediaActions.playBiliParts, onSongClick, presentation.renderScene
     )
+    registerSongRecognitionRoute(navController, presentation)
     registerModRoutes(navController, presentation)
     registerSettingsTabRoutes(presentation.coherentFeedbackEnabled)
     registerDownloadRoutes(

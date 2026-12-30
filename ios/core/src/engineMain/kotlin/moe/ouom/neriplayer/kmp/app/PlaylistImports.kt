@@ -11,24 +11,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.data.sync.engine.BiliVideoIds
-import moe.ouom.neriplayer.engine.imports.ImportCatalog
 import moe.ouom.neriplayer.engine.imports.ImportLineOrder
 import moe.ouom.neriplayer.engine.imports.ImportMatch
 import moe.ouom.neriplayer.engine.imports.ImportOption
 import moe.ouom.neriplayer.engine.imports.ImportPlan
-import moe.ouom.neriplayer.engine.imports.ImportTrack
-import moe.ouom.neriplayer.engine.imports.ImportTrackList
 import moe.ouom.neriplayer.engine.imports.PlaylistImporter
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
-import moe.ouom.neriplayer.kmp.model.CollectionDetail
-import moe.ouom.neriplayer.kmp.model.CollectionKind
-import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
-import moe.ouom.neriplayer.kmp.model.SearchKind
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
@@ -87,7 +79,7 @@ class PlaylistImports internal constructor(
     private val library: LibraryStore,
     private val edits: SongEditStore
 ) {
-    private val importer = PlaylistImporter(Catalog(netease, bili))
+    private val importer = PlaylistImporter(PlatformCatalog(netease, bili, library))
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun preview(text: String, order: ImportOrder, firstLineIsSong: Boolean): ImportPreview = guarded {
@@ -119,14 +111,17 @@ class PlaylistImports internal constructor(
         onEnd()
     })
 
-    /** 同名歌单会接着往里加。视频标题和截图换成正经的歌名、歌手和封面，查不到的保持原样 */
+    /**
+     * 同名歌单会接着往里加。视频标题和截图换成正经的歌名、歌手和封面，查不到的保持原样。
+     * [onProgress] 返回 false 就是不要了，这时什么都还没写进歌单
+     */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun save(name: String, picks: List<ImportPick>, onProgress: (Int) -> Unit): ImportResult = guarded {
+    suspend fun save(name: String, picks: List<ImportPick>, onProgress: (Int) -> Boolean): ImportResult = guarded {
         // 从 Swift 调进来的挂起函数没有固定线程，进度要回到界面那条线程上报
         withContext(scope.coroutineContext.minusKey(Job)) { saveAll(name, picks, onProgress) }
     }
 
-    private suspend fun saveAll(name: String, picks: List<ImportPick>, onProgress: (Int) -> Unit): ImportResult {
+    private suspend fun saveAll(name: String, picks: List<ImportPick>, onProgress: (Int) -> Boolean): ImportResult {
         val gate = Semaphore(PARALLEL)
         var finished = 0
         val renamed = coroutineScope {
@@ -135,49 +130,18 @@ class PlaylistImports internal constructor(
                     val names = if (pick.choice.song.platform != Platform.BILIBILI || edits.edit(pick.choice.song.key) != null) null
                     else gate.withPermit { withContext(Dispatchers.Default) { runCatchingApi { importer.names(pick.item.match, pick.choice.option) } } }
                     finished++
-                    onProgress(finished)
+                    if (!onProgress(finished)) throw CancellationException("the import was given up")
                     names?.let { pick.choice.song to it }
                 }
             }.awaitAll().filterNotNull()
         }
+        // 歌名补齐到动手写之间也可能放弃
+        if (!onProgress(finished)) throw CancellationException("the import was given up")
         val (id, added) = library.importInto(name, picks.map { it.choice.song })
         renamed.forEach { (song, names) ->
             edits.save(song, SongEdit(title = names.title.ifBlank { null }, artist = names.artist.ifBlank { null }, coverUrl = names.coverUrl))
         }
         return ImportResult(id, added)
-    }
-
-    private class Catalog(private val netease: NeteaseApi, private val bili: BiliApi) : ImportCatalog {
-        override suspend fun searchNetease(keyword: String): List<ImportTrack> =
-            netease.search(keyword, SearchKind.SONGS, page = 0).songs.mapNotNull { it.toTrack() }
-
-        override suspend fun neteaseSongs(ids: List<Long>): List<ImportTrack> = netease.songDetails(ids).mapNotNull { it.toTrack() }
-
-        override suspend fun neteasePlaylist(id: Long): ImportTrackList = netease.playlist(ref(Platform.NETEASE, CollectionKind.PLAYLIST, id)).toList()
-
-        override suspend fun neteaseAlbum(id: Long): ImportTrackList = netease.album(ref(Platform.NETEASE, CollectionKind.ALBUM, id)).toList()
-
-        /** 先找十分钟以内的，长视频多半是合集；一条都没有时才放宽 */
-        override suspend fun searchBili(keyword: String): List<ImportTrack> =
-            bili.searchVideos(keyword, page = 0, duration = 1).first.ifEmpty { bili.searchVideos(keyword, page = 0).first }.mapNotNull { (song, plays) -> song.toTrack(plays) }
-
-        override suspend fun biliVideo(bvid: String, page: Int?): ImportTrack? =
-            bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, bvid, title = "")).songs.let { it.getOrNull((page ?: 1) - 1) ?: it.firstOrNull() }?.toTrack()
-
-        override suspend fun biliFavorite(id: Long): ImportTrackList = bili.favoriteFolder(ref(Platform.BILIBILI, CollectionKind.FAVORITE_FOLDER, id)).toList()
-
-        private fun ref(platform: Platform, kind: CollectionKind, id: Long) = CollectionRef(platform, kind, id.toString(), title = "")
-
-        private fun CollectionDetail.toList() = ImportTrackList(ref.title, songs.mapNotNull { it.toTrack() }, ref.trackCount)
-
-        private fun Song.toTrack(plays: Long? = null): ImportTrack? {
-            val isVideo = platform == Platform.BILIBILI
-            return ImportTrack(
-                id = (if (isVideo) BiliVideoIds.toAid(id) else id.toLongOrNull()) ?: return null,
-                bvid = id.takeIf { isVideo }, part = partId.takeIf { it > 0 }, title = title, artist = artist, album = album,
-                durationMs = durationMs, coverUrl = coverUrl, plays = plays, payload = this
-            )
-        }
     }
 
     private companion object {

@@ -1,5 +1,8 @@
 {
   "source_patterns": [
+    "moe/ouom/neriplayer/ui/effect/glass/adaptive/GpuFrameJudge.kt",
+    "moe/ouom/neriplayer/ui/effect/glass/adaptive/AdaptiveBlurQuality.kt",
+    "moe/ouom/neriplayer/ui/viewmodel/tab/BiliFolderLists.kt",
     "moe/ouom/neriplayer/ui/sync/upgrade/SyncProtocolUpgradeViewModel.kt",
     "moe/ouom/neriplayer/ui/screen/tab/home/HomeContinueSection.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryPreflight.kt",
@@ -63,6 +66,7 @@
     "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryLocalState.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryStateSync.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/download/directory/SettingsDownloadDirectoryActions.kt",
+    "moe/ouom/neriplayer/widget/PlaybackWidgetArtworkCache.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/navigation/SettingsNavigationState.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/playback/SettingsQualityPresentation.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/about/SettingsAboutInteractions.kt",
@@ -240,16 +244,17 @@
       "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt",
       "methods": [
         "resolveNowPlayingCoverPagePresentation",
-        "NowPlayingScreen$lambda$152$0$2$0$1$21",
-        "NowPlayingScreen$lambda$152$0$2$0$1$22",
-        "NowPlayingScreen$lambda$152$0$2$0$1$23",
-        "NowPlayingScreen$lambda$152$0$2$0$1$24",
-        "NowPlayingScreen$lambda$152$0$2$0$1$25",
-        "NowPlayingScreen$lambda$152$0$2$0$1$26",
-        "NowPlayingScreen$lambda$152$0$2$0$1$27",
-        "NowPlayingScreen$lambda$152$0$2$0$1$28",
-        "NowPlayingScreen$lambda$152$0$2$0$1$29",
-        "NowPlayingScreen$lambda$152$0$2$0$1$23$0"
+        "NowPlayingScreen$lambda$151$0$2$0$1$20",
+        "NowPlayingScreen$lambda$151$0$2$0$1$21",
+        "NowPlayingScreen$lambda$151$0$2$0$1$22",
+        "NowPlayingScreen$lambda$151$0$2$0$1$23",
+        "NowPlayingScreen$lambda$151$0$2$0$1$24",
+        "NowPlayingScreen$lambda$151$0$2$0$1$25",
+        "NowPlayingScreen$lambda$151$0$2$0$1$26",
+        "NowPlayingScreen$lambda$151$0$2$0$1$27",
+        "NowPlayingScreen$lambda$151$0$2$0$1$28",
+        "NowPlayingScreen$lambda$151$0$2$0$1$29",
+        "NowPlayingScreen$lambda$151$0$2$0$1$22$0"
       ]
     },
     {

@@ -1,27 +1,36 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.local.playlist.editing.hasRestoreConflict
+import moe.ouom.neriplayer.data.local.playlist.editing.mergeRestoredSongs
 import moe.ouom.neriplayer.data.local.playlist.editing.resolvePlaylistSongAddedAt
 import moe.ouom.neriplayer.data.sync.mapping.fromSongItem
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CancellationException
-import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
+import moe.ouom.neriplayer.common.storage.VolatileSharedPreferences
 import moe.ouom.neriplayer.data.local.database.store.mockLocalPlaylistRoomStore
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
+import moe.ouom.neriplayer.data.sync.mapping.SyncLocalRestoreMapping
+import moe.ouom.neriplayer.data.sync.mapping.buildPlaylistSyncSnapshots
 import moe.ouom.neriplayer.data.sync.merge.playlist.SyncPlaylistDeletionPolicy
+import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.anyList
 import org.mockito.Mockito.anyLong
 import org.mockito.Mockito.anyString
 import org.mockito.Mockito.doAnswer
-import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -315,6 +324,37 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `deleting a synced playlist on a slow clock covers only the observed version and undo is newer`() = runTest {
+        val context = mockContext()
+        val storage = SecureTokenStorage.forTest(VolatileSharedPreferences.shared(tempFolder.root.absolutePath))
+        val repository = LocalPlaylistRepository.createForTest(
+            context, File(tempFolder.root, "slow_clock.json"), syncMutationStore = SecureLocalPlaylistSyncMutationStore(storage)
+        )
+        val remote = SyncPlaylist(id = 201L, name = "remote", modifiedAt = System.currentTimeMillis() + 300_000L)
+        val pulled = SyncLocalRestoreMapping(context).playlists(SyncData(playlists = listOf(remote)), emptyList())
+        assertTrue(repository.applySyncedPlaylistsIfUnchanged(pulled, storage.getSyncMutationVersion()))
+
+        val deleted = repository.deletePlaylistsWithResult(listOf(remote.id))
+        val tombstone = buildPlaylistSyncSnapshots(repository.playlists.value, storage.getDeletedPlaylistTimestamps(), context).single()
+        assertEquals(remote.modifiedAt, tombstone.modifiedAt)
+        assertTrue(SyncPlaylistDeletionPolicy.shouldKeepPlaylistDeleted(tombstone, remote))
+        assertFalse(SyncPlaylistDeletionPolicy.shouldKeepPlaylistDeleted(tombstone, remote.copy(modifiedAt = remote.modifiedAt + 1)))
+
+        val later = tombstone.copy(modifiedAt = remote.modifiedAt + 100)
+        assertTrue(storage.setPlaylistDeletionStateIfMutationVersion(storage.getSyncMutationVersion(), listOf(later)))
+        assertTrue(repository.restoreDeletedPlaylists(deleted))
+        assertTrue(repository.playlists.value.single().modifiedAt > later.modifiedAt)
+        assertTrue(storage.getDeletedPlaylistTimestamps().isEmpty())
+
+        // 撤销之后接着编辑，慢钟也不能让版本退回删除记录之前
+        val restoredAt = repository.playlists.value.single().modifiedAt
+        repository.renamePlaylist(remote.id, "renamed")
+        assertEquals("renamed" to restoredAt, repository.playlists.value.single().let { it.name to it.modifiedAt })
+        repository.deletePlaylistsWithResult(listOf(remote.id))
+        assertEquals(restoredAt, storage.getDeletedPlaylistTimestamps().getValue(remote.id))
+    }
+
+    @Test
     fun `deleted playlists restore at original positions with a newer timestamp`() = runTest {
         val first = LocalPlaylist(id = 201L, name = "first")
         val second = LocalPlaylist(id = 202L, name = "second")
@@ -451,6 +491,64 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
             repository.playlists.value.single().songs.map { it.id }
         )
         assertTrue(syncStore.applied.last().removedSongDeletions.isNotEmpty())
+    }
+
+    @Test
+    fun `large interleaved restores index current songs once and merge them once`() {
+        for (size in listOf(10_000, 100_000)) {
+            val songs = List(size) { localSong(it) }
+            val removed = (0 until size step 10).map { LocalPlaylistSongDeleteResult(1L, songs[it], it) }
+            val kept = songs.filterIndexed { index, _ -> index % 10 != 0 }
+            var reads = 0
+            val current = object : AbstractList<SongItem>() {
+                override val size = kept.size
+                override fun get(index: Int): SongItem = kept[index].also { reads++ }
+            }
+
+            assertFalse(hasRestoreConflict(current, removed))
+            assertEquals(kept.size, reads)
+            val restored = mergeRestoredSongs(current, removed, removed.map { it.song })
+            assertEquals(songs, restored)
+            assertEquals(2 * kept.size, reads)
+        }
+    }
+
+    @Test
+    fun `an alias added after deletion rejects the entire restore before renewing tokens`() = runTest {
+        val sync = RecordingSyncMutationStore()
+        val repository = LocalPlaylistRepository.createForTest(
+            context = mockContext(), file = File(tempFolder.root, "restore_alias.json"),
+            normalizePlaylists = { it }, autoSyncEnabled = false, syncMutationStore = sync
+        )
+        val id = LocalFilesPlaylist.SYSTEM_ID
+        val removed = List(100) { index -> LocalPlaylistSongDeleteResult(id, localSong(index), index) }
+        val alias = localSong(101).copy(mediaUri = removed.last().song.localFilePath)
+        var reads = 0
+        val current = object : AbstractMutableList<SongItem>() {
+            override val size = 1
+            override fun get(index: Int) = alias.also { reads++ }
+            override fun add(index: Int, element: SongItem): Unit = error("Unexpected insert")
+            override fun removeAt(index: Int): SongItem = error("Unexpected removal")
+            override fun set(index: Int, element: SongItem): SongItem = error("Unexpected replacement")
+        }
+        repository.seedCachedPlaylistsForTest(listOf(LocalPlaylist(id, "Local Files", current)))
+        val before = repository.playlists.value
+        val allocated = sync.allocatedTokenCount
+
+        assertFalse(repository.restoreDeletedSongs(removed))
+        assertEquals(1, reads)
+        assertEquals(before, repository.playlists.value)
+        assertEquals(allocated, sync.allocatedTokenCount)
+    }
+
+    @Test
+    fun `restores use the current order after edits and clamp repeated positions as before`() {
+        val current = listOf(localSong(6), localSong(5))
+        val deleted = listOf(-1, 0, 1, 9, 9).mapIndexed { index, position ->
+            LocalPlaylistSongDeleteResult(1L, localSong(index), position)
+        }
+        val merged = mergeRestoredSongs(current, deleted, deleted.map { it.song })
+        assertEquals(listOf(1L, 2L, 0L, 6L, 5L, 3L, 4L), merged.map { it.id })
     }
 
     @Test

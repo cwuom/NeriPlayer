@@ -3,7 +3,6 @@
     <string name="download_title">Téléchargements</string>
     <string name="download_manager">Téléchargements</string>
     <string name="download_to_local">Télécharger</string>
-    <string name="download_selected_videos">Télécharger la sélection</string>
     <string name="download_progress">Progression</string>
     <string name="download_failed">Échec du téléchargement</string>
     <string name="download_failed_tasks_summary">Téléchargements arrêtés. Touchez le bouton d’un titre pour réessayer.</string>

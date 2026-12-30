@@ -28,17 +28,18 @@
 
 **音乐来源**
 
-- 网易云音乐：搜索、每日推荐和往日推荐、私人漫游、心动模式、雷达歌单、排行榜、分类歌单、歌单、专辑、歌手、云盘、歌曲百科、评论（看、点赞、回复和发表）、喜欢的歌双向同步、听歌记录上报
+- 网易云音乐：搜索、每日推荐和往日推荐、私人漫游、心动模式、雷达歌单、排行榜、分类歌单、歌单、专辑、歌手、播客、云盘、歌曲百科、评论（看、点赞、回复和发表）、喜欢的歌双向同步、听歌记录上报
 - 哔哩哔哩：搜索、热门、多 P、收藏夹、合集、稍后再看、UP 主、字幕当歌词，只放声音。可以跳过网友标注的片头片尾，也能自己给每个视频划要跳的段落
 - YouTube Music：搜索和播放不用登录；登录后有首页推荐和自己的媒体库
 - 自建服务器：Navidrome 等兼容 Subsonic 的服务。能按专辑、歌手、流派浏览，听服务器上的电台，看歌手简介和相似歌手；能直接改服务器上的歌单、给歌打分、生成公开链接、让服务器扫描新歌；一台设备上没听完的列表，换一台接着放；喜欢的歌可以和服务器互相同步，默认关着
 - 本地音乐：用“文件”应用拷进来或在应用里导入，读取标签、封面和歌词
+- 听歌识曲：探索页右上角的声波按钮，听周围几秒钟，或者读一个音频、视频文件。发出去的只有声音指纹；指纹、识别和找歌与安卓是同一份代码
 
 登录可以用网页、扫码或粘贴 Cookie，网易云音乐还能用手机号加密码或短信验证码；YouTube Music 只有网页和粘贴。登录失效时会提示重新登录。国内和海外默认显示的平台不同，可以自己选；YouTube 可以整个关掉，也能选内容语言、地区和要不要露骨内容。
 
 **播放**
 
-- 后台播放、锁屏和控制中心、来电后恢复、拔耳机暂停、无缝衔接、随机、循环、拖动排序、倍速、睡眠定时
+- 后台播放、锁屏、控制中心和灵动岛（iOS 27 起上面有一颗星，按一下收藏或取消）、来电后恢复、拔耳机暂停、无缝衔接、随机、循环、拖动排序、倍速、睡眠定时
 - 音效：均衡器、低音与高音、人声、3D 环绕、混响、响度均衡（能按音源补偿）、动态压缩、倍速与音调、外放优化，和安卓用同一套预设；能导入 AutoEq 耳机校正，每个输出设备各存一份
 - 卡拉 OK：在本机把人声和伴奏分开，两边的音量随时调，边放边算，不用等整首
 - 播放页的背景会随音乐流动，和安卓是同一套效果；底栏放哪些按钮、怎么排都能改，最多 7 个
@@ -95,7 +96,7 @@
 
 ## 和安卓不一样的地方
 
-系统不允许：USB 独占输出、扫描整台设备的音乐、悬浮歌词、状态栏歌词、用自己的图片当图标、应用内更新。投放用系统的隔空播放，没有 DLNA。
+系统不允许：USB 独占输出、扫描整台设备的音乐、听别的应用里放的歌来识曲、悬浮歌词、状态栏歌词、用自己的图片当图标、应用内更新。投放用系统的隔空播放，没有 DLNA。
 
 局域网一起听里，系统音量不能由应用来改，所以房间里调的是 NeriPlayer 自己的音量。在后台暂停太久会被系统挂起，这时先退出房间，不让别人等着。
 
@@ -157,7 +158,11 @@
 
 ## 构建
 
+先在仓库根目录运行 `git submodule update --init --recursive`：音效引擎、歌词对齐和模组脚本在子模块 `np-submodule/NeriPlayer-Core` 里，没有取下来时 Xcode 会报找不到文件。
+
 需要 Xcode 27.1 或更新版本（折叠屏的接口从这一版才有）、JDK 21。用 Xcode 打开 `app/NeriPlayer.xcodeproj` 直接运行，构建时会先编译 Kotlin 核心。真机运行要在 Signing & Capabilities 里选自己的开发者账号。
+
+小组件和灵动岛的封面靠应用与小组件共用的文件夹（App Group）传数据。用命令行签名、账号里又登记不上这个文件夹时，会报 `doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement`；这时加上 `CODE_SIGN_ENTITLEMENTS=Config/NeriPlayer-Keychain.entitlements`，数据改从两边共用的钥匙串走，小组件照常能用。
 
 ### 打成 IPA
 
@@ -178,6 +183,8 @@ python3 .github/scripts/ios_ipa.py build --version "$(git rev-parse --short HEAD
 ```bash
 ./gradlew :core:jvmTest :core:macosArm64Test
 ```
+
+CI 在 [iOS core checks](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_core.yml) 里跑 JVM 那一半，苹果平台那一半在打 IPA 的那台 Mac 上接着跑，下面 `:lan` 的苹果测试也是。`:sync` 和 `:mods` 的在 CI 里只编译、不运行，改了它们用到的代码要在本机跑一遍。
 
 安卓自己的同步和情绪测试也能在苹果平台上跑一遍：
 
@@ -230,5 +237,5 @@ NERI_LIVE=1 ./gradlew :core:jvmTest --tests '*LiveServicesTest*'
 
 - 播放状态只由 `PlayerController` 决定，Swift 一侧负责出声和显示
 - 登录信息只存在钥匙串里，不写数据库和日志
-- 界面文案以中文为键，译文在 `Localizable.xcstrings`。新增文案用 `tools/strings.py add` 加英文，再用 `tools/strings.py android` 从安卓取现成的译文，最后用 `tools/strings.py missing 语言` 看还缺哪些；15 种语言都要齐
+- 界面文案以中文为键，译文在 `Localizable.xcstrings`。新增文案用 `tools/strings.py add` 加英文，再用 `tools/strings.py android` 从安卓取现成的译文，最后用 `tools/strings.py missing 语言` 看还缺哪些；15 种语言都要齐。同一个中文在别的语言里是两个词时另起一个键（例如 `经典图标`），再用 `zh-Hans` 写明显示什么
 - 安卓那边新增或拆开共用的文件时，要同步改 `shared-sources.txt`。CI 里的 iOS core checks 会在 JVM 上编译一遍

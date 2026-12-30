@@ -1,12 +1,10 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.runBoundedDownloadCancellationCleanup
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
@@ -34,30 +32,5 @@ class DownloadTaskBatchCancellationPolicyTest {
 
         assertEquals(40, completedItems.get())
         assertTrue(maximumWorkers.get() in 2..4)
-    }
-
-    @Test
-    fun `download deletion requests one cancellation batch instead of one job per song`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val deletionBody = downloadManagerWorkflowBody(source, "deleteDownloadedSongsOnIo")
-        val batchEntryBody = downloadManagerWorkflowBody(source, "requestDownloadTaskCancellation")
-        val durableBatchBody = downloadManagerWorkflowBody(source, "cancelDownloadTasksDurably")
-
-        assertFalse(deletionBody.contains("deletionKeys.forEach(::cancelDownloadTask)"))
-        assertTrue(deletionBody.contains("requestDownloadTaskCancellation(cancellationKeys)?.join()"))
-        assertTrue(deletionBody.contains("selectDeletionCancellationKeys("))
-        assertTrue(
-            deletionBody.indexOf("activeCancellationKeys.isNotEmpty()") <
-                deletionBody.indexOf("buildManagedDownloadDeletePlans(")
-        )
-        assertEquals(1, Regex("taskStore\\.currentTasks\\(\\)").findAll(batchEntryBody).count())
-        assertEquals(
-            1,
-            Regex("invalidateDownloadRequestGenerations\\(").findAll(batchEntryBody).count()
-        )
-        assertTrue(durableBatchBody.contains("runBoundedDownloadCancellationCleanup("))
-        assertTrue(durableBatchBody.contains("val logSettlement = entries.size == 1"))
     }
 }

@@ -63,7 +63,7 @@ struct SpacePage: View {
                     SoundSlider(
                         title: "低频居中", note: "把这个频率以下的低音合到中间，低音更集中有力",
                         value: .init(get: { sound.shape.monoBassHz }, set: { sound.shape.monoBassHz = $0 < 40 ? 0 : $0 }), range: 0...250, step: 10
-                    ) { $0 < 40 ? String(localized: "关闭") : SoundFormat.frequency($0) }
+                    ) { $0 < 40 ? String(localized: "已关闭") : SoundFormat.frequency($0) }
                     Toggle("单声道", isOn: $sound.shape.mono)
                     Toggle("左右声道互换", isOn: $sound.shape.swapChannels)
                 } footer: { Text("只戴一只耳机时可以打开单声道，两边的声音都听得到。") }

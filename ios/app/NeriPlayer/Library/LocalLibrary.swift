@@ -13,6 +13,7 @@ final class LocalLibrary {
     private(set) var importing: (done: Int, total: Int)?
 
     @ObservationIgnored private let core: MusicCore
+    let root: URL
     @ObservationIgnored private var scanTask: Task<Int, any Error>?
 
     nonisolated static let documents = URL.documentsDirectory
@@ -20,7 +21,10 @@ final class LocalLibrary {
     nonisolated static let coverScheme = "local-cover:"
     static let importTypes: [UTType] = [.audio, .folder]
 
-    init(core: MusicCore) { self.core = core }
+    init(core: MusicCore, root: URL = LocalLibrary.documents) {
+        self.core = core
+        self.root = root
+    }
 
     /// 返回新增或更新的数量
     @discardableResult
@@ -28,46 +32,87 @@ final class LocalLibrary {
         if let scanTask { return try await scanTask.value }
         isScanning = true
         let task = Task {
+            // 在这里收尾，等它的人醒来时一定已经不在扫了，再扫就是新的一遍
+            defer {
+                scanTask = nil
+                isScanning = false
+            }
             let known = try await core.localFileStamps()
-            let found = await LocalScanner.scan(root: Self.documents, covers: Self.covers, known: known)
+            let found = await LocalScanner.scan(root: root, covers: Self.covers, known: known)
             // 每次回到前台都会扫，没有变化就别惊动曲库
             if found.changed.isEmpty, found.paths.isSuperset(of: known.keys) { return 0 }
             try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths)
             return found.changed.count
         }
         scanTask = task
-        defer {
-            scanTask = nil
-            isScanning = false
-        }
         return try await task.value
     }
 
     /// 把选中的文件或文件夹拷进文稿目录，再扫描一次，返回新增数量和这次选中的歌
     func importFiles(_ urls: [URL]) async throws -> (added: Int, songs: [Song]) {
-        let target = Self.documents.appending(path: "Music", directoryHint: .isDirectory)
+        let target = root.appending(path: "Music", directoryHint: .isDirectory)
         importing = (0, urls.count)
         defer { importing = nil }
         var paths: [String] = []
+        // 有一个没拷全，别的照样拷，拷进来的也要出现在曲库里，最后再说缺了
+        var failure: (any Error)?
         for (index, url) in urls.enumerated() {
-            paths += try await LocalScanner.copy(url, into: target)
+            do { paths += try await LocalScanner.copy(url, into: target) } catch { failure = failure ?? error }
             importing = (index + 1, urls.count)
         }
         // 正在跑的扫描可能已经走过了这个文件夹，等它结束再扫一遍
         _ = try? await scanTask?.value
         let added = try await scan()
+        if let failure { throw failure }
         let songs = Dictionary(try await core.localSongs().map { ($0.relativePath ?? "", $0) }) { first, _ in first }
         return (added, paths.compactMap { songs["Music/\($0)"] })
     }
 
     func delete(_ songs: [Song]) async throws {
-        for path in songs.compactMap(\.relativePath) {
-            try LocalScanner.remove(Self.documents.appending(path: path))
-        }
+        let isComplete = try await deleteFiles(songs, after: scanTask)
         // 正在跑的扫描开头就列好了清单，会把刚删的又写回来，等它结束再扫
         _ = try? await scanTask?.value
         try await scan()
+        // 列表已经换成文件现在的内容，用户看过还想删，再删一次就行
+        if !isComplete { throw CocoaError(.fileReadCorruptFile) }
     }
+
+    /// 返回 false 表示有文件在扫描之后被换过，没有删它
+    @discardableResult
+    func deleteFiles(_ songs: [Song], after scan: Task<Int, any Error>?) async throws -> Bool {
+        // 文件可能刚被移动，扫描或查询失败时不能按旧路径删除
+        _ = try await scan?.value
+        let files = try await registeredFiles(for: songs)
+        try Task.checkCancellation()
+        guard !files.values.contains(where: \.path.isEmpty) else { throw CocoaError(.fileReadCorruptFile) }
+        return try await LocalScanner.remove(songs.compactMap { files[$0.key] }.map { ($0.path, $0.stamp) }, under: root)
+    }
+
+    func registeredFiles(for songs: [Song]) async throws -> [String: KnownFile] {
+        let keys = songs.filter { !$0.isRemote }.map(\.key)
+        guard !keys.isEmpty else { return [:] }
+        _ = try await scanTask?.value
+        return try await core.localFiles(keys: keys)
+    }
+
+    func registeredFile(for song: Song) async throws -> URL? {
+        guard let path = try await registeredFiles(for: [song])[song.key]?.path, !path.isEmpty else { return nil }
+        return root.appending(path: path)
+    }
+
+    /// 要改写的文件，只在内容还是登记时的那份才返回。对不上时先扫描：只是挪了位置就跟过去，
+    /// 原地换了内容就报错，免得把这首歌的信息写进另一首
+    func unchangedFile(for song: Song) async throws -> URL? {
+        guard let known = try await registeredFiles(for: [song])[song.key], !known.path.isEmpty else { return nil }
+        if holds(known) { return root.appending(path: known.path) }
+        try await scan()
+        guard let found = try await registeredFiles(for: [song])[song.key], !found.path.isEmpty else { return nil }
+        guard found.stamp == known.stamp, holds(found) else { throw CocoaError(.fileReadCorruptFile) }
+        return root.appending(path: found.path)
+    }
+
+    /// 位置上还是登记时的那个文件
+    private func holds(_ file: KnownFile) -> Bool { LocalScanner.isUnchanged(root.appending(path: file.path), since: file.stamp) }
 
     nonisolated static func coverURL(_ reference: String) -> URL? {
         guard reference.hasPrefix(coverScheme) else { return nil }
@@ -87,9 +132,38 @@ final class LocalLibrary {
     }
 
     /// 内嵌歌词或同名 .lrc 文件
-    static func lyrics(for song: Song) async -> String? {
-        guard let path = song.relativePath else { return nil }
-        return await LocalScanner.lyrics(at: documents.appending(path: path))
+    func lyrics(for song: Song) async -> LyricTexts? {
+        if let url = try? await registeredFile(for: song) { return await LocalScanner.lyrics(at: url) }
+        guard let url = try? await hiddenFile(for: song) else { return nil }
+        return await LocalScanner.lyrics(at: url)
+    }
+
+    /// 下载的歌的文件在哪里，由下载那边告诉
+    @ObservationIgnored var downloaded: ((Song) async -> URL?)?
+
+    /// 下载的歌文件里也带着歌词。平台上的更全，没找到时才用它，断着网、清过缓存也还看得到
+    func downloadedLyrics(for song: Song) async -> LyricTexts? {
+        guard song.isRemote, let url = await downloaded?(song) else { return nil }
+        return await LocalScanner.lyrics(at: url)
+    }
+
+    /// 先按平时的办法取，平台上没有、或者连不上时，改用下载的文件里带的那份
+    func withLyrics<Found>(of song: Song, isMissing: (Found) -> Bool, load: (LyricTexts?) async throws -> Found) async throws -> Found {
+        do {
+            let found = try await load(await lyrics(for: song))
+            guard isMissing(found), let kept = await downloadedLyrics(for: song) else { return found }
+            return try await load(kept)
+        } catch {
+            guard !error.isCancellation, !Task.isCancelled, let kept = await downloadedLyrics(for: song), !kept.lyric.isEmpty else { throw error }
+            return try await load(kept)
+        }
+    }
+
+    /// 从“本地文件”里移走的歌还能在别的歌单里播放。只读歌词时用，改文件仍然要求有登记
+    private func hiddenFile(for song: Song) async throws -> URL? {
+        guard !song.isRemote, let hidden = try await core.hiddenFile(key: song.key) else { return nil }
+        // 位置上换了别的文件就不读，免得显示另一首歌的歌词
+        return holds(hidden) ? root.appending(path: hidden.path) : nil
     }
 }
 
@@ -102,22 +176,38 @@ nonisolated enum LocalScanner {
 
     private static let extensions: Set<String> = ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "caf", "mp4", "opus", "ogg", "ac3", "eac3"]
 
+    static func stamp(of url: URL) -> (size: Int64, modified: Int64) {
+        var url = url
+        // 同一个 URL 会记着上次问到的
+        url.removeAllCachedResourceValues()
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        return (Int64(values?.fileSize ?? 0), Int64((values?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000))
+    }
+
     @concurrent
     static func scan(root: URL, covers: URL, known: [String: String]) async -> Result {
         try? FileManager.default.createDirectory(at: covers, withIntermediateDirectories: true)
         var result = Result()
         var pending: [(url: URL, path: String, size: Int64, modified: Int64)] = []
         let base = root.standardizedFileURL.path + "/"
-        for url in audioFiles(under: root) {
-            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let (files, unread) = audioFiles(under: root)
+        // 有文件夹没读到时，不能把里面的歌都当成删掉了
+        for folder in unread {
+            let path = folder.standardizedFileURL.path + "/"
+            result.paths.formUnion(path.hasPrefix(base) && path != base ? known.keys.filter { (base + $0 + "/").hasPrefix(path) } : Array(known.keys))
+        }
+        for url in files {
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(base) else { continue }
             let relative = String(path.dropFirst(base.count))
             // 下载的歌有自己的记录
             guard !relative.hasPrefix(DownloadManager.folderName + "/") else { continue }
-            let size = Int64(values?.fileSize ?? 0)
-            let modified = Int64((values?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)
-            guard size > 0 else { continue }
+            let (size, modified) = stamp(of: url)
+            // 还在往里拷的文件大小是 0，先留着原来的记录，拷完再读
+            guard size > 0 else {
+                if known[relative] != nil { result.paths.insert(relative) }
+                continue
+            }
             result.paths.insert(relative)
             if known[relative] != "\(size):\(modified)" { pending.append((url, relative, size, modified)) }
         }
@@ -143,24 +233,76 @@ nonisolated enum LocalScanner {
         return result
     }
 
-    private static func audioFiles(under root: URL) -> [URL] {
+    /// `unread` 是读不了的文件夹，里面有什么不知道
+    private static func audioFiles(under root: URL) -> (files: [URL], unread: [URL]) {
+        var unread: [URL] = []
         guard let walker = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
-        return walker.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { url, _ in
+                unread.append(url)
+                return true
+            }
+        ) else { return ([], [root]) }
+        let files = walker.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
+        return (files, unread)
+    }
+
+    static func isUnchanged(_ url: URL, since stamp: String) -> Bool {
+        let current = Self.stamp(of: url)
+        return stamp == "\(current.size):\(current.modified)"
+    }
+
+    static func remove(_ url: URL) throws {
+        var folders: [URL: Neighbors] = [:]
+        try remove(url, beside: &folders)
+    }
+
+    /// 返回 false 表示有的文件在登记之后被换过，没有删它。一次可能删几百首，不能占着界面
+    @concurrent
+    static func remove(_ files: [(path: String, stamp: String)], under root: URL) async throws -> Bool {
+        var folders: [URL: Neighbors] = [:]
+        var isComplete = true
+        for file in files {
+            let url = root.appending(path: file.path)
+            // 文件已经不在的照样要清理旁边的歌词
+            if isUnchanged(url, since: file.stamp) || !FileManager.default.fileExists(atPath: url.path) { try remove(url, beside: &folders) } else { isComplete = false }
+        }
+        return isComplete
     }
 
     /// 删掉一首歌和旁边的歌词。歌词靠文件名认歌，留着会被以后同名的歌拿去用；还有别的同名音频时留给它。
     /// 文件已经不在时不算出错，记录照样要清理
-    static func remove(_ url: URL) throws {
+    private static func remove(_ url: URL, beside folders: inout [URL: Neighbors]) throws {
         let manager = FileManager.default
+        let folder = url.deletingLastPathComponent(), lyric = url.deletingPathExtension().appendingPathExtension("lrc")
         if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
-        let name = url.deletingPathExtension(), lyric = name.appendingPathExtension("lrc")
+        folders[folder]?.remove(url)
         guard manager.fileExists(atPath: lyric.path) else { return }
-        let rest = try manager.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
-        let isShared = rest.contains { extensions.contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent == name.lastPathComponent }
-        if !isShared { try manager.removeItem(at: lyric) }
+        let neighbors = try folders[folder] ?? Neighbors(in: folder)
+        folders[folder] = neighbors
+        if !neighbors.hasTwin(url) { try manager.removeItem(at: lyric) }
+    }
+
+    /// 一个文件夹里有哪些音频，按去掉后缀的名字归在一起。一次导入、删除很多首时只列一遍，加进来的、删掉的自己记上
+    private struct Neighbors {
+        private var files: [String: Set<String>] = [:]
+
+        init(in folder: URL) throws {
+            for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) { add(file) }
+        }
+
+        mutating func add(_ file: URL) {
+            guard LocalScanner.extensions.contains(file.pathExtension.lowercased()) else { return }
+            files[file.deletingPathExtension().lastPathComponent, default: []].insert(file.lastPathComponent)
+        }
+
+        mutating func remove(_ file: URL) { files[file.deletingPathExtension().lastPathComponent]?.remove(file.lastPathComponent) }
+
+        /// 旁边有没有名字一样、格式不同的另一首。它们会用到同一个歌词文件
+        func hasTwin(_ file: URL) -> Bool {
+            files[file.deletingPathExtension().lastPathComponent, default: []].contains { $0 != file.lastPathComponent }
+        }
     }
 
     /// 返回拷进来的音频相对 folder 的路径
@@ -177,25 +319,29 @@ nonisolated enum LocalScanner {
         NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { source in
             do {
                 let isDirectory = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                let files = isDirectory ? audioFiles(under: source) : [source]
+                let (files, unread) = isDirectory ? audioFiles(under: source) : ([source], [])
                 let parent = isDirectory ? folder.appending(path: source.lastPathComponent, directoryHint: .isDirectory) : folder
                 try manager.createDirectory(at: parent, withIntermediateDirectories: true)
+                var neighbors: Neighbors?
                 for file in files {
                     let lyric = file.deletingPathExtension().appendingPathExtension("lrc")
-                    let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent)
-                    placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
+                    do {
+                        let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent, beside: &neighbors)
+                        placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
+                    } catch { failure = failure ?? error }
                 }
+                // 读得到的都拷进来了，但要让人知道还缺一部分
+                if !unread.isEmpty { failure = failure ?? CocoaError(.fileReadUnknown) }
             } catch { failure = error }
         }
         if let error = coordinationError ?? failure { throw error }
         return placed
     }
 
-    /// 同名同大小当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。
-    /// 歌词靠文件名认歌，要跟着歌曲的新名字走；那个名字下已经有别的歌词时也再换一个
-    private static func place(_ file: URL, lyric: URL?, in folder: URL) throws -> String {
+    /// 内容一样当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。
+    /// 歌词靠文件名认歌，要跟着歌曲的新名字走；那个名字下已经有别的歌词，或者歌词是另一首的，也再换一个
+    private static func place(_ file: URL, lyric: URL?, in folder: URL, beside neighbors: inout Neighbors?) throws -> String {
         let manager = FileManager.default
-        func size(_ url: URL) -> Int? { try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize }
         let name = file.deletingPathExtension().lastPathComponent
         var target = folder.appending(path: file.lastPathComponent)
         var suffix = 2
@@ -203,19 +349,27 @@ nonisolated enum LocalScanner {
         func addLyric() {
             if let lyric, !manager.fileExists(atPath: sidecar.path) { try? manager.copyItem(at: lyric, to: sidecar) }
         }
+        /// 这个名字的歌词能不能给它用
+        func fits() throws -> Bool {
+            let isTaken = manager.fileExists(atPath: sidecar.path)
+            if let lyric, isTaken { return manager.contentsEqual(atPath: lyric.path, andPath: sidecar.path) }
+            if lyric == nil, !isTaken { return true }
+            let known = try neighbors ?? Neighbors(in: folder)
+            neighbors = known
+            return !known.hasTwin(target)
+        }
         while true {
             if manager.fileExists(atPath: target.path) {
-                if size(target) == size(file) {
+                if manager.contentsEqual(atPath: target.path, andPath: file.path) {
                     addLyric()
                     return target.lastPathComponent
                 }
-            } else if lyric.map({ !manager.fileExists(atPath: sidecar.path) || manager.contentsEqual(atPath: $0.path, andPath: sidecar.path) }) ?? true {
-                break
-            }
+            } else if try fits() { break }
             target = folder.appending(path: "\(name) \(suffix).\(file.pathExtension)")
             suffix += 1
         }
         try manager.copyItem(at: file, to: target)
+        neighbors?.add(target)
         addLyric()
         return target.lastPathComponent
     }
@@ -255,6 +409,13 @@ nonisolated enum LocalScanner {
         return await artwork(in: metadata, of: url)
     }
 
+    /// 文件里写着的歌名和歌手。有好几位歌手时只读得到第一位，和扫描时一样
+    @concurrent
+    static func labels(at url: URL) async -> (title: String?, artist: String?) {
+        guard let metadata = try? await AVURLAsset(url: url).load(.metadata) else { return (nil, nil) }
+        return (await text(.commonKeyTitle, in: metadata), await text(.commonKeyArtist, in: metadata))
+    }
+
     /// 歌曲旁边的 .lrc
     static func sidecar(of url: URL) -> String? {
         (try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("lrc"))).flatMap(decodeText)
@@ -286,8 +447,15 @@ nonisolated enum LocalScanner {
     }
 
     @concurrent
-    static func lyrics(at url: URL) async -> String? {
-        if let text = sidecar(of: url) { return text }
+    static func lyrics(at url: URL) async -> LyricTexts? {
+        if let text = sidecar(of: url) { return LyricTexts(lyric: text) }
+        let own = try? AudioTags.lyrics(in: url)
+        guard let lyric = if let original = own?.original { original } else { await plainLyrics(at: url) } else { return nil }
+        return LyricTexts(lyric: lyric, translation: own?.translation ?? "", romanization: own?.romanization ?? "")
+    }
+
+    /// 哪个播放器都会写的那一项
+    private static func plainLyrics(at url: URL) async -> String? {
         let asset = AVURLAsset(url: url)
         if let text = try? await asset.load(.lyrics), !text.isEmpty { return text }
         guard let metadata = try? await asset.load(.metadata) else { return nil }

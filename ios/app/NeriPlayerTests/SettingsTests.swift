@@ -1,6 +1,8 @@
 import Foundation
 import NeriCore
+import Synchronization
 import Testing
+import UIKit
 @testable import NeriPlayer
 
 struct SettingsTests {
@@ -13,6 +15,13 @@ struct SettingsTests {
         #expect(AppSettings(store: store).syncsServerLikes)
         AppSettings(store: store).reset()
         #expect(!AppSettings(store: store).syncsServerLikes)
+    }
+
+    /// 杜比在这里选不了，一起听时房主放的可能就是它，名字要照实显示
+    @Test func aStreamIsNamedByWhatItReallyIs() {
+        #expect(AudioQuality.dolby.title(on: .bilibili).key == "杜比全景声")
+        #expect(!AudioQuality.options(for: .bilibili).contains(.dolby))
+        #expect(AudioQuality.dolby.title(on: .youtube).key == AudioQuality.lossless.title(on: .youtube).key)
     }
 
     @Test func plainFileLeavesLoginsOut() throws {
@@ -59,6 +68,22 @@ struct SettingsTests {
         #expect(settings.hasOnboarded && settings.hasConsented)
         let reopened = AppSettings(store: store)
         #expect(reopened.look == LookSettings() && reopened.hasConsented)
+    }
+
+    /// 没改过的设置也要能换回来，存的地方里本来没有它们
+    @Test func undoingAnImportBringsBackWhatWasNeverChanged() throws {
+        let name = "test.undo.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.look.controlSize = .large
+        let before = settings.copy()
+        settings.restore(["look.appearance": "dark", "look.accent": "pink", "sync.history.minutes": 30, "favorites.target": "LOCAL"])
+        settings.sound.levels = true
+        #expect(settings.appearance == .dark && settings.historySyncMinutes == 30)
+        settings.take(from: before)
+        #expect(settings.appearance == .system && settings.historySyncMinutes == 10 && settings.sound == SoundSettings())
+        #expect(settings.accent == .neri && settings.favoriteTarget == before.favoriteTarget && settings.look.controlSize == .large)
+        #expect(AppSettings(store: store).appearance == .system)
     }
 
     /// 只崩过一次可能是碰巧，连着两次才停下来，用上了才重新算
@@ -128,7 +153,7 @@ struct SettingsTests {
     @Test func homeRemembersShelvesOfMods() {
         var layout = HomeLayout()
         let added = [HomeBlock.added(id: "mod:a.b:new", title: "新专辑")]
-        #expect(layout.blocks(isInternational: false, added: added)[2] == added[0])
+        #expect(layout.blocks(isInternational: false, added: added)[1] == added[0])
         layout.arrange(Array(layout.blocks(isInternational: false, added: added).reversed()))
         let place = layout.blocks(isInternational: false, added: added).firstIndex(of: added[0])
         #expect(!layout.blocks(isInternational: false).contains(added[0]))
@@ -145,7 +170,22 @@ struct SettingsTests {
         #expect(HomeLayout().blocks(isInternational: content.isInternational).count == HomeLayout().blocks(isInternational: true).count)
         content.region = .international
         #expect(content.searchPlatforms(hasServer: true, hasMods: false) == [.youtube, .netease, .bilibili, .subsonic, .local])
-        #expect(HomeLayout().blocks(isInternational: true)[2] == .shelf(.youtubePicks))
+        #expect(HomeLayout().blocks(isInternational: true)[1] == .shelf(.youtubePicks))
+    }
+
+    /// 每日推荐和私人漫游挨着时，宽屏并排，手机上下贴近；中间隔着别的就各占一行
+    @Test func homeCardsSitTogether() {
+        let daily = HomeBlock.shelf(.dailySongs)
+        let wide = HomeRow.rows([.opened, daily, .roaming, .recent], isWide: true)
+        #expect(wide.map(\.first) == [.opened, daily, .recent] && wide[1].beside == .roaming)
+        let narrow = HomeRow.rows([.opened, daily, .roaming, .recent], isWide: false)
+        #expect(narrow.map(\.isCloseToNext) == [false, true, false, false] && narrow.allSatisfy { $0.beside == nil })
+        #expect(HomeRow.rows([daily, .recent, .roaming], isWide: true).allSatisfy { $0.beside == nil })
+    }
+
+    @Test(arguments: [(4, HomeGreeting.Period.midnight), (5, .morning), (11, .noon), (13, .afternoon), (18, .evening), (23, .lateEvening), (0, .midnight)])
+    func greetingFollowsTheClock(hour: Int, period: HomeGreeting.Period) {
+        #expect(HomeGreeting.Period(hour: hour) == period)
     }
 
     /// 拖动排序时，眼下看不到的平台留在原来的位置
@@ -200,13 +240,202 @@ struct SettingsTests {
         var song = NowPlayingSnapshot(
             key: "a", title: "", artist: "", isPlaying: true, isMoving: true, isFavorite: false, position: 30, duration: 100, rate: 2, at: now, hasCover: false
         )
-        let interval = try #require(song.interval)
+        let interval = try #require(song.clock.interval)
         #expect(abs(interval.lowerBound.timeIntervalSince(now) + 15) < 0.01)
         #expect(abs(interval.upperBound.timeIntervalSince(now) - 35) < 0.01)
         #expect(abs(song.date(of: 50).timeIntervalSince(now) - 10) < 0.01)
         song.isMoving = false
-        #expect(song.interval == nil)
+        #expect(song.clock.interval == nil)
         #expect(try JSONDecoder().decode(NowPlayingSnapshot.self, from: JSONEncoder().encode(song)) == song)
+    }
+
+    /// 能推算出来的不用重发，拖过进度、停下、变速才要
+    @Test func theClockOnlyChangesWhenItMust() {
+        let now = Date.now, clock = SongClock(position: 30, duration: 100, rate: 1, at: now, isMoving: true)
+        func later(_ seconds: Double, _ position: Double, rate: Double = 1, isMoving: Bool = true) -> SongClock {
+            SongClock(position: position, duration: 100, rate: rate, at: now.addingTimeInterval(seconds), isMoving: isMoving)
+        }
+        #expect(clock.agrees(with: later(20, 50.4)))
+        #expect(!clock.agrees(with: later(20, 70)))
+        #expect(!clock.agrees(with: later(20, 50, isMoving: false)))
+        #expect(!clock.agrees(with: later(20, 50, rate: 2)))
+        let paused = SongClock(position: 30, duration: 100, rate: 1, at: now, isMoving: false)
+        #expect(paused.agrees(with: later(600, 30, isMoving: false)))
+    }
+
+    /// 签名没带共用文件夹时小组件靠它读数据
+    @Test func theSharedDrawerKeepsWhatWasWritten() throws {
+        let drawer = SharedDrawer(service: "test.shared.\(UUID())", group: nil), big = Data((0..<60_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        defer { for name in SharedFiles.Name.allCases { drawer.write(nil, to: name.rawValue) } }
+        #expect(drawer.read("cover.jpg") == nil)
+        #expect(drawer.write(big, to: "cover.jpg"))
+        drawer.write(Data("a".utf8), to: "now-playing.json")
+        #expect(drawer.read("cover.jpg") == big)
+        drawer.write(Data("b".utf8), to: "cover.jpg")
+        #expect(drawer.read("cover.jpg") == Data("b".utf8) && drawer.read("now-playing.json") == Data("a".utf8))
+        #expect(drawer.write(nil, to: "cover.jpg"))
+        #expect(drawer.read("cover.jpg") == nil)
+        // 本来就没有的，删了也算成
+        #expect(drawer.write(nil, to: "cover.jpg"))
+    }
+
+    /// 按下小组件的按钮时，一样的那份正写到一半，后来没写进去：等的人要再写一次，不能当成写过了
+    @Test func aSnapshotThatFailsHalfWayIsWrittenAgain() async {
+        let gate = DispatchSemaphore(value: 0), tries = Mutex(0), redraws = Mutex([Bool]())
+        let writer = SnapshotWriter { _ in
+            let count = tries.withLock { $0 += 1; return $0 }
+            if count == 1 { gate.wait() }
+            return count > 1
+        } redraw: { changesControls in redraws.withLock { $0.append(changesControls) } }
+        let song = snapshot("1")
+        writer.put(song)
+        writer.put(song)
+        gate.signal()
+        await writer.finish()
+        #expect(tries.withLock { $0 } == 2 && redraws.withLock { $0 } == [true])
+        // 写成了就不再写
+        writer.put(song)
+        await writer.finish()
+        #expect(tries.withLock { $0 } == 2)
+    }
+
+    /// 前一份没写进去，后一份写成了，就不用再写
+    @Test func anOldFailureDoesNotRewriteTheNextSnapshot() async {
+        let gate = DispatchSemaphore(value: 0), written = Mutex([String?]())
+        let writer = SnapshotWriter { snapshot in
+            if snapshot?.key == "1" { gate.wait() }
+            written.withLock { $0.append(snapshot?.key) }
+            return snapshot?.key != "1"
+        } redraw: { _ in }
+        writer.put(snapshot("1"))
+        writer.put(snapshot("2"))
+        gate.signal()
+        await writer.finish()
+        await writer.finish()
+        #expect(written.withLock { $0 } == ["1", "2"])
+    }
+
+    /// 等着写完时，前一份刚失败又来了新的一份，那一份也要等到
+    @Test func finishingWaitsForASnapshotThatCameInBetween() async {
+        let gate = DispatchSemaphore(value: 0), written = Mutex([String?]())
+        let writer = SnapshotWriter { snapshot in
+            if snapshot?.key == "1" { gate.wait() } else { Thread.sleep(forTimeInterval: 0.2) }
+            written.withLock { $0.append(snapshot?.key) }
+            return snapshot?.key != "1"
+        } redraw: { _ in }
+        writer.put(snapshot("1"))
+        let end = Task {
+            await writer.finish()
+            return written.withLock { $0 }
+        }
+        await Task.yield()
+        gate.signal()
+        // 占住主线程，让“没写进去”和“都写完了”先排好，新的一份正好排在它们后面
+        holdMainThread()
+        DispatchQueue.main.async { writer.put(self.snapshot("2")) }
+        #expect(await end.value == ["1", "2"])
+    }
+
+    private func holdMainThread() { Thread.sleep(forTimeInterval: 0.2) }
+
+    private func snapshot(_ key: String) -> NowPlayingSnapshot {
+        NowPlayingSnapshot(key: key, title: "歌", artist: "歌手", isPlaying: false, isMoving: false, isFavorite: false, position: 3, duration: 100, rate: 1, at: .now, hasCover: false)
+    }
+
+    /// 听歌和回到应用同时去读时，先开始的后读完，不能盖掉新的；新的那次没读出来的几样，旧的照样能用
+    @Test func aLateReadDoesNotReplaceANewerOne() {
+        var reads = ReadOrder<OwnHome.Mine>(), mine = OwnHome.Mine()
+        func group(_ name: String) -> [ListenedGroup] { [ListenedGroup(name: name, artist: "", coverUrl: nil, heardMs: 1, playCount: 1, songCount: 1)] }
+        let song = Song(
+            platform: .local, id: "1", title: "歌", artist: "歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+        let first = reads.start(), second = reads.start()
+        reads.put(group("新"), at: \.artists, of: &mine, from: second)
+        reads.put(nil, at: \.recent, of: &mine, from: second)
+        reads.put(group("旧"), at: \.artists, of: &mine, from: first)
+        reads.put([song], at: \.recent, of: &mine, from: first)
+        #expect(mine.artists == group("新") && mine.recent == [song])
+        #expect(!reads.isLatest(first) && reads.isLatest(second))
+        // 同一次读的可以分几回交
+        reads.put(group("更新"), at: \.artists, of: &mine, from: second)
+        #expect(mine.artists == group("更新"))
+    }
+
+    /// 换到没有封面的歌，或者有一张没写进去，桌面和灵动岛上都不能还是上一首的图
+    @Test func outsideCoversBelongToOneSong() async throws {
+        let shelf = Shelf(), covers = OutsideCovers { shelf.write($0, to: $1) }, names: Set = [SharedFiles.Name.cover, .smallCover, .backdrop]
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 9)).image { $0.fill(CGRect(x: 0, y: 0, width: 16, height: 9)) }
+        let picture = (artwork: image, backdrop: try #require(image.cgImage))
+        func put(_ picture: OutsideCovers.Picture?) async -> Bool { await withCheckedContinuation { done in covers.put(picture) { done.resume(returning: $0) } } }
+        for name in names {
+            #expect(await put(picture) && shelf.names == names)
+            shelf.refuse(name)
+            #expect(await !put(picture) && shelf.names.isEmpty)
+            shelf.refuse(nil)
+        }
+        #expect(await put(picture) && shelf.names == names)
+        #expect(await !put(nil) && shelf.names.isEmpty)
+        // 前一首的正写到一半，换到了没有封面的歌
+        let before = shelf.count
+        shelf.isHeld.store(true, ordering: .relaxed)
+        covers.put(picture) { _ in Issue.record("已经换歌了") }
+        for _ in 0..<500 where shelf.names.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(shelf.names == [.cover])
+        let isKept = await withCheckedContinuation { done in
+            covers.put(nil) { done.resume(returning: $0) }
+            shelf.gate.signal()
+        }
+        // 前一首的三张也都写完了再看，后写的不能把它们又放回来
+        for _ in 0..<500 where shelf.count < before + 6 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!isKept && shelf.count == before + 6 && shelf.names.isEmpty)
+    }
+
+    /// 代替共用文件夹
+    private nonisolated final class Shelf: Sendable {
+        private let files = Mutex((data: [SharedFiles.Name: Data](), refused: SharedFiles.Name?.none, count: 0))
+        /// 下一次写完先停住，等放行
+        let isHeld = Atomic(false), gate = DispatchSemaphore(value: 0)
+
+        var names: Set<SharedFiles.Name> { files.withLock { Set($0.data.keys) } }
+        var count: Int { files.withLock { $0.count } }
+        func refuse(_ name: SharedFiles.Name?) { files.withLock { $0.refused = name } }
+
+        func write(_ data: Data?, to name: SharedFiles.Name) -> Bool {
+            let isWritten = files.withLock { files in
+                files.count += 1
+                if data != nil, name == files.refused { return false }
+                files.data[name] = data
+                return true
+            }
+            if isHeld.exchange(false, ordering: .relaxed) { _ = gate.wait(timeout: .now() + 10) }
+            return isWritten
+        }
+    }
+
+    /// 刚开机没解锁时钥匙串只是暂时打不开，不能一直当成没有
+    @Test func aLockedDrawerIsTriedAgain() {
+        var search = SharedDrawer.Search.notNow, tries = 0
+        func get(_ status: OSStatus) -> SharedDrawer.Search {
+            search.get {
+                tries += 1
+                return status == errSecSuccess ? .found(SharedDrawer(group: nil)) : .init(status)
+            }
+        }
+        if case .notNow = get(errSecInteractionNotAllowed) {} else { Issue.record("没解锁只是暂时的") }
+        if case .found = get(errSecSuccess) {} else { Issue.record("解锁以后要能找到") }
+        if case .found = get(errSecMissingEntitlement) {} else { Issue.record("找到了就不用再找") }
+        #expect(tries == 2)
+        search = .notNow
+        for _ in 0..<2 { if case .refused = get(errSecMissingEntitlement) {} else { Issue.record("签名不让用，再试也没用") } }
+        #expect(tries == 3)
+    }
+
+    /// 上个版本开着的歌词卡片没有后来加的几项，也要读得出来，不然收不掉
+    @Test func olderLyricCardsCanStillBeRead() throws {
+        let old = Data(#"{"title":"a","artist":"b","isPlaying":true,"cover":3}"#.utf8)
+        let state = try JSONDecoder().decode(LyricActivityAttributes.ContentState.self, from: old)
+        #expect(state.clock == nil && state.isFavorite == nil && state.cover == 3)
     }
 
     /// 每一类只算一次，加起来就是文件夹里的全部

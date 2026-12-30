@@ -255,7 +255,8 @@ class LanSessionManager(
                     keepAlive.acquire()
                     scheduler = LanPlaybackScheduler(checkNotNull(sessionScope), playback, clock, { offset },
                         { state.value.nudgeMs }, { state.value.synced }, ::send, ::reportError, ::clearError, ::resolvePresentation,
-                        onUnseekableAction = { audioFailed(LAN_AUDIO_NOT_SEEKABLE) })
+                        onUnseekableAction = { audioFailed(LAN_AUDIO_NOT_SEEKABLE) },
+                        interrupted = { state.value.audioSuspended && !sleepingOutput && !state.value.hosting })
                     block()
                 } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
                     NPLogger.w("LAN-Session", "stage=start-failed hosting=${state.value.hosting} code=TIMEOUT", timeout)
@@ -324,7 +325,7 @@ class LanSessionManager(
             "LAN_ARM_PLAYBACK" -> { clearTransferProgress(); if (!state.value.audioSuspended || sleepingOutput) scheduler?.arm(m) else rejectSuspendedPlayback(m) }
             "SCHEDULED_ACTION" -> { clearTransferProgress(); if (!state.value.audioSuspended || sleepingOutput || m.scheduledAction?.type != "PLAY") scheduler?.schedule(m) else rejectSuspendedPlayback(m) }
             "LAN_TRACK_BOUNDARY" -> receiveTrackBoundary(m)
-            "LAN_PAUSED_STATE" -> { clearTransferProgress(); scheduler?.paused(m) }
+            "LAN_PAUSED_STATE" -> stayPaused(m)
             "LAN_ERROR" -> if (m.intent == "QUEUE_EDIT") queueError(m.code ?: "INVALID") else roomError(m.code ?: "NETWORK")
             "LIVENESS_PING" -> send(LanMessage("LIVENESS_PONG"))
             "LAN_HOST_PLAY" -> if (state.value.hosting &&
@@ -410,6 +411,19 @@ class LanSessionManager(
                 mediaId = mediaId, code = "AUDIO_SUSPENDED"))
         }
     }
+    /**
+     * 系统在装载时没让本机出声，房间起播时没有算上它。要当成中断记下来，不然通话结束后界面像在播放，
+     * 却没有声音，按播放反而会暂停整个房间。旧版房主这时会让整个房间停下，不用记
+     */
+    private fun stayPaused(message: LanMessage) {
+        clearTransferProgress()
+        if (state.value.error == "AUDIO_SUSPENDED" && state.value.roomPlays) {
+            sleepingOutput = false
+            mutable.update { it.copy(audioSuspended = true) }
+        }
+        scheduler?.paused(message)
+    }
+    private val LanSessionState.roomPlays: Boolean get() = room?.playback?.let { it.playing || it.playAfterPreparation } == true
     private fun roomEvent(m: LanMessage) {
         val event = m.event ?: return
         event.room?.let(::updateRoom)
@@ -491,7 +505,7 @@ class LanSessionManager(
         offset = result.offset
         if (result.synced) (playback as? LanScheduledAudioPort)?.updateAudioClock(offset, receivedAt)
         mutable.value = state.value.copy(synced = result.synced, rttMs = result.rtt, phase = if (result.synced) "CONNECTED" else "SYNCING")
-        if (firstSync) send(LanMessage("SYNC"))
+        if (firstSync) send(LanMessage("SYNC", intent = LAN_SYNC_CLOCK))
     }
     private fun updateRoom(room: LanRoom) {
         if (room.id != (state.value.room?.id ?: room.id)) return
@@ -643,7 +657,7 @@ class LanSessionManager(
     private fun sendPlaybackRequest(intent: String, track: ListenTogetherTrack?, position: Double) {
         if (intent == "PLAY_PAUSE" && state.value.audioSuspended) {
             // 主控的暂停回包可能仍在路上，恢复时必须重新请求全员播放
-            if (state.value.room?.playback?.playing == true && (!state.value.hosting || sleepingOutput)) {
+            if (state.value.roomPlays && (!state.value.hosting || sleepingOutput)) {
                 if (sleepingOutput) resumeLocalOutput() else sync()
                 return
             }

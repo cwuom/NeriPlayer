@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.audio.output
 
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
@@ -21,8 +20,9 @@ internal class LiveSoundAudioSink(delegate: AudioSink, private val tap: SoundTap
     /** 下游没收完的会原样再交一次，不能重复算 */
     private var taken: ByteBuffer? = null
 
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        super.configure(audioSinkConfig)
+        val inputFormat = audioSinkConfig.format
         taken = null
         val encoding = if (inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW) inputFormat.pcmEncoding else C.ENCODING_INVALID
         tap.configure(inputFormat.sampleRate, inputFormat.channelCount, encoding)

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.queue.state
 import moe.ouom.neriplayer.core.player.queue.TestQueueSongIdentity
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.sharingSongs
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +49,101 @@ class PlayerQueueSessionTest {
         assertEquals("Edited", store.snapshot().playlist[0].name)
         assertEquals("New lyrics", store.snapshot().playlist[0].matchedLyric)
         assertEquals(0, store.snapshot().currentIndex)
+    }
+
+    @Test
+    fun `restore returns to the repeated copy that was playing when shuffle started`() {
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        val repeated = listOf(songs[0], songs[1], songs[0], songs[2])
+        store.publish(repeated, 2)
+        store.setLocalShuffle(true, songs[0]) { it.reverse() }
+
+        store.setLocalShuffle(false, songs[0])
+
+        assertEquals(repeated, store.snapshot().playlist)
+        assertEquals(2, store.snapshot().currentIndex)
+    }
+
+    @Test
+    fun `choosing another copy of a repeated song restores that copy`() {
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        val repeated = listOf(songs[0], songs[1], songs[0], songs[2])
+        store.publish(repeated, 2)
+        store.setLocalShuffle(true, songs[0]) { it.reverse() }
+        assertEquals(listOf(1L, 3L, 2L, 1L), store.snapshot().playlist.map { it.id })
+
+        store.select(3)
+        store.setLocalShuffle(false, songs[0])
+
+        assertEquals(repeated, store.snapshot().playlist)
+        assertEquals(0, store.snapshot().currentIndex)
+    }
+
+    @Test
+    fun `leaving a repeated song and coming back restores the same copy`() {
+        val repeated = listOf(songs[0], songs[1], songs[0], songs[2], songs[0])
+        for (start in listOf(0, 2, 4)) {
+            fun restoredAfter(vararg selections: Int): Int {
+                val store = PlayerQueueStateStore(TestQueueSongIdentity)
+                store.publish(repeated, start)
+                store.setLocalShuffle(true, songs[0]) { it.reverse() }
+                selections.forEach(store::select)
+                store.setLocalShuffle(false, store.snapshot().playlist[store.snapshot().currentIndex])
+                assertEquals(repeated, store.snapshot().playlist)
+                return store.snapshot().currentIndex
+            }
+            val store = PlayerQueueStateStore(TestQueueSongIdentity)
+            store.publish(repeated, start)
+            val shuffled = requireNotNull(store.setLocalShuffle(true, songs[0]) { it.reverse() }).playlist
+            val copies = shuffled.indices.filter { shuffled[it].id == 1L }
+            val other = shuffled.indexOfFirst { it.id != 1L }
+
+            assertEquals("start $start", start, restoredAfter(other, 0))
+            assertEquals("start $start", start, restoredAfter(copies[2], copies[1], 0))
+            assertEquals("every copy has its own place, start $start", setOf(0, 2, 4), copies.map { restoredAfter(it) }.toSet())
+            copies.forEach { assertEquals(restoredAfter(it), restoredAfter(it, 0, other, it)) }
+        }
+    }
+
+    /** 播放器只给在播的那一份补上时长，换回原来的顺序后选中的必须还是它 */
+    @Test
+    fun `the playing copy keeps its own details when the order is restored`() {
+        val copies = List(2) { songs[0].copy(durationMs = 0L) }
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        store.publish(listOf(songs[1], copies[0], copies[1], songs[2]), 0)
+        store.setLocalShuffle(true, songs[1]) { it.reverse() }
+        val shuffled = store.snapshot().playlist
+        for (playing in shuffled.indices.filter { shuffled[it].id == 1L }) {
+            val measured = shuffled[playing].copy(durationMs = 180_000L)
+            val restored = requireNotNull(PlayerQueueNavigationOwner.restoreShuffleOrder(
+                current = PlayerQueueSnapshot.from(shuffled.toMutableList().also { it[playing] = measured }, playing),
+                restorePlaylist = listOf(songs[1], copies[0], copies[1], songs[2]),
+                currentSong = measured, fallbackIndex = 0, identity = TestQueueSongIdentity
+            ))
+            assertEquals(measured, restored.playlist[restored.currentIndex])
+            assertEquals(listOf(2L, 1L, 1L, 3L), restored.playlist.map { it.id })
+        }
+    }
+
+    @Test
+    fun `an order read from disk still tells the copies apart once the playing one gets its length`() {
+        val saved = listOf(songs[0], songs[1], songs[0], songs[2])
+        for (start in listOf(0, 2)) {
+            val queue = PlayerQueueSnapshot.from(listOf(songs[0], songs[2], songs[1], songs[0]).map { it.copy() }, 0)
+            val order = queue.sharingSongs(saved.map { it.copy() }, start, TestQueueSongIdentity)
+            assertEquals(saved, order)
+            val store = PlayerQueueStateStore(TestQueueSongIdentity)
+            store.restoreSession(queue, true, PlayerQueueSnapshot.from(order, start))
+
+            val measured = store.updateSongMatching(songs[0]) { it.copy(durationMs = 180_000L) }
+            store.setLocalShuffle(false, measured)
+
+            assertEquals(saved.map { it.id }, store.snapshot().playlist.map { it.id })
+            assertEquals("start $start", start, store.snapshot().currentIndex)
+            assertEquals(180_000L, store.snapshot().playlist[start].durationMs)
+        }
+        val unrelated = listOf(songs[0])
+        assertSame(unrelated, PlayerQueueSnapshot.from(songs, 0).sharingSongs(unrelated, 0, TestQueueSongIdentity))
     }
 
     @Test

@@ -27,8 +27,9 @@ final class CurationModel {
                   searchParallelism: Int32(searching), writeParallelism: Int32(writing))
         }
 
+        var hasWork: Bool { shared.hasWork }
         /// 选了要补封面，却一个来源都不给
-        var isUseful: Bool { shared.hasWork && (covers == .skip || usesFolderCover || usesOnlineCover) }
+        var isUseful: Bool { hasWork && (covers == .skip || usesFolderCover || usesOnlineCover) }
     }
 
     @ObservationIgnored private let core: MusicCore
@@ -41,7 +42,7 @@ final class CurationModel {
 
     init(core: MusicCore, downloads: DownloadManager, onFinish: @escaping @MainActor @Sendable (Int, Int) -> Void) {
         (self.core, self.downloads) = (core, downloads)
-        runner = CurationRunner(core: core, onFinish: onFinish)
+        runner = CurationRunner(core: core, local: downloads.local, onFinish: onFinish)
         core.curation.attach(files: runner)
         watching = core.curation.observe { [weak self] state in MainActor.assumeIsolated { self?.state = state } }
     }

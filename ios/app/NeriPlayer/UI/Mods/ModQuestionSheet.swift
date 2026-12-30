@@ -6,6 +6,8 @@ struct ModQuestionHost: View {
     let model: ModsModel
     @State private var sheet: ModQuestion?
     @State private var card: ModQuestion?
+    /// 升起来过、还没确定已经收起的面板
+    @State private var raised: [ModQuestion] = []
     @State private var work: ModWork?
 
     var body: some View {
@@ -22,7 +24,7 @@ struct ModQuestionHost: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .sheet(item: $sheet, onDismiss: { model.question?.dismiss() }) { question in
+        .sheet(item: $sheet, onDismiss: settle) { question in
             if question.kind == .dialog { ModDialogSheet(question: question) } else { ModQuestionSheet(question: question) }
         }
         // 这些话是应用说的，模组改不了
@@ -51,10 +53,17 @@ struct ModQuestionHost: View {
 
     private static let pop = AnyTransition.scale(scale: 0.92).combined(with: .opacity)
 
+    /// 面板收起来了。模组可能已经接着问了下一句，只算收起的那一张没有回答；答过的再说一次不起作用
+    private func settle() {
+        for question in raised where question !== sheet { question.dismiss() }
+        raised.removeAll { $0 !== sheet }
+    }
+
     /// 问话的时候进度先让开
     private func follow() {
         let question = model.question, isCard = question.map { $0.kind == .dialog && !$0.isSheet } == true
         sheet = isCard ? nil : question
+        if let sheet, !raised.contains(where: { $0 === sheet }) { raised.append(sheet) }
         withAnimation(.spring(duration: 0.34, bounce: 0.16)) {
             card = isCard ? question : nil
             work = question == nil ? model.work : nil
@@ -171,7 +180,7 @@ private struct ModQuestionSheet: View {
         case .unlike: Text("取消喜欢")
         case .grantRight, .turnOnOption: Text("同意")
         case .deletePlaylist, .deleteDownloads: Text("删除")
-        case .startDownloads: Text("下载")
+        case .startDownloads: Text("下载歌曲")
         default: Text("确定")
         }
     }

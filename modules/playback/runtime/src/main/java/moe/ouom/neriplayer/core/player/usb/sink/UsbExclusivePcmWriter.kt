@@ -363,6 +363,10 @@ internal class UsbExclusivePcmWriter(
         val shouldRefresh = !cachedMetrics.isBenignBackpressure ||
             nowMs - lastNativeBackpressureRefreshAtMs >= BACKPRESSURE_REFRESH_INTERVAL_MS
         if (!shouldRefresh) return cachedReport
+        return freshRuntimeReport(handle, nowMs)
+    }
+
+    fun freshRuntimeReport(handle: Long, nowMs: Long): String {
         port.refreshRuntime(handle)
         lastNativeBackpressureRefreshAtMs = nowMs
         return port.runtimeReport(handle)

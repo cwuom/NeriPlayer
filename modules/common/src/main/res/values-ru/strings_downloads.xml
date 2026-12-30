@@ -3,7 +3,6 @@
     <string name="download_title">Загрузки</string>
     <string name="download_manager">Менеджер загрузок</string>
     <string name="download_to_local">Скачать</string>
-    <string name="download_selected_videos">Скачать выбранное</string>
     <string name="download_progress">Ход загрузки</string>
     <string name="download_failed">Ошибка загрузки</string>
     <string name="download_failed_tasks_summary">Эти загрузки остановились. Для повтора нажмите кнопку рядом с треком.</string>

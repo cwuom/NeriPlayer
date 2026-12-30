@@ -5,8 +5,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.comments.neteaseEmoteUrlMap
+import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.bool
@@ -16,35 +18,47 @@ import moe.ouom.neriplayer.kmp.net.int
 import moe.ouom.neriplayer.kmp.net.list
 import moe.ouom.neriplayer.kmp.net.long
 import moe.ouom.neriplayer.kmp.net.string
+import moe.ouom.neriplayer.kmp.netease.NeteaseEpisodes
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+import moe.ouom.neriplayer.kmp.netease.requireNeteaseDone
 import moe.ouom.neriplayer.kmp.netease.requireNeteaseOk
 
-internal class NeteaseComments(private val transport: NeteaseTransport) {
+internal class NeteaseComments(
+    private val transport: NeteaseTransport, private val episodes: NeteaseEpisodes = NeteaseEpisodes(transport),
+    /** 现在登录的是谁，点赞和发言都用这一份 */
+    private val login: () -> NeteaseLogin? = { null }
+) {
     var guard: NeteaseGuard? = null
 
-    suspend fun setLiked(songId: String, commentId: String, liked: Boolean) {
-        val token = verifiedToken()
-        transport.weapi("/v1/comment/${if (liked) "like" else "unlike"}") {
-            put("threadId", thread(songId))
+    suspend fun setLiked(song: Song, commentId: String, liked: Boolean, userId: String) {
+        write(song, userId, "/v1/comment/${if (liked) "like" else "unlike"}", "comment like") {
             put("commentId", commentId)
             put("like", liked)
-            put("checkToken", token)
-        }.requireNeteaseOk("comment like")
+        }
     }
 
     /** 发出去的那条平台会原样给回来；要先审核时没有 */
-    suspend fun send(songId: String, text: String, replyToId: String?): SongComment? {
-        val token = verifiedToken()
-        return transport.weapi(if (replyToId == null) "/resource/comments/add" else "/v1/resource/comments/reply") {
-            put("threadId", thread(songId))
+    suspend fun send(song: Song, text: String, replyToId: String?, userId: String): SongComment? =
+        write(song, userId, if (replyToId == null) "/resource/comments/add" else "/v1/resource/comments/reply", "comment send") {
             put("content", text)
-            put("checkToken", token)
             replyToId?.let { put("commentId", it) }
-        }.requireNeteaseOk("comment send")["comment"]?.toComment()
+        }["comment"]?.toComment()
+
+    /** 找单集的评论区要一会儿，开始前和中途换了账号都不发，免得用另一个人的名字说话 */
+    private suspend fun write(song: Song, userId: String, path: String, label: String, params: JsonObjectBuilder.() -> Unit): JsonObject {
+        val login = login()?.takeIf { it.userId.toString() == userId } ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to this netease account")
+        val thread = thread(song)
+        // 校验码会过期，最后才取
+        val token = verifiedToken()
+        return transport.weapi(path, login.session) {
+            put("threadId", thread)
+            params()
+            put("checkToken", token)
+        }.requireNeteaseDone(label)
     }
 
     private suspend fun verifiedToken(): String {
-        if (!transport.isLoggedIn()) throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease comments need an account")
         if (guard == null) throw NeriException(ErrorKind.UNAVAILABLE, "no comment guard")
         return checkToken(userAgent = null) ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease comment verification unavailable")
     }
@@ -59,12 +73,12 @@ internal class NeteaseComments(private val transport: NeteaseTransport) {
     }
 
     /** [page] 从 1 开始。最新排序按时间往回翻，必须带上一页的游标 */
-    suspend fun page(songId: String, sort: CommentSort, page: Int, cursor: String?): CommentPage {
+    suspend fun page(song: Song, sort: CommentSort, page: Int, cursor: String?): CommentPage {
         val offset = (page - 1L) * COMMENT_PAGE_SIZE
         val root = transport.api(
             "/v2/resource/comments",
             mapOf(
-                "threadId" to thread(songId),
+                "threadId" to thread(song),
                 "pageNo" to page.toString(),
                 "pageSize" to COMMENT_PAGE_SIZE.toString(),
                 "sortType" to when (sort) { CommentSort.HOT -> "2"; CommentSort.NEWEST -> "3"; CommentSort.RECOMMENDED -> "99" },
@@ -88,9 +102,10 @@ internal class NeteaseComments(private val transport: NeteaseTransport) {
         )
     }
 
-    suspend fun replies(songId: String, rootId: String, cursor: String?): CommentPage {
+    suspend fun replies(song: Song, rootId: String, cursor: String?): CommentPage {
+        val thread = thread(song)
         val data = transport.weapi("/resource/comment/floor/get") {
-            put("threadId", thread(songId))
+            put("threadId", thread)
             put("parentCommentId", rootId)
             put("limit", COMMENT_PAGE_SIZE)
             put("time", cursor ?: "-1")
@@ -101,11 +116,16 @@ internal class NeteaseComments(private val transport: NeteaseTransport) {
             comments = comments,
             total = data.long("totalCount") ?: -1,
             hasMore = data.bool("hasMore") && comments.isNotEmpty() && next != cursor,
-            cursor = next
+            cursor = next,
+            root = data["ownerComment"]?.toComment(withPreviews = false)
         )
     }
 
-    private fun thread(songId: String) = "R_SO_4_$songId"
+    /** 播客的一期换成节目编号。说不准是不是普通歌曲时直接失败，不退回歌曲的评论区，不然看到的是空的，发的也去错了地方 */
+    internal suspend fun thread(song: Song): String {
+        val programId = if (song.mayBeEpisode) episodes.programId(song) else null
+        return if (programId == null) SONG_THREAD + song.id else EPISODE_THREAD + programId
+    }
 
     private fun JsonElement.toComment(withPreviews: Boolean = true): SongComment? {
         val user = this["user"]
@@ -131,6 +151,10 @@ internal class NeteaseComments(private val transport: NeteaseTransport) {
 
     private companion object {
         const val GUARD_TIMEOUT_MS = 40_000L
+        const val SONG_THREAD = "R_SO_4_"
+
+        /** 编号是节目的，不是那期音频对应的歌曲 */
+        const val EPISODE_THREAD = "A_DJ_1_"
     }
 }
 

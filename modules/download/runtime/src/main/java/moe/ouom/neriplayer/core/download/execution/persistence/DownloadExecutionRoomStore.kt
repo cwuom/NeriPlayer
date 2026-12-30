@@ -88,8 +88,11 @@ internal object DownloadExecutionRoomStore {
     suspend fun listByStates(context: Context, states: List<String>, excludeUserStoppedOperations: Boolean = false, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         reads.listByStates(context, states, excludeUserStoppedOperations, database)
 
-    suspend fun listByStatesAnyLibrary(context: Context, states: List<String>, excludeUserStoppedOperations: Boolean = false, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
-        reads.listByStatesAnyLibrary(context, states, excludeUserStoppedOperations, database)
+    suspend fun listPendingSongKeys(context: Context, states: List<String>, activeSongKeys: Set<String>, database: NeriUserDataDatabase) =
+        reads.listPendingSongKeys(context, states, activeSongKeys, database)
+
+    suspend fun listByStatesAnyLibrary(context: Context, states: List<String>, excludeUserStoppedOperations: Boolean = false, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context), skipSongKeys: Set<String> = emptySet()) =
+        reads.listByStatesAnyLibrary(context, states, excludeUserStoppedOperations, database, skipSongKeys)
 
     fun hasAnyByStatesAnyLibrary(context: Context, states: List<String>, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         reads.hasAnyByStatesAnyLibrary(context, states, database)
@@ -316,15 +319,15 @@ internal object DownloadExecutionRoomStore {
     ): DownloadExecutionRequest? =
         writes.promoteUserInitiatedOperationImpl(context, operationId, stableKey, requiresWifiNetwork, database)
 
-    /** 为没有进度身份的旧记录持久化新生成的尝试编号 */
     suspend fun ensureAttemptId(
-        context: Context,
-        operationId: String,
-        stableKey: String,
-        attemptId: Long,
+        context: Context, operationId: String, stableKey: String, attemptId: Long,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): Boolean =
-        writes.ensureAttemptIdImpl(context, operationId, stableKey, attemptId, database)
+    ): Boolean = writes.ensureAttemptIdImpl(context, operationId, stableKey, attemptId, database)
+
+    suspend fun ensureAttemptIds(
+        context: Context, entries: List<ProgressEntry>, attemptIds: Map<String, Long>,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context), isCurrent: () -> Boolean
+    ) = writes.ensureAttemptIds(entries, attemptIds, database, isCurrent)
 
     suspend fun state(context: Context, operationId: String): String? =
         status.state(context, operationId)

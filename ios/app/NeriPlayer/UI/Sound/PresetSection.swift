@@ -60,7 +60,7 @@ struct PresetSection: View {
         let sound = app.sound
         ForEach(sound.settings.effects.userPresets) { preset in
             Button {
-                withAnimation(Motion.gentle) { sound.choose(preset.id, preset.sound) }
+                withAnimation(Motion.gentle) { sound.choose(preset) }
             } label: {
                 HStack {
                     Text(verbatim: preset.name).foregroundStyle(Color.primary)
@@ -154,7 +154,7 @@ enum SoundPresetName {
     /// 设置首页那一行显示的名字
     static func summary(_ sound: SoundModel) -> Text {
         let profile = sound.profile
-        guard profile.enabled else { return Text("关闭") }
+        guard profile.enabled else { return Text("已关闭") }
         if let mine = sound.settings.effects.userPresets.first(where: { $0.id == profile.presetId }) { return Text(verbatim: mine.name) }
         return Text(title(profile.presetId))
     }

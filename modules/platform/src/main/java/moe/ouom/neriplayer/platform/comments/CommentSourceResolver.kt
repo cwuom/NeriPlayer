@@ -5,7 +5,9 @@ import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliCidOrNull
 import moe.ouom.neriplayer.data.model.comments.CommentPlatform
 import moe.ouom.neriplayer.data.model.comments.CommentSource
+import moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread
 import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal const val BILIBILI_CHANNEL_ID = "bilibili"
@@ -47,13 +49,20 @@ fun resolveCommentSource(song: SongItem?): CommentSource? {
     val normalizedSong = if (isBili) song.copy(channelId = BILIBILI_CHANNEL_ID) else song
     val bvid = normalizedSong.biliBvidOrNull().takeIf { isBili }
     val cid = normalizedSong.biliCidOrNull().takeIf { isBili }
+    val podcastName = if (isBili) null else song.neteasePodcastNameOrNull()
 
     return CommentSource(
         platform = platform,
         resourceId = resourceId,
         secondaryId = bvid,
         subResourceId = cid,
-        resourceTitle = song.name.takeIf { isBili && bvid == null && cid == null },
-        hasExplicitResourceId = isBili && explicitResourceId != null
+        resourceTitle = when {
+            podcastName != null -> song.originalName ?: song.name
+            isBili && bvid == null && cid == null -> song.name
+            else -> null
+        },
+        hasExplicitResourceId = isBili && explicitResourceId != null,
+        neteaseThread = if (podcastName == null) NeteaseCommentThread.SONG else NeteaseCommentThread.PODCAST_EPISODE,
+        podcastName = podcastName
     )
 }

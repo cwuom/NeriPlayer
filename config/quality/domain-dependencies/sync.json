@@ -53,9 +53,13 @@
       "moe.ouom.neriplayer.data.sync.change.SyncDataChangeDetector",
       "moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger",
       "moe.ouom.neriplayer.data.sync.merge.dataset.SyncDatasetMerger",
+      "moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails",
       "moe.ouom.neriplayer.data.sync.runtime.dataset.*"
     ],
-    "bridges": {}
+    "bridges": {},
+    "reasons": {
+      "moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails": "每次同步后要按合并所用的同一套指纹记下歌曲信息，下次合并才认得出哪一边改过"
+    }
   },
   {
     "name": "sync-dataset-contracts",

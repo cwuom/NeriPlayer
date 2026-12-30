@@ -9,7 +9,9 @@ data class TrafficRiskDownloadRequest(
     val id: Long,
     val songs: List<SongItem>,
     val networkType: TrafficNetworkType,
-    val isBatch: Boolean
+    val isBatch: Boolean,
+    /** 用户确认、批次真的建好以后调用 */
+    val onStarted: () -> Unit = {}
 ) {
     val songCount: Int
         get() = songs.size

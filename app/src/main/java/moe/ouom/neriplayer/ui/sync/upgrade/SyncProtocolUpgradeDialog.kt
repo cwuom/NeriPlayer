@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.sync.SyncProvider
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 
@@ -28,7 +29,8 @@ internal fun SyncProtocolUpgradeDialog(
     state: SyncProtocolUpgradeUiState,
     onAllDevicesUpdatedChange: (Boolean) -> Unit,
     onConfirm: () -> Unit,
-    onDefer: () -> Unit
+    onDefer: () -> Unit,
+    provider: SyncProvider? = null
 ) {
     DensityScaledAlertDialog(
         onDismissRequest = deferUnlessSaving(state.isSaving, onDefer),
@@ -42,6 +44,7 @@ internal fun SyncProtocolUpgradeDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                provider?.let { SyncUpgradeTarget(it) }
                 Text(stringResource(CoreCommonR.string.sync_upgrade_message))
                 Text(stringResource(CoreCommonR.string.sync_upgrade_lossless_hint),
                     style = MaterialTheme.typography.bodySmall)
@@ -56,9 +59,9 @@ internal fun SyncProtocolUpgradeDialog(
                         text = stringResource(state.errorDetail?.messageRes ?: CoreCommonR.string.sync_upgrade_attempt_failed),
                         color = MaterialTheme.colorScheme.error
                     )
-                    state.errorDetail?.httpStatus?.let { status ->
+                    state.failureCode?.let { code ->
                         Text(
-                            text = "HTTP $status",
+                            text = code,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -86,6 +89,19 @@ internal fun SyncProtocolUpgradeDialog(
                 Text(stringResource(CoreCommonR.string.sync_upgrade_defer))
             }
         }
+    )
+}
+
+/** 同时配置了两种同步时会先后询问两次，写明这次升级的是哪一份云端数据 */
+@Composable
+private fun SyncUpgradeTarget(provider: SyncProvider) {
+    Text(
+        text = stringResource(when (provider) {
+            SyncProvider.GITHUB -> CoreCommonR.string.settings_backup_github_section
+            SyncProvider.WEBDAV -> CoreCommonR.string.settings_backup_webdav_section
+        }),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary
     )
 }
 

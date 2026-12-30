@@ -5,14 +5,16 @@ import UIKit
 /// 局域网一起听在 iOS 上要用到的系统能力：出声、打开要分享的声音、备好封面和歌词
 final class RoomPlatform: LanPlatform {
     private let bridge: PlaybackBridge
+    private weak var local: LocalLibrary?
     /// 房主分享的就是听歌缓存里的那一份
     private let cache: StreamCache
     private let network: StreamNetwork
     private let roomCache = StreamCache(directory: URL.cachesDirectory.appending(path: "room", directoryHint: .isDirectory), limitBytes: 300 << 20)
     private let roomNetwork: StreamNetwork
 
-    init(bridge: PlaybackBridge, cache: StreamCache) {
+    init(bridge: PlaybackBridge, cache: StreamCache, local: LocalLibrary) {
         (self.bridge, self.cache) = (bridge, cache)
+        self.local = local
         network = StreamNetwork(queue: cache.queue)
         roomNetwork = StreamNetwork(queue: roomCache.queue, isLocal: true)
         forgetRoomSounds()
@@ -61,7 +63,7 @@ final class RoomPlatform: LanPlatform {
         return (try? data.write(to: file)).map { file.path }
     }
 
-    func lyrics(song: Song, onReady: @escaping (String?) -> Void) {
-        Task { onReady(await LocalLibrary.lyrics(for: song)) }
+    func lyrics(song: Song, onReady: @escaping (LyricTexts?) -> Void) {
+        Task { onReady(await local?.lyrics(for: song)) }
     }
 }

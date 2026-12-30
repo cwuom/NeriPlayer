@@ -13,6 +13,8 @@ struct WelcomeView: View {
     /// 折叠屏的外屏又矮又宽，标题收紧一点才放得下
     @State private var isShort = false
     @State private var scroll = ScrollPosition(edge: .top)
+    /// 顶上淡出多高。往下滚了才有，不然停在最上面时标题会被切掉一条边
+    @State private var fade = 0.0
 
     /// 只是说明有更新时，看完那一页就回去
     private var steps: [WelcomeStep] { app.settings.hasOnboarded ? [.privacy] : WelcomeStep.allCases }
@@ -34,7 +36,8 @@ struct WelcomeView: View {
             // 平板上内容只占一半高时居中，才不会头重脚轻
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollPosition($scroll)
-            .mask { EdgeFade(top: 12, bottom: 24) }
+            .onScrollGeometryChange(for: Double.self) { min(16, max(0, $0.contentOffset.y + $0.contentInsets.top)) } action: { fade = $1 }
+            .mask { EdgeFade(top: fade, bottom: 24) }
             // 每一步各有自己的滚动区，换页总是从头看起
             .id(step.page)
             .transition(reduceMotion ? .opacity : .push(from: goesForward ? .trailing : .leading))
@@ -130,7 +133,10 @@ struct WelcomeView: View {
         }
     }
 
-    private var hasAccount: Bool { app.accounts.netease != nil || app.accounts.bilibili != nil || app.accounts.youtube != nil || !app.accounts.servers.isEmpty }
+    /// 登录已失效的不算连上了
+    private var hasAccount: Bool {
+        [app.accounts.netease, app.accounts.bilibili, app.accounts.youtube].contains { $0?.isExpired == false } || !app.accounts.servers.isEmpty
+    }
 
     private func move(_ offset: Int) {
         guard let index = steps.firstIndex(of: step), steps.indices.contains(index + offset) else { return }
@@ -138,6 +144,8 @@ struct WelcomeView: View {
     }
 
     private func go(to target: WelcomeStep) {
+        // 彩带已经撒出来、马上就进应用了，这时不再换页
+        guard !isLeaving else { return }
         goesForward = target.rawValue > step.rawValue
         withAnimation(Motion.cover) {
             step = target

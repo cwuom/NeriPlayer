@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 /**
  * 批次准备和共享下载队列会同时接手一批里的第一首歌：
@@ -41,10 +42,19 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         sdkInt = 28
     )
 
-    /** 和真实情况一样有一轮队列在跑，这时再交接会直接成功，不用惊动 WorkManager */
+    /**
+     * 和真实情况一样有一轮队列在跑，这时再交接会直接成功，不用惊动 WorkManager
+     *
+     * 队列是整个进程共用的：前面的测试结束后，它的宿主可能还在后台补调度，会短暂占着队列。
+     * 那一次已经和这里无关，让它作废再占
+     */
     @Before
     fun startSharedQueue() {
-        assertNotNull(ForegroundDownloadWorker.reservePumpGeneration())
+        val deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (ForegroundDownloadWorker.reservePumpGeneration() == null) {
+            check(System.nanoTime() < deadlineNs) { "the shared queue never became free" }
+            ForegroundDownloadWorker.cancelAllOwned(context)
+        }
     }
 
     @After

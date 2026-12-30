@@ -50,7 +50,7 @@ If you run into a problem with a Nightly prerelease, you’re welcome to [report
 
 > CI on the master branch uploads an `arm64-v8a` APK by default.
 
-**iPhone and iPad**: stable releases and Nightlies also carry the iOS preview, a file with `iOS-preview` in its name that ends in `.ipa`. For the latest changes, download `neri-ios-preview` from the most recent successful [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) build. The preview has not been tested thoroughly, and you sign it with your own Apple ID to install it. [Follow these steps](../README_EN.md#iphone-and-ipad-preview).
+**iPhone and iPad**: stable releases and Nightlies also carry the iOS preview, a file with `iOS-preview` in its name that ends in `.ipa`. For the latest changes, download `neri-ios-preview` from [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml): open the most recent run in which Build IPA ran and look under Artifacts at the bottom. Commits that do not change the iOS app skip Build IPA, so their runs have no file. The preview has not been tested thoroughly, and you sign it with your own Apple ID to install it. [Follow these steps](../README_EN.md#iphone-and-ipad-preview).
 
 ### d. Local build
 
@@ -88,7 +88,15 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 ### 🎧 Playback and audio quality
 
 - **Multi-source and local playback**: NetEase Cloud Music, Bilibili, YouTube Music, and local audio share one queue.
-- **Custom bottom toolbar**: search Settings for "toolbar" to choose one to nine buttons for Now Playing and Lyrics. Drag the handles to reorder them. More contains unpinned actions and those that do not fit. On phones, swipe left for lyrics and right to return to the cover.
+- **Custom bottom toolbar**: search Settings for "toolbar" to choose one to nine buttons for Now Playing and Lyrics. Drag the handles to reorder them. More contains unpinned actions and those that do not fit.
+- **Swiping in Now Playing**: drag the cover left or right to change songs. The cover turns away and shrinks under your finger while the next or previous one swings in from the side, and a drag that is too short springs back. Holding the cover tilts it towards your finger. When the song has lyrics, swipe left anywhere outside the cover on a phone to open them and swipe right to return, or use the lyrics button in the toolbar. The cover cannot be dragged in a shared room that does not let you control playback.
+
+  ![Swiping the cover to change songs: playing, halfway, and the next song](images/player-cover-swipe.webp)
+
+- **Classic vinyl style**: choose "Classic vinyl" under Settings → Now Playing. The cover becomes a spinning record; when you pause, the tonearm lifts and the record comes to rest. Swipe the record to change songs, tap it for lyrics, and hold it to open the cover. The bottom row keeps only playback mode, previous, play, next and the queue. Everything else is under More in the top right corner. The playback mode key goes through repeat all, repeat one, shuffle, heartbeat mode (only with a NetEase login) and play in order.
+
+  ![Classic vinyl style: playing, swiping to the next song, and the next song](images/player-vinyl.webp)
+
 - **Speed and presets**: pin Speed, Presets or both. Tap Speed to pick a rate, drag the slider or select 1× for normal playback. Tap Presets to change the sound for the current output or turn effects off to compare. Both panels share your settings. LAN rooms control speed centrally. USB exclusive and 32-bit high-resolution output bypass speed changes. While casting, these controls apply only to local playback.
 - **Playback fallback**: NetEase lowers quality first; with the Bilibili fallback on, candidates are matched by title, artist, and duration, and repeated failures are skipped.
 - **YouTube Music compatibility**: valid identity cookies are kept and rotated; if a cached `player.js` or playback candidate fails, playback falls back to EJS / HLS.
@@ -119,6 +127,18 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
   - On Android 12 and later, with window blur enabled by the system, it uses a glass look that follows the system light or dark mode. When blur is unavailable, for example in battery saver, it falls back to a solid cover color.
 - **ColorOS lock-screen lyrics**: experimental; needs Root or Shizuku and depends on ROM support.
 
+### 🎙️ Song recognition
+
+Tap the microphone icon at the top right of Explore. There are three ways to listen:
+
+- **Microphone**: hears what is playing around you. If NeriPlayer itself is playing, it pauses and goes on afterwards. In a Listen Together room it does not pause, because that would stop the whole room.
+- **Other apps**: hears the sound of another app on the phone, on Android 10 and later. The system asks whether to share the screen. Only the sound is used, not the picture. After allowing it, switch to the other app and play the song. A notification tells you the result. Some apps do not let others record their sound; use the microphone then.
+- **File**: pick an audio or video file. Only its first minute is used.
+
+The app asks after 6 seconds of sound, and goes on to 9 and 15 seconds when the answer is not certain. Results are sorted by confidence and marked high, medium or low, and several versions are listed so you can compare them. Tap one to play it: it takes the place of the current song, and the rest of the queue is kept. The menu on the right adds to favorites, downloads and queues.
+
+NetEase Cloud Music is the recognition service for now, and no login is needed. After too many tries in a short time it refuses for a while, so wait a minute. Humming, live covers and very noisy places are usually not recognized.
+
 ### 🗂️ Library and local management
 
 - **Add to NetEase playlists**: while playing a NetEase song, open the top-right three-dot menu, choose “Add to NetEase playlist”, and pick one of your playlists.
@@ -136,7 +156,11 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
 - **Batch song completion**: an entry at the top of every playlist recognizes songs from Bilibili video titles and fills in the title, artist, cover, lyrics, and translation. It can also listen to the vocals to pick the matching lyrics and generate word timing. Every result can be checked before saving, and the original title and cover can be restored. Titles and covers saved for songs in platform playlists stay on the device and are not synced. While matching runs, songs are already sorted into ready, to check and the rest, and the number of songs handled at once can be changed.
 - **Local artists and playlists**: grouped by display artist, with sorting, block insertion, and undo for deletions.
+- **Handle several songs at once**: long-press a song in a playlist, album, podcast, play history, the download manager or a music server to select songs. A tray rises at the bottom.
+  - **Play next** and **Add to queue** place them all in one go. They keep the order of the page, songs already in the queue move there, and the song that is playing stays where it is.
+  - The icons above add the songs to your favorites or to a playlist and download them; where the list can be changed, they can be deleted or removed as well. Songs that are already favorites are skipped, and the notice offers an undo. There is no download when only local files are selected.
 - Playlist sorting by album or track number and the local Albums view ignore source prefixes such as `Netease`, `网易云-` and `QQ-`. The original album metadata stays intact.
+- Songs downloaded from NetEase get their track number, disc number and album artist written into the file, so a local album follows the order of the original one and duets stay in it. For older downloads without this information, opening the local library looks them up once on NetEase Cloud Music by song ID. The result is kept on the device and the files are not changed. Nothing is looked up in offline mode or with “Local music only” on.
 - **Song encyclopedia**: genres, language, BPM, credits, comment previews, similar songs, and related playlists.
 
 ### ⬇️ Downloads, cache, and storage
@@ -169,8 +193,13 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
 - **TVs and TV boxes**: on Android TV, Google TV, and projectors the app switches to a separate TV interface, and the arrow, OK, and Back buttons reach everything. The app opens with the focus on the play button, so one press starts the music. Left and Right switch the pages at the top, and the common options are under Settings. Hold OK or press Menu for more actions on a song; the play, pause, skip, and fast-forward buttons control playback directly. To sign in to NetEase Cloud Music or Bilibili, scan the code on the TV with your phone. GitHub and WebDAV sync are under Settings too; for long entries such as a token or a server address, choose "Fill in on your phone", scan the code, and type there while both devices are on the same network. Moving and selecting with the remote plays a short key sound, which you can switch off under Settings → Interface
 - **Android head units**: cars get their own interface. The player always stays in view, buttons and text are larger, and one tap skips a song, opens the lyrics, or changes the list. Arrow keys and knobs work as well
+- **Driving mode**: tap the small car at the right end of the tab bar in the car interface. It keeps a player with large buttons and lists that start with one tap, and you can say the song you want if the unit has speech recognition. Lyrics, settings, sign-in, and typing are put away; tap Exit after parking to get the full interface back. The app opens the way you left it. Cars that run Android themselves turn it on while moving. Most aftermarket units do not tell apps whether the car is moving, so tap it yourself there
+
+  ![Driving mode on a wide and an upright screen](images/car-driving-mode.webp)
+
 - **Mods on the TV and in the car**: install and manage them under Settings → Mods, LX Music source scripts included. Choose "Send from your phone", scan the code, then pick a file or paste a link on the phone while both devices are on the same network. You can also type a link or pick a file on the device itself. The permissions are listed for you to confirm, as on the phone. To edit a mod or write your own, use the phone and send the finished file over. Buttons that mods put on Home and Explore appear in a row on Home and Search, and the pages they put in Library each get a section there
 - **Changing the interface**: the app picks the phone, TV, or car interface by itself. If it guesses wrong, or you want every option of the phone interface, change it under Settings → Theme and display → Interface. On a TV or in the car it is under Settings → Interface
+- **Auto-hide mini player on scroll**: enable “Auto-hide mini player on scroll” under Settings → Theme and display → Display (off by default). When enabled, scrolling down hides the bottom playback card, and scrolling up, switching pages, or jumping back to the top shows it again. It stays visible while you are selecting several songs.
 - The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme and display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
@@ -260,6 +289,7 @@ See [Using mods](#using-mods) for how to use them and what to look out for.
 - Folder and album pages sort like playlists: by file name, title, duration, play count and more. In multi-select you can drag songs or move them to a position, and you can save or import a custom order. Each page remembers its own.
 - After the first import the library updates itself when the app starts, when you open Folders, or when the system media library changes: new audio files are added, edited tags are re-read, and entries whose files are gone are removed. Songs you left out and songs or folders you removed do not come back, and other playlists and the files themselves are untouched. Turn it off under Settings → General → Auto-update local music.
 - Artist grouping, sharing, and playlist management.
+- **Auto-sync remote sources into a local playlist**: Tap the sync icon in any custom local playlist (or choose **Auto-sync sources** from the playlist's overflow menu in Library) to link one or more signed-in NetEase playlists and Bilibili favorite folders. Entries stay updated automatically as tracks are added or removed in the source platforms (when opening the playlist, returning to the app, or via periodic background sync). Manually added songs are preserved, including ones you removed and added again yourself and ones you also added on another device, and an incomplete or failed fetch never deletes existing tracks. Synced songs you delete from the playlist are not added back; to restore them, unlink the source and select it again. Songs the platform has taken down are not added, and ones synced earlier stay in the playlist. When unlinking a source, you can choose to keep its songs or remove tracks synced exclusively from that source.
 
 When online, tap a desktop-synced Bilibili multipart video in My Favorites or a local playlist to choose which part to play.
 
@@ -483,6 +513,7 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 - NetEase playlist sync is off by default. When enabled, it sends the playlist ID and your decision to add or remove it to the signed-in NetEase account. Configuration exports exclude this switch.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
 - When a lyrics search in the library finds nothing on the device, the typed text is sent to NetEase Cloud Music and QQ Music without your account. Nothing is sent in offline mode or with “Local music only” on.
+- Song recognition records only after you tap start. The recording is thrown away afterwards and never written to a file. Only a sound fingerprint computed from it is sent to NetEase Cloud Music, without your account, and the sound cannot be rebuilt from it.
 - Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Accounts are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.
 - Android system cloud backup and device transfer are disabled by default.

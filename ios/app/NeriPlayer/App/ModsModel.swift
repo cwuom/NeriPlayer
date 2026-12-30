@@ -567,12 +567,10 @@ extension ModsConfig {
 
     static func app(support: URL) -> ModsConfig {
         let bundle = Bundle.main
-        let built = bundle.executableURL.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
-        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         return ModsConfig(
             homePath: home(in: support),
             assetsPath: bundle.bundleURL.appending(path: "mod", directoryHint: .isDirectory).path,
-            appVersion: version, installStamp: "\(version)-\(Int(built?.timeIntervalSince1970 ?? 0))",
+            appVersion: AppVersion.number, installStamp: AppVersion.installed,
             language: bundle.preferredLocalizations.first ?? "zh-Hans",
             textsPath: bundle.path(forResource: "mod-texts", ofType: "json") ?? ""
         )

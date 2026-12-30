@@ -404,6 +404,7 @@ internal class LanPlayer(
     private fun stopForSleep(isLastSong: Boolean) {
         val mine = player.current
         if (!mine.sleepAtTrackEnd && !(mine.sleepAtQueueEnd && isLastSong)) return
+        player.cancelInterruptionResume()
         audioFailure("SLEEP_TIMER")
         player.cancelSleep()
     }
@@ -517,6 +518,7 @@ internal class LanPlayer(
 
     private inner class Controls : PlaybackDirector {
         override fun positionMs(): Long = this@LanPlayer.positionMs()
+        override val canSeek: Boolean get() = state.canSeek
 
         override fun play(songs: List<Song>, startIndex: Int, shuffled: Boolean) {
             val selected = songs.getOrNull(startIndex)?.let(::offer) ?: return session.reportError("QUEUE_SOURCE")
@@ -572,7 +574,10 @@ internal class LanPlayer(
         override fun sleep() = audioFailure("SLEEP_TIMER")
 
         override fun recover() {
-            if (state.audioSuspended && (isHost || state.room?.playback?.playing == true)) request("PLAY_PAUSE")
+            if (!state.audioSuspended) return
+            if (isHost) return request("PLAY_PAUSE")
+            // 换歌、拖动时房间会先停下来准备，这时通话结束也要接着放。只跟上房间，不替大家按播放：房主可能刚好按了暂停
+            if (state.room?.playback?.let { it.playing || it.playAfterPreparation } == true) session.sync()
         }
     }
 
@@ -593,3 +598,6 @@ internal class LanPlayer(
         val FOREIGN_FORMATS = setOf("audio/webm", "audio/ogg", "audio/opus", "audio/x-matroska")
     }
 }
+
+/** 还没对上时间，或者房主不让，拖了也不会动 */
+internal val LanSessionState.canSeek: Boolean get() = !active || synced && room?.let { hosting || it.permissions.seek } == true

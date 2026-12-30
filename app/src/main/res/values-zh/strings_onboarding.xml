@@ -128,7 +128,7 @@
     <string name="onboarding_controls_preview_lyric_12">且把新词酌酒听</string>
     <string name="onboarding_learning_title">接下来可以试试</string>
     <string name="onboarding_learning_now_playing_title">正在播放</string>
-    <string name="onboarding_learning_now_playing_desc">点击迷你播放器进入 Now Playing，封面页和歌词页可以左右切换</string>
+    <string name="onboarding_learning_now_playing_desc">点击迷你播放器进入 Now Playing。左右滑动封面切歌，在封面以外左滑看歌词</string>
     <string name="onboarding_learning_lyrics_title">高级歌词</string>
     <string name="onboarding_learning_lyrics_desc">歌词页默认使用高级歌词，支持逐行滚动、翻译和长按分享</string>
     <string name="onboarding_learning_playlist_selection_title">歌单长按多选</string>

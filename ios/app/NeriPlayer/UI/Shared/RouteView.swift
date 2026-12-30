@@ -27,8 +27,9 @@ struct RouteView: View {
         case .hot(let monthly):
             FixedSongsPage(
                 title: monthly ? String(localized: "本月热点") : String(localized: "本周热点"), symbol: "flame",
-                emptyText: monthly ? "最近 30 天听了 30 分钟以上的歌会出现在这里" : "最近 7 天听了 10 分钟以上的歌会出现在这里"
+                emptyText: monthly ? "最近 30 天听了 30 分钟以上的歌会出现在这里" : "最近 7 天听了 10 分钟以上的歌会出现在这里", followsPlays: true
             ) { try await $0.hotSongs(monthly: monthly).map(\.song) }
+        case .recognition: RecognitionPage()
         case .listening: ListeningPage()
         case .mood(let mood, let range): MoodPage(mood: mood, range: range)
         case .sync: SyncPage()

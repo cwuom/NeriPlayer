@@ -40,9 +40,10 @@ struct TrafficPage: View {
                         Text(size(wifi + cellular)).font(.system(size: 34, weight: .bold, design: .rounded)).contentTransition(.numericText())
                     }
                     if span > 0 { chart(shown) }
-                    HStack(spacing: 18) {
-                        legend("Wi‑Fi", Self.wifi, wifi)
-                        legend("移动网络", Self.cellular, cellular)
+                    // 一行放不下时上下排
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 18) { legends(wifi, cellular) }
+                        VStack(alignment: .leading, spacing: 6) { legends(wifi, cellular) }
                     }
                 }
                 .padding(.vertical, 6)
@@ -70,9 +71,14 @@ struct TrafficPage: View {
         .animation(Motion.gentle, value: span)
         .navigationTitle("流量统计")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            app.saveTraffic()
-            days = TrafficMeter.shared.snapshot()
+        // 边听边下时数字一直在涨，停在这一页也看得到
+        .task {
+            while !Task.isCancelled {
+                app.saveTraffic()
+                let found = TrafficMeter.shared.snapshot()
+                if found != days { withAnimation(days.isEmpty ? nil : Motion.gentle) { days = found } }
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
     }
 
@@ -111,6 +117,12 @@ struct TrafficPage: View {
             }
         }
         .frame(height: 150)
+    }
+
+    @ViewBuilder
+    private func legends(_ wifi: Int64, _ cellular: Int64) -> some View {
+        legend("Wi‑Fi", Self.wifi, wifi)
+        legend("移动网络", Self.cellular, cellular)
     }
 
     private func legend(_ title: LocalizedStringKey, _ color: Color, _ bytes: Int64) -> some View {

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">Fontes de sincronização</string>
+    <string name="playlist_source_sync_description">As músicas das playlists da NetEase e dos favoritos do Bilibili vinculados são sincronizadas automaticamente. As que você adicionar são mantidas.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Favoritos do Bilibili</string>
+    <string name="playlist_source_sync_status_idle">Ainda não sincronizado</string>
+    <string name="playlist_source_sync_status_success">Sincronizado</string>
+    <string name="playlist_source_sync_status_auth_required">Login necessário</string>
+    <string name="playlist_source_sync_status_incomplete">Carregamento incompleto (músicas mantidas)</string>
+    <string name="playlist_source_sync_status_not_found">Origem indisponível</string>
+    <string name="playlist_source_sync_status_network_error">Erro de rede</string>
+    <string name="playlist_source_sync_status_failed">Falha na sincronização</string>
+    <string name="playlist_source_sync_offline_notice">Você está offline. Conecte-se para sincronizar as origens.</string>
+    <string name="playlist_source_sync_in_progress">Já há uma sincronização em andamento</string>
+    <string name="playlist_source_sync_result_failed">Origens com falha: %1$d. As músicas existentes foram mantidas.</string>
+    <string name="playlist_source_sync_result_partial">%1$d adicionadas, %2$d removidas; origens com falha: %3$d</string>
+    <string name="playlist_source_sync_result_up_to_date">Já está atualizado</string>
+    <string name="playlist_source_sync_result_updated">Sincronizado: +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">Sincronizando origens vinculadas…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">Origens em verificação: %1$d</string>
+    <string name="playlist_source_sync_banner_error_title">Origens com problemas: %1$d</string>
+    <string name="playlist_source_sync_banner_error_subtitle">As músicas existentes foram mantidas. Tente de novo ou gerencie as origens.</string>
+    <string name="playlist_source_sync_retry">Tentar novamente</string>
+    <string name="playlist_source_sync_manage_short">Gerenciar</string>
+    <string name="playlist_source_sync_picker_title">Escolher fontes</string>
+    <string name="playlist_source_sync_search_hint">Buscar playlists ou pastas</string>
+    <string name="playlist_source_sync_picker_confirm">Salvar (%1$d)</string>
+    <string name="playlist_source_sync_login_required">Entre primeiro nesta plataforma para escolher playlists ou favoritos.</string>
+    <string name="playlist_source_sync_picker_empty">Nenhuma playlist ou pasta encontrada</string>
+    <string name="playlist_source_sync_add_sources">Editar fontes</string>
+    <string name="playlist_source_sync_syncing">Sincronizando…</string>
+    <string name="playlist_source_sync_now">Sincronizar agora</string>
+    <string name="playlist_source_sync_auto_toggle">Sincronização automática</string>
+    <string name="playlist_source_sync_last_synced">Última sincronização: %1$s</string>
+    <string name="playlist_source_sync_never_synced">Nunca sincronizado</string>
+    <string name="playlist_source_sync_empty_title">Nenhuma origem vinculada ainda</string>
+    <string name="playlist_source_sync_empty_subtitle">Vincule playlists da NetEase e pastas de favoritos do Bilibili para reuni-las nesta playlist local.</string>
+    <string name="playlist_source_sync_select_sources">Escolher fontes</string>
+    <string name="playlist_source_sync_remove_source">Desvincular origem</string>
+    <string name="playlist_source_sync_remove_title">Desvincular origem?</string>
+    <string name="playlist_source_sync_remove_message">“%1$s” deixará de ser sincronizado com esta playlist. Escolha se quer manter ou remover as músicas que vêm só desta origem.</string>
+    <string name="playlist_source_sync_remove_keep_songs">Desvincular e manter músicas</string>
+    <string name="playlist_source_sync_remove_with_songs">Desvincular e remover suas músicas</string>
+    <string name="playlist_source_sync_card_error">Erro de sincronização</string>
+    <string name="playlist_source_sync_card_badge">Sincronização automática · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="one">%1$d música desta origem removida</item>
+        <item quantity="other">%1$d músicas desta origem removidas</item>
+    </plurals>
+</resources>

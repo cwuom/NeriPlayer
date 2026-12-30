@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - '.github/**'
+      # test_ios_scope.py 会核对 ios/ 里真实的清单和构建文件，只改 iOS 的 PR 不跑 android_ci.yml
+      - 'ios/**'
   workflow_dispatch:
 
 permissions:
@@ -35,11 +37,16 @@ jobs:
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
           node --test .github/scripts/*.test.cjs
 
+      # 它会读真实的 ios_core.yml；只改 iOS 工作流的 PR 不跑 android_ci.yml，不在这里跑就要等合并后才发现
+      - name: Test the settings of the change guard
+        run: python3 -B -m unittest discover -s tools_pub/quality -p 'test_guard_tool.py'
+
       - name: Validate Issue forms and labels
         run: ruby .github/scripts/check_issue_forms.rb
 
       - name: Check workflow syntax
         env:
+          # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
           ACTIONLINT_VERSION: 1.7.12
         run: |
           set -euo pipefail

@@ -21,6 +21,7 @@ import okio.buffer
 import okio.sink
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.readWorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.storage.working.ManagedDownloadWorkingStore
 
 /**
  * 直链和 Range 分块传输引擎
@@ -34,7 +35,8 @@ internal class AudioDownloadFileTransfer(
     private val preferredChunkSizeBytes: Long,
     parallelSliceBytes: Long = YOUTUBE_DOWNLOAD_PARALLEL_SLICE_BYTES,
     parallelWorkers: Int = YOUTUBE_DOWNLOAD_PARALLEL_WORKERS,
-    parallelHedging: SliceHedging? = YOUTUBE_DOWNLOAD_SLICE_HEDGING
+    parallelHedging: SliceHedging? = YOUTUBE_DOWNLOAD_SLICE_HEDGING,
+    private val spaceGuard: DownloadStorageSpaceGuard = DownloadStorageSpaceGuard.global
 ) {
     private val parallelTransfer = AudioDownloadParallelRangeTransfer(
         hooks = hooks,
@@ -158,7 +160,7 @@ internal class AudioDownloadFileTransfer(
                 attemptId,
                 operationId
             ) {
-                hooks.deleteWorkingFile(destFile)
+                ManagedDownloadWorkingStore.resetWorkingTransfer(destFile, hooks::deleteWorkingFile)
             }
             resumedBytes = 0L
         } else if (
@@ -300,7 +302,7 @@ internal class AudioDownloadFileTransfer(
             )
         }
         val initialBytes = if (appending) resumedBytes else 0L
-        if (!appending && resumedBytes > 0L) {
+        if (!appending && workingFileBytes(destFile) > 0L) {
             hooks.withWorkingFileMutation(
                 songKey,
                 "direct_restart_without_range",
@@ -308,7 +310,7 @@ internal class AudioDownloadFileTransfer(
                 attemptId,
                 operationId
             ) {
-                hooks.deleteWorkingFile(destFile)
+                ManagedDownloadWorkingStore.resetWorkingTransfer(destFile, hooks::deleteWorkingFile)
             }
         }
         val total = AudioDownloadTransferPolicy.resolveResponseExpectedBytes(
@@ -346,7 +348,7 @@ internal class AudioDownloadFileTransfer(
             ) {
                 AudioDownloadTransferPolicy.openWorkingFileOutput(destFile, appending)
             }
-            val guardedOutput = DownloadStorageSpaceGuard.global.guardOutput(
+            val guardedOutput = spaceGuard.guardOutput(
                 output = output,
                 root = destFile.parentFile ?: destFile,
                 ownerKey = hooks.storageSpaceOwnerKey(
@@ -355,9 +357,8 @@ internal class AudioDownloadFileTransfer(
                     songKey = songKey,
                     file = destFile
                 ),
-                // 响应长度只是服务器提示，不能在并发批量启动时一次性预留整首歌
-                // 否则会把进程内预留竞争误报成磁盘已满
-                expectedAdditionalBytes = null
+                // 只缩小首次预留，低报长度时仍逐次检查实际写入
+                expectedAdditionalBytes = initialReservationBytes(total, initialBytes)
             )
             guardedOutput.use { guarded ->
                 guarded.sink().buffer().use { sink ->
@@ -438,6 +439,11 @@ internal class AudioDownloadFileTransfer(
             expectedBytes = total.takeIf { it > 0L },
             resumeMetadataAvailable = resumeMetadataWritten
         )
+    }
+
+    private fun initialReservationBytes(total: Long, initialBytes: Long): Long? {
+        if (total <= 0L) return null
+        return (total - initialBytes).coerceIn(0L, DownloadStorageSpaceGuard.DEFAULT_UNKNOWN_RESERVATION_BYTES)
     }
 
     private suspend fun downloadChunked(
@@ -542,7 +548,7 @@ internal class AudioDownloadFileTransfer(
                                 request = request,
                                 start = downloadedBytes,
                                 requestedChunkLength = chunkLength,
-                                resumeFingerprint = resumeFingerprint,
+                                resumeFingerprint = resumeFingerprint.takeIf { resumedBytes > 0L },
                                 sink = sink,
                                 displayFileName = displayFileName,
                                 songId = songId,
@@ -680,7 +686,7 @@ internal class AudioDownloadFileTransfer(
         )
     }
 
-    /** 工作文件前缀能否接着下；版本对不上就删掉，缺校验符就从头覆盖 */
+    /** 来源变化或缺少校验符时不能继续拼接旧字节 */
     private fun resolveChunkedResumeBytes(
         request: Request,
         destFile: File,
@@ -693,14 +699,12 @@ internal class AudioDownloadFileTransfer(
         val workingBytes = workingFileBytes(destFile)
         if (workingBytes <= 0L) return workingBytes
         val requestUrl = request.url.toString()
-        if (AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(requestUrl, resumeFingerprint)) {
+        if (AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(requestUrl, resumeFingerprint) ||
+            !AudioDownloadTransferPolicy.hasResumeValidator(requestUrl, resumeFingerprint)
+        ) {
             hooks.withWorkingFileMutation(songKey, "chunked_resume_reset", batchSessionId, attemptId, operationId) {
-                hooks.deleteWorkingFile(destFile)
+                ManagedDownloadWorkingStore.resetWorkingTransfer(destFile, hooks::deleteWorkingFile)
             }
-            return 0L
-        }
-        if (!AudioDownloadTransferPolicy.hasResumeValidator(requestUrl, resumeFingerprint)) {
-            AudioDownloadLog.d("分块续传缺少 If-Range 校验符，回退整文件重下: ${destFile.name}")
             return 0L
         }
         return workingBytes

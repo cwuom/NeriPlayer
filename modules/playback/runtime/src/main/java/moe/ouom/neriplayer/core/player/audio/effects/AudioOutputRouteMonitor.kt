@@ -121,6 +121,25 @@ internal fun resolveAudioOutputRoute(routedTypes: List<Int>, connectedTypes: Col
     ).firstOrNull { it in connected } ?: AudioOutputRoute.SPEAKER
 }
 
+/** 播放器还没启动时才推断路由，同类设备有多个时不能按连接顺序猜名字 */
+fun resolveAudioOutputForDisplay(output: AudioEffectsOutput?, devices: Array<AudioDeviceInfo>): AudioEffectsOutput {
+    if (output != null && !output.displayName.isNullOrBlank()) return output.forDisplay()
+    val route = output?.route ?: resolveAudioOutputRoute(emptyList(), devices.map { it.mediaDeviceType })
+    if (!route.supportsDeviceProfiles) return AudioEffectsOutput(route)
+    val device = devices.singleOrNull { AudioOutputRoute.fromDeviceType(it.mediaDeviceType) == route }
+    return AudioEffectsOutput.fromProductName(route, device?.outputProductName(route)).forDisplay()
+}
+
+// 系统可能用本机型号填充缺失的设备名，只在展示时隐藏，保留原来的音效配置键
+private fun AudioEffectsOutput.forDisplay(): AudioEffectsOutput =
+    if (route.supportsDeviceProfiles && displayName == Build.MODEL) AudioEffectsOutput(route) else this
+
+private fun AudioDeviceInfo.outputProductName(route: AudioOutputRoute): String? {
+    val name = mediaProductName() ?: return null
+    if (route == AudioOutputRoute.HDMI && (name == Build.MODEL || GenericHdmiName.matches(name))) return null
+    return name
+}
+
 internal class AudioOutputRouteMonitor(
     context: Context,
     private val onRouteChanged: (AudioEffectsOutput) -> Unit
@@ -146,29 +165,36 @@ internal class AudioOutputRouteMonitor(
         if (!stopped && nativeOutput == null) playbackRouteListener?.invoke(initial)
     }
 
-    // Media3 从播放线程通知输出变化，设备监听和音效更新统一在主线程执行。
+    /**
+     * Media3 在播放线程上调用，播放状态和音效统一在主线程更新
+     *
+     * 路由监听必须就在播放线程上注册和移除。Media3 在这次调用返回后把音轨交给另一条线程释放，
+     * 而系统的 AudioTrack 没有给移除监听和释放加同一把锁，两边撞上时原生回调会被释放两次，整个进程崩溃
+     */
     fun onTrackPlayback(track: AudioTrack, playing: Boolean) {
+        if (playing) listenTo(track) else stopListeningTo(track)
         mainHandler.post {
             if (stopped) return@post
             if (!playing) {
                 // 重建音轨本身不会切换设备，等新路由再更新音效，避免反复触发 offload 重配。
-                if (this.track === track) detachTrack()
+                if (this.track === track) this.track = null
                 return@post
             }
-            if (this.track !== track) {
-                detachTrack()
-                this.track = track
-                runCatching { track.addOnRoutingChangedListener(routingListener, mainHandler) }
-                    .onFailure { NPLogger.w("NERI-AudioEffects", "register track route listener failed", it) }
-            }
+            this.track = track
             refreshPlaybackRoute(initial = firstTrack)
             firstTrack = false
         }
     }
 
-    private fun detachTrack() {
-        runCatching { track?.removeOnRoutingChangedListener(routingListener) }
-        track = null
+    // 暂停后继续播放会再次进来，系统会忽略已经注册过的监听
+    private fun listenTo(track: AudioTrack) {
+        runCatching { track.addOnRoutingChangedListener(routingListener, mainHandler) }
+            .onFailure { NPLogger.w("NERI-AudioEffects", "register track route listener failed", it) }
+    }
+
+    private fun stopListeningTo(track: AudioTrack) {
+        runCatching { track.removeOnRoutingChangedListener(routingListener) }
+            .onFailure { NPLogger.w("NERI-AudioEffects", "remove track route listener failed", it) }
     }
 
     /** 尚无系统音轨时无法推断卸载状态，尤其是起播时 */
@@ -222,7 +248,8 @@ internal class AudioOutputRouteMonitor(
         stopped = true
         playbackRouteListener = null
         firstTrack = true
-        detachTrack()
+        // 音轨可能正在被 Media3 释放，这里只放手，监听由播放线程在释放前移除
+        track = null
         val manager = audioManager ?: return
         if (registered) runCatching { manager.unregisterAudioDeviceCallback(callback) }
         registered = false
@@ -316,10 +343,6 @@ internal class AudioOutputRouteMonitor(
     private fun describeRoutedOutputs(devices: List<AudioDeviceInfo>): AudioEffectsOutput {
         val route = resolveAudioOutputRoute(devices.map { it.mediaDeviceType }, emptyList())
         val device = devices.singleOrNull() ?: return AudioEffectsOutput(route)
-        val name = device.mediaProductName()
-        if (route == AudioOutputRoute.HDMI && name != null && (name == Build.MODEL || GenericHdmiName.matches(name))) {
-            return AudioEffectsOutput(route)
-        }
-        return AudioEffectsOutput.fromProductName(route, name)
+        return AudioEffectsOutput.fromProductName(route, device.outputProductName(route))
     }
 }

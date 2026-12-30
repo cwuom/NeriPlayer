@@ -6,8 +6,13 @@ import moe.ouom.neriplayer.data.model.ltw.track.listenTogetherTrackKey
 
 internal const val LAN_AUDIO_NOT_SEEKABLE = "AUDIO_NOT_SEEKABLE"
 
+/** 对时完成后自动发的 SYNC。不是用户要求恢复，静音的成员不因此重新算进来；旧版主控不认识，照普通的处理 */
+internal const val LAN_SYNC_CLOCK = "CLOCK"
+
 /** Input authorization and media identity rules, independent of room mutation. */
 object LanRoomPolicy {
+    /** 房间队列最多这么多首 */
+    const val MAX_QUEUE_SONGS = 2_000
     private val channels = setOf("netease", "bilibili", "youtubeMusic", "local", "subsonic")
     private val subsonicAlias = Regex("[a-f0-9]{64}")
     data class PlayDecision(val track: ListenTogetherTrack? = null, val position: Double = 0.0, val error: String? = null)

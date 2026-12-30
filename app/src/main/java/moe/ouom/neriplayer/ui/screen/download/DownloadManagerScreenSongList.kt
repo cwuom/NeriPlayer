@@ -24,11 +24,13 @@ package moe.ouom.neriplayer.ui.screen.download
  */
 
 
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -78,12 +80,13 @@ private fun DownloadedSong.matchesDownloadSearch(query: String): Boolean =
         artist.contains(query, ignoreCase = true) ||
         album.contains(query, ignoreCase = true)
 
+/** [header] 不为空时排在歌曲前面跟着一起滚动。搜不到歌时它也留在原处，正在打的字和键盘不会断 */
 @Composable
 internal fun DownloadedSongsList(
-    downloadedSongs: List<DownloadedSong>,
+    songs: List<DownloadedSong>,
     legacyPreviewClips: Map<String, Long>,
     isRefreshing: Boolean,
-    searchQuery: String,
+    searchActive: Boolean,
     listState: LazyListState,
     selectionMode: Boolean,
     selectedSongKeys: Set<String>,
@@ -92,22 +95,18 @@ internal fun DownloadedSongsList(
     onPlay: (DownloadedSong) -> Unit,
     onDeleteRequest: (DownloadedSong) -> Unit,
     onSelectionToggle: (String, Boolean) -> Unit,
-    onLongClick: (DownloadedSong) -> Unit
+    onLongClick: (DownloadedSong) -> Unit,
+    header: (@Composable (Modifier) -> Unit)? = null
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
-
-    // 过滤搜索结果
-    val filteredSongs = remember(downloadedSongs, searchQuery) {
-        filterDownloadedSongs(downloadedSongs, searchQuery)
-    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        if (filteredSongs.isEmpty()) {
+        if (songs.isEmpty() && header == null) {
             Box(Modifier.padding(bottom = miniPlayerHeight)) {
-                DownloadedSongsEmptyState(searchActive = searchQuery.isNotBlank())
+                DownloadedSongsEmptyState(searchActive = searchActive)
             }
         } else {
             LazyColumn(
@@ -120,11 +119,12 @@ internal fun DownloadedSongsList(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 16.dp,
+                    top = if (header == null) 16.dp else 8.dp,
                     bottom = 16.dp + miniPlayerHeight
-                ),
+                ).aboveSelectionTray(listState),
             ) {
-                items(filteredSongs, key = { it.deletionIdentity() }) { song ->
+                header?.let { scrollingHeader(it, searchActive.takeIf { songs.isEmpty() }) }
+                items(songs, key = { it.deletionIdentity() }) { song ->
                     DownloadedSongItem(
                         song = song,
                         isLegacyPreviewClip = legacyPreviewClips[song.filePath] == song.fileSize,
@@ -153,6 +153,16 @@ internal fun DownloadedSongsList(
                     .height(3.dp),
                 trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.18f)
             )
+        }
+    }
+}
+
+/** [emptySearch] 只在没有歌可列时给出，说的是搜不到还是一首也没下载 */
+private fun LazyListScope.scrollingHeader(header: @Composable (Modifier) -> Unit, emptySearch: Boolean?) {
+    item(key = "header") { Column { header(Modifier.fillMaxWidth()) } }
+    if (emptySearch != null) {
+        item(key = "empty") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { DownloadedSongsEmptyState(emptySearch) }
         }
     }
 }

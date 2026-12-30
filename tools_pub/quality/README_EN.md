@@ -5,7 +5,7 @@
 These tools check method complexity, source ownership, and dependency boundaries.
 
 - Requires JDK 17, an Android build environment, and Python 3
-- The Python scripts use only the standard library
+- The Python scripts use only the standard library; the quick check and `guard_tool.py` need Python 3.11 or newer, and the network the first time
 - Gates that run `:playback:runtime` JVM tests also need a Gradle-discoverable JDK 21
 - Production compilation still targets 17
 
@@ -17,8 +17,12 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyFunctionLength` | Rejects new Kotlin functions above the length limit; baselined long functions may only shrink |
 | `verifyDomainDependencyBudget` | Keeps allowlist entries without a written reason from growing |
 | `verifyTestReflectionBudget` | Keeps each module's test lookups of non-public members by name from growing |
-| `verifyMaintainabilityScore` | Keeps the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
+| `verifyMaintainabilityScore` | Keeps each of the six dimensions of the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
 | `mutationTest` | Changes production code one spot at a time and lists the changes no unit test noticed; runs weekly, see [Mutation testing](#mutation-testing) |
+| [NeriGuard](https://github.com/cwuom/NeriGuard) `check` | Points out edits that turn checks green without making the code better; see [No shortcuts](#no-shortcuts) |
+| NeriGuard `verify` | Runs both versions of code and tests against each other, to show that a fix is covered and a refactor changed nothing |
+| `project_guard.py` | Points out edits that relax the limits only this project has: CRAP scope, dependency rules, god objects, functions exempt from the length limit, mutation scope |
+| `quick_check.py` | Every check that answers within seconds or minutes; the same command before a push and in CI |
 
 ## Commands
 
@@ -151,6 +155,78 @@ Each `methods.json` entry has the signature, location, complexity, coverage, sco
 - Independent CRAP reports are in each module's `build/reports/crap/`
 - Local sync adapter reports are in `modules/local/build/reports/sync-crap/`
 
+## Quick check
+
+```bash
+# Seconds: structure checks, NeriGuard check and project_guard, no Android SDK needed
+python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
+# Minutes: also compile and run the affected tests
+python3 -B tools_pub/quality/quick_check.py --tests
+```
+
+- Changed library modules run all of their tests with CRAP; app runs the changed tests and those that mention changed code, at most 80 test classes
+- The Quick check job in CI waits for no other job and runs the same tests; when its tests fail, the emulator jobs do not start
+- It does not replace the full tests, lint and emulators, which all still run
+- `.github/scripts/ci_failures.py` turns all failures of a build into one list. Tests that only passed on the second try are listed as unstable
+
+## No shortcuts
+
+Two jobs look after this. Both rely on [NeriGuard](https://github.com/cwuom/NeriGuard), with the settings of this project in [neriguard.toml](../../neriguard.toml):
+
+| Job | Runs | What it does |
+| --- | --- | --- |
+| Change guard | `neriguard check` and `project_guard.py` | Compares the commits before and after a change. It only reads files and never runs code of the pull request |
+| Old and new behavior | `neriguard verify` | Runs both versions of code and tests against each other |
+
+You can run them before a push. The second command compiles and swaps files of the working tree meanwhile, so it needs a tree without uncommitted changes:
+
+```bash
+python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
+python3 -B tools_pub/quality/guard_tool.py verify --title "fix: the planned pull request title"
+```
+
+`guard_tool.py` reads the pinned commit of NeriGuard from [change_guard.yml](../../.github/workflows/change_guard.yml), downloads it into `build/neriguard/` the first time, and passes its arguments on. To update NeriGuard, change only that line.
+
+### Change guard
+
+| Stopped | Examples |
+| --- | --- |
+| Relaxed limits | Raising a budget or length limit, lowering the score floor, reweighing the score; leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes, allowing a whole library, a larger god object, fewer classes in mutation testing |
+| Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, retries for tests, a changed threshold or command of a gate |
+| Weakened tests | Deleting, `@Ignore`, `assume`, losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, assertions in a function that nothing calls, new tests without an assertion; also inside a helper of the same file, and in Python, JavaScript and Swift tests |
+| Tests that were useless from the start | The function under test computes the expected value, a value is compared with itself, only the test's own stand-in is asked, the source is searched for a line instead of being run, a look before the thing can have happened |
+| Code that was fitted to its tests | Shipped code with a path of its own for a value of the tests, another way in the debug build, an `equals` that leaves out members, the fix in a new parameter that only the tests use |
+| Hidden problems | Suppressed lint findings that crash, an empty `catch`, production code that asks whether it runs in a test |
+| A gate edited to fit the code | One pull request changes product code and also a gate script, `neriguard.toml` or `change_guard.yml` |
+| Fixes without a test | The title says `fix` and no test changed |
+
+- The workflow, the settings and `project_guard.py` come from the default branch, so editing them in a pull request does not change its own result
+- Red means that the maintainer should look; it does not block the merge. "Worth a look" is only a list
+- When it is wrong, or when you find a new way around: general rules are changed in the repository of NeriGuard, followed by a new commit hash here. For `neriguard.toml`, add a failing case to `test_guard_tool.py` first; for the limits that `project_guard.py` looks after, to `test_project_guard.py`
+- A new check in a workflow needs a name that is recognized, or nobody hears about it when it is removed later. Names like `verify…`, `test…UnitTest`, `connected…AndroidTest` and `mutationTest` of `gradlew` or `*_check.py` are known; add others to `[checks]` in `neriguard.toml`
+
+What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.1.0/docs/limits.md). This project adds these:
+
+- Complex logic moved to a new file outside the CRAP scope
+- Sources that move to another package or module without a change of the build script, so that mutation testing no longer covers them
+- A renamed file whose single methods are taken out of the CRAP scope in the same change
+
+### Old and new behavior
+
+It runs on every pull request that changes JVM unit tests; the title decides what turns red. Emulator, iOS and Python tests do not run here: a pull request that changes only those is not compared, and next to unit tests they are listed as not run, and a `fix` whose unit tests all pass on the old code is only not provable then. When only tests changed, only the wrong answers below are tried
+
+- **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red. A failed test runs once more on the new code, and one that fails on both sides is no proof
+- **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`. A deleted test that would fail now is red with any title. A failed test runs once more on the old code, and one that fails on both sides does not count
+- **Taking the fix out**: when the tests do not compile on the old code, the declarations of the new code stay and its function bodies go back to the old ones, piece by piece, for ten minutes at most. A test that fails then is a proof in part and stays green; when none does, a `fix` turns red, and the report names the places that nobody noticed
+- **Wrong answers on purpose**: every function that a new test calls gives a wrong result or does nothing. A test that still passes probably does not look at the result. It is only listed and turns nothing red, because in a trial on 30 pull requests all six tests it asked about were good. Ten minutes at most, and no conclusion when they are over
+- **Not provable, stays green**: neither way has an answer, for example because tests were skipped, gave no result, or failed with a helper of the other version
+- After a lost connection, a killed process or a run of more than 30 minutes nothing was compared, and that is not the same as no problem: `guard_tool.py` compares up to three times, as long as the job has time for it, and turns red only then. The log names the reason; run the job again, no change is needed
+- Only the old tests show that a `refactor` kept the behavior, so it also turns red when they did not run, were all skipped, or failed and could not be repeated on the old code. Old tests that only do not compile with the new code are still just listed
+- When a `fix` also changes library versions or the build, it goes back to the old ones first. Only when the new tests do not run with those, it tries the new ones, and a failure is no proof then. It cannot put a moved submodule back and says so
+- When only a test helper, test fixture or test resource changed, the tests that use it run, at most 60 classes
+- The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`
+- On your machine it puts the files back when it is done. A file that you edit meanwhile is saved separately and the result is withdrawn; only the files of this comparison are watched, so better do not edit code while it runs. After a forced kill, look at `git diff` first and keep your own edits, then use `git restore` and delete the old files that are left over
+
 ## Mutation testing
 
 Mutation testing changes one spot of the production code at a time, for example `<` to `<=`, a negated condition, or an empty return value, and then runs the unit tests that cover it. If no test fails, a mistake in that spot would go unnoticed.
@@ -195,6 +271,7 @@ Entry point: `verifyDomainDependencies`.
 - Uses `javap` to verify full JVM signatures of host bridge members
 - Platform protocols must not read account repositories, Room, or player state
 - Playback/download rules, sync calculations, lyric parsing, and local storage calculations each keep their own allowlists
+- Helper classes that the compiler adds by itself are in `COMPILER_HELPERS` of `domain_dependencies.py` and shared by all domains. Extend it only when a Kotlin upgrade brings a new one, never for something the source can refer to
 
 ### Domain configuration and scope
 
@@ -227,9 +304,10 @@ Tightening and regeneration:
 - `god_objects.py --tighten`: lowers the budgets in `config/quality/god-objects.json` after a tracked god object (`PlayerManager`, the download managers, the local media and playlist singletons; both `object` and `class` can be registered) shrinks; never raises one. Metrics: `var` properties in the object body and primary constructor, non-private mutable holders (`MutableStateFlow`, `ConcurrentHashMap`, ...), files and members that extend the object, and file lines
 - `reflection_budget.py --tighten`: lowers the per-module budgets in `config/quality/test-reflection-budget.json` after tests drop reflection and removes modules that reach 0; never raises one. It counts `getDeclaredField`/`getDeclaredMethod`/`getDeclaredConstructor` (and their plural forms) plus `declaredFields`, `declaredMemberProperties` and similar calls in Kotlin/Java code under `src/test`, `src/androidTest` and `src/testFixtures`, ignoring comments and string contents but counting code inside Kotlin `${...}` string templates; unlisted modules have a budget of 0. When a test needs to swap a class's state, give the class a `@VisibleForTesting` hook (such as `replaceForTest` on the global hosts) instead of raising the budget
 - `maintainability_score.py` also rejects top-level re-exports: `val x get() = Name.member`, `val x = Name.member` or a parameterless `fun x() = Name.member` only expose a registered object's member under another name, which is a service locator; the error names the file and line
-- `maintainability_score.py --tighten`: raises `floor` in `config/quality/maintainability.json` to the current score after it rises; never lowers it. The check fails only when the score falls more than `tolerance` (0.2 points) below the floor, so small drift from feature work does not block; tighten once before merging a refactoring pull request
+- `maintainability_score.py --tighten`: raises the `floor` of a dimension in `config/quality/maintainability.json` to its current score after it rises; never lowers one, and changes nothing when the check fails. The check fails only when a dimension falls more than `tolerance` (0.5 points) below its floor, so small drift from feature work does not block; tighten once before merging a refactoring pull request
+- `maintainability_score.py --worst 20`: lists the 20 worst places of every kind with file, line and function name, to decide what to change first
 - `module_graph.py --write`: regenerates the module graph
 
-CI runs these six ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix. When the maintainability score falls more than the tolerance below the floor on both sides (the score gate itself fails), the base is scored again with the pull request's quality tools and `maintainability.json`, and a lower pull request score also counts as worse; scores within the tolerance are not compared.
+CI runs these six ratchets through `.github/scripts/quality_ratchets.py`. A push to master must pass all of them. On a pull request, a failing ratchet is rerun on the base commit, and only violations the pull request adds or worsens fail it; identical violations already on the base branch become a warning, and the base branch needs its own fix. When a dimension of the maintainability score is more than the tolerance below its floor on both sides, the base is scored again with the pull request's quality tools and `maintainability.json`, and a lower pull request score in that dimension also counts as worse; dimensions within the tolerance are not compared. The scores per dimension and per module appear on the summary page of the run.
 
 Domain dependency tests compile isolated fixtures with `javac --release 17`, then run real `jdeps` and `javap` to verify that forbidden class dependencies, bridge members, nested classes, and new files are rejected. They validate the gate tools and do not replace business tests.

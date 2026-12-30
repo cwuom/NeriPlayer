@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.data.local.database.dao
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Delete
+import androidx.room.Embedded
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -11,6 +13,15 @@ import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSummaryProjec
 import moe.ouom.neriplayer.data.local.database.entity.PlaylistMemberEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlaylistMemberTokenEntity
 import moe.ouom.neriplayer.data.local.database.entity.TrackEntity
+
+data class PlaylistMemberReadRow(@Embedded val member: PlaylistMemberEntity, val payloadBytes: Int)
+
+data class PlaylistTrackReadRow(@Embedded val track: TrackEntity, val payloadBytes: Int)
+
+data class PlaylistMemberPosition(
+    @ColumnInfo(name = "identity_key") val identityKey: String,
+    @ColumnInfo(name = "display_position") val displayPosition: Int
+)
 
 @Dao
 interface LocalPlaylistDao {
@@ -63,10 +74,26 @@ interface LocalPlaylistDao {
 
     /** 每行都带着整首歌和歌词，大歌单要分页读；从空串开始，按身份键接着往后读 */
     @Query(
-        "SELECT * FROM playlist_member WHERE playlist_id = :playlistId AND identity_key > :afterIdentityKey " +
-            "ORDER BY identity_key ASC LIMIT :limit"
+        """
+        SELECT playlist_id, identity_key, display_position, added_at, order_tie_break, playlist_context_id,
+            member_payload_schema_version, length(CAST(member_payload_json AS BLOB)) AS payloadBytes,
+            CASE WHEN length(CAST(member_payload_json AS BLOB)) <= :maxBytes THEN member_payload_json
+                ELSE '' END AS member_payload_json
+        FROM playlist_member WHERE playlist_id = :playlistId AND identity_key > :afterIdentityKey
+        ORDER BY identity_key ASC LIMIT :limit
+        """
     )
-    suspend fun getMemberPage(playlistId: Long, afterIdentityKey: String, limit: Int): List<PlaylistMemberEntity>
+    suspend fun getBoundedMemberPage(
+        playlistId: Long, afterIdentityKey: String, limit: Int, maxBytes: Int
+    ): List<PlaylistMemberReadRow>
+
+    @Query(
+        "SELECT substr(CAST(member_payload_json AS BLOB), :startByte, :byteCount) FROM playlist_member " +
+            "WHERE playlist_id = :playlistId AND identity_key = :identityKey"
+    )
+    suspend fun getMemberPayloadChunk(
+        playlistId: Long, identityKey: String, startByte: Int, byteCount: Int
+    ): ByteArray
 
     @Query(
         "SELECT * FROM playlist_member_token ORDER BY playlist_id ASC, identity_key ASC, " +
@@ -83,8 +110,23 @@ interface LocalPlaylistDao {
     @Query("SELECT * FROM track ORDER BY identity_key ASC")
     suspend fun getTracks(): List<TrackEntity>
 
-    @Query("SELECT * FROM track WHERE identity_key IN (:identityKeys)")
-    suspend fun getTracksByIdentityKeys(identityKeys: List<String>): List<TrackEntity>
+    @Query(
+        """
+        SELECT identity_key, identity_id, identity_album, identity_media_uri, song_id, name, artist, album,
+            album_id, duration_ms, cover_url, media_uri, channel_id, audio_id, sub_audio_id, source_stable_key,
+            local_file_name, local_file_path, payload_schema_version, length(CAST(durable_payload_json AS BLOB)) AS payloadBytes,
+            CASE WHEN length(CAST(durable_payload_json AS BLOB)) <= :maxBytes THEN durable_payload_json
+                ELSE '' END AS durable_payload_json
+        FROM track WHERE identity_key IN (:identityKeys)
+        """
+    )
+    suspend fun getBoundedTracks(identityKeys: List<String>, maxBytes: Int): List<PlaylistTrackReadRow>
+
+    @Query(
+        "SELECT substr(CAST(durable_payload_json AS BLOB), :startByte, :byteCount) FROM track " +
+            "WHERE identity_key = :identityKey"
+    )
+    suspend fun getTrackPayloadChunk(identityKey: String, startByte: Int, byteCount: Int): ByteArray
 
     @Upsert
     suspend fun insertPlaylists(playlists: List<LocalPlaylistEntity>)
@@ -103,6 +145,17 @@ interface LocalPlaylistDao {
 
     @Query("DELETE FROM playlist_member WHERE playlist_id = :playlistId AND identity_key IN (:identityKeys)")
     suspend fun deleteMembersByIdentityKeys(playlistId: Long, identityKeys: List<String>)
+
+    @Query("SELECT identity_key, display_position FROM playlist_member WHERE playlist_id = :playlistId")
+    suspend fun getMemberPositions(playlistId: Long): List<PlaylistMemberPosition>
+
+    @Query(
+        "SELECT identity_key, display_position FROM playlist_member " +
+            "WHERE playlist_id = :playlistId AND identity_key IN (:identityKeys)"
+    )
+    suspend fun getMemberPositionsByIdentityKeys(
+        playlistId: Long, identityKeys: List<String>
+    ): List<PlaylistMemberPosition>
 
     @Query(
         "UPDATE playlist_member SET display_position = :displayPosition, order_tie_break = :displayPosition " +

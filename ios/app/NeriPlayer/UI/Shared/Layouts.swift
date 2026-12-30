@@ -5,6 +5,8 @@ import SwiftUI
 /// 自动换行地排一组小块
 nonisolated struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// 每一行都居中，不靠左
+    var isCentered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let rows = arrange(subviews, width: proposal.width ?? .infinity)
@@ -13,8 +15,10 @@ nonisolated struct FlowLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
         for row in arrange(subviews, width: bounds.width) {
+            let start = bounds.minX + (isCentered ? max(0, bounds.width - row.width) / 2 : 0)
             for (index, x) in zip(row.items, row.xs) {
-                subviews[index].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + row.y + row.height / 2), anchor: .leading, proposal: .unspecified)
+                let fits = Self.measure(subviews[index], within: bounds.width).proposal
+                subviews[index].place(at: CGPoint(x: start + x, y: bounds.minY + row.y + row.height / 2), anchor: .leading, proposal: fits)
             }
         }
     }
@@ -27,10 +31,18 @@ nonisolated struct FlowLayout: Layout {
         var y: CGFloat = 0
     }
 
+    /// 一块就比整行还宽的，按行宽再量一次，让它自己换行或者缩小
+    private static func measure(_ item: LayoutSubview, within width: CGFloat) -> (size: CGSize, proposal: ProposedViewSize) {
+        let ideal = item.sizeThatFits(.unspecified)
+        guard ideal.width > width else { return (ideal, .unspecified) }
+        let narrow = ProposedViewSize(width: width, height: nil)
+        return (item.sizeThatFits(narrow), narrow)
+    }
+
     private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
         var rows = [Row()]
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = Self.measure(subviews[index], within: width).size
             if !rows[rows.count - 1].items.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
                 let last = rows[rows.count - 1]
                 rows.append(Row(y: last.y + last.height + spacing))
@@ -42,6 +54,32 @@ nonisolated struct FlowLayout: Layout {
             rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
         }
         return rows
+    }
+}
+
+/// 居中的一段字换行时，每一行尽量一样长，最后一行不会只剩一两个字。
+/// 限了行数的字要再放一份不限行数的在后面，只用来量：光看高度分不清是换行还是省略了
+nonisolated struct BalancedText: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        subviews.first?.sizeThatFits(Self.fitted(subviews, within: proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let fitted = Self.fitted(subviews, within: proposal)
+        for text in subviews { text.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: fitted) }
+    }
+
+    /// 行数不变的前提下，能收到多窄就收到多窄。本来就放不下、有省略的，用足宽度
+    private static func fitted(_ subviews: Subviews, within proposal: ProposedViewSize) -> ProposedViewSize {
+        guard let shown = subviews.first, let text = subviews.last, let room = proposal.width, room.isFinite, text.sizeThatFits(.unspecified).width > room else { return proposal }
+        let whole = ProposedViewSize(width: room, height: nil), widest = text.sizeThatFits(whole)
+        guard shown.sizeThatFits(whole).height > widest.height - 0.5 else { return whole }
+        var narrow = widest.width / 2, enough = widest.width
+        while enough - narrow > 3 {
+            let middle = (narrow + enough) / 2
+            if text.sizeThatFits(ProposedViewSize(width: middle, height: nil)).height > widest.height + 0.5 { narrow = middle } else { enough = middle }
+        }
+        return ProposedViewSize(width: enough.rounded(.up), height: nil)
     }
 }
 

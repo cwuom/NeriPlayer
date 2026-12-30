@@ -22,9 +22,10 @@ final class LyricsModel {
     @ObservationIgnored private var original: Lyrics?
     private(set) var isRetimed = false
     /// 每换一份内容加一，跟随的任务据此重新对一次
-    private var version = 0
+    private(set) var version = 0
 
     @ObservationIgnored private let core: MusicCore
+    @ObservationIgnored private let local: LocalLibrary
     @ObservationIgnored private let player: PlayerModel
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var loadedKey: String?
@@ -37,8 +38,9 @@ final class LyricsModel {
     /// 有模组想知道正在唱哪一行。没人看歌词时也要为它读
     @ObservationIgnored var tellsMods = false { didSet { if tellsMods { need(); tellMods() } } }
 
-    init(core: MusicCore, player: PlayerModel, settings: AppSettings) {
+    init(core: MusicCore, player: PlayerModel, settings: AppSettings, local: LocalLibrary) {
         self.core = core
+        self.local = local
         self.player = player
         self.settings = settings
         core.lyrics.setPreferences(preferences: settings.lyrics.preferences)
@@ -47,6 +49,7 @@ final class LyricsModel {
             self?.searchAgainIfRenamed()
             if self?.tellsMods == true { self?.need() }
         }
+        player.onPausedJump = { [weak self] in self?.updateSystemPlayer() }
     }
 
     /// 来源默认的加上单独给这首歌调的，正数提前
@@ -58,6 +61,9 @@ final class LyricsModel {
     func need() {
         if player.song?.key != loadedKey { reload() }
     }
+
+    /// 正在放的这首的歌词已经在手上。没人看歌词时换了歌，留着的还是上一首的
+    var hasCurrent: Bool { player.song?.key == loadedKey && state.value?.lines.isEmpty == false }
 
     func reload() {
         loading?.cancel()
@@ -76,8 +82,7 @@ final class LyricsModel {
         askedName = [song.title, song.artist]
         loading = Task {
             do {
-                let embedded = await LocalLibrary.lyrics(for: song)
-                let lyrics = try await core.lyrics.load(song: song, embedded: embedded)
+                let lyrics = try await local.withLyrics(of: song) { $0.lines.isEmpty && !$0.isEdited } load: { try await core.lyrics.load(song: song, embedded: $0) }
                 guard !Task.isCancelled else { return }
                 songOffsetMs = lyrics.offsetMs
                 original = lyrics
@@ -192,9 +197,10 @@ final class LyricsModel {
         systemTask?.cancel()
         let replacesTitle = settings.lyrics.showsInSystemPlayer
         if !replacesTitle { player.lyric = nil }
-        guard replacesTitle || settings.lyrics.showsLiveActivity, player.isAdvancing else { return }
-        need()
-        guard state.value?.isSynced == true else {
+        guard replacesTitle || settings.lyrics.showsLiveActivity else { return }
+        // 停着的时候不去取歌词。已经有的照样对一次，不然拖了进度、换了歌还留着原来那句
+        if player.isAdvancing { need() }
+        guard loadedKey == player.song?.key, state.value?.isSynced == true else {
             player.lyric = nil
             onLine?(nil, nil)
             return

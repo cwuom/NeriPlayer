@@ -86,7 +86,7 @@ import moe.ouom.neriplayer.ui.screen.tab.home.buildInternationalHomeShelves
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberShownHomeMods
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
-import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastShelfState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeNeteasePlaylistSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeNeteaseSongSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionIdMapping
@@ -188,7 +188,7 @@ private fun HomeUiState.continuation(vm: HomeViewModel, shown: Boolean) = BigMor
 
 /** 有歌的本地歌单在前，再接本机专辑 */
 @Composable
-private fun rememberBigHomeLibrary(offline: Boolean): List<BigLibraryItem> {
+internal fun rememberBigHomeLibrary(offline: Boolean): List<BigLibraryItem> {
     val playlists = rememberBigLibraryContent(BigLibrarySection("home:playlists", BigLibraryTab.Playlists), offline).items
     val albums = rememberBigLibraryContent(BigLibrarySection("home:albums", BigLibraryTab.Albums), offline).items
     return (playlists.filter { it.subtitle != null } + albums).take(LibraryLimit)
@@ -317,7 +317,7 @@ internal fun bigOnlineShelves(ui: HomeUiState, modules: BigHomeModules): List<Bi
             HomeMajorSectionIds.TRENDING -> bigTrendingShelves(ui)
             HomeMajorSectionIds.RADAR -> bigRadarShelves(ui)
             HomeMajorSectionIds.RECOMMENDED -> bigRecommendedShelves(ui)
-            HomeMajorSectionIds.PODCAST -> ui.podcastSections.mapNotNull(::bigPodcastShelf)
+            HomeMajorSectionIds.PODCAST -> ui.podcastShelves.mapNotNull(::bigPodcastShelf)
             HomeMajorSectionIds.BILIBILI -> if (ui.biliMusicHomeEnabled) bigBiliShelves(ui) else emptyList()
             else -> emptyList()
         }
@@ -355,7 +355,10 @@ private fun neteaseShelf(key: String, title: Int, playlists: List<PlaylistSummar
     return BigHomeShelf.Collections(key, BigShelfTitle(title), items, items.map { null })
 }
 
-private fun bigPodcastShelf(state: HomePodcastSectionState): BigHomeShelf? {
+/** 分区在电视和车机上没有页面可以打开，只留播客本身 */
+private val HomeUiState.podcastShelves get() = podcastSections.filterIsInstance<HomePodcastShelfState>()
+
+private fun bigPodcastShelf(state: HomePodcastShelfState): BigHomeShelf? {
     val items = state.section.items.take(ShelfLimit).map(BigCollection::Podcast)
     if (items.isEmpty()) return null
     return BigHomeShelf.Collections("podcast:${state.source.name}", BigShelfTitle(state.source.titleRes), items, items.map { null })
@@ -374,11 +377,11 @@ private fun biliShelf(key: String, title: Int, videos: List<BiliVideoItem>): Big
 internal fun HomeUiState.isLoadingFeed(): Boolean = !homeSourceReady ||
     if (internationalizationEnabled) ytMusicHomeShelves.loading || loadingMoreYouTubeHome
     else playlistSections.any { it.section.loading } || trendingSongSections.any { it.section.loading } ||
-        radarSongSections.any { it.section.loading } || radarPlaylists.loading || podcastSections.any { it.section.loading } ||
+        radarSongSections.any { it.section.loading } || radarPlaylists.loading || podcastShelves.any { it.section.loading } ||
         biliMusicHomeEnabled && (biliMusicRank.loading || biliMusicHot.loading)
 
 internal fun HomeUiState.firstFeedError(): UiText? = if (internationalizationEnabled) youTubeHomeLoadMoreError ?: ytMusicHomeShelves.error else
     playlistSections.firstNotNullOfOrNull { it.section.error }
         ?: trendingSongSections.firstNotNullOfOrNull { it.section.error }
-        ?: podcastSections.firstNotNullOfOrNull { it.section.error }
+        ?: podcastShelves.firstNotNullOfOrNull { it.section.error }
         ?: biliMusicRank.error

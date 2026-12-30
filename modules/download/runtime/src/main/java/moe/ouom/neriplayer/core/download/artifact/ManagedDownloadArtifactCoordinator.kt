@@ -234,7 +234,8 @@ internal class ManagedDownloadArtifactCoordinator {
     suspend fun reconcileCatalog(
         context: Context,
         songs: Collection<DownloadedSong>,
-        database: NeriUserDataDatabase? = null
+        database: NeriUserDataDatabase? = null,
+        scannedRootKey: String? = null
     ) {
         val normalizedSongs = songs.mapNotNull { song ->
             val stableKey = song.stableKey?.trim()?.takeIf(String::isNotBlank)
@@ -243,7 +244,7 @@ internal class ManagedDownloadArtifactCoordinator {
         }
         if (normalizedSongs.isEmpty()) return
         val appContext = context.applicationContext
-        val rootKey = ManagedDownloadStorage.currentSnapshotRootKey(appContext)
+        val rootKey = scannedRootKey ?: ManagedDownloadStorage.currentSnapshotRootKey(appContext)
         val resolvedDatabase = database ?: database(appContext)
         val nowMs = System.currentTimeMillis()
         val observedKeys = normalizedSongs.mapTo(linkedSetOf()) { (stableKey, _) -> stableKey }
@@ -582,63 +583,9 @@ internal class ManagedDownloadArtifactCoordinator {
         storedAudio: StoredEntry,
         expectedLeaseId: String? = null,
         rootKeyOverride: String? = null
-    ): ManagedDownloadArtifactMutationResult {
-        val appContext = context.applicationContext
-        val stableKey = song.stableKey().trim().takeIf(String::isNotBlank)
-            ?: return ManagedDownloadArtifactMutationResult.INVALID_STABLE_KEY
-        val normalizedLeaseId = expectedLeaseId
-            ?.trim()
-            ?.takeIf(String::isNotBlank)
-        val rootKey = rootKeyOverride
-            ?.trim()
-            ?.takeIf(String::isNotBlank)
-            ?: ManagedDownloadStorage.currentSnapshotRootKey(appContext)
-        val database = database(appContext)
-        val nowMs = System.currentTimeMillis()
-        return database.withTransaction {
-            val dao = database.managedDownloadArtifactDao()
-            val currentAtRoot = dao.find(rootKey, stableKey)
-            val current = selectManagedDownloadArtifactForLeaseMutation(
-                current = currentAtRoot,
-                sameKeyArtifacts = if (normalizedLeaseId != null &&
-                    currentAtRoot?.leaseId != normalizedLeaseId
-                ) {
-                    dao.findAllByStableKey(stableKey)
-                } else {
-                    emptyList()
-                },
-                expectedLeaseId = normalizedLeaseId
-            )
-            if (current == null && normalizedLeaseId != null) {
-                return@withTransaction ManagedDownloadArtifactMutationResult.EXPECTED_LEASE_NOT_FOUND
-            }
-            if (current != null && !matchesLease(current, normalizedLeaseId)) {
-                return@withTransaction ManagedDownloadArtifactMutationResult.EXPECTED_LEASE_NOT_FOUND
-            }
-            val base = current ?: newLeaseArtifact(
-                rootKey = rootKey,
-                stableKey = stableKey,
-                artifactId = artifactId(rootKey, stableKey),
-                previous = null,
-                nowMs = nowMs,
-                leaseOwnerId = normalizedLeaseId
-            ).copy(leaseId = normalizedLeaseId)
-            dao.upsert(
-                base.copy(
-                    state = ManagedDownloadArtifactState.CORE_COMMITTED.name,
-                    leaseId = base.leaseId,
-                    audioReference = storedAudio.reference,
-                    audioName = storedAudio.name,
-                    fileSize = storedAudio.sizeBytes,
-                    downloadedAtMs = base.downloadedAtMs ?: nowMs,
-                    updatedAtMs = nowMs,
-                    needsReconcile = false,
-                    lastErrorCode = null
-                )
-            )
-            ManagedDownloadArtifactMutationResult.APPLIED
-        }
-    }
+    ): ManagedDownloadArtifactMutationResult = commitStoredAudio(
+        context, song, storedAudio, expectedLeaseId, rootKeyOverride
+    ) { artifact, _ -> artifact.copy(state = ManagedDownloadArtifactState.CORE_COMMITTED.name) }
 
     suspend fun markAssetsEnriching(
         context: Context,
@@ -685,11 +632,29 @@ internal class ManagedDownloadArtifactCoordinator {
         )
     }
 
+    /** 完成后交还租约 */
     suspend fun markFinalized(
         context: Context,
         song: SongItem,
         storedAudio: StoredEntry,
         expectedLeaseId: String? = null
+    ): ManagedDownloadArtifactMutationResult = commitStoredAudio(
+        context, song, storedAudio, expectedLeaseId
+    ) { artifact, nowMs ->
+        artifact.copy(state = ManagedDownloadArtifactState.FINALIZED.name, leaseId = null, finalizedAtMs = nowMs)
+    }
+
+    /**
+     * 在一个事务里找到这首歌的产物、核对租约，再写入音频位置和 [commit] 决定的状态。
+     * 指定了租约却找不到时不写任何东西；没有记录时新建一条
+     */
+    private suspend fun commitStoredAudio(
+        context: Context,
+        song: SongItem,
+        storedAudio: StoredEntry,
+        expectedLeaseId: String?,
+        rootKeyOverride: String? = null,
+        commit: (artifact: ManagedDownloadArtifactEntity, nowMs: Long) -> ManagedDownloadArtifactEntity
     ): ManagedDownloadArtifactMutationResult {
         val appContext = context.applicationContext
         val stableKey = song.stableKey().trim().takeIf(String::isNotBlank)
@@ -697,7 +662,10 @@ internal class ManagedDownloadArtifactCoordinator {
         val normalizedLeaseId = expectedLeaseId
             ?.trim()
             ?.takeIf(String::isNotBlank)
-        val rootKey = ManagedDownloadStorage.currentSnapshotRootKey(appContext)
+        val rootKey = rootKeyOverride
+            ?.trim()
+            ?.takeIf(String::isNotBlank)
+            ?: ManagedDownloadStorage.currentSnapshotRootKey(appContext)
         val database = database(appContext)
         val nowMs = System.currentTimeMillis()
         return database.withTransaction {
@@ -728,20 +696,16 @@ internal class ManagedDownloadArtifactCoordinator {
                 nowMs = nowMs,
                 leaseOwnerId = normalizedLeaseId
             ).copy(leaseId = normalizedLeaseId)
-            dao.upsert(
-                base.copy(
-                    state = ManagedDownloadArtifactState.FINALIZED.name,
-                    leaseId = null,
-                    audioReference = storedAudio.reference,
-                    audioName = storedAudio.name,
-                    fileSize = storedAudio.sizeBytes,
-                    finalizedAtMs = nowMs,
-                    downloadedAtMs = base.downloadedAtMs ?: nowMs,
-                    updatedAtMs = nowMs,
-                    needsReconcile = false,
-                    lastErrorCode = null
-                )
+            val stored = base.copy(
+                audioReference = storedAudio.reference,
+                audioName = storedAudio.name,
+                fileSize = storedAudio.sizeBytes,
+                downloadedAtMs = base.downloadedAtMs ?: nowMs,
+                updatedAtMs = nowMs,
+                needsReconcile = false,
+                lastErrorCode = null
             )
+            dao.upsert(commit(stored, nowMs))
             ManagedDownloadArtifactMutationResult.APPLIED
         }
     }
