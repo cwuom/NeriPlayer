@@ -133,6 +133,7 @@ internal class SongStation<Mode : Any>(
             // 把后面的歌标成不喜欢，能放的可能就不够了
             val queue = combine(player.state, dislikes.blocked) { state, _ -> state.queue }.first { !it.isOurs() || player.remainingIn(it) <= REFILL_AT }
             if (!queue.isOurs() || accountOf(mode) != account) break
+            val blocked = dislikes.blocked.value
             val batch = try {
                 collect(mode, given, queue.songs)
             } catch (cancelled: CancellationException) {
@@ -150,9 +151,11 @@ internal class SongStation<Mode : Any>(
                 continue
             }
             if (more.isEmpty()) {
-                // 断网或暂时没有新歌，过一会儿再试，越等越久；换了一首就马上再试，不能真的放到没歌。换成别的队列就不等了
+                // 断网或暂时没有新歌，过一会儿再试，越等越久；换了一首，或者名单里有放出来的，就马上再试，不能真的放到没歌。换成别的队列就不等了
                 val song = queue.current?.key
-                withTimeoutOrNull(wait) { player.state.first { it.song?.key != song || !it.queue.isOurs() } }
+                withTimeoutOrNull(wait) {
+                    combine(player.state, dislikes.blocked) { state, now -> state.song?.key != song || !state.queue.isOurs() || !now.containsAll(blocked) }.first { it }
+                }
                 wait = (wait * 2).coerceAtMost(RETRY_LIMIT_MS)
                 continue
             }

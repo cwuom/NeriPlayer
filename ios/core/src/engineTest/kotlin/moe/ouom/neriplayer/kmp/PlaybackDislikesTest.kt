@@ -434,6 +434,23 @@ class PlaybackDislikesTest {
         assertEquals(changes, setup.player.current.filterChanges, "大小写不同还是同一个名字")
     }
 
+    /** 已经按编号记了一位 DC，再直接按名字记一次，拦的就多了：另一位有编号的 DC 也算 */
+    @Test
+    fun markingTheSameNameWithoutANumberChangesTheNextSong() = setup { setup ->
+        suspend fun mark(artist: ArtistRef) {
+            setup.dislikes.toggle(artist, null)
+            advanceTimeBy(60_000)
+            runCurrent()
+        }
+        mark(ArtistRef("7", "DC"))
+        setup.play(listOf(song("1"), song("2").copy(artist = "DC", artists = listOf(ArtistRef("9", "DC"))), song("3")))
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals("2", setup.engine.queued?.song?.id)
+        mark(ArtistRef("", "DC"))
+        assertEquals("3", setup.engine.queued?.song?.id)
+    }
+
     /** 模组在同一首歌后面问几次，每个条目都只算一次，后来才出现的也要算 */
     @Test
     fun everyEntryCountsOnceForTheSameSong() = setup { setup ->

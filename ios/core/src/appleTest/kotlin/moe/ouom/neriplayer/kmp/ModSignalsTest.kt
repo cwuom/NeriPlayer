@@ -138,7 +138,12 @@ internal class ModSignalsTest : ModPlayerCase() {
     @Test
     fun aSongFreedWhileTheModIsAskedCounts() = freesOneByOne(whileAsking = true)
 
-    private fun freesOneByOne(whileAsking: Boolean) = withPlayer {
+    /** 第二次答的是另一首，也拦着。第一次拦下的放出来时还要再问 */
+    @Test
+    fun aSecondAnswerKeepsWaitingForTheFirstSongs() = freesOneByOne(whileAsking = false, second = "丙")
+
+    /** 第二次问时模组只答 [second]，没有就是什么也没答 */
+    private fun freesOneByOne(whileAsking: Boolean, second: String? = null) = withPlayer {
         val id = install(
             script(
                 "forgetful", listOf("playback.modify", "player.read"),
@@ -151,19 +156,19 @@ internal class ModSignalsTest : ModPlayerCase() {
                   if (song.title !== '乙') return null
                   asked += 1
                   console.log('asked ' + asked)
-                  if (asked !== 2) return known
+                  if (asked !== 2) return known.filter((it) => it.title !== '丙')
                   await new Promise((resolve) => setTimeout(resolve, 600))
-                  return null
+                  return known.filter((it) => it.title === '丙')
                 })
                 """
             ), "playback.modify", "player.read"
         )
         suspend fun asked(times: Int) = until("the mod is asked $times times") { "asked $times" in said(id) }
         delay(300)
-        play("丁", "戊", index = 1)
+        val all = listOfNotNull(second, "丁", "戊")
+        play(*all.toTypedArray(), index = all.lastIndex)
         delay(3_000)
-        core.dislikes.toggle(file("丁"))
-        core.dislikes.toggle(file("戊"))
+        for (title in all) core.dislikes.toggle(file(title))
         play("乙")
         asked(1)
         delay(500)

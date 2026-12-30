@@ -134,8 +134,8 @@ internal class HostQuestions(
                 screening.countOnce(counted)
                 dislikes.accept(screening, more)
                 if (more.isNotEmpty()) return@collectLatest withContext(main) { player.append(more) }
-                // 什么也没答时，之前拦下的还留着。其中有放出来的，同一首歌上也值得再问一次
-                waiting = held.ifEmpty { waiting }
+                // 之前拦下的还留着，这次没答到的也一样。其中有放出来的，同一首歌上也值得再问一次
+                waiting = (held + waiting).distinctBy { it.key }
                 if (waiting.isEmpty()) return@collectLatest
                 dislikes.awaitRelease(waiting)
             }

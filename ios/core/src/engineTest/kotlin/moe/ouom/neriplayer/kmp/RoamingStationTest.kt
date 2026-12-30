@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -385,6 +386,28 @@ class RoamingStationTest {
         }
         setup.station.start(NeteaseRoamingModes.DEFAULT)
         assertEquals(listOf("2"), setup.queue.map { it.id })
+    }
+
+    /** 断网以后隔一阵才重试，这时放出来一首，要马上再取 */
+    @Test
+    fun aSongFreedWhileOfflineAsksAgainAtOnce() = station { setup ->
+        setup.dislike(song("4"))
+        setup.answer = {
+            when {
+                setup.asked == 1 -> songs(3)
+                setup.asked == 2 || setup.list.isEmpty() -> listOf(song("4"))
+                else -> throw NeriException(ErrorKind.OFFLINE, "roaming")
+            }
+        }
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(3, setup.asked)
+        // 等数据库时虚拟时钟会自己往前走，碰上下一次重试就看不出来了，所以占住线程等
+        runBlocking { setup.dislikes.toggle(song("4")) }
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("1", "2", "3", "4"), setup.queue.map { it.id })
     }
 
     /** 取歌的时候用户去放了别的，这一批没有用上，不能算跳过，全被拦下也不用再说 */

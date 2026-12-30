@@ -39,9 +39,12 @@ internal class DislikeRules(val entries: List<DislikeEntry>) {
     /** 正拦着这首歌的那一条 */
     fun blocking(song: Song, now: Long): DislikeEntry? = matching(song).firstOrNull { it.isBlockingAt(now) }
 
-    /** 正拦着的歌和歌手。歌手另有一个名字键：没有编号的歌按它对，名字一变，拦着的歌也就变了 */
-    fun blockingKeys(now: Long): Set<Pair<DislikeKind, String>> =
-        entries.filter { it.isBlockingAt(now) }.flatMapTo(HashSet()) { entry -> listOfNotNull(entry.key, entry.nameKey).map { entry.kind to it } }
+    /**
+     * 正拦着的歌和歌手。歌手另有一个名字键：没有编号的歌按它对，名字一变，拦着的歌也就变了。
+     * 它和直接按名字记的条目要分得开，那种条目拦得更多，有编号的歌也拦
+     */
+    fun blockingKeys(now: Long): Set<Pair<DislikeKind, String>> = entries.filter { it.isBlockingAt(now) }
+        .flatMapTo(HashSet()) { entry -> listOfNotNull(entry.key, entry.nameKey?.let { "title:$it" }).map { entry.kind to it } }
 
     /** [now] 之后最早有条目按天数到期的时刻，之前的判定都不会变 */
     fun nextDeadline(now: Long): Long = entries.mapNotNull { it.blockUntilMs }.filter { it > now }.minOrNull() ?: Long.MAX_VALUE
