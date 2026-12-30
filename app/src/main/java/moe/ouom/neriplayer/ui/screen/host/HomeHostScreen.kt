@@ -369,23 +369,7 @@ internal fun HomeHostScreen(
         }
     }
 
-    LaunchedEffect(selected) {
-        if (selected == null) {
-            continueOpenedEntry = null
-            return@LaunchedEffect
-        }
-        val entry = continueOpenedEntry ?: return@LaunchedEffect
-        playbackStartedFlow(
-            currentSongKey = PlayerManager.currentSongFlow.map { it?.stableKey() },
-            isPlaying = PlayerManager.isPlayingFlow,
-            songBefore = PlayerManager.currentSongFlow.value?.stableKey(),
-            playingBefore = PlayerManager.isPlayingFlow.value
-        ).first { it }
-        if (continueOpenedEntry == entry) continueOpenedEntry = null
-        AppContainer.launchBackgroundIo {
-            AppContainer.playlistUsageRepo.markPlayed(entry.id, entry.source, entry.subtype)
-        }
-    }
+    ContinueEntryPlaybackEffect(selected, continueOpenedEntry) { continueOpenedEntry = null }
 
     // 从歌单详情返回时，预测性返回手势的目标是父级分类页而不是首页。
     val backTargetState = remember(selected) { selected.parentPage() }
@@ -547,22 +531,7 @@ internal fun HomeHostScreen(
                                     if (selected != null) return@HomeScreen
                                     skipDetailCloseAnimation = false
                                     captureHomeScrollPosition()
-                                    AppContainer.launchBackgroundIo {
-                                        AppContainer.playlistUsageRepo.recordOpen(
-                                            id = entry.id,
-                                            name = entry.name,
-                                            picUrl = entry.picUrl,
-                                            trackCount = entry.trackCount,
-                                            source = entry.source,
-                                            fid = entry.fid ?: 0L,
-                                            mid = entry.mid ?: 0L,
-                                            browseId = entry.browseId,
-                                            playlistId = entry.playlistId,
-                                            subtype = entry.subtype,
-                                            subtitle = entry.subtitle,
-                                            updateLastOpened = false
-                                        )
-                                    }
+                                    AppContainer.launchBackgroundIo { recordRecentOpen(entry) }
                                     val target = recentSelectedItem(entry, context) ?: return@HomeScreen
                                     continueOpenedEntry = entry
                                     openHomeSelectedItem(target)
@@ -815,6 +784,55 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
 
 private fun biliMusicRankTypeOf(cacheKey: String): BiliMusicRankType =
     BiliMusicRankType.entries.firstOrNull { it.cacheKey == cacheKey } ?: BiliMusicRankType.HOT
+
+/**
+ * 从「继续播放」点开卡片只记一次打开，不更新最近打开时间，卡片留在原位；
+ * 真正开始播放后由 [ContinueEntryPlaybackEffect] 把它排到最前面
+ */
+private fun recordRecentOpen(entry: UsageEntry) {
+    AppContainer.playlistUsageRepo.recordOpen(
+        id = entry.id,
+        name = entry.name,
+        picUrl = entry.picUrl,
+        trackCount = entry.trackCount,
+        source = entry.source,
+        fid = entry.fid ?: 0L,
+        mid = entry.mid ?: 0L,
+        browseId = entry.browseId,
+        playlistId = entry.playlistId,
+        subtype = entry.subtype,
+        subtitle = entry.subtitle,
+        updateLastOpened = false
+    )
+}
+
+/**
+ * 从「继续播放」点进来的条目，真正开始播放（换歌或从暂停恢复）后才把它排到最前面；只是点开查看不算
+ */
+@Composable
+private fun ContinueEntryPlaybackEffect(
+    selected: HomeSelectedItem?,
+    entry: UsageEntry?,
+    onDone: () -> Unit
+) {
+    LaunchedEffect(selected, entry) {
+        if (selected == null) {
+            onDone()
+            return@LaunchedEffect
+        }
+        if (entry == null) return@LaunchedEffect
+        playbackStartedFlow(
+            currentSongKey = PlayerManager.currentSongFlow.map { it?.stableKey() },
+            isPlaying = PlayerManager.isPlayingFlow,
+            songBefore = PlayerManager.currentSongFlow.value?.stableKey(),
+            playingBefore = PlayerManager.isPlayingFlow.value
+        ).first { it }
+        AppContainer.launchBackgroundIo {
+            AppContainer.playlistUsageRepo.markPlayed(entry.id, entry.source, entry.subtype)
+        }
+        onDone()
+    }
+}
 
 /**
  * 等真正开始播放：换了正在放的歌，或者从暂停变为播放。只是点开列表不算。
