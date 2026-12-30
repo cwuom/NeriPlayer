@@ -22,7 +22,11 @@ data class BiliSubtitleLyrics(
     /** 首选轨道是否命中；未命中时结果是后备轨道，调用方不应长期缓存 */
     val preferredTrackMatched: Boolean = true,
     /** 翻译轨是否读取完整；读取失败时不应缓存缺翻译的结果 */
-    val translationComplete: Boolean = true
+    val translationComplete: Boolean = true,
+    /** 已经确认视频没有可用的字幕；未登录、读取失败时的空结果说明不了这一点 */
+    val confirmedAbsent: Boolean = false,
+    /** 这次读取失败，沿用了别处已经发布的字幕；来源不能再发布一次，期间可能已被别的歌词接管 */
+    val reusedAfterFailure: Boolean = false
 )
 
 /** 视频提供的 CC 字幕轨道列表，供播放页的选择面板展示 */
@@ -44,7 +48,9 @@ object BiliSubtitleLyricsLoader {
 
     private data class CachedTracks(
         val tracks: List<BiliSubtitleTrack>,
-        val fetchedAtMs: Long
+        val fetchedAtMs: Long,
+        /** 服务端给了列表，而且每条轨道都在 [tracks] 里；缺列表或缺地址时不算 */
+        val complete: Boolean
     )
 
     // 同一分 P 的字幕轨道在一次播放期间很少变化，缓存起来避免播放页与歌词加载重复请求
@@ -80,7 +86,8 @@ object BiliSubtitleLyricsLoader {
         }
         val resolvedAvid = resolved?.avid ?: avid
         val cid = resolved?.cid ?: song.biliCidOrNull() ?: return BiliSubtitleLyrics()
-        val tracks = tracksFor(resolvedAvid, cid, client)
+        val listed = tracksFor(resolvedAvid, cid, client)
+        val tracks = listed.tracks
         val referer = resolved?.videoInfo?.bvid
             ?.takeIf { it.isNotBlank() }
             ?.let { "https://www.bilibili.com/video/$it" }
@@ -107,7 +114,12 @@ object BiliSubtitleLyricsLoader {
             NPLogger.d(TAG, "没有可用的 CC 字幕: aid=$resolvedAvid, cid=$cid, tracks=${tracks.size}, candidates=${candidates.size}, aiAllowed=$aiSubtitleAllowed")
             // 全部候选失败时丢弃轨道缓存, 下次重新拉取签名地址
             evictCachedTracks(resolvedAvid, cid)
-            return BiliSubtitleLyrics(cid = cid)
+            // 旧版编码没解析出来时，查的可能是另一个视频
+            val rightVideo = resolved != null || !legacyEncoded
+            return BiliSubtitleLyrics(
+                cid = cid,
+                confirmedAbsent = rightVideo && candidates.isEmpty() && listed.complete
+            )
         }
         val translatedTrack = selectBiliTranslatedSubtitleTrack(
             primary = primary,
@@ -160,31 +172,33 @@ object BiliSubtitleLyricsLoader {
         }
         val resolvedAvid = resolved?.avid ?: avid
         val cid = resolved?.cid ?: song.biliCidOrNull() ?: return BiliSubtitleTracks()
-        return BiliSubtitleTracks(tracks = tracksFor(resolvedAvid, cid, client))
+        return BiliSubtitleTracks(tracks = tracksFor(resolvedAvid, cid, client).tracks)
     }
 
     private suspend fun tracksFor(
         avid: Long,
         cid: Long,
         client: BiliClient
-    ): List<BiliSubtitleTrack> {
+    ): CachedTracks {
         val key = "$avid:$cid"
         val now = System.currentTimeMillis()
         val cacheGeneration = synchronized(trackCacheLock) {
             trackCache.get(key)
                 ?.takeIf { now - it.fetchedAtMs < TRACK_CACHE_TTL_MS }
-                ?.let { return it.tracks }
+                ?.let { return it }
             trackCacheGeneration
         }
-        val tracks = parseBiliSubtitleTracks(client.getPlayerSubtitlePayload(avid, cid))
+        val payload = client.getPlayerSubtitlePayload(avid, cid)
+        val tracks = parseBiliSubtitleTracks(payload)
+        val fetched = CachedTracks(tracks, now, complete = payload.optJSONArray("subtitles")?.length() == tracks.size)
         if (tracks.isNotEmpty()) {
             synchronized(trackCacheLock) {
                 if (trackCacheGeneration == cacheGeneration) {
-                    trackCache.put(key, CachedTracks(tracks, now))
+                    trackCache.put(key, fetched)
                 }
             }
         }
-        return tracks
+        return fetched
     }
 
     private fun evictCachedTracks(avid: Long, cid: Long) {

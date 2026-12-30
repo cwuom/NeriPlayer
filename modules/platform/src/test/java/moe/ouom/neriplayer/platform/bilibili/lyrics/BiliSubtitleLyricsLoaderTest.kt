@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.bilibili.lyrics
 
+import java.io.IOException
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CompletableDeferred
@@ -151,6 +152,46 @@ class BiliSubtitleLyricsLoaderTest {
     }
 
     @Test
+    fun `only a complete track list without usable subtitles confirms that there are none`() = runTest {
+        val ai = track("ai-zh", AI_URL, isAi = true)
+
+        assertTrue(confirmsAbsence(fakeClient(login = true)))
+        assertTrue(confirmsAbsence(fakeClient(login = true, tracks = listOf(ai)), aiSubtitleAllowed = false))
+
+        // 未登录、字幕文件读不出内容、列表缺地址，都说明不了视频没有字幕
+        assertFalse(confirmsAbsence(fakeClient(login = false)))
+        assertFalse(confirmsAbsence(fakeClient(login = true, tracks = listOf(ai))))
+        val withoutAddress = listOf(ai, track("zh-CN", url = ""))
+        assertFalse(confirmsAbsence(fakeClient(login = true, tracks = withoutAddress), aiSubtitleAllowed = false))
+    }
+
+    @Test
+    fun `answers without a readable track list confirm nothing`() = runTest {
+        for (answer in listOf("{}", """{"subtitles":null}""", """{"subtitles":{}}""")) {
+            assertFalse(answer, confirmsAbsence(fakeClient(login = true, trackList = { JSONObject(answer) })))
+        }
+        assertTrue(confirmsAbsence(fakeClient(login = true, trackList = { JSONObject("""{"subtitles":[]}""") })))
+    }
+
+    @Test
+    fun `empty track list confirms nothing while an old encoded id is unresolved`() = runTest {
+        val oldEncoded = biliSong().copy(audioId = null)
+
+        assertFalse(confirmsAbsence(fakeClient(login = true), song = oldEncoded))
+    }
+
+    private suspend fun confirmsAbsence(
+        client: BiliClient,
+        song: SongItem = biliSong(),
+        aiSubtitleAllowed: Boolean = true
+    ): Boolean {
+        BiliSubtitleLyricsLoader.clearCachedTracks()
+        val result = BiliSubtitleLyricsLoader.load(song, client, aiSubtitleAllowed = aiSubtitleAllowed)
+        assertTrue(result.lyrics.isEmpty())
+        return result.confirmedAbsent
+    }
+
+    @Test
     fun `unreadable preferred track falls back to another track`() = runTest {
         val client = fakeClient(
             login = true,
@@ -274,16 +315,18 @@ class BiliSubtitleLyricsLoaderTest {
         login: Boolean,
         tracks: List<BiliSubtitleTrack> = emptyList(),
         cues: Map<String, List<BiliSubtitleCue>> = emptyMap(),
-        calls: MutableList<String> = mutableListOf()
+        calls: MutableList<String> = mutableListOf(),
+        trackList: () -> JSONObject = { subtitleTracksPayload(tracks) }
     ): BiliClient = Mockito.mock(BiliClient::class.java, Answer { invocation ->
         val name = invocation.method.name
         calls += name
         when (name) {
             "hasLoginSession" -> login
-            "getPlayerSubtitlePayload" -> subtitleTracksPayload(tracks)
+            "getPlayerSubtitlePayload" -> trackList()
             "getSubtitlePayload" -> subtitleCuesPayload(
                 cues[invocation.getArgument<String>(0)].orEmpty()
             )
+            "getVideoBasicInfoByBvid", "getVideoBasicInfoByAvid" -> throw IOException("video lookup failed")
             else -> Answers.RETURNS_DEFAULTS.answer(invocation)
         }
     })

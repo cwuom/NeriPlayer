@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.metadata.BiliSubtitleLyricsOptions
 import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.metadata.changedByMods
+import moe.ouom.neriplayer.core.player.metadata.originalChangedByMods
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
@@ -139,6 +140,7 @@ internal class LyricsLoader(
         }
         if (isLanTemporaryServerSong(song)) return emptyList()
         val startedAtMs = System.currentTimeMillis()
+        val cacheGeneration = PlayerLyricsProvider.currentLyricsCacheGeneration()
         return PlayerLyricsProvider.getLyrics(
             song = song,
             application = engine.application,
@@ -163,7 +165,7 @@ internal class LyricsLoader(
                 preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
                 aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
             )
-        ).changedByMods(modAudio(), song, ModLyricKind.Original).also { lines ->
+        ).originalChangedByMods(modAudio(), song, cacheGeneration).also { lines ->
             NPLogger.d(
                 "NERI-PlayerManager",
                 "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +
