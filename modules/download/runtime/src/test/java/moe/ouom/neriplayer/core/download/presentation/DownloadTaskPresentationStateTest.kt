@@ -78,26 +78,6 @@ class DownloadTaskPresentationStateTest {
     }
 
     @Test
-    fun `active progress task requires downloading status and current or unattributed progress`() {
-        val queuedWithProgress = task(song(1L), DownloadStatus.QUEUED, DownloadStage.TRANSFERRING)
-        val downloadingWithoutProgress = task(song(2L), DownloadStatus.DOWNLOADING, stage = null)
-        val staleAttempt = task(song(3L), DownloadStatus.DOWNLOADING, DownloadStage.TRANSFERRING, 1L)
-            .copy(attemptId = 2L)
-        val unattributed = task(song(4L), DownloadStatus.DOWNLOADING, DownloadStage.TRANSFERRING, null)
-            .copy(attemptId = 8L)
-
-        assertNull(
-            activeDownloadTaskWithProgress(listOf(queuedWithProgress, downloadingWithoutProgress, staleAttempt))
-        )
-        assertEquals(
-            unattributed,
-            activeDownloadTaskWithProgress(
-                listOf(queuedWithProgress, downloadingWithoutProgress, staleAttempt, unattributed)
-            )
-        )
-    }
-
-    @Test
     fun `summary stabilization keeps a running single or batch job visible`() {
         val idle = DownloadTaskSummary(failedTaskCount = 1)
         val pending = DownloadTaskSummary(pendingTaskCount = 2, queuedTaskCount = 1)

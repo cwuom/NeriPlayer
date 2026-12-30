@@ -54,6 +54,22 @@ class SelectionQueueWaitTest {
         assertEquals(0, failures)
     }
 
+    /** 等的时候退出多选，又选了同一批再点一次：歌只放一遍，但要退出的是后来那一次多选 */
+    @Test
+    fun `the same songs chosen again while waiting are added once, for the newer selection`() = runTest {
+        val ready = CompletableDeferred<Boolean>()
+        val wait = wait { ready.await() }
+
+        wait.tap("next")
+        listOf("first selection", "second selection").forEach { selection ->
+            wait.start(context, request = "end", onFailed = { failures++ }) { added += selection }
+        }
+        ready.complete(true)
+        runCurrent()
+
+        assertEquals(listOf("next", "second selection"), added)
+    }
+
     /** 每次点击各读各的话，后点的可能先读完 */
     @Test
     fun `songs are added in the order of the taps, whichever read would finish first`() = runTest {

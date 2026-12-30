@@ -7,12 +7,13 @@ import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.PreviewThemePromptRepository
 
 /**
- * 只打进 benchmark 类变体，供 Macrobenchmark 通过 adb shell 切换首启引导状态和播放页样式。
+ * 只打进 benchmark 类变体，供 Macrobenchmark 通过 adb shell 切换首启引导状态、播放页样式和内容地区。
  * release 包没有 test APK 可写 DataStore，也不能 run-as，只能由应用进程自己写。
  */
 class BaselineProfileFixtureReceiver : BroadcastReceiver() {
@@ -29,6 +30,10 @@ class BaselineProfileFixtureReceiver : BroadcastReceiver() {
                 val settings = SettingsRepository(appContext)
                 intent.getStringExtra(EXTRA_PLAYER_STYLE)?.let { style ->
                     settings.setNowPlayingStyle(NowPlayingStyle.decode(style))
+                    return@runCatching
+                }
+                intent.getStringExtra(EXTRA_CONTENT_REGION)?.let { region ->
+                    settings.setContentRegion(ContentRegion.valueOf(region))
                     return@runCatching
                 }
                 settings.setDisclaimerAccepted(onboardingCompleted)
@@ -50,6 +55,7 @@ class BaselineProfileFixtureReceiver : BroadcastReceiver() {
     private companion object {
         const val EXTRA_ONBOARDING_COMPLETED = "onboardingCompleted"
         const val EXTRA_PLAYER_STYLE = "playerStyle"
+        const val EXTRA_CONTENT_REGION = "contentRegion"
         const val ACTION_PREPARE_PLAYBACK = "moe.ouom.neriplayer.benchmark.PREPARE_PLAYBACK"
     }
 }
