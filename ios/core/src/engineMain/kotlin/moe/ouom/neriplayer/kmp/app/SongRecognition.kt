@@ -93,7 +93,7 @@ class SongRecognition internal constructor(
 
     fun observe(onChange: (HearingState) -> Unit): Subscription = Subscription(scope.launch { session.state.collect { onChange(it.toHearing()) } })
 
-    /** 正在放歌时先停下来，不然听到的是自己；听完接着放 */
+    /** 正在放歌时先停下来，不然听到的是自己。听完不会自己接着放 */
     fun listen() = session.listenToMicrophone(checkNotNull(microphone))
 
     fun readFile(path: String) = session.readFile(path)
@@ -164,16 +164,7 @@ class SongRecognition internal constructor(
         override val shared: Boolean get() = player.isShared
         override val wanted: Boolean get() = player.current.wantsToPlay
         override val sounding: StateFlow<Boolean> get() = player.sounding
-        override val standing: Any get() = player.run { listOf(pauses, disturbances, current.song?.key, current.wantsToPlay) }
         override fun pause() = player.pause()
-
-        override fun resume() {
-            val before = standing
-            scope.launch {
-                microphone?.awaitClosed()
-                if (!shared && standing == before) player.resume()
-            }
-        }
     }
 
     private companion object {

@@ -20,7 +20,7 @@ final class SongEar: RecognitionDevice {
             if let refusal = await bridge.beginRecording() { return sink.fail(reason: refusal) }
             ear.number += 1
             let number = ear.number
-            let recording = MicrophoneRecording(sink: sink) { [weak ear] in Task { @MainActor in ear?.hasEnough(number, sink) } }
+            let recording = MicrophoneRecording(sink: sink) { [weak ear] in Task { @MainActor in ear?.hasEnough(number) } }
             ear.recording = recording
             await recording.start()
         }
@@ -33,12 +33,8 @@ final class SongEar: RecognitionDevice {
         }
     }
 
-    private func hasEnough(_ number: Int, _ sink: RecognitionSink) {
-        next { ear in
-            guard ear.number == number else { return }
-            await ear.close()
-            sink.microphoneClosed()
-        }
+    private func hasEnough(_ number: Int) {
+        next { ear in if ear.number == number { await ear.close() } }
     }
 
     private func close() async {

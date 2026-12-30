@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">Chạm để nghe</string>
     <string name="song_recognition_start_system">Chạm rồi phát bài hát trong ứng dụng khác</string>
     <string name="song_recognition_start_file">Chọn tệp âm thanh hoặc video</string>
-    <string name="song_recognition_hint_microphone">Đưa điện thoại lại gần nguồn âm thanh. Nếu NeriPlayer đang phát, nhạc sẽ tạm dừng trong lúc nghe.</string>
+    <string name="song_recognition_hint_microphone">Đưa điện thoại lại gần nguồn âm thanh. Nếu NeriPlayer đang phát, nhạc sẽ tạm dừng trước.</string>
     <string name="song_recognition_hint_system">Android sẽ hỏi về việc chia sẻ màn hình. Chỉ âm thanh được dùng. Một số ứng dụng không cho ghi âm thanh của họ.</string>
     <string name="song_recognition_hint_file">Chỉ dùng phút đầu tiên.</string>
     <string name="song_recognition_stop">Dừng</string>

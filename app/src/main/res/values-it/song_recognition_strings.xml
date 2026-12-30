@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">Tocca per ascoltare</string>
     <string name="song_recognition_start_system">Tocca, poi riproduci il brano nell’altra app</string>
     <string name="song_recognition_start_file">Scegli un file audio o video</string>
-    <string name="song_recognition_hint_microphone">Avvicina il telefono al suono. Se NeriPlayer è in riproduzione, va in pausa durante l’ascolto.</string>
+    <string name="song_recognition_hint_microphone">Avvicina il telefono al suono. Se NeriPlayer è in riproduzione, va prima in pausa.</string>
     <string name="song_recognition_hint_system">Android chiede di condividere lo schermo. Si usa solo l’audio. Alcune app non permettono di registrare il loro audio.</string>
     <string name="song_recognition_hint_file">Si usa solo il primo minuto.</string>
     <string name="song_recognition_stop">Interrompi</string>

@@ -113437,90 +113437,90 @@
         }
       }
     },
-    "把手机靠近声源。NeriPlayer 正在放歌的话会先暂停，听完再继续。": {
+    "把手机靠近声源。NeriPlayer 正在放歌的话会先暂停。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold the phone close to the sound. If NeriPlayer is playing, it pauses while listening."
+            "value": "Hold the phone close to the sound. If NeriPlayer is playing, it pauses first."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把手機靠近聲源。NeriPlayer 正在播歌的話會先暫停，聽完再繼續。"
+            "value": "把手機靠近聲源。NeriPlayer 正在播歌的話會先暫停。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スマートフォンを音源に近づけてください。NeriPlayer で再生中の曲は、聴き取りの間だけ一時停止します。"
+            "value": "スマートフォンを音源に近づけてください。NeriPlayer で再生中の曲は、先に一時停止します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "휴대전화를 소리 나는 곳에 가까이 대세요. NeriPlayer에서 재생 중인 노래는 듣는 동안 일시정지됩니다."
+            "value": "휴대전화를 소리 나는 곳에 가까이 대세요. NeriPlayer에서 재생 중인 노래는 먼저 일시정지됩니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Acerca el teléfono al sonido. Si NeriPlayer está reproduciendo, se pausa mientras escucha."
+            "value": "Acerca el teléfono al sonido. Si NeriPlayer está reproduciendo, se pausa antes."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aproxime o telefone do som. Se o NeriPlayer estiver tocando, ele pausa enquanto ouve."
+            "value": "Aproxime o telefone do som. Se o NeriPlayer estiver tocando, ele pausa antes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Approchez le téléphone du son. Si NeriPlayer est en lecture, il se met en pause pendant l’écoute."
+            "value": "Approchez le téléphone du son. Si NeriPlayer est en lecture, il se met d’abord en pause."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte das Telefon nah an die Tonquelle. Spielt NeriPlayer gerade, pausiert die Wiedergabe beim Zuhören."
+            "value": "Halte das Telefon nah an die Tonquelle. Spielt NeriPlayer gerade, wird die Wiedergabe vorher pausiert."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avvicina il telefono al suono. Se NeriPlayer è in riproduzione, va in pausa durante l’ascolto."
+            "value": "Avvicina il telefono al suono. Se NeriPlayer è in riproduzione, va prima in pausa."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поднесите телефон ближе к звуку. Если NeriPlayer играет, на время прослушивания он встанет на паузу."
+            "value": "Поднесите телефон ближе к звуку. Если NeriPlayer играет, он сначала встанет на паузу."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Telefonu sese yaklaştırın. NeriPlayer çalıyorsa dinlerken duraklatılır."
+            "value": "Telefonu sese yaklaştırın. NeriPlayer çalıyorsa önce duraklatılır."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dekatkan ponsel ke sumber suara. Jika NeriPlayer sedang memutar, pemutaran dijeda selama mendengarkan."
+            "value": "Dekatkan ponsel ke sumber suara. Jika NeriPlayer sedang memutar, pemutaran dijeda dulu."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đưa điện thoại lại gần nguồn âm thanh. Nếu NeriPlayer đang phát, nhạc sẽ tạm dừng trong lúc nghe."
+            "value": "Đưa điện thoại lại gần nguồn âm thanh. Nếu NeriPlayer đang phát, nhạc sẽ tạm dừng trước."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ถือโทรศัพท์ไว้ใกล้เสียง หาก NeriPlayer กำลังเล่นอยู่ จะหยุดชั่วคราวระหว่างฟัง"
+            "value": "ถือโทรศัพท์ไว้ใกล้เสียง หาก NeriPlayer กำลังเล่นอยู่ จะหยุดชั่วคราวก่อน"
           }
         }
       }

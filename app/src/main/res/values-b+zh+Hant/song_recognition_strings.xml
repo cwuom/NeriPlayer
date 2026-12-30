@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">點一下開始聽</string>
     <string name="song_recognition_start_system">點一下，再到其他應用程式播歌</string>
     <string name="song_recognition_start_file">選擇音訊或影片檔案</string>
-    <string name="song_recognition_hint_microphone">把手機靠近聲源。NeriPlayer 正在播歌的話會先暫停，聽完再繼續。</string>
+    <string name="song_recognition_hint_microphone">把手機靠近聲源。NeriPlayer 正在播歌的話會先暫停。</string>
     <string name="song_recognition_hint_system">系統會詢問是否分享螢幕，這裡只用聲音，不看畫面。有些應用程式不讓別人錄它的聲音。</string>
     <string name="song_recognition_hint_file">只用開頭一分鐘。</string>
     <string name="song_recognition_stop">停止</string>

@@ -131,7 +131,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 Tap the microphone icon at the top right of Explore. There are three ways to listen:
 
-- **Microphone**: hears what is playing around you. If NeriPlayer itself is playing, it pauses and goes on afterwards. In a Listen Together room it does not pause, because that would stop the whole room.
+- **Microphone**: hears what is playing around you. If NeriPlayer itself is playing, it pauses and does not start again by itself; press play to go on. In a Listen Together room it does not pause, because that would stop the whole room.
 - **Other apps**: hears the sound of another app on the phone, on Android 10 and later. The system asks whether to share the screen. Only the sound is used, not the picture. After allowing it, switch to the other app and play the song. A notification tells you the result. Some apps do not let others record their sound; use the microphone then.
 - **File**: pick an audio or video file. Only its first minute is used.
 
