@@ -108,6 +108,20 @@ class LocalPlaylistAddUndoTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `undoing the same songs a second time changes nothing and tells nobody`() = runTest {
+        val repository = repository()
+        val added = repository.addSongsToPlaylistWithResult(FAVORITES, songs(1L, 2L)).addedSongs
+        assertTrue(repository.undoAddedSongs(FAVORITES, added))
+        val after = repository.playlists.value
+        val synced = syncStore.applied.size
+
+        assertFalse(repository.undoAddedSongs(FAVORITES, added))
+
+        assertEquals(after, repository.playlists.value)
+        assertEquals("other devices hear of it once", synced, syncStore.applied.size)
+    }
+
+    @Test
     fun `a playlist that is already gone reports that nothing was undone`() = runTest {
         val repository = repository()
         val created = repository.createPlaylistWithSongs("Road trip", songs(1L))
