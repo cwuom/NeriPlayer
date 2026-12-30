@@ -26,14 +26,20 @@ internal class DislikeRules(val entries: List<DislikeEntry>) {
     }
 
     private fun ofArtistsOf(song: Song): List<IndexedValue<DislikeEntry>> {
-        val names = if (song.artists.isEmpty()) song.artist.split('/') else song.artists.map { it.name }
-        // 名单里记的是网易云的歌手编号，B 站 UP 主的编号会碰巧一样，不能拿去比
-        val numbered = song.artists.filter { song.platform == Platform.NETEASE && it.hasNumber }
-        val keys = (numbered.map(::artistKey) + names.filter { it.isNotBlank() }.map(::nameKey)).distinct()
-        val byKey = keys.flatMap { artists[it].orEmpty() }
-        if (song.platform != Platform.NETEASE || numbered.isNotEmpty()) return byKey
-        // 历史、歌单和同步来的歌只存了歌手名，没有编号可对。几位歌手之间是带空格的斜杠，AC/DC 这样的名字不能再拆，不然会对上名叫 DC 的另一位
-        return byKey + song.artist.split(" / ").map(::nameKey).distinct().flatMap { artistsByName[it].orEmpty() }
+        val artistsOfSong = song.artists.ifEmpty {
+            // 歌单和历史只剩名字，AC/DC 这样的名字不能再拆开
+            val names = if (song.platform == Platform.NETEASE) song.artist.split(" / ") else listOf(song.artist)
+            names.filter { it.isNotBlank() }.map { ArtistRef("", it) }
+        }
+        val marks = artistsOfSong.map { ArtistMark(it, song.platform) }
+        val keys = marks.flatMapTo(LinkedHashSet()) { it.keys }
+        if (song.artists.isEmpty()) {
+            // 旧版按名字记下的条目也可能来自安卓，沿用原来的拆分规则
+            song.artist.split('/').filter { it.isNotBlank() }.mapTo(keys, ::nameKey)
+        }
+        val direct = keys.flatMap { artists[it].orEmpty() }
+        val names = marks.mapNotNull { it.fallback }.distinct()
+        return direct + names.flatMap { artistsByName[it].orEmpty() }
     }
 
     /** 正拦着这首歌的那一条 */
@@ -49,13 +55,42 @@ internal class DislikeRules(val entries: List<DislikeEntry>) {
     /** [now] 之后最早有条目按天数到期的时刻，之前的判定都不会变 */
     fun nextDeadline(now: Long): Long = entries.mapNotNull { it.blockUntilMs }.filter { it > now }.minOrNull() ?: Long.MAX_VALUE
 
+    /** 菜单和播放队列都要认得旧的名字键，但不同平台的数字编号不能互通 */
+    class ArtistMark(artist: ArtistRef, platform: Platform) {
+        private val number = artist.id.toLongOrNull()?.takeIf { it > 0 }
+        private val name = nameKey(artist.name)
+        private val scopedName = scopedNameKey(platform, name)
+        val key = when {
+            number == null -> scopedName
+            platform == Platform.NETEASE -> artistKey(artist)
+            platform == Platform.BILIBILI -> "$BILI_PREFIX$number"
+            else -> scopedName
+        }
+        val keys = setOf(key, scopedName, name)
+        val fallback = scopedName.takeIf { number == null && artist.name.isNotBlank() }
+
+        fun matches(entry: DislikeEntry): Boolean = entry.kind == DislikeKind.ARTIST &&
+            (entry.key in keys || (fallback != null && entry.nameKey == fallback))
+    }
+
     companion object {
-        private val ArtistRef.hasNumber: Boolean get() = (id.toLongOrNull() ?: 0L) > 0L
+        private const val BILI_PREFIX = "bili-artist:"
+
+        private fun scopedNameKey(platform: Platform, key: String) =
+            if (platform == Platform.NETEASE) key else "${platform.name.lowercase()}:$key"
 
         private fun nameKey(name: String): String = dislikeArtistKey(0L, name)
 
-        /** 用标记时记下的歌手名算出的键 */
-        private val DislikeEntry.nameKey: String? get() = title?.takeIf { kind == DislikeKind.ARTIST && it.isNotBlank() }?.let(::nameKey)
+        // 老的数字键没有来源信息，不能猜它是哪个 UP 主，仍按网易云歌手处理
+        private val DislikeEntry.nameKey: String?
+            get() {
+                val name = title?.takeIf { kind == DislikeKind.ARTIST && it.isNotBlank() } ?: return null
+                return when {
+                    key.startsWith("netease-artist:") -> nameKey(name)
+                    key.startsWith(BILI_PREFIX) -> scopedNameKey(Platform.BILIBILI, nameKey(name))
+                    else -> null
+                }
+            }
 
         fun artistKey(artist: ArtistRef): String = dislikeArtistKey(artist.id.toLongOrNull() ?: 0L, artist.name)
     }

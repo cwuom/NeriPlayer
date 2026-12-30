@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncDislikeMergePolicy
 import moe.ouom.neriplayer.data.model.sync.evictionDeletion
 import moe.ouom.neriplayer.data.model.sync.partitionDislikeEntries
 import moe.ouom.neriplayer.data.model.sync.pruneDislikeDeletions
+import moe.ouom.neriplayer.kmp.library.DislikeRules.ArtistMark
 import moe.ouom.neriplayer.kmp.library.DislikeRules.Companion.artistKey
 import moe.ouom.neriplayer.kmp.model.ArtistRef
 import moe.ouom.neriplayer.kmp.model.Song
@@ -86,6 +87,16 @@ class Dislikes internal constructor(private val context: LibraryContext, private
         toggle(artistKey(artist), DislikeKind.ARTIST, DislikeDisplay(artist.name, null, coverUrl))
     }
 
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun toggleArtist(artist: ArtistRef, song: Song): Boolean = guarded {
+        val mark = ArtistMark(artist, song.platform)
+        val display = DislikeDisplay(artist.name, null, song.coverUrl.takeIf { song.artists.size == 1 })
+        toggle(mark.key, DislikeKind.ARTIST, display, mark::matches)
+    }
+
+    fun isArtistMarked(artist: ArtistRef, song: Song): Boolean =
+        rules.value.entries.any(ArtistMark(artist, song.platform)::matches)
+
     fun isMarked(song: Song): Boolean = rules.value.entries.any { it.kind == DislikeKind.SONG && it.key == song.key }
 
     fun isMarked(artist: ArtistRef): Boolean = rules.value.entries.any { it.kind == DislikeKind.ARTIST && it.key == artistKey(artist) }
@@ -119,11 +130,13 @@ class Dislikes internal constructor(private val context: LibraryContext, private
         context.database.transaction { setValue(KEY_RULE, LenientJson.encodeToString(DislikePolicyTemplate.serializer(), rule.toTemplate())) }
     }
 
-    private suspend fun toggle(key: String, kind: DislikeKind, display: DislikeDisplay): Boolean {
+    private suspend fun toggle(
+        key: String, kind: DislikeKind, display: DislikeDisplay,
+        matches: (DislikeEntry) -> Boolean = { it.kind == kind && it.key == key }
+    ): Boolean {
         var added = false
         change { book, now ->
-            val ref = refOf(key, kind)
-            val (removed, kept) = book.entries.partition { it.ref == ref }
+            val (removed, kept) = book.entries.partition(matches)
             if (removed.isNotEmpty()) {
                 added = false
                 return@change book.copy(entries = kept, deletions = book.deletions + removed.map { it.tombstone(now) })

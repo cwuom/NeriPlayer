@@ -611,9 +611,9 @@ final class AppModel {
         return core.mods.trouble(song: song)?.text
     }
 
-    func toggleDislike(_ artist: ArtistRef, coverUrl: String?) {
+    func toggleDislike(_ artist: ArtistRef, song: Song) {
         perform {
-            let marked = try await self.core.dislikes.toggle(artist: artist, coverUrl: coverUrl).boolValue
+            let marked = try await self.core.dislikes.toggleArtist(artist: artist, song: song).boolValue
             self.show(marked ? "已标记不喜欢该歌手" : "已移出不喜欢名单", symbol: marked ? "hand.thumbsdown" : "checkmark")
         }
     }

@@ -247,9 +247,9 @@ private struct DislikeMenu: View {
             let isMarked = app.dislikes.contains { !$0.isArtist && $0.key == song.key }
             Button(isMarked ? "已标记不喜欢" : "不喜欢这首歌", systemImage: isMarked ? "checkmark" : "music.note") { app.toggleDislike(song) }
             ForEach(song.artists, id: \.name) { artist in
-                let isMarked = app.dislikes.contains { $0.isArtist } && app.core.dislikes.isMarked(artist: artist)
+                let isMarked = app.dislikes.contains { $0.isArtist } && app.core.dislikes.isArtistMarked(artist: artist, song: song)
                 Button("不喜欢歌手：\(artist.name)", systemImage: isMarked ? "checkmark" : "music.microphone") {
-                    app.toggleDislike(artist, coverUrl: song.artists.count == 1 ? song.coverUrl : nil)
+                    app.toggleDislike(artist, song: song)
                 }
             }
         }
