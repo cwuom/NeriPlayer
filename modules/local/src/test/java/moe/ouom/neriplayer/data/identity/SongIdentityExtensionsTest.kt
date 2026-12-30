@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.identity
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerRadioRef
@@ -191,6 +192,29 @@ class SongIdentityExtensionsTest {
         assertNull(localSong().copy(sourceStableKey = "0|netease|").neteaseSongIdOfLocalCopyOrNull())
         assertNull(localSong().copy(sourceStableKey = "7|netease|https://example.test/a").neteaseSongIdOfLocalCopyOrNull())
         assertNull(song(170001, "Bilibili|279786", channelId = "bilibili", audioId = "170001").remoteNeteaseSongIdOrNull())
+    }
+
+    @Test
+    fun `an online song and its downloads are one song with a playback source each`() {
+        val online = song(12, "Netease", channelId = "netease", audioId = "12")
+        val file = localSong(12, localFilePath = "/music/a.flac", sourceStableKey = online.stableKey())
+        val secondFile = file.copy(localFilePath = "/music/a (2).flac")
+        val withoutAddress = file.copy(localFilePath = null, album = LocalSongSupport.LOCAL_ALBUM_IDENTITY, albumId = 0L)
+        val copies = listOf(online, file, secondFile, withoutAddress)
+
+        for (copy in copies) for (other in copies) {
+            assertEquals("$copy and $other", copy === other, copy.samePlaybackSourceAs(other))
+        }
+        assertTrue("both are the same song", online.sameIdentityAs(file) && file.sameIdentityAs(secondFile))
+        assertTrue("an edit keeps the source", online.samePlaybackSourceAs(online.copy(name = "Edited", album = "Other")))
+        val listed = file.copy(localFilePath = null, mediaUri = "content://media/external/audio/media/7")
+        val scanned = listed.copy(channelId = "local", audioId = "7")
+        val copiedWithItsDetails = scanned.copy(mediaUri = null, localFilePath = "/backup/a.flac")
+        assertFalse("the copy brought its number along", scanned.samePlaybackSourceAs(copiedWithItsDetails))
+        assertTrue("only the number is left", scanned.samePlaybackSourceAs(
+            scanned.copy(mediaUri = null, album = LocalSongSupport.LOCAL_ALBUM_IDENTITY, albumId = 0L)))
+        assertTrue("a path found later", listed.samePlaybackSourceAs(listed.copy(localFilePath = "/music/a.flac")))
+        assertTrue("written as a file address", file.samePlaybackSourceAs(file.copy(localFilePath = null, mediaUri = "file:///music/a.flac")))
     }
 
     private fun song(

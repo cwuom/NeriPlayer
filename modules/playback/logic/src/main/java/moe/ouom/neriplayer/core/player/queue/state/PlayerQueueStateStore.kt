@@ -73,6 +73,15 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
         updated
     }
 
+    /**
+     * 队列里和 [song] 同一份的那首，没有时是 null。要改文件、存记录时用它，同一首歌的另一份不能顶替
+     *
+     * 只想让改动显示出来时用 [updateSongMatching]，那边每一份都改
+     */
+    fun songMatching(song: SongItem): SongItem? = current.queue.let { queue ->
+        queue.playlist.getOrNull(queue.playlist.playingRow(song, queue.currentIndex, identity::isSameCopy))
+    }
+
     fun projectSongs(transform: (List<SongItem>) -> List<SongItem>): Boolean = synchronized(lock) {
         val queue = projectSnapshot(current.queue, transform)
         val restore = current.shuffleRestore?.let { projectSnapshot(it, transform) }

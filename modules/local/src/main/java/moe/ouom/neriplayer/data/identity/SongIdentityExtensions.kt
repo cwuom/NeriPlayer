@@ -278,6 +278,19 @@ fun SongItem.sameIdentityAs(other: SongItem?): Boolean {
     )
 }
 
+/**
+ * 已经知道是同一首歌，再看是不是同一份：在线版对在线版，本地文件对同一个文件
+ *
+ * 在线版和下载版的 [identity] 相同，修改其中一份时靠它区分，否则下载版会变成在线版
+ */
+fun SongItem.samePlaybackSourceAs(other: SongItem): Boolean {
+    val isLocal = LocalSongSupport.isLocalSong(this, null)
+    return isLocal == LocalSongSupport.isLocalSong(other, null) && (!isLocal || LocalSongSupport.hasSameLocalFile(this, other))
+}
+
+/** 同一首歌，而且是同一份，见 [samePlaybackSourceAs] */
+fun SongItem.isSameCopyAs(other: SongItem?): Boolean = other != null && sameIdentityAs(other) && samePlaybackSourceAs(other)
+
 private fun normalizedYouTubeMusicId(song: SongItem): Long? {
     return extractYouTubeMusicVideoId(song.mediaUri)?.let(::stableYouTubeMusicId)
 }
