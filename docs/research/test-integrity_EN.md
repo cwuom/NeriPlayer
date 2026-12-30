@@ -694,7 +694,7 @@ The 36 that got through are roughly of these kinds: questions so weak that a wro
 
 ### 7.3 The price
 
-NeriGuard grew from 5,430 lines to 19,857. That is the opposite of the line that was drawn on the first day, and the price is real: more to read, more that can go wrong, more rules than anybody can remember. Three things hold it down for now. All rules stand behind a dozen names, each of which can be set to "only list" or switched off. Each rule has examples for both sides, 292 tests in total. And the additional time was won back: after the new rules were merged, an ordinary pull request took 8 seconds, because every question started git again. Now one process answers all questions, and it takes about 1.
+NeriGuard grew from 5,430 lines to 20,318. That is the opposite of the line that was drawn on the first day, and the price is real: more to read, more that can go wrong, more rules than anybody can remember. Three things hold it down for now. All rules stand behind a dozen names, each of which can be set to "only list" or switched off. Each rule has examples for both sides, 303 tests in total. And the additional time was won back: after the new rules were merged, an ordinary pull request took 8 seconds, because every question started git again. Now one process answers all questions, and it takes about 1.
 
 If this becomes too heavy to maintain, the text rules should go first. The experiments find the same useless tests from the other end and do not need to know how somebody wrote them.
 
