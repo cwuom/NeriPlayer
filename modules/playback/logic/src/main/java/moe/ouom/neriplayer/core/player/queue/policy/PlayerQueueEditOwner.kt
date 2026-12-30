@@ -182,20 +182,41 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         wanted: List<SongItem>,
         currentSong: SongItem?,
     ): PlayerQueueSnapshot? {
-        val playing = currentSong ?: current.playlist.getOrNull(current.currentIndex) ?: return null
+        val playing = playingCopy(current, currentSong) ?: return null
         val keys = current.playlist.map(identity::stableKey)
         if (wanted.isEmpty() || keys != expected.map(identity::stableKey)) return null
-        val songs = withLatestDetails(wanted, current.playlist, keys)
-        val index = songs.playingRow(playing, unmovedRow(current, songs), identity::sameIdentity)
+        val songs = withLatestDetails(wanted, current.playlist, expected, keys)
+        val index = songs.playingRow(playing, unmovedRow(current, songs), identity::isSameCopy)
         return if (index >= 0) PlayerQueueSnapshot.from(songs, index) else PlayerQueueSnapshot.from(listOf(playing) + songs, 0)
     }
 
-    /** 同一首歌的几份内容可能不同，按先后各认各的，要的比原来多时照最后一份 */
-    private fun withLatestDetails(wanted: List<SongItem>, playlist: List<SongItem>, keys: List<String>): List<SongItem> {
-        val latest = keys.indices.groupByTo(HashMap<String, MutableList<SongItem>>(), keys::get, playlist::get)
+    /** 在播的那一份，以队列里的内容为准。队列里没有这首歌时就是 [currentSong] 自己 */
+    private fun playingCopy(queue: PlayerQueueSnapshot, currentSong: SongItem?): SongItem? {
+        val row = currentSong?.let { queue.playlist.playingRow(it, queue.currentIndex, identity::sameIdentity) } ?: queue.currentIndex
+        return queue.playlist.getOrNull(row) ?: currentSong
+    }
+
+    /**
+     * [wanted] 里是当初的内容，换成队列里现在的。同一份排了几次时按先后各认各的，要的比原来多时照最后一次
+     *
+     * 在线版和下载版不能互相顶替。等模组安排的时候一份可能换了文件，现在认不出来，就看它当初在 [expected] 的哪一行
+     */
+    private fun withLatestDetails(
+        wanted: List<SongItem>,
+        playlist: List<SongItem>,
+        expected: List<SongItem>,
+        keys: List<String>,
+    ): List<SongItem> {
+        val rowsByKey = keys.indices.groupBy(keys::get)
+        val taken = HashSet<Int>()
         return wanted.map { song ->
-            val copies = latest[identity.stableKey(song)] ?: return@map song
-            if (copies.size > 1) copies.removeAt(0) else copies[0]
+            // 整个队列都要比一遍，同一个对象就不用再比内容
+            fun rowsIn(queue: List<SongItem>) = rowsByKey[identity.stableKey(song)].orEmpty()
+                .filter { queue[it] === song || identity.isSameCopy(queue[it], song) }
+            val rows = rowsIn(playlist).ifEmpty { rowsIn(expected) }
+            val row = rows.firstOrNull { it !in taken } ?: rows.lastOrNull() ?: return@map song
+            taken += row
+            playlist[row]
         }
     }
 

@@ -1,11 +1,16 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.edit
 
+import moe.ouom.neriplayer.data.identity.isSameCopyAs
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootUnavailableException
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -48,12 +53,19 @@ internal fun isOriginalInfoRequestCurrent(
 
 /** 正在改的那一份的最新内容。同一首歌的在线版和下载版各是各的，[current] 不是这一份时去 [queue] 里找 */
 internal fun latestMatchingEditSong(current: SongItem?, original: SongItem, queue: List<SongItem> = emptyList()): SongItem =
-    if (current?.sameIdentityAs(original) == true) current else original
+    current?.takeIf { it.isSameCopyAs(original) } ?: queue.firstOrNull { it.isSameCopyAs(original) } ?: original
 
 /** 编辑框打开时是哪一份就一直改哪一份，播放换到同一首歌的另一份时草稿不能存过去。换成别的歌才跟着换 */
 @Composable
-internal fun rememberSongBeingEdited(shown: SongItem, playing: SongItem?, queue: List<SongItem>): SongItem {
-    return latestMatchingEditSong(playing, shown, queue)
+internal fun rememberSongBeingEdited(
+    shown: SongItem,
+    playingSong: StateFlow<SongItem?>,
+    queuedSongs: StateFlow<List<SongItem>>
+): SongItem {
+    val opened = remember(shown.stableKey()) { shown }
+    val playing by playingSong.collectAsStateWithLifecycle()
+    val queue by queuedSongs.collectAsStateWithLifecycle()
+    return remember(opened, playing, queue) { latestMatchingEditSong(playing, opened, queue) }
 }
 
 internal fun resolveEditSongInitialCoverUrl(

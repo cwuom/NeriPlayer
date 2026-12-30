@@ -65,7 +65,7 @@
     "DlnaOutputAndVolumeSheetContent()": 327
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/edit/NowPlayingSongEditSheet.kt": {
-    "EditSongInfoSheet(NowPlayingViewModel,SongItem,List<LyricEntry>,List<LyricEntry>,List<LyricEntry>,()->Unit,(Boolean)->Unit,SnackbarHostState,Boolean)": 386
+    "EditSongInfoSheet(NowPlayingViewModel,SongItem,List<LyricEntry>,List<LyricEntry>,List<LyricEntry>,()->Unit,(Boolean)->Unit,SnackbarHostState,Boolean)": 383
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/BiliPlaylistDetailScreen.kt": {
     "BiliPlaylistDetailScreen(BiliPlaylist,()->Unit,(List<BiliVideoItem>,Int)->Unit,(VideoBasicInfo,Int,String)->Unit,Boolean,Boolean)": 796

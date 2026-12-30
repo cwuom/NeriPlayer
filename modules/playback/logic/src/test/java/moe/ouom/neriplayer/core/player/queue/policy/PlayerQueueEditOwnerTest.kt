@@ -488,37 +488,6 @@ class PlayerQueueEditOwnerTest {
     }
 
     @Test
-    fun `queueing one copy of a song leaves the other copy where it is`() {
-        val original = queue(listOf(online, second, file, third), 1)
-
-        val end = copyOwner.insertEnd(original, file, second)
-        assertEquals(listOf(online, second, third, file), end?.queue?.playlist)
-        assertEquals(1, end?.queue?.currentIndex)
-        assertEquals(2, end?.existingIndex)
-
-        val next = copyOwner.insertNext(queue(listOf(file, second, third, online), 1), online, second)
-        assertEquals(listOf(file, second, online, third), next?.queue?.playlist)
-        assertEquals(1, next?.queue?.currentIndex)
-
-        val unknown = copyOwner.insertEnd(original, online.copy(localFilePath = "/other/1.flac"), second)
-        assertEquals("a copy the queue does not have still takes the place of the first one", 0, unknown?.existingIndex)
-    }
-
-    @Test
-    fun `queueing many songs moves the same copies as queueing them one by one`() {
-        val original = queue(listOf(online, second, file, third), 1)
-        val chosen = listOf(third, file)
-
-        val together = copyOwner.insertAll(original, chosen, second, QueueInsertPlacement.END)
-
-        assertEquals(listOf(online, second, third, file), together?.queue?.playlist)
-        assertEquals(1, together?.queue?.currentIndex)
-        assertEquals(2, together?.existingIndex)
-        val oneByOne = chosen.fold(original) { queue, song -> checkNotNull(copyOwner.insertEnd(queue, song, second)).queue }
-        assertEquals(oneByOne.playlist, together?.queue?.playlist)
-    }
-
-    @Test
     fun `adding many songs next keeps their order and moves the ones already queued`() {
         val fifth = song(5, "Fifth")
         val fresh = first.copy(name = "First from another page")

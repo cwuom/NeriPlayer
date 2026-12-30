@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.ui.screen
 
 import android.app.Application
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.rememberSongBeingEdited
@@ -25,27 +25,30 @@ class EditedSongCopyTest {
     private val download = online.copy(
         mediaUri = "/music/8.flac", localFilePath = "/music/8.flac", localFileName = "8.flac", sourceStableKey = online.stableKey()
     )
-    private var playing by mutableStateOf(download)
-    private var queue by mutableStateOf(listOf(download, online))
+    private val playing = MutableStateFlow<SongItem?>(download)
+    private val queue = MutableStateFlow(listOf(download, online))
     private var edited: SongItem? = null
 
     @Before
     fun openSheet() {
         // 编辑框拿到的歌就是在播的歌
-        rule.setContent { edited = rememberSongBeingEdited(playing, playing, queue) }
+        rule.setContent {
+            val shown by playing.collectAsState()
+            edited = shown?.let { rememberSongBeingEdited(it, playing, queue) }
+        }
         rule.runOnIdle { assertEquals(download, edited) }
     }
 
     @Test
     fun `the sheet stays on its copy when playback moves on to the other copy`() {
-        playing = online
+        playing.value = online
         rule.runOnIdle { assertEquals(download, edited) }
 
         val saved = download.copy(customName = "Saved meanwhile")
-        queue = listOf(saved, online)
+        queue.value = listOf(saved, online)
         rule.runOnIdle { assertEquals("its own changes still arrive", saved, edited) }
 
-        queue = listOf(online)
+        queue.value = listOf(online)
         rule.runOnIdle { assertEquals("the copy left the queue", download.localFilePath, edited?.localFilePath) }
     }
 
@@ -53,10 +56,10 @@ class EditedSongCopyTest {
     fun `another song takes over the sheet as before`() {
         val next = online.copy(id = 9L, audioId = "9", name = "Next")
 
-        playing = next
+        playing.value = next
         rule.runOnIdle { assertEquals(next, edited) }
 
-        playing = online
+        playing.value = online
         rule.runOnIdle { assertEquals("the sheet opened again for the online copy", online, edited) }
     }
 }

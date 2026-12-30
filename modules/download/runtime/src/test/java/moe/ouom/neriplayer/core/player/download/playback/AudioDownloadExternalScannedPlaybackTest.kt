@@ -658,10 +658,18 @@ class AudioDownloadExternalScannedPlaybackTest {
     @Test
     fun `tags are not written while it is unknown which file the song has`() = runBlocking {
         val song = scannedSong(explicit = false)
-        unknownExplicitReferences.add(requireNotNull(song.mediaUri))
         configureSelectedRootWithBridge(song)
+        externalAudioFailure = IllegalStateException("provider unavailable")
+        assertNull("its own file cannot be checked", writeReference(song))
 
-        assertNull(writeReference(song))
+        externalAudioFailure = null
+        externalReadGranted = false
+        assertNull("its own file may not be read", writeReference(song))
+
+        externalReadGranted = true
+        assertEquals(audioUri.toString(), writeReference(song))
+        unknownExplicitReferences.add(requireNotNull(song.mediaUri))
+        assertNull("it may be a file the user added", writeReference(song))
     }
 
     private suspend fun writeReference(song: SongItem): String? =
