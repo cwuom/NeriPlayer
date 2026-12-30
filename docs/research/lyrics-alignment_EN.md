@@ -6,7 +6,7 @@
 
 | Item | Content |
 |---|---|
-| Document version | 1.0, 2026-12-21 |
+| Document version | 1.1, 2026-12-29 |
 | First implementation | Commit `912dc4023` (the C++ aligner) on 2026-12-19, merged with [#1038](https://github.com/cwuom/NeriPlayer/pull/1038) on 2026-12-20; [#1051](https://github.com/cwuom/NeriPlayer/pull/1051), merged on 2026-12-21, switched the app's download address to version 3 |
 | Public release | [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3): the first model `nla-t-v3`, the second model `nla-c-v3`, and the pronunciation table `nla-pron-v3` (Mandarin, Cantonese, English, Japanese). The earlier release [`lyric-alignment-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) is retained for older app versions; the model it contains is `nla-t-v2` |
 | Training and evaluation code | [cwuom/neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment), GPL-3.0, covering data preparation, training, evaluation, export and the C++ aligner used by the app. Version 3.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416) (all versions: [doi:10.5281/zenodo.25461415](https://doi.org/10.5281/zenodo.25461415)) [22] |
@@ -84,7 +84,7 @@ Most of this work evaluates timing accuracy under the assumption that the lyrics
 
 ```mermaid
 flowchart LR
-  A[Decoded audio, whole song] --> B[Resample to 16 kHz<br/>log-mel 100 frames/s]
+  A[Audio, decoded piece by piece] --> B[Resample to 16 kHz<br/>log-mel 100 frames/s]
   B --> C1[Model 1<br/>20 s windows, middle 16 s kept]
   B --> C2[Model 2<br/>same windows]
   C1 --> D[Average of frame-wise posteriors<br/>50 frames/s × 127]
@@ -155,7 +155,7 @@ The computed band centres are 52.5 Hz for band 0, 679.5 Hz for band 20, 1,829 Hz
 
 #### Whole-song loudness normalisation
 
-Loudness varies widely between songs. Training normalises each sample to an RMS of 0.1, and the phone must apply the same normalisation to the whole song. The gain $g=0.1/(\mathrm{rms}+10^{-6})$ is known only after the whole recording has been processed, by which time the spectra have already been computed. Because multiplying the power spectrum by $g^2$ is equivalent to adding $2\ln g$ to its logarithm, the system stores the unnormalised $\ln E$ and adds the constant when a window is read, without recomputing the spectrum:
+Loudness varies widely between songs. Training normalises each sample to an RMS of 0.1, and the phone must apply the same normalisation to the whole song. The gain $g=0.1/(\mathrm{rms}+10^{-6})$ is known only after the whole recording has been processed, by which time the spectra have already been computed. Because multiplying the power spectrum by $g^2$ is equivalent to adding $2\ln g$ to its logarithm, the system stores the unnormalised $\ln E$ and adds the constant when a window is read, without recomputing the spectrum. Windows heard before decoding has finished use the loudness known at that moment; see "Listening while decoding" in Section 5.3:
 
 $$x_{k,b} = \frac{\max\left(\ln E_{k,b} + 2\ln g,\ \ln 10^{-6}\right) + 4}{4}$$
 
@@ -233,18 +233,48 @@ function compute_posteriors(audio, models):
     resample and accumulate the mel spectrogram until the audio ends   # any block size gives the same result
     frames = samples × 50 / 16000
     windows = max(ceil(frames / 800), 1)        # a remainder shorter than one frame gets no window of its own
-    for each model:                              # one full pass of this model before the next model starts
+    for each model:
         for j = 0 … windows-1:
             read the mel spectrogram of window j with the whole-song gain
             run the network and keep the middle 800 frames
             store the posteriors of this model; store v as well when column 128 exists
-            release mel blocks that are no longer needed      # only blocks the last model has already processed
+            release mel blocks that every model has already processed
     discard the mel spectrogram once every model has finished
 ```
 
-The procedure is not a streaming algorithm. The gain is known only after the whole recording has been processed and alignment requires the posteriors of the whole song, so it operates on local files, fully cached songs or a separately fetched temporary copy, and cannot return a result when only the beginning has been received.
+This describes the computation for a song that has already been decoded completely. In the app, decoding and inference overlap, as described below.
 
-Tests with constructed posteriors verify the following behaviour: 37 s of audio yields 3 windows, and a one-frame error in joining them causes a failure; windows must be stored in order, and out-of-order storage, out-of-range indices and a change in the symbol count are rejected; audio of a single sample still has one window, while a remainder shorter than one frame adds none; column `v` is stored separately from the posteriors; and the second model reads exactly the same mel spectrogram as the first. The correctness of the real network's output lies outside the scope of the native tests.
+#### Listening while decoding
+
+The first implementation decoded the whole song and then ran one model after the other, so the two durations added up. Now one thread decodes and accumulates the mel spectrogram while other threads run inference. While decoding waits for the file or the system decoder, the processor can be used for inference.
+
+The obstacle is the loudness normalisation: the gain depends on the RMS of the whole song, but a window heard early can only use the RMS known at that moment. The rules are as follows.
+
+1. Inference does not start before 45 s have been decoded. Many songs begin quietly, and an RMS taken too early says little about the song.
+2. When a window is read for the first time, the current RMS $r_j$ is recorded and determines the gain. All models use the same $r_j$ for the same window.
+3. The end of decoding gives the RMS $r$ of the whole song. If $|20\lg(r_j/r)|>3$ dB, the results of that window are discarded and every model computes it again with $r$.
+4. If a window that is being computed when decoding ends has been invalidated, its result is dropped; invalidated earlier windows do not affect it.
+
+```text
+function next_window(model):
+    j = first window this model has not heard
+    if audio is complete:       return j if j < windows else HEARD_EVERYTHING
+    if decoded time < 45 s or window j (including its 2 s of right context) is incomplete: return WAIT_FOR_AUDIO
+    return j
+
+on end of audio:
+    for each window j that was read: if |20·log10(r_j / r)| > 3 dB: mark j as unheard for every model
+```
+
+Example: if the RMS is 0.080 after 45 s and 0.120 for the whole song, the difference is 3.5 dB and the first windows are heard again; with 0.110 for the whole song the difference is 2.8 dB and they are kept. In a simulation with 240 songs, 6.4% of the windows had to be computed again.
+
+The limit of 3 dB is based on an error experiment: on 20 songs with manually annotated word times, a deliberate loudness error of 4 dB moved the start of fewer than 0.6% of the words by more than 0.05 s, and the accuracy did not change. Results heard early are therefore not bit-identical to results computed after decoding, but the differences stay within this range.
+
+On Android, the two models take turns on a shared thread pool; on iOS, each model has one thread. When decoding or inference fails or is cancelled, the app waits for the other side to stop before it releases the data of the song. The cost is that the mel spectrogram cannot be released before decoding ends, so peak memory increases by at most about the size of one song's mel spectrogram (3.84 MB for a 4-minute song).
+
+The procedure still cannot return a result while a song is being downloaded. Alignment requires the posteriors of the whole song, so it operates on local files, fully cached songs or a separately fetched temporary copy, and cannot return a result when only the beginning has been received.
+
+Tests with constructed posteriors verify the following behaviour: 37 s of audio yields 3 windows, and a one-frame error in joining them causes a failure; each model must store its windows in the order in which it obtained them, and out-of-order storage, out-of-range indices and a change in the symbol count are rejected; listening while decoding gives the same result as listening afterwards; windows whose loudness differs too much are handed out again, and a result that was invalidated during its computation is not used; audio of a single sample still has one window, while a remainder shorter than one frame adds none; column `v` is stored separately from the posteriors; and the second model reads exactly the same mel spectrogram as the first. The correctness of the real network's output lies outside the scope of the native tests.
 
 ### 5.4 From text to phonetic symbols
 
@@ -919,7 +949,7 @@ loop while a consumer is visible:
         if no copy can be obtained: wait until the cache is complete
     wait for a turn; if another consumer has just finished the same song, reuse that result
     build the alignment plan; no readable line -> "Only Chinese, English and Japanese lyrics are supported"
-    decode and run inference (one pass per model), reporting progress; if the decoder is busy, retry after 10 s
+    decode while running inference (Section 5.3), reporting progress; if the decoder is busy, retry after 10 s
     align, store and publish the result
     keep the posteriors in memory for 120 s so that other lyrics can be aligned without new inference
 if the audio cannot be read: record the failure and do not retry until the record is released
@@ -1295,6 +1325,33 @@ These numbers do not generalise to every phone. The cores of the limited setting
 
 An earlier test on the same phone measured inference speed alone with a floating-point T model with random weights. The measurements above supersede it, but it still gives the reason for hiding SME in the limited setting: on one thread of the big core, 12 windows take 0.241 s with SME and 0.698 s without it, so chips without these instructions are considerably slower.
 
+#### Effect of listening while decoding
+
+The app code before and after the change was compared on 2026-12-29. The models, the pronunciation table and the alignment rules are unchanged.
+
+Android was measured on an emulator, so the numbers show only the relative change and cannot be converted into the time on a particular phone. The host is an i7-14700KF; the emulator was pinned to 4 efficiency cores to approximate a weaker processor, and inference used 2 threads. The material is 3 English songs from JamendoLyrics with 3 runs each; the time runs from the start of decoding to the end of alignment.
+
+| Song | Before, ms | After, ms | Change of the median |
+|---|---|---|---|
+| a | 2,763 / 2,588 / 2,658 | 2,028 / 2,230 / 1,991 | −24% |
+| b | 2,384 / 2,288 / 2,324 | 1,684 / 1,876 / 1,651 | −28% |
+| c | 2,911 / 2,619 / 2,761 | 2,092 / 2,081 / 1,972 | −25% |
+
+Both versions are equally accurate: the median error of the word starts is 0.033, 0.032 and 0.040 s, and 96%, 99% and 99% of the words lie within 0.3 s. The offsets measured after shifting the lyrics by 700 ms and the rejection of the lyrics of another song are also the same.
+
+iOS and Android share one implementation of the session. The most probable symbol before and after the change is the same in 99.7% of the frames. Apart from the overlap, iOS now schedules this work with the priority for work the user is waiting for (userInitiated) instead of the background priority (utility), because the user is usually looking at the lyrics. The iOS listening code was compiled on its own and timed on a Mac (M5), so these numbers also show the relative change only. One song of 284 s was stored as four kinds of file, and the programs before and after the change ran in turns, 15 runs per cell. The Mac had other work at the time, so the table gives the median and the minimum.
+
+| File | Before, s (median / minimum) | After, s (median / minimum) | Change |
+|---|---|---|---|
+| MP3 | 0.620 / 0.431 | 0.340 / 0.321 | −45% / −26% |
+| M4A (AAC) | 0.352 / 0.295 | 0.207 / 0.185 | −41% / −37% |
+| FLAC, 16 bit | 0.598 / 0.462 | 0.421 / 0.362 | −30% / −22% |
+| FLAC, 24 bit | 0.794 / 0.626 | 0.583 / 0.511 | −27% / −18% |
+
+Both versions execute the same number of instructions (less than 1% apart), so the change saves waiting time, not computation. The peak memory of the process rises from about 33 MB to about 40 MB.
+
+No timing was made on a low-end phone or an iPhone. Decoding takes a larger share of the time on slower phones, and the gain from the overlap depends on the number of idle cores; with only one available core, the time does not become shorter.
+
 ### 8.10 End-to-end check in the app
 
 The check ran on an x86-64 Android emulator with 3 English songs of JamendoLyrics and the same model and pronunciation files as on the release page. These 3 songs took part in tuning, so this section only demonstrates that the whole processing chain works and is not evidence of accuracy. The format of each cell is "lines displayed word by word, words within 0.3 s".
@@ -1434,6 +1491,7 @@ Dates and times are in UTC+8.
 | 2026-12-21 | 02:24, [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) merged: ARM64 compatibility ExecuTorch runtime (built from 1.5.1 with an upstream fix, SME/SME2 disabled), shared with karaoke and selected when CPU features are unreadable, a core lacks `atomics`, or SME2 is reported without SME |
 | 2026-12-21 | Time, memory and output of the public versions 2 and 3 measured on a OnePlus 15 (E87) |
 | 2026-12-21 | Training, evaluation and export code published under GPL-3.0 as [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment); version 3.0.0 archived on Zenodo ([doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416); the record is dated 2026-12-20) |
+| 2026-12-29 | Inference now runs while the song is being decoded; rules and models unchanged ([#1318](https://github.com/cwuom/NeriPlayer/pull/1318)) |
 
 ## 13. References
 
