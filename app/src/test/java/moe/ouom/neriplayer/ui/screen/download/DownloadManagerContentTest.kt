@@ -3,8 +3,12 @@ package moe.ouom.neriplayer.ui.screen.download
 import android.content.Context
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -13,8 +17,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -23,6 +31,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteResult
 import moe.ouom.neriplayer.ui.component.playlist.selection.SELECTION_TRAY_TAG
+import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
@@ -398,7 +407,7 @@ class DownloadManagerContentTest {
             var everything: Boolean? = null
             DownloadManagerSelectionState().apply {
                 enterSelectionMode()
-                toggleSelectAll(listOf(alpha, beta))
+                toggleSelectAll(listOf(alpha, beta), listOf(alpha, beta), searching = false)
                 select()
                 confirmMultiDelete { songs, all ->
                     assertEquals(listOf(alpha, beta), songs)
@@ -418,6 +427,103 @@ class DownloadManagerContentTest {
             requestDeleteSelected(listOf(alpha, beta))
             sanitize(listOf(alpha, beta, gamma))
         })
+    }
+
+    @Test
+    fun `select all during a search deletes only the songs the search shows`() {
+        val callbacks = setContent(songs = listOf(alpha, beta, gamma))
+        composeRule.onNodeWithText(string(CoreCommonR.string.download_search_hint)).performTextInput("northern")
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_multi_select)).performClick()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_select_all)).performClick()
+
+        composeRule.onNodeWithText(plural(AppR.plurals.download_selected_count, 2, 2)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.download_delete_selected)).performClick()
+        composeRule.onNodeWithText(string(CoreCommonR.string.action_delete)).performClick()
+
+        val call = callbacks.deleteCalls.single()
+        assertEquals(listOf(alpha, gamma), call.songs)
+        assertFalse("the hidden song must stay", call.deleteEntireLibrary)
+    }
+
+    @Test
+    fun `a search that happens to match every song does not cancel what is still downloading`() {
+        val library = listOf(alpha, gamma)
+        assertEquals("emptying the library also cancels running downloads", library to false, deleteAll(library, search = "northern"))
+    }
+
+    @Test
+    fun `select all without a search still empties the library`() {
+        val library = listOf(alpha, gamma)
+        assertEquals(library to true, deleteAll(library, search = null))
+    }
+
+    /** 全选后删除，返回删了哪些歌、是不是按清空下载库来删 */
+    private fun deleteAll(library: List<DownloadedSong>, search: String?): Pair<List<DownloadedSong>, Boolean> {
+        val callbacks = setContent(songs = library)
+        if (search != null) {
+            composeRule.onNodeWithText(string(CoreCommonR.string.download_search_hint)).performTextInput(search)
+        }
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_multi_select)).performClick()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_select_all)).performClick()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.download_delete_selected)).performClick()
+        composeRule.onNodeWithText(string(CoreCommonR.string.action_delete)).performClick()
+        return callbacks.deleteCalls.single().let { it.songs to it.deleteEntireLibrary }
+    }
+
+    @Test
+    fun `selecting every song through two searches is not a request to empty the library`() {
+        val library = listOf(alpha, beta, gamma)
+        var everything: Boolean? = null
+        DownloadManagerSelectionState().apply {
+            enterSelectionMode()
+            toggleSelectAll(listOf(alpha, gamma), library, searching = true)
+            toggleSelectAll(listOf(beta), library, searching = true)
+            requestDeleteSelected(library)
+            confirmMultiDelete { songs, all ->
+                assertEquals(library, songs)
+                everything = all
+            }
+        }
+        assertEquals(false, everything)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h360dp")
+    fun `songs can still be chosen in a small split screen while a song is playing`() {
+        val library = List(8) { downloadedSong(it + 1L, name = "Song ${it + 1}", artist = "Artist", album = "Album") }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalMiniPlayerHeight provides 64.dp) { TestContent(library) }
+        }
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_multi_select)).performClick()
+
+        fun show(song: Int) {
+            composeRule.onNodeWithTag(DOWNLOAD_MANAGER_LIST_TAG).performScrollToKey(library[song - 1].deletionIdentity())
+        }
+        show(2)
+        composeRule.onNodeWithText("Song 2").performClick()
+
+        show(5)
+        val next = composeRule.onNodeWithText("Song 5")
+        val tray = composeRule.onNodeWithTag(SELECTION_TRAY_TAG).getUnclippedBoundsInRoot()
+        val row = next.getUnclippedBoundsInRoot()
+        assertTrue("the tray at ${tray.top} covers the song ending at ${row.bottom}", row.bottom <= tray.top)
+        next.performClick()
+        composeRule.onNodeWithText(plural(AppR.plurals.download_selected_count, 2, 2)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h360dp")
+    fun `typing a search in a small window goes on after nothing matches`() {
+        setContent(songs = listOf(alpha, beta))
+
+        composeRule.onNodeWithText(string(CoreCommonR.string.download_search_hint)).performTextInput("alphax")
+        composeRule.onNodeWithText(string(CoreCommonR.string.download_no_match)).assertExists()
+        composeRule.onNodeWithText("alphax").assertIsFocused()
+
+        composeRule.onNodeWithText("alphax").performTextReplacement("beta")
+        composeRule.onNodeWithTag(DOWNLOAD_MANAGER_LIST_TAG).performScrollToNode(hasText("Beta Track"))
+        composeRule.onNodeWithText("Beta Track").assertIsDisplayed()
+        composeRule.onNodeWithText("Alpha Track").assertDoesNotExist()
     }
 
     @Test

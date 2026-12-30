@@ -504,7 +504,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     initialValue = startupThemeSnapshot.followSystemDark
                 )
                 val startupDisclaimerFlow = remember(settingsRepository) {
-                    settingsRepository.disclaimerAcceptedFlow.catch { error ->
+                    settingsRepository.disclaimerAcceptedFlow.afterNowPlayingStyle(settingsRepository).catch { error ->
                         NPLogger.w("MainActivity", "启动免责声明状态读取失败，回退到未同意", error)
                         emit(false)
                     }

@@ -56,7 +56,7 @@ class NowPlayingCoverSwipePageTest {
     private val stepped = mutableListOf<Boolean>()
     private val source = object : NowPlayingPlaybackSource by demo {
         override val currentQueueFlow: StateFlow<List<SongItem>> = MutableStateFlow(songs)
-        override fun hasSongTowards(forward: Boolean) = true
+        override fun hasSongBeside(song: SongItem, distance: Int) = true
         override fun next() { stepped += true }
         override fun previous() { stepped += false }
     }
@@ -130,10 +130,38 @@ class NowPlayingCoverSwipePageTest {
         assertTrue(stepped.isEmpty())
     }
 
+    /** 单手往下拉时手指会斜着走，不能变成换歌，也不能顺手打开歌词 */
+    @Test
+    fun pullingTheCoverDownAtASlantOnlyClosesThePlayer() {
+        render()
+        for (sideways in listOf((-110).dp, 110.dp)) {
+            closed = 0
+            cover().performTouchInput { swipe(center, center + Offset(sideways.toPx(), 300.dp.toPx()), durationMillis = 100) }
+            settle()
+            assertTrue("$sideways: the player closes", closed > 0)
+            assertTrue("$sideways: the song stays: $stepped", stepped.isEmpty())
+            assertFalse("$sideways: the lyrics stay closed", lyricsShown)
+        }
+    }
+
+    @Test
+    fun aSlantedPullUnderTheCoverDoesNotOpenTheLyrics() {
+        render()
+        val bottom = cover().getBoundsInRoot().bottom
+        rule.onRoot().performTouchInput {
+            val start = Offset(centerX + 60.dp.toPx(), bottom.toPx() + 40.dp.toPx())
+            swipe(start, start + Offset((-110).dp.toPx(), 250.dp.toPx()), durationMillis = 100)
+        }
+        settle()
+        assertTrue(closed > 0)
+        assertFalse(lyricsShown)
+        assertTrue(stepped.isEmpty())
+    }
+
     /** 引导里的示例只有一首歌，和真的队列没有关系：封面拉一下就弹回来 */
     @Test
     fun theOnlySongOfTheDemoSpringsBack() {
-        assertFalse(demo.hasSongTowards(forward = true) || demo.hasSongTowards(forward = false))
+        assertFalse(demo.hasSongBeside(songs[1], 1) || demo.hasSongBeside(songs[1], -1))
         render(demo)
         val before = demo.playbackPositionFlow.value
         swipeCover(left = true)

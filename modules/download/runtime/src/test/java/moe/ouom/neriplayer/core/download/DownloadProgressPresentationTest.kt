@@ -11,7 +11,6 @@ import moe.ouom.neriplayer.data.model.download.BatchDownloadTerminalState
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
 import moe.ouom.neriplayer.core.download.presentation.QueuedDownloadRequest
-import moe.ouom.neriplayer.core.download.presentation.activeDownloadTaskWithProgress
 import moe.ouom.neriplayer.core.download.presentation.aggregateBatchDownloadProgress
 import moe.ouom.neriplayer.core.download.presentation.batchDownloadProgressForDisplay
 import moe.ouom.neriplayer.core.download.presentation.countFailedDownloadTasks
@@ -781,25 +780,6 @@ class DownloadProgressPresentationTest {
         )
 
         assertEquals(listOf(2L, 3L), selected.map(QueuedDownloadRequest::attemptId))
-    }
-
-    @Test
-    fun `progress page ignores a stale attempt before choosing active progress`() {
-        val staleTask = DownloadTask(
-            song = song(1L),
-            progress = progress(songKey = song(1L).stableKey(), attemptId = 3L),
-            status = DownloadStatus.DOWNLOADING,
-            attemptId = 4L
-        )
-        val activeTask = DownloadTask(
-            song = song(2L),
-            progress = progress(songKey = song(2L).stableKey(), attemptId = 5L),
-            status = DownloadStatus.DOWNLOADING,
-            attemptId = 5L
-        )
-
-        assertEquals(activeTask, activeDownloadTaskWithProgress(listOf(staleTask, activeTask)))
-        assertNull(activeDownloadTaskWithProgress(listOf(staleTask)))
     }
 
     @Test

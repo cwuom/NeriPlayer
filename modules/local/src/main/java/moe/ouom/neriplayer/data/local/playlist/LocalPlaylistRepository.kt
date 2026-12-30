@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.local.playlist.editing.ApplySyncedSongs
+import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistAddUndo
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMembership
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMetadata
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
@@ -129,7 +130,8 @@ class LocalPlaylistRepository private constructor(
     internal val membership = LocalPlaylistMembership(context, syncMutationStore)
     private val metadata = LocalPlaylistMetadata(context, state, bootstrap, publication, membership, syncStorage)
     private val ordering = LocalPlaylistOrdering(context, state, bootstrap, publication, membership, metadata)
-    private val historyReverter = LocalPlaylistHistoryReverter(context, history, state, ordering)
+    private val addUndo = LocalPlaylistAddUndo(context, state, bootstrap, publication, membership)
+    private val historyReverter = LocalPlaylistHistoryReverter(context, history, state, ordering, addUndo)
 
     val playlists: StateFlow<List<LocalPlaylist>> get() = state.playlists
     val playlistCount: StateFlow<Int> get() = state.playlistCount
@@ -178,8 +180,7 @@ class LocalPlaylistRepository private constructor(
 
     suspend fun removeFromFavorites(song: SongItem) = ordering.removeFromFavorites(song)
 
-    suspend fun renamePlaylist(playlistId: Long, newName: String) =
-        ordering.renamePlaylist(playlistId, newName)
+    suspend fun renamePlaylist(playlistId: Long, newName: String) = ordering.renamePlaylist(playlistId, newName)
 
     suspend fun removeSongsFromPlaylistByIdentity(playlistId: Long, songs: List<SongItem>) =
         ordering.removeSongsFromPlaylistByIdentity(playlistId, songs)
@@ -191,13 +192,12 @@ class LocalPlaylistRepository private constructor(
         ordering.removeSongsFromPlaylistByIdentityWithResult(playlistId, songs)
 
     suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean =
-        ordering.restoreDeletedSongs(deleteResults)
+        historyReverter.restoreJustDeletedSongs(deleteResults)
 
     suspend fun removeSongsFromPlaylistById(playlistId: Long, songIds: List<Long>) =
         ordering.removeSongsFromPlaylistById(playlistId, songIds)
 
-    suspend fun deletePlaylist(playlistId: Long): Boolean =
-        ordering.deletePlaylist(playlistId)
+    suspend fun deletePlaylist(playlistId: Long): Boolean = ordering.deletePlaylist(playlistId)
 
     suspend fun deletePlaylistWithResult(playlistId: Long): LocalPlaylistDeleteResult? =
         ordering.deletePlaylistWithResult(playlistId)
@@ -251,8 +251,7 @@ class LocalPlaylistRepository private constructor(
     ): LocalPlaylistSongAddResult =
         ordering.addPreparedSongsToPlaylistWithResult(playlistId, songs)
 
-    suspend fun addSongsToLocalFilesPlaylist(songs: List<SongItem>) =
-        ordering.addSongsToLocalFilesPlaylist(songs)
+    suspend fun addSongsToLocalFilesPlaylist(songs: List<SongItem>) = ordering.addSongsToLocalFilesPlaylist(songs)
 
     suspend fun addSongsToLocalFilesPlaylistAndCount(songs: List<SongItem>): Int =
         ordering.addSongsToLocalFilesPlaylistAndCount(songs)
@@ -265,20 +264,22 @@ class LocalPlaylistRepository private constructor(
     ): LocalPlaylistSongAddResult =
         ordering.addScannedSongsToLocalFilesPlaylistWithResult(songs)
 
-    suspend fun addSongToPlaylist(playlistId: Long, song: SongItem) =
-        ordering.addSongToPlaylist(playlistId, song)
+    suspend fun addSongToPlaylist(playlistId: Long, song: SongItem) = ordering.addSongToPlaylist(playlistId, song)
 
-    suspend fun removeSongFromPlaylist(playlistId: Long, song: SongItem) =
-        ordering.removeSongFromPlaylist(playlistId, song)
+    /** 撤销一次加歌，只拿掉那一次加进去的，[added] 是当时返回的歌；返回歌单里有没有少掉歌 */
+    suspend fun undoAddedSongs(playlistId: Long, added: List<SongItem>): Boolean = addUndo.undoAddedSongs(playlistId, added)
 
-    suspend fun removeSongFromPlaylist(playlistId: Long, songId: Long) =
-        ordering.removeSongFromPlaylist(playlistId, songId)
+    /** 撤销新建歌单并加歌，[created] 是当时返回的歌单；之后又加过歌或改过的歌单会留下 */
+    suspend fun undoCreatedPlaylist(created: LocalPlaylist): Boolean = addUndo.undoCreatedPlaylist(created)
+
+    suspend fun removeSongFromPlaylist(playlistId: Long, song: SongItem) = ordering.removeSongFromPlaylist(playlistId, song)
+
+    suspend fun removeSongFromPlaylist(playlistId: Long, songId: Long) = ordering.removeSongFromPlaylist(playlistId, songId)
 
     suspend fun exportSongsToPlaylistByIdentity(sourcePlaylistId: Long, targetPlaylistId: Long, songs: List<SongItem>) =
         ordering.exportSongsToPlaylistByIdentity(sourcePlaylistId, targetPlaylistId, songs)
 
-    suspend fun reorderPlaylists(newOrder: List<Long>) =
-        ordering.reorderPlaylists(newOrder)
+    suspend fun reorderPlaylists(newOrder: List<Long>) = ordering.reorderPlaylists(newOrder)
 
     suspend fun <T> commitSyncedPlaylistUpdate(playlistId: Long, block: suspend (LocalPlaylist?, ApplySyncedSongs) -> T): T =
         ordering.commitSyncedPlaylistUpdate(playlistId, block)

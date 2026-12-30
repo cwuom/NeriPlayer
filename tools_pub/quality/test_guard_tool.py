@@ -8,8 +8,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import guard_tool
 from test_project_guard import Repo
@@ -109,6 +110,12 @@ HONEST = {
 }
 
 
+def without_pauses():
+    """Give guard_tool a clock of its own, whose pauses take no time and are remembered."""
+    # subprocess 等进程退出时自己也会调 time.sleep，换掉整个进程的 sleep 会把那些也数进来
+    return patch.object(guard_tool, "time", Mock(wraps=time, sleep=Mock()))
+
+
 class GuardToolTest(unittest.TestCase):
     def folder(self, text):
         directory = tempfile.TemporaryDirectory()
@@ -147,10 +154,10 @@ class GuardToolTest(unittest.TestCase):
 
     def test_a_failed_download_leaves_nothing_behind_and_is_no_success(self):
         root = self.folder(f"      - uses: cwuom/NeriGuard@{'0' * 40}\n")
-        with patch.object(guard_tool.time, "sleep") as pause, redirect_stderr(io.StringIO()), \
+        with without_pauses() as clock, redirect_stderr(io.StringIO()), \
                 self.assertRaisesRegex(RuntimeError, "could not be downloaded in 3 attempts"):
             guard_tool.fetched(root, (root / "nowhere").as_uri())
-        self.assertEqual(2, pause.call_count)
+        self.assertEqual([call(5), call(20)], clock.sleep.call_args_list)
         self.assertEqual([], list((root / "build/neriguard").iterdir()))
 
     def test_a_download_that_breaks_off_once_is_tried_again(self):
@@ -172,7 +179,7 @@ class GuardToolTest(unittest.TestCase):
                     return answer
                 return run(command, **options)
 
-            with self.subTest(trouble), redirect_stderr(io.StringIO()) as shown, patch.object(guard_tool.time, "sleep"), \
+            with self.subTest(trouble), redirect_stderr(io.StringIO()) as shown, without_pauses(), \
                     patch.object(guard_tool.subprocess, "run", unreliable):
                 folder = guard_tool.fetched(root, source.root.as_uri())
                 self.assertEqual([folder], list(folder.parent.iterdir()))
@@ -329,7 +336,7 @@ class GuardToolTest(unittest.TestCase):
 
     def test_only_a_comparison_needs_a_report(self):
         for arguments, expected in ((["verify"], 2), (["verify", "--plan"], 0), (["verify", "--help"], 0), (["check"], 0)):
-            with self.subTest(arguments), redirect_stderr(io.StringIO()), patch.object(guard_tool.time, "sleep"), \
+            with self.subTest(arguments), redirect_stderr(io.StringIO()), without_pauses(), \
                     patch.object(guard_tool, "command", return_value=[sys.executable, "-c", ""]):
                 self.assertEqual(expected, guard_tool.main(arguments))
 

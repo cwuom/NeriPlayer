@@ -41,6 +41,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.QueuedSong
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginalReader
@@ -175,9 +176,14 @@ class NowPlayingCoverOriginalRenderingTest {
     }
 
     private fun showPanel() {
+        val order = object : CoverQueue {
+            override val index: StateFlow<Int> = MutableStateFlow(playing)
+            override fun beside(song: SongItem, distance: Int) =
+                songs.getOrNull(songs.indexOf(song) + distance)?.let { QueuedSong(it, index = null, entryId = null) }
+        }
         val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
             override val currentQueueFlow: StateFlow<List<SongItem>> = MutableStateFlow(songs)
-            override fun hasSongTowards(forward: Boolean) = true
+            override fun hasSongBeside(song: SongItem, distance: Int) = true
             override fun next() = Unit
             override fun previous() = Unit
         }
@@ -188,7 +194,7 @@ class NowPlayingCoverOriginalRenderingTest {
             MaterialTheme {
                 CompositionLocalProvider(
                     LocalNowPlayingPlaybackSource provides queue,
-                    LocalSongBeside provides { from, distance -> songs.getOrNull(songs.indexOf(from) + distance) },
+                    LocalCoverQueue provides order,
                     LocalCoverSongSwitch provides remember { CoverSongSwitch(queue) { _, _ -> false } }
                 ) {
                     Box(Modifier.fillMaxSize().testTag("page")) {

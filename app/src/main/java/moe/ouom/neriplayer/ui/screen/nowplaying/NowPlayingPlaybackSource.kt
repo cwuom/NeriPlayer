@@ -60,8 +60,8 @@ internal interface NowPlayingPlaybackSource {
     fun isBiliCcSubtitleLyricsActive(song: SongItem?): Boolean
     fun togglePlayPause()
 
-    /** 往那一边切真的会换到一首歌。没有时封面拖不过去 */
-    fun hasSongTowards(forward: Boolean): Boolean
+    /** 离 [song] 有 [distance] 首的地方真的有歌，正数往后。没有时封面拖不过去 */
+    fun hasSongBeside(song: SongItem, distance: Int): Boolean
     fun next()
     fun previous()
     fun setShuffle(enabled: Boolean)
@@ -107,7 +107,7 @@ internal object PlayerManagerNowPlayingPlaybackSource : NowPlayingPlaybackSource
     override fun currentQueueDisplaySnapshot() = PlayerManager.currentQueueDisplaySnapshot()
     override fun isBiliCcSubtitleLyricsActive(song: SongItem?) = PlayerManager.isBiliCcSubtitleLyricsActive(song)
     override fun togglePlayPause() = PlayerManager.togglePlayPause()
-    override fun hasSongTowards(forward: Boolean) = PlayerScriptPort.hasSongTowards(forward)
+    override fun hasSongBeside(song: SongItem, distance: Int) = PlayerScriptPort.hasSongBeside(song, distance)
     override fun next() = PlayerManager.next()
     override fun previous() = PlayerManager.previous()
     override fun setShuffle(enabled: Boolean) = PlayerManager.setShuffle(enabled)
