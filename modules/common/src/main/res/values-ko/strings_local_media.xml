@@ -63,6 +63,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d곡</string>
     <string name="local_playlist_play_next">다음에 재생…</string>
     <string name="local_artist_detail_empty">이 아티스트의 재생 가능한 로컬 곡이 없습니다</string>
+    <string name="local_artist_not_available">로컬 라이브러리에서 이 아티스트의 곡을 찾을 수 없습니다</string>
     <string name="local_song_details_title">로컬 곡 상세정보</string>
     <string name="local_song_details_loading">로컬 곡 정보 읽는 중…</string>
     <string name="local_song_details_failed">로컬 곡 정보를 읽을 수 없음: %1$s</string>

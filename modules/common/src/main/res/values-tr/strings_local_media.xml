@@ -66,6 +66,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d şarkı</string>
     <string name="local_playlist_play_next">Sıradaki olarak çal…</string>
     <string name="local_artist_detail_empty">Bu sanatçının çalınabilir yerel şarkısı yok</string>
+    <string name="local_artist_not_available">Yerel kitaplıkta bu sanatçının eseri bulunamadı</string>
     <string name="local_song_details_title">Yerel şarkı ayrıntıları</string>
     <string name="local_song_details_loading">Yerel şarkı bilgisi okunuyor…</string>
     <string name="local_song_details_failed">Yerel şarkı bilgisi okunamadı: %1$s</string>

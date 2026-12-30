@@ -63,6 +63,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d lagu</string>
     <string name="local_playlist_play_next">Putar berikutnya…</string>
     <string name="local_artist_detail_empty">Artis ini tidak punya lagu lokal yang bisa diputar</string>
+    <string name="local_artist_not_available">Tidak ditemukan karya artis ini di pustaka lokal</string>
     <string name="local_song_details_title">Detail lagu lokal</string>
     <string name="local_song_details_loading">Membaca info lagu lokal…</string>
     <string name="local_song_details_failed">Tidak bisa membaca info lagu lokal: %1$s</string>

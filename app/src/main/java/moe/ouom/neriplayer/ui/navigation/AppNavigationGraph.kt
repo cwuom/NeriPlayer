@@ -64,6 +64,10 @@ internal fun localPlaylistSourceRoute(id: Long): String {
     return "local_playlist_detail/$id"
 }
 
+internal fun localArtistSourceRoute(artistName: String): String {
+    return "local_artist_detail/${Uri.encode(artistName)}"
+}
+
 internal fun modPageSourceRoute(link: ModPageLink): String {
     return "mod_page/${Uri.encode(link.encode())}"
 }

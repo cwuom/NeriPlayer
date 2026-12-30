@@ -63,6 +63,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s・%2$d曲</string>
     <string name="local_playlist_play_next">次に再生…</string>
     <string name="local_artist_detail_empty">このアーティストの再生できるローカル曲はありません</string>
+    <string name="local_artist_not_available">ローカルライブラリにこのアーティストの楽曲が見つかりません</string>
     <string name="local_song_details_title">ローカル曲の詳細</string>
     <string name="local_song_details_loading">曲情報を読み込み中…</string>
     <string name="local_song_details_failed">曲情報を読み込めません：%1$s</string>

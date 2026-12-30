@@ -63,6 +63,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d 首</string>
     <string name="local_playlist_play_next">接下來播放…</string>
     <string name="local_artist_detail_empty">這個藝人尚無可播放的本機歌曲</string>
+    <string name="local_artist_not_available">本機曲庫中找不到這位藝人的作品</string>
     <string name="local_song_details_title">本機歌曲詳細資料</string>
     <string name="local_song_details_loading">正在讀取本機歌曲資訊…</string>
     <string name="local_song_details_failed">讀取本機歌曲資訊失敗：%1$s</string>

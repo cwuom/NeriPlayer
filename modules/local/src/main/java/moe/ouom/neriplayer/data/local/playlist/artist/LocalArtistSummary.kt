@@ -44,27 +44,56 @@ fun findLocalArtistSummary(
     unknownArtist: String
 ): LocalArtistSummary? {
     if (artistKey.isBlank()) return null
+    val group = collectLocalArtistGroups(playlists, setOf(artistKey), unknownArtist)[artistKey]
+        ?: return null
+    return LocalArtistSummary(name = group.name, songs = group.songs.toList())
+}
 
+fun resolveLocalArtistsForSong(
+    song: SongItem,
+    playlists: List<LocalPlaylist>,
+    unknownArtist: String
+): List<LocalArtistSummary> {
+    if (playlists.isEmpty()) return emptyList()
+    val targetKeys = localArtistNamesForSong(song, unknownArtist)
+        .map(::localArtistStableKey)
+        .filter(String::isNotBlank)
+        .distinct()
+    if (targetKeys.isEmpty()) return emptyList()
+    val groups = collectLocalArtistGroups(playlists, targetKeys.toSet(), unknownArtist)
+    return targetKeys.mapNotNull { key ->
+        groups[key]?.let { group -> LocalArtistSummary(name = group.name, songs = group.songs.toList()) }
+    }
+}
+
+private fun collectLocalArtistGroups(
+    playlists: List<LocalPlaylist>,
+    targetKeys: Set<String>,
+    unknownArtist: String
+): Map<String, MutableLocalArtistGroup> {
     val duplicateIndex = LocalArtistSongDuplicateIndex()
-    val matchingSongs = mutableListOf<SongItem>()
-    var matchedName: String? = null
+    val groups = linkedMapOf<String, MutableLocalArtistGroup>()
     playlists.forEach { playlist ->
-        playlist.songs.forEach songLoop@ { song ->
-            if (duplicateIndex.contains(song)) return@songLoop
+        playlist.songs.forEach { song ->
+            if (duplicateIndex.contains(song)) return@forEach
             duplicateIndex.add(song)
-
-            val resolvedName = localArtistNamesForSong(song, unknownArtist)
-                .firstOrNull { name -> localArtistStableKey(name) == artistKey }
-                ?: return@songLoop
-            if (matchedName == null) {
-                matchedName = resolvedName
-            }
-            matchingSongs += song
+            addMatchingSongToArtistGroups(song, targetKeys, unknownArtist, groups)
         }
     }
+    return groups
+}
 
-    return matchedName?.let { name ->
-        LocalArtistSummary(name = name, songs = matchingSongs)
+private fun addMatchingSongToArtistGroups(
+    song: SongItem,
+    targetKeys: Set<String>,
+    unknownArtist: String,
+    groups: MutableMap<String, MutableLocalArtistGroup>
+) {
+    localArtistNamesForSong(song, unknownArtist).forEach { artistName ->
+        val key = localArtistStableKey(artistName)
+        if (key in targetKeys) {
+            groups.getOrPut(key) { MutableLocalArtistGroup(artistName) }.songs.add(song)
+        }
     }
 }
 

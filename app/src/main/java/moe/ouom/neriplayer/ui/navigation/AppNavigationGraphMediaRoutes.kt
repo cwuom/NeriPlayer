@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.ui.screen.artist.BiliUploaderDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.NeteaseArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorNavigationScreen
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.playlist.LocalArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
@@ -465,6 +466,23 @@ internal fun NavGraphBuilder.registerLibraryDetailRoutes(
         }
     }
 
+    registerLocalArtistDetailRoute(
+        navController, coherentFeedbackEnabled, offlineMode, playSongs, renderScene
+    )
+
+    registerLibrarySecondaryRoutes(
+        navController, coherentFeedbackEnabled, offlineMode, onSongClick, renderScene
+    )
+}
+
+private fun NavGraphBuilder.registerLibrarySecondaryRoutes(
+    navController: NavHostController,
+    coherentFeedbackEnabled: Boolean,
+    offlineMode: Boolean,
+    onSongClick: (List<SongItem>, Int) -> Unit,
+    renderScene: @Composable AnimatedContentScope.(String?, @Composable () -> Unit) -> Unit
+) {
+
     composable(
         route = Destinations.Recent.route,
         enterTransition = {
@@ -541,6 +559,49 @@ internal fun NavGraphBuilder.registerLibraryDetailRoutes(
         }
     }
 
+}
+
+private fun NavGraphBuilder.registerLocalArtistDetailRoute(
+    navController: NavHostController,
+    coherentFeedbackEnabled: Boolean,
+    offlineMode: Boolean,
+    playSongs: (List<SongItem>, Int, String?) -> Unit,
+    renderScene: @Composable AnimatedContentScope.(String?, @Composable () -> Unit) -> Unit
+) {
+    composable(
+        route = Destinations.LocalArtistDetail.route,
+        arguments = listOf(navArgument("artistName") { type = NavType.StringType }),
+        enterTransition = {
+            transparentDetailEnterTransition(coherentFeedbackEnabled)
+        },
+        exitTransition = {
+            transparentDetailExitTransition(coherentFeedbackEnabled)
+        },
+        popEnterTransition = {
+            transparentDetailPopEnterTransition(coherentFeedbackEnabled)
+        },
+        popExitTransition = {
+            transparentDetailPopExitTransition(coherentFeedbackEnabled)
+        }
+    ) { backStackEntry ->
+        val artistName = backStackEntry.arguments?.getString("artistName").orEmpty()
+        renderScene(
+            Destinations.LocalArtistDetail.route
+        ) {
+            LocalArtistDetailScreen(
+                artistName = artistName,
+                onBack = { navController.popBackStack() },
+                onSongClick = { songs, index ->
+                    playSongs(
+                        songs,
+                        index,
+                        localArtistSourceRoute(artistName)
+                    )
+                },
+                offlineMode = offlineMode
+            )
+        }
+    }
 }
 
 private fun biliPlaylistRouteJson(entry: NavBackStackEntry): String? =

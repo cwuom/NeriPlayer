@@ -64,6 +64,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d 首</string>
     <string name="local_playlist_play_next">接下来播放…</string>
     <string name="local_artist_detail_empty">这个歌手暂无可播放的本地歌曲</string>
+    <string name="local_artist_not_available">本地曲库中未找到该歌手的作品</string>
 
     <!-- Local Song Details -->
     <string name="local_song_details_title">本地歌曲详情</string>
