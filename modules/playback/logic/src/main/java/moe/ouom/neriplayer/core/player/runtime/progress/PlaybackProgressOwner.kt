@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.player.policy.pending.resolvePendingMediaLoadPosition
 import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackPositionForPersistence
-import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.fixedTimeMs
 
@@ -126,7 +125,7 @@ class PlaybackProgressOwner(
 
     /** [song] 放完了一遍，下次从头放。定时记录隔十几秒才一次，几分钟的一期可能还记着快结束的地方 */
     fun persistFinished(song: SongItem?) {
-        val durationMs = PlayerQueueNavigationOwner.finishedDuration(song, mutableDuration.value)
+        val durationMs = maxOf(song?.durationMs ?: 0L, mutableDuration.value)
         persistLongFormProgress(song, durationMs, durationMs)
     }
 

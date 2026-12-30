@@ -40,9 +40,6 @@ object PlayerQueueNavigationOwner {
     fun trackFinishPosition(song: SongItem?, playerDurationMs: Long, playerPositionMs: Long): Long =
         maxOf(song?.durationMs?.coerceAtLeast(0L) ?: 0L, playerDurationMs, playerPositionMs)
 
-    fun finishedDuration(song: SongItem?, reportedDurationMs: Long): Long =
-        maxOf(song?.durationMs?.coerceAtLeast(0L) ?: 0L, reportedDurationMs)
-
     fun shouldUseTransitionFade(fadeEnabled: Boolean, isPlaying: Boolean, playWhenReady: Boolean): Boolean =
         fadeEnabled && (isPlaying || playWhenReady)
 

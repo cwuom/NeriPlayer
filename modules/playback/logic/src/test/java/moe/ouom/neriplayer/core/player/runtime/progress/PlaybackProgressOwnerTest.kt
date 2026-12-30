@@ -343,7 +343,10 @@ class PlaybackProgressOwnerTest {
         owner.persistFinished(episode)
         owner.persistFinished(song(2L, 60_000L))
         owner.persistFinished(null)
-        assertEquals(listOf(1L to 45_000L, 1L to 0L), port.persisted)
+        owner.setDuration(50_000L)
+        owner.persistFinished(episode)
+        owner.persistFinished(podcastSong(3L, 0L))
+        assertEquals("the length may come from the list or only from the player", listOf(1L to 45_000L, 1L to 0L, 1L to 0L, 3L to 0L), port.persisted)
     }
 
     private fun song(id: Long, durationMs: Long) = SongItem(
