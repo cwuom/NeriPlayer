@@ -102,11 +102,9 @@
 
 ### 质量门禁
 
-`./gradlew verifyModularization` 依次检查：
+`./gradlew verifyModularization` 汇总模块结构、预算、可维护性评分、JVM 测试、合并 CRAP、域依赖、lint 和构建逻辑测试。
 
-- 结构与 JVM 测试。
-- 合并 CRAP 覆盖率。
-- 计算域依赖与 lint。
+PR 还会比较门禁和测试有没有变弱，有可比的单元测试时再交叉运行新旧版本。各项的触发条件、算例和报告见[质量门禁与 NeriGuard](./research/test-integrity.md#2-总体结构)。
 
 `:native` 参与登记、结构与 lint 检查。纯 Native 模块不生成 JaCoCo 数据。Native host 测试和四 ABI 编译由独立 CI 与模块任务验证，入口见 [:native README](../modules/native/README.md)。
 

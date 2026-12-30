@@ -118,14 +118,15 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 - **端侧实时人声分离**<br>
   卡拉 OK 模式的两档分离模型、流式调度、CPU、NPU 与 GPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
   [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-- **AI 辅助开发中的测试可信度（NeriGuard）**<br>
-  检查一次改动有没有让测试变弱、修复有没有证据：比较两个版本的测试，再把新旧测试和代码交叉运行。抽样的 60 个修复里，31 个的测试在旧代码上显示出了标题所说的问题。<br>
+- **质量门禁与 NeriGuard**<br>
+  NeriPlayer 的门禁检查模块边界、复杂度和测试覆盖率。独立工具 NeriGuard 检查测试是否变弱、门禁是否放宽，并交叉运行新旧代码和测试。研究涵盖 262 个带单元测试的修复，其中 160 个（61%）有测试在旧代码上复现了 PR 标题所述的问题。未能复现也不代表修错了。<br>
   [文档](./docs/research/test-integrity.md) · [代码与数据](https://github.com/cwuom/NeriGuard) · [案例](https://github.com/cwuom/NeriGuard/blob/main/docs/case-studies.md)
 
 **其他文档：**
 
 | 文档 | 内容 |
 | :--- | :--- |
+| [Android 模组系统（MOD）](./docs/research/mod-system.md) | 脚本隔离、权限检查、模组与播放器的交互及运行开销 |
 | [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
 | [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
 | [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
@@ -384,7 +385,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 
 装别人写的模组只要三步：打开「设置 → 模组」，点「从文件安装」或「从链接安装」，看过它要的权限，再点安装。
 
-开着 8 个模组和一个都不开，打开应用的时间测不出差别；没用到的时候，它们不占进程。怎么用看[使用手册](./docs/user-guide.md#使用模组)，想自己写看[模组开发文档](./docs/mod/README.md)。
+在 Android 15 模拟器上用调试包做了 14 对冷启动测试。与全部关闭相比，开启 8 个模组时，主线程的 CPU 时间没有可测的增加。测试方法和进程何时退出见[模组系统技术说明](./docs/research/mod-system.md)。怎么用看[使用手册](./docs/user-guide.md#使用模组)，想自己写看[模组开发文档](./docs/mod/README.md)。
 
 ### 还有这些
 

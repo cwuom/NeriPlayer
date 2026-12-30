@@ -102,11 +102,9 @@ Resource ownership:
 
 ### Quality gates
 
-`./gradlew verifyModularization` checks, in order:
+`./gradlew verifyModularization` covers module structure, budgets, maintainability scores, JVM tests, combined CRAP, domain dependencies, lint and build logic tests.
 
-- Structure and JVM tests.
-- Combined CRAP coverage.
-- Domain dependencies and lint.
+PR checks also look for weaker gates or tests and run tests against both versions when suitable unit tests are available. See [Quality gates and NeriGuard](./research/test-integrity_EN.md#2-structure) for triggers, worked examples and reports.
 
 `:native` participates in registration, structural checks and lint. This pure-native module produces no JaCoCo data. Native host tests and the four-ABI build run through the independent CI and module tasks described in the [:native README](../modules/native/README.md).
 
