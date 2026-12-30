@@ -64,7 +64,9 @@ import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType
 import moe.ouom.neriplayer.data.model.bilibili.music.toPlayableBiliVideoItem
 import moe.ouom.neriplayer.data.model.bilibili.music.toPlayableHotVideoItems
 import moe.ouom.neriplayer.data.model.bilibili.music.toPlayableRankVideoItems
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.platform.bilibili.api.image.buildBiliThumbnailUrl
+import moe.ouom.neriplayer.platform.bilibili.favorite.toCanonicalBiliSongItem
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
@@ -248,7 +250,7 @@ internal fun BiliMusicRankDetailScreen(
                             FilledTonalButton(
                                 onClick = {
                                     if (playableVideos.isNotEmpty()) {
-                                        onPlay(playableVideos, 0)
+                                        onPlay(playableVideos, playAllStartIndex(playableVideos.map(BiliVideoItem::toCanonicalBiliSongItem), shuffled = false))
                                     }
                                 },
                                 enabled = playableVideos.isNotEmpty(),
@@ -402,7 +404,7 @@ internal fun BiliMusicHotDetailScreen(
                         FilledTonalButton(
                             onClick = {
                                 if (playableVideos.isNotEmpty()) {
-                                    onPlay(playableVideos, 0)
+                                    onPlay(playableVideos, playAllStartIndex(playableVideos.map(BiliVideoItem::toCanonicalBiliSongItem), shuffled = false))
                                 }
                             },
                             enabled = playableVideos.isNotEmpty(),

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.queue.heartbeat
 
+import moe.ouom.neriplayer.core.player.queue.policy.QueueSkips
 import moe.ouom.neriplayer.data.model.SongItem
 
 /**
@@ -21,6 +22,10 @@ object HeartbeatQueuePlan {
         }
         return count
     }
+
+    /** [upcomingCount] 里真正会放的有几首，[skips] 是切歌时会跳过的位置 */
+    fun playableCount(playlist: List<SongItem>, currentIndex: Int, inserted: Set<String>, skips: QueueSkips): Int =
+        (currentIndex + 1..currentIndex + upcomingCount(playlist, currentIndex, inserted)).count { !skips(it) }
 
     /**
      * 新一批接在还没播的心动歌后面，不打乱它们；已经在队列里的歌不重复插。

@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">Duymadıklarınızdan daha çok</string>
     <string name="roaming_failed_login">Özel Radyo için NetEase Cloud Music\'te oturum açın</string>
     <string name="roaming_failed_empty">Bu modda şu anda çalınabilir şarkı yok</string>
+    <string name="roaming_failed_disliked">Bulunan tüm şarkılar beğenilmeyenler listenizde. Başka bir mod deneyin.</string>
     <string name="roaming_failed_not_played">Özel Radyo başlamadı. Tekrar deneyin.</string>
     <string name="roaming_failed_generic">Özel Radyo başlatılamadı: %1$s</string>
     <string name="roaming_mode_default">Varsayılan</string>

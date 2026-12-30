@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Radio
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -157,7 +158,7 @@ private fun HomeForYouCard(source: NeteaseHomeSongSource, env: HomeMajorSectionE
         HomeDailyRecommendCard(
             section = section,
             onOpen = { env.onSongSectionMore(source) },
-            onPlay = { env.onSongClick(section.items, 0) },
+            onPlay = { env.onSongClick(section.items, playAllStartIndex(section.items, shuffled = false)) },
             offlineMode = env.offlineMode,
             modifier = modifier
         )

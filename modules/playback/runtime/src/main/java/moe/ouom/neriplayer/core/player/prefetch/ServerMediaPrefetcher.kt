@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSou
 import moe.ouom.neriplayer.core.player.engine.datasource.SpaceAwareCacheDataSink
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lifecycle.shouldUsePlaybackMediaCache
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.runtime.prefetch.canPrefetchServerMedia
 import moe.ouom.neriplayer.core.player.runtime.prefetch.serverMediaPrefetchBytes
@@ -161,7 +162,8 @@ internal class ServerMediaPrefetcher(
             queueSize = playlist.size,
             currentIndex = port.currentIndex(),
             repeatMode = port.repeatMode(),
-            shuffleEnabled = shuffleEnabled
+            shuffleEnabled = shuffleEnabled,
+            skips = queueSkipsIn(playlist)
         )?.let(playlist::getOrNull)?.let(ServerSongRef::from)?.cacheKey
     }
 

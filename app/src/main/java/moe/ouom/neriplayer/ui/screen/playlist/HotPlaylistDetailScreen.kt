@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Bolt
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -106,7 +107,7 @@ fun HotPlaylistDetailScreen(
                     PlaylistCurationEntry(songs)
                     HapticIconButton(
                         enabled = songs.isNotEmpty(),
-                        onClick = { onSongClick(songs, 0) }
+                        onClick = { onSongClick(songs, playAllStartIndex(songs, shuffled = false)) }
                     ) {
                         Icon(
                             Icons.AutoMirrored.Outlined.PlaylistPlay,

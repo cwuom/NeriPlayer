@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.playback.start.stage
 
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStartFixture.Companion.song
 import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStartFixture.Companion.withFixture
 import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStartFixture.Companion.youtube
@@ -17,9 +19,22 @@ class PlaybackStartPrefetchTest {
     @Test
     fun `the next song is prepared as soon as this one has its address`() {
         assertEquals(
-            listOf("YouTubePrefetchOwner.prefetchQueueWindow([song1, song2, song3], 1, after_current_resolved)"),
+            listOf("YouTubePrefetchOwner.prefetchQueueWindow([song2, song3], 0, after_current_resolved)"),
             prepared(playing = youtube(1L))
         )
+    }
+
+    @Test
+    fun `songs that will be skipped are not prepared`() {
+        DislikesFixture(dislikedSong(youtube(2L))).installedDuring {
+            assertEquals(
+                listOf("YouTubePrefetchOwner.prefetchQueueWindow([song3], 0, after_current_resolved)"),
+                prepared(playing = youtube(1L))
+            )
+        }
+        DislikesFixture(dislikedSong(youtube(3L))).installedDuring {
+            assertEquals("the last one that plays", emptyList<String>(), prepared(playing = youtube(2L), index = 1))
+        }
     }
 
     @Test

@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.data.model.heartbeat
 
 import kotlinx.serialization.Serializable
+import moe.ouom.neriplayer.data.model.DISLIKE_ARTIST_ID_PREFIX
+import moe.ouom.neriplayer.data.model.dislikeArtistKey
 
 @Serializable
 enum class DislikeKind {
@@ -38,6 +40,11 @@ data class DislikeEntry(
     val releaseAnnounced: Boolean get() = suppressCount != null && suppressUsed > suppressCount
 
     val skippedCount: Int get() = suppressCount?.let { minOf(suppressUsed, it) } ?: suppressUsed
+
+    // 按网易云编号记的歌手，用标记时的名字算出的键，见 SongItem.unnumberedArtistKeys
+    val numberedArtistNameKey: String?
+        get() = title?.takeIf { kind == DislikeKind.ARTIST && key.startsWith(DISLIKE_ARTIST_ID_PREFIX) && it.isNotBlank() }
+            ?.let { dislikeArtistKey(0L, it) }
 
     // 旧条目可能没有策略，沿用永久拦截
     fun isBlockingAt(nowMs: Long): Boolean =

@@ -5,11 +5,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.QueueRepeatMode
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -45,21 +48,36 @@ object PlayerScriptPort {
 
     val queueIndexFlow: StateFlow<Int> get() = PlayerManager.queueStore.currentIndexFlow
 
+    /** 队列里这一首后面真正会放的那一首，「不喜欢」名单里的不算。后面没有要放的了是 null，不管循环播放 */
+    val songAhead: SongItem? get() = songAfterThis(QueueRepeatMode.OFF)
+
+    private fun songAfterThis(repeatMode: Int): SongItem? {
+        val queue = PlayerManager.currentQueueFlow.value
+        return PlayerQueueNavigationOwner.nextStep(queue.size, queueIndex, repeatMode, force = false, skips = queueSkipsIn(queue))
+            ?.let { queue.getOrNull(it.index) }
+    }
+
     /** 现在是哪一首 */
     val songKey: String? get() = PlayerManager.currentSongFlow.value?.stableKey()
+
+    /** 还在放 [queue] 里的 [song]。换了歌或者换了队列，为它们问来的回答就作废了 */
+    fun isStillOn(song: SongItem, queue: List<SongItem>): Boolean =
+        songKey == song.stableKey() && PlayerManager.currentQueueFlow.value == queue
 
     /** 正在和别人一起听。队列是大家的，模组不该替所有人决定 */
     val queueIsShared: Boolean get() = LanPlaybackBinding.active || PlayerManager.isListenTogetherActive()
 
     /** 现在能不能往后或往前切一首。遥控别的设备时队列在那边，当作能切 */
     fun canStep(forward: Boolean): Boolean {
-        val size = PlayerManager.currentQueueFlow.value.size
+        if (queueIsRemote) return true
+        val queue = PlayerManager.currentQueueFlow.value
         val repeat = PlayerManager.repeatModeFlow.value
-        return queueIsRemote || size > 1 && if (forward) {
-            PlayerQueueNavigationOwner.nextStep(size, queueIndex, repeat, force = false) != null
+        val target = if (forward) {
+            PlayerQueueNavigationOwner.nextStep(queue.size, queueIndex, repeat, force = false, skips = queueSkipsIn(queue))?.index
         } else {
-            PlayerQueueNavigationOwner.previousIndex(size, queueIndex, repeat) != null
+            PlayerQueueNavigationOwner.previousIndex(queue.size, queueIndex, repeat, queueSkipsIn(queue))
         }
+        return queue.size > 1 && target != null && target != queueIndex
     }
 
     /**
@@ -76,8 +94,8 @@ object PlayerScriptPort {
      */
     fun hasSongBeside(song: SongItem, distance: Int): Boolean {
         val index = indexOf(song) ?: return hasSongTowards(distance > 0)
-        val size = PlayerManager.currentQueueFlow.value.size
-        return PlayerQueueNavigationOwner.hasSongBeside(size, index, distance, PlayerManager.repeatModeFlow.value) &&
+        val queue = PlayerManager.currentQueueFlow.value
+        return PlayerQueueNavigationOwner.hasSongBeside(queue.size, index, distance, PlayerManager.repeatModeFlow.value, queueSkipsIn(queue)) &&
             !PlayerManager.isLocalRoomControlRestricted()
     }
 
@@ -116,10 +134,12 @@ object PlayerScriptPort {
     }
 
     private fun indexBeside(index: Int, distance: Int): Int? {
-        val size = PlayerManager.currentQueueFlow.value.size
+        val queue = PlayerManager.currentQueueFlow.value
         // 房间的队列绕回开头时不会重新洗牌，知道是哪一首
         val reshuffles = PlayerManager.shuffleModeFlow.value && !queueIsRemote
-        return PlayerQueueNavigationOwner.indexBeside(size, index, distance, PlayerManager.repeatModeFlow.value, reshuffles)
+        return PlayerQueueNavigationOwner.indexBeside(
+            queue.size, index, distance, PlayerManager.repeatModeFlow.value, reshuffles, queueSkipsIn(queue)
+        )
     }
 
     /** 正在唱的一行，先用 [provideLyricLines] 打开才有内容 */
@@ -176,22 +196,30 @@ object PlayerScriptPort {
     }
 
     /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */
-    fun relabel(song: SongItem, shown: SongItem) {
+    fun relabel(song: SongItem, shown: SongItem) = keepingNextInSight {
         val after = PlayerManager.updateQueuedSong(song) { queued ->
             SongLabels.remember(queued, queued.copy(name = shown.name, artist = shown.artist, coverUrl = shown.coverUrl))
-        } ?: return
-        if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
+        }
+        if (after != null && PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
     }
 
     /** 队列里的歌都换成 [before] 给出的样子，不用换的它原样返回 */
-    fun restoreLabels(before: (SongItem) -> SongItem) {
+    fun restoreLabels(before: (SongItem) -> SongItem) = keepingNextInSight {
         PlayerManager.queueStore.projectSongs { songs ->
             val restored = songs.map(before)
             if (restored.indices.all { restored[it] === songs[it] }) songs else restored
         }
-        val current = PlayerManager.currentSongFlow.value ?: return
-        val restored = before(current)
+        val current = PlayerManager.currentSongFlow.value
+        val restored = current?.let(before)
         if (restored !== current) PlayerManager.setCurrentSongForPlayback(restored)
+    }
+
+    /** 歌手名改了，「不喜欢」的歌手可能就对上了，下一首跟着换。预取和投屏预排的还是原来那首，要重新对准 */
+    private inline fun keepingNextInSight(change: () -> Unit) {
+        // 列表循环放到结尾时，预排的是绕回去的那一首
+        val before = songAfterThis(PlayerManager.repeatModeFlow.value)?.stableKey()
+        change()
+        if (songAfterThis(PlayerManager.repeatModeFlow.value)?.stableKey() != before) PlaybackDislikes.installed?.onBlockingChanged?.invoke(true)
     }
 
     /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */

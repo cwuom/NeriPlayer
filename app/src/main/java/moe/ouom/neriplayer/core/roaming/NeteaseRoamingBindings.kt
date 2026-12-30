@@ -33,6 +33,8 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlaybackUserNotice
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
@@ -51,6 +53,8 @@ internal object PlayerManagerRoamingPort : RoamingPlayerPort {
     override val pendingStartConfirmation: StateFlow<Any?>
         get() = PlayerManager.usbExclusiveLoudPlaybackConfirmationFlow
 
+    override val dislikes: PlaybackDislikes? get() = PlaybackDislikes.installed
+
     override fun accountKey(): String? = AppContainer.neteaseClient.commentCacheSessionKey()
 
     override fun turnOffHeartbeat() {
@@ -60,7 +64,12 @@ internal object PlayerManagerRoamingPort : RoamingPlayerPort {
 
     override fun play(songs: List<SongItem>) = PlayerManager.playPlaylist(songs, 0)
 
-    override fun append(songs: List<SongItem>) = songs.forEach(PlayerManager::addToQueueEnd)
+    override fun append(songs: List<SongItem>): Boolean {
+        val before = queue.value
+        songs.forEach(PlayerManager::addToQueueEnd)
+        // 局域网房间要等房主那边加好，队列过一会儿才变
+        return PlayerScriptPort.queueIsRemote || queue.value !== before
+    }
 }
 
 /** 全应用共用一个漫游电台：首页卡片和播放页入口看到的是同一份状态 */
@@ -70,7 +79,7 @@ internal object NeteaseRoaming {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             port = PlayerManagerRoamingPort,
             fetchBatch = ::fetchNeteaseRoamingBatch,
-            onFailure = { failure, error ->
+            onFailure = { _, failure, error ->
                 NPLogger.w(TAG, "roaming failed: $failure, error=${error?.message}")
                 PlaybackUserNotice.show(
                     neteaseRoamingFailureMessage(AppContainer.applicationContext, failure, error)
@@ -91,6 +100,7 @@ internal fun neteaseRoamingFailureMessage(
     error: Throwable?
 ): String = when {
     failure == NeteaseRoamingFailure.EMPTY -> context.getString(CoreCommonR.string.roaming_failed_empty)
+    failure == NeteaseRoamingFailure.ALL_DISLIKED -> context.getString(CoreCommonR.string.roaming_failed_disliked)
     failure == NeteaseRoamingFailure.NOT_PLAYED -> context.getString(CoreCommonR.string.roaming_failed_not_played)
     error is ApiCodeException && error.code == NETEASE_CODE_REQUIRES_LOGIN ->
         context.getString(CoreCommonR.string.roaming_failed_login)

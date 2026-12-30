@@ -96,7 +96,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlin.random.Random
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -624,11 +623,7 @@ fun DetailScreen(
                         }
                     }
                     fun playCollection(shuffle: Boolean) {
-                        val startIndex = resolvePlaylistPlaybackStartIndex(
-                            songCount = tracks.size,
-                            shuffleEnabled = shuffle,
-                            randomIndex = if (tracks.isEmpty()) 0 else Random.nextInt(tracks.size)
-                        )
+                        val startIndex = resolvePlaylistPlaybackStartIndex(tracks, shuffle)
                         if (startIndex < 0) return
                         PlayerManager.setShuffle(shuffle)
                         onSongClick(tracks, startIndex)

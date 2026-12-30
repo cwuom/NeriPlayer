@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Modalità Heartbeat</string>
     <string name="settings_heartbeat_section_desc">Consigli NetEase dai brani che ti piacciono. Richiede l\'accesso a NetEase.</string>
     <string name="settings_heartbeat_dislike_title">Lista non graditi</string>
-    <string name="settings_heartbeat_dislike_desc">Brani e artisti che Heartbeat salta</string>
+    <string name="settings_heartbeat_dislike_desc">Brani e artisti che non vuoi ascoltare</string>
+    <string name="settings_dislike_in_playback">Salta i brani non graditi</string>
+    <string name="settings_dislike_in_playback_desc">Per Radio privata e playlist. I brani che tocchi vengono riprodotti lo stesso.</string>
     <string name="settings_playback_volume_normalization">Normalizzazione volume</string>
     <string name="settings_playback_volume_normalization_desc">Brani a volume simile. Disattiva con uscita USB esclusiva.</string>
     <string name="settings_playback_loudness_max_boost">Aumento massimo</string>

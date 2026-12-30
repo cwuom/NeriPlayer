@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">Mehr Ungehörtes</string>
     <string name="roaming_failed_login">Für Privatradio bei NetEase Cloud Music anmelden</string>
     <string name="roaming_failed_empty">Gerade keine abspielbaren Songs in diesem Modus</string>
+    <string name="roaming_failed_disliked">Alle gefundenen Songs stehen auf deiner Sperrliste. Versuch einen anderen Modus.</string>
     <string name="roaming_failed_not_played">Privatradio nicht gestartet. Versuch es erneut.</string>
     <string name="roaming_failed_generic">Privatradio nicht gestartet: %1$s</string>
     <string name="roaming_mode_default">Standard</string>

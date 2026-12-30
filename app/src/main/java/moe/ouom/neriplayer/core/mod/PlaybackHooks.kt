@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -128,9 +129,11 @@ private suspend fun chooseNextSongs(playback: ModPlayback, arranging: Mutex) = q
     arranging.withLock {}
     if (PlayerScriptPort.queueIsShared || PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_ONE) return@collectLatest
     // 随机播放时下一首还没有定下来
-    val next = if (PlayerManager.shuffleModeFlow.value) null else PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)
+    val next = if (PlayerManager.shuffleModeFlow.value) null else PlayerScriptPort.songAhead
     val chosen = playback.next(song, next) ?: return@collectLatest
     if (chosen.sameIdentityAs(song) || next != null && chosen.sameIdentityAs(next)) return@collectLatest
+    // 排进去也会被跳过
+    if (PlaybackDislikes.installed?.blocks(chosen) == true) return@collectLatest
     withContext(Dispatchers.Main) { PlayerScriptPort.insertNext(after = song, chosen) }
 }
 
@@ -156,9 +159,7 @@ private suspend fun correctSongs(manager: ModManager, playback: ModPlayback) =
             withContext(Dispatchers.Main) { PlayerScriptPort.relabel(song, wanted) }
         }
         try {
-            corrections.follow(queueStarts(startedSongs(), PlayerManager.playbackCommandFlow), ::awaitPlaying) {
-                PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)
-            }
+            corrections.follow(queueStarts(startedSongs(), PlayerManager.playbackCommandFlow), ::awaitPlaying, PlayerScriptPort::songAhead)
         } finally {
             withContext(NonCancellable + Dispatchers.Main) { PlayerScriptPort.restoreLabels(corrections::before) }
         }

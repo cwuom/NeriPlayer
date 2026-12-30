@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.playback.start.stage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
 import moe.ouom.neriplayer.core.player.ltw.listenTogetherStableKeyOrNull
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
@@ -32,7 +33,10 @@ internal class UnplayableSongHandling(
 ) {
     suspend fun skipRefused(request: PlaybackStartRequest, limit: PlaybackLimit? = null) = withContext(Dispatchers.Main) {
         if (request.requestToken != playbackAttempt.requestToken) return@withContext
-        modGate.skip(request.song, queueStore.snapshot().playlist, request.requestToken) { wholeQueue ->
+        val queue = queueStore.snapshot()
+        modGate.skip(request.song, queue.playlist, request.requestToken) { wholeQueue ->
+            // 能放的都被拒绝了，停在这里，后面剩下的只有名单里的歌
+            if (wholeQueue) PlaybackDislikes.installed?.onFinished(queue)
             failureRecovery.onRefused(
                 request.requestToken, request.commandSource, wholeQueue,
                 limit?.takeIf { it.kind == PlaybackLimit.Kind.Refused }

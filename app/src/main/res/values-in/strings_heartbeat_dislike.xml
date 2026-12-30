@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Keluar pilihan</string>
     <string name="heartbeat_dislike_batch_edit">Ubah aturan</string>
     <string name="heartbeat_dislike_remove">Hapus</string>
-    <string name="heartbeat_dislike_confirm_remove_message">Mode Heartbeat bisa merekomendasikannya lagi.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Item ini bisa diputar dan direkomendasikan lagi.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Hapus</string>
     <string name="heartbeat_dislike_cancel">Batal</string>
     <string name="heartbeat_dislike_empty_title">Belum ada apa-apa</string>
-    <string name="heartbeat_dislike_empty_hint">Saat memutar, buka Lainnya lalu ketuk \"Tidak suka lagu ini\" atau \"Tidak suka artis ini\". Heartbeat akan melewatinya.</string>
+    <string name="heartbeat_dislike_empty_hint">Saat memutar, buka Lainnya lalu ketuk \"Tidak suka lagu ini\" atau \"Tidak suka artis ini\". Lagunya akan dilewati.</string>
     <string name="heartbeat_dislike_empty_filtered">Tidak ada yang cocok dengan filter ini</string>
     <string name="heartbeat_dislike_empty_query">Tidak ada hasil untuk \"%1$s\"</string>
-    <string name="heartbeat_dislike_footer">Hanya berlaku untuk Heartbeat. Item kedaluwarsa dihapus setelah 2 hari.</string>
+    <string name="heartbeat_dislike_footer">Selalu berlaku untuk Heartbeat. Radio Pribadi dan playlist mengikuti tombol di setelan Pemutaran. Item kedaluwarsa dihapus setelah 2 hari.</string>
     <string name="heartbeat_dislike_artist_subtitle">Artis · semua lagunya</string>
     <string name="heartbeat_dislike_song_subtitle">Lagu</string>
     <string name="heartbeat_dislike_unknown_song">Lagu %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Berlaku untuk yang Anda tandai mulai sekarang</string>
     <string name="heartbeat_dislike_batch_sheet_desc">Hitungan lewati diulang dari awal.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Diblokir permanen</string>
-    <string name="heartbeat_dislike_hero_permanent_body">Mode Heartbeat tidak akan merekomendasikannya.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Dilewati sampai Anda menghapusnya.</string>
     <string name="heartbeat_dislike_hero_count_title">Dilewati %1$d dari %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Jatah lewati habis. Akan diputar berikutnya, dan Anda akan diberi tahu.</string>
     <string name="heartbeat_dislike_hero_date_body">Direkomendasikan lagi setelah %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Ditandai pada %1$s</string>
     <string name="heartbeat_dislike_marked_early">Ditandai di versi sebelumnya</string>
     <string name="heartbeat_dislike_artist_picker_title">Artis yang mana?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">Heartbeat melewati semua lagu artis ini</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Semua lagu artis ini dilewati</string>
     <string name="heartbeat_dislike_artist_picker_done">Selesai</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="other">Lewati %d kali</item>
@@ -75,7 +75,7 @@
         <item quantity="other">Blokir %d hari</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="other">Dilewati saat direkomendasikan, %d kali</item>
+        <item quantity="other">Dilewati saat gilirannya tiba, %d kali</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="other">Diblokir selama %d hari, lalu direkomendasikan lagi</item>
@@ -105,7 +105,7 @@
         <item quantity="other">Direkomendasikan lagi setelah dilewati %d kali lagi</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="other">Mode Heartbeat memperlakukannya seperti biasa. Dihapus dalam %d hari</item>
+        <item quantity="other">Tidak lagi dilewati. Dihapus dalam %d hari</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="other">%d item</item>

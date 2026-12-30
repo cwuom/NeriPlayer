@@ -87,7 +87,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -924,11 +923,7 @@ fun LocalPlaylistDetailScreen(
             }
 
             fun playPlaylist(shuffle: Boolean) {
-                val startIndex = resolvePlaylistPlaybackStartIndex(
-                    songCount = tabSongs.size,
-                    shuffleEnabled = shuffle,
-                    randomIndex = if (tabSongs.isEmpty()) 0 else Random.nextInt(tabSongs.size)
-                )
+                val startIndex = resolvePlaylistPlaybackStartIndex(tabSongs, shuffle)
                 if (startIndex < 0) return
                 PlayerManager.setShuffle(shuffle)
                 onSongClick(tabSongs, startIndex)

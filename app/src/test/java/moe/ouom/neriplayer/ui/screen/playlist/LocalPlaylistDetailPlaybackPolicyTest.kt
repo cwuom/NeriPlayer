@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -70,6 +71,15 @@ class LocalPlaylistDetailPlaybackPolicyTest {
         )
 
         assertEquals(-1, index)
+    }
+
+    @Test
+    fun `playing a whole list starts inside it`() {
+        val songs = List(3) { SongItem(it.toLong(), "Song $it", "Artist", "", 0L, 0L, null) }
+
+        assertEquals(-1, resolvePlaylistPlaybackStartIndex(emptyList(), shuffleEnabled = true))
+        assertEquals(0, resolvePlaylistPlaybackStartIndex(songs, shuffleEnabled = false))
+        assertTrue(resolvePlaylistPlaybackStartIndex(songs, shuffleEnabled = true) in songs.indices)
     }
 
     @Test

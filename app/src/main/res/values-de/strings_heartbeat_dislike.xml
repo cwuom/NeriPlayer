@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Auswahl beenden</string>
     <string name="heartbeat_dislike_batch_edit">Regel ändern</string>
     <string name="heartbeat_dislike_remove">Entfernen</string>
-    <string name="heartbeat_dislike_confirm_remove_message">Der Herzschlag-Modus kann sie wieder empfehlen.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Sie können wieder gespielt und empfohlen werden.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Entfernen</string>
     <string name="heartbeat_dislike_cancel">Abbrechen</string>
     <string name="heartbeat_dislike_empty_title">Noch nichts hier</string>
-    <string name="heartbeat_dislike_empty_hint">Tippe bei der Wiedergabe unter „Mehr“ auf „Song gefällt mir nicht“ oder „Künstler gefällt mir nicht“. Herzschlag überspringt ihn dann.</string>
+    <string name="heartbeat_dislike_empty_hint">Tippe bei der Wiedergabe unter „Mehr“ auf „Song gefällt mir nicht“ oder „Künstler gefällt mir nicht“. Er wird dann übersprungen.</string>
     <string name="heartbeat_dislike_empty_filtered">Nichts passt zu diesem Filter</string>
     <string name="heartbeat_dislike_empty_query">Keine Ergebnisse für „%1$s“</string>
-    <string name="heartbeat_dislike_footer">Gilt nur für Herzschlag. Abgelaufenes wird nach 2 Tagen entfernt.</string>
+    <string name="heartbeat_dislike_footer">Gilt immer für Herzschlag. Für Privatradio und Playlists gilt der Schalter in den Wiedergabe-Einstellungen. Abgelaufenes wird nach 2 Tagen entfernt.</string>
     <string name="heartbeat_dislike_artist_subtitle">Künstler · alle Songs</string>
     <string name="heartbeat_dislike_song_subtitle">Song</string>
     <string name="heartbeat_dislike_unknown_song">Song %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Gilt für alles, was du ab jetzt markierst</string>
     <string name="heartbeat_dislike_batch_sheet_desc">Die Zählung beginnt neu.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Dauerhaft blockiert</string>
-    <string name="heartbeat_dislike_hero_permanent_body">Der Herzschlag-Modus empfiehlt das nicht mehr.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Wird übersprungen, bis du es entfernst.</string>
     <string name="heartbeat_dislike_hero_count_title">%1$d von %2$d übersprungen</string>
     <string name="heartbeat_dislike_hero_count_done">Grenze erreicht. Beim nächsten Mal wird er gespielt, mit Hinweis.</string>
     <string name="heartbeat_dislike_hero_date_body">Ab %1$s wieder dabei</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Markiert am %1$s</string>
     <string name="heartbeat_dislike_marked_early">In einer früheren Version markiert</string>
     <string name="heartbeat_dislike_artist_picker_title">Welcher Künstler?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">Herzschlag überspringt alle Songs dieser Künstler</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Alle Songs dieser Künstler werden übersprungen</string>
     <string name="heartbeat_dislike_artist_picker_done">Fertig</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">%d-mal überspringen</item>
@@ -77,8 +77,8 @@
         <item quantity="other">%d Tage blockieren</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Bei Empfehlung %d-mal übersprungen</item>
-        <item quantity="other">Bei Empfehlung %d-mal übersprungen</item>
+        <item quantity="one">Wird %d-mal übersprungen, wenn es dran ist</item>
+        <item quantity="other">Wird %d-mal übersprungen, wenn es dran ist</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">%d Tag blockiert, dann wieder dabei</item>
@@ -117,8 +117,8 @@
         <item quantity="other">Nach %d weiteren Überspringen wieder dabei</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">Herzschlag behandelt es normal. Wird in %d Tag entfernt</item>
-        <item quantity="other">Herzschlag behandelt es normal. Wird in %d Tagen entfernt</item>
+        <item quantity="one">Wird nicht mehr übersprungen. Wird in %d Tag entfernt</item>
+        <item quantity="other">Wird nicht mehr übersprungen. Wird in %d Tagen entfernt</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d Element</item>

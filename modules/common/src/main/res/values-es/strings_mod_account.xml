@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Reproducir canciones parecidas</string>
     <string name="mod_play_similar_about">Sigue sonando hasta que lo pares</string>
     <string name="mod_radio_empty">%1$s no tiene nada más que reproducir ahora</string>
+    <string name="mod_radio_disliked">Todo lo de %1$s está en tu lista de no me gusta</string>
     <string name="mod_account_until">Hasta el %1$s</string>
 </resources>

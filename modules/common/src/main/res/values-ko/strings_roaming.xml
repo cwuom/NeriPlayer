@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">안 들어 본 곡 더 많이</string>
     <string name="roaming_failed_login">프라이빗 라디오를 사용하려면 NetEase Cloud Music에 로그인하세요</string>
     <string name="roaming_failed_empty">지금 이 모드에는 재생할 수 있는 곡이 없습니다</string>
+    <string name="roaming_failed_disliked">찾은 곡이 모두 싫어요 목록에 있습니다. 다른 모드를 선택해 보세요.</string>
     <string name="roaming_failed_not_played">프라이빗 라디오가 시작되지 않았습니다. 다시 시도하세요.</string>
     <string name="roaming_failed_generic">프라이빗 라디오를 시작할 수 없음: %1$s</string>
     <string name="roaming_mode_default">기본</string>

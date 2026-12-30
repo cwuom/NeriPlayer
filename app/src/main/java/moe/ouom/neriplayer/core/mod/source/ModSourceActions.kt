@@ -48,7 +48,11 @@ class ModSourceActions internal constructor(private val context: Context, privat
     /** 用到电台时才创建 */
     internal val station: ModRadioStation by lazy {
         ModRadioStation(manager, radio, PlayerManagerRoamingPort, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) { mode, failure, error ->
-            val message = if (failure == NeteaseRoamingFailure.EMPTY) CoreCommonR.string.mod_radio_empty else CoreCommonR.string.mod_menu_failed
+            val message = when (failure) {
+                NeteaseRoamingFailure.EMPTY -> CoreCommonR.string.mod_radio_empty
+                NeteaseRoamingFailure.ALL_DISLIKED -> CoreCommonR.string.mod_radio_disliked
+                else -> CoreCommonR.string.mod_menu_failed
+            }
             failed(mode.modId, "radio", error as? IOException ?: IOException(failure.name), message)
         }
     }

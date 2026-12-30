@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Modo Batimento</string>
     <string name="settings_heartbeat_section_desc">Sugestões da NetEase com base nas suas curtidas. Requer login na NetEase.</string>
     <string name="settings_heartbeat_dislike_title">Lista de não gostei</string>
-    <string name="settings_heartbeat_dislike_desc">Músicas e artistas que o Batimento pula</string>
+    <string name="settings_heartbeat_dislike_desc">Músicas e artistas que você não quer ouvir</string>
+    <string name="settings_dislike_in_playback">Pular músicas de que não gosto</string>
+    <string name="settings_dislike_in_playback_desc">Na Rádio privada e em playlists. As que você escolher tocam mesmo assim.</string>
     <string name="settings_playback_volume_normalization">Normalização de volume</string>
     <string name="settings_playback_volume_normalization_desc">Toca tudo em volume parecido. Desativado na saída USB exclusiva.</string>
     <string name="settings_playback_loudness_max_boost">Aumento máximo</string>

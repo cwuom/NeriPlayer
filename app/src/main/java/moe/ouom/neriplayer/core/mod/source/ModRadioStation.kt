@@ -21,10 +21,7 @@ internal class ModRadioStation(
     private val manager: ModManager, private val radio: ModRadio, private val port: RoamingPlayerPort, scope: CoroutineScope,
     onFailure: (ModRadioMode, NeteaseRoamingFailure, Throwable?) -> Unit
 ) {
-    private var wanted: ModRadioMode? = null
-    private val station: RoamingStation<ModRadioMode> = RoamingStation(
-        scope, port, ::fetch, { failure, error -> wanted?.let { onFailure(it, failure, error) } }, ::accountOf
-    )
+    private val station: RoamingStation<ModRadioMode> = RoamingStation(scope, port, ::fetch, onFailure, ::accountOf)
     val state = station.state
 
     fun canStart(mode: ModRadioMode): Boolean = radio.canStart(mode.modId, mode.seed)
@@ -32,7 +29,6 @@ internal class ModRadioStation(
     /** 返回 false 说明刚刚退出了登录，或者收回了权限，没有开始 */
     fun start(mode: ModRadioMode): Boolean {
         if (accountOf(mode) == null) return false
-        wanted = mode
         station.start(mode)
         return true
     }

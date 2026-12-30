@@ -9,12 +9,17 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.QueueRepeatMode
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingModes
@@ -96,6 +101,246 @@ class NeteaseRoamingStationTest {
         assertNull(env.station.state.value.mode)
         assertEquals(0, env.port.heartbeatOffCount)
         assertTrue(env.port.queue.value.isEmpty())
+    }
+
+    @Test
+    fun `songs on the disliked list never reach the queue`() = runTest {
+        val rule = disliked(song(2), count = 3)
+        val env = StationEnv(this)
+        val list = env.dislike(rule)
+
+        env.station.start(mode)
+        runCurrent()
+
+        assertEquals(listOf(1L, 3L, 4L, 5L, 6L), env.port.queue.value.map { it.id })
+        assertEquals("one batch spends one skip", listOf(setOf(rule.revision)), list.rejected)
+    }
+
+    @Test
+    fun `a station with nothing but disliked songs says so after the usual number of requests`() = runTest {
+        val rule = disliked(song(1), count = 3)
+        var calls = 0L
+        val env = StationEnv(this, batches = { listOf(song(1), song(100 + calls++)) })
+        val list = env.dislike(rule, *Array(9) { disliked(song(100L + it)) })
+
+        env.station.start(mode)
+        runCurrent()
+
+        assertEquals(listOf(NeteaseRoamingFailure.ALL_DISLIKED), env.failures)
+        assertEquals(ROAMING_MAX_FETCH_ROUNDS, env.fetchCount)
+        assertNull(env.station.state.value.mode)
+        assertTrue(env.port.queue.value.isEmpty())
+        assertEquals("the same song came back every time but was skipped once", listOf(setOf(rule.revision)), list.rejected)
+    }
+
+    @Test
+    fun `a source that keeps giving the same disliked songs is not asked over and over`() = runTest {
+        var turn = 0
+        val env = StationEnv(this, batches = { listOf(song(1), song(2)).let { if (turn++ % 2 == 0) it else it.reversed() } })
+        env.dislike(disliked(song(1)), disliked(song(2)))
+
+        env.station.start(mode)
+        runCurrent()
+
+        assertEquals(2, env.fetchCount)
+        assertEquals(listOf(NeteaseRoamingFailure.ALL_DISLIKED), env.failures)
+    }
+
+    @Test
+    fun `the last song gets more behind it as soon as the list lets some through`() = runTest {
+        var calls = 0
+        val env = StationEnv(this, batches = { if (++calls == 1) listOf(song(1)) else listOf(song(9)) })
+        val rule = disliked(song(9), count = 5)
+        val list = env.dislike(rule)
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(listOf(1L), env.port.queue.value.map { it.id })
+        assertEquals("nothing follows, so the user is told why", listOf(NeteaseRoamingFailure.ALL_DISLIKED), env.failures)
+        val asked = env.fetchCount
+
+        list.entries.value += disliked(song(77))
+        runCurrent()
+        assertEquals("one more on the list helps nobody", asked, env.fetchCount)
+        list.entries.value = emptyList()
+        runCurrent()
+
+        assertEquals(listOf(1L, 9L), env.port.queue.value.map { it.id })
+        assertEquals(1, env.failures.size)
+    }
+
+    @Test
+    fun `a rule that ends while a batch is on its way lets the batch through`() = runTest {
+        val env = StationEnv(this)
+        val list = env.dislike(disliked(song(2)))
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { gate.await() }
+        env.station.start(mode)
+        runCurrent()
+
+        list.entries.value = emptyList()
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(1L, 2L, 3L), env.port.queue.value.take(3).map { it.id })
+    }
+
+    @Test
+    fun `nothing more is asked for once another playlist plays`() = runTest {
+        val env = StationEnv(this, batches = { listOf(song(1)) })
+        env.dislike(disliked(song(1)))
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { gate.await() }
+        env.station.start(mode)
+        runCurrent()
+
+        env.port.replaceQueue(song(101), song(102))
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, env.fetchCount)
+        assertTrue("nobody waits for that station any more", env.failures.isEmpty())
+    }
+
+    @Test
+    fun `songs that played already do not hide that the rest is always the same`() = runTest {
+        val played = listOf(song(1), song(2), song(3), song(4))
+        var calls = 0
+        val env = StationEnv(this, batches = { if (calls++ == 0) played else listOf(played[calls % 4], song(9)) })
+        env.dislike(disliked(song(9)))
+        env.station.start(mode)
+        runCurrent()
+        env.port.moveTo(index = 1)
+        runCurrent()
+        assertEquals("the same disliked song twice is enough", 3, env.fetchCount)
+    }
+
+    @Test
+    fun `batches with nothing new do not end the search early`() = runTest {
+        val batches = ArrayDeque(listOf(1L, 9L, 1L, 1L, 10L).map { listOf(song(it), song(it)) })
+        val env = StationEnv(this, batches = { batches.removeFirstOrNull().orEmpty() })
+        env.dislike(disliked(song(9)))
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(listOf(1L, 10L), env.port.queue.value.map { it.id })
+    }
+
+    @Test
+    fun `a request that fails after another playlist started is nobody's business`() = runTest {
+        val env = StationEnv(this)
+        env.beforeFetchReturns = {
+            env.port.replaceQueue(song(101), song(102))
+            throw IOException("offline")
+        }
+        env.station.start(mode)
+        runCurrent()
+        assertTrue(env.failures.isEmpty())
+    }
+
+    @Test
+    fun `nothing more is asked for in the name of another account`() = runTest {
+        val env = StationEnv(this, batches = { listOf(song(1)) })
+        env.dislike(disliked(song(1)))
+        env.beforeFetchReturns = { env.port.account = "account-b" }
+        env.station.start(mode)
+        runCurrent()
+
+        assertEquals(1, env.fetchCount)
+        assertTrue(env.failures.isEmpty())
+    }
+
+    @Test
+    fun `a song disliked while its batch is on the way can still come back later`() = runTest {
+        var calls = 0
+        val env = StationEnv(this, batches = { if (++calls == 1) listOf(song(1)) else listOf(song(9)) })
+        val list = env.dislike()
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { if (calls > 1) gate.await() }
+        env.station.start(mode)
+        runCurrent()
+        list.entries.value = listOf(disliked(song(9)), disliked(song(77)))
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(1L), env.port.queue.value.map { it.id })
+        val asked = env.fetchCount
+
+        list.entries.value = listOf(disliked(song(9)))
+        runCurrent()
+        assertEquals("the other song was not what kept the batch away", asked, env.fetchCount)
+        list.entries.value = emptyList()
+        runCurrent()
+        assertEquals(listOf(1L, 9L), env.port.queue.value.map { it.id })
+    }
+
+    @Test
+    fun `songs that did not get into the queue spend no skips`() = runTest {
+        var calls = 0
+        val rule = disliked(song(9), count = 5)
+        val env = StationEnv(this, batches = { if (++calls == 1) listOf(song(1)) else listOf(song(9), song(10L + calls)) })
+        val list = env.dislike(rule)
+        env.port.ignoreAppend = true
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(listOf(1L), env.port.queue.value.map { it.id })
+        assertTrue(list.rejected.isEmpty())
+
+        env.port.ignoreAppend = false
+        calls = 1
+        list.entries.value = listOf(rule, disliked(song(77)))
+        runCurrent()
+        assertEquals("they were not played, so they may come again", listOf(1L, 12L), env.port.queue.value.take(2).map { it.id })
+    }
+
+    @Test
+    fun `a refill with nothing but disliked songs waits for the next song`() = runTest {
+        var calls = 0
+        val env = StationEnv(this, batches = {
+            if (++calls == 1) List(4) { song(it + 1L) } else listOf(song(9))
+        })
+        env.dislike(disliked(song(9), count = 5))
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(1, env.fetchCount)
+
+        env.port.moveTo(index = 1)
+        runCurrent()
+        assertEquals("the skip count moved, but that alone must not ask again", 3, env.fetchCount)
+        env.port.moveTo(index = 2)
+        runCurrent()
+        assertEquals(5, env.fetchCount)
+        assertEquals(mode, env.station.state.value.mode)
+    }
+
+    @Test
+    fun `disliking what comes next fetches more right away`() = runTest {
+        val env = StationEnv(this)
+        val list = env.dislike()
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(6, env.port.queue.value.size)
+
+        list.entries.value = listOf(disliked(song(3)), disliked(song(4)), disliked(song(5)))
+        runCurrent()
+
+        assertEquals("only two songs were left to play", listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L), env.port.queue.value.map { it.id })
+    }
+
+    @Test
+    fun `a batch that was thrown away spends no skips`() = runTest {
+        val rule = disliked(song(2), count = 3)
+        val env = StationEnv(this)
+        val list = env.dislike(rule)
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { gate.await() }
+        env.station.start(mode)
+        runCurrent()
+
+        env.port.replaceQueue(song(101), song(102))
+        gate.complete(Unit)
+        runCurrent()
+
+        assertTrue(list.rejected.isEmpty())
     }
 
     @Test
@@ -298,6 +543,24 @@ class NeteaseRoamingStationTest {
     }
 
     @Test
+    fun `a scene that fails to start does not make the running one count the same songs again`() = runTest {
+        var calls = 0
+        val env = StationEnv(this, batches = { if (calls++ == 0) listOf(song(1)) else listOf(song(9)) })
+        val list = env.dislike(disliked(song(9), count = 5))
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(1, list.rejected.size)
+
+        val asked = env.fetchCount
+        env.beforeFetchReturns = { throw IOException("offline") }
+        env.station.start(NeteaseRoamingModes.byId("RELAX")!!)
+        runCurrent()
+        assertEquals(NeteaseRoamingState(mode), env.station.state.value)
+        assertEquals("only the new scene asked", asked + 1, env.fetchCount)
+        assertEquals(1, list.rejected.size)
+    }
+
+    @Test
     fun `a scene that fails to start does not revive one whose queue is gone`() = runTest {
         val env = StationEnv(this)
         env.station.start(mode)
@@ -403,6 +666,36 @@ class NeteaseRoamingStationTest {
     }
 
     @Test
+    fun `after a failed refill a song freed from the list is reason enough to try again`() = runTest {
+        var calls = 0
+        var offline = false
+        val env = StationEnv(this, batches = {
+            if (offline) throw IOException("offline")
+            if (calls++ == 0) List(4) { song(it + 1L) } else listOf(song(9))
+        })
+        val list = env.dislike(disliked(song(8)), disliked(song(9)))
+        env.station.start(mode)
+        runCurrent()
+
+        offline = true
+        env.port.moveTo(index = 1)
+        runCurrent()
+        assertEquals(2, env.fetchCount)
+        list.entries.value += disliked(song(77))
+        runCurrent()
+        assertEquals("one more on the list helps nothing", 2, env.fetchCount)
+        list.entries.value = listOf(disliked(song(9)), disliked(song(77)))
+        runCurrent()
+        assertEquals("tried once and still offline", 3, env.fetchCount)
+
+        offline = false
+        list.entries.value = listOf(disliked(song(77)))
+        runCurrent()
+        assertEquals(listOf(1L, 2L, 3L, 4L, 9L), env.port.queue.value.map { it.id })
+        assertEquals(4, env.fetchCount)
+    }
+
+    @Test
     fun `stop goes idle and no longer refills`() = runTest {
         val env = StationEnv(this)
         env.station.start(mode)
@@ -434,7 +727,7 @@ class NeteaseRoamingStationTest {
     }
 
     private class StationEnv(
-        scope: TestScope,
+        private val testScope: TestScope,
         batches: (() -> List<SongItem>)? = null
     ) {
         val port = FakeRoamingPort()
@@ -446,7 +739,7 @@ class NeteaseRoamingStationTest {
         var beforeFetchReturns: (suspend () -> Unit)? = null
         private var nextId = 1L
         val station = NeteaseRoamingStation(
-            scope = scope.backgroundScope,
+            scope = testScope.backgroundScope,
             port = port,
             fetchBatch = { requested ->
                 fetchCount++
@@ -455,7 +748,27 @@ class NeteaseRoamingStationTest {
                 beforeFetchReturns?.invoke()
                 batch
             },
-            onFailure = { failure, _ -> failures += failure }
+            onFailure = { _, failure, _ -> failures += failure }
+        )
+
+        /** 给电台装上一份名单，写回的跳过次数记在返回值里 */
+        fun dislike(vararg entries: DislikeEntry): DislikeList = DislikeList(testScope, entries.toList()).also {
+            port.dislikes = it.dislikes
+            testScope.runCurrent()
+        }
+    }
+
+    private class DislikeList(scope: TestScope, initial: List<DislikeEntry>) {
+        val entries = MutableStateFlow(initial)
+        val rejected = ArrayList<Set<DislikeEntryRevision>>()
+        val dislikes = PlaybackDislikes(
+            entries, MutableStateFlow(true), scope.backgroundScope,
+            record = { rejected, _ ->
+                this.rejected += rejected
+                entries.value = entries.value.map { if (it.revision in rejected) it.copy(suppressUsed = it.suppressUsed + 1) else it }
+                emptyList()
+            },
+            queueIsShared = { false }, onReleased = { _, _ -> }, nowMs = { 0L }
         )
     }
 
@@ -463,6 +776,7 @@ class NeteaseRoamingStationTest {
         override val queue = MutableStateFlow<List<SongItem>>(emptyList())
         override val currentSong = MutableStateFlow<SongItem?>(null)
         override val pendingStartConfirmation = MutableStateFlow<Any?>(null)
+        override var dislikes: PlaybackDislikes? = null
         var account: String? = "account-a"
         val playedBatchSizes = ArrayList<Int>()
         var heartbeatOffCount = 0
@@ -473,6 +787,9 @@ class NeteaseRoamingStationTest {
 
         /** 为 true 时 play() 什么都不做，像播放命令被拦下那样 */
         var ignorePlay = false
+
+        /** 一起听时房主不让别人加歌 */
+        var ignoreAppend = false
 
         override fun accountKey(): String? = account
 
@@ -492,8 +809,9 @@ class NeteaseRoamingStationTest {
             currentSong.value = songs.firstOrNull()
         }
 
-        override fun append(songs: List<SongItem>) {
-            queue.value = queue.value + songs
+        override fun append(songs: List<SongItem>): Boolean {
+            if (!ignoreAppend) queue.value = queue.value + songs
+            return !ignoreAppend
         }
 
         fun answerConfirmation(confirmed: Boolean) {
@@ -533,8 +851,9 @@ class NeteaseRoamingStationTest {
             publishCurrent()
         }
 
-        override fun append(songs: List<SongItem>) = songs.forEach { song ->
-            store.update { edits.insert(it, song, currentSong.value, QueueInsertPlacement.END)?.queue }
+        override fun append(songs: List<SongItem>): Boolean {
+            songs.forEach { song -> store.update { edits.insert(it, song, currentSong.value, QueueInsertPlacement.END)?.queue } }
+            return true
         }
 
         /** 和播放器自动续播走同一条规则；后面没有歌时返回 false */
@@ -563,6 +882,9 @@ class NeteaseRoamingStationTest {
         override fun matchKeys(song: SongItem): Set<String> = setOf(stableKey(song))
     }
 }
+
+private fun disliked(song: SongItem, count: Int? = null) =
+    DislikeEntry(HeartbeatSongIdentity.identityKey(song), DislikeKind.SONG, count, permanent = count == null)
 
 private fun song(id: Long) = SongItem(
     id = id,

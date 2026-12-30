@@ -1,6 +1,6 @@
-# Heartbeat dislike list management / 心动模式「不喜欢」名单管理
+# Dislike list / 「不喜欢」名单
 
-> Issue: [#868](https://github.com/cwuom/NeriPlayer/issues/868)
+> Issues: [#868](https://github.com/cwuom/NeriPlayer/issues/868), [#1308](https://github.com/cwuom/NeriPlayer/issues/1308)
 > This note covers the data contract, the blocking rule, when skips are counted, expiry, sync and backup. Read it before changing this path.
 
 ## 1. Scope
@@ -11,6 +11,7 @@ The Heartbeat dislike list grows from a list of song keys into entries that carr
 - Rules: block forever, or block for a while — by skips (1–10), by days (1–90), or both. With both on, whichever runs out first lifts the block.
 - Default behaviour is unchanged: **new marks and entries migrated from older versions are blocked forever**. Users can change the default for new marks on the management page.
 - Limits: 1000 songs and 200 artists, each trimmed oldest-first by mark time.
+- The list works in three places: Heartbeat refill, radio refill (Private Radio and radios of mod sources) and moving through the play queue. Heartbeat always follows it. The other two follow the playback setting "Skip disliked songs when playing" (`dislike_list_in_playback_enabled`, on by default), see section 6.
 
 ## 2. Data contract
 
@@ -34,6 +35,8 @@ Older versions read only the first 500 songs in `disliked_v1`. After an upgrade,
 
 ## 3. Blocking rule
 
+All three places share one decision: `dislikeRulesOf()` turns entries into rules with the permanent ones first, `DislikeRuleIndex` indexes them by `(key, kind)`, and `DislikeScreening` lets a song through or holds it back and remembers which entries to count or announce.
+
 `DislikeEntry.isBlockingAt(nowMs)` and `DislikeBlockingRule.isBlockingAt(nowMs)` in `playback/logic` must agree:
 
 ```
@@ -52,9 +55,11 @@ The `playback-queue` domain may only reference `SongItem`, so artist keys come f
 - Older data without ids: `artist` is split on `/`, one `artist:<lowercase name>` per artist.
 - The old joined key `artistIdentityKey()` is appended for entries written while the PR was in review.
 
+Restored queues, the play history and synced playlists only keep the artist names, not the ids. When such a NetEase song meets an entry stored by id, the entry's `title` (the artist name at the time of marking) is compared instead, otherwise blocking an artist would stop working after a restart. The menu on the player page does the same, so the mark is shown and can be taken back. Artists with the same name cannot be told apart then. Several artists are joined by a slash with spaces, so a name like AC/DC is kept whole and never matches an artist called DC. Songs that still have their ids are only compared by id and name key.
+
 A candidate matches when any of its artists matches. "Don't like this artist" on a duet asks which artist to mark, so blocking one artist never blocks the other's songs.
 
-## 5. When skips are counted (batch refill only)
+## 5. When Heartbeat counts skips (batch refill only)
 
 Production only calls `selectBatch`. One refill counts as one skip, and a discarded prefetch counts as none:
 
@@ -64,13 +69,43 @@ Production only calls `selectBatch`. One refill counts as one skip, and a discar
 
 Forever and date-only entries are never counted. `rejected` and `released` carry the revision seen at decision time, so a rule changed mid-refill is never charged for the old result. A batch left empty by the list is flagged `filteredByDislikes` and does not count towards the official source's circuit breaker. When a whole page is filtered out, paging continues (still capped by `MAX_BATCH_ROUNDS`).
 
-## 6. Expiry and cleanup
+The next batch comes when three or fewer recommendations can still play; those that will be skipped do not count. This is checked when the song changes and as soon as the list blocks more songs, because playback would otherwise stop when nothing else follows. Nothing is refilled after a cold start until playback begins.
+
+## 6. Radio and the play queue
+
+The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackDislikes()`. It merges the list and the switch into one set of rules kept in memory, so changing songs never reads the disk. With the switch off the set is empty.
+
+**Radio refill** (`RoamingStation`, shared by Private Radio and mod radios)
+
+- Fetched songs are first compared with what already played, then screened. A blocked song does not enter the queue and is not remembered as played, so it can come back once it is allowed again.
+- Every song is screened with the list as it is when the song arrives, so a change made while waiting for the network counts.
+- A refill makes at most `ROAMING_MAX_FETCH_ROUNDS` requests, and a batch emptied by the list adds none. When two requests in a row, without what already played, bring the same blocked songs it stops asking, because some mods always answer with the same batch. The order does not matter.
+- If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for one of the songs it just blocked to be allowed again; on the last song the user is told as well. When a request fails, for example offline, nobody knows what it would have brought, so anything that is allowed again is tried at once.
+- Only songs that will play count as "left in the queue", so disliking upcoming songs fetches more right away.
+
+- Songs a mod adds at the end of the queue (`queueEnding`) are screened the same way. One last song counts one skip per entry at most, and the mod is asked again only when one of those songs is allowed again, no matter which of its answers brought it. See `EmptiedAnswers`.
+
+**Play queue**
+
+- Songs are only skipped. The queue and the playlist stay as they are, and a song plays again in the same queue once its temporary block ends.
+- When a block by days ends, the list itself does not change, so `PlaybackDislikes` waits for that moment and works everything out again.
+- Everything that works out the "next song" passes `queueSkipsIn(queue)` to `PlayerQueueNavigationOwner`: the end of a song, next and previous, moving on after a failure, the reshuffle of repeat all, prefetching, queueing on a cast device, swiping the cover, the player background and what mods are told is next. It also decides what plays after the current song was removed (songs passed there are counted too), and when to stop after a mod refused every song that could play. A new caller has to do the same, or the song prepared in advance and the song that plays will differ.
+- `playAllStartIndex()` picks the first song of "Play all" and "Shuffle" and avoids the list as well.
+- A song the user taps always plays. Disliking the current song does not interrupt it, and repeat one is not affected.
+- When only skipped songs are left, that is the end of the queue: playback stops unless it repeats, and the "end of list" sleep timer stops there too.
+- If the whole queue is on the list, nothing is skipped, because only the user can have chosen it.
+- Queues in Listen Together and in local rooms belong to everyone, so one person's list does not apply. A radio started in a room still screens what it fetches with the list of the person who started it: those are recommendations for that account, not yet part of the shared queue.
+- Every frame of a cover drag asks whether there is a song on that side, so one queue is checked only once per list.
+
+**Counting** follows the same rule as Heartbeat: one refill or one move forward counts at most one skip per entry. Discarded refills, refills that could not be added to the queue, moving back and prefetching count nothing. Reaching the end with only blocked songs left counts the ones right behind it as well, otherwise the last song of a list would never use up its skips. Stopping at the end of the list because of the sleep timer, or because a mod refused every song that could play, is reaching the end too. The songs that "Play all" passes at the start are counted when the list really takes over, because the user can still cancel the volume warning; if the chosen song then fails to load they stay counted, the same as when moving forward. The first song let through after the skips run out is announced once, also when the user goes back to it. When the set of blocked songs changes (`onBlockingChanged`), the prefetched and queued next song is worked out again.
+
+## 7. Expiry and cleanup
 
 - Expired means no longer blocking. The page splits entries into four disjoint groups: Forever / By skips / Timed / Expired; entries with both limits are grouped under By skips.
 - Cleanup: 2 days after expiry (`DISLIKE_PURGE_GRACE_MS`), `purgeExpired()` removes the entry and writes a tombstone when the page opens.
 - Changing the rule starts a new revision: skips reset, `exhaustedAtMs` is cleared, `updatedAtMs` moves forward.
 
-## 7. Deletions and tombstones
+## 8. Deletions and tombstones
 
 Every deletion path writes a tombstone; missing one brings entries back after a sync:
 
@@ -79,7 +114,7 @@ Every deletion path writes a tombstone; missing one brings entries back after a 
 3. Trimming over the limit (same rule when marking locally and when merging)
 4. Cleanup 2 days after expiry
 
-## 8. Sync
+## 9. Sync
 
 - `SyncData` adds proto fields 20 `dislikeEntries` and 21 `dislikeDeletions`; `SyncDislikeEntry` appends `title` and `subtitle`. The archive schema is not bumped, following #719: older clients ignore both sections and drop them when writing back; newer clients restore them from the local list.
 - `SyncDislikeMergePolicy.mergeSections` is the only merge entry point, shared by the cloud merge and the local apply:
@@ -90,15 +125,15 @@ Every deletion path writes a tombstone; missing one brings entries back after a 
 - Local list changes and backup restores schedule a sync after the write succeeds, subject to the GitHub and WebDAV auto-sync settings. Changing only the default template or applying a remote merge does not trigger another sync.
 - The local apply keeps this device's `coverUrl`, and `exhaustedAtMs` of the same revision.
 
-## 9. Backup
+## 10. Backup
 
 - `BackupData` adds `dislikeEntries` / `dislikeDeletions`; the version stays 2.3 and older clients skip unknown fields.
 - Records are parsed one by one; nulls, non-objects, blank keys and unknown kinds are dropped while reading, so import never fails halfway after writing other data.
 - Import merges through the same `applySyncedEntries` as sync, and the import summary lists the number of entries.
 
-## 10. UI
+## 11. UI
 
-- Entry: Settings → Playback → Heartbeat card → "Disliked List", with the item count on the right.
+- Entry: Settings → Playback → Heartbeat card → "Disliked List", with the item count on the right. The switch "Skip disliked songs when playing" is right below it.
 - The page is laid out directly in the settings detail `LazyColumn`; every row is its own lazy item, with no nested scrolling.
 - Overview card: Songs / Artists segments, the number blocked right now, a status bar, a legend that doubles as the status filter, and the default for new marks.
 - The detail, default and batch sheets share one editor; the detail sheet only writes on Save, so a stray tap never resets the skip count.
@@ -106,7 +141,7 @@ Every deletion path writes a tombstone; missing one brings entries back after a 
 - Long press starts multi-select with a floating action bar; Back leaves multi-select first.
 - Opening the page fills in missing NetEase song names and covers, 50 per batch, stopping at the first failed batch and cancelling when the page closes.
 
-## 11. Verification
+## 12. Verification
 
-- Unit tests: blocking rule, templates, migration, codec, merge determinism and per-revision skips, trimming tombstones, wire compatibility, skip timing (discarded prefetches are not counted, the release notice shows once), paging, dirty backup records, page grouping, counts and sorting.
+- Unit tests: blocking rule, templates, migration, codec, merge determinism and per-revision skips, trimming tombstones, wire compatibility, skip timing (discarded prefetches are not counted, the release notice shows once), paging, radio screening, queue navigation and cast queueing, dirty backup records, page grouping, counts and sorting.
 - Quality gates: `function_length`, `domain_dependency_budget`, `god_objects`, `maintainability_score`, and each module's `verifyCrap`.

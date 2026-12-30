@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Выйти из выбора</string>
     <string name="heartbeat_dislike_batch_edit">Изменить правило</string>
     <string name="heartbeat_dislike_remove">Убрать</string>
-    <string name="heartbeat_dislike_confirm_remove_message">Режим «Сердцебиение» снова сможет их советовать.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Их снова можно будет услышать в рекомендациях и при воспроизведении.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Убрать</string>
     <string name="heartbeat_dislike_cancel">Отмена</string>
     <string name="heartbeat_dislike_empty_title">Пока пусто</string>
-    <string name="heartbeat_dislike_empty_hint">Во время игры откройте «Ещё» и нажмите «Не нравится этот трек» или «Не нравится этот исполнитель». «Сердцебиение» будет их пропускать.</string>
+    <string name="heartbeat_dislike_empty_hint">Во время игры откройте «Ещё» и нажмите «Не нравится этот трек» или «Не нравится этот исполнитель». Они будут пропускаться.</string>
     <string name="heartbeat_dislike_empty_filtered">Под фильтр ничего не подходит</string>
     <string name="heartbeat_dislike_empty_query">По запросу «%1$s» ничего нет</string>
-    <string name="heartbeat_dislike_footer">Только для режима «Сердцебиение». Истёкшие удаляются через 2 дня.</string>
+    <string name="heartbeat_dislike_footer">Для «Сердцебиения» действует всегда. Для «Личного радио» и плейлистов — по переключателю в настройках воспроизведения. Истёкшие удаляются через 2 дня.</string>
     <string name="heartbeat_dislike_artist_subtitle">Исполнитель · все его треки</string>
     <string name="heartbeat_dislike_song_subtitle">Трек</string>
     <string name="heartbeat_dislike_unknown_song">Трек %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Для всего, что вы отметите с этого момента</string>
     <string name="heartbeat_dislike_batch_sheet_desc">Счёт пропусков начнётся заново.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Заблокировано навсегда</string>
-    <string name="heartbeat_dislike_hero_permanent_body">Режим «Сердцебиение» это не предложит.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Пропускается, пока вы не уберёте из списка.</string>
     <string name="heartbeat_dislike_hero_count_title">Пропущено %1$d из %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Пропуски исчерпаны. В следующий раз прозвучит, и вы об этом узнаете.</string>
     <string name="heartbeat_dislike_hero_date_body">Вернётся в ротацию после %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Отмечено: %1$s</string>
     <string name="heartbeat_dislike_marked_early">Отмечено в прежней версии</string>
     <string name="heartbeat_dislike_artist_picker_title">Какой исполнитель?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">«Сердцебиение» пропустит все треки этих исполнителей</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Все треки этих исполнителей пропускаются</string>
     <string name="heartbeat_dislike_artist_picker_done">Готово</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">Пропустить %d раз</item>
@@ -81,10 +81,10 @@
         <item quantity="other">Блок на %d дня</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Пропуск при рекомендации: %d раз</item>
-        <item quantity="few">Пропуск при рекомендации: %d раза</item>
-        <item quantity="many">Пропуск при рекомендации: %d раз</item>
-        <item quantity="other">Пропуск при рекомендации: %d раза</item>
+        <item quantity="one">Пропуск, когда подойдёт очередь: %d раз</item>
+        <item quantity="few">Пропуск, когда подойдёт очередь: %d раза</item>
+        <item quantity="many">Пропуск, когда подойдёт очередь: %d раз</item>
+        <item quantity="other">Пропуск, когда подойдёт очередь: %d раза</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">Блок на %d день, затем снова в ротации</item>
@@ -141,10 +141,10 @@
         <item quantity="other">Вернётся в ротацию ещё через %d пропуска</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">«Сердцебиение» учитывает его как обычно. Удалится через %d день</item>
-        <item quantity="few">«Сердцебиение» учитывает его как обычно. Удалится через %d дня</item>
-        <item quantity="many">«Сердцебиение» учитывает его как обычно. Удалится через %d дней</item>
-        <item quantity="other">«Сердцебиение» учитывает его как обычно. Удалится через %d дня</item>
+        <item quantity="one">Больше не пропускается. Удалится через %d день</item>
+        <item quantity="few">Больше не пропускается. Удалится через %d дня</item>
+        <item quantity="many">Больше не пропускается. Удалится через %d дней</item>
+        <item quantity="other">Больше не пропускается. Удалится через %d дня</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d элемент</item>

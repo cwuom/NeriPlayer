@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Riproduci brani simili</string>
     <string name="mod_play_similar_about">Continua finché non la fermi</string>
     <string name="mod_radio_empty">%1$s non ha altro da riprodurre al momento</string>
+    <string name="mod_radio_disliked">Tutti i brani di %1$s sono nella lista non graditi</string>
     <string name="mod_account_until">Fino al %1$s</string>
 </resources>

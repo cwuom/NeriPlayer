@@ -19,6 +19,8 @@ import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
 import moe.ouom.neriplayer.core.player.dlna.session.PlayerSyncHost
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -48,6 +50,7 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.data.model.playback.queue.QueueNavigationStep
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
 import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
@@ -225,27 +228,16 @@ internal class DlnaPlaybackBridge(
         if (!engine.initialized || queueStore.snapshot().playlist.isEmpty()) return null
         // 提前交给渲染器的歌会自己接着放，来不及问。这时不预排，放完再走正常的切歌
         if (asksBeforePlay()) return null
-        val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
-        if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
+        if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastToPlay())) {
             return null
         }
-        val completion = PlayerQueueNavigationOwner.trackCompletion(
-            queueSize = queueStore.snapshot().playlist.size,
-            currentIndex = queueStore.snapshot().currentIndex,
-            repeatMode = nowPlaying.repeatModeSetting
-        )
-        return when (completion) {
+        return when (val completion = trackCompletion()) {
             QueueTrackCompletion.STOP -> null
             QueueTrackCompletion.REPLAY_CURRENT ->
                 queueStore.snapshot().playlist.getOrNull(queueStore.snapshot().currentIndex)
             QueueTrackCompletion.ADVANCE,
             QueueTrackCompletion.WRAP -> {
-                val step = PlayerQueueNavigationOwner.nextStep(
-                    queueSize = queueStore.snapshot().playlist.size,
-                    currentIndex = queueStore.snapshot().currentIndex,
-                    repeatMode = nowPlaying.repeatModeSetting,
-                    force = (completion == QueueTrackCompletion.WRAP)
-                ) ?: return null
+                val step = nextStepAfter(completion) ?: return null
                 // 随机+列表循环在队尾会重新洗牌，0 号位不固定，预排可能指错歌；
                 // 但未开启随机时下一首稳定是 0 号位，原来一并 return null 会白白丢掉 SetNextAVTransportURI 兜底。
                 if (step.reshuffleAtWrap && engine.player.shuffleModeEnabled) {
@@ -257,23 +249,41 @@ internal class DlnaPlaybackBridge(
         }
     }
 
+    private fun isLastToPlay(): Boolean = queueStore.snapshot().let { queue ->
+        PlayerQueueNavigationOwner.isLastToPlay(queue.playlist.size, queue.currentIndex, queueSkipsIn(queue.playlist))
+    }
+
+    private fun trackCompletion(): QueueTrackCompletion = queueStore.snapshot().let { queue ->
+        PlayerQueueNavigationOwner.trackCompletion(
+            queueSize = queue.playlist.size,
+            currentIndex = queue.currentIndex,
+            repeatMode = nowPlaying.repeatModeSetting,
+            skips = queueSkipsIn(queue.playlist)
+        )
+    }
+
+    private fun nextStepAfter(completion: QueueTrackCompletion): QueueNavigationStep? = queueStore.snapshot().let { queue ->
+        PlayerQueueNavigationOwner.nextStep(
+            queueSize = queue.playlist.size,
+            currentIndex = queue.currentIndex,
+            repeatMode = nowPlaying.repeatModeSetting,
+            force = PlayerQueueNavigationOwner.forceWrapAfterCompletion(completion),
+            skips = queueSkipsIn(queue.playlist)
+        )
+    }
+
     override fun onDlnaGaplessTransitionedToNext(expectedSong: SongItem, audioInfo: PlaybackAudioInfo?) {
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
         PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
-        val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
-        if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
+        if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastToPlay())) {
             port.pause()
+            PlaybackDislikes.installed?.onTimerStopped(runtimeSession.sleepTimerManager.timerState.value.mode, queueStore.snapshot())
             runtimeSession.sleepTimerManager.cancel()
             DlnaCastManager.onQueueFinishedStop()
             return
         }
-        val completion = PlayerQueueNavigationOwner.trackCompletion(
-            queueSize = queueStore.snapshot().playlist.size,
-            currentIndex = queueStore.snapshot().currentIndex,
-            repeatMode = nowPlaying.repeatModeSetting
-        )
-        when (completion) {
+        when (val completion = trackCompletion()) {
             QueueTrackCompletion.REPLAY_CURRENT -> {
                 port.markAutoTrackAdvance()
                 playbackProgressOwner.clearPendingSeekPosition()
@@ -285,12 +295,7 @@ internal class DlnaPlaybackBridge(
             }
             QueueTrackCompletion.ADVANCE,
             QueueTrackCompletion.WRAP -> {
-                val step = PlayerQueueNavigationOwner.nextStep(
-                    queueSize = queueStore.snapshot().playlist.size,
-                    currentIndex = queueStore.snapshot().currentIndex,
-                    repeatMode = nowPlaying.repeatModeSetting,
-                    force = (completion == QueueTrackCompletion.WRAP)
-                )
+                val step = nextStepAfter(completion)
                 val targetSong = step?.let { queueStore.snapshot().playlist.getOrNull(it.index) }
                 // 与 peekNextAutoTrack 对齐：未开随机时队尾预排的就是 0 号位，渲染器切过去后要按 gapless 晋升，
                 // 不能再走 handleTrackEnded() 导致多跳一首。
@@ -301,7 +306,9 @@ internal class DlnaPlaybackBridge(
                 ) {
                     port.markAutoTrackAdvance()
                     playbackProgressOwner.clearPendingSeekPosition()
+                    val before = queueStore.snapshot()
                     queueStore.select(step.index)
+                    PlaybackDislikes.installed?.onAdvanced(before, queueStore.snapshot())
                     port.setCurrentSongForPlayback(targetSong, syncLyricon = true)
                     audioInfo?.let { currentMedia.publishAudioInfo(it) }
                     playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
@@ -315,6 +322,7 @@ internal class DlnaPlaybackBridge(
                 }
             }
             QueueTrackCompletion.STOP -> {
+                PlaybackDislikes.installed?.onFinished(queueStore.snapshot())
                 DlnaCastManager.onQueueFinishedStop()
             }
         }

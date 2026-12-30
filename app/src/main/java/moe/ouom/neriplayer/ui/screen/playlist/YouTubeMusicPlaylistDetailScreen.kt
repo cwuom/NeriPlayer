@@ -80,7 +80,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlin.random.Random
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -306,11 +305,7 @@ fun YouTubeMusicPlaylistDetailScreen(
         )
     ).distinct().joinToString(" · ")
     fun playYouTubeMusicPlaylist(shuffle: Boolean) {
-        val startIndex = resolvePlaylistPlaybackStartIndex(
-            songCount = visibleTracks.size,
-            shuffleEnabled = shuffle,
-            randomIndex = if (visibleTracks.isEmpty()) 0 else Random.nextInt(visibleTracks.size)
-        )
+        val startIndex = resolvePlaylistPlaybackStartIndex(visibleTracks, shuffle)
         if (startIndex < 0) return
         PlayerManager.setShuffle(shuffle)
         onSongClick(visibleTracks, startIndex)

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutAction
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
@@ -43,7 +44,6 @@ import moe.ouom.neriplayer.ui.navigation.resolveMainStartDestination
 import moe.ouom.neriplayer.ui.navigation.shownMainTabRoute
 import moe.ouom.neriplayer.ui.screen.host.rememberHomeHostRuntimeState
 import moe.ouom.neriplayer.ui.navigation.rememberSettingsShortcut
-import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 
@@ -367,7 +367,7 @@ internal fun AppLauncherShortcutEffect(
                     PlayerManager.setShuffle(true)
                     playback.playSongsAndOpenNowPlaying(
                         songs = favoritesSongs,
-                        index = Random.nextInt(favoritesSongs.size),
+                        index = playAllStartIndex(favoritesSongs, shuffled = true),
                         sourceRoute = localPlaylistSourceRoute(
                             FavoritesPlaylist.SYSTEM_ID
                         )
