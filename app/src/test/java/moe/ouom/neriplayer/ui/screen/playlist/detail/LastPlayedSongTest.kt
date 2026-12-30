@@ -178,6 +178,7 @@ class LastPlayedSongTest {
         rule.waitUntil(WAIT_MS) { marks.last().second?.checked == true }
 
         rule.runOnIdle { marks.clear(); listed = songs.take(6) }
+        rule.waitForIdle()
         rule.waitUntil(WAIT_MS) { marks.lastOrNull()?.second?.checked == true }
         assertEquals("the new list has a later one", songs[4].stableKey(), marks.last().second?.stableKey)
         val first = marks.first().second
