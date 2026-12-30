@@ -30,6 +30,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRequests
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -88,7 +90,8 @@ class PodcastViewModelsTest {
 
     private fun library() = PodcastLibraryViewModel(repository, readState, account) { now }.also { open += it }
     private fun discover() = PodcastDiscoverViewModel(repository, remembered, dispatcher).also { open += it }
-    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState, remembered, dispatcher, details::add) { now }.also { open += it }
+    private val recentlyOpened = MutableStateFlow(emptyList<UsageEntry>())
+    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState, remembered, dispatcher, details::add, recentlyOpened) { now }.also { open += it }
 
     private fun signIn(name: String?) {
         requests.account = name
@@ -492,7 +495,7 @@ class PodcastViewModelsTest {
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L) else detail(radio(1L)) }
         var lookups = 0
         remembered.value = { lookups++; 120_000L }
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, background, {}) { now }.also { open += it }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, background, {}, recentlyOpened) { now }.also { open += it }
         backgroundScope.launch { vm.resumePositions.collect {} }
         vm.enter(offlineMode = false)
         runCurrent()
@@ -697,7 +700,7 @@ class PodcastViewModelsTest {
             override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
         }
         requests.answer = answerDetail()
-        val vm = PodcastDetailViewModel(radio(1L), NeteasePodcastRepository(requests, network), readState, onDetail = {}) { now }.also { open += it }
+        val vm = PodcastDetailViewModel(radio(1L), NeteasePodcastRepository(requests, network), readState, onDetail = {}, recentlyOpened = recentlyOpened) { now }.also { open += it }
         vm.enter(offlineMode = false)
         runCurrent()
         val details = waiting.removeFirst()
@@ -759,6 +762,25 @@ class PodcastViewModelsTest {
         vm.toggleSubscription(onSignedOut = { error("signed in") }, onFailed = { error("accepted") })
         runCurrent()
         assertEquals(setOf(2L), readState.seen.value.keys)
+    }
+
+    /** 列表里的单集写着播客的名字，记录里的歌单和这一档自己都不算 */
+    @Test
+    fun `only another podcast of the same name counts as a namesake`() = test {
+        fun entry(id: Long, name: String, source: String = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST) =
+            UsageEntry(id, name, null, 1, source = source, lastOpened = 0L, openCount = 1)
+        requests.answer = { call -> if (call.startsWith("programs")) episodes(5L) else radios(1L) }
+        val vm = detailOf(1L)
+        backgroundScope.launch { vm.hasNamesake.collect {} }
+        vm.enter(offlineMode = false)
+        runCurrent()
+        val name = vm.programs.value.items.single().radioName
+        recentlyOpened.value = listOf(entry(1L, name), entry(2L, "$name 2"), entry(3L, name, source = "netease"))
+        runCurrent()
+        assertFalse(vm.hasNamesake.value)
+        recentlyOpened.value += entry(4L, name)
+        runCurrent()
+        assertTrue(vm.hasNamesake.value)
     }
 
     @Test

@@ -37,10 +37,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
@@ -101,6 +99,7 @@ class PodcastScreensTest {
     private val opened = ArrayList<Long>()
     private val sections = ArrayList<PodcastListSource>()
     private val played = ArrayList<Pair<List<Long>, Int>>()
+    private val recentlyOpened = MutableStateFlow(emptyList<UsageEntry>())
     private val opener = PodcastOpener({ opened += it.id }, { songs, index -> played += songs.map { it.id } to index }, { sections += it })
 
     private fun show(style: UiStyle = UiStyle.Clean, content: @Composable () -> Unit) {
@@ -345,7 +344,7 @@ class PodcastScreensTest {
         remembered: Flow<(SongItem) -> Long> = flowOf { 0L }
     ) {
         requests.answer = answer
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, Dispatchers.Unconfined, onDetail = {}) { 0L }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, Dispatchers.Unconfined, onDetail = {}, recentlyOpened) { 0L }
         show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm) }
     }
 
@@ -412,25 +411,17 @@ class PodcastScreensTest {
         hear(30L, now = 1_000L)
         hear(700L, now = 2_000L)
         rule.waitUntil(5_000) { history.historyFlow.value.size == 2 }
-        val usage = AppContainer.playlistUsageRepo
-        val podcasts = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST
-        check(runBlocking { usage.awaitInitialized() })
-        try {
-            showDetail({ call ->
-                if (call.startsWith("programs")) episodes(*LongArray(40) { it + 1L }, more = true) else detail(radio(1L))
-            })
-            val mark = text(CoreCommonR.string.playlist_last_played)
-            usage.recordOpen(1L, "Podcast 1", null, 40, source = podcasts)
-            usage.recordOpen(3L, "Podcast 3", null, 40, source = podcasts)
-            rule.waitForIdle()
-            assertEquals("it may be further down in this one", 0, count(mark))
+        showDetail({ call ->
+            if (call.startsWith("programs")) episodes(*LongArray(40) { it + 1L }, more = true) else detail(radio(1L))
+        })
+        val mark = text(CoreCommonR.string.playlist_last_played)
+        assertEquals("it may be further down in this one", 0, count(mark))
 
-            usage.recordOpen(2L, "Podcast 1", null, 40, source = podcasts)
-            rule.waitUntil(5_000) { count(mark) == 1 }
-            rule.onNodeWithText("Episode 30").assertIsDisplayed()
-        } finally {
-            listOf(1L, 2L, 3L).forEach { usage.removeEntry(it, podcasts) }
-        }
+        recentlyOpened.value = listOf(
+            UsageEntry(2L, "Podcast 1", null, 40, PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, lastOpened = 0L, openCount = 1)
+        )
+        rule.waitUntil(5_000) { count(mark) == 1 }
+        rule.onNodeWithText("Episode 30").assertIsDisplayed()
     }
 
     @Test
@@ -484,7 +475,7 @@ class PodcastScreensTest {
     fun goingOfflineKeepsTheEpisodesAndAsksForNothing() {
         val offline = mutableStateOf(false)
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, more = call.contains(":0:")) else detail(radio(1L)) }
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState, flowOf { 0L }, Dispatchers.Unconfined, onDetail = {}) { 0L }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, flowOf { 0L }, Dispatchers.Unconfined, onDetail = {}, recentlyOpened) { 0L }
         show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm) }
         offline.value = true
         rule.waitForIdle()
