@@ -26,12 +26,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.comments.podcastCommentSource
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
+import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
@@ -74,7 +77,7 @@ internal fun PodcastDetailScreen(
     val resumePositions by vm.resumePositions.collectAsStateWithLifecycle()
     val captions = rememberPodcastCaptions(programs.items)
     val resumeText = stringResource(CoreCommonR.string.podcast_resume_at)
-    val lastPlayed = rememberLastPlayedSong(songs, toCome = rememberEpisodesToCome(programs))
+    val lastPlayed = rememberLastPlayedSong(songs, toCome = rememberEpisodesToCome(radio.id, programs))
     val key = "netease-podcast:${radio.id}"
     var showComments by rememberSaveable { mutableStateOf(false) }
     val offlineHint = stringResource(CoreCommonR.string.home_section_offline_unavailable)
@@ -119,15 +122,23 @@ internal fun PodcastDetailScreen(
     if (showComments) CommentSheet(remember(radio.id) { podcastCommentSource(radio.id) }, offlineMode, onDismissRequest = { showComments = false })
 }
 
-/** 节目是一页页加载的，上次听的那期可能还在后面。历史里的单集带着播客的名字，认得出是不是这一档的；下载的副本不在这个列表里 */
+/** 节目是一页页加载的，上次听的那期可能还在后面 */
 @Composable
-private fun rememberEpisodesToCome(programs: PodcastListState<NeteasePodcastProgram>): ((SongItem) -> Boolean)? {
+private fun rememberEpisodesToCome(podcastId: Long, programs: PodcastListState<NeteasePodcastProgram>): ((SongItem) -> Boolean)? {
+    val opened by AppContainer.playlistUsageRepo.frequentPlaylistsFlow.collectAsStateWithLifecycle()
     val incomplete = programs.hasMore || programs.loading || programs.error != null
     val podcast = if (incomplete) programs.items.firstOrNull()?.radioName else null
-    return remember(podcast) {
-        podcast?.let { name -> { song: SongItem -> song.neteasePodcastNameOrNull() == name && song.mediaUri.isNullOrBlank() } }
-    }
+    val namesake = remember(opened, podcastId, podcast) { opened.any { it.isNamesakeOf(podcastId, podcast) } }
+    return remember(podcast, namesake) { podcast?.takeUnless { namesake }?.let(::episodesOf) }
 }
+
+/** 历史里的单集只带着播客的名字，靠它认是不是这一档的。下载的副本不在这个列表里 */
+private fun episodesOf(podcast: String): (SongItem) -> Boolean =
+    { it.neteasePodcastNameOrNull() == podcast && it.mediaUri.isNullOrBlank() }
+
+/** 打开过同名的另一档播客。这时光看名字分不清是谁的单集，就只在已经加载的里面找 */
+internal fun UsageEntry.isNamesakeOf(podcastId: Long, podcast: String?): Boolean =
+    source == PlaylistUsageRepository.SOURCE_NETEASE_PODCAST && id != podcastId && name == podcast
 
 @Composable
 private fun PodcastSubscribeButton(vm: PodcastDetailViewModel, subscribed: Boolean, enabled: Boolean) {

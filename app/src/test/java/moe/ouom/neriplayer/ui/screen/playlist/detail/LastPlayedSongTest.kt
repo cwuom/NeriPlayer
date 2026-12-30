@@ -157,6 +157,18 @@ class LastPlayedSongTest {
         assertEquals(0, firstShown())
     }
 
+    /** 滑的时候还不知道上次放的是哪首，知道时手指早就离开、列表也回到了顶上 */
+    @Test
+    fun `a list touched before the last song is known is left alone`() {
+        page()
+        rule.onNodeWithTag("list").performTouchInput { swipeUp(durationMillis = 400) }
+        rule.waitForIdle()
+        assertTrue("moved", firstShown() > 0)
+        rule.runOnIdle { runBlocking { list.scrollToItem(0) } }
+        rule.runOnIdle { last = played(30) }
+        assertEquals(0, firstShown())
+    }
+
     private fun openSavedListAndSwipe() {
         refreshing = true
         last = played(30)

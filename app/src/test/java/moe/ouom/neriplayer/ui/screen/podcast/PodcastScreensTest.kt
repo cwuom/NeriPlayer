@@ -37,8 +37,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
@@ -399,6 +401,36 @@ class PodcastScreensTest {
         hear(30L, now = 3_000L)
         rule.waitUntil(5_000) { count(mark) == 1 }
         rule.onNodeWithText("Episode 30").assertIsDisplayed()
+    }
+
+    /** 历史里的单集只带播客的名字。同名的另一档也打开过时，分不清是谁的，就只看已经加载的 */
+    @Test
+    fun anEpisodeOfAnotherPodcastWithTheSameNameDoesNotHideTheMark() {
+        val history = emptyPlayHistory()
+        fun hear(id: Long, now: Long) =
+            history.record(NeteasePodcastProgram(id, id + 1000L, "Episode $id", "Podcast 1").toSongItem(), now)
+        hear(30L, now = 1_000L)
+        hear(700L, now = 2_000L)
+        rule.waitUntil(5_000) { history.historyFlow.value.size == 2 }
+        val usage = AppContainer.playlistUsageRepo
+        val podcasts = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST
+        check(runBlocking { usage.awaitInitialized() })
+        try {
+            showDetail({ call ->
+                if (call.startsWith("programs")) episodes(*LongArray(40) { it + 1L }, more = true) else detail(radio(1L))
+            })
+            val mark = text(CoreCommonR.string.playlist_last_played)
+            usage.recordOpen(1L, "Podcast 1", null, 40, source = podcasts)
+            usage.recordOpen(3L, "Podcast 3", null, 40, source = podcasts)
+            rule.waitForIdle()
+            assertEquals("it may be further down in this one", 0, count(mark))
+
+            usage.recordOpen(2L, "Podcast 1", null, 40, source = podcasts)
+            rule.waitUntil(5_000) { count(mark) == 1 }
+            rule.onNodeWithText("Episode 30").assertIsDisplayed()
+        } finally {
+            listOf(1L, 2L, 3L).forEach { usage.removeEntry(it, podcasts) }
+        }
     }
 
     @Test

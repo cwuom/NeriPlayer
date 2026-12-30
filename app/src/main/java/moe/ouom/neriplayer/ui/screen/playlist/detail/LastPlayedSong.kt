@@ -119,6 +119,11 @@ internal fun AutoScrollToLastPlayedOnce(
     val openedAt = rememberSaveable(scrollKey) { System.currentTimeMillis() }
     var settled by rememberSaveable(scrollKey) { mutableStateOf(false) }
     val jumped = remember(scrollKey, listState) { mutableStateOf<ListPlace?>(null) }
+    // 用户一滑就作罢，哪怕这时还没查到上次放的是哪首，后来又滑回了顶上。自己跳的那一下当场就完，这里看不到
+    LaunchedEffect(scrollKey, listState) {
+        snapshotFlow { listState.isScrollInProgress }.first { it }
+        settled = true
+    }
     LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, songs, itemsBefore, listState, searching, refreshing) {
         if (searching) settled = true
         if (settled || lastPlayed?.checked != true || lastPlayed.playedAt > openedAt) return@LaunchedEffect
@@ -128,11 +133,10 @@ internal fun AutoScrollToLastPlayedOnce(
         // 等列表把歌排出来，才知道那首是不是已经看得见。跳过以后又换了歌的，下一帧才按新的排好
         if (jumped.value != null) withFrameNanos { }
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > item }
+        if (settled) return@LaunchedEffect
         val there = listState.isTouched(jumped.value) || listState.layoutInfo.showsWhole(item) ||
             listState.holdAtTop(item) { jumped.value = it }
-        // 新的来之前用户滑过，以后就都不动了。没滑过时，新的一来这里就重新开始
-        if (there && refreshing) snapshotFlow { listState.isScrollInProgress }.first { it }
-        settled = there
+        if (there && !refreshing) settled = true
     }
 }
 
