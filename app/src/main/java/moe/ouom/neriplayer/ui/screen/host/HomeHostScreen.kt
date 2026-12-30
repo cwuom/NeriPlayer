@@ -525,22 +525,7 @@ internal fun HomeHostScreen(
                                     if (selected != null) return@HomeScreen
                                     skipDetailCloseAnimation = false
                                     captureHomeScrollPosition()
-                                    AppContainer.launchBackgroundIo {
-                                        AppContainer.playlistUsageRepo.recordOpen(
-                                            id = entry.id,
-                                            name = entry.name,
-                                            picUrl = entry.picUrl,
-                                            trackCount = entry.trackCount,
-                                            source = entry.source,
-                                            fid = entry.fid ?: 0L,
-                                            mid = entry.mid ?: 0L,
-                                            browseId = entry.browseId,
-                                            playlistId = entry.playlistId,
-                                            subtype = entry.subtype,
-                                            subtitle = entry.subtitle,
-                                            updateLastOpened = false
-                                        )
-                                    }
+                                    AppContainer.launchBackgroundIo { recordRecentOpen(entry) }
                                     val target = recentSelectedItem(entry, context) ?: return@HomeScreen
                                     openHomeSelectedItem(target)
                                     continueCard = ContinueCard(entry)
@@ -796,6 +781,27 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
 
 private fun biliMusicRankTypeOf(cacheKey: String): BiliMusicRankType =
     BiliMusicRankType.entries.firstOrNull { it.cacheKey == cacheKey } ?: BiliMusicRankType.HOT
+
+/**
+ * 从「继续播放」点开卡片只记一次打开，不更新最近打开时间，卡片留在原位；
+ * 在它的页面里点了播放，再由 [ContinueCard.markPlayed] 排到最前面
+ */
+private fun recordRecentOpen(entry: UsageEntry) {
+    AppContainer.playlistUsageRepo.recordOpen(
+        id = entry.id,
+        name = entry.name,
+        picUrl = entry.picUrl,
+        trackCount = entry.trackCount,
+        source = entry.source,
+        fid = entry.fid ?: 0L,
+        mid = entry.mid ?: 0L,
+        browseId = entry.browseId,
+        playlistId = entry.playlistId,
+        subtype = entry.subtype,
+        subtitle = entry.subtitle,
+        updateLastOpened = false
+    )
+}
 
 internal fun recentSelectedItem(entry: UsageEntry, context: Context? = null): HomeSelectedItem? {
     val resolved = if (entry.source == PlaylistUsageRepository.SOURCE_LOCAL) {
