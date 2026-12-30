@@ -230,6 +230,8 @@ Section 6 of [the mod system design](../architecture/mod-system_EN.md) reports t
 
 The computer was compiling other projects during the startup comparison, so the measurements cannot resolve differences below 0.1 s. Script timings exclude starting the isolated process and communicating across processes. These tests covered no physical phones.
 
+On 2026-12-31, rerunning `8a9c2a5f35` on Apple Silicon with OpenJDK 21.0.11 gave 80, 1,433 and 1,851 ns per call for a repeated word event, a repeated request and a new trace entry in a full list respectively. Each value is the fastest mean of six rounds with no actual network traffic. See [trace cost and test scope](../research/mod-system_EN.md#52-trace-cost-and-test-scope-at-the-current-revision).
+
 ## Running the tests yourself
 
 | What | Where |
