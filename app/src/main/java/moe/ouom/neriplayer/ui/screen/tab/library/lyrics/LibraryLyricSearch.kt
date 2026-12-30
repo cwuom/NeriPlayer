@@ -40,6 +40,10 @@ internal data class LyricSearchView(
     /** 不会再有结果，也没有别的话要说，可以显示“什么都没找到” */
     val foundNothing: Boolean
         get() = hits.isEmpty() && elsewhere == null && (step == LyricSearchStep.IDLE || step == LyricSearchStep.DONE)
+
+    /** 结果后面有没有一行说明 */
+    val hasStatus: Boolean
+        get() = if (step == LyricSearchStep.DONE) elsewhere != null || nothingMore else step != LyricSearchStep.IDLE
 }
 
 /** 一次歌词搜索要用到的东西，测试时换成假的 */

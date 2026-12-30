@@ -98,7 +98,7 @@ class CachedLyricSearch(
         val live = sources.mapTo(HashSet()) { it.key }
         val gone = stored.keys.filterNot(live::contains)
         // 临时看不见的歌单会让一些歌词暂时没有主人，删了又要重算；多到占地方时才清
-        if (files != null && gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
+        if (files != null && !library.onlyThese && gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
         return everyLyric
     }
 
@@ -121,7 +121,7 @@ class CachedLyricSearch(
     /** 已经找到的歌。要显示的那句现读原来的歌词，读不到或对不上的就不要 */
     private inner class Hits(private val library: LyricLibrary, private val key: String) {
         /** 曲库里有的歌按曲库的来：用户换过或清空了歌词的，不能又从缓存的歌单里带着旧歌词回来 */
-        private val owned by lazy { library.entries.mapNotNullTo(HashSet()) { it.item.song.neteaseLyricId() } }
+        private val owned by lazy { library.entries.mapNotNullTo(HashSet()) { it.song.neteaseLyricId() } }
         private var hits = emptyList<LyricHit>()
 
         fun shown(): List<LyricHit> = hits
@@ -131,6 +131,7 @@ class CachedLyricSearch(
             val before = hits
             val wanted = lyricKeys.toHashSet()
             add(library, wanted)
+            if (library.onlyThese) return hits.size > before.size
             // 常见的词会对上几千首，分批查，够显示了就停
             for (songIds in wanted.mapNotNull(::neteaseIdOfKey).filterNot(owned::contains).chunked(LOOKUP_SIZE)) {
                 if (hits.size >= MAX_HITS) break

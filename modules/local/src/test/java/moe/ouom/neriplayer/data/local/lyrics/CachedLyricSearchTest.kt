@@ -107,7 +107,7 @@ class CachedLyricSearchTest {
     fun `a song outside the library is looked up in the cached account playlists`() {
         writeLyrics(1L, "纸船漂过清晨的河")
         writeLyrics(9L, "清晨没人认识的歌")
-        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(1L, "纸船"), "云端歌单"))
+        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(1L, "纸船"), LyricPlace("云端歌单")))
 
         assertEquals(listOf("纸船" to "云端歌单"), search().find(library(), "清晨"))
         assertEquals(setOf(1L, 9L), askedIds.flatten().toSet())
@@ -179,7 +179,7 @@ class CachedLyricSearchTest {
     fun `replaced lyrics do not come back through a cached playlist, a missing translation does`() {
         writeLyrics(7L, "纸船漂过清晨的河", translation = "A paper boat at dawn")
         val replaced = netease(7L, "纸船").copy(matchedLyric = "[00:01.00]换过的一句话")
-        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(7L, "纸船"), "缓存的歌单"))
+        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(7L, "纸船"), LyricPlace("缓存的歌单")))
 
         assertEquals(emptyList<Pair<String, String?>>(), search().find(library(replaced to "常听"), "漂过清晨"))
         assertEquals(listOf("纸船" to "常听"), search().find(library(replaced to "常听"), "paper boat"))
@@ -271,10 +271,36 @@ class CachedLyricSearchTest {
         assertTrue(askedIds.all { it.size <= 200 })
         askedIds.clear()
 
-        cachedPlaylistSongs = List(420) { LyricLibrarySong(netease(it + 1L, "歌 $it"), "云端歌单") }
+        cachedPlaylistSongs = List(420) { LyricLibrarySong(netease(it + 1L, "歌 $it"), LyricPlace("云端歌单")) }
 
         assertEquals(50, search().find(library(), "清晨").size)
         assertEquals(1, askedIds.size)
+    }
+
+    @Test
+    fun `a search in one playlist leaves everything else alone`() {
+        repeat(420) { writeLyrics(it + 1L, "清晨的第 $it 首") }
+        search().find(library(), "清晨")
+        repeat(400) { assertTrue(lyricsFile(it + 1L).delete()) }
+        askedIds.clear()
+        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(402L, "别处的歌"), LyricPlace("云端歌单")))
+        val playlist = LyricLibrary(sequenceOf(LyricLibrarySong(netease(401L, "纸船"))), onlyThese = true)
+
+        assertEquals(listOf("纸船" to null), search().find(playlist, "清晨"))
+        assertEquals("other playlists are not asked", emptyList<Any>(), askedIds)
+        assertEquals("lyrics of other songs stay in the index", 420, indexedKeys("清晨").size)
+    }
+
+    @Test
+    fun `a song remembers every playlist it is in`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        val places = listOf(LyricPlace("常听", LyricPlace.LOCAL, 5L), LyricPlace("云端", LyricPlace.NETEASE, 9L), LyricPlace("最近播放"))
+        val songs = (places + places.first()).map { LyricLibrarySong(netease(1L, "纸船"), it) }
+
+        val hit = runBlocking { search().search(LyricLibrary(songs.asSequence()), lyricSearchKey("清晨")).last() }.hits.single()
+
+        assertEquals(places, hit.places)
+        assertEquals("常听", hit.playlist)
     }
 
     private fun search() = CachedLyricSearch(directory, { ids -> askedIds += ids; cachedPlaylistSongs })
@@ -284,7 +310,7 @@ class CachedLyricSearchTest {
     }
 
     private fun library(vararg songs: Pair<SongItem, String?>) =
-        LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist) })
+        LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist?.let { LyricPlace(it) }) })
 
     private fun indexFile() = File(directory, "search/index.db")
 

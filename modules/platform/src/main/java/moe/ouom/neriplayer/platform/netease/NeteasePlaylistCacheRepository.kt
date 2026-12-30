@@ -40,6 +40,9 @@ import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRecord
 import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore
 import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord
 
+/** 缓存歌单里的一首歌，[playlistId] 为空时不知道是哪个歌单 */
+data class CachedPlaylistSong(val song: SongItem, val playlistId: Long?, val playlistTitle: String?)
+
 class NeteasePlaylistCacheRepository private constructor(
     private val roomStore: PlatformPlaylistCacheRoomStore,
     private val cacheDir: File
@@ -130,10 +133,10 @@ class NeteasePlaylistCacheRepository private constructor(
         }
     }
 
-    /** 在缓存过的歌单里按编号或歌名找歌，返回歌和它所在的歌单名 */
-    suspend fun findSongs(songIds: Collection<Long>, names: Collection<String>): List<Pair<SongItem, String?>> =
-        roomStore.findTracks(PLATFORM, songIds, names).mapNotNull { (track, playlist) ->
-            track.toSongItem()?.let { it to playlist }
+    /** 在缓存过的歌单里按编号或歌名找歌 */
+    suspend fun findSongs(songIds: Collection<Long>, names: Collection<String>): List<CachedPlaylistSong> =
+        roomStore.findTracks(PLATFORM, songIds, names).mapNotNull { found ->
+            found.track.toSongItem()?.let { CachedPlaylistSong(it, found.playlistId, found.playlistTitle) }
         }
 
     private fun PlatformPlaylistCacheTrackRecord.toSongItem(): SongItem? {

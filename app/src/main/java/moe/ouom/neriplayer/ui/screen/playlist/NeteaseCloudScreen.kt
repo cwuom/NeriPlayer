@@ -49,6 +49,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.Cloud
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberPlaylistSongSearch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.playlistLyricStatus
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -121,7 +123,6 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCloudViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.canQueueNeteaseCloudTracks
-import moe.ouom.neriplayer.util.search.playlistSearchValues
 import kotlin.random.Random
 
 /**
@@ -228,7 +229,6 @@ fun NeteaseCloudScreen(
         query = searchQuery,
         onQueryChange = { searchUiState.query.value = it }
     )
-    val searchContext = rememberPlaylistSearchContext()
     val searchFocusRequester = remember { FocusRequester() }
     var headerSearchFocused by remember { mutableStateOf(false) }
     var dockedSearchFocused by remember { mutableStateOf(false) }
@@ -362,12 +362,8 @@ fun NeteaseCloudScreen(
                     hasTracks = tracks.isNotEmpty(),
                     incomplete = ui.incomplete
                 )
-                val displayedTracks = rememberPlaylistSearchResults(
-                    query = searchQuery,
-                    items = tracks,
-                    tokens = { song -> song.playlistSearchValues(searchContext) },
-                    buildIndex = shouldBuildPlaylistSearchIndex(searchVisible, searchQuery)
-                )
+                val songSearch = rememberPlaylistSongSearch(searchQuery, tracks, searchVisible, offlineMode, complete = !ui.incomplete)
+                val displayedTracks = songSearch.items
                 val listState = rememberSaveable(saver = LazyListState.Saver) {
                     LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
                 }
@@ -529,10 +525,12 @@ fun NeteaseCloudScreen(
                                 // 平常的行不去读封面取色，取色渐变时它们就不用跟着重组
                                 modifier = Modifier.playingRowHighlight(
                                     isCurrent, if (isCurrent) playlistPlayingRowAccent() else Color.Unspecified
-                                )
+                                ),
+                                lyric = songSearch.lyricOf(song)
                             )
                         }
-                        if (displayedTracks.isEmpty() && searchQuery.isNotBlank()) {
+                        playlistLyricStatus(songSearch, coverUrl, offlineMode)
+                        if (songSearch.foundNothing && searchQuery.isNotBlank()) {
                             item(key = "netease_cloud_search_empty") {
                                 Text(
                                     text = stringResource(

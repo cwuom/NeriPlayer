@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistRowLyric
+import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
@@ -87,7 +89,8 @@ internal fun YouTubeMusicSongRow(
     onPlayNext: () -> Unit,
     onAddToQueueEnd: () -> Unit,
     onDownload: () -> Unit,
-    offlineMode: Boolean
+    offlineMode: Boolean,
+    lyric: LyricHit? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -136,6 +139,7 @@ internal fun YouTubeMusicSongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            PlaylistRowLyric(lyric)
         }
 
         YouTubeMusicSongRowTrailing(

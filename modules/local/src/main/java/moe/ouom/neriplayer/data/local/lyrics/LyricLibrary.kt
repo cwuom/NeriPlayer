@@ -13,28 +13,54 @@ import moe.ouom.neriplayer.platform.netease.insight.NeteaseTrackInsightSource
 import org.json.JSONException
 import org.json.JSONObject
 
-/** 曲库里的一首歌，[playlist] 是它所在的歌单名 */
-data class LyricLibrarySong(val song: SongItem, val playlist: String?)
+/**
+ * 歌所在的歌单
+ *
+ * [source] 和 [id] 合起来认出一个歌单：收藏的在线歌单用收藏里存的平台名，本机歌单用 [LOCAL]。
+ * [source] 为空的只有名字，比如播放历史，不能当成歌单打开
+ */
+data class LyricPlace(val name: String, val source: String? = null, val id: Long = 0L) {
+    companion object {
+        const val LOCAL = "local"
+        const val NETEASE = "netease"
+    }
+}
+
+/** 曲库里的一首歌，和它所在的歌单 */
+data class LyricLibrarySong(val song: SongItem, val place: LyricPlace? = null)
 
 /** 按歌词搜到的一首歌。[excerpt] 是对上的那句，这首歌的歌词没核对过时为空；[sameSong] 为 false 时只有歌名一样 */
 data class LyricHit(
     val song: SongItem,
-    val playlist: String?,
+    val places: List<LyricPlace>,
     val excerpt: LyricExcerpt?,
     val sameSong: Boolean = true
 ) {
+    /** 写在结果里的歌单名，同一首歌在几个歌单里时用先给出的那个 */
+    val playlist: String? get() = places.firstOrNull()?.name
+
     /** 是同一首歌，歌词里也确实有这句话 */
     val isCertain: Boolean get() = sameSong && excerpt != null
 }
 
-/** 搜歌词时要看的全部歌曲。同一首歌在几个歌单里时，歌单名用先给出的那个；[complete] 为 false 时还有歌没读出来 */
-class LyricLibrary(songs: Sequence<LyricLibrarySong>, internal val complete: Boolean = true) {
+/**
+ * 搜歌词时要看的全部歌曲。[complete] 为 false 时还有歌没读出来
+ *
+ * [onlyThese] 表示只在这些歌里找，比如一个歌单里：不去看缓存的其他歌单，这里没有的歌词也不算没人要了
+ */
+class LyricLibrary(
+    songs: Sequence<LyricLibrarySong>,
+    internal val complete: Boolean = true,
+    internal val onlyThese: Boolean = false
+) {
     internal val entries: List<LyricLibraryEntry> = LinkedHashMap<String, LyricLibraryEntry>().apply {
-        songs.forEach { item -> getOrPut(item.song.stableKey()) { LyricLibraryEntry(item) }.addLyricsOf(item.song) }
+        songs.forEach { item -> getOrPut(item.song.stableKey()) { LyricLibraryEntry(item.song) }.add(item) }
     }.values.toList()
 }
 
-internal class LyricLibraryEntry(val item: LyricLibrarySong) {
+internal class LyricLibraryEntry(val song: SongItem) {
+    private var places: List<LyricPlace> = emptyList()
+
     /**
      * 歌词编号，以及带着这份歌词的歌
      *
@@ -43,9 +69,12 @@ internal class LyricLibraryEntry(val item: LyricLibrarySong) {
     var lyrics: Map<String, SongItem> = emptyMap()
         private set
 
-    fun addLyricsOf(song: SongItem) = lyricKeysOf(song).forEach { key -> if (key !in lyrics) lyrics = lyrics + (key to song) }
+    fun add(item: LyricLibrarySong) {
+        lyricKeysOf(item.song).forEach { key -> if (key !in lyrics) lyrics = lyrics + (key to item.song) }
+        item.place?.let { if (it !in places) places = places + it }
+    }
 
-    fun toHit(excerpt: LyricExcerpt?, sameSong: Boolean = true) = LyricHit(item.song, item.playlist, excerpt, sameSong)
+    fun toHit(excerpt: LyricExcerpt?, sameSong: Boolean = true) = LyricHit(song, places, excerpt, sameSong)
 }
 
 /** 下载过的歌和它的在线版本是两首，搜出来却完全一样，只留先给出的那首 */

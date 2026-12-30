@@ -62,11 +62,14 @@ class OnlineLyricSearch(
         }
     }
 
-    private suspend fun LyricSongMatcher.songsIn(library: LyricLibrary): List<Found> =
-        if (isEmpty) emptyList() else matchesIn(library.entries + cachedLibrary().entries)
+    private suspend fun LyricSongMatcher.songsIn(library: LyricLibrary): List<Found> = when {
+        isEmpty -> emptyList()
+        library.onlyThese -> matchesIn(library.entries)
+        else -> matchesIn(library.entries + cachedLibrary().entries)
+    }
 
     private fun LyricSongMatcher.matchesIn(entries: List<LyricLibraryEntry>): List<Found> =
-        entries.mapNotNull { entry -> match(entry.item.song, entry.item.song.neteaseLyricId())?.let { Found(entry, it) } }
+        entries.mapNotNull { entry -> match(entry.song, entry.song.neteaseLyricId())?.let { Found(entry, it) } }
 
     private class Found(val entry: LyricLibraryEntry, val match: LyricSongMatch)
 

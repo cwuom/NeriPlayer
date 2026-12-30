@@ -10,7 +10,7 @@ import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheTrack
 import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheTrackEntity
 
 /** signature_secondary 有值的是按账号推荐的歌单，换了账号后旧的还在，不能当成现在这个人的 */
-private const val FIND_TRACKS = "SELECT track.*, cache.title AS playlist_title FROM platform_playlist_cache_track AS track " +
+private const val FIND_TRACKS = "SELECT track.*, cache.source_id AS playlist_id, cache.title AS playlist_title FROM platform_playlist_cache_track AS track " +
     "JOIN platform_playlist_cache AS cache ON cache.platform = track.platform AND cache.cache_key = track.cache_key " +
     "WHERE track.platform = :platform AND cache.signature_secondary IS NULL"
 

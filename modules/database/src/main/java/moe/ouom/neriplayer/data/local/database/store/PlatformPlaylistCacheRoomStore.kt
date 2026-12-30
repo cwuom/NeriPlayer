@@ -42,6 +42,13 @@ data class PlatformPlaylistCacheTrackRecord(
     val artists: List<PlatformPlaylistCacheArtistRecord> = emptyList()
 )
 
+/** 在缓存歌单里找到的歌，和它所在的歌单 */
+data class PlatformPlaylistCacheFoundRecord(
+    val track: PlatformPlaylistCacheTrackRecord,
+    val playlistId: Long?,
+    val playlistTitle: String?
+)
+
 data class PlatformPlaylistCacheArtistRecord(
     val id: Long,
     val name: String
@@ -104,16 +111,16 @@ class PlatformPlaylistCacheRoomStore(
         }
     }
 
-    /** 按编号或歌名找缓存歌单里的歌，返回歌和最近打开过的那个歌单名 */
+    /** 按编号或歌名找缓存歌单里的歌，歌单是最近打开过的那个 */
     suspend fun findTracks(
         platform: String,
         itemIds: Collection<Long>,
         names: Collection<String>
-    ): List<Pair<PlatformPlaylistCacheTrackRecord, String?>> {
+    ): List<PlatformPlaylistCacheFoundRecord> {
         val dao = database.platformPlaylistCacheDao()
         val found = itemIds.distinct().chunked(MAX_QUERY_VALUES).flatMap { dao.findTracksById(platform, it) } +
             names.distinct().chunked(MAX_QUERY_VALUES).flatMap { dao.findTracksByName(platform, it) }
-        return found.map { it.track.toRecord(artists = emptyList()) to it.playlistTitle }
+        return found.map { PlatformPlaylistCacheFoundRecord(it.track.toRecord(artists = emptyList()), it.playlistId, it.playlistTitle) }
     }
 
     suspend fun replace(record: PlatformPlaylistCacheRecord) {

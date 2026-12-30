@@ -82,6 +82,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlin.random.Random
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberPlaylistSongSearch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberLocatedLyric
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.playlistLyricStatus
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.ScrollToLocatedLyric
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -128,7 +132,6 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.favoriteId
-import moe.ouom.neriplayer.util.search.playlistSearchValues
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -288,13 +291,13 @@ fun YouTubeMusicPlaylistDetailScreen(
         favoriteRepo.isFavorite(playlistFavoriteId, "youtubeMusic")
     }
     val resolvedTrackCount = resolvedPlaylist.trackCount.takeIf { it > 0 } ?: visibleTracks.size
-    val searchContext = rememberPlaylistSearchContext()
-    val displayedTracks = rememberPlaylistSearchResults(
-        query = searchQuery,
-        items = visibleTracks,
-        tokens = { song -> song.playlistSearchValues(searchContext) },
-        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
+    val located = rememberLocatedLyric("youtubeMusic", remember(playlist) { playlist.favoriteId() })
+    val songSearch = rememberPlaylistSongSearch(
+        searchQuery, visibleTracks, showSearch, offlineMode, located, complete = requestedAllTracksLoaded
     )
+    val displayedTracks = songSearch.items
+    val fixedItemCount = if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) 3 else 2
+    ScrollToLocatedLyric(located, displayedTracks, listState, songOf = { it }) { resolvePlaylistSongItemIndex(it, fixedItemCount) }
     val currentIndex = rememberPlayingSongIndex(displayedTracks, currentSong)
     val heroSubtitle = listOfNotNull(
         resolvedPlaylist.creatorName.takeIf { it.isNotBlank() },
@@ -628,7 +631,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                             }
                         }
 
-                        displayedTracks.isEmpty() -> {
+                        songSearch.foundNothing -> {
                             item {
                                 PlaylistModernListItemSurface(
                                     coverUrl = resolvedPlaylist.coverUrl,
@@ -693,10 +696,12 @@ fun YouTubeMusicPlaylistDetailScreen(
                                                 )
                                             }
                                         },
-                                        offlineMode = offlineMode
+                                        offlineMode = offlineMode,
+                                        lyric = songSearch.lyricOf(song)
                                     )
                                 }
                             }
+                            playlistLyricStatus(songSearch, resolvedPlaylist.coverUrl, offlineMode)
                         }
                     }
                 }
@@ -710,11 +715,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 listState.animateScrollToItem(
                                     resolvePlaylistSongItemIndex(
                                         songIndex = currentIndex,
-                                        fixedItemCount = if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) {
-                                            3
-                                        } else {
-                                            2
-                                        }
+                                        fixedItemCount = fixedItemCount
                                     )
                                 )
                             }

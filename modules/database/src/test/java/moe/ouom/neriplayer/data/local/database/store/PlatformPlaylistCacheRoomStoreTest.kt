@@ -58,7 +58,10 @@ class PlatformPlaylistCacheRoomStoreTest {
 
         val found = store.findTracks("netease", itemIds = List(1_200) { it.toLong() }, names = listOf("B", "Missing"))
 
-        assertEquals(listOf("A" to "Daily", "B" to "Daily"), found.map { (track, playlist) -> track.name to playlist })
+        assertEquals(
+            listOf(Triple("A", 7L, "Daily"), Triple("B", 7L, "Daily")),
+            found.map { Triple(it.track.name, it.playlistId, it.playlistTitle) }
+        )
         assertEquals(emptyList<Any>(), store.findTracks("bili_favorite", listOf(1L), listOf("A")))
     }
 
@@ -218,7 +221,10 @@ class PlatformPlaylistCacheRoomStoreTest {
         override suspend fun findTracksByName(platform: String, names: List<String>) = found(platform) { it.name in names }
         private fun found(platform: String, matches: (PlatformPlaylistCacheTrackEntity) -> Boolean) = tracks
             .filter { it.platform == platform && matches(it) }
-            .map { PlatformPlaylistCacheFoundTrack(it, caches[platform to it.cacheKey]?.title) }
+            .map { track ->
+                val cache = caches[platform to track.cacheKey]
+                PlatformPlaylistCacheFoundTrack(track, cache?.sourceId, cache?.title)
+            }
         override suspend fun upsertCache(cache: PlatformPlaylistCacheEntity) { caches[cache.platform to cache.cacheKey] = cache }
         override suspend fun insertTracks(tracks: List<PlatformPlaylistCacheTrackEntity>) { this.tracks += tracks }
         override suspend fun insertArtists(artists: List<PlatformPlaylistCacheTrackArtistEntity>) { this.artists += artists }

@@ -23,6 +23,10 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/10
  */
 
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberPlaylistSongSearch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberLocatedLyric
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.playlistLyricStatus
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.ScrollToLocatedLyric
 import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import android.app.Application
 import androidx.activity.compose.BackHandler
@@ -147,7 +151,6 @@ import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewMode
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.util.format.formatPlayCount
-import moe.ouom.neriplayer.util.search.playlistSearchValues
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 专辑和歌单各编各的号，前面加上种类才不会混在一起 */
@@ -441,13 +444,10 @@ fun DetailScreen(
         enter = fadeIn() + slideInVertically { it / 6 },
         exit = fadeOut() + slideOutVertically { it / 6 }
     ) {
-        val searchContext = rememberPlaylistSearchContext()
-        val displayedTracks = rememberPlaylistSearchResults(
-            query = searchQuery,
-            items = tracks,
-            tokens = { song -> song.playlistSearchValues(searchContext) },
-            buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
-        )
+        val located = rememberLocatedLyric(playlistSource, playlistId)
+        val songSearch = rememberPlaylistSongSearch(searchQuery, tracks, showSearch, offlineMode, located, complete = !ui.loading)
+        val displayedTracks = songSearch.items
+        ScrollToLocatedLyric(located, displayedTracks, listState, songOf = { it }) { resolvePlaylistSongItemIndex(it) }
         SelectionTrayHost(
             selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection,
             SelectionTools(
@@ -819,10 +819,12 @@ fun DetailScreen(
                                                 onPlayNext = { PlayerManager.addToQueueNext(item) },
                                                 onAddToQueueEnd = { PlayerManager.addToQueueEnd(item) },
                                                 snackbarHostState = snackbarHostState,
-                                                offlineMode = offlineMode
+                                                offlineMode = offlineMode,
+                                                lyric = songSearch.lyricOf(item)
                                             )
                                         }
                                     }
+                                    playlistLyricStatus(songSearch, displayCoverUrl, offlineMode)
                                 }
                             }
                         }

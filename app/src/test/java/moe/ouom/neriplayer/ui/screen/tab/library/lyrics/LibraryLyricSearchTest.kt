@@ -206,6 +206,6 @@ class LibraryLyricSearchTest {
     private fun names() = search.view.hits.map { it.song.name }
 
     private fun hit(id: Long, name: String) = LyricHit(
-        SongItem(id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null), null, null
+        SongItem(id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null), emptyList(), null
     )
 }

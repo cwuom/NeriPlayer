@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistRowLyric
+import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +70,7 @@ internal fun PlaylistModernSongRow(
     compact: Boolean = false,
     sortHint: String? = null,
     caption: String? = null,
+    lyric: LyricHit? = null,
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -139,6 +142,7 @@ internal fun PlaylistModernSongRow(
                             color = playlistModernListSecondaryContentColor()
                         )
                     }
+                    PlaylistRowLyric(lyric)
                 }
             }
             if (selectionMode) {

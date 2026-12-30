@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.playlistLyricStatus
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionAction
@@ -522,6 +523,7 @@ internal fun LocalPlaylistDetailModernContent(
                             downloadPresenceVersion = downloadPresenceVersion,
                             isDragging = isDragging,
                             sortHint = sortHint,
+                            lyric = songSearch.lyricOf(song),
                             modifier = Modifier.graphicsLayer {
                                 scaleX = rowScale
                                 scaleY = rowScale
@@ -734,6 +736,7 @@ internal fun LocalPlaylistDetailModernContent(
                         }
                     }
                 }
+                playlistLyricStatus(songSearch, headerCover, offlineMode)
             },
             overlays = {
                 if (showHistorySheet) {

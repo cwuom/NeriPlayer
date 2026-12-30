@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/10
  */
 
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistRowLyric
+import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
 import moe.ouom.neriplayer.ui.animation.rememberPlayingBarsState
 import android.content.ClipData
@@ -109,7 +111,8 @@ internal fun SongRow(
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lyric: LyricHit? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -151,6 +154,7 @@ internal fun SongRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = playlistModernListSecondaryContentColor()
             )
+            PlaylistRowLyric(lyric)
         }
 
         SongRowTrailing(
