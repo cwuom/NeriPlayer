@@ -666,6 +666,36 @@ class NeteaseRoamingStationTest {
     }
 
     @Test
+    fun `after a failed refill a song freed from the list is reason enough to try again`() = runTest {
+        var calls = 0
+        var offline = false
+        val env = StationEnv(this, batches = {
+            if (offline) throw IOException("offline")
+            if (calls++ == 0) List(4) { song(it + 1L) } else listOf(song(9))
+        })
+        val list = env.dislike(disliked(song(8)), disliked(song(9)))
+        env.station.start(mode)
+        runCurrent()
+
+        offline = true
+        env.port.moveTo(index = 1)
+        runCurrent()
+        assertEquals(2, env.fetchCount)
+        list.entries.value += disliked(song(77))
+        runCurrent()
+        assertEquals("one more on the list helps nothing", 2, env.fetchCount)
+        list.entries.value = listOf(disliked(song(9)), disliked(song(77)))
+        runCurrent()
+        assertEquals("tried once and still offline", 3, env.fetchCount)
+
+        offline = false
+        list.entries.value = listOf(disliked(song(77)))
+        runCurrent()
+        assertEquals(listOf(1L, 2L, 3L, 4L, 9L), env.port.queue.value.map { it.id })
+        assertEquals(4, env.fetchCount)
+    }
+
+    @Test
     fun `stop goes idle and no longer refills`() = runTest {
         val env = StationEnv(this)
         env.station.start(mode)

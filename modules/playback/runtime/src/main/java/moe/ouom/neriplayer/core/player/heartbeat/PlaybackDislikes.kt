@@ -74,8 +74,10 @@ class PlaybackDislikes(
     }
 
     private fun publishBlocked(list: List<DislikeEntry>, now: Long) {
-        val next = list.filter { it.isBlockingAt(now) }
-            .flatMapTo(HashSet()) { entry -> listOfNotNull(entry.key, entry.numberedArtistNameKey).map { it to entry.kind } }
+        // 直接按名字记的歌手拦得更多，有编号的歌也拦，所以要和按编号记的名字键分开
+        val next = list.filter { it.isBlockingAt(now) }.flatMapTo(HashSet()) { entry ->
+            listOfNotNull(entry.key, entry.numberedArtistNameKey?.let { "title:$it" }).map { it to entry.kind }
+        }
         val previous = blockedKeys.value
         if (next == previous) return
         blockedKeys.value = next

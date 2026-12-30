@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.heartbeat
 
 import java.io.IOException
 import kotlin.random.Random
+import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
@@ -192,6 +193,24 @@ class PlaybackDislikesTest {
         fixture.entries.value = listOf(entry.copy(title = "other", coverUrl = "https://c.test/1.jpg"))
         fixture.settle()
         assertEquals("the same name to the player", changes + 1, fixture.blockingChanges)
+    }
+
+    @Test
+    fun `the name of a numbered artist blocks more once it is on the list itself`() {
+        val numbered = DislikeEntry("netease-artist:7", DislikeKind.ARTIST, permanent = true, title = "DC")
+        val fixture = DislikesFixture(numbered)
+        var more = 0
+        fixture.onMoreBlocked = { more++ }
+        val namesake = queuedSong(9L, artist = "DC").copy(neteaseArtists = listOf(NeteaseArtistSummary(9L, "DC")))
+        assertFalse(fixture.dislikes.blocks(namesake))
+        val changes = fixture.blockingChanges
+        fixture.entries.value = listOf(numbered, dislikedArtist("dc"))
+        fixture.settle()
+        assertTrue(fixture.dislikes.blocks(namesake))
+        assertEquals("the next song has to be picked again", changes + 1 to 1, fixture.blockingChanges to more)
+        fixture.entries.value = listOf(numbered)
+        fixture.settle()
+        assertEquals("and again when the name is taken off", changes + 2 to 1, fixture.blockingChanges to more)
     }
 
     @Test

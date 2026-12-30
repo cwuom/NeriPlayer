@@ -80,10 +80,10 @@ The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackD
 - Fetched songs are first compared with what already played, then screened. A blocked song does not enter the queue and is not remembered as played, so it can come back once it is allowed again.
 - Every song is screened with the list as it is when the song arrives, so a change made while waiting for the network counts.
 - A refill makes at most `ROAMING_MAX_FETCH_ROUNDS` requests, and a batch emptied by the list adds none. When two requests in a row, without what already played, bring the same blocked songs it stops asking, because some mods always answer with the same batch. The order does not matter.
-- If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for one of the songs it just blocked to be allowed again; on the last song the user is told as well.
+- If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for one of the songs it just blocked to be allowed again; on the last song the user is told as well. When a request fails, for example offline, nobody knows what it would have brought, so anything that is allowed again is tried at once.
 - Only songs that will play count as "left in the queue", so disliking upcoming songs fetches more right away.
 
-- Songs a mod adds at the end of the queue (`queueEnding`) are screened the same way. One last song counts one skip per entry at most, and the mod is asked again only when one of those songs is allowed again. See `EmptiedAnswers`.
+- Songs a mod adds at the end of the queue (`queueEnding`) are screened the same way. One last song counts one skip per entry at most, and the mod is asked again only when one of those songs is allowed again, no matter which of its answers brought it. See `EmptiedAnswers`.
 
 **Play queue**
 

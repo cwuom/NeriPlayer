@@ -56,6 +56,23 @@ class EmptiedAnswersTest {
     }
 
     @Test
+    fun `a second answer keeps waiting for the songs of the first`() = runTest {
+        val answers = answers()
+        val rounds = mutableListOf<Int>()
+        backgroundScope.launch { answers.retries.collect { rounds += it } }
+        answers.askingAt("last")
+        answers.hold(listOf(song(1), song(2)))
+        answers.hold(listOf(song(2), song(3)))
+        runCurrent()
+        entries.value = listOf(disliked(2), disliked(3))
+        runCurrent()
+        assertEquals("song 1 came with the first answer", listOf(0, 1), rounds)
+        entries.value = listOf(disliked(2))
+        runCurrent()
+        assertEquals("song 3 came with the second one", listOf(0, 1, 2), rounds)
+    }
+
+    @Test
     fun `one end of the queue counts one skip for each entry however often the mod is asked`() = runTest {
         val first = disliked(1).copy(permanent = false, suppressCount = 3)
         val second = disliked(2).copy(permanent = false, suppressCount = 3)

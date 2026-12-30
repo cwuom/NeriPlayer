@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
 
@@ -39,8 +41,6 @@ internal class EmptiedAnswers(private val dislikes: PlaybackDislikes?) {
         held.value = emptyList()
     }
 
-    /** 答来的 [songs] 全被拦下了。什么也没答时，之前拦下的还留着 */
-    fun hold(songs: List<SongItem>) {
-        if (songs.isNotEmpty()) held.value = songs
-    }
+    /** 答来的 [songs] 全被拦下了。之前拦下的还留着，这次没有答到的也一样 */
+    fun hold(songs: List<SongItem>) = held.update { (it + songs).distinctBy(HeartbeatSongIdentity::identityKey) }
 }

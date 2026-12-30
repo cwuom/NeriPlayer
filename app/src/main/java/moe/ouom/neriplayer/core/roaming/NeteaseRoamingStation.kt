@@ -122,11 +122,18 @@ internal class RoamingStation<Mode : Any>(
         /** 用来判断队列是否还归这个场景、以及给新一批去重 */
         val songIds = LinkedHashSet<Long>()
 
-        /** 补歌失败后同一首歌上不再重试，等切到下一首再试，免得弱网下连续打接口 */
+        /** 补歌失败后同一首歌上不再重试，等切到下一首或名单里有放出来的再试，免得弱网下连续打接口 */
         var refillBlockedAtSongId: Long? = null
 
         /** 上次补歌取到、却全被名单拦下的歌。其中有放出来的，同一首歌上也值得再试一次，不然只剩一首时再也补不上 */
         var held = emptyList<SongItem>()
+
+        /** 上次补歌没有取成（例如断网）时名单拦着哪些。不知道本来会取到什么，所以放出来任何一首都值得马上再试 */
+        var blockedAtFailure: Set<Any>? = null
+
+        /** 上次补歌以后，名单里有没有放出来的。[blocked] 是现在拦着的 */
+        fun hasFreed(blocked: Set<Any>, dislikes: PlaybackDislikes?): Boolean =
+            held.any { dislikes?.blocks(it) == false } || blockedAtFailure?.let(blocked::containsAll) == false
     }
 
     private sealed interface OpenResult {
@@ -231,11 +238,10 @@ internal class RoamingStation<Mode : Any>(
         if (session.held.isEmpty()) session.refillBlockedAtSongId = null
         // 播放中把后面的歌标成不喜欢，能放的可能就不够了，所以拦着的歌变了也要重新数
         val dislikeChanges: Flow<Set<Any>> = port.dislikes?.blocked ?: flowOf(emptySet())
-        combine(port.queue, port.currentSong, dislikeChanges) { queue, current, _ -> queue to current }.first { (queue, current) ->
+        combine(port.queue, port.currentSong, dislikeChanges, ::Triple).first { (queue, current, blocked) ->
             if (!isStillPlaying(session, queue)) return@first true
             val currentId = current?.id
-            val freed = session.held.any { port.dislikes?.blocks(it) == false }
-            if (currentId == null || currentId == session.refillBlockedAtSongId && !freed) return@first false
+            if (currentId == null || currentId == session.refillBlockedAtSongId && !session.hasFreed(blocked, port.dislikes)) return@first false
             val remaining = remainingAfter(queue, currentId)
             if (remaining <= ROAMING_REFILL_THRESHOLD) {
                 val added = runCatching { collectNewSongs(session, target = 1) }
@@ -249,6 +255,7 @@ internal class RoamingStation<Mode : Any>(
                         added?.used()
                         session.refillBlockedAtSongId = currentId
                         session.held = if (added?.disliked == true) added.held else emptyList()
+                        session.blockedAtFailure = blocked.takeIf { added == null }
                         // 放完这首就没有了，说一声是名单拦的，不然看着像电台自己停了
                         if (session.held.isNotEmpty() && remaining == 0) onFailure(session.mode, NeteaseRoamingFailure.ALL_DISLIKED, null)
                     }
