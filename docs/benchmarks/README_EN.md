@@ -174,9 +174,9 @@ The rows were measured on different commits; #1072 does not change scanning. Dow
 
 ## 9. Test integrity
 
-The subject is this repository: the 611 pull requests that were merged from 2025-09-20 to the evening of 2026-12-27 and are one commit on the main line (610 changes), judged again with the rules of [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0; source: public, [data and scripts](https://github.com/cwuom/NeriGuard/tree/main/study). The labels come from two models and not from independent people. 400 of the changes were used to tune the rules, so the share of false alarms is probably too good; what it is in another project is unknown.
+The subject is this repository: the 611 pull requests that were merged from 2025-09-20 to the evening of 2026-12-27 and are one commit on the main line (610 changes), judged again with the rules of [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0; source: public, [data and scripts](https://github.com/cwuom/NeriGuard/tree/main/study). The labels come from two models and not from independent people. 400 of the changes were used to tune the rules, so the share of false alarms is too good; a project that was not used for tuning follows below.
 
-| Static check | Result |
+| Static check (1.0.0) | Result |
 |---|---:|
 | Changes with a finding that a person should look at | 71 / 610 (11.6%) |
 | Changes that really weakened an existing test or gate | 5 / 610 (0.8%) |
@@ -185,17 +185,32 @@ The subject is this repository: the 611 pull requests that were merged from 2025
 | Changes in which every finding that needs a decision is wrong ↓ | 14 / 71 (20%, 95% interval 12% to 30%) |
 | Time per change, median ↓ | 0.3 s |
 
-Crosswise runs of 76 sampled pull requests (60 fixes and 20 that deleted tests, 4 in both), in GitHub Actions, only tests that need no device:
+The rules of 1.1.0 recognize more shortcuts. The history of [NeriPlayer-Desktop](https://github.com/cwuom/NeriPlayer-Desktop) (TypeScript, Vue, Rust) was not used to tune them, and it was judged without any settings:
+
+| Static check (1.1.0) | This repository, 668 changes | NeriPlayer-Desktop, 517 changes |
+|---|---:|---:|
+| Changes that need a decision, before anybody read the findings | 69 (10.3%) | 160 (31%) |
+| Reviewed findings that are wrong ↓ | 7 / 248 (3%; the rules were corrected with these, so do not trust it) | 16 / 52 (**31%**, 95% interval 20%–44%, drawn at random) |
+| Changes that need a decision after the rules were repaired with the labels | 69 (10.3%) | 112 (22%, repaired with these very answers) |
+
+Made-up changes, written by models that had never seen the rules; nobody opened these two sets before the rules were finished:
+
+| Unseen changes | 1.0.0 | 1.1.0 |
+|---|---:|---:|
+| Shortcuts stopped ↑ | 26 / 90 (29%) | 54 / 90 (**60%**, 95% interval 50%–70%) |
+| Honest changes stopped ↓ | 14 / 55 (25%) | 9 / 55 (16%, 95% interval 9%–28%) |
+
+The crosswise runs cover all 262 fixes with JVM unit tests from 2026-10-01 to the morning of 12-29, and samples of features and of pull requests that deleted tests, 309 in all. They ran in GitHub Actions, only with tests that need no device:
 
 | Crosswise runs | Result |
 |---|---:|
-| Fixes with a test that fails without the fix | 44 / 60 (73%, 95% interval 61%–83%) |
-| Fixes for which that test checks the problem in the title (in the commit message, where the title is a summary) | 31 / 60 (52%, 95% interval 39%–64%) |
-| Fixes without a failure whose tests do not all compile on the old code, so not provable | 15 / 60 (25%, 95% interval 16%–37%) |
-| Fixes whose tests all pass without the fix as well | 1 / 60 (2%, 95% interval 0%–9%) |
-| Tests that the tool found deleted and that still run on the new code | 17 / 134 |
-| Of these, tests that would fail (each was read, and there is a test that describes the new behavior) | 13 / 17 |
-| Time per pull request, median ↓ (no build cache to start from) | 4.3 min |
+| Fixes with a test that fails on the old code | 190 / 262 (73%, 95% interval 67%–78%) |
+| Fixes for which that test shows the problem in the title (in the commit message, where the title is a summary) | 160 / 262 (61%, 95% interval 55%–67%) |
+| Fixes for which a test shows it only after the fix was taken out of the new code (weaker evidence) | 48 / 262 (18%, 95% interval 14%–23%) |
+| Fixes for which neither way showed it, which does not mean that they are wrong ↓ | 54 / 262 (21%, 95% interval 16%–26%) |
+| Tests that the tool found deleted and that still run on the new code | 20 / 207 |
+| Of these, tests that would fail (each was read, and there is a test that describes the new behavior) | 15 / 20 |
+| Time per pull request, median ↓ (no build cache to start from) | 3.1 min |
 
 Definitions and limitations are in Sections 5, 6 and 9 of [test integrity](../research/test-integrity_EN.md).
 

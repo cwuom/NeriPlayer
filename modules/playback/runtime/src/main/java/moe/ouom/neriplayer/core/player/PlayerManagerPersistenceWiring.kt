@@ -300,16 +300,12 @@ internal object PlayerManagerPersistenceWiring {
 
     fun createSongCustomMetadata(
         engine: PlayerEngineHandles,
-        nowPlaying: NowPlayingStateOwner,
-        queueStore: PlayerQueueStateStore,
         publication: SongMetadataPublication,
         assetWriter: LocalSongAssetWriter,
         mutations: SongMetadataMutations,
         localMetadataBaseline: LocalMetadataBaseline
     ): SongCustomMetadata = SongCustomMetadata(
         engine = engine,
-        nowPlaying = nowPlaying,
-        queueStore = queueStore,
         publication = publication,
         assetWriter = assetWriter,
         mutations = mutations,

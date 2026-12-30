@@ -477,7 +477,7 @@ object PlayerManager {
     private val metadataPublication = PlayerManagerPersistenceWiring.createSongMetadataPublication(runtimeSession, nowPlaying, queueStore, playbackAttempt, listenTogetherGate, statePersistence, mutations)
     private val localAssetsOwner = PlayerManagerPersistenceWiring.createLocalSongAssetWriter(engine, runtimeSession, nowPlaying, queueStore, playbackResume, playbackAttempt, metadataPublication, mutations, localMetadataBaseline)
     internal val localAssets get() = localAssetsOwner
-    private val customMetadata = PlayerManagerPersistenceWiring.createSongCustomMetadata(engine, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline)
+    private val customMetadata = PlayerManagerPersistenceWiring.createSongCustomMetadata(engine, metadataPublication, localAssets, mutations, localMetadataBaseline)
     /** 歌单批量补全歌名、封面和歌词时，保存每一首都走这里 */
     val songCompletion = PlayerManagerPersistenceWiring.createSongCompletionWriter(nowPlaying, queueStore, metadataPublication, mutations)
     private val lyricPersistenceOwner = PlayerManagerPersistenceWiring.createSongLyricPersistence(engine, runtimeSession, nowPlaying, queueStore, statePersistence, localAssets, mutations, localMetadataBaseline)

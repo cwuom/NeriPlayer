@@ -17,9 +17,6 @@ import sys
 import tempfile
 import time
 
-sys.path.append(str(Path(__file__).resolve().parents[2] / ".github/scripts"))
-from retry_on_network_failure import FAILURE_START, NETWORK_FAILURE  # noqa: E402
-
 
 SOURCE = "https://github.com/cwuom/NeriGuard"
 WORKFLOW = Path(".github/workflows/change_guard.yml")
@@ -29,22 +26,15 @@ OF_A_REPOSITORY = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR
 # 一次抖动不该让整个作业变红；一直连不上还是算失败
 DOWNLOAD_PAUSES = (5, 20)
 DOWNLOAD_SECONDS = 120
-# NeriGuard 记下的退出码
-UNFINISHED = {124: "ran out of time", 127: "could not be started"}
-# 被信号结束：Popen 记成负数，经过 shell 脚本的记成 128 以上
-KILLED = {134, 137, 139, 143}
-LOST_PROCESS = re.compile(r"[Dd]aemon (?:has )?disappeared|OutOfMemoryError|No space left on device|"
-                          r"finished with non-zero exit value (?:134|137|139|143)\b")
 # 作业限 90 分钟，准备环境用掉 2 分钟左右，结束后还要上传日志
 COMPARISONS = 3
+BROKE_OFF = 2
 COMPARISON_SECONDS = 80 * 60
 # 正常的一次对比通常 5 分钟，最长 14 分钟；剩下的时间比这还少就不再开始
+# 拿掉修复和让代码答错最多各加 10 分钟，因此超时的话和没再开始一样，都算没比成
 ONE_COMPARISON_SECONDS = 15 * 60
 NEW_TESTS = "new tests on the old code"
 OLD_TESTS = "old tests on the new code"
-CONTROL = "old tests on the old code"
-# NeriGuard 把没有答案的旧测试列在一起：“标识: 失败原因”是在旧代码上没能核对的；文件名、单独的标识和借用另一版辅助代码的，是和新代码对不上
-UNCONFIRMED = re.compile(rf"(?!{CONTROL}: )([^:]+): (?!ran with the (?:old|new) version of )")
 # -P：工作区里碰巧同名的文件不能顶替它的模块；路径不放进环境变量，不然 verify 启动的测试也会找到这些模块
 START = "import sys; sys.path.insert(0, sys.argv.pop(1)); from neriguard.cli import main; sys.exit(main())"
 
@@ -123,28 +113,10 @@ def interpreter():
     raise RuntimeError("NeriGuard needs Python 3.11 or newer")
 
 
-def interruption(run):
-    """Return why a run broke off, when the reason lies outside the code, or ""."""
-    code = run["exit_code"]
-    if code in UNFINISHED:
-        return UNFINISHED[code]
-    if code < 0 or code in KILLED:
-        return "was killed"
-    if not code or not run["problem"]:
-        return ""
-    log = Path(run["log"])
-    lines = (log.read_text(encoding="utf-8", errors="replace") if log.is_file() else run["problem"]).splitlines()
-    # 测试自己的输出里也会有网络错误，只看 Gradle 最后的说明；没有说明就是 Gradle 自己都没能启动
-    explanation = "\n".join(lines[next((index for index, line in enumerate(lines) if FAILURE_START.search(line)), 0):])
-    if NETWORK_FAILURE.search(explanation):
-        return "lost the network"
-    return "lost its process" if LOST_PROCESS.search(explanation) else ""
-
-
-def unfinished(report):
+def unfinished(report, code):
     """Return what a comparison could not find out for reasons that are not in the code.
 
-    NeriGuard only calls that not provable or not comparable, which looks like a pass.
+    NeriGuard ends with 2 when a run broke off. That the old tests of a refactoring gave no result, it may only list, which looks like a pass.
     """
     if not report.is_file():
         return ["there is no report"]
@@ -152,23 +124,19 @@ def unfinished(report):
     refactoring = done["intent"] == "refactor"
     found = []
     for run in done["runs"]:
-        reason = interruption(run) or (unanswered(run) if refactoring else "")
+        # 拿掉修复、让代码答错的那几轮有自己的时限，没跑完不算断，这时也不会以 2 结束
+        reason = run["interrupted"] if code == BROKE_OFF else unanswered(run) if refactoring else ""
         if reason:
             found.append(f"{run['experiment']}: {run['tool']} {reason} (see {Path(run['log']).name})")
-    if refactoring and not found:
-        lists = (one["tests"] for one in done.get("evidence", ()) if one["kind"] == "incomparable")
-        found = [f"{test[1]} failed and gave no result on the old code, so nobody knows whether the refactoring broke it"
-                 for tests in lists for test in map(UNCONFIRMED.match, tests) if test]
     return found
 
 
 def unanswered(run):
     """Return why a run of the old tests says nothing about a refactoring, or "". They are its only proof that the behavior is the same."""
-    if run["experiment"] not in (OLD_TESTS, CONTROL):
+    # 在旧代码上重跑失败的旧测试而没有答案时，NeriGuard 自己就会拦下重构
+    if run["experiment"] != OLD_TESTS:
         return ""
     # 不看退出码：测试被跳过或者没有报告时，Gradle 照样以 0 结束
-    if run["experiment"] == CONTROL and not run["passed"] + run["failed"]:
-        return "could not repeat the failed tests, so nobody knows whether the refactoring broke them"
     if run["skipped"] and not run["passed"] + run["failed"] + run["unusable"]:
         return "skipped every test"
     return run["problem"].partition("\n")[0]
@@ -215,10 +183,11 @@ def compared(root, start, report, target):
             print("::warning title=Comparison broke off::There is no time left in this job", file=sys.stderr, flush=True)
             break
         # 没比完就退出时，上一次的报告留着
-        if target and code in (0, 1) and report.is_file():
+        if target and code in (0, 1, BROKE_OFF) and report.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(report, target)
-        problems = unfinished(report) if code == 0 else []
+        # 没法开始时也以 2 结束，但没有报告，重来也没用
+        problems = unfinished(report, code) if code == 0 or code == BROKE_OFF and report.is_file() else []
         if not problems:
             untried = only_untried_tests_are_left(report) if code == 0 else []
             if untried:
@@ -237,7 +206,7 @@ def compared(root, start, report, target):
           + f"The comparison did not finish (attempts: {attempt}), so nobody knows its result. When the network, a killed process or the time was "
           + ("the reason, rerun this job; it needs no new commit. The logs are in the artifact old-and-new-behavior." if in_ci else "the reason, run it again."),
           file=sys.stderr, flush=True)
-    return 2
+    return BROKE_OFF
 
 
 def command(root, arguments):
