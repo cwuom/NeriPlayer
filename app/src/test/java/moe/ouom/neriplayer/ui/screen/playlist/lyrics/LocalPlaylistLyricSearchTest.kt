@@ -11,8 +11,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
@@ -29,6 +36,7 @@ import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
 import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
+import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +45,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -47,26 +57,29 @@ import org.robolectric.annotation.GraphicsMode
 class LocalPlaylistLyricSearchTest {
     @get:Rule val compose = createComposeRule()
     private val application = ApplicationProvider.getApplicationContext<Application>()
-    private val repository by lazy { LocalPlaylistRepository.getInstance(application) }
+    private val playlist = LocalPlaylist(id = 77L, name = "Lyric search", songs = MutableList(80) { song(it + 1) })
     private val played = mutableListOf<Pair<Int, String>>()
-    private lateinit var playlist: LocalPlaylist
+    private val owner = object : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
 
     @Before
-    fun createPlaylist() {
+    fun preparePlaylist() {
         startTestContainer(application)
         LocalMediaHostAccess.bind(
             downloads = AndroidLocalMediaDownloads, covers = AndroidLocalMediaCovers, crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
         )
-        playlist = runBlocking {
-            assertTrue(repository.awaitInitialized())
-            repository.createPlaylistWithPreparedSongs("Lyric search", List(80) { song(it + 1) })
-        }
+        // JVM 上没有 AndroidKeyStore，真实的歌单仓库会拒绝写入
+        val repository = mock(LocalPlaylistRepository::class.java)
+        `when`(repository.playlists).thenReturn(MutableStateFlow(listOf(playlist)))
+        `when`(repository.initializationReadyFlow).thenReturn(MutableStateFlow(true))
+        runBlocking { `when`(repository.awaitInitialized()).thenReturn(true) }
+        val viewModel = LocalPlaylistDetailViewModel(application, { null }, {}) { repository }
+        ViewModelProvider.create(owner, viewModelFactory { initializer { viewModel } })[LocalPlaylistDetailViewModel::class]
     }
 
     @After
-    fun deletePlaylist() {
-        runBlocking { repository.deletePlaylist(playlist.id) }
-    }
+    fun clearViewModel() = compose.runOnIdle { owner.viewModelStore.clear() }
 
     @Test
     fun `a line of lyrics finds the song and the whole playlist is played from it`() {
@@ -99,7 +112,7 @@ class LocalPlaylistLyricSearchTest {
     }
 
     private fun show(locator: LyricLocator) = compose.setContent {
-        CompositionLocalProvider(LocalLyricLocator provides locator) {
+        CompositionLocalProvider(LocalLyricLocator provides locator, LocalViewModelStoreOwner provides owner) {
             MaterialTheme {
                 LocalPlaylistDetailScreen(
                     playlistId = playlist.id, onBack = {}, offlineMode = true,

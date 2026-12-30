@@ -1603,6 +1603,7 @@
       "moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase",
       "moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase$Companion",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheArtistRecord",
+      "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheFoundRecord",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRecord",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord",
@@ -1660,6 +1661,9 @@
       "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
       "java.util.HashSet"
     ],
+    "reasons": {
+      "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheFoundRecord": "按歌词找歌时要知道缓存歌单的编号，才能打开那个歌单"
+    },
     "bridges": {},
     "descriptor_only": [],
     "excluded_packages": [
