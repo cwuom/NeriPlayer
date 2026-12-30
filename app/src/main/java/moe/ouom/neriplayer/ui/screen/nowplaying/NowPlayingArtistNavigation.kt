@@ -17,10 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -147,8 +147,8 @@ internal fun resolveArtistNavigationTarget(
     localOnlyMode: Boolean = false
 ): ArtistNavigationTarget {
     if (song == null) return ArtistNavigationTarget.NONE
-    if (offlineMode || localOnlyMode) {
-        return if (song.isLocalSong()) ArtistNavigationTarget.LOCAL_ARTIST else ArtistNavigationTarget.NONE
+    if ((offlineMode || localOnlyMode) && song.isLocalSong()) {
+        return ArtistNavigationTarget.LOCAL_ARTIST
     }
     return when {
         isBiliUploaderNavigationSource(song) -> ArtistNavigationTarget.BILI_UPLOADER
@@ -229,7 +229,7 @@ internal class LocalArtistNavigationState(
 
 @Composable
 internal fun rememberLocalArtistNavigationState(
-    currentSong: () -> SongItem?,
+    currentSongState: State<SongItem?>,
     currentSongKey: String?,
     onNavigateUp: () -> Unit,
     snackbarHostState: SnackbarHostState,
@@ -238,11 +238,10 @@ internal fun rememberLocalArtistNavigationState(
     val context = LocalContext.current
     val resources = LocalResources.current
     val onEnterLocalArtist = LocalLocalArtistNavigator.current
-    val latestCurrentSong by rememberUpdatedState(currentSong)
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
-    val state = remember(repo, onEnterLocalArtist, onNavigateUp, snackbarHostState, scope, resources) {
+    val state = remember(currentSongState, repo, onEnterLocalArtist, onNavigateUp, snackbarHostState, scope, resources) {
         LocalArtistNavigationState(
-            currentSong = { latestCurrentSong() },
+            currentSong = { currentSongState.value },
             onEnterLocalArtist = onEnterLocalArtist,
             onNavigateUp = onNavigateUp,
             resolveCandidates = { song ->

@@ -102,7 +102,8 @@ class NowPlayingArtistNavigationTest {
 
         assertEquals(ArtistNavigationTarget.LOCAL_ARTIST, resolveArtistNavigationTarget(managedNeteaseDownload, offlineMode = true))
         assertEquals(ArtistNavigationTarget.LOCAL_ARTIST, resolveArtistNavigationTarget(managedNeteaseDownload, offlineMode = false, localOnlyMode = true))
-        assertEquals(ArtistNavigationTarget.NONE, resolveArtistNavigationTarget(neteaseOnline, offlineMode = true))
+        assertEquals(ArtistNavigationTarget.NETEASE_ARTIST, resolveArtistNavigationTarget(neteaseOnline, offlineMode = true))
+        assertEquals(ArtistNavigationTarget.NETEASE_ARTIST, resolveArtistNavigationTarget(neteaseOnline, offlineMode = false, localOnlyMode = true))
         assertEquals(ArtistNavigationTarget.NONE, resolveArtistNavigationTarget(serverSong, offlineMode = false, localOnlyMode = true))
     }
 

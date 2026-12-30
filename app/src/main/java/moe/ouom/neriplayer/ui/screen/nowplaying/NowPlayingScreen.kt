@@ -768,7 +768,7 @@ fun NowPlayingScreen(
     var resolvingBiliUploader by remember { mutableStateOf(false) }
     var resolvingYouTubeCreator by remember { mutableStateOf(false) }
     val localArtistNavigation = rememberLocalArtistNavigationState(
-        currentSong = { currentSong },
+        currentSongState = pagePlayback.currentSong,
         currentSongKey = currentSong?.stableKey(),
         onNavigateUp = onNavigateUp,
         snackbarHostState = snackbarHostState,
@@ -903,9 +903,8 @@ fun NowPlayingScreen(
     val localOnlyMode = rememberLocalOnlySetting()
     val openCurrentArtist: () -> Unit = {
         val song = currentSong
-        if (!offlineMode && !localOnlyMode && song != null && openModArtist(song)) {
-            Unit
-        } else {
+        val preferLocalArtist = (offlineMode || localOnlyMode) && song?.isLocalSong() == true
+        if (preferLocalArtist || song == null || !openModArtist(song)) {
             when (
                 resolveArtistNavigationTarget(
                     song = song,
