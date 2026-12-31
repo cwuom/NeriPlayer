@@ -66,6 +66,16 @@ class NeteaseSourceWriterTest {
     }
 
     @Test
+    fun `invalid or cancelled additions stop before opening an account session`() = runTest {
+        assertTrue(writer.add(91L, 0L, allIds) { true }.isEmpty())
+        assertTrue(writer.add(91L, 42L, emptyList()) { true }.isEmpty())
+        assertTrue(writer.add(91L, 42L, listOf(-1L, 0L)) { true }.isEmpty())
+        assertTrue(writer.add(91L, 42L, allIds) { false }.isEmpty())
+        assertTrue(writer.add(0L, 42L, allIds) { true }.isEmpty())
+        verify(client, never()).openFavoriteSession(once = true)
+    }
+
+    @Test
     fun `partial results contain only accepted ids and uncertain batches are never resent`() = runTest {
         `when`(client.getPlaylistDetailCancellable(91L, 1, 0)).thenReturn(owned)
         `when`(session.addToPlaylist(91L, firstBatch)).thenReturn(success)
