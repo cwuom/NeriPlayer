@@ -15,7 +15,7 @@ internal class OpenVocals(val windows: VocalWindows, private val onClose: () -> 
 }
 
 /** 整首听一遍，返回空表示这次没轮到解码器或者被停下了 */
-internal fun interface SongListener {
+internal interface SongListener {
     fun <R : Any> listen(audio: TrackAudio, consumer: (sampleRate: Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R?
 }
 
