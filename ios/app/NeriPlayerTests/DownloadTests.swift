@@ -364,15 +364,152 @@ struct DownloadTests {
         transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: "A.mp3", attempt: UUID()))
         let withdrawn = ObjectIdentifier(try #require(transfer.tasks["k"]))
         transfer.cancel("k", preservingProgress: false)
-        #expect(try !transfer.place(late, at: target, for: withdrawn))
+        #expect(try transfer.place(late, at: target, for: withdrawn) == nil)
         #expect(try Data(contentsOf: target) == Data("new".utf8))
 
         transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: "A.mp3", attempt: UUID()))
         let current = ObjectIdentifier(try #require(transfer.tasks["k"]))
-        #expect(try transfer.place(late, at: target, for: current))
-        #expect(try Data(contentsOf: target) == Data("old".utf8))
+        let placed = try #require(try transfer.place(late, at: target, for: current))
+        #expect(placed.lastPathComponent == "A (1).mp3", "名字已经被占了就往后排，不盖掉别人的")
+        #expect(try Data(contentsOf: placed) == Data("old".utf8))
+        #expect(try Data(contentsOf: target) == Data("new".utf8))
         transfer.cancel("k", preservingProgress: false)
         queue.isSuspended = false
+    }
+
+    /// 从本机的服务器真的下一首，给出最后的结果
+    private func outcome(from server: RangeServer, bytes: Int, fileName: String) async throws -> DownloadTransfer.Event {
+        let transfer = DownloadTransfer(configuration: .ephemeral)
+        var result: DownloadTransfer.Event?
+        transfer.onEvent = { event in
+            if case .progress = event { return }
+            result = result ?? event
+        }
+        var request = URLRequest(url: server.url)
+        request.setValue("bytes=0-\(bytes - 1)", forHTTPHeaderField: "Range")
+        transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: fileName, attempt: UUID()))
+        for _ in 0..<500 where result == nil { try await Task.sleep(for: .milliseconds(20)) }
+        return try #require(result)
+    }
+
+    /// 下载的时候用户从“文件”应用放进来一个同名的，那是他的，不能盖掉
+    @Test func aFileTheUserPutThereIsKept() async throws {
+        let body = Data(repeating: 7, count: 4096), name = "test-\(UUID().uuidString)"
+        let mine = DownloadManager.folder.appending(path: "\(name).mp3"), ours = DownloadManager.folder.appending(path: "\(name) (1).mp3")
+        defer { for file in [mine, ours] { try? FileManager.default.removeItem(at: file) } }
+        try Data("mine".utf8).write(to: mine)
+        let result = try await outcome(from: RangeServer(body, type: "audio/mpeg"), bytes: body.count, fileName: mine.lastPathComponent)
+        #expect(try Data(contentsOf: mine) == Data("mine".utf8))
+        guard case .finished(let job, 4096) = result else { Issue.record("\(result)"); return }
+        #expect(job.fileName == ours.lastPathComponent, "记录里写的要是真正放下的那个")
+        #expect(try Data(contentsOf: ours) == body)
+    }
+
+    /// 只给了一段又没写明一共有多长，说不准是不是整首
+    @Test func aPieceOfUnknownLengthIsNotASong() async throws {
+        let server = try await RangeServer(Data(repeating: 7, count: 4096), type: "audio/mpeg"), name = "test-\(UUID().uuidString).mp3"
+        server.manner.withLock { $0 = .unknownTotal }
+        defer { try? FileManager.default.removeItem(at: DownloadManager.folder.appending(path: name)) }
+        let result = try await outcome(from: server, bytes: 1024, fileName: name)
+        guard case .failed(_, .badResponse) = result else { Issue.record("\(result)"); return }
+        #expect(!FileManager.default.fileExists(atPath: DownloadManager.folder.appending(path: name).path))
+    }
+
+    /// “用移动网络继续下载”只管这时排着的，重启也还算数，设置里的偏好和以后再加的不受影响
+    @Test func continuingOverCellularCountsForTheseSongsOnly() async throws {
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store), transfers = Transfers()
+        settings.download.parallel = 1
+        let queue = await manager(transfers, settings: settings)
+        let first = song("9300000001"), second = song("9300000002"), later = song("9300000003")
+        queue.networkChanged(online: true, cellular: true)
+        queue.add([first])
+        queue.add([second], wifiOnly: true)
+        #expect(queue.isWaitingForWifi && transfers.requests.isEmpty)
+        queue.continueOverCellular()
+        await transfers.waitForRequests(1)
+        #expect(transfers.requests.last?.job.key == first.key && transfers.requests.last?.overCellular == true)
+        #expect(!settings.download.overCellular && !queue.isWaitingForWifi)
+
+        queue.add([later])
+        #expect(queue.isWaitingForWifi)
+        queue.cancel([first.key])
+        await transfers.waitForRequests(2)
+        #expect(transfers.requests.last?.job.key == second.key && transfers.requests.last?.overCellular == true)
+
+        let restored = await manager(transfers, settings: settings)
+        restored.networkChanged(online: true, cellular: true)
+        await transfers.waitForRequests(3)
+        #expect(transfers.requests.last?.job.key == second.key && transfers.requests.last?.overCellular == true)
+        restored.cancel([second.key])
+        for _ in 0..<50 { await Task.yield() }
+        #expect(transfers.requests.count == 3 && restored.state(of: later) == .waiting, "后来加的还等着 Wi-Fi")
+        // 下完或者取消以后再下，要重新问
+        restored.add([second])
+        for _ in 0..<50 { await Task.yield() }
+        #expect(transfers.requests.count == 3 && restored.isWaitingForWifi)
+        restored.cancelAll()
+    }
+
+    /// 上一版留下的排队清单和交给系统的下载接着用，不重新下，也不改用户放开流量的设置
+    @Test func theQueueOfTheLastReleaseGoesOn() async throws {
+        func old(_ id: String) -> String {
+            #"{\"platform\":\"NETEASE\",\"id\":\"\#(id)\",\"title\":\"旧\",\"artist\":\"\",\"album\":\"\",\"durationMs\":1000}"#
+        }
+        let ids = ["9400000001", "9400000002", "9400000003", "9400000004"]
+        let queued = """
+        [{"song":"\(old(ids[0]))","wifiOnly":false},{"song":"\(old(ids[1]))","wifiOnly":true},
+        {"song":"\(old(ids[2]))","wifiOnly":false,"failure":"UNAVAILABLE"},{"song":"\(old(ids[3]))","wifiOnly":false}]
+        """
+        try Data(queued.utf8).write(to: scratch.folder.appending(path: "queue.json"))
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store), transfers = Transfers()
+        settings.download.overCellular = true
+        let handedOver = try JSONDecoder().decode(DownloadJob.self, from: Data(#"{"key":"netease:\#(ids[3])","song":"","fileName":"旧.mp3"}"#.utf8))
+        transfers.restored = [(handedOver, true)]
+        let queue = await manager(transfers, settings: settings)
+        #expect(queue.pending.map(\.song.id) == ids)
+        #expect(queue.state(of: song(ids[2])) == .failed(.unavailable))
+        #expect(queue.state(of: song(ids[3])) == .running(0) && transfers.cancelled.isEmpty)
+        queue.networkChanged(online: true, cellular: true)
+        await transfers.waitForRequests(1)
+        #expect(transfers.requests.map(\.job.key) == [song(ids[0]).key] && transfers.requests.first?.overCellular == true)
+        #expect(queue.state(of: song(ids[1])) == .waiting && queue.isWaitingForWifi, "自动下的收藏还是只走 Wi-Fi")
+        #expect(settings.download.overCellular)
+
+        // 装回上一版，它读这份清单时也要认得
+        struct Old: Decodable { var song: String, wifiOnly: Bool, failure: String? }
+        let saved = try JSONDecoder().decode([Old].self, from: Data(contentsOf: scratch.folder.appending(path: "queue.json")))
+        #expect(saved.map(\.wifiOnly) == [false, true, false, false])
+        queue.cancelAll()
+    }
+
+    /// 单 P 视频有带分 P 和不带的两种编号，下过一种就算下过了
+    @Test func aVideoDownloadedUnderItsOtherNumberIsNotDownloadedAgain() async throws {
+        func video(part: Int64, length: Int64) -> Song {
+            Song(
+                platform: .bilibili, id: "BV1test00001", title: "视频", artist: "", album: "", durationMs: length, coverUrl: nil, artists: [], albumId: nil,
+                partId: part, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+            )
+        }
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let saved = video(part: 11, length: 212_000), found = video(part: 0, length: 213_000), longer = video(part: 0, length: 900_000)
+        let file = DownloadManager.folder.appending(path: "test-\(UUID().uuidString).m4a")
+        try Data(repeating: 1, count: 64).write(to: file)
+        try await app.core.saveDownload(record: DownloadRecord(song: saved, fileName: file.lastPathComponent, sizeBytes: 64, mimeType: nil, quality: nil))
+        let queue = await manager(Transfers(), settings: AppSettings(store: store))
+        #expect(queue.isDownloaded(saved) && queue.isDownloaded(found) && !queue.isDownloaded(longer))
+        queue.add([found])
+        #expect(queue.pending.isEmpty)
+        try await queue.delete(found)
+        #expect(!FileManager.default.fileExists(atPath: file.path) && !queue.isDownloaded(saved))
+        #expect(try await app.core.downloads().allSatisfy { $0.song.id != saved.id })
+        queue.add([found])
+        #expect(queue.pending.count == 1)
+        queue.cancelAll()
     }
 
     /// 编号跟着任务交给系统，重启以后还认得；旧版本交出去的没有编号，也读得出来

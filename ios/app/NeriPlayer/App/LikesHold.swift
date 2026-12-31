@@ -7,6 +7,8 @@ final class LikesHold {
     private let onEnd: @MainActor () async -> Void
     private var timer: Task<Void, Never>?
     private var works = 0
+    /// 账号只换回来一半，不知道会对到谁那里，全换回来之前一直停着
+    private var isStuck = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     init(wait: Duration = .seconds(10), onStart: @escaping @MainActor () -> Void = {}, onEnd: @escaping @MainActor () async -> Void) {
@@ -15,7 +17,7 @@ final class LikesHold {
         self.onEnd = onEnd
     }
 
-    var isOn: Bool { timer != nil || works > 0 }
+    var isOn: Bool { timer != nil || works > 0 || isStuck }
 
     /// 从现在算起再等一会儿
     func start() {
@@ -25,7 +27,7 @@ final class LikesHold {
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             timer = nil
-            if works == 0 { await onEnd() }
+            if works == 0, !isStuck { await onEnd() }
         }
     }
 
@@ -43,6 +45,18 @@ final class LikesHold {
         }
         try await work()
     }
+
+    /// 把账号换回去。没能全换回来就一直停着，再来一次做成了才放开
+    func takeBack(_ rewind: () async throws -> Void) async throws {
+        do { try await during(rewind) } catch {
+            isStuck = true
+            throw error
+        }
+        release()
+    }
+
+    /// 账号整个换好了，之前停在一半的不算了
+    func release() { isStuck = false }
 
     /// 等正在换的账号换完
     func settled() async {

@@ -42,6 +42,8 @@ class LoginArchive internal constructor(
     private val vault: CredentialVault,
     private val library: LibraryStore,
     private val sync: CloudSync,
+    /** 换 YouTube 的登录时用它，给它的动作返回换上的那份。正在续期的会先等完，不能把旧登录又写回来 */
+    private val swapYouTube: suspend (change: suspend () -> String?) -> Unit,
     private val onRestored: suspend () -> Unit
 ) {
     @Throws(NeriException::class, CancellationException::class)
@@ -59,11 +61,11 @@ class LoginArchive internal constructor(
     suspend fun restore(text: String) = guarded {
         val saved = decode(text)
         try {
-            // 可能要等正在跑的同步，所以先换它。钥匙串换完马上就重新读，不让还没换掉的那个登录趁这时候把续期的写回来
+            // 可能要等正在跑的同步，所以先换它
             sync.restoreTargets(saved.sync)
             for (key in KEYS) {
                 val secret = saved.secrets[key]?.let { if (key == MusicCore.KEY_SERVERS) withSavedServers(it) else it } ?: continue
-                vault.replace(key, secret) { library.setValue(profileKey(key), saved.profiles[key]) }
+                replace(key, secret, saved.profiles[key])
             }
         } finally {
             onRestored()
@@ -90,13 +92,18 @@ class LoginArchive internal constructor(
                 if (key == MusicCore.KEY_SERVERS) {
                     given.secrets[key]?.let { removeServers(it, saved.secrets[key]) }
                 } else if (isStillImported(key, given)) {
-                    vault.replace(key, saved.secrets[key]) { library.setValue(profileKey(key), saved.profiles[key]) }
+                    replace(key, saved.secrets[key], saved.profiles[key])
                 }
             }
         } finally {
             onRestored()
         }
         failure?.let { throw it }
+    }
+
+    private suspend fun replace(key: String, secret: String?, profile: String?) {
+        suspend fun change() = vault.replace(key, secret) { library.setValue(profileKey(key), profile) }
+        if (key == MusicCore.KEY_YOUTUBE) swapYouTube { change(); secret } else change()
     }
 
     /** YouTube 的登录信息隔一会儿自己就会换，内容不一样时看还是不是同一次登录 */
