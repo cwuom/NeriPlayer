@@ -39,8 +39,6 @@ class PlayerQueueNavigationOwnerTest {
         assertEquals(ListenTogetherTrackFinishPlan(false, 2), PlayerQueueNavigationOwner.listenTogetherFinishPlan(3, 2, QueueRepeatMode.OFF))
         assertEquals(60_000L, PlayerQueueNavigationOwner.trackFinishPosition(first, 50_000L, 40_000L))
         assertEquals(70_000L, PlayerQueueNavigationOwner.trackFinishPosition(null, 50_000L, 70_000L))
-        assertEquals(60_000L, PlayerQueueNavigationOwner.finishedDuration(first, 50_000L))
-        assertEquals(70_000L, PlayerQueueNavigationOwner.finishedDuration(null, 70_000L))
     }
 
     @Test

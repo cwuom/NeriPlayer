@@ -22,10 +22,13 @@ import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,8 +75,9 @@ internal fun PlaylistModernSongRow(
     modifier: Modifier = Modifier,
     isDragging: Boolean = false,
     compact: Boolean = false,
-    sortHint: String? = null,
-    caption: String? = null,
+    /** 第二行最前面的小标签：排序的依据，或者上次听到哪 */
+    hint: String? = null,
+    caption: SongCaption? = null,
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -139,7 +143,7 @@ internal fun PlaylistModernSongRow(
                     )
                     if (compact) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            sortHint?.let { PlaylistSortHintBadge(it, current) }
+                            hint?.let { PlaylistHintBadge(it, current) }
                             SongDownloadSubtitle(
                                 text = song.displayArtist(), downloaded = downloaded,
                                 modifier = Modifier.weight(1f), color = playlistModernListSecondaryContentColor()
@@ -148,20 +152,13 @@ internal fun PlaylistModernSongRow(
                             Text(formatDuration(song.durationMs), style = MaterialTheme.typography.bodySmall,
                                 color = playlistModernListSecondaryContentColor())
                         }
-                    } else if (sortHint != null) {
+                    } else if (hint != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            PlaylistSortHintBadge(sortHint, current)
-                            SongDownloadSubtitle(
-                                text = song.displayArtist(), downloaded = downloaded,
-                                modifier = Modifier.weight(1f),
-                                color = playlistModernListSecondaryContentColor()
-                            )
+                            PlaylistHintBadge(hint, current)
+                            SongSecondLine(song, caption, downloaded, Modifier.weight(1f), afterHint = true)
                         }
                     } else {
-                        SongDownloadSubtitle(
-                            text = song.disabledReason ?: caption ?: song.displayArtist(), downloaded = downloaded,
-                            color = playlistModernListSecondaryContentColor()
-                        )
+                        SongSecondLine(song, caption, downloaded)
                     }
                 }
             }
@@ -182,6 +179,8 @@ internal fun PlaylistModernSongRow(
                         } else if (!compact) {
                             Text(
                                 formatDuration(song.durationMs),
+                                // 第二行写满时，不和时长挨在一起
+                                modifier = Modifier.padding(start = 8.dp),
                                 color = playlistModernListSecondaryContentColor(),
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -194,18 +193,68 @@ internal fun PlaylistModernSongRow(
     }
 }
 
-/** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序 */
+/** 代替歌手写在第二行的内容。[extra] 是次要的一段，放不下就不显示 */
+internal data class SongCaption(val text: String, val extra: String? = null)
+
+/** 放不了的歌只写原因。[afterHint] 时前面的小标签占了位置，[caption] 的每一段都是放得下才写 */
 @Composable
-private fun PlaylistSortHintBadge(text: String, current: Boolean) {
-    val accent = if (current) playlistSongTitleColor(true) else playlistReadableAccentColor()
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = accent,
-        maxLines = 1,
-        modifier = Modifier
-            .padding(end = 6.dp)
-            .background(accent.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp)
+private fun SongSecondLine(
+    song: SongItem, caption: SongCaption?, downloaded: Boolean, modifier: Modifier = Modifier, afterHint: Boolean = false
+) {
+    val shown = song.disabledReason?.let { SongCaption(it) } ?: caption ?: SongCaption(song.displayArtist())
+    val wholeOnly = afterHint && shown === caption
+    SongDownloadSubtitle(
+        text = if (wholeOnly) "" else shown.text,
+        downloaded = downloaded,
+        modifier = modifier,
+        color = playlistModernListSecondaryContentColor(),
+        extra = listOfNotNull(shown.text.takeIf { wholeOnly }, shown.extra)
     )
 }
+
+/** 第二行：[hint] 是排在 [line] 前面的小标签 */
+@Composable
+internal fun HintedSongLine(hint: String?, current: Boolean, line: @Composable () -> Unit) {
+    if (hint == null) return line()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PlaylistHintBadge(hint, current)
+        line()
+    }
+}
+
+private val HintTime = Regex("""\d+(:\d{2})+""")
+
+/**
+ * 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪，窄屏上写不下时只写时间
+ */
+@Composable
+internal fun PlaylistHintBadge(text: String, current: Boolean = false) {
+    val accent = if (current) playlistSongTitleColor(true) else playlistReadableAccentColor()
+    val time = remember(text) { HintTime.find(text)?.value }
+    Layout(
+        content = {
+            HintText(text, accent)
+            // 读屏一直念上面完整的那句
+            if (time != null) HintText(time, accent, Modifier.clearAndSetSemantics {})
+        }
+    ) { hints, constraints ->
+        val whole = hints.first()
+        val hint = if (whole.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth) whole else hints.last()
+        val shown = hint.measure(constraints.copy(minWidth = 0))
+        layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
+    }
+}
+
+@Composable
+private fun HintText(text: String, accent: Color, modifier: Modifier = Modifier) = Text(
+    text = text,
+    style = MaterialTheme.typography.labelSmall,
+    color = accent,
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
+    modifier = modifier
+        .padding(end = 6.dp)
+        .background(accent.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+        .padding(horizontal = 6.dp, vertical = 1.dp)
+)

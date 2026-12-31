@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import moe.ouom.neriplayer.ui.settings.SettingsHighlight
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
@@ -153,6 +154,19 @@ class SettingsHomeSectionControlsTest {
             verify(repository).setInternationalHomeSectionVisible(ids.SPOTLIGHT, false)
             verify(repository).setInternationalHomeSectionVisible(ids.CONTINUE, false)
             verify(repository).setInternationalHomeSectionVisible(ids.FEED, true)
+        }
+    }
+
+    @Test
+    fun podcastsTurnedOffAreNotListedButKeepTheirPlace() {
+        val ids = HomeMajorSectionIds
+        val saved = listOf(ids.CONTINUE, ids.PODCAST, ids.TRENDING, ids.RADAR, ids.RECOMMENDED, ids.BILIBILI)
+        render(initial.copy(majorOrder = saved, podcastEnabled = false))
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.podcast_tab)).assertDoesNotExist()
+        move(CoreCommonR.string.player_continue, CoreCommonR.string.home_move_down)
+        composeRule.waitForIdle()
+        runBlocking {
+            verify(repository).setHomeMajorOrder(listOf(ids.TRENDING, ids.PODCAST, ids.CONTINUE, ids.RADAR, ids.RECOMMENDED, ids.BILIBILI))
         }
     }
 

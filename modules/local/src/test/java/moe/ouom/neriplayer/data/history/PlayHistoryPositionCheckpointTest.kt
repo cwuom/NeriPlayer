@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistorySyncPreferences
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistoryUpdateMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -72,6 +73,19 @@ class PlayHistoryPositionCheckpointTest {
         Fixture(this).use { restarted ->
             assertEquals(75_000L, restarted.repository.rememberedPlaybackPosition(song(2)))
             assertEquals(listOf(25L, 1L), restarted.repository.syncSnapshot().map { it.playedAt })
+        }
+    }
+
+    @Test
+    fun `a whole list can be looked up at once and matches asking one by one`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(2, 60_000L, now = 10L)
+
+            val positionOf = fixture.repository.rememberedPlaybackPositions()
+
+            val songs = (1L..3L).map(::song)
+            assertEquals(listOf(0L, 60_000L, 0L), songs.map(positionOf))
+            assertEquals(songs.map(fixture.repository::rememberedPlaybackPosition), songs.map(positionOf))
         }
     }
 
@@ -186,6 +200,62 @@ class PlayHistoryPositionCheckpointTest {
 
             assertEquals(60_000L, store.readIfRoomPrimary()?.single()?.resumePositionMs)
             assertEquals(60_000L, fixture.repository.rememberedPlaybackPosition(song(2)))
+        }
+    }
+
+    @Test
+    fun `a list finds its most recently played song by identity`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(2, 60_000L, now = 10L)
+            fixture.checkpoint(1, 30_000L, now = 20L)
+
+            val songs = listOf(song(3), song(1), song(2))
+            assertEquals(
+                LastPlayedInList(song(1)),
+                fixture.repository.lastPlayedAmong(songs)
+            )
+            assertEquals(
+                LastPlayedInList(song(2)),
+                fixture.repository.lastPlayedAmong(listOf(song(3), song(2)))
+            )
+            assertNull("a song with the same id but another album is not the played one", fixture.repository.lastPlayedAmong(listOf(song(1).copy(album = "other"))))
+            assertNull(fixture.repository.lastPlayedAmong(listOf(song(9))))
+            assertNull(fixture.repository.lastPlayedAmong(emptyList()))
+        }
+    }
+
+    @Test
+    fun `an older song does not stand in for one that is still to load`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(1, 30_000L, now = 10L)
+            fixture.checkpoint(12, 60_000L, now = 20L)
+            fixture.checkpoint(30, 60_000L, now = 30L)
+
+            val belongsHere = { song: SongItem -> song.id < 20L }
+            assertNull("song 12 comes with the next page", fixture.repository.lastPlayedAmong(listOf(song(1), song(2)), toCome = belongsHere))
+            assertEquals(
+                LastPlayedInList(song(12)),
+                fixture.repository.lastPlayedAmong(listOf(song(1), song(2), song(12)), toCome = belongsHere)
+            )
+        }
+    }
+
+    @Test
+    fun `a list whose rows stand for more than one song says which row was played`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(1, 30_000L, now = 10L)
+            fixture.checkpoint(12, 60_000L, now = 20L)
+
+            val rows = listOf(song(1), song(2))
+            val byLastDigit = { song: SongItem -> song.id % 10 }
+            assertEquals(
+                "song 12 belongs to the row of song 2",
+                LastPlayedInList(song(2), whole = false), fixture.repository.lastPlayedAmong(rows, byLastDigit)
+            )
+            assertEquals(
+                "songs without a row key are matched as they are",
+                LastPlayedInList(song(1)), fixture.repository.lastPlayedAmong(rows, rowKey = { null })
+            )
         }
     }
 

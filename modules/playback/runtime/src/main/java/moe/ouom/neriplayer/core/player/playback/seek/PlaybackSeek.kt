@@ -71,7 +71,8 @@ internal class PlaybackSeek(
                 port.persistLongFormPlaybackProgress(
                     song = currentSong,
                     positionMs = resolvedPositionMs,
-                    durationMs = durationMs
+                    durationMs = durationMs,
+                    source = commandSource
                 )
                 persistence.scheduleStatePersist(
                     positionMs = resolvedPositionMs,
@@ -206,7 +207,8 @@ internal class PlaybackSeek(
         port.persistLongFormPlaybackProgress(
             song = preparedSeek.song,
             positionMs = positionMs,
-            durationMs = preparedSeek.durationMs
+            durationMs = preparedSeek.durationMs,
+            source = commandSource
         )
         persistence.scheduleStatePersist(
             positionMs = preparedSeek.pendingAction.persistPositionMs,
@@ -266,7 +268,7 @@ internal interface PlaybackSeekPort {
     fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean
     fun debugStackHint(): String
     fun moveRetryPosition(song: SongItem, positionMs: Long)
-    fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long)
+    fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long, source: PlaybackCommandSource)
     fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>? = null, currentIndex: Int? = null, positionMs: Long? = null, shouldPlay: Boolean? = null)
     fun refreshCurrentSongUrl(resumePositionMs: Long, allowFallback: Boolean, reason: String, bypassCooldown: Boolean, resumePlaybackAfterRefresh: Boolean, resumedPlaybackCommandSource: PlaybackCommandSource?, youtubeRecoveryStrategy: YouTubePlaybackRecoveryStrategy?)
 }

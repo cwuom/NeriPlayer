@@ -8,7 +8,7 @@ data class UsageEntry(
     val name: String,
     val picUrl: String?,
     val trackCount: Int,
-    val source: String, // "netease" | "neteaseAlbum" | "bili" | "local" | "localArtist" | "youtubeMusic"
+    val source: String, // "netease" | "neteaseAlbum" | "bili" | "local" | "localArtist" | "youtubeMusic" | "neteasePodcast"
     val lastOpened: Long,
     val openCount: Int,
     val firstOpened: Long = lastOpened,

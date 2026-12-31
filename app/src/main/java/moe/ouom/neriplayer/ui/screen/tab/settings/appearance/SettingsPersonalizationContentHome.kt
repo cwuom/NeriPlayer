@@ -112,8 +112,9 @@ private fun HomeModSettings.rowOf(section: HomeModSection) =
 
 private fun HomeModSection.look(): ImageVector = icon?.let(::modIconVector) ?: Icons.Outlined.Extension
 
-private fun HomeModSettings.editor(saved: List<String>, save: (List<String>) -> Unit) =
-    HomeSectionOrderEditor(homeOrderWithMods(saved, sections.map { it.key })) { save(merged(saved, it)) }
+/** [away] 里的这次不列出来，保存时留在原来的位置 */
+private fun HomeModSettings.editor(saved: List<String>, away: Set<String> = emptySet(), save: (List<String>) -> Unit) =
+    HomeSectionOrderEditor(homeOrderWithMods(saved, sections.map { it.key }) - away) { save(merged(saved, it)) }
 
 private class HomeSectionLayout(
     val rows: Map<String, HomeMajorRow>,
@@ -161,10 +162,11 @@ private fun AppHomeCardsSettingsState.internationalHomeRows(actions: HomeSection
 
 private fun AppHomeCardsSettingsState.homeSectionLayout(international: Boolean, actions: HomeSectionSettingsActions, mods: HomeModSettings) =
     if (international) HomeSectionLayout(
-        internationalHomeRows(actions) + mods.rows(), mods.editor(internationalLayout.order, actions::reorderInternational),
+        internationalHomeRows(actions) + mods.rows(), mods.editor(internationalLayout.order, save = actions::reorderInternational),
         CoreCommonR.string.international_home_sections_desc, "manual:international_home_", actions::setInternationalVisible
     ) else HomeSectionLayout(
-        domesticHomeRows() + mods.rows(), mods.editor(majorOrder, actions::reorderMajor),
+        domesticHomeRows() + mods.rows(),
+        mods.editor(majorOrder, setOf(HomeMajorSectionIds.PODCAST).takeUnless { podcastEnabled }.orEmpty(), actions::reorderMajor),
         CoreCommonR.string.settings_personalization_home_section_desc, "setting:home_card_", actions::setMajorVisible
     )
 
