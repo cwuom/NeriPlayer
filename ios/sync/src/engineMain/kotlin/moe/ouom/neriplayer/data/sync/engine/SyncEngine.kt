@@ -42,6 +42,8 @@ import moe.ouom.neriplayer.data.sync.store.SyncSecrets
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
 import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncBackend
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import okhttp3.OkHttpClient
 
 /** 界面按原因给出提示，原文只写进日志 */
@@ -99,7 +101,7 @@ class SyncEngine private constructor(
     private val gitHubAddress: String
 ) {
     constructor(statePath: String, cachePath: String, secrets: SyncSecrets, local: SyncLocalDataStore, gitHubAddress: String = "https://api.github.com") :
-        this(File(statePath), File(cachePath), secrets, local, OkHttpClient(), gitHubAddress)
+        this(File(statePath), File(cachePath), secrets, local, TrafficCount.client(TrafficSource.SYNC).build(), gitHubAddress)
 
     /** 统计先写进临时文件再合并，几万行也不占内存 */
     companion object {

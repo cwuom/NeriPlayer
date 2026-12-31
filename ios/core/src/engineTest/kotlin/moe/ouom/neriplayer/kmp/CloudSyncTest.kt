@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.kmp.app.LoginArchive
 import moe.ouom.neriplayer.kmp.app.MusicCore
 import moe.ouom.neriplayer.kmp.app.SavedTargets
 import moe.ouom.neriplayer.kmp.app.SyncConnection
+import moe.ouom.neriplayer.kmp.app.SyncPace
 import moe.ouom.neriplayer.kmp.app.SyncTarget
 import moe.ouom.neriplayer.kmp.app.SyncTrouble
 import moe.ouom.neriplayer.kmp.library.Database
@@ -158,6 +159,25 @@ class CloudSyncTest {
         phone.close()
     }
 
+    /** 只在 Wi-Fi 下同步时，同步到一半离开了 Wi-Fi 也一样停下；用户自己点的照常做完 */
+    @Test
+    fun leavingWifiDuringTheRunStopsTheRetries() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        lateinit var sync: CloudSync
+        sync = phone.automatic(this) { target ->
+            calls += target
+            sync.changePace(SyncPace.PAUSED)
+            Result.success(SyncResult(true, "", messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        assertEquals(1, calls.size)
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(3, calls.size)
+        phone.close()
+    }
+
     @Test
     fun aTargetSwitchedOffDuringTheRunStillGetsTheEditsLater() = runTest {
         val phone = Phone("手机")
@@ -218,6 +238,107 @@ class CloudSyncTest {
         assertEquals(both + both, calls)
         sync.syncEdits()
         assertEquals(4, calls.size)
+        phone.close()
+    }
+
+    /** 只让用 Wi-Fi 时，在移动网络上自己不去同步，自己点的照样同步，回到 Wi-Fi 马上补上 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun automaticSyncWaitsForWifiWhenAskedTo() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(backgroundScope) { target -> calls += target; Result.success(SyncResult(true, "ok")) }
+        sync.changePace(SyncPace.PAUSED)
+        sync.start()
+        runCurrent()
+        phone.library.createPlaylist("路上改的")
+        advanceTimeBy(60_000)
+        sync.syncHistory()
+        sync.syncIfStale()
+        sync.syncEdits()
+        runCurrent()
+        assertEquals(emptyList(), calls)
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(listOf(SyncTarget.GITHUB), calls)
+        sync.changePace(SyncPace.FULL)
+        testScheduler.advanceUntilIdle()
+        sync.syncEdits()
+        assertEquals(1, calls.count { it == SyncTarget.WEBDAV }, "攒下的改动只补一次")
+        phone.close()
+    }
+
+    /** 低电量模式里一首接一首地听、慢慢改歌单都不去同步，切到后台和回来时才同步 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun savingPowerOnlySyncsWhenLeavingAndComingBack() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(backgroundScope) { target -> calls += target; Result.success(SyncResult(true, "ok")) }
+        val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
+        // 自己点的排在前面的后面，等它做完就知道之前都同步过什么
+        suspend fun callsSoFar(): List<SyncTarget> {
+            runCurrent()
+            sync.run(SyncTarget.GITHUB)
+            return calls.dropLast(1).also { calls.clear() }
+        }
+        sync.changePace(SyncPace.SPARING)
+        sync.start()
+        advanceTimeBy(20_000)
+        assertEquals(both, callsSoFar(), "打开应用时")
+        phone.library.createPlaylist("听歌时改的")
+        runCurrent()
+        advanceTimeBy(60_000)
+        assertEquals(emptyList(), callsSoFar(), "改动停下来以后")
+        advanceTimeBy(11 * 60_000L)
+        sync.syncHistory()
+        assertEquals(emptyList(), callsSoFar(), "又听了一首")
+        sync.syncEdits()
+        assertEquals(both, callsSoFar(), "切到后台")
+        advanceTimeBy(11 * 60_000L)
+        sync.syncIfStale()
+        assertEquals(both, callsSoFar(), "回到应用")
+        sync.syncHistory()
+        assertEquals(emptyList(), callsSoFar(), "只听歌，没有改动")
+        sync.syncEdits()
+        assertEquals(both, callsSoFar(), "听过的歌切到后台时也要传")
+        sync.syncEdits()
+        assertEquals(emptyList(), callsSoFar(), "传过就不再传")
+        sync.syncHistory()
+        sync.changePace(SyncPace.FULL)
+        assertEquals(both, callsSoFar(), "关掉低电量模式以后补上")
+        phone.close()
+    }
+
+    /** 少同步的这一阵只听过歌，切到后台时没传成，恢复以后要补上，不能当成传过了 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun playsThatFailedToUploadAreStillOwed() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        var isOnline = true
+        val sync = phone.automatic(backgroundScope) { target ->
+            calls += target
+            if (isOnline || target == SyncTarget.GITHUB) Result.success(SyncResult(true, "ok")) else Result.failure(SyncFailure(SyncProblem.OFFLINE, "offline"))
+        }
+        val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
+        sync.changePace(SyncPace.SPARING)
+        // 先建好再启动。启动以后再建，等数据库的工夫启动那次同步就已经跑过了
+        phone.library.createPlaylist("先传一次")
+        sync.start()
+        sync.syncEdits()
+        assertEquals(both, calls)
+        isOnline = false
+        sync.syncHistory()
+        sync.syncEdits()
+        assertEquals(both + both, calls)
+        isOnline = true
+        sync.changePace(SyncPace.FULL)
+        runCurrent()
+        // 恢复时已经开始补了。自己点的排在它后面，等到它就知道前面的整轮都做完了
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(both + both + both + SyncTarget.GITHUB, calls)
+        sync.syncEdits()
+        assertEquals(7, calls.size, "都传到了，不再传")
         phone.close()
     }
 

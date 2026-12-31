@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,6 +26,8 @@ import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.engine.SyncFailure
 import moe.ouom.neriplayer.data.sync.engine.SyncProblem
 import moe.ouom.neriplayer.data.sync.store.SyncSecrets
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.kmp.app.CloudSync
 import moe.ouom.neriplayer.kmp.app.CoreConfig
 import moe.ouom.neriplayer.kmp.app.CredentialVault
@@ -36,6 +39,7 @@ class GitHubConnectionTest {
     private var isPrivate = true
     private var exists = true
     private val asked = mutableListOf<String>()
+    private val moved = AtomicLong()
     private val reached = CompletableDeferred<Unit>()
     private var gate: CountDownLatch? = null
     private val threads = Executors.newCachedThreadPool()
@@ -43,6 +47,7 @@ class GitHubConnectionTest {
         executor = threads
         createContext("/") { exchange ->
             val path = exchange.requestURI.path
+            moved.addAndGet(exchange.requestBody.readAllBytes().size.toLong())
             synchronized(asked) { asked += "${exchange.requestMethod} $path" }
             val (status, body) = when {
                 path == "/user" -> 200 to """{"login":"neri"}"""
@@ -56,6 +61,7 @@ class GitHubConnectionTest {
                 }
             }
             val bytes = body.encodeToByteArray()
+            moved.addAndGet(bytes.size.toLong())
             exchange.sendResponseHeaders(status, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
@@ -77,6 +83,18 @@ class GitHubConnectionTest {
         gate?.countDown()
         server.stop(0)
         threads.shutdownNow()
+    }
+
+    /** 流量统计里要看得到同步用了多少，新建仓库时发出去的也算 */
+    @Test
+    fun whatSyncSendsAndReceivesIsCounted() = runBlocking {
+        TrafficSource.entries.forEach(TrafficCount::take)
+        exists = false
+        assertTrue(engine.connectGitHub("token", "backup").isSuccess)
+        assertTrue(asked.any { it.startsWith("POST") })
+        assertEquals(moved.get(), TrafficCount.take(TrafficSource.SYNC))
+        assertEquals(0, TrafficCount.take(TrafficSource.SYNC))
+        assertEquals(0, TrafficCount.take(TrafficSource.CONTENT))
     }
 
     @Test

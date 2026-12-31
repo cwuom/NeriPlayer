@@ -55,6 +55,8 @@ final class AppModel {
     @ObservationIgnored let recognition: RecognitionModel
     @ObservationIgnored let mods: ModsModel
     @ObservationIgnored let servers: ServersModel
+    @ObservationIgnored let awake: ScreenAwake
+    @ObservationIgnored let wakeup: Wakeup
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
@@ -117,8 +119,11 @@ final class AppModel {
     }
     let podcasts = PodcastSubscriptions()
     private(set) var isOnCellular = false
+    @ObservationIgnored private var isConnected = true
     /// 断网要稳定一会儿才算，切换网络时不闪一下
     private(set) var isOffline = false
+    /// 这个网络开着低数据模式
+    @ObservationIgnored private var isConstrained = false
     @ObservationIgnored private var offlineCheck: Task<Void, Never>?
     private(set) var toast: Toast?
 
@@ -144,10 +149,12 @@ final class AppModel {
         settings = AppSettings()
         // 任何连接建立之前
         NetworkRoute.apply(settings.network)
+        let wakeup = Wakeup()
+        self.wakeup = wakeup
         cache = StreamCache(
             directory: URL.cachesDirectory.appending(path: "streams", directoryHint: .isDirectory),
             limitBytes: settings.cacheLimitBytes
-        )
+        ) { Task { @MainActor in wakeup.ring() } }
         core = Self.sharedCore
         core.keptAudio.files = CachedAudio(cache)
         // 读歌词和写文件要等同一次扫描登记完路径
@@ -156,14 +163,19 @@ final class AppModel {
         local.downloaded = { [weak downloads] in await downloads?.file(of: $0) }
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
-        insights = InsightRunner(core: core, player: player, cache: cache, local: local)
+        awake = ScreenAwake { [player] in player.isAdvancing }
+        player.trackObservers.append { [awake, wakeup] in
+            awake.update()
+            wakeup.ring()
+        }
+        insights = InsightRunner(core: core, player: player, cache: cache, local: local, wakeup: wakeup)
         lyrics = LyricsModel(core: core, player: player, settings: settings, local: local)
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
         settings.insight.apply(to: core.insights)
         core.comments.useGuard(guard: CommentGuard())
-        aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache) { [bridge] in bridge.sound(of: $0) }
+        aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache, wakeup: wakeup) { [bridge] in bridge.sound(of: $0) }
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
@@ -343,6 +355,7 @@ final class AppModel {
         bridge.onDetails = { [weak self] details in
             guard let self else { return }
             player.details = details
+            wakeup.ring()
             if let song = player.song { core.mods.device.soundRead(song: song, codec: details.codec, sampleRateHz: Int32(details.sampleRate), bitDepth: Int32(details.bits)) }
         }
         bridge.onBlocked = { [weak self] in
@@ -360,13 +373,21 @@ final class AppModel {
         }
         network.pathUpdateHandler = { [weak self] path in
             let cellular = path.usesInterfaceType(.cellular) || path.isExpensive
-            let online = path.status == .satisfied, isMetered = path.isExpensive || path.isConstrained
+            let online = path.status == .satisfied, isConstrained = path.isConstrained, isMetered = path.isExpensive || isConstrained
             DispatchQueue.main.async {
+                self?.isConstrained = isConstrained
                 self?.networkChanged(online: online, cellular: cellular)
                 self?.core.mods.device.networkChanged(isOnline: online, isCellular: cellular, isMetered: isMetered)
             }
         }
         network.start(queue: DispatchQueue(label: "moe.ouom.neriplayer.network", qos: .utility))
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.syncPaceChanged()
+                self?.applyPlayback(reload: false)
+            }
+        }
+        syncPaceChanged()
     }
 
     private func accountsChanged(_ state: AccountsState) {
@@ -486,6 +507,7 @@ final class AppModel {
         saveTraffic()
         TrafficMeter.shared.isOnCellular = cellular
         isOnCellular = cellular
+        isConnected = online
         offlineCheck?.cancel()
         if online {
             if isOffline { withAnimation(Motion.gentle) { isOffline = false } }
@@ -497,7 +519,9 @@ final class AppModel {
             }
         }
         applyPlayback(reload: false)
+        syncPaceChanged()
         aligner.set(isOnCellular: cellular)
+        wakeup.ring()
         downloads.networkChanged(online: online, cellular: cellular)
         if online {
             core.player.onNetworkAvailable()
@@ -508,8 +532,23 @@ final class AppModel {
     }
 
     func saveTraffic() {
-        TrafficMeter.shared.add(core.takeReceivedBytes(), .content)
+        let used = core.takeTraffic()
+        TrafficMeter.shared.add(used.content, .content)
+        TrafficMeter.shared.add(used.sync, .sync)
+        TrafficMeter.shared.add(used.mods, .mods)
+        TrafficMeter.shared.add(used.rooms, .rooms)
         TrafficMeter.shared.save()
+    }
+
+    /// 现在能不能自己去同步
+    func syncPaceChanged() {
+        let hasWifi = isConnected && !isOnCellular
+        core.sync.changePace(value: Self.syncPace(wifiOnly: settings.syncsOnWifiOnly, hasWifi: hasWifi, savesPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
+    }
+
+    /// 断着网时也算不能同步，不然白试一次，等 Wi-Fi 真的回来就不再补传了
+    nonisolated static func syncPace(wifiOnly: Bool, hasWifi: Bool, savesPower: Bool) -> SyncPace {
+        if wifiOnly && !hasWifi { .paused } else if savesPower { .sparing } else { .full }
     }
 
     /// 从备份里恢复了设置以后，让各处照新的来
@@ -517,6 +556,7 @@ final class AppModel {
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
+        syncPaceChanged()
         if !likesHold.isOn { servers.setSyncsLikes(settings.syncsServerLikes) }
         NetworkRoute.apply(settings.network)
         Task {
@@ -541,7 +581,8 @@ final class AppModel {
 
     /// 换网络只影响之后的歌；用户在设置里改音质时当前歌立刻换
     func applyPlayback(reload: Bool) {
-        core.player.changeOptions(value: settings.playback.options(onCellular: isOnCellular), reloadCurrent: reload)
+        let savesData = isOnCellular && (isConstrained || ProcessInfo.processInfo.isLowPowerModeEnabled)
+        core.player.changeOptions(value: settings.playback.options(onCellular: isOnCellular, savesData: savesData), reloadCurrent: reload)
     }
 
     // MARK: 播放顺序

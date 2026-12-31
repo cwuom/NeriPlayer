@@ -8,8 +8,11 @@ nonisolated struct InsightSettings: Codable, Equatable, Sendable {
     var findsMood = true
     /// 平台标注和本机分析都有结论时以本机为准，也不再向平台查询
     var prefersAnalysis = false
+    /// 充电时顺便分析下载好的歌
+    var analyzesDownloads = true
 
     var isOn: Bool { marksChorus || findsMood }
+    var analyzesWhileCharging: Bool { isOn && analyzesDownloads }
 
     func apply(to insights: SongInsights) {
         insights.showsChorus = marksChorus
@@ -30,7 +33,7 @@ enum InsightSchedule {
     }
 
     static func plan(_ settings: InsightSettings) {
-        guard settings.isOn else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
+        guard settings.analyzesWhileCharging else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
         let request = BGProcessingTaskRequest(identifier: identifier)
         request.requiresExternalPower = true
         request.earliestBeginDate = .now.addingTimeInterval(15 * 60)

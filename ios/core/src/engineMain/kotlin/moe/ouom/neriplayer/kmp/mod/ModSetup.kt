@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.insight.SongInsights
@@ -39,7 +41,6 @@ import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModRadioPlayer
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModPlayback
-import okhttp3.OkHttpClient
 import moe.ouom.neriplayer.mod.source.ModLikes
 import moe.ouom.neriplayer.mod.source.ModPlays
 import moe.ouom.neriplayer.mod.source.ModSync
@@ -61,7 +62,7 @@ internal fun createMods(
     val effects = ModEffects(ui)
     val host = HostPlayer(player, songs, main, lyricTexts)
     // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
-    val client = OkHttpClient.Builder().build()
+    val client = TrafficCount.client(TrafficSource.MODS).build()
     val platforms = accounts(songs)
     val readAsset = { name: String -> File(config.assetsPath, name).readBytes().decodeToString() }
     lateinit var manager: ModManager
