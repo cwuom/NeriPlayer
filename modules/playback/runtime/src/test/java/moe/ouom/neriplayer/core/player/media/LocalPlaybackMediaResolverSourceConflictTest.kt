@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.media
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.res.AssetFileDescriptor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -46,6 +47,61 @@ class LocalPlaybackMediaResolverSourceConflictTest {
     @Test
     fun `a readable file uri verified against MediaStore retains the preferred source anchor`() {
         assertReadableAliasKeepsPreferred(fileUri = true)
+    }
+
+    @Test
+    fun `a removed MediaStore row does not block playback of the original readable file`() {
+        val context = mock(Context::class.java)
+        val resolver = mock(ContentResolver::class.java)
+        doReturn(resolver).`when`(context).contentResolver
+        val file = directory.newFile("song #1.flac").apply { writeText("audio") }
+        val item = Uri.parse("content://media/external_primary/audio/media/373")
+        doAnswer { MatrixCursor(arrayOf("_data")) }.`when`(resolver).query(eq(item), any(), any(), any(), any())
+        val song = SongItem(
+            id = 7L, name = "Song", artist = "Artist", album = "Album", albumId = 0L,
+            durationMs = 180_000L, coverUrl = null, mediaUri = item.toString(), localFilePath = file.absolutePath,
+            channelId = "local", explicitLocalSourceReference = item.toString()
+        )
+
+        val source = requireNotNull(LocalPlaybackMediaResolver.sourceContext(song, context))
+
+        assertEquals(file.absolutePath, source.reference)
+        assertEquals(true, source.isPlaybackOnly)
+        assertEquals(song.mediaUri, source.anchorFor(song, source.reference))
+        assertNull(source.unverifiedDeclaredReferenceFor(song, source.reference))
+        assertNull(source.anchorFor(song.copy(id = 8L), source.reference))
+
+        doAnswer { throw SecurityException("access revoked") }.`when`(resolver).query(eq(item), any(), any(), any(), any())
+        val denied = requireNotNull(LocalPlaybackMediaResolver.sourceContext(song, context))
+        assertNull(denied.anchorFor(song, denied.reference))
+        assertEquals(song.mediaUri, denied.unverifiedDeclaredReferenceFor(song, denied.reference))
+    }
+
+    @Test
+    fun `a reused readable media id cannot play another song over the indexed original path`() {
+        val context = mock(Context::class.java)
+        val resolver = mock(ContentResolver::class.java)
+        doReturn(resolver).`when`(context).contentResolver
+        val file = directory.newFile("song.flac").apply { writeText("audio") }
+        val item = Uri.parse("content://media/external/audio/media/17")
+        val collection = Uri.parse("content://media/external/audio/media")
+        doAnswer { mock(AssetFileDescriptor::class.java) }.`when`(resolver).openAssetFileDescriptor(item, "r")
+        doAnswer {
+            MatrixCursor(arrayOf("_data")).apply { addRow(arrayOf("/other/song.flac")) }
+        }.`when`(resolver).query(eq(item), any(), any(), any(), any())
+        doAnswer {
+            MatrixCursor(arrayOf("_id", "_data")).apply { addRow(arrayOf<Any>(19L, file.absolutePath)) }
+        }.`when`(resolver).query(collection, arrayOf("_id", "_data"), "_data = ?", arrayOf(file.absolutePath), null)
+        val song = SongItem(
+            id = 7L, name = "Song", artist = "Artist", album = "Album", albumId = 0L,
+            durationMs = 180_000L, coverUrl = null, mediaUri = item.toString(), localFilePath = file.absolutePath,
+            channelId = "local", explicitLocalSourceReference = item.toString()
+        )
+
+        val source = requireNotNull(LocalPlaybackMediaResolver.sourceContext(song, context))
+
+        assertEquals(file.absolutePath, source.reference)
+        assertEquals(true, source.isPlaybackOnly)
     }
 
     @Test

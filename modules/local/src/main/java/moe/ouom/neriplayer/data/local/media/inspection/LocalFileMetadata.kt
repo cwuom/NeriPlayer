@@ -513,9 +513,10 @@ private fun unknownContentInfo(mimeType: String?) = QueriedContentInfo(
 
 private fun queryProviderContentInfo(resolver: ContentResolver, uri: Uri): QueriedContentInfo? {
     val includeRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-    val projection = contentInfoProjection(includeRelativePath, uri.authority == MediaStore.AUTHORITY)
+    val mediaStore = uri.authority == MediaStore.AUTHORITY
+    val projection = contentInfoProjection(includeRelativePath, mediaStore)
     return resolver.query(uri, projection, null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) contentInfoAtCursor(cursor, includeRelativePath) else null
+        if (cursor.moveToFirst()) contentInfoAtCursor(cursor, includeRelativePath, mediaStore) else null
     }
 }
 
@@ -535,13 +536,16 @@ private fun contentInfoProjection(includeRelativePath: Boolean, mediaStore: Bool
     add(MediaStore.Audio.Media.DURATION)
 }.toTypedArray()
 
-private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): QueriedContentInfo {
+private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean, mediaStore: Boolean): QueriedContentInfo {
     val displayName = cursor.getOptionalString(OpenableColumns.DISPLAY_NAME)
     val relativePath = if (includeRelativePath) {
         cursor.getOptionalString(MediaStore.MediaColumns.RELATIVE_PATH)
     } else {
         null
     }
+    val volumeName = if (includeRelativePath) cursor.getOptionalString(MediaStore.MediaColumns.VOLUME_NAME) else null
+    // external 聚合多个存储卷，同名相对路径不能直接指向主存储
+    val allowPrimaryPath = !mediaStore || volumeName == MediaStore.VOLUME_EXTERNAL_PRIMARY
     return QueriedContentInfo(
         displayName = displayName,
         sizeBytes = cursor.getOptionalLong(OpenableColumns.SIZE),
@@ -549,7 +553,7 @@ private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): Q
         lastModifiedMs = cursor.getOptionalLong(MediaStore.MediaColumns.DATE_MODIFIED)?.times(1000),
         filePath = resolveQueryFilePath(
             rawPath = cursor.getOptionalString("_data"),
-            relativePath = relativePath,
+            relativePath = relativePath.takeIf { allowPrimaryPath },
             displayName = displayName
         ),
         relativePath = relativePath,
@@ -557,7 +561,7 @@ private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): Q
         artist = cursor.getOptionalString(MediaStore.Audio.Media.ARTIST),
         album = cursor.getOptionalString(MediaStore.Audio.Media.ALBUM),
         durationMs = cursor.getOptionalLong(MediaStore.Audio.Media.DURATION),
-        volumeName = if (includeRelativePath) cursor.getOptionalString(MediaStore.MediaColumns.VOLUME_NAME) else null
+        volumeName = volumeName
     )
 }
 

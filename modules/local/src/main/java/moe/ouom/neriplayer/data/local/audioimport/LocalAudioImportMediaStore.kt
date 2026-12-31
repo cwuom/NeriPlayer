@@ -6,7 +6,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
-import android.os.Environment
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -21,6 +20,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.document.mediaStoreDocumentVolumeId
+import moe.ouom.neriplayer.data.local.media.inspection.resolveQueryFilePath
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.model.local.LocalAudioScanPhase
@@ -145,21 +145,13 @@ internal fun isMediaStoreRowInFolderScope(
 internal fun resolveScannedFilePath(
     rawPath: String?,
     relativePath: String?,
-    displayName: String?
-): String? {
-    val normalizedRawPath = rawPath
-        ?.substringBefore(" (deleted)")
-        ?.takeIf { it.startsWith("/") && File(it).isFile }
-    if (normalizedRawPath != null) {
-        return normalizedRawPath
-    }
-
-    val safeRelativePath = relativePath?.takeIf { it.isNotBlank() } ?: return null
-    val safeDisplayName = displayName?.takeIf { it.isNotBlank() } ?: return null
-    val reconstructed = File(Environment.getExternalStorageDirectory(), safeRelativePath)
-        .resolve(safeDisplayName)
-    return reconstructed.absolutePath.takeIf { reconstructed.isFile }
-}
+    displayName: String?,
+    volumeName: String? = null
+): String? = resolveQueryFilePath(
+    rawPath = rawPath,
+    relativePath = relativePath.takeIf { volumeName == MediaStore.VOLUME_EXTERNAL_PRIMARY },
+    displayName = displayName
+)?.takeIf { File(it).isFile }
 
 internal fun usableMediaStoreReference(context: Context, uri: Uri, rowOrdinal: Int, resolvedFile: File?): Boolean {
     if (resolvedFile != null) return true
@@ -222,6 +214,7 @@ internal class DeviceMediaStoreScan(
             add(MediaStore.MediaColumns.DISPLAY_NAME)
             if (includeRelativePath) {
                 add(MediaStore.MediaColumns.RELATIVE_PATH)
+                add(MediaStore.MediaColumns.VOLUME_NAME)
             }
             add(MediaStore.MediaColumns.DATE_ADDED)
             add(MediaStore.MediaColumns.DATE_MODIFIED)
@@ -307,9 +300,10 @@ internal class DeviceMediaStoreScan(
         val resolvedPath = resolveScannedFilePath(
             rawPath = columns.dataPath.takeIf { it >= 0 }?.let(cursor::getString),
             relativePath = relativePath,
-            displayName = columns.displayName.takeIf { it >= 0 }?.let(cursor::getString)
+            displayName = columns.displayName.takeIf { it >= 0 }?.let(cursor::getString),
+            volumeName = columns.volumeName.takeIf { it >= 0 }?.let(cursor::getString)
         )
-        val resolvedFile = resolvedPath?.let(::File)?.takeIf(File::isFile)
+        val resolvedFile = resolvedPath?.let(::File)
         val displayName = resolvedFile?.name
             ?: columns.displayName.takeIf { it >= 0 }?.let(cursor::getString)
             ?: contentUri.lastPathSegment
@@ -697,9 +691,10 @@ private class FolderMediaStoreRows(
                 .takeIf { it >= 0 && !cursor.isNull(it) }
                 ?.let(cursor::getString),
             relativePath = rowRelativePath,
-            displayName = displayName
+            displayName = displayName,
+            volumeName = scope.volumeName
         )
-        val resolvedFile = resolvedPath?.let(::File)?.takeIf(File::isFile)
+        val resolvedFile = resolvedPath?.let(::File)
         if (resolvedFile != null) {
             resolvedPathCount++
         }
@@ -845,6 +840,7 @@ private class MediaStoreAudioColumns(cursor: Cursor, includeRelativePath: Boolea
     } else {
         -1
     }
+    val volumeName = if (includeRelativePath) cursor.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME) else -1
     val dateAdded = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
     val dateModified = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
     val dataPath = cursor.getColumnIndex("_data")

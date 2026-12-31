@@ -28,6 +28,17 @@ internal class LocalLibraryFileProbe(
     private val storage: LocalLibraryStorage,
     private val knownVolumes: Set<String>
 ) {
+    private val reassignedRows = HashMap<String, String>()
+
+    fun noteReassignedRow(oldPath: String, reference: String) {
+        reassignedRows[oldPath] = reference
+    }
+
+    private fun canVerifyMediaPath(): Boolean = storage.trustsFilePaths() && storage.canReadAudio()
+
+    fun confirmsMissingPath(path: String): Boolean =
+        canVerifyMediaPath() && stateOfPath(path) == LocalLibraryFileState.MISSING
+
     fun stateOf(song: SongItem): LocalLibraryFileState {
         val path = localLibraryFilePath(song)
         val reference = localLibraryContentReference(song)
@@ -35,6 +46,18 @@ internal class LocalLibraryFileProbe(
         if (pathState == LocalLibraryFileState.PRESENT || reference == null) {
             return pathState ?: LocalLibraryFileState.UNKNOWN
         }
+        // 已确认编号指向另一个文件，能打开这个编号不能说明原文件仍在
+        if (path != null && pathState != null && reassignedRows[path] == reference) {
+            return if (canVerifyMediaPath()) pathState else LocalLibraryFileState.UNKNOWN
+        }
+        return stateOfContent(path, reference, pathState)
+    }
+
+    private fun stateOfContent(
+        path: String?,
+        reference: String,
+        pathState: LocalLibraryFileState?
+    ): LocalLibraryFileState {
         return when (storage.openContent(reference)) {
             LocalLibraryFileState.PRESENT -> LocalLibraryFileState.PRESENT
             LocalLibraryFileState.MISSING -> pathState.takeIf { it == LocalLibraryFileState.MISSING }
@@ -53,7 +76,7 @@ internal class LocalLibraryFileProbe(
         !storage.isVolumeMounted(path) -> LocalLibraryFileState.UNKNOWN
         storage.isAppPrivate(path) -> LocalLibraryFileState.MISSING
         storage.isRestricted(path) -> LocalLibraryFileState.UNKNOWN
-        storage.trustsFilePaths() && storage.canReadAudio() -> LocalLibraryFileState.MISSING
+        canVerifyMediaPath() -> LocalLibraryFileState.MISSING
         else -> LocalLibraryFileState.UNKNOWN
     }
 

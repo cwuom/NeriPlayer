@@ -45,8 +45,11 @@ internal object LocalPlaybackMediaResolver {
         preferred: String?,
         readable: String?
     ): ResolvedLocalMediaSource? {
+        ResolvedLocalMediaSource.recoverReindexedMediaStoreItem(context, song, itemReadable = readable != null && readable == preferred)
+            ?.let { return it }
         if (readable == null) return ResolvedLocalMediaSource.recoverFromFolderGrant(context, song)
-        if (readable != preferred && ResolvedLocalMediaSource.hasConflictingDeclaredFile(context, song)) return null
+        if (readable == preferred) return ResolvedLocalMediaSource.direct(song, readable)
+        if (ResolvedLocalMediaSource.hasConflictingDeclaredFile(context, song)) return null
         return ResolvedLocalMediaSource.verifiedReadableDeclaredFile(context, song, readable)
             ?: ResolvedLocalMediaSource.direct(song, readable)
     }

@@ -139,6 +139,33 @@ class LocalMediaInspectionResolutionTest {
     }
 
     @Test
+    fun `media store details only rebuild primary paths for a confirmed primary volume`() {
+        Robolectric.setupContentProvider(FakeAudioProvider::class.java, MediaStore.AUTHORITY)
+        val uri = Uri.parse("content://media/external/audio/media/7")
+        val file = File(externalMusic, "Track.flac").apply {
+            parentFile!!.mkdirs()
+            writeText("primary")
+        }
+        fun queryVolume(volumeName: String?): QueriedContentInfo {
+            FakeAudioProvider.rows = listOf(
+                mapOf(
+                    OpenableColumns.DISPLAY_NAME to file.name,
+                    MediaStore.MediaColumns.RELATIVE_PATH to "Music/",
+                    MediaStore.MediaColumns.VOLUME_NAME to volumeName
+                )
+            )
+            return queryContentInfo(context, uri)
+        }
+
+        assertNull(queryVolume(null).filePath)
+        val card = queryVolume("1234-abcd")
+        assertNull(card.filePath)
+        assertEquals("Music/", card.relativePath)
+        assertEquals("1234-abcd", card.volumeName)
+        assertEquals(file.absolutePath, queryVolume(MediaStore.VOLUME_EXTERNAL_PRIMARY).filePath)
+    }
+
+    @Test
     fun `empty or failing provider queries fall back to the provider mime type`() {
         val expected = QueriedContentInfo(null, null, "audio/flac", null, null, null, null, null, null, null)
 

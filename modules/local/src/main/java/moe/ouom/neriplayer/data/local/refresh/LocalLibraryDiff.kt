@@ -45,8 +45,24 @@ internal data class LocalLibraryDiff(
     val additions: List<SongItem>,
     val moves: List<LocalLibraryMove>,
     /** 文件在上次扫描之后改动过的歌单条目，以扫描得到的文件键索引 */
-    val modified: Map<String, SongItem>
+    val modified: Map<String, SongItem>,
+    val deferred: Set<String> = emptySet()
 )
+
+/** 旧位置还在或扫描不完整时，先不记录新位置，下次才能重新判断是不是移动 */
+internal fun LocalLibraryDiff.confirmMoves(
+    source: LocalLibrarySource,
+    probe: LocalLibraryFileProbe,
+    complete: Boolean
+): LocalLibraryDiff {
+    if (moves.isEmpty()) return this
+    val (confirmed, uncertain) = moves.partition { move ->
+        val path = localLibraryFilePath(move.entry) ?: return@partition false
+        complete && path in source.files && probe.confirmsMissingPath(path)
+    }
+    if (uncertain.isEmpty()) return this
+    return copy(moves = confirmed, deferred = deferred + uncertain.flatMap { libraryKeysOf(it.scanned) })
+}
 
 /**
  * 对照上次扫描的 [baseline] 找出需要写回歌单的变化。
@@ -69,6 +85,7 @@ internal fun diffLocalLibrary(
     val additions = mutableListOf<SongItem>()
     val moves = mutableListOf<LocalLibraryMove>()
     val modified = LinkedHashMap<String, SongItem>()
+    val deferred = HashSet<String>()
     scannedSongs.distinctBy(::localLibraryFileKey).forEach { song ->
         val key = localLibraryFileKey(song) ?: return@forEach
         val path = localLibraryFilePath(song)
@@ -76,6 +93,8 @@ internal fun diffLocalLibrary(
         val entryAtPath = path?.let(entriesByPath::get)
         val entryByContent = localLibraryContentReference(song)?.let(entriesByContent::get)
         when {
+            // 已经换号但新地址还打不开，不能拿旧编号读另一首歌的标签
+            entryAtPath?.hasNewMediaStoreRow(song) == true -> deferred += libraryKeysOf(song)
             entryAtPath != null || entryByContent.isSameFileAs(path) -> {
                 val observedAt = libraryKeysOf(song).firstNotNullOfOrNull(observed::get)
                 if (known != null && isModified(known, observedAt)) {
@@ -83,12 +102,15 @@ internal fun diffLocalLibrary(
                 }
             }
             key in baseline -> Unit
+            // 原路径仍在，另一个文件复用了它的旧编号。等原条目换号成功后再处理新文件
+            entryByContent != null && localLibraryFilePath(entryByContent) in observed ->
+                deferred += libraryKeysOf(song)
             entryByContent != null -> moves += LocalLibraryMove(entry = entryByContent, scanned = song)
             baseline.hasUnchangedContentOf(song, observed[key]) -> Unit
             else -> additions += song
         }
     }
-    return LocalLibraryDiff(additions, moves, modified)
+    return LocalLibraryDiff(additions, moves, modified, deferred)
 }
 
 /** 移动或改名后沿用条目上的自定义信息，扫描结果只带文件自身的标签 */

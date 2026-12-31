@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -23,7 +24,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 class ResolvedLocalMediaSource private constructor(
     val reference: String,
     private val anchorReference: String,
-    private val sourceSong: SongItem
+    private val sourceSong: SongItem,
+    val isPlaybackOnly: Boolean = false
 ) {
     fun anchorFor(song: SongItem, actualReference: String?): String? = anchorReference.takeIf {
         sourceSong == song && reference == actualReference &&
@@ -41,6 +43,69 @@ class ResolvedLocalMediaSource private constructor(
     companion object {
         fun direct(song: SongItem, reference: String): ResolvedLocalMediaSource =
             ResolvedLocalMediaSource(reference, reference, song)
+
+        /** 旧行消失或被另一首歌占用时，只为播放恢复原文件，不授权回写 */
+        fun recoverReindexedMediaStoreItem(
+            context: Context,
+            song: SongItem,
+            itemReadable: Boolean
+        ): ResolvedLocalMediaSource? {
+            val item = song.mediaUri?.takeIf(::isMediaStoreAudioReference) ?: return null
+            val reference = song.localFilePath ?: return null
+            val file = absoluteLocalFile(reference) ?: return null
+            val recovered = try {
+                reindexedReference(context, item, file, reference, itemReadable)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                null
+            } ?: return null
+            return ResolvedLocalMediaSource(recovered, item, song, isPlaybackOnly = true)
+        }
+
+        private fun absoluteLocalFile(reference: String): File? {
+            if (!reference.startsWith('/') && !reference.toUri().authority.isNullOrEmpty()) return null
+            return directFile(reference)?.takeIf { it.isAbsolute }
+        }
+
+        private fun reindexedReference(
+            context: Context,
+            item: String,
+            file: File,
+            reference: String,
+            itemReadable: Boolean
+        ): String? {
+            val row = context.contentResolver.query(item.toUri(), arrayOf("_data"), null, null, null)
+                ?: return null
+            val current = row.use {
+                if (it.count == 0) null else singleMediaStoreFile(it) ?: return null
+            }
+            if (current == null) {
+                if (itemReadable) return null
+                return if (isReadableLocalFile(file)) reference else replacementRow(context, item, file)
+            }
+            if (current == file) return null
+            return resolveReusedRow(context, item, file, reference)
+        }
+
+        private fun resolveReusedRow(context: Context, item: String, file: File, reference: String): String? {
+            val replacement = replacementRow(context, item, file) ?: return null
+            return if (isReadableLocalFile(file)) reference else replacement
+        }
+
+        /** 同一个编号也可能只是改名，只有原路径现在有另一个唯一编号时才认定发生了复用 */
+        private fun replacementRow(context: Context, item: String, file: File): String? {
+            val collection = item.substringBeforeLast('/').toUri()
+            val cursor = context.contentResolver.query(
+                collection, arrayOf("_id", "_data"), "_data = ?", arrayOf(file.path), null
+            ) ?: return null
+            return cursor.use {
+                if (!it.moveToFirst() || it.isNull(0) || it.getString(1) != file.path) return null
+                val id = it.getLong(0)
+                if (id < 0 || id.toString() == item.substringAfterLast('/') || it.moveToNext()) return null
+                "$collection/$id"
+            }
+        }
 
         fun verifiedReadableDeclaredFile(context: Context, song: SongItem, reference: String): ResolvedLocalMediaSource? {
             val anchor = preferredLocalMediaReference(song.localFilePath, song.mediaUri) ?: return null
