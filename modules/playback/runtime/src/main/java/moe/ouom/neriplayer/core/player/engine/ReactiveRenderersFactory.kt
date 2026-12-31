@@ -210,9 +210,13 @@ open class ReactiveRenderersFactory(
             override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) = super.configure(audioSinkConfig.withPlayableChannels())
         }
         // 紧贴系统输出：独占 USB 输出时声音不经过这里，前面的音效都按双声道算完了
-        val spatialSink = SpatialAudioSink(
-            systemSink, SpatialAudio.sinkHost, leveling = VolumeNormalizationAudioProcessor(), onSurround = spatialOutput::set
-        )
+        val spatialSink = if (SpatialAudio.supported()) {
+            SpatialAudioSink(
+                systemSink, SpatialAudio.sinkHost, leveling = VolumeNormalizationAudioProcessor(), onSurround = spatialOutput::set
+            )
+        } else {
+            systemSink
+        }
         val usbSink = UsbExclusiveAudioSink(
             context.applicationContext,
             spatialSink,
