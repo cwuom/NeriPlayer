@@ -74,6 +74,21 @@ class AppleHttpTest {
         }
     }
 
+    /** 收到一半断了，已经收下的也算流量 */
+    @Test
+    fun aBrokenDownloadIsStillCounted() {
+        for (usesSockets in listOf(false, true)) {
+            var received = 0L
+            val listener = object : EventListener() {
+                override fun responseBodyEnd(call: Call, byteCount: Long) { received += byteCount }
+            }
+            val builder = OkHttpClient.Builder().eventListener(listener)
+            if (usesSockets) builder.addNetworkInterceptor { it.proceed(it.request()) }
+            assertFailsWith<java.io.IOException> { builder.build().newCall(request(DripServer(count = 3, promised = 10))).execute().body.source().readUtf8() }
+            assertEquals(3L, received, "usesSockets=$usesSockets")
+        }
+    }
+
     /** 没连上就没有用掉流量 */
     @Test
     fun anUploadThatNeverStartedIsNotCounted() {
@@ -89,9 +104,9 @@ class AppleHttpTest {
     private fun request(server: DripServer) = Request.Builder().url("http://127.0.0.1:${server.port}/").build()
 }
 
-/** 只回答一次，每 0.4 秒给一个字节 */
+/** 只回答一次，每 0.4 秒给一个字节。[promised] 比 [count] 大时，说好的没给完就断开 */
 @OptIn(ObsoleteWorkersApi::class, ExperimentalForeignApi::class)
-private class DripServer(count: Int) {
+private class DripServer(count: Int, promised: Int = count) {
     val port: Int
 
     init {
@@ -113,7 +128,7 @@ private class DripServer(count: Int) {
                 setsockopt(peer, SOL_SOCKET, SO_NOSIGPIPE, on.ptr, sizeOf<IntVar>().convert())
             }
             ByteArray(4096).usePinned { read(peer, it.addressOf(0), 4096u) }
-            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: $count\r\nConnection: close\r\n\r\n")
+            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: $promised\r\nConnection: close\r\n\r\n")
             repeat(count) {
                 usleep(400_000u)
                 send(peer, ".")
