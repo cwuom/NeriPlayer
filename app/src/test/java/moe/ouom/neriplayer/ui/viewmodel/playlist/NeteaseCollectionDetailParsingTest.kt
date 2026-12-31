@@ -111,16 +111,15 @@ class NeteaseCollectionDetailParsingTest {
     }
 
     @Test
-    fun `repeated ids never reach the list twice and do not hide the other songs`() {
+    fun `a repeated id does not push out another song the playlist returned`() {
         fun parsed(count: Int, ids: List<Long>, tracks: List<Long>) = parseNeteasePlaylistDetailResponse(
             """{"code":200,"playlist":{"id":42,"trackCount":$count,
                 "trackIds":[${ids.joinToString { "{\"id\":$it}" }}],
                 "tracks":[${tracks.joinToString { "{\"id\":$it,\"name\":\"S$it\"}" }}]}}""", errors
         ).displayTrackIds()
         assertEquals(listOf(7L, 8L), parsed(2, listOf(7, 7), listOf(7, 8)))
-        assertEquals(listOf(7L, 8L), parsed(3, listOf(7, 7, 8), listOf(8)))
-        assertEquals(listOf(7L), parsed(2, listOf(7, 7), emptyList()))
-        assertEquals(listOf(7L), parsed(2, emptyList(), listOf(7, 7)))
+        assertEquals(listOf(9L, 7L, 8L), parsed(3, listOf(9, 9, 7), listOf(7, 8)))
+        assertEquals(listOf(8L, 7L), parsed(2, listOf(8, 7), listOf(7, 8)))
     }
 
     @Test

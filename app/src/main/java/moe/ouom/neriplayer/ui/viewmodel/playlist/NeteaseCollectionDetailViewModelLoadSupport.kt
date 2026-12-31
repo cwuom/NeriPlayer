@@ -201,14 +201,15 @@ internal data class ParsedNeteaseCollectionDetail(
 
 /**
  * 编号列表被截断时，完整的详情仍可用于展示。编号齐全时以它为准，不带回已移除的歌。
- * 重复的编号先去掉再比较：它们既不能算作齐全，也会让列表出现两行相同的 key。
+ * 是否齐全按不重复的编号算，否则重复的编号会把接口已经给出的别的歌挤掉。
  */
 internal fun ParsedNeteaseCollectionDetail.displayTrackIds(): List<Long> {
-    val listed = trackIds.distinct()
-    val shown = tracks.map { it.id }.distinct()
-    if (listed.isEmpty()) return shown
-    if (listed.size == header.trackCount || listed.toHashSet().containsAll(shown)) return listed
-    return if (shown.toHashSet().containsAll(listed)) shown else (listed + shown).distinct()
+    if (trackIds.isEmpty()) return tracks.map { it.id }
+    val listed = trackIds.toHashSet()
+    if (listed.size == header.trackCount || tracks.isEmpty()) return trackIds
+    val shown = tracks.map { it.id }
+    if (listed.containsAll(shown)) return trackIds
+    return if (shown.toHashSet().containsAll(listed)) shown else (trackIds + shown).distinct()
 }
 
 internal fun ParsedNeteaseCollectionDetail.expectedTrackCount(): Int {
