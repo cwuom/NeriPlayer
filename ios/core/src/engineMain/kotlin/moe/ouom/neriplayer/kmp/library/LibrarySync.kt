@@ -190,18 +190,26 @@ internal class LibrarySync(
         }
         val planned = plan(dataset.data)
         var isChanged = false
-        var ownEdits = emptyMap<String, StoredEdit>()
+        var keepsOwnEdits = false
         val applied = database.transaction {
             // 合并期间用户又改了歌单，合并结果已经过时，留给下一次同步
             if (context.mutationVersion != expectedMutationVersion) return@transaction false
             val changes = if (planned.isCurrent(this)) planned.value else changes(dataset.data)
-            ownEdits = takeOwnEdits(dataset.data)
-            isChanged = modifies { writeData(dataset.data, changes) }
+            val ownEdits = takeOwnEdits(dataset.data)
+            isChanged = modifies {
+                writeData(dataset.data, changes)
+                // 和合并结果一起存，中间被打断也不会只剩云端的旧样子
+                keepsOwnEdits = losesAny(ownEdits)
+                if (keepsOwnEdits) {
+                    putBack(ownEdits, context.now())
+                    context.countEdit()
+                }
+            }
             true
         }
         if (!applied) return false
         // 算一次新的改动，紧接着再同步一轮，别的设备才收得到
-        if (database.use { losesAny(ownEdits) }) context.edit { putBack(ownEdits, context.now()) }
+        if (keepsOwnEdits) context.noteChange()
         try {
             onPlaylistsApplied()
             // 统计的合并只取较大值，写到一半中断也没关系，下次接着合并

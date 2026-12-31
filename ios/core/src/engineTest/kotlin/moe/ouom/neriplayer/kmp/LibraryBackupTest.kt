@@ -37,6 +37,25 @@ import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
 
+private object Host : SyncMergeHost {
+    override val favoritesPlaylistId = SyncSystemPlaylists.FAVORITES_ID
+    override val mergeSuccessMessage = ""
+    override val initialUploadMessage = ""
+    override fun systemPlaylist(id: Long, name: String): SyncSystemPlaylist? = null
+    override fun localRenameMessage(name: String) = name
+    override fun remoteRenameMessage(name: String) = name
+}
+
+/** 和真的同步用同一套合并规则，没写回去时也一样马上再来一次 */
+internal suspend fun Device.passHistoryTo(other: Device) = sync.snapshot().use { mine ->
+    assertTrue((1..2).any {
+        other.sync.snapshot().use { theirs ->
+            val merged = SyncDataMerger(Host).merge(theirs.data, mine.data, 0L).mergedData
+            other.sync.apply(SyncDataset(merged, theirs.playback), true, other.sync.mutationVersion())
+        }
+    })
+}
+
 class LibraryBackupTest {
     private var time = 1_790_000_000_000L
     private val clock = { time++ }
@@ -624,25 +643,6 @@ class LibraryBackupTest {
         tablet.passHistoryTo(phone)
         phone.passHistoryTo(tablet)
         for (device in listOf(phone, tablet)) assertEquals(listOf("8", "7"), device.library.recentlyPlayed(9).map { it.song.id }, "清空以后重新听的留得住")
-    }
-
-    private object Host : SyncMergeHost {
-        override val favoritesPlaylistId = SyncSystemPlaylists.FAVORITES_ID
-        override val mergeSuccessMessage = ""
-        override val initialUploadMessage = ""
-        override fun systemPlaylist(id: Long, name: String): SyncSystemPlaylist? = null
-        override fun localRenameMessage(name: String) = name
-        override fun remoteRenameMessage(name: String) = name
-    }
-
-    /** 和真的同步用同一套合并规则，没写回去时也一样马上再来一次 */
-    private suspend fun Device.passHistoryTo(other: Device) = sync.snapshot().use { mine ->
-        assertTrue((1..2).any {
-            other.sync.snapshot().use { theirs ->
-                val merged = SyncDataMerger(Host).merge(theirs.data, mine.data, 0L).mergedData
-                other.sync.apply(SyncDataset(merged, theirs.playback), true, other.sync.mutationVersion())
-            }
-        })
     }
 
     /** 安卓导出的样子：没有收藏的歌单，空值写成 null，多出不认识的字段 */
