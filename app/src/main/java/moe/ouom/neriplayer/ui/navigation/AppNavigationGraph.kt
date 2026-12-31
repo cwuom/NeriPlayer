@@ -112,10 +112,30 @@ internal fun AppNavigationGraph(
     val builder: NavGraphBuilder.() -> Unit = remember(graphOwner) {
         { graphOwner.run { registerRoutes() } }
     }
+    val coherent = graphOwner.presentation.coherentFeedbackEnabled
+    val motion = LocalMainTabReturnMotion.current
     NavHost(
         navController = owner.navController,
         startDestination = owner.presentation.startDestination,
-        modifier = Modifier.fillMaxSize().zIndex(NAV_HOST_LAYER_Z_INDEX),
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(NAV_HOST_LAYER_Z_INDEX)
+            .then(motion?.hostModifier ?: Modifier),
+        // 预测返回有独立的默认缩放，必须和松手后使用同一套页面转场
+        predictivePopEnterTransition = {
+            when {
+                isMainTabRoute(targetState.destination.route) -> mainTabEnterTransition(coherent)
+                isDebugChildRoute(targetState.destination.route) -> debugNavigationEnterTransition(coherent)
+                else -> transparentDetailPopEnterTransition(coherent)
+            }
+        },
+        predictivePopExitTransition = {
+            when {
+                isMainTabRoute(initialState.destination.route) -> mainTabExitTransition(coherent)
+                isDebugChildRoute(initialState.destination.route) -> debugNavigationExitTransition(coherent)
+                else -> transparentDetailPopExitTransition(coherent)
+            }
+        },
         builder = builder
     )
 }
@@ -232,7 +252,7 @@ private fun NavGraphBuilder.registerSettingsTabRoutes(
         popExitTransition = {
             mainTabExitTransition(coherentFeedbackEnabled)
         }
-    ) {}
+    ) { BindMainTabReturnMotion() }
 
 }
 
@@ -319,7 +339,7 @@ private fun NavGraphBuilder.registerDebugTabRoutes(
         popExitTransition = {
             mainTabExitTransition(coherentFeedbackEnabled)
         }
-    ) {}
+    ) { BindMainTabReturnMotion() }
 
 }
 
