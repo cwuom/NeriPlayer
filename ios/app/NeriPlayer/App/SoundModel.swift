@@ -149,8 +149,9 @@ final class SoundModel {
         fileprivate let earlier: SoundShape
     }
 
-    /// 每一份音效最近一次取或者导入校正是第几次
+    /// 每一份音效最近一次取或者导入校正是第几次，几份一起数，分得出先后
     @ObservationIgnored private var correctionTurns: [String: Int] = [:]
+    @ObservationIgnored private var corrections = 0
 
     func requestCorrection() -> CorrectionRequest {
         let slot = settings.effects.slot(for: output)
@@ -160,13 +161,16 @@ final class SoundModel {
     /// 取的这会儿又取了别的型号、导入了别的参数，或者自己改过校正，晚到的就不能盖上去
     func isWanted(_ request: CorrectionRequest) -> Bool {
         let shape = settings.effects.profile(for: request.output).sound, earlier = request.earlier
-        return correctionTurns[request.slot] == request.turn && shape.parametricBands == earlier.parametricBands
+        // 中途打开“按设备分别保存”后要写进另一份，那一份后来选过型号的也不能盖
+        let latest = [request.slot, settings.effects.slot(for: request.output)].compactMap { correctionTurns[$0] }.max()
+        return latest == request.turn && shape.parametricBands == earlier.parametricBands
             && shape.parametricEnabled == earlier.parametricEnabled && shape.preampDb == earlier.preampDb
     }
 
     private func countCorrection(_ slot: String) -> Int {
-        correctionTurns[slot, default: 0] += 1
-        return correctionTurns[slot] ?? 0
+        corrections += 1
+        correctionTurns[slot] = corrections
+        return corrections
     }
 
     /// 返回导入了几个频段、跳过几个；没有能用的内容返回空
