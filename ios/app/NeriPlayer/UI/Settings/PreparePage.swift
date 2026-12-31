@@ -14,7 +14,7 @@ struct PreparePage: View {
             Section {
                 Toggle("充电时自动预处理", isOn: $settings.preparing.isAutomatic)
                 if preparer.automaticCount > 0 { Text("已自动算好 \(preparer.automaticCount) 首").foregroundStyle(.secondary) }
-            } footer: { Text("充电并连接 WIFI 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。") }
+            } footer: { Text("充电并连接 Wi-Fi 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。") }
             if SpatialModel.isSupported {
                 Section {
                     Toggle("空间音频（实验）", isOn: $settings.preparing.spreadsSound)
@@ -119,7 +119,7 @@ struct PrepareSheet: View {
                 Section {
                     ForEach(PrepareItem.allCases.filter { $0 != .spatial || SpatialModel.isSupported }) { row($0) }
                 } header: { songs.count == 1 ? Text(verbatim: songs[0].title) : Text("\(songs.count) 首") } footer: { Text("现在先算好，播放时直接能用。只保存结果，不会多存一份歌曲。没有下载的歌用最低音质来算，不会使用移动流量。") }
-                if chosen.contains(.spatial), !app.settings.preparing.spreadsSound {
+                if usable.contains(.spatial), !app.settings.preparing.spreadsSound {
                     Section { Text("设置里没有开启空间音频，开启后才能听到效果。").font(.footnote).foregroundStyle(.secondary) }
                 }
                 if songs.count > PrepareQueue.limit { Section { Text("一次最多添加前 \(PrepareQueue.limit) 首").font(.footnote).foregroundStyle(.secondary) } }
