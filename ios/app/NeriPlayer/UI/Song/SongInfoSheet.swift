@@ -18,7 +18,7 @@ struct SongInfoSheet: View {
             List {
                 Section {
                     HStack(spacing: 16) {
-                        Button { if let reference = song.coverUrl { cover = PictureRequest(references: [reference]) } } label: {
+                        Button { cover = PictureRequest(coverOf: song) } label: {
                             CoverImage(reference: song.coverUrl, size: 84, cornerRadius: 12)
                         }
                         .buttonStyle(.pressable(0.95))
