@@ -424,7 +424,7 @@ class MusicCore internal constructor(
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
 
     /** 登录信息的备份，只写进加了密码的文件 */
-    val logins: LoginArchive = LoginArchive(vault, library, sync) {
+    val logins: LoginArchive = LoginArchive(vault, library, sync, swapYouTube = youtubeAccount::restore) {
         // 备份里可能是另外的账号，正在登录的那些也不算数了
         Platform.entries.forEach(::abandonSignIn)
         switchAccount {
@@ -472,7 +472,7 @@ class MusicCore internal constructor(
         val biliAccount = readAccount(KEY_BILI)
         neteaseTransport.setCookies(if (neteaseAccount == null) emptyMap() else readCookies(KEY_NETEASE))
         bili.setCookies(if (biliAccount == null) emptyMap() else readCookies(KEY_BILI), biliAccount?.userId)
-        youtubeAccount.restore(vault.read(KEY_YOUTUBE))
+        youtubeAccount.restore { vault.read(KEY_YOUTUBE) }
         val servers = readServers()
         useServers(servers)
         rememberLogin(neteaseAccount)
