@@ -62,6 +62,21 @@ struct SettingsTests {
         #expect(!off.options(onCellular: true).skipsDisliked)
     }
 
+    /// 更新以后照旧在哪里都同步，改过的写进备份，恢复默认时也回来
+    @Test func syncingOnWifiOnlyStartsOff() throws {
+        let name = "test.wifi.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        #expect(!settings.syncsOnWifiOnly)
+        settings.syncsOnWifiOnly = true
+        let archive = settings.archive()
+        #expect(AppSettings(store: store).syncsOnWifiOnly && archive["sync.wifi.only"] as? Bool == true)
+        settings.reset()
+        #expect(!settings.syncsOnWifiOnly)
+        settings.restore(archive)
+        #expect(settings.syncsOnWifiOnly)
+    }
+
     @Test func resetBringsEverythingBackExceptTheWelcome() throws {
         let name = "test.reset.\(UUID())", store = try #require(UserDefaults(suiteName: name))
         defer { store.removePersistentDomain(forName: name) }

@@ -53,6 +53,9 @@ struct TrafficPage: View {
                 row("下载歌曲", "arrow.down.circle", shown.reduce(0) { $0 + $1.bytes(.download) })
                 row("封面和图片", "photo", shown.reduce(0) { $0 + $1.bytes(.cover) })
                 row("歌单、歌词等", "text.alignleft", shown.reduce(0) { $0 + $1.bytes(.content) })
+                row("云同步", "arrow.triangle.2.circlepath", shown.reduce(0) { $0 + $1.bytes(.sync) })
+                row("模组", "puzzlepiece.extension", shown.reduce(0) { $0 + $1.bytes(.mods) })
+                row("一起听", "person.2", shown.reduce(0) { $0 + $1.bytes(.rooms) })
             }
             Section {
                 row("缓存省下的流量", "leaf", saved)

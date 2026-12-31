@@ -26,6 +26,8 @@ import moe.ouom.neriplayer.data.model.extension.ModUrlReason
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.sync.store.FilePreferences
 import moe.ouom.neriplayer.engine.account.PastedLogin
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.engine.youtube.YouTubeLogin
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
@@ -172,6 +174,9 @@ data class AccountsState(
     val servers: List<ServerInfo> = emptyList()
 )
 
+/** 收发的字节数。[content] 是歌单、歌词、搜索和识曲这些 */
+class TrafficUse(val content: Long, val sync: Long, val mods: Long, val rooms: Long)
+
 /**
  * 界面能用到的全部能力都从这里进。
  *
@@ -183,7 +188,7 @@ class MusicCore internal constructor(
     transport: HttpTransport,
     database: Database,
     private val mainDispatcher: CoroutineDispatcher,
-    serverHttp: OkHttpClient = OkHttpClient.Builder().build()
+    serverHttp: OkHttpClient = TrafficCount.client(TrafficSource.CONTENT).build()
 ) {
     constructor(config: CoreConfig, vault: CredentialVault) : this(
         config = config,
@@ -484,8 +489,11 @@ class MusicCore internal constructor(
         )
     }
 
-    /** 上次问过以后，取歌单、歌词这些内容又收了多少字节 */
-    fun takeReceivedBytes(): Long = http.take()
+    /** 上次问过以后又用了多少流量 */
+    fun takeTraffic() = TrafficUse(
+        content = http.take() + TrafficCount.take(TrafficSource.CONTENT), sync = TrafficCount.take(TrafficSource.SYNC),
+        mods = TrafficCount.take(TrafficSource.MODS), rooms = TrafficCount.take(TrafficSource.ROOMS)
+    )
 
     // region 观察
 

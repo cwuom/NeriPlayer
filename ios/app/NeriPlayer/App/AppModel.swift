@@ -374,6 +374,10 @@ final class AppModel {
             }
         }
         network.start(queue: DispatchQueue(label: "moe.ouom.neriplayer.network", qos: .utility))
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncPaceChanged() }
+        }
+        syncPaceChanged()
     }
 
     private func accountsChanged(_ state: AccountsState) {
@@ -501,6 +505,7 @@ final class AppModel {
             }
         }
         applyPlayback(reload: false)
+        syncPaceChanged()
         aligner.set(isOnCellular: cellular)
         wakeup.ring()
         downloads.networkChanged(online: online, cellular: cellular)
@@ -512,8 +517,18 @@ final class AppModel {
     }
 
     func saveTraffic() {
-        TrafficMeter.shared.add(core.takeReceivedBytes(), .content)
+        let used = core.takeTraffic()
+        TrafficMeter.shared.add(used.content, .content)
+        TrafficMeter.shared.add(used.sync, .sync)
+        TrafficMeter.shared.add(used.mods, .mods)
+        TrafficMeter.shared.add(used.rooms, .rooms)
         TrafficMeter.shared.save()
+    }
+
+    /// 现在能不能自己去同步
+    func syncPaceChanged() {
+        let pace: SyncPace = if settings.syncsOnWifiOnly && isOnCellular { .paused } else if ProcessInfo.processInfo.isLowPowerModeEnabled { .sparing } else { .full }
+        core.sync.changePace(value: pace)
     }
 
     /// 从备份里恢复了设置以后，让各处照新的来
@@ -521,6 +536,7 @@ final class AppModel {
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
+        syncPaceChanged()
         if !likesHold.isOn { servers.setSyncsLikes(settings.syncsServerLikes) }
         NetworkRoute.apply(settings.network)
         Task {

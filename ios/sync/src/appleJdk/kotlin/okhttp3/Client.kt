@@ -83,6 +83,7 @@ internal data class ClientSettings(
     val pool: ConnectionPool = ConnectionPool(),
     /** 闲置的连接断开时换一条再发。会改动数据的请求不能重发 */
     val retries: Boolean = true,
+    val events: EventListener = EventListener.NONE,
     val wires: WireFactory = WireFactory(::NetworkWire)
 ) {
     /** 系统网络栈不给看连到了哪个地址，也不让换解析方式。要用到这些的客户端自己走套接字 */
@@ -93,7 +94,7 @@ class OkHttpClient internal constructor(internal val settings: ClientSettings) {
     constructor() : this(ClientSettings())
 
     fun newCall(request: Request): Call = Call(settings, request)
-    fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = openWebSocket(request, listener, settings.pingMs, settings.isDirect)
+    fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = openWebSocket(newCall(request), listener, settings)
     fun newBuilder(): Builder = Builder(settings)
 
     class Builder internal constructor(private var settings: ClientSettings) {
@@ -125,6 +126,7 @@ class OkHttpClient internal constructor(internal val settings: ClientSettings) {
         /** 系统的网络库自己会重发，要不重发还得加上网络拦截器，改走自己的套接字 */
         fun retryOnConnectionFailure(retry: Boolean): Builder = change { copy(retries = retry) }
         fun dispatcher(dispatcher: Dispatcher): Builder = change { copy(dispatcher = dispatcher) }
+        fun eventListener(listener: EventListener): Builder = change { copy(events = listener) }
         /** 从来不缓存 */
         fun cache(@Suppress("UNUSED_PARAMETER") cache: Nothing?): Builder = this
         /** 换掉或包住底下的连接，测试用它扮演有证书的服务器 */
@@ -133,7 +135,7 @@ class OkHttpClient internal constructor(internal val settings: ClientSettings) {
     }
 }
 
-class Call internal constructor(private val client: ClientSettings, private val request: Request) {
+class Call internal constructor(private val client: ClientSettings, internal val request: Request) {
     private val timeout = CallTimeout()
     /** 正在进行的那一段，取消和超时都从别的线程掐断。正文读完之前一直算在进行 */
     private var active: (() -> Unit)? = null
@@ -215,8 +217,12 @@ class Call internal constructor(private val client: ClientSettings, private val 
 
     private fun send(request: Request, redirects: Int, finish: (Result<Response>) -> Unit) {
         val native = request.toNative(client.idleMs) ?: return finish(Result.failure(IOException("invalid url")))
+        // 系统的网络栈不报细节，交给它就当发完了
+        client.events.requestHeadersEnd(this, request)
+        request.body?.let { client.events.requestBodyEnd(this, it.bytes.size.toLong()) }
         (if (client.isDirect) Transport.direct else Transport.shared).start(native, onStarted = { started -> attach(started::cancel) }) { result ->
             val reply = result.getOrElse { return@start finish(Result.failure(it)) }
+            if (!client.isDirect) client.events.responseBodyEnd(this, reply.length)
             val headers = Headers(reply.headers.toList())
             val response = Response(request, reply.code, "", headers, ResponseBody(reply.body, reply.length, headers["Content-Type"]))
             val next = if (client.followsRedirects && redirects < MAX_REDIRECTS) redirect(request, response) else null

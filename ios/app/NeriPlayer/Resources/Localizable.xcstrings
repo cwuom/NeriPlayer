@@ -26269,6 +26269,94 @@
         }
       }
     },
+    "低电量模式下只在离开和回到应用时自动同步。手动同步不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Low Power Mode, auto sync only runs when you leave or return to the app. Manual sync always works."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低耗電模式下只在離開和回到 App 時自動同步。手動同步不受影響。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低電力モードでは、アプリを離れたときと戻ったときだけ自動同期します。手動の同期はいつでもできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저전력 모드에서는 앱을 나가거나 돌아올 때만 자동 동기화합니다. 수동 동기화는 언제든 할 수 있습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el modo de bajo consumo, solo se sincroniza sola al salir de la app o volver a ella. La sincronización manual siempre funciona."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Modo Pouca Energia, a sincronização automática só ocorre ao sair do app ou voltar a ele. A manual sempre funciona."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En mode Économie d’énergie, la synchro auto n’a lieu qu’en quittant l’app ou en y revenant. La synchro manuelle marche toujours."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Stromsparmodus läuft Auto-Sync nur beim Verlassen der App und bei der Rückkehr. Manuell geht es immer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con Risparmio energetico, la sync automatica avviene solo quando esci dall’app o ci torni. Quella manuale funziona sempre."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В режиме энергосбережения автосинхронизация идёт только при выходе из приложения и возврате. Вручную можно всегда."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düşük Güç Modu’nda otomatik senkronizasyon yalnızca uygulamadan çıkınca ve dönünce yapılır. Elle senkronizasyon her zaman çalışır."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dalam Mode Daya Rendah, sinkron otomatis hanya berjalan saat Anda keluar atau kembali ke aplikasi. Sinkron manual selalu bisa."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ở Chế độ nguồn điện thấp, ứng dụng chỉ tự đồng bộ khi bạn rời đi hoặc quay lại. Đồng bộ thủ công luôn dùng được."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ในโหมดประหยัดพลังงาน จะซิงค์อัตโนมัติเฉพาะตอนออกจากแอปและกลับเข้ามา ซิงค์เองได้ตลอด"
+          }
+        }
+      }
+    },
     "低电量模式和“减弱动态效果”打开时，流体会停下来。": {
       "localizations": {
         "en": {
@@ -52521,6 +52609,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เสียงร้องอย่างเดียว"
+          }
+        }
+      }
+    },
+    "只在 Wi‑Fi 下自动同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto sync on Wi‑Fi only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在 Wi‑Fi 下自動同步"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi接続時のみ自動同期"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi에서만 자동 동기화"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar solo con Wi‑Fi"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar só no Wi‑Fi"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchro auto en Wi‑Fi uniquement"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Sync nur im WLAN"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync automatica solo su Wi‑Fi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автосинхронизация только по Wi‑Fi"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Wi‑Fi’da otomatik senkronizasyon"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinkron otomatis hanya di Wi‑Fi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ tự đồng bộ qua Wi‑Fi"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ซิงค์อัตโนมัติเมื่อใช้ Wi‑Fi เท่านั้น"
           }
         }
       }

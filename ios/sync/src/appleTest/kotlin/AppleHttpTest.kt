@@ -18,8 +18,11 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import platform.posix.AF_INET
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
@@ -51,6 +54,24 @@ class AppleHttpTest {
         val call = OkHttpClient().newCall(request(DripServer(count = 10)))
         call.timeout().timeout(1_000, TimeUnit.MILLISECONDS)
         assertFailsWith<SocketTimeoutException> { call.execute() }
+    }
+
+    /** 流量统计靠它，两条发请求的路都要报 */
+    @Test
+    fun bodySizesAreReported() {
+        for (usesSockets in listOf(false, true)) {
+            var sent = 0L
+            var received = 0L
+            val listener = object : EventListener() {
+                override fun requestBodyEnd(call: Call, byteCount: Long) { sent += byteCount }
+                override fun responseBodyEnd(call: Call, byteCount: Long) { received += byteCount }
+            }
+            val builder = OkHttpClient.Builder().eventListener(listener)
+            if (usesSockets) builder.addNetworkInterceptor { it.proceed(it.request()) }
+            val request = request(DripServer(count = 3)).newBuilder().post("hello".toRequestBody()).build()
+            assertEquals("...", builder.build().newBuilder().build().newCall(request).execute().body.source().readUtf8())
+            assertEquals(5L to 3L, sent to received, "usesSockets=$usesSockets")
+        }
     }
 
     private fun request(server: DripServer) = Request.Builder().url("http://127.0.0.1:${server.port}/").build()

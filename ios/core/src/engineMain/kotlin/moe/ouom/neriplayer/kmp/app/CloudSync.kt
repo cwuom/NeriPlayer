@@ -52,6 +52,16 @@ data class SyncConnection(
     val trouble: SyncTrouble? = null
 )
 
+/** 自动同步现在能做到什么程度，手动同步不受影响 */
+enum class SyncPace {
+    /** 该同步的时候都同步 */
+    FULL,
+    /** 省电：只在打开、回到应用和切到后台时同步 */
+    SPARING,
+    /** 用户只让用 Wi-Fi，现在不是 */
+    PAUSED
+}
+
 /**
  * 歌单、收藏、播放历史和统计的多设备同步，与安卓、桌面端用同一份数据。
  *
@@ -110,6 +120,18 @@ class CloudSync internal constructor(
         if (!on) scope.launch { syncEdits() }
     }
 
+    @Volatile
+    private var pace = SyncPace.FULL
+
+    /** 停过或者少同步过以后恢复，把这一阵攒下的补上 */
+    fun changePace(value: SyncPace) {
+        val before = pace
+        pace = value
+        if (value != SyncPace.FULL || before == SyncPace.FULL) return
+        if (before == SyncPace.PAUSED) syncIfStale()
+        scope.launch { syncEdits() }
+    }
+
     fun observe(onChange: (List<SyncConnection>) -> Unit): Subscription = Subscription(scope.launch { connections.collect { onChange(it) } })
 
     /** 启动后先取一次别的设备的改动，再开始盯着曲库：改动停下来半分钟后自动同步 */
@@ -124,7 +146,7 @@ class CloudSync internal constructor(
         scope.launch {
             context.edits.drop(1).debounce(EDIT_QUIET_MS).collect {
                 // 已经试过的改动只在进入后台时补传，不让防抖计时再触发一次
-                if (context.edits.value != attemptedEdits) syncEdits()
+                if (pace == SyncPace.FULL && context.edits.value != attemptedEdits) syncEdits()
             }
         }
     }
@@ -134,7 +156,7 @@ class CloudSync internal constructor(
 
     /** 又听了一首。正在同步时不排队，不然网慢时会越攒越多 */
     internal fun syncHistory() {
-        if (lock.isLocked || context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
+        if (pace != SyncPace.FULL || lock.isLocked || context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
         scope.launch { runAutomatic() }
     }
 
@@ -385,11 +407,11 @@ class CloudSync internal constructor(
 
     // 进入后台时等上一轮结束再判断是否还要补传
     private suspend fun runAutomatic(onlyEdits: Boolean = false) = lock.withLock {
-        if (isHeld || onlyEdits && !hasPendingEdits()) return@withLock
+        if (isHeld || pace == SyncPace.PAUSED || onlyEdits && !hasPendingEdits()) return@withLock
         attemptedEdits = context.edits.value
         for (connection in connections.value.filter { it.runsItself }) {
-            // 这一轮里可能刚被关掉
-            if (connections.value.any { it.target == connection.target && it.isAutomatic }) runLocked(connection.target, isRequested = false)
+            // 这一轮里可能刚被关掉，也可能刚离开 Wi-Fi
+            if (pace != SyncPace.PAUSED && connections.value.any { it.target == connection.target && it.isAutomatic }) runLocked(connection.target, isRequested = false)
         }
     }
 

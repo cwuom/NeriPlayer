@@ -26,6 +26,8 @@ final class AppSettings {
     /// 听完歌以后隔多久才同步一次听歌记录，0 是每次都同步
     var historySyncMinutes: Int { didSet { store.set(historySyncMinutes, forKey: Key.historySyncMinutes) } }
     static let historySyncChoices = [0, 10, 15, 30]
+    /// 用流量时不自己去同步，自己点的不管
+    var syncsOnWifiOnly: Bool { didSet { store.set(syncsOnWifiOnly, forKey: Key.syncsOnWifiOnly) } }
     /// 收藏网易云歌单时，账号里也收藏
     var syncsNeteasePlaylists: Bool { didSet { store.set(syncsNeteasePlaylists, forKey: Key.syncsNeteasePlaylists) } }
     /// 喜欢的歌和音乐服务器上的星标互相同步。会改动服务器，换设备以后要重新打开，所以不写进备份
@@ -79,6 +81,7 @@ final class AppSettings {
         favoriteTarget = .named(store.string(forKey: Key.favoriteTarget))
         syncsNeteasePlaylists = store.bool(forKey: Key.syncsNeteasePlaylists)
         historySyncMinutes = store.integer(forKey: Key.historySyncMinutes)
+        syncsOnWifiOnly = store.bool(forKey: Key.syncsOnWifiOnly)
         syncsServerLikes = store.bool(forKey: Key.syncsServerLikes)
         let content = SettingsCoder.decode(store.data(forKey: Key.content), fallback: ContentSettings())
         self.content = content
@@ -129,6 +132,7 @@ final class AppSettings {
         if let target = values[Key.favoriteTarget] as? String { favoriteTarget = .named(target) }
         syncsNeteasePlaylists = values[Key.syncsNeteasePlaylists] as? Bool ?? syncsNeteasePlaylists
         if let minutes = values[Key.historySyncMinutes] as? Int, Self.historySyncChoices.contains(minutes) { historySyncMinutes = minutes }
+        syncsOnWifiOnly = values[Key.syncsOnWifiOnly] as? Bool ?? syncsOnWifiOnly
         content = group(Key.content, content)
         network = group(Key.network, network)
         dataServer = group(Key.dataServer, dataServer)
@@ -175,6 +179,7 @@ final class AppSettings {
         favoriteTarget = other.favoriteTarget
         syncsNeteasePlaylists = other.syncsNeteasePlaylists
         historySyncMinutes = other.historySyncMinutes
+        syncsOnWifiOnly = other.syncsOnWifiOnly
         content = other.content
         network = other.network
         dataServer = other.dataServer
@@ -199,6 +204,7 @@ final class AppSettings {
         static let favoriteTarget = "favorites.target"
         static let syncsNeteasePlaylists = "playlists.sync.netease"
         static let historySyncMinutes = "sync.history.minutes"
+        static let syncsOnWifiOnly = "sync.wifi.only"
         static let syncsServerLikes = "favorites.sync.servers"
         static let content = "content"
         static let network = "network"
@@ -211,7 +217,7 @@ final class AppSettings {
         /// 写进备份文件的
         static let all = [
             playback, download, cacheLimit, lyrics, lyricCard, look, home, accent, appearance, sound, vocals, librarySources,
-            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, content, network, dataServer, insight, remembersSearches
+            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, syncsOnWifiOnly, content, network, dataServer, insight, remembersSearches
         ]
     }
 }
