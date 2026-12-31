@@ -128,7 +128,7 @@ private class DripServer(count: Int, promised: Int = count) {
                 setsockopt(peer, SOL_SOCKET, SO_NOSIGPIPE, on.ptr, sizeOf<IntVar>().convert())
             }
             ByteArray(4096).usePinned { read(peer, it.addressOf(0), 4096u) }
-            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: $promised\r\nConnection: close\r\n\r\n")
+            send(peer, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: $promised\r\nConnection: close\r\n\r\n")
             repeat(count) {
                 usleep(400_000u)
                 send(peer, ".")
