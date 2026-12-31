@@ -10,9 +10,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.prepare.SongPreparation
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
@@ -34,7 +35,7 @@ internal fun AutoPrepareSettings() {
     val mood by remember(repository) { repository.flow(playback.trackMoodEnabled) }.collectAsState(playback.trackMoodEnabled.defaultValue)
     val alignment by rememberLyricAlignController()
     val setup by produceState(LyricAlignSetup(), alignment) { alignment?.state?.collect { value = it } }
-    val prepared by produceState(0) { value = withContext(Dispatchers.IO) { SongPreparation.automaticallyPrepared() } }
+    val prepared by remember { SongPreparation.automaticallyPrepared().flowOn(Dispatchers.IO) }.collectAsStateWithLifecycle(0)
     val scope = rememberStorageSafeScope()
     val change: (Boolean) -> Unit = { scope.launch { repository.set(playback.autoPrepareSongsEnabled, it) } }
     AutoSettingSpecListItem(

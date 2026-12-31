@@ -16,6 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -41,8 +44,12 @@ internal fun AutoDownloadFavoritesSetting(
     val setting = AutoSettingsSchema.download.autoDownloadFavoritesEnabled
     val repository = rememberAutoSettingSpecRepository()
     val enabled by remember(repository) { repository.flow(setting) }.collectAsState(setting.defaultValue)
-    val short by produceState(false, enabled) {
-        value = enabled && withContext(Dispatchers.IO) { AutomaticDownloadSpace.isShort() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // 用户可能刚从别的应用清完空间回来，后台也可能刚停下或恢复下载
+    val short by produceState(false, enabled, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            AutomaticDownloadSpace.heldSongKeys.collect { value = enabled && withContext(Dispatchers.IO) { AutomaticDownloadSpace.isShort() } }
+        }
     }
     AutoSettingSpecSwitchItem(
         setting = setting,

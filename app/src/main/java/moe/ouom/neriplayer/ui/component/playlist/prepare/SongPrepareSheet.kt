@@ -170,7 +170,8 @@ internal fun SongPrepareContent(
             Note(stringResource(CoreCommonR.string.song_prepare_intro))
             if (songs > progress.room) Note(stringResource(CoreCommonR.string.song_prepare_limit, progress.room))
         }
-        HapticButton(onClick = { actions.onStart(chosen) }, enabled = chosen.isNotEmpty() && progress.room > 0, modifier = Modifier.fillMaxWidth()) {
+        // 名单满了也能按：已经在排队的歌还可以补上新选的项目
+        HapticButton(onClick = { actions.onStart(chosen) }, enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(CoreCommonR.string.song_prepare_start))
         }
     }

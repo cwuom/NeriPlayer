@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.core.player.prepare
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.File
@@ -11,7 +15,11 @@ import java.io.IOException
  * 一首一行，同一首后写的算数。写到一半断掉的那行读不出来，最多多看一次。
  * 每一项后面跟着算它的版本，模型或算法换了以后会重做
  */
-internal class AutoPrepareLog(private val file: File) {
+internal class AutoPrepareLog(
+    private val file: File,
+    /** 这一项的结果存满以后删到了哪一天，那天和更早做的可能已经不在了；没有删过时为空 */
+    private val evictedUntilDay: (PrepareItem) -> Long? = { null }
+) {
     private class Entry(val items: Map<PrepareItem, String>, val day: Long, val failed: Boolean)
 
     private val entries: LinkedHashMap<String, Entry> by lazy(LazyThreadSafetyMode.NONE) { read() }
@@ -21,7 +29,10 @@ internal class AutoPrepareLog(private val file: File) {
     fun missing(song: String, wanted: Map<PrepareItem, String>, today: Long): Map<PrepareItem, String> {
         val entry = entries[song] ?: return wanted
         if (entry.failed && today - entry.day !in 0 until RETRY_DAYS) return wanted
-        return wanted.filter { (item, version) -> entry.items[item] != version }
+        // 今天刚看过的不再看，删到今天时等明天
+        return wanted.filter { (item, version) ->
+            entry.items[item] != version || entry.day < today && entry.day <= (evictedUntilDay(item) ?: Long.MIN_VALUE)
+        }
     }
 
     @Synchronized
@@ -34,13 +45,19 @@ internal class AutoPrepareLog(private val file: File) {
             // 上次写到一半断在行中间时，另起一行，不和它连在一起
             file.appendText("\n" + entry.encoded(song))
         }
+        written.value++
     }
 
     @Synchronized
     fun handledOn(day: Long): Int = entries.values.count { it.day == day }
 
+    private val written = MutableStateFlow(0)
+
+    /** 做好了多少首，又记下一首时会变 */
+    val prepared: Flow<Int> = written.map { countPrepared() }.distinctUntilChanged()
+
     @Synchronized
-    fun prepared(): Int = entries.values.count { !it.failed }
+    private fun countPrepared(): Int = entries.values.count { !it.failed }
 
     private fun read(): LinkedHashMap<String, Entry> {
         val found = LinkedHashMap<String, Entry>()

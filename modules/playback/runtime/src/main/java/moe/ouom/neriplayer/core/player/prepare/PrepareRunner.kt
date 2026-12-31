@@ -28,8 +28,10 @@ internal class PrepareRunner(
             while (true) {
                 if (!waitUntilAllowed()) return PrepareEnd.LATER
                 val task = queue.next() ?: break
-                val outcome = withTimeoutOrNull(SONG_LIMIT_MS) { prepare(task) } ?: tooSlow()
-                // 做到一半开始发热或省电的，等能继续时重来
+                // 做到一半开始发热或省电的马上停下，等能继续时重来
+                val outcome = whileAllowed({ hold() == null }) {
+                    withTimeoutOrNull(SONG_LIMIT_MS) { prepare(task) } ?: tooSlow()
+                } ?: continue
                 if (outcome == PrepareOutcome.FAILED && hold() != null) continue
                 queue.finish(task, outcome)
             }
@@ -43,7 +45,7 @@ internal class PrepareRunner(
         repeat(HOLD_CHECKS) {
             val reason = hold() ?: return true
             queue.hold(reason)
-            delay(HOLD_CHECK_MS)
+            delay(CHECK_MS)
         }
         return false
     }
@@ -54,7 +56,6 @@ internal class PrepareRunner(
     }
 
     internal companion object {
-        const val HOLD_CHECK_MS = 15_000L
         const val HOLD_CHECKS = 40
         const val SONG_LIMIT_MS = 10 * 60_000L
     }

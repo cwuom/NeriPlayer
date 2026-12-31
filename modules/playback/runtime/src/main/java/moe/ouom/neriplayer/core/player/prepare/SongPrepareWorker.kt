@@ -25,14 +25,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.assets.openApp
-import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.prefetch.isOnMobileData
 
 private const val TAG = "SongPrepare"
 private const val WORK_NAME = "song_prepare"
@@ -40,15 +38,17 @@ private const val AFTER_NETWORK_KEY = "after_network"
 private const val CHANNEL_ID = "song_prepare"
 private const val NOTIFICATION_ID = 0x6200_0001
 private const val BACKOFF_MINUTES = 10L
-private const val READY_CHECKS = 30
-private const val READY_CHECK_MS = 1_000L
 private const val UPDATE_INTERVAL_MS = 1_000L
 
 /** 在后台一首一首地预处理；应用退到后台、被系统收走以后，从没做完的那首接着来 */
 class SongPrepareWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    /** 这次是排着等不计费网络的 */
+    private val afterNetwork = inputData.getBoolean(AFTER_NETWORK_KEY, false)
 
     override suspend fun doWork(): Result {
-        if (!awaitPreparationReady()) return Result.retry()
+        // 有的运营商把移动网络标成不计费，等 Wi-Fi 的这次会被提前放行
+        if (afterNetwork && applicationContext.isOnMobileData()) return Result.retry()
+        if (!PreparationPlayer().await()) return Result.retry()
         running.set(id)
         val end = try {
             coroutineScope {
@@ -74,8 +74,7 @@ class SongPrepareWorker(context: Context, parameters: WorkerParameters) : Corout
 
     /** 系统认为可以下载而应用不这么认为时，隔一阵再试，免得两边来回空转 */
     private fun continueOnWifi() {
-        val again = inputData.getBoolean(AFTER_NETWORK_KEY, false)
-        val request = request(NetworkType.UNMETERED, delayMinutes = if (again) BACKOFF_MINUTES else 0L)
+        val request = request(NetworkType.UNMETERED, delayMinutes = if (afterNetwork) BACKOFF_MINUTES else 0L)
         WorkManager.getInstance(applicationContext).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
@@ -154,12 +153,6 @@ class SongPrepareWorker(context: Context, parameters: WorkerParameters) : Corout
                 .build()
     }
 }
-
-/** 系统单独拉起进程时，播放器还在读上次的状态 */
-internal suspend fun awaitPreparationReady(): Boolean = withTimeoutOrNull(READY_CHECKS * READY_CHECK_MS) {
-    while (!PlayerDependencies.isInitialized() || !PlayerManager.initialized) delay(READY_CHECK_MS)
-    true
-} == true
 
 private fun Context.describe(progress: PrepareProgress): String = when (progress.hold) {
     PrepareHold.POWER_SAVER -> getString(CoreCommonR.string.song_prepare_hold_power_saver)

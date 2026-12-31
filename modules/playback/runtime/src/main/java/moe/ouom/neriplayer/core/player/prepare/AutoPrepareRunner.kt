@@ -19,6 +19,8 @@ internal class AutoPrepareRunner(
     private val today: () -> Long,
     /** 不宜再开始下一首：时间快用完了、省电、发热，或者用户自己排的正在做 */
     private val mayStart: () -> Boolean,
+    /** 手上这一首还能不能做下去：省电或发热时不能 */
+    private val mayGoOn: () -> Boolean,
     private val prepare: suspend (PrepareTask) -> PrepareOutcome
 ) {
     /** [items] 是要做的每一项和算它的版本 */
@@ -38,7 +40,9 @@ internal class AutoPrepareRunner(
     /** 返回能不能接着做下一首 */
     private suspend fun handle(song: SongItem, key: String, items: Map<PrepareItem, String>): Boolean {
         // 太慢的当作做不了，否则每次都卡在它这里
-        val outcome = withTimeoutOrNull(SONG_LIMIT_MS) { prepare(PrepareTask(song, items.keys)) } ?: PrepareOutcome.FAILED
+        val outcome = whileAllowed(mayGoOn) {
+            withTimeoutOrNull(SONG_LIMIT_MS) { prepare(PrepareTask(song, items.keys)) } ?: PrepareOutcome.FAILED
+        } ?: return false
         if (outcome == PrepareOutcome.NEEDS_NETWORK) return false
         val failed = outcome == PrepareOutcome.FAILED
         // 做到一半开始发热、省电，或者用户自己排的插了进来，不算这首歌做不了

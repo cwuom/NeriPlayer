@@ -185,8 +185,10 @@ internal class DownloadExecutionPumpSelection(
         if (page.waitsForSpace) {
             AutomaticDownloadSpace.hold(DownloadExecutionRoomStore.listQueuedAutomaticSongKeys(context))
             DownloadStorageRecoveryWorker.schedule(context)
-        } else if (!AutomaticDownloadSpace.isShort()) {
-            AutomaticDownloadSpace.hold(emptySet())
+        } else if (AutomaticDownloadSpace.heldSongKeys.value.isNotEmpty()) {
+            // 停着的歌可能已经由用户改成手动下载，或者空间又够了
+            val stillHeld = if (AutomaticDownloadSpace.isShort()) DownloadExecutionRoomStore.listQueuedAutomaticSongKeys(context) else emptySet()
+            AutomaticDownloadSpace.hold(stillHeld)
         }
     }
 

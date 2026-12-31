@@ -85,6 +85,19 @@ class PrepareQueueTest {
     }
 
     @Test
+    fun `adding more while a song is being prepared still shows that song`() {
+        val queue = queue().apply { add(tasks(1, 2)) }
+        val working = requireNotNull(queue.next())
+
+        queue.add(tasks(3))
+        assertEquals(working.song to 3, queue.progress.value.let { it.song to it.total })
+
+        queue.hold(PrepareHold.HOT)
+        queue.add(tasks(4))
+        assertEquals(PrepareHold.HOT, queue.progress.value.hold)
+    }
+
+    @Test
     fun `a finished list does not add up with the next one`() {
         val queue = queue().apply {
             add(tasks(1))

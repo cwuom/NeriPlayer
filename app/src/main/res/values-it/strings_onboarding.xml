@@ -247,5 +247,5 @@
     <string name="onboarding_prepare_desc">Scaricati e calcolati prima dell\'ascolto</string>
     <string name="onboarding_prepare_space_ample">%1$s liberi. Consigliato.</string>
     <string name="onboarding_prepare_space_low">%1$s liberi. I download automatici richiedono almeno %2$d GB.</string>
-    <string name="onboarding_prepare_auto_desc">Calcola testi e atmosfera in carica con il Wi-Fi. Occupa pochissimo spazio.</string>
+    <string name="onboarding_prepare_auto_desc">Calcola testi e atmosfera in carica e connesso al Wi-Fi. Occupa pochissimo spazio.</string>
 </resources>

@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playback.lan.lanPlaybackControls
+import moe.ouom.neriplayer.ui.component.playlist.prepare.SongPrepareSheet
 import moe.ouom.neriplayer.ui.component.song.disabledReason
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -75,6 +76,9 @@ internal fun SelectionTrayHost(
     modifier: Modifier = Modifier,
     queue: (Context, List<SongItem>, QueueInsertPlacement, onLater: () -> Unit) -> Int = ::queueSelectedSongs,
     favorite: (Context, List<SongItem>, onResult: (Boolean) -> Unit) -> Unit = ::favoriteSelectedSongs,
+    prepare: @Composable (SongsToAdd, onDismiss: () -> Unit) -> Unit = { request, onDismiss ->
+        SongPrepareSheet(request.songs, onStarted = request.onAdded, onDismissRequest = onDismiss)
+    },
     content: @Composable BoxScope.() -> Unit
 ) {
     val chosen by remember(selecting, songs) { derivedStateOf { if (selecting) songs() else emptyList() } }
@@ -138,6 +142,7 @@ internal fun SelectionTrayHost(
             )
         }
     }
+    sheets.preparing?.let { prepare(it) { sheets.preparing = null } }
     sheets.Show(scope, onPickFavorites = ::favoriteOrAsk, onFavorite = ::save)
 }
 
