@@ -14,6 +14,7 @@ import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -232,9 +233,11 @@ internal fun Modifier.advancedGlassSceneZIndex(navigationDepth: Int): Modifier =
 private fun <S> Transition<S>.animateSceneMotionChannels(
     spec: Transition.Segment<S>.() -> FiniteAnimationSpec<Float>,
     label: String,
+    bindReveal: @Composable (State<Float>) -> Unit = {},
     resolve: (S) -> AdvancedGlassSceneMotion
 ): AdvancedGlassSceneMotion {
-    val revealTopFraction by animateFloat({ spec() }, "${label}_reveal") { resolve(it).revealTopFraction }
+    val revealTopFraction = animateFloat({ spec() }, "${label}_reveal") { resolve(it).revealTopFraction }
+    bindReveal(revealTopFraction)
     val contentTranslationYFraction by animateFloat({ spec() }, "${label}_content_translation") {
         resolve(it).contentTranslationYFraction
     }
@@ -244,7 +247,7 @@ private fun <S> Transition<S>.animateSceneMotionChannels(
     }
     val sceneDim by animateFloat({ spec() }, "${label}_scene_dim") { resolve(it).sceneDim }
     return AdvancedGlassSceneMotion(
-        revealTopFraction = revealTopFraction,
+        revealTopFraction = revealTopFraction.value,
         contentTranslationYFraction = contentTranslationYFraction,
         contentScale = contentScale,
         sceneTranslationXFraction = sceneTranslationXFraction,
@@ -306,7 +309,8 @@ internal fun Transition<EnterExitState>.animateAdvancedGlassVisibilitySceneMotio
     coherentFeedbackEnabled: Boolean,
     enteringFromDeeperScene: Boolean,
     exitingToDeeperScene: Boolean,
-    label: String
+    label: String,
+    bindReveal: @Composable (State<Float>) -> Unit = {}
 ): AdvancedGlassSceneMotion {
     if (coherentFeedbackEnabled) {
         return AdvancedGlassSceneMotion.None
@@ -318,7 +322,7 @@ internal fun Transition<EnterExitState>.animateAdvancedGlassVisibilitySceneMotio
     }
     // 详情页保持抽屉式转场，iOS 推入只用于设置的多级页面
     val spec = sceneMotionSpec(opening, iosPush = false)
-    return animateSceneMotionChannels(spec = { spec }, label = label) { state ->
+    return animateSceneMotionChannels(spec = { spec }, label = label, bindReveal = bindReveal) { state ->
         resolveAdvancedGlassVisibilitySceneMotion(
             state = state,
             enteringFromDeeperScene = enteringFromDeeperScene,
