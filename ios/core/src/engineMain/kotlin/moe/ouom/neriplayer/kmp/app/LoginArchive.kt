@@ -104,7 +104,7 @@ class LoginArchive internal constructor(
                 if (key == MusicCore.KEY_SERVERS) {
                     given.secrets[key]?.let { removeServers(it, saved.secrets[key]) }
                 } else if (isStillImported(key, given)) {
-                    replace(key, saved.secrets[key], saved.profiles[key])
+                    replace(key, saved.secrets[key], saved.profiles[key]) { isStillImported(key, given) }
                 }
             }
         } finally {
@@ -113,9 +113,17 @@ class LoginArchive internal constructor(
         failure?.let { throw it }
     }
 
-    private suspend fun replace(key: String, secret: String?, profile: String?) {
+    /** YouTube 要等正在续期的做完才轮得到。等的时候可能退出了登录，所以轮到时用 [isWanted] 再看一次还要不要换 */
+    private suspend fun replace(key: String, secret: String?, profile: String?, isWanted: suspend () -> Boolean = { true }) {
         suspend fun change() = vault.replace(key, secret) { library.setValue(profileKey(key), profile) }
-        if (key == MusicCore.KEY_YOUTUBE) swapYouTube { change(); secret } else change()
+        if (key == MusicCore.KEY_YOUTUBE) swapYouTube {
+            if (isWanted()) {
+                change()
+                secret
+            } else {
+                vault.read(key)
+            }
+        } else change()
     }
 
     /** YouTube 的登录信息隔一会儿自己就会换，内容不一样时看还是不是同一次登录 */
