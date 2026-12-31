@@ -124,6 +124,6 @@ object SongPreparation {
                 media.storedLyrics(song).ifEmpty { if (allowNetwork) media.lyrics(song) else emptyList() }
             }
         )
-        return SongPreparer(AppSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher)
+        return SongPreparer(PlayerManagerSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher)
     }
 }
