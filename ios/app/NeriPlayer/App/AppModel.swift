@@ -229,6 +229,7 @@ final class AppModel {
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
         aligner.installer.resume()
+        spatial.installer.resume()
         // 上次没做完的接着做
         preparer.resume()
         #if DEBUG

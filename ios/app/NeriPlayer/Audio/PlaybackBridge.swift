@@ -3,6 +3,15 @@ import NeriCore
 import OSLog
 import UIKit
 
+/// 空间音频是分别给两只耳朵算的，从音箱里放出来反而不对
+nonisolated enum EarRoute: Equatable {
+    case none
+    /// 插着线的
+    case headphones
+    /// 系统不说蓝牙连的是耳机还是音箱。`isSpatial` 为真的一定是耳机，用户可以在控制中心把它关掉
+    case bluetooth(id: String, isSpatial: Bool)
+}
+
 /// 把 Kotlin 播放状态机和 AVFoundation 接起来，并处理来电、拔耳机这些系统事件
 final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "playback")
@@ -15,8 +24,8 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     var onOutputChanged: ((SoundOutput) -> Void)?
     private var outputFollowers: [(SoundOutput) -> Void] = []
     /// 正接着的耳机能不能放空间音频变了。没有戴、耳机不支持、在控制中心里关掉时都是假
-    var onSpreadChanged: ((Bool) -> Void)?
-    private var couldSpread = false
+    var onEarsChanged: ((EarRoute) -> Void)?
+    private var ears = PlaybackBridge.ears
     private(set) var output = SoundOutput()
     private var mixesWithOthers = false
 
@@ -188,22 +197,25 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         tell(output)
     }
 
-    /// 手机自己的扬声器也会说支持，但那不是给两只耳朵听的
-    static var canSpread: Bool {
-        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return false }
-        return [.bluetoothA2DP, .bluetoothLE, .headphones, .usbAudio].contains(port.portType) && port.isSpatialAudioEnabled
+    static var ears: EarRoute {
+        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return .none }
+        return switch port.portType {
+        case .headphones, .usbAudio: .headphones
+        // 手机自己的扬声器也会说支持空间音频，蓝牙里只有耳机才会
+        case .bluetoothA2DP, .bluetoothLE: .bluetooth(id: port.uid, isSpatial: port.isSpatialAudioEnabled)
+        default: .none
+        }
     }
 
-    private func spreadMayHaveChanged() {
-        let now = Self.canSpread
-        guard now != couldSpread else { return }
-        couldSpread = now
-        Self.log.notice("spatial audio is now \(now ? "available" : "unavailable", privacy: .public)")
-        onSpreadChanged?(now)
+    private func earsMayHaveChanged() {
+        let now = Self.ears
+        guard now != ears else { return }
+        ears = now
+        onEarsChanged?(now)
     }
 
     private func outputMayHaveChanged() {
-        spreadMayHaveChanged()
+        earsMayHaveChanged()
         let now = Self.currentOutput()
         guard now != output else { return }
         output = now
@@ -326,7 +338,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
                 }
             },
             center.addObserver(forName: AVAudioSession.spatialPlaybackCapabilitiesChangedNotification, object: session, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.spreadMayHaveChanged() }
+                MainActor.assumeIsolated { self?.earsMayHaveChanged() }
             },
             center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {

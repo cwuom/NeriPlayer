@@ -1,5 +1,7 @@
 #include "NeriSpatial.h"
 
+#include "SpatialEars.h"
+
 #include "spatial/neri_spatial_analyzer.h"
 #include "spatial/neri_spatial_renderer.h"
 
@@ -15,6 +17,7 @@ using neri::spatial::SpatialMap;
 using neri::spatial::SpatialRenderer;
 
 static_assert(NeriSpatialChannels == SpatialRenderer::kChannels, "the channel count has to match the shared renderer");
+static_assert(NeriSpatialChannels == neri::ios::SpatialEars::kChannels, "the channel count has to match the mixer");
 
 // ---- 分析 ----
 
@@ -63,6 +66,8 @@ constexpr int kBlock = 2048;
 constexpr int kBlocks = 64;
 constexpr double kFadeSeconds = 0.03;
 constexpr size_t kChannels = NeriSpatialChannels;
+/// 没有声音进去以后，混音器里还剩多少帧尾音，留得很宽
+constexpr int kTail = 8192;
 
 /// 每一块同一时刻只归一个线程：空的、正在写、写好了、正在读
 enum BlockState : int { kEmpty, kWriting, kFilled, kReading };
@@ -94,7 +99,10 @@ struct NeriSpatialStage {
 
     // 音频线程
     std::vector<float> held;
+    std::unique_ptr<neri::ios::SpatialEars> ears;
     float mix = 0;
+    /// 连着多少帧没有东西可铺了
+    int quiet = kTail;
     int64_t expected = -1;
 
     Block &slot(int64_t index) { return blocks[static_cast<size_t>(index % kBlocks)]; }
@@ -183,7 +191,8 @@ double neri_spatial_stage_seconds(const NeriSpatialStage *stage) { return stage-
 
 bool neri_spatial_stage_open(NeriSpatialStage *stage, double sampleRate) {
     auto renderer = std::make_unique<SpatialRenderer>(stage->map, sampleRate, kBlock);
-    if (!renderer->valid()) return false;
+    auto ears = std::make_unique<neri::ios::SpatialEars>(sampleRate, kBlock);
+    if (!renderer->valid() || !ears->valid()) return false;
     stage->sampleRate = sampleRate;
     stage->samples.assign(static_cast<size_t>(kBlocks) * kBlock * kChannels, 0.0f);
     stage->pending.assign(kBlock * kChannels, 0.0f);
@@ -191,6 +200,7 @@ bool neri_spatial_stage_open(NeriSpatialStage *stage, double sampleRate) {
     stage->left.assign(kBlock, 0.0f);
     stage->right.assign(kBlock, 0.0f);
     stage->renderer = std::move(renderer);
+    stage->ears = std::move(ears);
     stage->isOpen.store(true, std::memory_order_release);
     return true;
 }
@@ -236,15 +246,11 @@ int64_t neri_spatial_stage_ready(const NeriSpatialStage *stage, int64_t *from) {
 
 int64_t neri_spatial_stage_room(const NeriSpatialStage *) { return static_cast<int64_t>(kBlocks - 2) * kBlock; }
 
-void neri_spatial_stage_play(
-    NeriSpatialStage *stage, int64_t frame, bool allowed, const float *gains, float *const *channels, int stride, int frames) {
-    constexpr float front = SpatialRenderer::kHeadroom;
+void neri_spatial_stage_play(NeriSpatialStage *stage, int64_t frame, bool allowed, const float *gains, float *stereo, int frames) {
+    // 铺开以后整体低 2 dB 留余地，原来的声音也放得一样响
+    constexpr float level = SpatialRenderer::kHeadroom;
     if (!stage->isOpen.load(std::memory_order_acquire)) {
-        // 还没打开：先放原来的声音，和铺开以后一样响
-        for (int i = 0; i < frames; ++i) {
-            channels[0][i * stride] *= front;
-            channels[1][i * stride] *= front;
-        }
+        for (int i = 0; i < 2 * frames; ++i) stereo[i] *= level;
         return;
     }
     const int fade = std::max(1, static_cast<int>(kFadeSeconds * stage->sampleRate));
@@ -254,21 +260,35 @@ void neri_spatial_stage_play(
     stage->expected = frame + frames;
     for (int start = 0; start < frames; start += kBlock) {
         const int length = std::min(kBlock, frames - start);
+        float *block = stereo + 2 * start;
         // 多看一小段：快没有了就提前淡回去
         const int covered = allowed ? stage->covered(frame + start, length + fade) : 0;
         if (jumped && start == 0) stage->mix = covered >= fade ? 1.0f : 0.0f;
         const int held = covered > 0 || stage->mix > 0 ? stage->take(frame + start, length) : 0;
+        stage->quiet = held > 0 ? 0 : std::min(kTail, stage->quiet + length);
         for (int i = 0; i < length; ++i) {
-            const int at = (start + i) * stride;
             const bool wanted = i + fade <= covered;
             stage->mix = i >= held ? 0.0f : std::clamp(stage->mix + (wanted ? step : -step), 0.0f, 1.0f);
-            const float mix = stage->mix, rest = front * (1.0f - mix);
-            const float left = channels[0][at] * rest, right = channels[1][at] * rest;
-            const float level = mix * (gains ? gains[start + i] : 1.0f);
+            const float mix = stage->mix, spread = mix * (gains ? gains[start + i] : 1.0f);
             const float *source = &stage->held[static_cast<size_t>(i) * kChannels];
-            channels[0][at] = left + (mix > 0 ? source[0] * level : 0.0f);
-            channels[1][at] = right + (mix > 0 ? source[1] * level : 0.0f);
-            for (size_t channel = 2; channel < kChannels; ++channel) channels[channel][at] = mix > 0 ? source[channel] * level : 0.0f;
+            for (size_t channel = 0; channel < kChannels; ++channel) stage->ears->channel(static_cast<int>(channel))[i] = mix > 0 ? source[channel] * spread : 0.0f;
+            block[2 * i] *= level * (1.0f - mix);
+            block[2 * i + 1] *= level * (1.0f - mix);
         }
+        // 只放原来的声音时不用算，尾音放完就歇着
+        if (stage->quiet < kTail) stage->ears->addTo(block, length);
     }
+}
+
+bool neri_spatial_listen(double sampleRate, const float *const *bed, float *const *ears, int frames) {
+    neri::ios::SpatialEars mixer(sampleRate, kBlock);
+    if (!mixer.valid()) return false;
+    std::vector<float> stereo(static_cast<size_t>(frames) * 2, 0.0f);
+    for (int start = 0; start < frames; start += kBlock) {
+        const int length = std::min(kBlock, frames - start);
+        for (int channel = 0; channel < NeriSpatialChannels; ++channel) std::copy_n(bed[channel] + start, length, mixer.channel(channel));
+        mixer.addTo(&stereo[static_cast<size_t>(2 * start)], length);
+    }
+    for (int i = 0; i < 2 * frames; ++i) ears[i % 2][i / 2] = stereo[static_cast<size_t>(i)];
+    return true;
 }

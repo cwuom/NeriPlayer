@@ -15,18 +15,16 @@ struct PreparePage: View {
                 Toggle("充电时自动预处理", isOn: $settings.preparing.isAutomatic)
                 if preparer.automaticCount > 0 { Text("已自动算好 \(preparer.automaticCount) 首").foregroundStyle(.secondary) }
             } footer: { Text("充电并连接 Wi-Fi 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。") }
-            if SpatialModel.isSupported {
-                Section {
-                    SpatialSwitch()
-                    if settings.preparing.spreadsSound {
-                        if !app.vocals.installer.isInstalled { SpatialModelDownload() }
-                        LabeledContent("占用空间", value: bytes.formatted(.byteCount(style: .file, spellsOutZero: false)))
-                    }
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("戴耳机时让人声留在前面，其余的声音铺到四周。只对预处理过的歌有效，别的歌照常播放。不是每个人都觉得更好听，可以开关对比一下。")
-                        Text("变调、卡拉 OK 和模组的音效开着时，放原来的声音。")
-                    }
+            Section {
+                SpatialSwitch()
+                if settings.preparing.spreadsSound {
+                    if !app.spatial.installer.isInstalled { SpatialModelDownload() }
+                    LabeledContent("占用空间", value: bytes.formatted(.byteCount(style: .file, spellsOutZero: false)))
+                }
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("戴耳机时让人声留在前面，其余的声音铺到四周。只对预处理过的歌有效，别的歌照常播放。不是每个人都觉得更好听，可以开关对比一下。")
+                    Text("变调、卡拉 OK 和模组的音效开着时，放原来的声音。")
                 }
             }
         }
@@ -49,20 +47,30 @@ struct SpatialSwitch: View {
         @Bindable var settings = app.settings
         Toggle("空间音频（实验）", isOn: $settings.preparing.spreadsSound)
             .onChange(of: settings.preparing.spreadsSound) { app.spatial.apply() }
-        if settings.preparing.spreadsSound, !app.spatial.isPlayable {
-            Label("现在用不了。要接上支持空间音频的耳机，并在系统设置里开启它。", systemImage: "airpods").font(.footnote).foregroundStyle(.secondary)
+        if settings.preparing.spreadsSound {
+            if app.spatial.needsAnswer {
+                @Bindable var spatial = app.spatial
+                Toggle(isOn: $spatial.isHeadphones) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("现在连的是耳机")
+                        Text("蓝牙音箱和车载音响不适合用，请不要打开。").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            } else if !app.spatial.isPlayable {
+                Label("接上耳机后才有效果。", systemImage: "headphones").font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 }
 
-/// 空间音频要先分出人声，和卡拉 OK 用同一个模型
+/// 空间音频要先听出人声在哪
 private struct SpatialModelDownload: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("需要先下载人声分离模型，和卡拉 OK 共用一份。").font(.footnote).foregroundStyle(.secondary)
-            ModelDownload(installer: app.vocals.installer, preparing: "正在为这台设备准备模型，第一次要一两分钟", tooSlow: "这台设备算不过来，用不了人声分离")
+            Text("需要先下载一个小模型，用来听出人声在哪里。").font(.footnote).foregroundStyle(.secondary)
+            ModelDownload(installer: app.spatial.installer, preparing: "正在准备模型，马上就好", tooSlow: "这台设备算不过来，用不了人声分离")
         }
         .padding(.vertical, 4)
     }
@@ -84,6 +92,7 @@ private struct PrepareStatus: View {
             if let hold = progress.hold { Text(text(hold)).font(.footnote).foregroundStyle(.secondary) } else if let title = progress.title {
                 Text(verbatim: title).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
+            if let times = preparer.lastTimes { PrepareTimesRow(times: times) }
             if progress.failed > 0 { Text("读不了：\(progress.failed) 首").font(.footnote).foregroundStyle(.orange) }
             HStack(spacing: 20) {
                 if !progress.isDone {
@@ -109,6 +118,37 @@ private struct PrepareStatus: View {
     }
 }
 
+private extension PrepareItem {
+    var title: LocalizedStringKey {
+        switch self {
+        case .mood: "情绪和高潮"
+        case .lyrics: "自动对齐逐字歌词"
+        case .spatial: "空间音频（实验）"
+        }
+    }
+}
+
+/// 刚做完的那首慢在哪
+private struct PrepareTimesRow: View {
+    let times: PrepareTimes
+
+    var body: some View {
+        DisclosureGroup("上一首用了 \(text(times.total))") {
+            if let download = times.download { LabeledContent("下载歌曲", value: text(download)) }
+            ForEach(PrepareItem.allCases) { item in
+                if let time = times.items[item] { LabeledContent(item.title, value: text(time)) }
+            }
+        }
+        .font(.footnote)
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+    }
+
+    private func text(_ time: Duration) -> String {
+        time.formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated, fractionalPart: time < .seconds(10) ? .show(length: 1) : .hide))
+    }
+}
+
 struct PrepareRequest: Identifiable {
     let id = UUID()
     let songs: [Song]
@@ -130,7 +170,7 @@ struct PrepareSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(PrepareItem.allCases.filter { $0 != .spatial || SpatialModel.isSupported }) { row($0) }
+                    ForEach(PrepareItem.allCases) { row($0) }
                 } header: { songs.count == 1 ? Text(verbatim: songs[0].title) : Text("\(songs.count) 首") } footer: { Text("现在先算好，播放时直接能用。只保存结果，不会多存一份歌曲。没有下载的歌用最低音质来算，不会使用移动流量。") }
                 if usable.contains(.spatial), !app.settings.preparing.spreadsSound {
                     Section { Text("设置里没有开启空间音频，开启后才能听到效果。").font(.footnote).foregroundStyle(.secondary) }
@@ -156,19 +196,11 @@ struct PrepareSheet: View {
             if isOn { chosen.insert(item) } else { chosen.remove(item) }
         })) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title(item))
+                Text(item.title)
                 Text(isAvailable ? detail(item) : missing(item)).font(.footnote).foregroundStyle(.secondary)
             }
         }
         .disabled(!isAvailable)
-    }
-
-    private func title(_ item: PrepareItem) -> LocalizedStringKey {
-        switch item {
-        case .mood: "情绪和高潮"
-        case .lyrics: "自动对齐逐字歌词"
-        case .spatial: "空间音频（实验）"
-        }
     }
 
     private func detail(_ item: PrepareItem) -> LocalizedStringKey {
@@ -180,7 +212,7 @@ struct PrepareSheet: View {
     }
 
     private func missing(_ item: PrepareItem) -> LocalizedStringKey {
-        item == .lyrics ? "先在歌词设置里下载模型。" : "先在设置的预处理里下载人声分离模型。"
+        item == .lyrics ? "先在歌词设置里下载模型。" : "先在设置的预处理里下载模型。"
     }
 
     private func start() {

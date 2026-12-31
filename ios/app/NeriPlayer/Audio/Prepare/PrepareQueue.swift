@@ -47,6 +47,8 @@ nonisolated struct PrepareQueue {
     var failed: Int { at.failed }
     var waiting: Int { at.deferred.count }
     var next: Task? { tasks.indices.contains(at.next) ? tasks[at.next] : nil }
+    /// 排在 `next` 后面的那首
+    var following: Task? { tasks.indices.contains(at.next + 1) ? tasks[at.next + 1] : nil }
     var isDone: Bool { next == nil && at.deferred.isEmpty }
 
     /// 接在没做完的后面；已经在排队的歌只补上新选的项目

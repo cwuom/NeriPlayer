@@ -9,7 +9,7 @@ extern "C" {
 
 #pragma clang assume_nonnull begin
 
-// 空间音频：把一首歌的摆法提前算好存下来，播放时再按它把双声道铺成 5.1
+// 空间音频：把一首歌的摆法提前算好存下来，播放时再按它把双声道铺到四周，算成两只耳朵听到的
 
 typedef struct NeriSpatialAnalysis NeriSpatialAnalysis;
 
@@ -52,11 +52,13 @@ int64_t neri_spatial_stage_room(const NeriSpatialStage *stage);
 
 // 音频线程
 
-/// `channels` 是左前、右前、中置、低音、左环绕、右环绕，来的时候只有前两个有声音，写回六个。
-/// 没备好或者 `allowed` 为假的地方放前两个原来的声音，来回切换时淡化。`gains` 是音量均衡给每一帧的倍数，没开时为空
+/// `stereo` 是双声道交错的原来的声音，换成戴着耳机听到的铺在四周的声音。
+/// 没备好或者 `allowed` 为假的地方仍是原来的，来回切换时淡化。`gains` 是音量均衡给每一帧的倍数，没开时为空
 void neri_spatial_stage_play(
-    NeriSpatialStage *stage, int64_t frame, bool allowed, const float *_Nullable gains,
-    float *const _Nonnull *_Nonnull channels, int stride, int frames);
+    NeriSpatialStage *stage, int64_t frame, bool allowed, const float *_Nullable gains, float *stereo, int frames);
+
+/// 只给测试用：把六个声道直接算成两只耳朵听到的，`bed` 和 `ears` 都是一个声道一段。做不到时返回假
+bool neri_spatial_listen(double sampleRate, const float *const _Nonnull *_Nonnull bed, float *const _Nonnull *_Nonnull ears, int frames);
 
 #pragma clang assume_nonnull end
 

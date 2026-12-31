@@ -15,9 +15,12 @@ final class SongAudio {
     private let network: StreamNetwork
     private let downloads: DownloadManager
     private let canDownload: () -> Bool
-    private var found: (source: SongSource, seconds: Double)?
     private var hold: StreamCache.Hold?
     private var fetched: String?
+    private var getting: Task<(source: SongSource, seconds: Double), any Error>?
+    private var isClosed = false
+    /// 下载花了多久，本机有的歌是空的
+    private(set) var downloadTime: Duration?
 
     init(song: Song, core: MusicCore, cache: StreamCache, network: StreamNetwork, downloads: DownloadManager, canDownload: @escaping () -> Bool) {
         (self.song, self.core, self.cache, self.network) = (song, core, cache, network)
@@ -31,19 +34,25 @@ final class SongAudio {
         return Recording.name(of: song, at: file)
     }
 
-    /// 几项共用同一份，第一次要用时才取
+    /// 几项共用同一份，第一次要用时才取。同时来要也只取一次，取不到时一起知道
     func get() async throws -> (source: SongSource, seconds: Double) {
-        if let found { return found }
+        let task = getting ?? Task { try await find() }
+        getting = task
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    private func find() async throws -> (source: SongSource, seconds: Double) {
         let source: SongSource = if let file = await downloads.file(of: song) { .file(file) } else { try await fetch() }
         guard case .file(let url, _) = source else { throw CocoaError(.fileReadUnknown) }
         let duration = try await AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]).load(.duration)
         guard duration.isNumeric, duration.seconds > 1 else { throw CocoaError(.fileReadCorruptFile) }
-        found = (source, duration.seconds)
         return (source, duration.seconds)
     }
 
     func close() {
-        (found, hold) = (nil, nil)
+        isClosed = true
+        getting?.cancel()
+        (getting, hold) = (nil, nil)
         // 播放时要的是用户选的音质，这份留着只占地方
         if let fetched { cache.drop(key: fetched) }
         fetched = nil
@@ -54,8 +63,15 @@ final class SongAudio {
         let stream = try await core.resolveForDownload(song: song, quality: .low)
         guard Recording.name(of: song, playing: stream) != nil, let url = URL(string: stream.url) else { throw Trouble.unreachable }
         if let kept = cache.hold(key: stream.cacheKey) { return keep(kept) }
+        let began = ContinuousClock.now
+        defer { downloadTime = began.duration(to: .now) }
         let loader = StreamLoader(source: StreamSource(stream, url: url), cache: cache, network: network)
         _ = try await loader.open()
+        // 刚连上就不要了的，没有别人会来删
+        guard !isClosed else {
+            cache.drop(key: stream.cacheKey)
+            throw CancellationError()
+        }
         fetched = stream.cacheKey
         var last = (bytes: Int64(0), at: ContinuousClock.now)
         while true {

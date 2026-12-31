@@ -2,7 +2,7 @@ import Foundation
 import os
 import Synchronization
 
-/// 一首歌的空间音频：在自己的队列里另外解码一份，提前按摆法算成六声道，音频线程只管取现成的。
+/// 一首歌的空间音频：在自己的队列里另外解码一份，提前按摆法算成六声道，音频线程取现成的，再算成两只耳朵听到的。
 ///
 /// 系统给的声音处理环节一次最多看到 4096 帧，不能往后多读，在那里现算就会晚十分之一秒，首尾还接不上
 nonisolated final class SpatialStage: @unchecked Sendable {
@@ -57,14 +57,14 @@ nonisolated final class SpatialStage: @unchecked Sendable {
 
     // MARK: 音频线程
 
-    /// 前两个声道是原来的声音，写回六个
+    /// `channels` 是左右两个声道，来的时候是原来的声音
     func play(in sound: OpaquePointer, channels: UnsafePointer<UnsafeMutablePointer<Float>>, stride: Int, frames: Int, at frame: Int64) {
         neri_sound_spread(sound, core, frame, allowed.load(ordering: .relaxed) && matches.load(ordering: .relaxed), channels, Int32(stride), Int32(frames))
     }
 
     // MARK: 主线程
 
-    /// 变调、卡拉 OK 和模组的效果链只认双声道，开着时放原来的声音
+    /// 变调、卡拉 OK 和模组的效果链要拿原来的声音去算，开着时放原来的声音
     func set(isAllowed: Bool) { allowed.store(isAllowed, ordering: .relaxed) }
 
     /// 开始放、跳转、接上下一首时叫一声

@@ -12893,6 +12893,94 @@
         }
       }
     },
+    "上一首用了 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last song took %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一首用了 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前の曲は %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 곡에 걸린 시간 %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La última canción tardó %@"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A última música levou %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier titre : %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Song: %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultimo brano: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошлая песня заняла %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son şarkı %@ sürdü"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagu terakhir butuh %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bài vừa rồi mất %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพลงที่แล้วใช้เวลา %@"
+          }
+        }
+      }
+    },
     "上下拖动圆点，左边是低音，右边是高音。双击圆点归零。": {
       "localizations": {
         "en": {
@@ -34773,90 +34861,90 @@
         }
       }
     },
-    "先在设置的预处理里下载人声分离模型。": {
+    "先在设置的预处理里下载模型。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download the vocal separation model under Prepare songs in settings first."
+            "value": "Download the model under Prepare songs in settings first."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "先在設定的預處理裡下載人聲分離模型。"
+            "value": "先在設定的預處理裡下載模型。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "先に設定の「事前処理」でボーカル分離のモデルをダウンロードしてください。"
+            "value": "先に設定の「事前処理」でモデルをダウンロードしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "먼저 설정의 미리 처리에서 보컬 분리 모델을 다운로드하세요."
+            "value": "먼저 설정의 미리 처리에서 모델을 다운로드하세요."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Primero descarga el modelo de separación de voces en Preparar canciones, en los ajustes."
+            "value": "Primero descarga el modelo en Preparar canciones, en los ajustes."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Primeiro baixe o modelo de separação vocal em Preparar músicas, nas configurações."
+            "value": "Primeiro baixe o modelo em Preparar músicas, nas configurações."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Téléchargez d'abord le modèle de séparation vocale dans Préparer les titres, dans les réglages."
+            "value": "Téléchargez d'abord le modèle dans Préparer les titres, dans les réglages."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lade zuerst in den Einstellungen unter „Songs vorbereiten“ das Modell für die Gesangstrennung herunter."
+            "value": "Lade das Modell zuerst in den Einstellungen unter „Songs vorbereiten“ herunter."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prima scarica il modello di separazione vocale in Prepara i brani, nelle impostazioni."
+            "value": "Prima scarica il modello in Prepara i brani, nelle impostazioni."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сначала скачайте модель отделения вокала в разделе «Подготовить песни» в настройках."
+            "value": "Сначала скачайте модель в разделе «Подготовить песни» в настройках."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önce ayarlardaki Şarkıları hazırla bölümünden vokal ayırma modelini indir."
+            "value": "Önce ayarlardaki Şarkıları hazırla bölümünden modeli indir."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unduh model pemisahan vokal dulu di Siapkan lagu dalam setelan."
+            "value": "Unduh modelnya dulu di Siapkan lagu dalam setelan."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trước tiên hãy tải mô hình tách giọng hát trong mục Chuẩn bị bài hát ở cài đặt."
+            "value": "Trước tiên hãy tải mô hình trong mục Chuẩn bị bài hát ở cài đặt."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ดาวน์โหลดโมเดลแยกเสียงร้องในหัวข้อเตรียมเพลงในการตั้งค่าก่อน"
+            "value": "ดาวน์โหลดโมเดลในหัวข้อเตรียมเพลงในการตั้งค่าก่อน"
           }
         }
       }
@@ -121469,6 +121557,94 @@
         }
       }
     },
+    "接上耳机后才有效果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works once headphones are connected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接上耳機後才有效果。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドホンをつなぐと効果があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰을 연결하면 효과가 있습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funciona al conectar unos auriculares."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funciona quando há fones conectados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonctionne dès qu'un casque est connecté."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wirkt, sobald Kopfhörer verbunden sind."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funziona quando sono collegate le cuffie."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает, когда подключены наушники."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kulaklık bağlanınca çalışır."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berfungsi setelah headphone terhubung."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có tác dụng khi đã kết nối tai nghe."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้ได้เมื่อเชื่อมต่อหูฟัง"
+          }
+        }
+      }
+    },
     "接下来可以试试": {
       "localizations": {
         "en": {
@@ -184245,94 +184421,6 @@
         }
       }
     },
-    "现在用不了。要接上支持空间音频的耳机，并在系统设置里开启它。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can't be used right now. Connect headphones that support spatial audio and turn it on in the system settings."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "現在用不了。要接上支援空間音訊的耳機，並在系統設定裡開啟它。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今は使えません。空間オーディオ対応のヘッドホンを接続し、システム設定でオンにしてください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "지금은 사용할 수 없습니다. 공간 음향을 지원하는 헤드폰을 연결하고 시스템 설정에서 켜세요."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ahora no se puede usar. Conecta unos auriculares compatibles con audio espacial y actívalo en los ajustes del sistema."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não dá para usar agora. Conecte fones compatíveis com áudio espacial e ative nas configurações do sistema."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Indisponible pour le moment. Connectez un casque compatible avec l'audio spatial et activez-le dans les réglages du système."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geht gerade nicht. Verbinde Kopfhörer, die Raumklang unterstützen, und schalte ihn in den Systemeinstellungen ein."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ora non si può usare. Collega cuffie che supportano l'audio spaziale e attivalo nelle impostazioni di sistema."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сейчас недоступно. Подключите наушники с поддержкой пространственного звука и включите его в настройках системы."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Şu anda kullanılamıyor. Uzamsal sesi destekleyen bir kulaklık bağla ve sistem ayarlarından aç."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Belum bisa dipakai. Hubungkan headphone yang mendukung audio spasial dan aktifkan di setelan sistem."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hiện chưa dùng được. Hãy kết nối tai nghe hỗ trợ âm thanh không gian và bật trong cài đặt hệ thống."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ตอนนี้ใช้ไม่ได้ ให้เชื่อมต่อหูฟังที่รองรับเสียงรอบทิศทางและเปิดใช้ในการตั้งค่าระบบ"
-          }
-        }
-      }
-    },
     "现在用的是你自己换过或改过的歌词": {
       "localizations": {
         "en": {
@@ -184681,6 +184769,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "การตั้งค่าเหมือนเสียงต้นฉบับ จึงข้ามการประมวลผลเพื่อประหยัดพลังงาน"
+          }
+        }
+      }
+    },
+    "现在连的是耳机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are headphones"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在連的是耳機"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続中の機器はヘッドホン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 연결된 기기는 헤드폰"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son unos auriculares"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "São fones de ouvido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C'est un casque"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das sind Kopfhörer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono cuffie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это наушники"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlı cihaz kulaklık"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ini headphone"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đây là tai nghe"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อุปกรณ์นี้คือหูฟัง"
           }
         }
       }
@@ -208855,6 +209031,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ลำโพงบลูทูธและแอมป์มักมีความหน่วงของตัวเอง ถ้าเสียงไม่พร้อมกันให้ปรับที่นี่"
+          }
+        }
+      }
+    },
+    "蓝牙音箱和车载音响不适合用，请不要打开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave this off for Bluetooth speakers and car audio."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "藍牙喇叭和車用音響不適合用，請不要打開。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetoothスピーカーやカーオーディオには向かないため、オフのままにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "블루투스 스피커와 차량 오디오에는 맞지 않으니 켜지 마세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjalo apagado con altavoces Bluetooth y equipos de coche."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deixe desligado para caixas Bluetooth e som de carro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À laisser désactivé avec une enceinte Bluetooth ou un autoradio."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Bluetooth-Lautsprechern und im Auto bitte ausgeschaltet lassen."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lascialo disattivato con casse Bluetooth e impianti per auto."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не включайте для Bluetooth-колонок и автомагнитолы."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth hoparlör ve araç ses sistemi için kapalı bırak."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biarkan mati untuk speaker Bluetooth dan audio mobil."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy để tắt khi dùng loa Bluetooth hoặc âm thanh trên xe."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ปิดไว้เมื่อใช้ลำโพงบลูทูธหรือเครื่องเสียงรถยนต์"
           }
         }
       }
@@ -238596,90 +238860,90 @@
         }
       }
     },
-    "需要先下载人声分离模型，和卡拉 OK 共用一份。": {
+    "需要先下载一个小模型，用来听出人声在哪里。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Needs the vocal separation model first. Karaoke uses the same one."
+            "value": "Needs a small model first, which finds the voice in a song."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要先下載人聲分離模型，和卡拉 OK 共用一份。"
+            "value": "需要先下載一個小模型，用來聽出人聲在哪裡。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "先にボーカル分離のモデルが必要です。カラオケと同じものを使います。"
+            "value": "先に小さなモデルが必要です。曲の中のボーカルの位置を聞き取ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "먼저 보컬 분리 모델이 필요합니다. 노래방과 같은 모델을 씁니다."
+            "value": "먼저 작은 모델이 필요합니다. 노래에서 보컬이 어디 있는지 찾습니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Primero hace falta el modelo de separación de voces. Es el mismo que usa el karaoke."
+            "value": "Primero hace falta un modelo pequeño que localiza la voz en la canción."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Primeiro é preciso baixar o modelo de separação vocal. É o mesmo do karaokê."
+            "value": "Primeiro é preciso baixar um modelo pequeno, que encontra a voz na música."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il faut d'abord le modèle de séparation vocale. Le karaoké utilise le même."
+            "value": "Il faut d'abord un petit modèle, qui repère la voix dans le titre."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuerst wird das Modell für die Gesangstrennung benötigt. Karaoke nutzt dasselbe."
+            "value": "Zuerst wird ein kleines Modell benötigt, das den Gesang im Song findet."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prima serve il modello di separazione vocale. Il karaoke usa lo stesso."
+            "value": "Prima serve un piccolo modello, che individua la voce nel brano."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сначала нужна модель отделения вокала. Караоке использует её же."
+            "value": "Сначала нужна небольшая модель, которая находит голос в песне."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önce vokal ayırma modeli gerekir. Karaoke de aynı modeli kullanır."
+            "value": "Önce şarkıda sesin yerini bulan küçük bir model gerekir."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Butuh model pemisahan vokal dulu. Karaoke memakai model yang sama."
+            "value": "Butuh model kecil dulu, untuk menemukan letak vokal dalam lagu."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trước tiên cần mô hình tách giọng hát. Karaoke dùng chung mô hình này."
+            "value": "Trước tiên cần một mô hình nhỏ để tìm giọng hát trong bài."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ต้องมีโมเดลแยกเสียงร้องก่อน คาราโอเกะใช้โมเดลเดียวกัน"
+            "value": "ต้องมีโมเดลขนาดเล็กก่อน เพื่อหาตำแหน่งเสียงร้องในเพลง"
           }
         }
       }

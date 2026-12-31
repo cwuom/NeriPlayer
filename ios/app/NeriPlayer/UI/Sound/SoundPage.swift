@@ -44,7 +44,7 @@ struct SoundPage: View {
                 link("音量与动态", "waveform.path", changed(\.dynamicsKeys, sound.shape.dynamicsEnabled)) { DynamicsPage() }
                 link("扬声器优化", "speaker.wave.2", sound.settings.effects.speaker.enabled ? "已打开" : "已关闭") { SpeakerPage() }
             }
-            if SpatialModel.isSupported { spatial }
+            spatial
             SpeedSection()
             Section {
                 BalanceRow()

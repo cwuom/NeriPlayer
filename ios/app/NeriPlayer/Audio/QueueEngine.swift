@@ -58,8 +58,10 @@ final class QueueEngine {
         /// 直播停下以后要重新连才是现在的声音，所以留着地址
         var live: EngineTrack?
         var isLive: Bool { live != nil }
-        /// 声音铺成六声道离开，后台在给它提前准备
+        /// 空间音频，后台在给它提前准备
         var stage: SpatialStage?
+        /// 系统本来会给哪些歌加空间音频，我们自己铺的时候要关掉，不铺了再还回去
+        let spatialization: AVAudioSpatializationFormats
         /// 放起来才发现铺不开，这首不再试
         var staysStereo = false
     }
@@ -384,10 +386,10 @@ final class QueueEngine {
         }
     }
 
-    /// 变调、卡拉 OK 和模组的效果链只认双声道，和它们一起开着时放原来的声音
+    /// 铺开的声音是另外解码一份提前算的，变调、卡拉 OK 和模组的效果链改不到它，和它们一起开着时放原来的声音
     private var canSpread: Bool { placements != nil && !shiftsPitch && !usesChain && !usesVocals }
 
-    /// 六声道里只放左右两个，听起来和立体声不一样，所以长时间用不上时整个换回立体声
+    /// 接着处理环节时整体低 2 dB，长时间用不上就拆掉
     private func updateStages() {
         guard couldSpread != canSpread else { return }
         couldSpread = canSpread
@@ -518,14 +520,17 @@ final class QueueEngine {
             known.stage?.retire()
             guard stage != nil || self.needsSound || self.usesVocals || self.followsMusic else {
                 self.change(token) { $0.stage = nil }
+                item.allowedAudioSpatializationFormats = known.spatialization
                 return item.audioMix = nil
             }
             item.audioMix = SoundTap.makeMix(
                 for: track, target: target, origin: origin, vocals: feed, pulse: pulse, ear: ear, shiftsPitch: withPitch, prior: self.loudness[key],
-                stage: stage.flatMap { stage in known.format.map { (stage, rate: $0.rate) } }
+                stage: stage
             ) { [weak self] measured in
                 DispatchQueue.main.async { self?.loudness.record(key, measured) }
             }
+            // 已经是给两只耳朵听的，系统再铺一遍会变糊
+            item.allowedAudioSpatializationFormats = stage == nil ? known.spatialization : []
             self.change(token) { ($0.shiftsPitch, $0.stage) = (withPitch, stage) }
             guard let stage else { return }
             feed.watch()
@@ -591,7 +596,7 @@ final class QueueEngine {
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = pitchAlgorithm
         // 调用的地方随后就把它存进 current 或 next，等轨道信息读出来时已经找得到
-        let slot = Slot(token: track.token, item: item, loader: loader, cached: cached, songKey: track.songKey, recording: track.recording, origin: track.origin, source: audio, feed: VocalFeed(target: vocalTarget), live: live)
+        let slot = Slot(token: track.token, item: item, loader: loader, cached: cached, songKey: track.songKey, recording: track.recording, origin: track.origin, source: audio, feed: VocalFeed(target: vocalTarget), live: live, spatialization: item.allowedAudioSpatializationFormats)
         slot.ear.listen(isListening)
         guard !slot.isLive else { return slot }
         let isPlaced = canSpread && hasPlacement(slot)

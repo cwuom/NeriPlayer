@@ -69,10 +69,10 @@ nonisolated final class SoundProcessor {
     private var framesPerReport = 48_000
     private var framesSinceReport = 0
 
-    init(target: SoundTarget, origin: SoundOrigin = .other, shiftsPitch: Bool, spreads: Bool = false) {
+    init(target: SoundTarget, origin: SoundOrigin = .other, shiftsPitch: Bool) {
         self.target = target
         self.origin = origin
-        sound = neri_sound_create(shiftsPitch, spreads)
+        sound = neri_sound_create(shiftsPitch)
         params = .allocate(capacity: Int(NeriSoundParamCount))
         params.initialize(repeating: 0, count: Int(NeriSoundParamCount))
         controls = NeriSoundControls(params: params, usesEffects: false, levels: false, balance: 0, semitones: 0, maxGain: 1.9952623, sourceGain: 1)
@@ -95,7 +95,7 @@ nonisolated final class SoundProcessor {
 
     func reset() { neri_sound_reset(sound) }
 
-    /// `channels` 里每个指针是一个声道，`stride` 是同一声道相邻两个采样的间隔。有 `stage` 时把前两个铺成六个，`frame` 是歌里的第几帧
+    /// `channels` 里每个指针是一个声道，`stride` 是同一声道相邻两个采样的间隔。有 `stage` 时铺到四周，只认双声道，`frame` 是歌里的第几帧
     func process(channels: UnsafePointer<UnsafeMutablePointer<Float>>, count: Int, stride: Int, frames: Int, spreading stage: SpatialStage? = nil, at frame: Int64 = 0) {
         let latest = target.read(after: version, origin: origin, params: params, controls: &controls)
         if latest != version {
@@ -119,14 +119,13 @@ nonisolated final class SoundProcessor {
 
 /// 把 SoundProcessor 接到 AVPlayerItem 上。开了音效、分离人声、空间音频、播放页背景要跟着音乐动，或者有模组要处理、要听声音的时候才装
 nonisolated enum SoundTap {
-    /// 每个条目要有自己的滤波状态，所以每次都新建。`onFinish` 在这首歌用完时给出量到的响度，不一定在主线程。
-    /// 有 `stage` 时声音以六个声道离开，要给出这首歌的采样率
+    /// 每个条目要有自己的滤波状态，所以每次都新建。`onFinish` 在这首歌用完时给出量到的响度，不一定在主线程
     static func makeMix(
         for track: AVAssetTrack, target: SoundTarget, origin: SoundOrigin, vocals: VocalFeed, pulse: SoundPulse, ear: SoundEar, shiftsPitch: Bool,
-        prior: NeriLoudness, stage: (SpatialStage, rate: Int)? = nil, onFinish: @escaping @Sendable (NeriLoudness) -> Void
+        prior: NeriLoudness, stage: SpatialStage? = nil, onFinish: @escaping @Sendable (NeriLoudness) -> Void
     ) -> AVAudioMix? {
-        let processor = SoundProcessor(target: target, origin: origin, shiftsPitch: shiftsPitch, spreads: stage != nil)
-        let context = Context(processor: processor, vocals: vocals, pulse: pulse, ear: ear, stage: stage?.0, prior: prior, onFinish: onFinish)
+        let processor = SoundProcessor(target: target, origin: origin, shiftsPitch: shiftsPitch)
+        let context = Context(processor: processor, vocals: vocals, pulse: pulse, ear: ear, stage: stage, prior: prior, onFinish: onFinish)
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: Unmanaged.passRetained(context).toOpaque(),
@@ -147,11 +146,7 @@ nonisolated enum SoundTap {
         )
         var tap: MTAudioProcessingTap?
         // 放在变速之前：拿到的是原曲的采样和准确的位置，人声才对得上
-        let status = if let stage, #available(iOS 27, *), let format = surround(rate: stage.rate) {
-            MTAudioProcessingTapCreateWithPreferredFormat(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, format, &tap)
-        } else {
-            MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, &tap)
-        }
+        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, &tap)
         guard status == noErr, let tap else {
             // 没建成时系统不会调用 finalize，自己释放
             Unmanaged.passUnretained(context).release()
@@ -162,12 +157,6 @@ nonisolated enum SoundTap {
         let mix = AVMutableAudioMix()
         mix.inputParameters = [parameters]
         return mix
-    }
-
-    /// 左前、右前、中置、低音、左环绕、右环绕。原来的双声道会放在前两个，其余是静音
-    private static func surround(rate: Int) -> CMAudioFormatDescription? {
-        AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_MPEG_5_1_A)
-            .map { AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(rate), interleaved: false, channelLayout: $0).formatDescription }
     }
 
     private static func context(_ tap: MTAudioProcessingTap) -> Context {
@@ -243,12 +232,12 @@ nonisolated enum SoundTap {
 
         private func process(count: Int, stride: Int, frames: Int, time: CMTimeRange) {
             guard count > 0 else { return }
-            guard let stage, count == Int(NeriSpatialChannels) else {
+            guard let stage, count == 2 else {
                 _ = vocals.process(channels: pointers, count: count, stride: stride, frames: frames, time: time)
                 processor.process(channels: pointers, count: count, stride: stride, frames: frames)
                 return listen(count: count, stride: stride, frames: frames, time: time)
             }
-            // 铺开以后中间的声音不在前两个声道里，背景和模组要在那以前听
+            // 铺开以后是两只耳朵听到的，背景和模组要的是歌本身，在那以前听
             let frame = vocals.process(channels: pointers, count: 2, stride: stride, frames: frames, time: time)
             listen(count: 2, stride: stride, frames: frames, time: time)
             if let frame { processor.process(channels: pointers, count: 2, stride: stride, frames: frames, spreading: stage, at: frame) }

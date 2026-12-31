@@ -49,6 +49,24 @@ struct PrepareTests {
         #expect(PrepareQueue(folder: scratch.folder).total == 0)
     }
 
+    /// 算着这一首时要先去取的是下一首
+    @Test func theSongAfterThisOneIsKnown() {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        var queue = PrepareQueue(folder: scratch.folder)
+        #expect(queue.following == nil)
+        queue.add([task("a"), task("b")])
+        #expect(queue.following?.key == "b")
+        queue.finish(.ready)
+        #expect(queue.next?.key == "b" && queue.following == nil)
+    }
+
+    @MainActor @Test func waitingForOthersIsNotCounted() async throws {
+        let watch = Stopwatch(), start = ContinuousClock.now
+        try await watch.waiting { try await Task.sleep(for: .milliseconds(200)) }
+        #expect(start.duration(to: .now) - watch.elapsed >= .milliseconds(200))
+    }
+
     @Test func aDamagedListStartsEmpty() throws {
         let scratch = Scratch()
         defer { withExtendedLifetime(scratch) {} }
