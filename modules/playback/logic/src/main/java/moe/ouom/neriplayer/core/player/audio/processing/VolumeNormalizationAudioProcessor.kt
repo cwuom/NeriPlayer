@@ -11,10 +11,10 @@ class VolumeNormalizationAudioProcessor(
     // 放在 stateProvider 之前, 让既有的尾随 lambda 写法仍然绑定到 stateProvider
     private val measurementReporter: (String?, LoudnessMeasurement?) -> Unit =
         PlaybackVolumeNormalizationState::reportMeasurement,
-    private val stateProvider: () -> PlaybackVolumeNormalizationSnapshot =
-        PlaybackVolumeNormalizationState::current,
     /** 前面已经调过音量的，这里不再调 */
-    private val alreadyLeveled: () -> Boolean = { false }
+    private val alreadyLeveled: () -> Boolean = { false },
+    private val stateProvider: () -> PlaybackVolumeNormalizationSnapshot =
+        PlaybackVolumeNormalizationState::current
 ) : BaseAudioProcessor() {
     // 开启高解析度输出时音源会以 PCM_FLOAT 进链, 这里按编码切换归一化器
     // 避免只支持 16-bit 时对 float 直接返回 NOT_SET 让响度归一化被整段旁路
