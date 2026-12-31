@@ -231,6 +231,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "track_chorus_enabled" -> g(Icons.Rounded.GraphicEq, Orange)
     "track_mood_enabled" -> g(Icons.Rounded.Mood, Pink)
     "auto_prepare_songs_enabled" -> g(Icons.Rounded.BatteryChargingFull, Green)
+    "spatial_audio_enabled" -> g(Icons.Rounded.SpatialAudio, Purple)
     "track_insight_source" -> g(Icons.Rounded.Source, Teal)
     // home & startup
     "default_start_destination" -> g(Icons.Rounded.RocketLaunch, Blue)

@@ -1,0 +1,384 @@
+package moe.ouom.neriplayer.core.player.spatial.sink
+
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
+import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CompletableFuture
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SpatialAudioSinkTest {
+    private val host = FakeHost()
+    private val output = RecordingSink()
+    private val leveling = Halving()
+    private var surround = false
+    private var now = 0L
+    private val sink = SpatialAudioSink(output, host, leveling, { surround = it }) { now }
+
+    @Test
+    fun `a prepared song comes out in six channels and keeps its timing`() {
+        play(song("a"), offsetUs = 1_000_000L)
+        repeat(4) { feed(from = it * 500, count = 500, atUs = 1_000_000L + timeOf(it * 500)) }
+        sink.playToEndOfStream()
+
+        assertEquals(listOf(2, 6), output.channels)
+        assertTrue(surround)
+        assertEquals("every frame, in order", (0 until 2_000).toList(), output.lefts())
+        assertEquals(output.times.sorted(), output.times)
+        assertEquals("the first frame keeps its time", 1_000_000L, output.times.first())
+        assertEquals("the song starts at its own beginning", listOf(0.0), host.renderers.single().starts)
+        assertTrue(sink.isEnded)
+    }
+
+    @Test
+    fun `songs without a result, and everything while it is off, stay untouched`() {
+        host.known.clear()
+        play(song("a"))
+        feed(0, 500)
+        assertEquals(listOf(2), output.channels)
+        assertFalse(surround)
+
+        host.known += "a"
+        host.wanted = false
+        play(song("a"))
+        feed(0, 500, 9_000_000L)
+        assertEquals(listOf(2, 2), output.channels)
+        assertEquals(0, host.renderers.size)
+    }
+
+    @Test
+    fun `mono, unknown items and formats the phone refuses stay untouched`() {
+        play(song("a"), channels = 1)
+        feed(0, 100, channels = 1)
+        sink.configure(AudioSink.AudioSinkConfig.Builder(pcm(2)).build())
+        feed(0, 100, 5_000_000L)
+        host.playable = false
+        play(song("a"))
+        feed(0, 100, 9_000_000L)
+
+        assertEquals(listOf(1, 2, 2), output.channels)
+        assertTrue("a renderer that is not used is given back", host.renderers.all { it.released })
+    }
+
+    @Test
+    fun `the first buffer waits a moment for the result, but not for long`() {
+        host.instant = false
+        play(song("a"))
+        val first = buffer(0, 100)
+        assertFalse(sink.handleBuffer(first, 0L, 1))
+        assertEquals(100 * 4, first.remaining())
+        now += 1_000L
+        assertTrue(sink.handleBuffer(first, 0L, 1))
+        assertEquals(listOf(2), output.channels)
+
+        host.finishLoading()
+        assertTrue("it came too late", host.renderers.single().released)
+        feed(100, 100)
+        assertEquals(listOf(2), output.channels)
+    }
+
+    @Test
+    fun `a result that cannot be read plays the original`() {
+        host.failure = IOException("broken")
+        play(song("a"))
+        feed(0, 100)
+        assertEquals(listOf(2), output.channels)
+    }
+
+    @Test
+    fun `turning it off in the middle loses nothing`() {
+        play(song("a"))
+        feed(0, 1_000)
+        host.wanted = false
+        feed(1_000, 1_000)
+
+        assertEquals(listOf(2, 6, 2), output.channels)
+        assertEquals((0 until 2_000).toList(), output.lefts())
+        assertFalse(surround)
+        assertTrue(host.renderers.single().released)
+
+        host.wanted = true
+        feed(2_000, 1_000)
+        sink.playToEndOfStream()
+        assertEquals(listOf(2, 6, 2, 6), output.channels)
+        assertEquals((0 until 3_000).toList(), output.lefts())
+        assertEquals("it goes on from the middle of the song", 0.25, host.renderers.last().starts.single(), 1e-9)
+    }
+
+    @Test
+    fun `the next song starts with its own result after the last one has played out`() {
+        play(song("a"))
+        feed(0, 1_000)
+        sink.setOutputStreamOffsetUs(timeOf(1_000))
+        sink.handleDiscontinuity()
+        sink.configure(config(song("b")))
+        assertEquals("the end of the first song is still held", listOf(2, 6), output.channels)
+        assertEquals(0, output.discontinuities)
+
+        feed(1_000, 1_000)
+        sink.playToEndOfStream()
+
+        assertEquals(listOf(2, 6, 2, 6), output.channels)
+        assertEquals((0 until 2_000).toList(), output.lefts())
+        assertEquals(1, output.discontinuities)
+        assertEquals(listOf("a", "b"), host.renderers.map { it.name })
+        assertEquals(0.0, host.renderers.last().starts.single(), 1e-9)
+        assertTrue(host.renderers.first().released)
+    }
+
+    @Test
+    fun `a jump starts over at the new place`() {
+        play(song("a"))
+        feed(0, 1_000)
+        sink.flush()
+        assertEquals(1, output.flushes)
+        feed(5_000, 500)
+        // 没有告诉就跳过去的，也要重新对位置
+        feed(9_000, 500)
+
+        assertEquals(listOf(0.0, 0.625, 1.125), host.renderers.single().starts)
+        assertEquals(1, output.discontinuities)
+        val heard = output.lefts()
+        assertEquals("the part before the unannounced jump is complete", (5_000 until 5_500).toList(), heard.filter { it in 5_000 until 9_000 })
+    }
+
+    @Test
+    fun `an output that is full takes the rest later`() {
+        play(song("a"))
+        output.accepting = false
+        val block = buffer(0, 5_000)
+        assertFalse(sink.handleBuffer(block, 0L, 1))
+        assertFalse(sink.handleBuffer(block, 0L, 1))
+        assertTrue(sink.hasPendingData())
+        sink.playToEndOfStream()
+        assertFalse(sink.isEnded)
+        output.accepting = true
+        assertTrue(sink.handleBuffer(block, 0L, 1))
+        sink.playToEndOfStream()
+        assertEquals((0 until 5_000).toList(), output.lefts())
+        assertTrue(sink.isEnded)
+    }
+
+    @Test
+    fun `loudness is levelled before the song is spread out`() {
+        leveling.enabled = true
+        play(song("a"))
+        feed(0, 1_000)
+        sink.playToEndOfStream()
+        assertEquals((0 until 1_000).map { it / 2 }, output.lefts())
+        assertEquals(1, leveling.buffers)
+    }
+
+    @Test
+    fun `an output that refuses six channels goes on in stereo`() {
+        output.refused = 6
+        play(song("a"))
+        feed(0, 500)
+        assertEquals(listOf(2, 2), output.channels)
+        assertEquals((0 until 500).toList(), output.lefts())
+        assertFalse(surround)
+
+        output.refused = 2
+        assertThrows(AudioSink.ConfigurationException::class.java) { sink.configure(config(song("a"))) }
+    }
+
+    @Test
+    fun `reset and release give the renderer back`() {
+        play(song("a"))
+        feed(0, 500)
+        sink.reset()
+        assertTrue(host.renderers.single().released)
+        assertFalse(surround)
+        sink.release()
+    }
+
+    private fun song(name: String): MediaItem = MediaItem.Builder().setUri("https://example.com/$name").setTag(name).build()
+
+    private fun play(item: MediaItem, offsetUs: Long = 0L, channels: Int = 2) {
+        sink.setOutputStreamOffsetUs(offsetUs)
+        sink.configure(config(item, channels))
+    }
+
+    private fun config(item: MediaItem, channels: Int = 2): AudioSink.AudioSinkConfig {
+        val timeline = SinglePeriodTimeline(60_000_000L, true, false, false, null, item)
+        return AudioSink.AudioSinkConfig.Builder(pcm(channels)).setTimeline(timeline)
+            .setMediaPeriodId(MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0))).build()
+    }
+
+    private fun feed(from: Int, count: Int, atUs: Long = timeOf(from), channels: Int = 2) {
+        val data = buffer(from, count, channels)
+        var tries = 0
+        while (!sink.handleBuffer(data, atUs, 1)) check(++tries < 10) { "the sink does not go on" }
+        assertEquals(0, data.remaining())
+    }
+
+    private fun timeOf(frame: Int): Long = frame * C.MICROS_PER_SECOND / RATE
+
+    private fun pcm(channels: Int): Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
+        .setPcmEncoding(C.ENCODING_PCM_16BIT).setChannelCount(channels).setSampleRate(RATE).build()
+
+    /** 左声道是帧号，右声道是负的帧号 */
+    private fun buffer(from: Int, count: Int, channels: Int = 2): ByteBuffer {
+        val data = ByteBuffer.allocate(count * channels * 2).order(ByteOrder.nativeOrder())
+        repeat(count) { frame -> repeat(channels) { data.putShort((if (it == 0) from + frame else -(from + frame)).toShort()) } }
+        data.flip()
+        return data
+    }
+
+    private class FakeHost : SpatialSinkHost {
+        override var wanted = true
+        var playable = true
+        var instant = true
+        var failure: IOException? = null
+        val known = mutableSetOf("a", "b")
+        val renderers = mutableListOf<FakeRenderer>()
+        private var waiting: CompletableFuture<SurroundRenderer?>? = null
+
+        override fun canPlay(format: PcmFormat): Boolean = playable
+
+        override fun prepare(item: MediaItem, format: PcmFormat): CompletableFuture<SurroundRenderer?> {
+            val future = CompletableFuture<SurroundRenderer?>()
+            failure?.let(future::completeExceptionally)
+            waiting = future
+            name = item.localConfiguration?.tag as String
+            if (instant) finishLoading()
+            return future
+        }
+
+        private var name = ""
+
+        fun finishLoading() {
+            waiting?.complete(if (name in known) FakeRenderer(name).also { renderers += it } else null)
+        }
+    }
+
+    /** 和真的一样：先攒 [HELD] 帧才有输出，攒满了就不再收 */
+    private class FakeRenderer(val name: String) : SurroundRenderer {
+        val starts = mutableListOf<Double>()
+        var released = false
+        private val held = ArrayDeque<Short>()
+        private var ended = false
+
+        override fun start(songSeconds: Double) {
+            held.clear()
+            ended = false
+            starts += songSeconds
+        }
+
+        override fun push(input: ByteBuffer): Int {
+            val count = minOf(input.remaining() / 4, HELD * 2 - held.size)
+            repeat(count) {
+                held += input.getShort()
+                input.getShort()
+            }
+            return count
+        }
+
+        override fun finish() {
+            ended = true
+        }
+
+        override fun pull(): ByteBuffer? {
+            val count = minOf(if (ended) held.size else held.size - HELD, 64)
+            if (count <= 0) return null
+            val out = ByteBuffer.allocate(count * SURROUND_CHANNELS * 2).order(ByteOrder.nativeOrder())
+            repeat(count) {
+                out.putShort(held.removeFirst())
+                repeat(SURROUND_CHANNELS - 1) { out.putShort(0) }
+            }
+            out.flip()
+            return out
+        }
+
+        override fun release() {
+            check(!released) { "released twice" }
+            released = true
+        }
+    }
+
+    private class Halving : BaseAudioProcessor() {
+        var enabled = false
+        var buffers = 0
+
+        override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
+            if (enabled) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
+
+        override fun queueInput(inputBuffer: ByteBuffer) {
+            buffers++
+            val out = replaceOutputBuffer(inputBuffer.remaining())
+            while (inputBuffer.hasRemaining()) out.putShort((inputBuffer.getShort() / 2).toShort())
+            out.flip()
+        }
+    }
+
+    private class RecordingSink : ForwardingAudioSink(mock(AudioSink::class.java)) {
+        var accepting = true
+        var refused = 0
+        val channels = mutableListOf<Int>()
+        val times = mutableListOf<Long>()
+        var flushes = 0
+        var discontinuities = 0
+        private val heard = mutableListOf<Int>()
+        private var ended = false
+
+        fun lefts(): List<Int> = heard
+
+        override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+            val format = audioSinkConfig.format
+            if (format.channelCount == refused) throw AudioSink.ConfigurationException("refused", format)
+            channels += format.channelCount
+        }
+
+        override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+            if (!accepting) return false
+            times += presentationTimeUs
+            while (buffer.hasRemaining()) {
+                heard += buffer.getShort().toInt()
+                repeat(channels.last() - 1) { buffer.getShort() }
+            }
+            return true
+        }
+
+        override fun handleDiscontinuity() {
+            discontinuities++
+        }
+
+        override fun playToEndOfStream() {
+            ended = true
+        }
+
+        override fun isEnded(): Boolean = ended
+
+        override fun hasPendingData(): Boolean = false
+
+        override fun flush() {
+            flushes++
+        }
+    }
+
+    private companion object {
+        /** 播放链最低只认这个采样率，一帧 125 微秒 */
+        const val RATE = 8_000
+        const val HELD = 100
+    }
+}

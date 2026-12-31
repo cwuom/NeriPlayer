@@ -65,6 +65,22 @@ class InferenceThreadPoolGateTest {
     }
 
     @Test
+    fun `two background models share the thread count until both are gone`() {
+        gate.loadForBackground(preferredThreads = 2) { "aligner" }
+        assertEquals("the second one adapts", 2, gate.loadForBackground(preferredThreads = 5) { it })
+        val loaded = CountDownLatch(1)
+        val playback = thread { gate.loadForPlayback(threads = 4) { loaded.countDown() } }
+        waitUntil { gate.backgroundShouldYield }
+
+        gate.releaseForBackground()
+        assertFalse("the other one still uses the pool", loaded.await(200, TimeUnit.MILLISECONDS))
+        gate.releaseForBackground()
+
+        assertTrue(loaded.await(10, TimeUnit.SECONDS))
+        playback.join()
+    }
+
+    @Test
     fun `a model that did not load leaves the thread count free`() {
         assertNull(gate.loadForPlayback<String>(threads = 4) { null })
         assertThrows(IllegalStateException::class.java) { gate.loadForPlayback<String>(threads = 4) { error("broken") } }

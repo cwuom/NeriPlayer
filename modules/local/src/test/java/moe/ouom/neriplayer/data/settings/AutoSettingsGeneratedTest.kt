@@ -636,6 +636,7 @@ class AutoSettingsGeneratedTest {
         assertTrue(settings.any { it.keyName == "server_play_history_sync_enabled" })
         assertFalse(AutoSettingsSchema.playback.serverFavoriteSyncEnabled.defaultValue)
         assertFalse(AutoSettingsSchema.playback.autoPrepareSongsEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
         assertEquals("favorite_target", settings.first().keyName)

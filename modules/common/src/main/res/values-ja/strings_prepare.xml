@@ -21,4 +21,10 @@
     <string name="settings_auto_prepare_nothing">先に単語ごとの歌詞、サビ、雰囲気のいずれかをオンにしてください</string>
     <string name="settings_auto_prepare_count">自動で処理済み：%1$d 曲</string>
     <string name="settings_card_ai_prepare_desc">歌詞と雰囲気を先に計算し、再生時にすぐ使えます</string>
+    <string name="settings_spatial_audio">空間オーディオ（試験的）</string>
+    <string name="settings_spatial_audio_desc">ヘッドホンで聴くとき、ボーカルは正面に残し、ほかの音を周りに広げます。事前処理した曲だけが対象で、ほかの曲は通常どおり再生します。好みが分かれるので、聴き比べてください。</string>
+    <string name="settings_spatial_audio_unavailable">今は使えません。空間オーディオ対応のヘッドホンを接続し、システム設定でオンにしてください。</string>
+    <string name="song_prepare_spatial_desc">ボーカルと楽器の位置を計算します。いちばん時間がかかります</string>
+    <string name="song_prepare_spatial_model">先に設定の「ボーカル分離」でモデルをダウンロードしてください。</string>
+    <string name="song_prepare_spatial_off">設定で空間オーディオがオフです。オンにすると効果が聞こえます。</string>
 </resources>

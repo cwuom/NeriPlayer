@@ -21,4 +21,10 @@
     <string name="settings_auto_prepare_nothing">Activez d\'abord les paroles mot à mot, le refrain ou l\'ambiance</string>
     <string name="settings_auto_prepare_count">Préparés automatiquement : %1$d</string>
     <string name="settings_card_ai_prepare_desc">Calcule les paroles et l\'ambiance à l\'avance, prêtes à la lecture</string>
+    <string name="settings_spatial_audio">Audio spatial (expérimental)</string>
+    <string name="settings_spatial_audio_desc">Au casque, garde la voix devant et répartit le reste autour de vous. Ne concerne que les titres préparés, les autres sont lus normalement. Tout le monde ne préfère pas ce rendu, comparez les deux.</string>
+    <string name="settings_spatial_audio_unavailable">Indisponible pour le moment. Connectez un casque compatible avec l\'audio spatial et activez-le dans les réglages du système.</string>
+    <string name="song_prepare_spatial_desc">Calcule la place de la voix et des instruments. C\'est l\'étape la plus longue.</string>
+    <string name="song_prepare_spatial_model">Téléchargez d\'abord un modèle dans Séparation vocale, dans les réglages.</string>
+    <string name="song_prepare_spatial_off">L\'audio spatial est désactivé dans les réglages. Activez-le pour entendre le résultat.</string>
 </resources>

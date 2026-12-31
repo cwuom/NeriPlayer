@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.VocalSeparationModels
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.SettingsLyricWordAlignmentItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AutoPrepareSettings
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.SpatialAudioSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.TrackInsightSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsCard
@@ -46,5 +47,6 @@ internal val AiCards: Map<SettingsCard, SettingsCardContent> = mapOf(
             description = stringResource(CoreCommonR.string.settings_card_ai_prepare_desc)
         )
         AutoPrepareSettings()
+        SpatialAudioSettings()
     }
 )

@@ -8,7 +8,10 @@ enum class PrepareItem {
     LYRICS,
 
     /** 情绪和高潮 */
-    MOOD
+    MOOD,
+
+    /** 空间音频的摆法 */
+    SPATIAL
 }
 
 /** 为什么停着不动 */

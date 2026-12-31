@@ -12,7 +12,9 @@ class VolumeNormalizationAudioProcessor(
     private val measurementReporter: (String?, LoudnessMeasurement?) -> Unit =
         PlaybackVolumeNormalizationState::reportMeasurement,
     private val stateProvider: () -> PlaybackVolumeNormalizationSnapshot =
-        PlaybackVolumeNormalizationState::current
+        PlaybackVolumeNormalizationState::current,
+    /** 前面已经调过音量的，这里不再调 */
+    private val alreadyLeveled: () -> Boolean = { false }
 ) : BaseAudioProcessor() {
     // 开启高解析度输出时音源会以 PCM_FLOAT 进链, 这里按编码切换归一化器
     // 避免只支持 16-bit 时对 float 直接返回 NOT_SET 让响度归一化被整段旁路
@@ -27,6 +29,7 @@ class VolumeNormalizationAudioProcessor(
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (
+            alreadyLeveled() ||
             inputAudioFormat.channelCount <= 0 ||
             inputAudioFormat.sampleRate <= 0
         ) {

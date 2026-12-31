@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.core.player.prefetch.isOnMobileData
 import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
 import java.io.File
@@ -124,6 +125,6 @@ object SongPreparation {
                 media.storedLyrics(song).ifEmpty { if (allowNetwork) media.lyrics(song) else emptyList() }
             }
         )
-        return SongPreparer(AppSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher)
+        return SongPreparer(AppSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher, SpatialAudio.preparer)
     }
 }

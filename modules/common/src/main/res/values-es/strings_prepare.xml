@@ -21,4 +21,10 @@
     <string name="settings_auto_prepare_nothing">Activa antes las letras palabra por palabra, el estribillo o el ambiente</string>
     <string name="settings_auto_prepare_count">Preparadas automáticamente: %1$d</string>
     <string name="settings_card_ai_prepare_desc">Calcula letras y ambiente por adelantado, listos al reproducir</string>
+    <string name="settings_spatial_audio">Audio espacial (experimental)</string>
+    <string name="settings_spatial_audio_desc">Con auriculares, deja la voz delante y reparte el resto a tu alrededor. Solo funciona con las canciones ya preparadas, las demás suenan como siempre. No a todos les gusta más, así que compara.</string>
+    <string name="settings_spatial_audio_unavailable">Ahora no se puede usar. Conecta unos auriculares compatibles con audio espacial y actívalo en los ajustes del sistema.</string>
+    <string name="song_prepare_spatial_desc">Calcula dónde van la voz y los instrumentos. Es lo que más tarda.</string>
+    <string name="song_prepare_spatial_model">Primero descarga un modelo en Separación de voces, en los ajustes.</string>
+    <string name="song_prepare_spatial_off">El audio espacial está desactivado en los ajustes. Actívalo para oír el resultado.</string>
 </resources>

@@ -19,6 +19,7 @@ enum class PcmAudioRequirement {
     KARAOKE,
     AUDIO_CHAIN,
     LIVE_SOUND,
+    SPATIAL_AUDIO,
 }
 
 fun pcmAudioRequirements(
@@ -37,6 +38,7 @@ fun pcmAudioRequirements(
     audioChainActive: Boolean = false,
     liveSoundActive: Boolean = false,
     compatiblePlaybackEnabled: Boolean = false,
+    spatialAudioEnabled: Boolean = false,
 ): Set<PcmAudioRequirement> = buildSet {
     addSourceRequirements(audioSource, usbExclusivePlaybackEnabled)
     addPlaybackParameterRequirements(playbackSpeed, playbackPitch)
@@ -48,6 +50,7 @@ fun pcmAudioRequirements(
     if (karaokeActive) add(PcmAudioRequirement.KARAOKE)
     if (audioChainActive) add(PcmAudioRequirement.AUDIO_CHAIN)
     if (liveSoundActive) add(PcmAudioRequirement.LIVE_SOUND)
+    if (spatialAudioEnabled) add(PcmAudioRequirement.SPATIAL_AUDIO)
 }
 
 fun shouldUpdateAudioOffloadForReactiveChange(

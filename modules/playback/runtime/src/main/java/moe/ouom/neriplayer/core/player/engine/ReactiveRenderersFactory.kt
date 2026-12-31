@@ -63,10 +63,13 @@ import moe.ouom.neriplayer.core.player.audio.output.LiveSoundAudioSink
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
 import moe.ouom.neriplayer.core.player.karaoke.sink.KaraokeAudioSink
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
+import moe.ouom.neriplayer.core.player.spatial.sink.SpatialAudioSink
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.sink.UsbExclusiveAudioSink
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 自定义 RenderersFactory:
@@ -185,7 +188,8 @@ open class ReactiveRenderersFactory(
         enableAudioTrackPlaybackParams: Boolean
     ): AudioSink {
         forceFfmpegPcm16Output = !enableFloatOutput
-        val volumeNormalization = VolumeNormalizationAudioProcessor()
+        val spatialOutput = AtomicBoolean()
+        val volumeNormalization = VolumeNormalizationAudioProcessor(alreadyLeveled = spatialOutput::get)
         val balance = StereoBalanceAudioProcessor()
         val tee = TeeAudioProcessor(AudioReactive.teeSink)
         val outputProvider = AudioTrackAudioOutputProvider.Builder(context.applicationContext)
@@ -205,9 +209,13 @@ open class ReactiveRenderersFactory(
 
             override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) = super.configure(audioSinkConfig.withPlayableChannels())
         }
+        // 紧贴系统输出：独占 USB 输出时声音不经过这里，前面的音效都按双声道算完了
+        val spatialSink = SpatialAudioSink(
+            systemSink, SpatialAudio.sinkHost, leveling = VolumeNormalizationAudioProcessor(), onSurround = spatialOutput::set
+        )
         val usbSink = UsbExclusiveAudioSink(
             context.applicationContext,
-            systemSink,
+            spatialSink,
             host = PlayerManagerUsbExclusiveHostPort,
             systemOffload = systemOffload
         )

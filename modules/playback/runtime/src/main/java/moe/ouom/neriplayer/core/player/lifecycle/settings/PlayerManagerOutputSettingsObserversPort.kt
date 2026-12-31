@@ -20,4 +20,5 @@ internal object PlayerManagerOutputSettingsObserversPort : OutputSettingsObserve
         PlayerManager.applyAudioFocusPolicy()
 
     override fun applyCompatiblePlayback() = PlayerManager.applyCompatiblePlayback()
+    override fun applySpatialAudio() = PlayerManager.updateAudioOffloadPreferences("spatial_audio")
 }

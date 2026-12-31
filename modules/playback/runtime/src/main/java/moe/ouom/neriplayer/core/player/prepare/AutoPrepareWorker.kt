@@ -18,6 +18,9 @@ import moe.ouom.neriplayer.core.player.insight.trackInsightPreferences
 import moe.ouom.neriplayer.core.player.lyrics.align.ALIGNER_REVISION
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.core.player.prefetch.isOnMobileData
+import moe.ouom.neriplayer.core.player.karaoke.Karaoke
+import moe.ouom.neriplayer.core.player.spatial.SPATIAL_REVISION
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.history.toSongItem
@@ -88,6 +91,13 @@ internal class AutoPrepareSongs(private val context: Context) {
             if (trackInsightPreferences(PlayerDependencies.repositories.settingsRepo).first().parts.any) {
                 put(PrepareItem.MOOD, versionOf(LocalInsightAnalysis.REVISION))
             }
+            if (spatialWanted()) put(PrepareItem.SPATIAL, versionOf(SPATIAL_REVISION))
         }
+
+        /** 存满以后不再往里加，否则会把更可能听到的挤掉 */
+        private suspend fun spatialWanted(): Boolean = SpatialAudio.supported() &&
+            PlayerDependencies.repositories.settingsRepo.settingFlow(AutoSettingsSchema.playback.spatialAudioEnabled).first() &&
+            withTimeoutOrNull(SETUP_WAIT_MS) { Karaoke.controllerOrNull()?.backgroundModel() } != null &&
+            SpatialAudio.store.hasRoom()
     }
 }

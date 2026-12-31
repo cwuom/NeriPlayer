@@ -21,4 +21,10 @@
     <string name="settings_auto_prepare_nothing">Сначала включите пословный текст, припев или настроение</string>
     <string name="settings_auto_prepare_count">Подготовлено автоматически: %1$d</string>
     <string name="settings_card_ai_prepare_desc">Заранее рассчитывает текст и настроение, готово при воспроизведении</string>
+    <string name="settings_spatial_audio">Пространственный звук (эксперимент)</string>
+    <string name="settings_spatial_audio_desc">В наушниках голос остаётся впереди, а остальное звучит вокруг. Работает только для подготовленных песен, остальные играют как обычно. Не всем это нравится больше, так что сравните.</string>
+    <string name="settings_spatial_audio_unavailable">Сейчас недоступно. Подключите наушники с поддержкой пространственного звука и включите его в настройках системы.</string>
+    <string name="song_prepare_spatial_desc">Рассчитывает, где должны звучать голос и инструменты. Занимает больше всего времени.</string>
+    <string name="song_prepare_spatial_model">Сначала скачайте модель в разделе «Отделение вокала» в настройках.</string>
+    <string name="song_prepare_spatial_off">Пространственный звук отключён в настройках. Включите его, чтобы услышать результат.</string>
 </resources>

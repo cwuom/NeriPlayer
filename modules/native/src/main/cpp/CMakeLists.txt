@@ -21,6 +21,7 @@ add_subdirectory(crash)
 add_subdirectory(dsp)
 add_subdirectory(vocalsep)
 add_subdirectory(lyricalign)
+add_subdirectory(spatial)
 
 # jni methods have no native callers, so include every bridge object explicitly
 add_library(
@@ -31,6 +32,7 @@ add_library(
     $<TARGET_OBJECTS:neri_dsp_android>
     $<TARGET_OBJECTS:neri_vocalsep_android>
     $<TARGET_OBJECTS:neri_lyricalign_android>
+    $<TARGET_OBJECTS:neri_spatial_android>
 )
 set_target_properties(neri_native PROPERTIES OUTPUT_NAME "_neri")
 
@@ -43,6 +45,7 @@ target_link_libraries(
     neri_usb_core
     neri_dsp_core
     neri_lyricalign_core
+    neri_spatial_core
     neri_vocalsep_core
     neri_libusb
     android

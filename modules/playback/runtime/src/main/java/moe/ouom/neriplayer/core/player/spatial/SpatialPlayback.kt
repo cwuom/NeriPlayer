@@ -1,0 +1,49 @@
+package moe.ouom.neriplayer.core.player.spatial
+
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
+import moe.ouom.neriplayer.core.player.spatial.sink.SpatialSinkHost
+import moe.ouom.neriplayer.core.player.spatial.sink.SurroundRenderer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
+
+/** 播放时找出这首歌的摆法，备好渲染 */
+@UnstableApi
+internal class SpatialPlayback(
+    private val store: SpatialMapStore,
+    private val output: SpatialOutput,
+    private val executor: Executor,
+    /** 开关开着，而且正在用的功能都不冲突 */
+    private val allowed: () -> Boolean,
+    private val createRenderer: (ByteArray, PcmFormat) -> SurroundRenderer?
+) : SpatialSinkHost {
+    override val wanted: Boolean get() = output.ready && allowed()
+
+    override fun canPlay(format: PcmFormat): Boolean = output.canPlay(format)
+
+    override fun prepare(item: MediaItem, format: PcmFormat): CompletableFuture<SurroundRenderer?> {
+        val recording = item.localConfiguration?.tag as? PlayingRecording ?: return CompletableFuture.completedFuture(null)
+        return CompletableFuture.supplyAsync({ open(recording, format) }, executor)
+    }
+
+    private fun open(recording: PlayingRecording, format: PcmFormat): SurroundRenderer? {
+        val identity = runBlocking { recording.identity() } ?: return null
+        val map = store.read(identity) as? SpatialResult.Map ?: return null
+        val renderer = createRenderer(map.data, format)
+        if (renderer == null) {
+            NPLogger.w(TAG, "placement does not fit this version, sampleRate=${format.sampleRate}")
+            store.forget(identity)
+        } else {
+            NPLogger.i(TAG, "placement ready: ${map.data.size / BYTES_PER_KB} KB, sampleRate=${format.sampleRate}")
+        }
+        return renderer
+    }
+
+    private companion object {
+        const val TAG = "SpatialAudio"
+        const val BYTES_PER_KB = 1_024
+    }
+}

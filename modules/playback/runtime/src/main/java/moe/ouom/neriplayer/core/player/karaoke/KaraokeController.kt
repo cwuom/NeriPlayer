@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.joinAll
@@ -49,6 +50,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 
 private const val TAG = "NERI-Karaoke"
 private const val SAVE_DELAY_MS = 400L
+private const val ACCELERATOR_WAIT_MS = 2_000L
 
 /** 总控对外部的全部依赖 */
 internal class KaraokeEnvironment(
@@ -238,6 +240,24 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     private fun markFailed(accelerator: KaraokeAccelerator, issue: KaraokeAcceleratorIssue) =
         change("$accelerator=$issue") { state -> state.withAccelerator(accelerator) { it.copy(issue = issue) } }
+
+    /**
+     * 给没在播放的歌分离用哪个模型：加速处理器正闲着就用它，否则用装好的 CPU 版里最省的
+     * 只装了加速处理器那一版、播放又正用着它时，等它空出来；没有能用的时为空
+     */
+    internal suspend fun backgroundModel(): KaraokeModelSpec? {
+        val state = local.first { it.install != KaraokeInstallState.Unknown }
+        val onCpu = state.manifest?.models.orEmpty().filter { it.id in state.installedIds }
+            .minByOrNull { it.gigaMacsPerSecond }?.let { installer.specOf(it) }
+        // 还没在手机上编译好的不在后台编译，那要占很多内存
+        val accelerated = acceleratorInUse(state)?.let { inUse -> activeModel(state)?.let { installer.specOf(it, inUse) } }
+            ?.takeIf { it.accelerated?.needsSetup == false } ?: return onCpu
+        while (KaraokeRuntimeState.current().separates) {
+            if (onCpu != null) return onCpu
+            delay(ACCELERATOR_WAIT_MS)
+        }
+        return accelerated
+    }
 
     /** 打开面板时向发布页查询有哪些模型；用户还没有点下载，失败时不提示 */
     fun refreshCatalog() {
