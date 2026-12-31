@@ -31,6 +31,8 @@
     <string name="widget_preview_description">ウィジェットのプレビュー</string>
     <string name="player_notification_preparing">再生サービスを準備中</string>
     <string name="player_continue">続きを再生</string>
+    <string name="player_resumed_at">%1$s から再開しました</string>
+    <string name="player_restart">最初から</string>
     <string name="player_loud_volume_warning_title">音量が大きすぎる可能性</string>
     <string name="player_loud_volume_warning_message_observed">%1$sの音量は%2$d%%、ピークは%3$.1f dBFSです。上限は%4$d dBFS（%5$s）です。再生を続けますか？</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$sの音量は%2$d%%で、%3$.1f dBFSに達する可能性があります。上限は%4$d dBFS（%5$s）です。再生を続けますか？</string>

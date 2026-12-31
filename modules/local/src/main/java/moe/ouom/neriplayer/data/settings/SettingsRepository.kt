@@ -535,6 +535,10 @@ class SettingsRepository private constructor(
             parseHomeSectionHidden(raw, HomeRecommendedSubSectionIds.DEFAULT_ORDER)
         }.distinctUntilChanged()
 
+    /** 首页放不放网易云播客：总开关和首页这一栏都开着才放 */
+    val homePodcastShownFlow: Flow<Boolean> =
+        combine(neteasePodcastEnabledFlow, homeCardPodcastFlow) { enabled, shown -> enabled && shown }.distinctUntilChanged()
+
     val homePodcastOrderFlow: Flow<List<String>> =
         autoSettingsRepository.homePodcastOrderFlow.map { raw ->
             parseHomeSectionOrder(raw, HomePodcastSubSectionIds.DEFAULT_ORDER)

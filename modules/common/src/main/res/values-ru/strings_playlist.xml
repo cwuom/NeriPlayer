@@ -60,4 +60,5 @@
         <item quantity="many">%d треков</item>
         <item quantity="other">%d трека</item>
     </plurals>
+    <string name="playlist_last_played">Последнее воспроизведение</string>
 </resources>

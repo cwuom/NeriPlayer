@@ -202,6 +202,34 @@ class LibraryTabOrderTest {
     }
 
     @Test
+    fun `disabled podcast hides its tab while keeping the saved slot`() {
+        assertEquals(
+            listOf(LOCAL, FAVORITE, NETEASE, YTMUSIC, BILI, MY_MUSIC),
+            libraryTabDisplayOrder(isInternational = false, youtubeEnabled = true, podcastEnabled = false)
+        )
+        assertEquals(
+            listOf(LOCAL, FAVORITE, YTMUSIC, NETEASE, BILI, MY_MUSIC),
+            libraryTabDisplayOrder(isInternational = true, youtubeEnabled = true, podcastEnabled = false)
+        )
+
+        val saved = listOf("local", "favorite", "netease", "podcast", "youtube_music", "bilibili", "my_music")
+        val visible = libraryTabDisplayOrder(
+            isInternational = false, youtubeEnabled = true, customOrder = saved, podcastEnabled = false
+        )
+        assertEquals(listOf(LOCAL, FAVORITE, NETEASE, YTMUSIC, BILI, MY_MUSIC), visible)
+
+        val reordered = libraryTabOrderAfterReorder(
+            isInternational = false,
+            customOrder = saved,
+            reorderedVisibleTabs = visible.reversed()
+        )
+        assertEquals(
+            listOf("my_music", "bilibili", "youtube_music", "podcast", "netease", "favorite", "local", "mods"),
+            reordered
+        )
+    }
+
+    @Test
     fun `local music only keeps the tabs that do not belong to a platform`() {
         for (international in listOf(false, true)) {
             assertEquals(

@@ -10,5 +10,8 @@ internal object PlayerManagerLateLongFormResumePort : LateLongFormResumePort {
         allowRememberedPosition: Boolean
     ): Long = PlayerManager.resolveRememberedLongFormPlaybackStartPosition(song, requestedPositionMs, allowRememberedPosition)
 
-    override fun seekTo(positionMs: Long) = PlayerManager.seekTo(positionMs)
+    override fun resumeAt(song: SongItem, positionMs: Long) {
+        PlayerManager.seekTo(positionMs)
+        PlayerManager.playbackProgressOwner.onResumed(song, positionMs)
+    }
 }

@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.core.player.queue.policy.QueueSkips
 import moe.ouom.neriplayer.core.player.queue.policy.failure.resolvePlaybackFailureAdvanceAction
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
+import moe.ouom.neriplayer.core.player.runtime.progress.resumesNext
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.runtime.stats.shouldSkipDuplicateTrackEnd
@@ -72,7 +73,6 @@ internal class PlaybackQueueNavigation(
     private val currentIndex get() = queueStore.snapshot().currentIndex
     private val currentSongFlow get() = nowPlaying.currentSong
     private val playbackPositionFlow get() = playbackStatus.positionMs
-    private val playbackDurationFlow get() = playbackProgressOwner.duration
     private val repeatModeSetting get() = nowPlaying.repeatModeSetting
     private val player get() = engine.player
     private val initialized get() = engine.initialized
@@ -192,16 +192,7 @@ internal class PlaybackQueueNavigation(
 
     fun handleTrackEnded() {
         playbackProgressOwner.clearPendingSeekPosition()
-        val finishedSong = currentSongFlow.value
-        val finishedDurationMs = PlayerQueueNavigationOwner.finishedDuration(
-            song = finishedSong,
-            reportedDurationMs = playbackDurationFlow.value,
-        )
-        playbackProgressOwner.persistLongFormProgress(
-            song = finishedSong,
-            positionMs = finishedDurationMs,
-            durationMs = finishedDurationMs
-        )
+        playbackProgressOwner.persistFinished(currentSongFlow.value)
         playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, 0L)
         val isLastInPlaylist = PlayerQueueNavigationOwner.isLastToPlay(currentPlaylist.size, currentIndex, skips)
         NPLogger.d(
@@ -414,13 +405,16 @@ internal class PlaybackQueueNavigation(
     ) {
         val useTransitionFade = queueNavigationTransitionFade()
         val before = queueStore.snapshot()
+        val left = before.playlist.getOrNull(before.currentIndex)
         queueStore.select(resolvedNextIndex(step))
         PlaybackDislikes.installed?.onAdvanced(before, queueStore.snapshot())
         songPlaybackStart.playAtIndex(
             currentIndex,
             useTrackTransitionFade = useTransitionFade,
             commandSource = commandSource,
-            allowRememberedLongFormPosition = allowRememberedLongFormPosition
+            allowRememberedLongFormPosition = resumesNext(
+                allowRememberedLongFormPosition, commandSource, left, currentPlaylist.getOrNull(currentIndex)
+            )
         )
         eventChannels.emitPlaybackCommand(
             type = "NEXT",

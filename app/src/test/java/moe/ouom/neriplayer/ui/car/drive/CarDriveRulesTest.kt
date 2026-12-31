@@ -97,4 +97,16 @@ class CarDriveRulesTest {
         assertEquals(SearchSource.BILIBILI, carVoiceSource(order, emptyList()))
         assertEquals(SearchSource.NETEASE, carVoiceSource(listOf(SearchSource.LINK_RECOGNITION), emptyList()))
     }
+
+    @Test
+    fun `speech skips podcast source because it only finds shows`() {
+        assertEquals(
+            SearchSource.BILIBILI,
+            carVoiceSource(listOf(SearchSource.NETEASE_PODCAST, SearchSource.BILIBILI), emptyList())
+        )
+        assertEquals(
+            SearchSource.NETEASE,
+            carVoiceSource(listOf(SearchSource.NETEASE_PODCAST), emptyList())
+        )
+    }
 }

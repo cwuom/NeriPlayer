@@ -162,6 +162,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
     companion object {
         const val SOURCE_LOCAL = "local"
         const val SOURCE_LOCAL_ARTIST = "localArtist"
+        const val SOURCE_NETEASE_PODCAST = "neteasePodcast"
 
         @Volatile
         private var instance: PlaylistUsageRepository? = null
@@ -555,7 +556,8 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
         now: Long = System.currentTimeMillis(),
         updateLastOpened: Boolean = true
     ) {
-        if (trackCount <= 0) {
+        // 播客列表有时不给期数，不能当成空歌单
+        if (trackCount <= 0 && source != SOURCE_NETEASE_PODCAST) {
             removeEntryIfPresent(id, source, subtype)
             return
         }
@@ -579,7 +581,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                 previous.copy(
                     name = name,
                     picUrl = picUrl?.takeIf { it.isNotBlank() } ?: data[idx].picUrl,
-                    trackCount = trackCount,
+                    trackCount = if (trackCount > 0) trackCount else previous.trackCount,
                     fid = fid,
                     mid = mid,
                     browseId = browseId,
@@ -593,7 +595,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                     id = id,
                     name = name,
                     picUrl = picUrl,
-                    trackCount = trackCount,
+                    trackCount = trackCount.coerceAtLeast(1),
                     source = source,
                     lastOpened = now,
                     openCount = 0,
@@ -607,17 +609,37 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                     observedDeletionTokens = observed
                 )
             }
-            val counted = updated.recordOpen(
-                deviceId = deviceId,
-                openedAt = now,
-                updateLastOpened = updateLastOpened
-            )
+            val counted = updated.recordOpen(deviceId = deviceId, openedAt = now, updateLastOpened = updateLastOpened)
             if (idx >= 0) {
                 data[idx] = counted
             } else {
                 data.add(counted)
             }
             normalizeUsageEntries(data).also(::publishUiEntries)
+        }
+        saveAsync(out)
+        triggerSync()
+    }
+
+    /**
+     * 真正开始播放时把这条记录排到最前面，只改最近打开时间，不再加打开次数
+     *
+     * 从「继续播放」点开看看不算播放，所以那时 [recordOpen] 传 `updateLastOpened = false`，点了播放再调这里
+     */
+    fun markPlayed(
+        id: Long,
+        source: String,
+        subtype: String? = null,
+        now: Long = System.currentTimeMillis()
+    ) {
+        val out = synchronized(mutationLock) {
+            if (deferUntilInitialLoadLocked { markPlayed(id, source, subtype, now) }) return
+            if (!ensureInitializedForUiLocked()) return
+            val key = playlistUsageKey(source, id, subtype)
+            val old = _flow.value.firstOrNull { it.usageKey() == key } ?: return
+            if (now <= old.lastOpened) return
+            val updated = old.copy(lastOpened = now)
+            normalizeUsageEntries(_flow.value.map { if (it === old) updated else it }).also(::publishUiEntries)
         }
         saveAsync(out)
         triggerSync()
@@ -807,6 +829,29 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
             }
 
             normalizeUsageEntries(data).also(::publishUiEntries)
+        }
+        saveAsync(out)
+        triggerSync()
+    }
+
+    /**
+     * 用刚取到的详情更新名称、封面和数量，只改还在的记录
+     *
+     * 等详情时已经从首页移除的不会再回来，打开次数和先后也不变
+     */
+    fun refreshInfo(id: Long, source: String, name: String, picUrl: String?, trackCount: Int) {
+        val out = synchronized(mutationLock) {
+            if (deferUntilInitialLoadLocked { refreshInfo(id, source, name, picUrl, trackCount) }) return
+            if (!ensureInitializedForUiLocked()) return
+            val key = playlistUsageKey(source, id, null)
+            val old = _flow.value.firstOrNull { it.usageKey() == key } ?: return
+            val updated = old.copy(
+                name = name.ifBlank { old.name },
+                picUrl = picUrl?.takeIf(String::isNotBlank) ?: old.picUrl,
+                trackCount = if (trackCount > 0) trackCount else old.trackCount
+            )
+            if (updated == old) return
+            normalizeUsageEntries(_flow.value.map { if (it === old) updated else it }).also(::publishUiEntries)
         }
         saveAsync(out)
         triggerSync()
