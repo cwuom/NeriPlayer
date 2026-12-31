@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.insight.localAudioIdentity
 import moe.ouom.neriplayer.core.player.lyrics.align.recordingIdentity
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.spatial.sink.SurroundRenderer
+import moe.ouom.neriplayer.core.player.spatial.sink.UnreadablePlacementException
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -37,9 +38,11 @@ class SpatialPlaybackTest {
     private var allowed = true
     private var opened: ByteArray? = null
     private var fits = true
+    private var failure: UnreadablePlacementException? = null
     private val playback by lazy {
         SpatialPlayback(store, output, Runnable::run, { allowed }) { map, _ ->
             opened = map
+            failure?.let { throw it }
             if (fits) mock(SurroundRenderer::class.java) else null
         }
     }
@@ -89,9 +92,28 @@ class SpatialPlaybackTest {
     fun `a damaged result is removed so that it can be made again`() {
         val recording = recordingIdentity("netease-7-")
         store.write(recording, SpatialResult.Map(byteArrayOf(4)))
-        fits = false
+        failure = UnreadablePlacementException()
         assertNull(renderer(item("https://example.com/a.mp3", "netease-7-lossless")))
         assertFalse(store.contains(recording))
+    }
+
+    @Test
+    fun `a good result is kept when it only cannot be used right now`() {
+        val recording = recordingIdentity("netease-7-")
+        store.write(recording, SpatialResult.Map(byteArrayOf(4)))
+        fits = false
+        assertNull(renderer(item("https://example.com/a.mp3", "netease-7-lossless")))
+        assertTrue(store.contains(recording))
+    }
+
+    @Test
+    fun `an output that could not be opened is tried again after the headphones come back`() {
+        playback.onRefused()
+        assertFalse(playback.wanted)
+        output.state.value = false
+        assertFalse(playback.wanted)
+        output.state.value = true
+        assertTrue(playback.wanted)
     }
 
     @Test

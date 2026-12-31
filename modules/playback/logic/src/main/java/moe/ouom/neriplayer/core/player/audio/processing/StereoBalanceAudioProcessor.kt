@@ -14,9 +14,10 @@ class StereoBalanceAudioProcessor(
 ) : BaseAudioProcessor() {
 
     private var encoding = C.ENCODING_PCM_16BIT
+    private val surround = FloatArray(SURROUND_CHANNEL_COUNT)
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
-        if (inputAudioFormat.channelCount != STEREO_CHANNEL_COUNT) {
+        if (inputAudioFormat.channelCount != STEREO_CHANNEL_COUNT && inputAudioFormat.channelCount != SURROUND_CHANNEL_COUNT) {
             return AudioFormat.NOT_SET
         }
         if (
@@ -41,12 +42,33 @@ class StereoBalanceAudioProcessor(
             return
         }
 
-        if (encoding == C.ENCODING_PCM_FLOAT) {
-            processFloat(inputBuffer, outputBuffer, gains)
-        } else {
-            processPcm16(inputBuffer, outputBuffer, gains)
+        when {
+            inputAudioFormat.channelCount == SURROUND_CHANNEL_COUNT -> processSurround(inputBuffer, outputBuffer, gains)
+            encoding == C.ENCODING_PCM_FLOAT -> processFloat(inputBuffer, outputBuffer, gains)
+            else -> processPcm16(inputBuffer, outputBuffer, gains)
         }
         outputBuffer.flip()
+    }
+
+    /**
+     * 5.1 的顺序是左前、右前、中置、低音、左环绕、右环绕
+     *
+     * 中置两只耳朵都听得到，不能只调小：少掉的那份改从没被调小的一侧放，听起来和双声道时一样偏
+     */
+    private fun processSurround(inputBuffer: ByteBuffer, outputBuffer: ByteBuffer, gains: StereoBalanceGains) {
+        val float = encoding == C.ENCODING_PCM_FLOAT
+        val frameBytes = SURROUND_CHANNEL_COUNT * if (float) BYTES_PER_FLOAT_SAMPLE else BYTES_PER_PCM16_SAMPLE
+        val both = minOf(gains.left, gains.right)
+        while (inputBuffer.remaining() >= frameBytes) {
+            for (channel in surround.indices) surround[channel] = if (float) inputBuffer.float else inputBuffer.short.toFloat()
+            val centre = surround[CENTRE] * HALF_POWER
+            surround[0] = surround[0] * gains.left + centre * (gains.left - both)
+            surround[1] = surround[1] * gains.right + centre * (gains.right - both)
+            surround[CENTRE] *= both
+            surround[SIDE_LEFT] *= gains.left
+            surround[SIDE_RIGHT] *= gains.right
+            for (sample in surround) if (float) outputBuffer.putFloat(sample.coerceIn(-1f, 1f)) else outputBuffer.putShort(scalePcm16(sample))
+        }
     }
 
     private fun processPcm16(
@@ -86,8 +108,10 @@ class StereoBalanceAudioProcessor(
         outputBuffer.order(order)
     }
 
-    private fun scalePcm16(sample: Short, gain: Float): Short {
-        return (sample.toInt() * gain)
+    private fun scalePcm16(sample: Short, gain: Float): Short = scalePcm16(sample.toInt() * gain)
+
+    private fun scalePcm16(sample: Float): Short {
+        return sample
             .roundToInt()
             .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             .toShort()
@@ -95,6 +119,11 @@ class StereoBalanceAudioProcessor(
 
     companion object {
         private const val STEREO_CHANNEL_COUNT = 2
+        private const val SURROUND_CHANNEL_COUNT = 6
+        private const val CENTRE = 2
+        private const val SIDE_LEFT = 4
+        private const val SIDE_RIGHT = 5
+        private const val HALF_POWER = 0.70710678f
         private const val BYTES_PER_PCM16_SAMPLE = 2
         private const val BYTES_PER_FLOAT_SAMPLE = 4
         private const val STEREO_PCM16_FRAME_BYTES = STEREO_CHANNEL_COUNT * BYTES_PER_PCM16_SAMPLE

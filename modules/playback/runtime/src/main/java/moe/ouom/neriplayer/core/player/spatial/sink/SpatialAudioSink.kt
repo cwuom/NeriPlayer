@@ -39,6 +39,9 @@ internal interface SpatialSinkHost {
 
     /** 在后台读这首歌的摆法并备好渲染；没有算过，或者这首要放原曲时得到空 */
     fun prepare(item: MediaItem, format: PcmFormat): CompletableFuture<SurroundRenderer?>
+
+    /** 系统答应了，六声道却没能打开；播放器接着会报错重试，那时要放得出原曲 */
+    fun onRefused()
 }
 
 /**
@@ -62,6 +65,9 @@ internal class SpatialAudioSink(
     /** 能处理的立体声；其余格式为空，一直原样转交 */
     private var stereo: PcmFormat? = null
     private var pendingConfigure: AudioSink.AudioSinkConfig? = null
+
+    /** 这首歌已经放过一些了。编码器在开头垫的空白只该裁一次，中途换声道数时不能再裁掉音乐 */
+    private var begun = false
 
     private var renderer: SurroundRenderer? = null
     private var loading: CompletableFuture<SurroundRenderer?>? = null
@@ -108,6 +114,7 @@ internal class SpatialAudioSink(
         releaseRenderer()
         pendingConfigure = null
         config = next
+        begun = false
         stereo = next.format.takeIf { next.outputChannelMapping == null }?.let { PcmFormat.from(it, STEREO) }?.takeIf { it.channelCount == STEREO }
         decidedFor = false
         super.configure(next)
@@ -119,6 +126,7 @@ internal class SpatialAudioSink(
         val current = renderer
         val handled = if (current == null) super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount) else feed(current, buffer, presentationTimeUs)
         continuing = if (handled) null else buffer
+        begun = begun || handled
         return handled
     }
 
@@ -126,10 +134,12 @@ internal class SpatialAudioSink(
     private fun settle(presentationTimeUs: Long): Boolean {
         renderer?.let { current ->
             if (!fresh && abs(presentationTimeUs - (startUs + durationUs(taken))) > MAX_GAP_US) discontinuity = true
-            if (pendingConfigure != null || discontinuity || ending || !host.wanted) {
+            val fits = current.fits
+            if (pendingConfigure != null || discontinuity || ending || !host.wanted || !fits) {
                 if (!drained(current)) return false
                 if (discontinuity) super.handleDiscontinuity()
                 rewind()
+                if (!fits) giveUp()
             }
         }
         pendingConfigure?.let(::applyPending)
@@ -162,7 +172,7 @@ internal class SpatialAudioSink(
     private fun configureSurround(base: AudioSink.AudioSinkConfig): Boolean {
         onSurround(true)
         return try {
-            super.configure(base.withFormat(base.format.buildUpon().setChannelCount(SURROUND_CHANNELS).setChannelMask(Format.NO_VALUE).build()))
+            super.configure(base.withFormat(base.format.resumed().setChannelCount(SURROUND_CHANNELS).setChannelMask(Format.NO_VALUE).build()))
             leveling.configure(AudioProcessor.AudioFormat(base.format.sampleRate, STEREO, base.format.pcmEncoding))
             leveling.flush(AudioProcessor.StreamMetadata.DEFAULT)
             true
@@ -171,6 +181,14 @@ internal class SpatialAudioSink(
             restoreStereo(base)
             false
         }
+    }
+
+    private fun Format.resumed(): Format.Builder = buildUpon().apply { if (begun) setEncoderDelay(0) }
+
+    /** 摆法是另一份录音的；决定不变，所以这首歌后面不会再试 */
+    private fun giveUp() {
+        NPLogger.w(TAG, "placement belongs to another recording")
+        leaveSurround()
     }
 
     private fun leaveSurround() {
@@ -182,7 +200,7 @@ internal class SpatialAudioSink(
     private fun restoreStereo(base: AudioSink.AudioSinkConfig) {
         onSurround(false)
         try {
-            super.configure(base)
+            super.configure(base.withFormat(base.format.resumed().build()))
         } catch (error: AudioSink.ConfigurationException) {
             throw IllegalStateException("audio output rejected the original format", error)
         }
@@ -254,7 +272,13 @@ internal class SpatialAudioSink(
     private fun pump(current: SurroundRenderer): Boolean {
         while (true) {
             val output = pendingOutput ?: nextOutput(current) ?: return true
-            if (!super.handleBuffer(output, startUs + durationUs(given), 1)) return false
+            val written = try {
+                super.handleBuffer(output, startUs + durationUs(given), 1)
+            } catch (error: AudioSink.InitializationException) {
+                host.onRefused()
+                throw error
+            }
+            if (!written) return false
             given += pendingFrames
             pendingOutput = null
         }

@@ -126,6 +126,9 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
         engine.wake()
     }
 
+    /** 正在给播放的歌分离人声，或者刚停下、模型还没放掉。只看开关的话，停止播放以后也一直算占着 */
+    val separatesPlayback: Boolean get() = KaraokeRuntimeState.current().separates && engine.holdsModel
+
     /** 模型文件变化后，允许重新尝试载入 */
     fun retryLoading() = engine.forgetFailure()
 

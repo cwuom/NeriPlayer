@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsStatusLine
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsSwitchRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.LocalAudioEffectsSectionEnabled
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.labelRes
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.SpatialAudioSettings
 import moe.ouom.neriplayer.R as AppR
 
 internal enum class PlaybackAudioPanel { SPEED, EFFECTS }
@@ -98,6 +99,7 @@ private fun PlaybackAudioQuickSheet(panel: PlaybackAudioPanel, sound: PlaybackSo
                         AudioEffectsStatusLine(stats)
                     }
                     QuickPresetControls(settings, output, editor)
+                    if (!casting) SpatialAudioSettings()
                 }
             }
         }

@@ -32,7 +32,10 @@ internal object SpatialNativeBridge {
     @JvmStatic
     external fun nativeAnalysisFinish(handle: Long, keeps: BooleanArray): ByteArray?
 
-    /** 返回 0 表示数据损坏、不是这一版算法算的，或者内存不够 */
+    /** [nativeRendererCreate] 认不出这份摆法：损坏了，或者不是这一版算法算的 */
+    const val UNREADABLE_MAP = -1L
+
+    /** 返回 0 表示采样率不支持或者内存不够，返回 [UNREADABLE_MAP] 表示数据不能用 */
     @JvmStatic
     external fun nativeRendererCreate(map: ByteArray, sampleRate: Int, maxFrames: Int): Long
 
@@ -41,6 +44,10 @@ internal object SpatialNativeBridge {
 
     @JvmStatic
     external fun nativeRendererStart(handle: Long, songSeconds: Double)
+
+    /** 连着约 10 秒都和摆法对不上时返回假 */
+    @JvmStatic
+    external fun nativeRendererFits(handle: Long): Boolean
 
     /** 返回收下的帧数，负数表示参数不对 */
     @JvmStatic
