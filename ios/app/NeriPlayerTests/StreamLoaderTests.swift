@@ -212,14 +212,17 @@ struct StreamLoaderTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         try #require(loader.isOutOfReach)
-        server.ceiling.withLock { $0 = 8 << 20 }
+        // 停在要不来的那处之前，等的正是它
+        server.ceiling.withLock { $0 = 3 << 20 }
         server.manner.withLock { $0 = .wholeFile }
         for _ in 0..<300 where loader.isOutOfReach {
             loader.askAgain()
             try await Task.sleep(for: .milliseconds(50))
         }
         try #require(!loader.isOutOfReach)
-        guard case .coming = loader.answer(at: 12 << 20, count: 1_000, isUnpacked: false, asks: true) else { Issue.record("还在收，不是要不来"); return }
+        for place in [4, 12] as [Int64] {
+            guard case .coming = loader.answer(at: place << 20, count: 1_000, isUnpacked: false, asks: true) else { Issue.record("还在收，不是要不来"); return }
+        }
         server.ceiling.withLock { $0 = .max }
         #expect(try await listen(loader) == 44_100 * 120)
     }
