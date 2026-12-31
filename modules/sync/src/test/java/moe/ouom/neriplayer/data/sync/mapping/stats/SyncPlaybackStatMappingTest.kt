@@ -94,11 +94,11 @@ class SyncPlaybackStatMappingTest {
         val leakedBuckets = listOf(bucket.copy(identityKey = identity, mediaUri = null), bucket.copy(mediaUri = "local:/home/me/a.flac"))
         for (leaked in leakedTracks) {
             assertFalse(SyncPlaybackStatMapping.shouldSync(leaked, Host))
-            assertNull(SyncPlaybackStatMapping.sanitize(SyncPlaybackStatMapping.fromTrackStat(leaked), Host))
+            assertNull(SyncPlaybackStatMapping.sanitize(SyncPlaybackStatMapping.fromTrackStat(leaked).copy(mediaUri = leaked.mediaUri), Host))
         }
         for (leaked in leakedBuckets) {
             assertFalse(SyncPlaybackStatMapping.shouldSync(leaked, Host))
-            assertNull(SyncPlaybackStatMapping.sanitize(SyncPlaybackStatMapping.fromPlaybackStatBucket(leaked), Host))
+            assertNull(SyncPlaybackStatMapping.sanitize(SyncPlaybackStatMapping.fromPlaybackStatBucket(leaked).copy(mediaUri = leaked.mediaUri), Host))
         }
     }
 
