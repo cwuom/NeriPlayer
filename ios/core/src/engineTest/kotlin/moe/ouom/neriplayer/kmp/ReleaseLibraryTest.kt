@@ -70,7 +70,7 @@ class ReleaseLibraryTest {
 
     @Test
     fun theBackupRestoresEverything() = runTest {
-        val file = File(temporaryDatabasePath() + ".json").apply { writeText(RELEASE_BACKUP) }
+        val file = File(temporaryDatabasePath() + ".json").apply { writeBytes(RELEASE_BACKUP.encodeToByteArray()) }
         val context = open(temporaryDatabasePath())
         LibraryStore(context).ensureFavorites()
         LibraryBackup(context, LibrarySync(context, SyncEngine.datasetStore("${file.path}-cache"), "平板")) { false }.restore(file.path)
