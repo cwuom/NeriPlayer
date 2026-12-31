@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.search.SearchTextQuery
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
@@ -301,14 +302,17 @@ internal fun FavoritePlaylist.matchesFavoriteSearch(query: String, job: Job? = n
     ) || songs.anySongMatches(query.trim(), job)
 }
 
-private fun List<SongItem>.anySongMatches(term: String, job: Job?): Boolean = any { song ->
-    // 一个本地歌单可能包含整个曲库，输入变化时也要能在歌单内停止
-    job?.ensureActive()
-    song.displayName().contains(term, ignoreCase = true) ||
-        song.subtitle?.contains(term, ignoreCase = true) == true ||
-        song.displayArtist().contains(term, ignoreCase = true) ||
-        song.album.contains(term, ignoreCase = true) ||
-        song.localFileName?.contains(term, ignoreCase = true) == true
+private fun List<SongItem>.anySongMatches(term: String, job: Job?): Boolean {
+    val subtitleQuery = SearchTextQuery(term)
+    return any { song ->
+        // 一个本地歌单可能包含整个曲库，输入变化时也要能在歌单内停止
+        job?.ensureActive()
+        song.displayName().contains(term, ignoreCase = true) ||
+            song.displayArtist().contains(term, ignoreCase = true) ||
+            song.album.contains(term, ignoreCase = true) ||
+            song.localFileName?.contains(term, ignoreCase = true) == true ||
+            subtitleQuery.matches(song.subtitle)
+    }
 }
 
 internal fun favoriteSourceSearchAliases(source: String): List<String> {

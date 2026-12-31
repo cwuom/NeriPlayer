@@ -125,6 +125,24 @@ object SearchTextMatcher {
     }
 }
 
+/**
+ * 给按“原样包含”筛选、不排序的列表用：除了原文，也认全拼和拼音首字母
+ *
+ * 全拼只从某个字的开头算起，否则输一个字母 a 就会命中几乎所有中文
+ */
+class SearchTextQuery(query: String) {
+    private val text = query.trim()
+    private val letters = normalizeSearchText(text)
+        .replace(SearchSeparatorRegex, "")
+        .takeIf { it.isAsciiLetterOrDigitToken() }
+
+    fun matches(value: String?): Boolean {
+        if (value.isNullOrBlank()) return false
+        if (value.contains(text, ignoreCase = true)) return true
+        return letters != null && normalizeSearchText(value).toPinyinToken()?.contains(letters) == true
+    }
+}
+
 private data class RankedSearchItem<T>(
     val item: T,
     val score: Int,
@@ -138,8 +156,13 @@ internal data class SearchCandidate(
 
 private data class PinyinToken(
     val full: String,
-    val initials: String
-)
+    val initials: String,
+    /** 原文每个字在 [full] 里的起点 */
+    val starts: List<Int>
+) {
+    fun contains(query: String): Boolean =
+        initials.contains(query) || starts.any { full.startsWith(query, it) }
+}
 
 private fun Any?.searchCandidates(baseBias: Int = 0): List<SearchCandidate> {
     return when (this) {
@@ -290,6 +313,7 @@ private fun normalizeSearchText(value: String, lowercase: Boolean): String {
 private fun String.toPinyinToken(): PinyinToken? {
     val full = StringBuilder(length * 2)
     val initials = StringBuilder(length)
+    val starts = ArrayList<Int>(length)
     var hasChinese = false
 
     forEach { char ->
@@ -297,6 +321,7 @@ private fun String.toPinyinToken(): PinyinToken? {
             Pinyin.isChinese(char) -> {
                 val token = Pinyin.toPinyin(char).lowercase(Locale.ROOT)
                 if (token.isNotBlank()) {
+                    starts += full.length
                     full.append(token)
                     initials.append(token.first())
                     hasChinese = true
@@ -304,6 +329,7 @@ private fun String.toPinyinToken(): PinyinToken? {
             }
             char.isLetterOrDigit() -> {
                 val normalizedChar = char.lowercaseChar()
+                starts += full.length
                 full.append(normalizedChar)
                 initials.append(normalizedChar)
             }
@@ -311,7 +337,7 @@ private fun String.toPinyinToken(): PinyinToken? {
     }
 
     if (!hasChinese || full.isBlank()) return null
-    return PinyinToken(full = full.toString(), initials = initials.toString())
+    return PinyinToken(full = full.toString(), initials = initials.toString(), starts = starts)
 }
 
 private val SearchSeparatorRegex = Regex("[^\\p{L}\\p{Nd}]+")

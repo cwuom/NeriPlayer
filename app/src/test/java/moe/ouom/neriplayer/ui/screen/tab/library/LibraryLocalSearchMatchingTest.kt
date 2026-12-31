@@ -98,10 +98,13 @@ class LibraryLocalSearchMatchingTest {
         val alias = song(name = "晴天", artist = "周杰伦").copy(subtitle = "Sunny Day")
         val playlist = LocalPlaylist(77L, "Mix", mutableListOf(translated, alias))
         val artist = LocalArtistSummary(name = "Various", songs = playlist.songs)
-        for (term in listOf("幻昼", " SUNNY ")) {
-            assertTrue(playlist.matchesLocalPlaylistSearch(term, mock(Context::class.java)))
-            assertTrue(artist.matchesLocalArtistSearch(term))
+        val favorite = favorite(source = "netease", songs = playlist.songs)
+        for (term in listOf("幻昼", " SUNNY ", "huanzhou", "huan zhou", "HZ")) {
+            assertTrue(term, playlist.matchesLocalPlaylistSearch(term, mock(Context::class.java)))
+            assertTrue(term, artist.matchesLocalArtistSearch(term))
+            assertTrue(term, favorite.matchesFavoriteSearch(term))
         }
+        assertFalse(playlist.matchesLocalPlaylistSearch("yueguang", mock(Context::class.java)))
     }
 
     @Test

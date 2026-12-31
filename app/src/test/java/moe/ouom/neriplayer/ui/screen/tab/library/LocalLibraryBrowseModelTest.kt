@@ -47,7 +47,9 @@ class LocalLibraryBrowseModelTest {
     fun `album search includes track translations`() {
         val track = song("/m/song.mp3", name = "Moonlight").copy(subtitle = "月光")
         val record = LocalAlbumSummary("Night", "Night", "Artist", false, null, listOf(LocalAlbumTrack(track, 1, 1)))
-        assertEquals(listOf(record), filterLocalAlbums(albums + record, "月光", { it.title }, { it.artist }))
+        for (term in listOf("月光", "yueguang", "yg")) {
+            assertEquals(term, listOf(record), filterLocalAlbums(albums + record, term, { it.title }, { it.artist }))
+        }
     }
 
     @Test

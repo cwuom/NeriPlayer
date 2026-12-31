@@ -63,6 +63,7 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.util.format.formatDate
 import moe.ouom.neriplayer.common.format.formatFileSize
+import moe.ouom.neriplayer.common.search.SearchTextQuery
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import java.io.File
 
@@ -71,12 +72,14 @@ internal fun filterDownloadedSongs(
     searchQuery: String
 ): List<DownloadedSong> {
     if (searchQuery.isBlank()) return downloadedSongs
-    return downloadedSongs.filter { song -> song.matchesDownloadSearch(searchQuery) }
+    val subtitleQuery = SearchTextQuery(searchQuery)
+    return downloadedSongs.filter { song ->
+        song.matchesDownloadSearch(searchQuery) || subtitleQuery.matches(song.subtitle)
+    }
 }
 
 private fun DownloadedSong.matchesDownloadSearch(query: String): Boolean =
     displayName().contains(query, ignoreCase = true) ||
-        subtitle?.contains(query, ignoreCase = true) == true ||
         displayArtist().contains(query, ignoreCase = true) ||
         name.contains(query, ignoreCase = true) ||
         artist.contains(query, ignoreCase = true) ||

@@ -206,7 +206,8 @@ class CarMediaLibraryTest {
             .forEach { query -> assertEquals(1, library.search(query).size) }
         assertEquals(songs.last(), library.search("SUNRISE BOB").single().song)
         assertEquals(songs.first(), library.search("Moonlight Winter").single().song)
-        assertEquals(songs.first(), library.search("月光 alice").single().song)
+        listOf("月光 alice", "yueguang", "Yue Guang Winter", "yg alice")
+            .forEach { query -> assertEquals(query, songs.first(), library.search(query).single().song) }
         assertTrue(library.search("Moonlight Spring").isEmpty())
         assertNull(library.resolveSearch("unknown"))
     }

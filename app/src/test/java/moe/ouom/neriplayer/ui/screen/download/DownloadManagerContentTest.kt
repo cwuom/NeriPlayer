@@ -389,6 +389,8 @@ class DownloadManagerContentTest {
         assertEquals(songs, filterDownloadedSongs(songs, "  "))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "renamed"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "主题曲"))
+        assertEquals(listOf(renamed), filterDownloadedSongs(songs, "zhutiqu"))
+        assertEquals(listOf(renamed), filterDownloadedSongs(songs, "dyztq"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "custom singer"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "alpha"))
         assertEquals(listOf(beta), filterDownloadedSongs(songs, "BASIL"))

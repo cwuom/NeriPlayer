@@ -92,6 +92,27 @@ class SearchTextMatcherTest {
     }
 
     @Test
+    fun `text query finds the original text full pinyin and initials`() {
+        for (query in listOf("幻昼", "huanzhou", " Huan Zhou ", "huan'zhou", "huanz", "zhou", "hz", "ＨＺ")) {
+            assertTrue(query, SearchTextQuery(query).matches("幻昼"))
+        }
+        assertTrue(SearchTextQuery("SUNNY").matches("Sunny Day"))
+        assertTrue(SearchTextQuery("dianyingztq").matches("电影「ZTQ」主题曲"))
+        assertTrue(SearchTextQuery("tvdonghua").matches("TV 动画《未闻花名》片头曲"))
+        assertTrue(SearchTextQuery("whhm").matches("TV 动画《未闻花名》片头曲"))
+    }
+
+    @Test
+    fun `text query starts at a whole character and never matches loosely`() {
+        for (query in listOf("a", "uan", "hou", "hzx", "huanzhu", "幻夜", "-")) {
+            assertFalse(query, SearchTextQuery(query).matches("幻昼"))
+        }
+        assertFalse(SearchTextQuery("huanzhou").matches("Illusionary Daytime"))
+        assertFalse(SearchTextQuery("huanzhou").matches(null))
+        assertFalse(SearchTextQuery("huanzhou").matches(" "))
+    }
+
+    @Test
     fun `filterAndRank prefers weighted title match over artist match`() {
         val entries = listOf(
             SearchEntry(title = "别的歌", artist = "鹿乃"),

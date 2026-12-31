@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+import moe.ouom.neriplayer.common.search.SearchTextMatcher
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
@@ -43,6 +44,9 @@ class PlaylistSearchLocaleStateTest {
     @Test
     fun `a hidden translation still finds the song without changing its title`() {
         val items = listOf(songs.single().copy(name = "Illusionary Daytime", subtitle = "幻昼"))
+        for (term in listOf("huanzhou", "hz")) {
+            assertEquals(items, SearchTextMatcher.filterAndRank(term, items) { it.playlistSearchValues(context) })
+        }
         composeRule.setContent {
             CompositionLocalProvider(LocalShowSongSubtitles provides false) {
                 val results = rememberPlaylistSearchResults("幻昼", items, { it.playlistSearchValues(context) })
