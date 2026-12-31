@@ -322,8 +322,9 @@ class CloudSyncTest {
         }
         val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
         sync.changePace(SyncPace.SPARING)
-        sync.start()
+        // 先建好再启动。启动以后再建，等数据库的工夫启动那次同步就已经跑过了
         phone.library.createPlaylist("先传一次")
+        sync.start()
         sync.syncEdits()
         assertEquals(both, calls)
         isOnline = false
