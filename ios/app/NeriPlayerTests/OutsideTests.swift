@@ -172,6 +172,13 @@ struct OutsideTests {
 
     // MARK: 别的页面
 
+    /// 选文件时系统说没拿到，要说一声；取消不算
+    @Test func aFileThatCannotBePickedIsReported() {
+        app.hear(.failure(CocoaError(.fileReadNoPermission)))
+        #expect(app.toast != nil)
+        #expect(app.recognition.state.trouble == nil && !app.recognition.state.isRunning)
+    }
+
     private static func feed(_ count: Int, next: String?) -> FeedPage {
         let item = CollectionRef.make(platform: .youtube, kind: .playlist, id: "a", title: "甲", coverUrl: nil)
         return FeedPage(sections: (0..<count).map { _ in DetailSection(kind: .other, collections: [item], songs: [], title: "推荐", more: nil) }, next: next, notice: nil)
