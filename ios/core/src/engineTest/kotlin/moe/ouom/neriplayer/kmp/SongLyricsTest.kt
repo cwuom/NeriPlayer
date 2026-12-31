@@ -297,4 +297,12 @@ class SongLyricsTest {
         val cleared = lyrics.load(song("1"), null)
         assertEquals(null to "a ta ma", cleared.lines[0].translation to cleared.lines[0].romanized)
     }
+
+    /** 断网时改用下载的文件里那份，还是原来那家的歌词，默认提前多少也要照那家的 */
+    @Test
+    fun lyricsKeptInADownloadKeepTheirSource() = runTest {
+        val kept = LyricTexts("[00:01.00]文件里的词", "[00:01.00]文件里的译文", "wen jian", LyricSource.NETEASE)
+        assertEquals(LyricSource.NETEASE, lyrics.load(song("1"), kept).source)
+        assertEquals(kept, lyrics.texts(song("1"), kept))
+    }
 }

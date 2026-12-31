@@ -61,8 +61,9 @@ internal const val NEXT_VERSION = "updated_at = MAX(updated_at + 1, ?)"
 internal fun Database.Session.touchPlaylist(id: Long, now: Long) = execute("UPDATE playlists SET $NEXT_VERSION WHERE id = ?", now, id)
 
 /** 建好以后还没有动过，例如刚装好时的“我喜欢的音乐” */
-internal fun Database.Session.isUntouched(id: Long): Boolean =
-    queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } == 0L
+internal fun Database.Session.isUntouched(id: Long): Boolean = version(id) == 0L
+
+internal fun Database.Session.version(id: Long): Long = queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } ?: 0L
 
 internal fun Database.Session.setVersion(id: Long, time: Long) = execute("UPDATE playlists SET updated_at = ? WHERE id = ?", time, id)
 
@@ -176,8 +177,11 @@ internal fun Database.Session.playlistJoin(id: Long, key: String): PlaylistJoin?
 private class RemovedItem(val deletion: SyncPlaylistSongDeletion?)
 
 /** 其他设备按这个身份认歌。从别处同步来的歌用原来的身份，自己换算的可能对不上 */
-internal fun SQLiteStatement.syncIdentity(syncColumn: Int): SongIdentity? =
-    (blobOrNull(syncColumn)?.let { SyncIdentity.serializer().unpack(it)?.song() } ?: readSong(this)?.let(SongMapping::toSync))?.identity()
+internal fun SQLiteStatement.syncIdentity(syncColumn: Int): SongIdentity? = syncSong(syncColumn)?.identity()
+
+/** 只带认歌要用的几项，旧版本留下的原始编号也在里面 */
+internal fun SQLiteStatement.syncSong(syncColumn: Int): SyncSong? =
+    blobOrNull(syncColumn)?.let { SyncIdentity.serializer().unpack(it)?.song() } ?: readSong(this)?.let(SongMapping::toSync)
 
 /** 一首歌的记录里大半是歌词，认出是哪首只要这几项 */
 @Serializable

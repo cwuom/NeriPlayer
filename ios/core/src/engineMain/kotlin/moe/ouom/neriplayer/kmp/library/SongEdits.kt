@@ -332,7 +332,7 @@ internal fun Database.Session.adoptEdits(
     return rewritten
 }
 
-private fun Database.Session.rewriteSong(key: String, stored: StoredEdit) {
+internal fun Database.Session.rewriteSong(key: String, stored: StoredEdit) {
     val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong) ?: return
     writeSongRow(stored.applyTo(song))
 }

@@ -24,6 +24,8 @@ struct EditSongSheet: View {
     @State private var link = ""
     @State private var isMatching = false
     @State private var hasFile = false
+    /// 打开时那份文件，保存时位置上换成了别的就不写
+    @State private var stamp: String?
     @State private var asksWhere = false
     @State private var isSaving = false
     @State private var failure: LocalizedStringResource?
@@ -169,6 +171,7 @@ struct EditSongSheet: View {
     private func load() async {
         // 重试时已经改过的字要留着
         if failure == nil {
+            stamp = await writer.stamp(of: song)
             let shown = shown
             (title, artist, cover) = (shown.title, shown.artist, shown.coverUrl)
             opened = (title, artist, cover)
@@ -211,12 +214,13 @@ struct EditSongSheet: View {
                 return dismiss()
             }
             switch try? await writer.write(
-                title: isRetry && name == opened.title ? nil : name, artist: isRetry && singer == opened.artist ? nil : singer, cover: newCover, of: song
+                title: isRetry && name == opened.title ? nil : name, artist: isRetry && singer == opened.artist ? nil : singer, cover: newCover, of: song, since: stamp
             ) {
             case .whole: app.show("已保存，也写进了文件")
             case .withoutCover:
                 // 页面留着，联上网再点一次保存就能接着写
                 (self.opened, unwritten) = ((name, singer, picture), picture)
+                stamp = await writer.stamp(of: song)
                 return app.show("已保存，但封面没取到，文件里还是原来那张", symbol: "exclamationmark.triangle")
             default: app.show("已保存。这个文件写不进去，只在应用里改了")
             }
