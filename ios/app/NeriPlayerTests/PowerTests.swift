@@ -25,6 +25,32 @@ import Testing
         return window
     }
 
+    private func picture(_ window: UIWindow) -> Data? {
+        UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }.pngData()
+    }
+
+    /// 第一块能滚的地方
+    private func scroller(_ view: UIView) -> UIScrollView? { (view as? UIScrollView) ?? view.subviews.lazy.compactMap(scroller).first }
+
+    /// 等到条件成立，最多十秒
+    private func wait(_ what: Comment, until condition: () -> Bool) async throws {
+        for _ in 0..<1000 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(condition(), what)
+    }
+
+    /// 一首有歌词的歌，每 0.4 秒一句
+    private func songWithLyrics() async throws -> Song {
+        let name = "power-\(UUID().uuidString)", url = scratch.folder.appending(path: "\(name).wav"), frames = 8_000 * 60
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 8_000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16])
+        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(frames))!
+        buffer.frameLength = buffer.frameCapacity
+        try file.write(from: buffer)
+        file.close()
+        let lyrics = (1..<150).map { String(format: "[%02d:%05.2f]第 %d 句", $0 * 2 / 5 / 60, (Double($0) * 0.4).truncatingRemainder(dividingBy: 60), $0) }
+        try lyrics.joined(separator: "\n").write(to: url.deletingPathExtension().appendingPathExtension("lrc"), atomically: true, encoding: .utf8)
+        return try #require(try await AppModel.shared.local.importFiles([url]).songs.first)
+    }
+
     /// 没在放歌时停在歌词页，屏幕照常自己灭
     @Test func readingLyricsWithoutMusicLetsTheScreenSleep() async throws {
         let app = AppModel.shared
@@ -63,6 +89,42 @@ import Testing
         #expect(changes == [true, false, true])
         awake.set(player, false)
         #expect(changes == [true, false, true, false])
+    }
+
+    /// 锁着屏时歌词不跟着动，回来的第一眼就是正在唱的那句，不滚过去
+    @Test(arguments: [false, true]) func unseenLyricsStandStillAndAreRightOnReturn(isCover: Bool) async throws {
+        let app = AppModel.shared
+        await app.start()
+        let song = try await songWithLyrics()
+        app.player.play([song], at: 0)
+        try await wait("放起来") { app.player.isAdvancing && app.player.song?.key == song.key }
+        let stage = Stage()
+        let window = isCover ? try show(CoverLyricLine {}, on: stage) : try show(LyricsView(horizontalPadding: 20), on: stage)
+        defer { window.isHidden = true }
+        try await wait("读到歌词") { app.lyrics.hasCurrent }
+        // 歌词页的边缘有淡出，截图里画不出来，看它滚到了哪里
+        func sight() throws -> AnyHashable { isCover ? AnyHashable(picture(window)) : AnyHashable(try #require(scroller(window)).contentOffset.y) }
+        try await Task.sleep(for: .seconds(2))
+        stage.phase = .background
+        // 锁屏前最后一句的动画放完
+        try await Task.sleep(for: .milliseconds(1_200))
+        let left = try sight()
+        try await Task.sleep(for: .seconds(2))
+        #expect(try sight() == left)
+        app.player.set(isPlaying: false)
+        try await wait("停下") { !app.player.isAdvancing }
+        try await Task.sleep(for: .milliseconds(700))
+        stage.phase = .inactive
+        var first = left
+        for _ in 0..<100 where first == left {
+            try await Task.sleep(for: .milliseconds(10))
+            first = try sight()
+        }
+        #expect(first != left)
+        try await Task.sleep(for: .milliseconds(1_500))
+        #expect(try sight() == first)
+        app.player.controller.clear()
+        try await app.local.delete([song])
     }
 
     /// 等的人只在有动静时醒，取消了马上走
@@ -119,5 +181,31 @@ import Testing
             cache.release(entry)
         }
         #expect(count.withLock { $0 } == 1 && cache.completeFile(key: "song") != nil)
+    }
+
+    /// 有模组在听，暂停以后也不用一直来看有没有新的声音
+    @Test func theEarRestsWhilePaused() {
+        let app = AppModel.shared
+        var isPlaying = false
+        let folder = scratch.folder
+        let core = MusicCore(
+            config: CoreConfig(
+                databasePath: folder.appending(path: "library.db").path, documentsPath: folder.path, downloadsPath: folder.path,
+                syncPath: folder.path, syncCachePath: folder.path, deviceName: "test", mods: .app(support: folder)
+            ),
+            vault: KeychainVault()
+        )
+        let listening = SoundListening(ears: core.mods.ears, bridge: PlaybackBridge(cache: app.cache, controller: core.player)) { isPlaying }
+        listening.set(true)
+        #expect(!listening.isRunning)
+        isPlaying = true
+        listening.update()
+        #expect(listening.isRunning)
+        isPlaying = false
+        listening.update()
+        #expect(!listening.isRunning)
+        isPlaying = true
+        listening.set(false)
+        #expect(!listening.isRunning)
     }
 }
