@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.knownEpisodeCount
 import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastListSource
 import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastRadio
 import moe.ouom.neriplayer.ui.screen.podcast.toSaveMap
@@ -75,6 +76,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueShelfState
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeStage
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeStageState
@@ -205,10 +207,7 @@ class HomeHostRuntimeState {
         firstVisibleItemIndex = 0,
         firstVisibleItemScrollOffset = 0
     )
-    val continueListState: LazyListState = LazyListState(
-        firstVisibleItemIndex = 0,
-        firstVisibleItemScrollOffset = 0
-    )
+    val continueShelf = HomeContinueShelfState()
     val topAppBarState: TopAppBarState = TopAppBarState(
         initialHeightOffsetLimit = -Float.MAX_VALUE,
         initialHeightOffset = 0f,
@@ -287,6 +286,8 @@ internal fun HomeHostScreen(
     var selected by rememberSaveable(stateSaver = homeSelectedItemSaver) {
         mutableStateOf(null)
     }
+    // 在这张卡片的页面里点了播放才把它排到最前面，只是点开看看不算
+    var continueCard by rememberSaveable(stateSaver = continueCardSaver) { mutableStateOf(null) }
     var skipDetailCloseAnimation by rememberSaveable { mutableStateOf(false) }
     // 榜单详情页当前展示的榜单类型（热门榜 / 原创榜）。它与导航身份分开保存：详情页内部切换
     // 类型时只更新这里，AnimatedContent 的 targetState 不变，因此不会触发多余的转场动画，也不会
@@ -325,6 +326,7 @@ internal fun HomeHostScreen(
 
     fun openHomeSelectedItem(item: HomeSelectedItem) {
         ensureHomeScrollPositionCaptured()
+        continueCard = null
         selected = item
     }
 
@@ -476,7 +478,7 @@ internal fun HomeHostScreen(
                                 usageEntries = homeUsageEntries,
                                 usageLoaded = homeUsageLoaded,
                                 offlineMode = offlineMode,
-                                continueListState = runtimeState.continueListState,
+                                continueShelf = runtimeState.continueShelf,
                                 gridState = gridState,
                                 radarPlaylistListState = runtimeState.radarPlaylistListState,
                                 topAppBarState = runtimeState.topAppBarState,
@@ -523,23 +525,10 @@ internal fun HomeHostScreen(
                                     if (selected != null) return@HomeScreen
                                     skipDetailCloseAnimation = false
                                     captureHomeScrollPosition()
-                                    AppContainer.launchBackgroundIo {
-                                        AppContainer.playlistUsageRepo.recordOpen(
-                                            id = entry.id,
-                                            name = entry.name,
-                                            picUrl = entry.picUrl,
-                                            trackCount = entry.trackCount,
-                                            source = entry.source,
-                                            fid = entry.fid ?: 0L,
-                                            mid = entry.mid ?: 0L,
-                                            browseId = entry.browseId,
-                                            playlistId = entry.playlistId,
-                                            subtype = entry.subtype,
-                                            subtitle = entry.subtitle,
-                                            updateLastOpened = false
-                                        )
-                                    }
-                                    openRecent(entry, context, ::openHomeSelectedItem)
+                                    AppContainer.launchBackgroundIo { recordRecentOpen(entry) }
+                                    val target = recentSelectedItem(entry, context) ?: return@HomeScreen
+                                    openHomeSelectedItem(target)
+                                    continueCard = ContinueCard(entry)
                                 },
                                 onSongClick = onSongClick,
                                 onBiliMusicRankMore = { activeRankType ->
@@ -573,13 +562,16 @@ internal fun HomeHostScreen(
                             )
                         }
                     } else {
+                        val play = rememberHomePagePlayback(
+                            { continueCard?.markPlayed() }, onSongClickWithSourceRoute, onPlayBiliAudioWithSourceRoute, onPlayBiliPartsWithSourceRoute
+                        )
                         when (current) {
                             is HomeSelectedItem.NeteaseAlbumList -> {
                                 NeteaseAlbumDetailScreen(
                                     album = current.album,
                                     onBack = { selected = null },
                                     onSongClick = { songs, index ->
-                                        onSongClickWithSourceRoute(
+                                        play.songs(
                                             songs,
                                             index,
                                             neteaseAlbumSourceRoute(current.album)
@@ -594,7 +586,7 @@ internal fun HomeHostScreen(
                                     playlist = current.playlist,
                                     onBack = { selected = null },
                                     onSongClick = { songs, index ->
-                                        onSongClickWithSourceRoute(
+                                        play.songs(
                                             songs,
                                             index,
                                             neteasePlaylistSourceRoute(current.playlist)
@@ -610,7 +602,7 @@ internal fun HomeHostScreen(
                                     onBack = ::closeSelectedDetail,
                                     onDeleted = ::closeDeletedLocalPlaylist,
                                     onSongClick = { songs, index ->
-                                        onSongClickWithSourceRoute(
+                                        play.songs(
                                             songs,
                                             index,
                                             localPlaylistSourceRoute(current.playlistId)
@@ -618,7 +610,7 @@ internal fun HomeHostScreen(
                                     },
                                     offlineMode = offlineMode,
                                     onPlayBiliParts = { info, index, coverUrl ->
-                                        onPlayBiliPartsWithSourceRoute(
+                                        play.parts(
                                             info, index, coverUrl, localPlaylistSourceRoute(current.playlistId)
                                         )
                                     }
@@ -629,7 +621,7 @@ internal fun HomeHostScreen(
                                 LocalArtistDetailScreen(
                                     artistName = current.artistName,
                                     onBack = ::closeSelectedDetail,
-                                    onSongClick = onSongClick,
+                                    onSongClick = play::songs,
                                     offlineMode = offlineMode
                                 )
                             }
@@ -639,14 +631,14 @@ internal fun HomeHostScreen(
                                     playlist = current.playlist,
                                     onBack = { selected = null },
                                     onPlayAudio = { videos, index ->
-                                        onPlayBiliAudioWithSourceRoute(
+                                        play.videos(
                                             videos,
                                             index,
                                             biliPlaylistSourceRoute(current.playlist)
                                         )
                                     },
                                     onPlayParts = { videoInfo, index, coverUrl ->
-                                        onPlayBiliPartsWithSourceRoute(
+                                        play.parts(
                                             videoInfo,
                                             index,
                                             coverUrl,
@@ -661,7 +653,7 @@ internal fun HomeHostScreen(
                                 YouTubeMusicPlaylistDetailScreen(
                                     playlist = current.playlist,
                                     onBack = { selected = null },
-                                    onSongClick = onSongClick,
+                                    onSongClick = play::songs,
                                     offlineMode = offlineMode
                                 )
                             }
@@ -670,7 +662,7 @@ internal fun HomeHostScreen(
                                 BiliMusicRankDetailScreen(
                                     onBack = { selected = null },
                                     onPlay = { videos, index ->
-                                        onPlayBiliAudioWithSourceRoute(videos, index, null)
+                                        play.videos(videos, index, null)
                                     },
                                     offlineMode = offlineMode,
                                     activeRankType = biliMusicRankType,
@@ -682,7 +674,7 @@ internal fun HomeHostScreen(
                                 BiliMusicHotDetailScreen(
                                     onBack = { selected = null },
                                     onPlay = { videos, index ->
-                                        onPlayBiliAudioWithSourceRoute(videos, index, null)
+                                        play.videos(videos, index, null)
                                     },
                                     offlineMode = offlineMode
                                 )
@@ -693,7 +685,7 @@ internal fun HomeHostScreen(
                                     source = current.source,
                                     onBack = { selected = null },
                                     onSongClick = { songs, index ->
-                                        onSongClickWithSourceRoute(songs, index, null)
+                                        play.songs(songs, index, null)
                                     },
                                     offlineMode = offlineMode
                                 )
@@ -720,14 +712,14 @@ internal fun HomeHostScreen(
                             }
 
                             is HomeSelectedItem.PodcastSection, is HomeSelectedItem.Podcast ->
-                                HomePodcastScene(current, runtimeState, ::closeSelectedDetail, ::openHomeSelectedItem, onSongClick, offlineMode)
+                                HomePodcastScene(current, runtimeState, ::closeSelectedDetail, ::openHomeSelectedItem, play::songs, offlineMode)
 
                             is HomeSelectedItem.NeteasePlaylistSectionDetail -> {
                                 NeteasePlaylistDetailScreen(
                                     playlist = current.playlist,
                                     onBack = { closeSelectedDetail() },
                                     onSongClick = { songs, index ->
-                                        onSongClickWithSourceRoute(
+                                        play.songs(
                                             songs,
                                             index,
                                             neteasePlaylistSourceRoute(current.playlist)
@@ -790,13 +782,25 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
 private fun biliMusicRankTypeOf(cacheKey: String): BiliMusicRankType =
     BiliMusicRankType.entries.firstOrNull { it.cacheKey == cacheKey } ?: BiliMusicRankType.HOT
 
-/** 根据 UsageEntry 分发到不同平台详情 */
-private fun openRecent(
-    entry: UsageEntry,
-    context: Context,
-    onSelected: (HomeSelectedItem) -> Unit
-) {
-    recentSelectedItem(entry, context)?.let(onSelected)
+/**
+ * 从「继续播放」点开卡片只记一次打开，不更新最近打开时间，卡片留在原位；
+ * 在它的页面里点了播放，再由 [ContinueCard.markPlayed] 排到最前面
+ */
+private fun recordRecentOpen(entry: UsageEntry) {
+    AppContainer.playlistUsageRepo.recordOpen(
+        id = entry.id,
+        name = entry.name,
+        picUrl = entry.picUrl,
+        trackCount = entry.trackCount,
+        source = entry.source,
+        fid = entry.fid ?: 0L,
+        mid = entry.mid ?: 0L,
+        browseId = entry.browseId,
+        playlistId = entry.playlistId,
+        subtype = entry.subtype,
+        subtitle = entry.subtitle,
+        updateLastOpened = false
+    )
 }
 
 internal fun recentSelectedItem(entry: UsageEntry, context: Context? = null): HomeSelectedItem? {
@@ -814,8 +818,21 @@ private val recentSelectedItemFactories: Map<String, (UsageEntry) -> HomeSelecte
     "local" to { entry -> HomeSelectedItem.Local(entry.id) },
     PlaylistUsageRepository.SOURCE_LOCAL_ARTIST.lowercase() to { entry -> HomeSelectedItem.LocalArtist(entry.name) },
     "bili" to ::recentBiliItem,
-    "youtubemusic" to ::recentYouTubeMusicItem
+    "youtubemusic" to ::recentYouTubeMusicItem,
+    PlaylistUsageRepository.SOURCE_NETEASE_PODCAST.lowercase() to ::recentNeteasePodcastItem
 )
+
+private fun recentNeteasePodcastItem(entry: UsageEntry): HomeSelectedItem? {
+    if (entry.id <= 0L) return null
+    return HomeSelectedItem.Podcast(
+        NeteasePodcastRadio(
+            id = entry.id,
+            name = entry.name,
+            coverUrl = entry.picUrl,
+            programCount = entry.knownEpisodeCount
+        )
+    )
+}
 
 private fun recentNeteaseItem(entry: UsageEntry): HomeSelectedItem = HomeSelectedItem.Netease(
     PlaylistSummary(

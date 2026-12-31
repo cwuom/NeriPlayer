@@ -59,7 +59,7 @@ internal class PlaybackStartAdmission(
 
     fun startPosition(song: SongItem, requestedPositionMs: Long, allowRememberedPosition: Boolean): Long {
         urlRefresh.clearServerRecoveryPosition()
-        return playbackProgressOwner.resolveRememberedStartPosition(
+        return playbackProgressOwner.startPosition(
             song = song,
             requestedPositionMs = requestedPositionMs,
             allowRememberedPosition = allowRememberedPosition

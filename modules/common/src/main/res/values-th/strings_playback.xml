@@ -31,6 +31,8 @@
     <string name="widget_preview_description">ตัวอย่างวิดเจ็ต</string>
     <string name="player_notification_preparing">กำลังเตรียมบริการเล่นเพลง</string>
     <string name="player_continue">ฟังต่อ</string>
+    <string name="player_resumed_at">เล่นต่อจาก %1$s</string>
+    <string name="player_restart">เริ่มใหม่</string>
     <string name="player_loud_volume_warning_title">เสียงอาจดังเกินไป</string>
     <string name="player_loud_volume_warning_message_observed">%1$s อยู่ที่ระดับเสียง %2$d%% ระดับพีก: %3$.1f dBFS ขีดจำกัดของคุณคือ %4$d dBFS (%5$s) เล่นต่อไหม</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s อยู่ที่ระดับเสียง %2$d%% และอาจถึง %3$.1f dBFS ขีดจำกัดของคุณคือ %4$d dBFS (%5$s) เล่นต่อไหม</string>

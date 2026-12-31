@@ -127,6 +127,7 @@ val TAG_TO_API_CATEGORY = mapOf(
 sealed class SearchSource(override val storageKey: String) : StoredTab {
     data object YOUTUBE_MUSIC : SearchSource("youtube_music")
     data object NETEASE : SearchSource("netease")
+    data object NETEASE_PODCAST : SearchSource("netease_podcast")
     data object BILIBILI : SearchSource("bilibili")
     data object MUSIC_SERVER : SearchSource("my_music")
     data object LINK_RECOGNITION : SearchSource("links")
@@ -134,10 +135,13 @@ sealed class SearchSource(override val storageKey: String) : StoredTab {
     data class Mod(val tab: String) : SearchSource("mod:$tab")
 
     /** 内容由自己的标签页去取，不经过这里的搜索 */
-    val browsesItself: Boolean get() = this is Mod || this == MUSIC_SERVER
+    val browsesItself: Boolean get() = this is Mod || this == MUSIC_SERVER || this == NETEASE_PODCAST
+
+    /** 按歌名能搜出歌来。大屏幕的搜索页和开车时的语音搜歌只用这样的来源 */
+    val findsSongs: Boolean get() = this != LINK_RECOGNITION && this != NETEASE_PODCAST
 
     companion object {
-        val entries: List<SearchSource> get() = listOf(YOUTUBE_MUSIC, NETEASE, BILIBILI, MUSIC_SERVER, LINK_RECOGNITION)
+        val entries: List<SearchSource> get() = listOf(YOUTUBE_MUSIC, NETEASE, NETEASE_PODCAST, BILIBILI, MUSIC_SERVER, LINK_RECOGNITION)
     }
 }
 
@@ -597,7 +601,7 @@ class ExploreViewModel @JvmOverloads constructor(
             SearchSource.NETEASE -> searchNetease(apiKeyword, matchQuery, requestVersion)
             SearchSource.BILIBILI -> searchBilibili(apiKeyword, matchQuery, requestVersion)
             SearchSource.YOUTUBE_MUSIC -> searchYouTubeMusic(apiKeyword, matchQuery, requestVersion)
-            SearchSource.MUSIC_SERVER, is SearchSource.Mod -> Unit
+            SearchSource.MUSIC_SERVER, SearchSource.NETEASE_PODCAST, is SearchSource.Mod -> Unit
             SearchSource.LINK_RECOGNITION -> searchRecognizedLink(apiKeyword, requestVersion)
         }
     }
@@ -654,7 +658,7 @@ class ExploreViewModel @JvmOverloads constructor(
                     SearchSource.YOUTUBE_MUSIC -> fetchYouTubeSearchPage(
                         keyword, matchQuery, state.selectedYouTubeMusicSearchType, nextPage, youtubeCursor
                     )
-                    SearchSource.MUSIC_SERVER, is SearchSource.Mod,
+                    SearchSource.MUSIC_SERVER, SearchSource.NETEASE_PODCAST, is SearchSource.Mod,
                     SearchSource.LINK_RECOGNITION -> return@launch
                 }
                 if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
@@ -1486,7 +1490,7 @@ class ExploreViewModel @JvmOverloads constructor(
             SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, reason)
             SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, reason)
             SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, reason)
-            SearchSource.MUSIC_SERVER, is SearchSource.Mod -> feedbackText(CoreCommonR.string.server_action_failed)
+            SearchSource.MUSIC_SERVER, SearchSource.NETEASE_PODCAST, is SearchSource.Mod -> feedbackText(CoreCommonR.string.server_action_failed)
             SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, reason)
         }
     }

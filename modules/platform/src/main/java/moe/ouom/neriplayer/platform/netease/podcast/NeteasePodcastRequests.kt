@@ -45,7 +45,7 @@ interface NeteasePodcastRequests {
     fun hostRadios(userId: Long): String
     fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String
     suspend fun searchRadios(keyword: String, limit: Int): String
-    fun searchPrograms(keyword: String, limit: Int): String
+    fun searchPrograms(keyword: String, limit: Int, offset: Int): String
 
     /** 播客单集对应的歌曲带着主播的用户 id，普通歌曲没有 */
     suspend fun songDetail(songId: Long): String
@@ -76,12 +76,13 @@ class NeteaseClientPodcastRequests(private val client: NeteaseClient) : NeteaseP
     override fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String =
         api("/dj/program/byradio", page(limit, offset) + mapOf("radioId" to radioId.toString(), "asc" to oldestFirst.toString()))
 
+    // 服务端只给最前面的十档，往后翻总是空的
     override suspend fun searchRadios(keyword: String, limit: Int): String =
         client.searchSongsCancellable(keyword, limit, offset = 0, type = SEARCH_TYPE_RADIO)
 
     // cloudsearch 的单集类型（1008）现在总是返回空结果，官方客户端用的是这个
-    override fun searchPrograms(keyword: String, limit: Int): String =
-        api("/search/voice/get", page(limit, 0) + mapOf("keyword" to keyword, "scene" to "normal"))
+    override fun searchPrograms(keyword: String, limit: Int, offset: Int): String =
+        api("/search/voice/get", page(limit, offset) + mapOf("keyword" to keyword, "scene" to "normal"))
 
     override suspend fun songDetail(songId: Long): String = client.getSongDetailCancellable(listOf(songId))
 

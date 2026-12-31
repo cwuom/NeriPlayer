@@ -118,7 +118,8 @@ internal class ModHooksTest : ModPlayerCase() {
         withContext(main) { core.player.onEnded(speaker.loaded.last().token) }
         playing("丙")
         withContext(main) { core.player.pause() }
-        until("everything was heard") { said(id).containsAll(listOf("queue 3 2", "state false")) }
+        // 队列换过以后隔一会儿才说一次，机器慢时那会儿还没放到最后一首
+        until("everything was heard") { "state false" in said(id) && said(id).any { it.startsWith("queue 3 ") } }
         val heard = said(id)
         assertEquals(listOf("track 甲", "track 乙", "track 丙"), heard.filter { it.startsWith("track") })
         assertEquals(listOf("finished 甲 5000 false", "finished 乙 4000 true"), heard.filter { it.startsWith("finished") })

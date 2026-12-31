@@ -25,7 +25,7 @@ class ModPlaylistOrderTest {
         val mods = FakeListMods { items, revision -> if (revision == 0) items.reversed() else items.drop(revision) }
         var shown = emptyList<SongItem>()
         var title by mutableStateOf("list")
-        compose.setContent { mods.Provide { shown = rememberModPlaylist(ShownPlaylist("netease", "1", title), songs) } }
+        compose.setContent { mods.Provide { shown = rememberArrangedPlaylist(ShownPlaylist("netease", "1", title), songs).items } }
         compose.waitUntil { shown == songs.reversed() }
 
         mods.change { it.copy(accountName = null, activatedAt = 5L) }

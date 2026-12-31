@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.ui.viewmodel.podcast
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,6 +67,33 @@ internal class PodcastPages<T>(
         load()
     }
 
+    /** 第一页已经取过了，直接换上，往后翻时才用 [source] 接着取。没取到的话 [retry] 会从头再取 */
+    fun show(first: Result<NeteasePodcastPage<T>>, source: suspend (offset: Int) -> NeteasePodcastPage<T>) {
+        job?.cancel()
+        fetch = source
+        replacing = first.isFailure
+        offset = if (replacing) 0 else pageSize
+        list.value = first.fold(
+            { page -> PodcastListState(page.items.distinctBy(key), hasMore = page.hasMore) },
+            { error -> PodcastListState(error = failureReason(error)) }
+        )
+        // 这一页全是不能播的，列表是空的，不会有人滑到底去触发加载
+        if (list.value.items.isEmpty()) loadMore()
+    }
+
+    /** 内容先留着，不再往下取，也不重试 */
+    fun freeze() {
+        job?.cancel()
+        fetch = null
+        list.update { PodcastListState(it.items) }
+    }
+
+    /** 清空，等着 [show] 给第一页 */
+    fun showLoading() {
+        freeze()
+        list.value = PodcastListState(loading = true)
+    }
+
     fun loadMore() {
         if (idle && list.value.hasMore) load()
     }
@@ -87,7 +116,11 @@ internal class PodcastPages<T>(
                     replacing = false
                     list.value = PodcastListState(known + page.items, hasMore = page.hasMore)
                 }
-                .onFailure { error -> list.update { it.copy(loading = false, refreshing = false, hasMore = false, error = failureReason(error)) } }
+                .onFailure { error ->
+                    // 换了来源以后，旧请求晚到的网络错误不能写到新列表上
+                    ensureActive()
+                    list.update { it.copy(loading = false, refreshing = false, hasMore = false, error = failureReason(error)) }
+                }
         }
     }
 
@@ -96,6 +129,8 @@ internal class PodcastPages<T>(
         val seen = known.mapTo(HashSet(), key)
         repeat(MAX_EMPTY_PAGES) {
             val page = source(offset)
+            // 换了来源以后才回来的不算数，新列表的位移不能跟着动
+            currentCoroutineContext().ensureActive()
             offset += pageSize
             val fresh = page.items.filter { seen.add(key(it)) }
             if (fresh.isNotEmpty() || !page.hasMore || offline) return NeteasePodcastPage(fresh, page.hasMore)

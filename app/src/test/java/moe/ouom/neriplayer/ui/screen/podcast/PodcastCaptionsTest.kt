@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
+import moe.ouom.neriplayer.ui.screen.playlist.detail.SongCaption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,10 +37,10 @@ class PodcastCaptionsTest {
         val programs = shown.value
         val captions = rememberPodcastCaptions(programs) { _, _, program ->
             written += program.id
-            "caption ${program.id}"
+            SongCaption("caption ${program.id}")
         }
         LazyColumn(Modifier.height(600.dp), list) {
-            items(programs, key = { it.songId }) { Text(captions(it.songId).orEmpty(), Modifier.height(60.dp)) }
+            items(programs, key = { it.songId }) { Text(captions(it.songId)?.text.orEmpty(), Modifier.height(60.dp)) }
         }
     }
 

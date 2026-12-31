@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -34,6 +35,7 @@ class LateLongFormResumeTest {
 
             assertEquals(0L, manager.playbackPositionFlow.value)
             assertEquals(0L, fake.positionMs)
+            assertNull(manager.resumedPlaybackFlow.value)
         }
     }
 
@@ -46,6 +48,7 @@ class LateLongFormResumeTest {
 
             assertEquals(1_250_000L, manager.playbackPositionFlow.value)
             assertEquals(1_250_000L, fake.positionMs)
+            assertEquals(song to 1_250_000L, manager.resumedPlaybackFlow.value?.let { it.song to it.positionMs })
         }
     }
 
