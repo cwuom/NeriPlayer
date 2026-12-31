@@ -1013,6 +1013,7 @@ class SettingsRepository private constructor(
         context.dataStore.edit { prefs ->
             prefs[SettingsKeys.FLOATING_LYRICS_ENABLED] = normalized.enabled
             prefs[SettingsKeys.FLOATING_LYRICS_HIDE_IN_APP] = normalized.hideInApp
+            prefs[SettingsKeys.FLOATING_LYRICS_HIDE_ON_PAUSE] = normalized.hideOnPause
             prefs[SettingsKeys.FLOATING_LYRICS_LONG_PRESS_DRAG_ENABLED] =
                 normalized.longPressDragEnabled
             prefs[SettingsKeys.FLOATING_LYRICS_CLICK_THROUGH_ENABLED] =

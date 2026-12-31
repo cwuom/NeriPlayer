@@ -581,7 +581,7 @@ class SettingsExternalLyricsPageTouchTest {
     )
 
     private fun assertAllControls(overview: SemanticsNodeInteraction) {
-        val overviewSwitches = listOf(HideInAppCase, LongPressDragCase)
+        val overviewSwitches = listOf(HideOnPauseCase, HideInAppCase, LongPressDragCase)
         val styleSwitches = listOf(
             SwitchCase(TranslationTitle, { it.showTranslation }, { prefs, value -> prefs.copy(showTranslation = value) }),
             SwitchCase(RevealTitle, { !it.revealAnimationEnabled },
@@ -992,6 +992,8 @@ class SettingsExternalLyricsPageTouchTest {
         const val DiagnosticTag = "ExternalLyricsPageTouch"
         val TranslationTitle = CoreCommonR.string.settings_floating_lyrics_show_translation
         val RevealTitle = CoreCommonR.string.settings_floating_lyrics_disable_reveal_animation
+        val HideOnPauseCase = SwitchCase(CoreCommonR.string.settings_floating_lyrics_hide_on_pause, { it.hideOnPause },
+            { prefs, value -> prefs.copy(hideOnPause = value) })
         val HideInAppCase = SwitchCase(CoreCommonR.string.settings_floating_lyrics_hide_in_app, { it.hideInApp },
             { prefs, value -> prefs.copy(hideInApp = value) })
         val LongPressDragCase = SwitchCase(CoreCommonR.string.settings_floating_lyrics_long_press_drag,
@@ -1003,6 +1005,7 @@ class SettingsExternalLyricsPageTouchTest {
         val ControlLabels = listOf(
             TranslationTitle, RevealTitle,
             CoreCommonR.string.settings_floating_lyrics_enable,
+            CoreCommonR.string.settings_floating_lyrics_hide_on_pause,
             CoreCommonR.string.settings_floating_lyrics_hide_in_app,
             CoreCommonR.string.settings_floating_lyrics_long_press_drag,
             CoreCommonR.string.settings_floating_lyrics_click_through,

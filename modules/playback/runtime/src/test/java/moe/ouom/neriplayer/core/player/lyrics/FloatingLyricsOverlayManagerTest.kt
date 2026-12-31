@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -216,6 +217,138 @@ class FloatingLyricsOverlayManagerTest {
         idle()
         assertEquals(1, overlayViews().size)
         controller.destroy()
+    }
+
+    @Test
+    fun `hide on pause keeps the overlay window hidden until playback resumes`() {
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true, hideOnPause = true))
+        overlay.updatePlaybackState(true)
+        overlay.updateContent("Line", null)
+        idle()
+        val root = overlayRoot()
+        assertEquals(View.VISIBLE, root.visibility)
+
+        overlay.updatePlaybackState(false)
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.INVISIBLE, root.visibility)
+        assertTrue(overlayParams().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+
+        overlay.updateContent("Next line", null)
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.INVISIBLE, root.visibility)
+
+        overlay.updatePlaybackState(true)
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.VISIBLE, root.visibility)
+        assertEquals(0, overlayParams().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    }
+
+    @Test
+    fun `paused hidden overlay is not created before playback starts`() {
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true, hideOnPause = true))
+        overlay.updateContent("Line", null)
+        idle()
+        assertTrue(overlayViews().isEmpty())
+
+        overlay.updatePlaybackState(true)
+        idle()
+        assertEquals(View.VISIBLE, overlayRoot().visibility)
+    }
+
+    @Test
+    fun `buffering keeps the overlay visible until playback actually pauses`() {
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true, hideOnPause = true))
+        overlay.updatePlaybackState(true)
+        overlay.updateContent("Line", null)
+        idle()
+        val root = overlayRoot()
+        assertEquals(View.VISIBLE, root.visibility)
+
+        overlay.updatePlaybackState(isPlaying = false, paused = false)
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.VISIBLE, root.visibility)
+
+        overlay.updatePlaybackState(isPlaying = false, paused = true)
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.INVISIBLE, root.visibility)
+    }
+
+    @Test
+    fun `hide on pause keeps the hidden overlay across app foreground changes until playback resumes`() {
+        val preferences = FloatingLyricsPreferences(enabled = true, hideOnPause = true, hideInApp = true)
+        overlay.updatePreferences(preferences)
+        overlay.updatePlaybackState(true)
+        overlay.updateContent("Line", null)
+        idle()
+        val root = overlayRoot()
+
+        overlay.updatePlaybackState(false)
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.INVISIBLE, root.visibility)
+
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.INVISIBLE, root.visibility)
+
+        activity.pause().stop()
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.INVISIBLE, root.visibility)
+
+        overlay.updatePlaybackState(true)
+        idle()
+        assertSame(root, overlayRoot())
+        assertEquals(View.VISIBLE, root.visibility)
+
+        overlay.updatePlaybackState(false)
+        idle()
+        ShadowSettings.setCanDrawOverlays(false)
+        overlay.updatePreferences(preferences)
+        assertTrue(overlayViews().isEmpty())
+        ShadowSettings.setCanDrawOverlays(true)
+        activity.destroy()
+    }
+
+    @Test
+    fun `paused hidden overlay is removed when disabled or content clears`() {
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true, hideOnPause = true))
+        overlay.updatePlaybackState(true)
+        overlay.updateContent("Line", null)
+        idle()
+        overlay.updatePlaybackState(false)
+        idle()
+        assertEquals(View.INVISIBLE, overlayRoot().visibility)
+
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = false, hideOnPause = true))
+        assertTrue(overlayViews().isEmpty())
+
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true, hideOnPause = true))
+        overlay.updatePlaybackState(true)
+        overlay.updateContent("Line", null)
+        idle()
+        overlay.updatePlaybackState(false)
+        idle()
+        overlay.updateContent(null, null)
+        idle()
+        assertTrue(overlayViews().isEmpty())
+    }
+
+    @Test
+    fun `hide on pause is off by default so pausing keeps the overlay visible`() {
+        overlay.updatePreferences(FloatingLyricsPreferences(enabled = true))
+        overlay.updatePlaybackState(true)
+        overlay.updateContent("Line", null)
+        idle()
+        overlay.updatePlaybackState(false)
+        idle()
+        assertEquals(View.VISIBLE, overlayRoot().visibility)
     }
 
     @Test

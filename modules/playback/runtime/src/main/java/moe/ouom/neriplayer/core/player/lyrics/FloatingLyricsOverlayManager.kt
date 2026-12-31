@@ -33,7 +33,8 @@ object FloatingLyricsOverlayManager {
 
     internal fun updateContent(content: FloatingLyricsContent) = controller.updateContent(content)
 
-    fun updatePlaybackState(isPlaying: Boolean) = controller.updatePlaybackState(isPlaying)
+    fun updatePlaybackState(isPlaying: Boolean, paused: Boolean = !isPlaying) =
+        controller.updatePlaybackState(isPlaying, paused)
 
     fun release() = controller.release()
 

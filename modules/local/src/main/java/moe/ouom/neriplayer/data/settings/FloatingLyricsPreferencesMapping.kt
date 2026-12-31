@@ -19,6 +19,7 @@ internal fun Preferences.toFloatingLyricsPreferences(): FloatingLyricsPreference
     return FloatingLyricsPreferences(
         enabled = valueOr(SettingsKeys.FLOATING_LYRICS_ENABLED, false),
         hideInApp = valueOr(SettingsKeys.FLOATING_LYRICS_HIDE_IN_APP, false),
+        hideOnPause = valueOr(SettingsKeys.FLOATING_LYRICS_HIDE_ON_PAUSE, false),
         longPressDragEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_LONG_PRESS_DRAG_ENABLED, true),
         clickThroughEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_CLICK_THROUGH_ENABLED, true),
         textColorHex = valueOr(SettingsKeys.FLOATING_LYRICS_TEXT_COLOR, "FFFFFF"),

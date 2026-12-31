@@ -68,7 +68,8 @@ data class FloatingLyricsPreferences(
     val clickThroughEnabled: Boolean = true,
     // 行距由全局歌词设置统一控制，悬浮歌词样式设置仅使用该值。
     val lineSpacingScale: Float = DEFAULT_LYRIC_LINE_SPACING_SCALE,
-    val sideIsland: FloatingLyricsSideIsland = FloatingLyricsSideIsland()
+    val sideIsland: FloatingLyricsSideIsland = FloatingLyricsSideIsland(),
+    val hideOnPause: Boolean = false
 ) {
     fun normalized(): FloatingLyricsPreferences {
         return copy(

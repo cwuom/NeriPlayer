@@ -107,7 +107,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "amll_ttml_lyric_default_offset_ms", "bili_cc_subtitle_lyric_default_offset_ms"
     ),
 
-    ExternalFloating(ExternalLyrics, "floating_lyrics_enabled"),
+    ExternalFloating(ExternalLyrics, "floating_lyrics_enabled", "floating_lyrics_hide_on_pause"),
     ExternalSystem(
         ExternalLyrics,
         "live_update_lyric_enabled", "status_bar_lyrics_enabled", "dynamic_island_lyrics_enabled",

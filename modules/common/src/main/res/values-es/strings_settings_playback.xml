@@ -171,6 +171,8 @@
     <string name="settings_floating_lyrics_mode_side_island">Isla lateral</string>
     <string name="settings_floating_lyrics_side_island_guide">La letra aparece en vertical en un lado de la pantalla. Arrastra para subirla, bajarla o cambiarla de lado. Empújala contra el borde para plegarla en una línea fina y toca la línea para volver a abrirla.</string>
     <string name="settings_floating_lyrics_permission_required">Necesita permiso para mostrarse sobre otras apps</string>
+    <string name="settings_floating_lyrics_hide_on_pause">Ocultar al pausar</string>
+    <string name="settings_floating_lyrics_hide_on_pause_desc">Oculta la letra flotante al pausar y la vuelve a mostrar al reanudar</string>
     <string name="settings_floating_lyrics_hide_in_app">Ocultar dentro de la app</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Mostrarla solo fuera de NeriPlayer</string>
     <string name="settings_floating_lyrics_long_press_drag">Arrastrar con pulsación larga</string>

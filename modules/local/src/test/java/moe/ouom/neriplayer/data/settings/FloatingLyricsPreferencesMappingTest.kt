@@ -52,6 +52,7 @@ class FloatingLyricsPreferencesMappingTest {
         val preferences = mutablePreferencesOf(
             SettingsKeys.FLOATING_LYRICS_ENABLED to true,
             SettingsKeys.FLOATING_LYRICS_HIDE_IN_APP to true,
+            SettingsKeys.FLOATING_LYRICS_HIDE_ON_PAUSE to true,
             SettingsKeys.FLOATING_LYRICS_LONG_PRESS_DRAG_ENABLED to false,
             SettingsKeys.FLOATING_LYRICS_CLICK_THROUGH_ENABLED to false,
             SettingsKeys.FLOATING_LYRICS_RENDER_STYLE to FLOATING_LYRICS_RENDER_STYLE_OUTLINE,
@@ -65,6 +66,7 @@ class FloatingLyricsPreferencesMappingTest {
 
         assertEquals(true, preferences.enabled)
         assertEquals(true, preferences.hideInApp)
+        assertEquals(true, preferences.hideOnPause)
         assertEquals(false, preferences.longPressDragEnabled)
         assertEquals(false, preferences.clickThroughEnabled)
         assertEquals(FLOATING_LYRICS_RENDER_STYLE_OUTLINE, preferences.renderStyle)
