@@ -96,6 +96,8 @@ final class AppModel {
     func revision(for order: LocalPlaylistSortOrder?) -> Int64 { order?.field.usesPlaybackStats == true ? activityRevision : libraryRevision }
     /// 往网易云的歌单里加过几次歌，键是歌单的编号，空的是“我喜欢的音乐”
     private var neteaseEdits: [String: Int] = [:]
+    /// 点红心、两边对齐时改过几次账号里的“我喜欢的音乐”
+    private var cloudLikeEdits = 0
     /// 收藏和取消收藏过几次网易云的歌单，媒体库里那一列要跟着变
     private var neteaseSubscriptions = 0
     @ObservationIgnored private var knownFavorites: Set<String>?
@@ -313,6 +315,7 @@ final class AppModel {
         subscriptions = [
             core.observeAccounts { [weak self] state in MainActor.assumeIsolated { self?.accountsChanged(state) } },
             core.observeFavorites { [weak self] hearts in MainActor.assumeIsolated { self?.heartsChanged(hearts) } },
+            core.observeCloudLikes { [weak self] count in MainActor.assumeIsolated { self?.cloudLikeEdits = Int(count.intValue) } },
             core.observeLibrary { [weak self] revision in
                 MainActor.assumeIsolated { self?.libraryChanged(revision.int64Value) }
             },
@@ -752,11 +755,11 @@ final class AppModel {
         // 歌手页和专辑不会因为收藏了歌就变，重新取反而会丢掉已经翻到的几页
         guard playlist.kind == .playlist else { return 0 }
         // 加进“我喜欢的音乐”时不知道它是哪一张，开着的都重新取一次
-        return neteaseEdits[playlist.id, default: 0] + neteaseEdits["", default: 0]
+        return neteaseEdits[playlist.id, default: 0] + neteaseEdits["", default: 0] + cloudLikeEdits
     }
 
     /// 加过几次歌，媒体库里那几行写着的歌曲数量也要跟着变
-    var neteaseEditCount: Int { neteaseEdits.values.reduce(0, +) + neteaseSubscriptions }
+    var neteaseEditCount: Int { neteaseEdits.values.reduce(0, +) + cloudLikeEdits + neteaseSubscriptions }
 
     /// `target` 为空时加进网易云的“我喜欢的音乐”
     func copyToNetease(_ songs: [Song], target: CollectionRef?) {

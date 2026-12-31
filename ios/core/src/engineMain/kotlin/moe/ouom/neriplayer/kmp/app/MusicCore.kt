@@ -495,6 +495,9 @@ class MusicCore internal constructor(
     fun observeFavorites(onChange: (Hearts) -> Unit): Subscription =
         Subscription(scope.launch { hearts.shown.collect { onChange(it) } })
 
+    /** 网易云账号里的喜欢歌单改过几次 */
+    fun observeCloudLikes(onChange: (Int) -> Unit): Subscription = Subscription(scope.launch { likes.cloudEdits.collect { onChange(it) } })
+
     fun observeLibrary(onChange: (Long) -> Unit): Subscription =
         Subscription(scope.launch { libraryContext.revision.collect { onChange(it) } })
 

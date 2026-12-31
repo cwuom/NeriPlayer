@@ -281,4 +281,24 @@ class HeartKeeperTest {
             assertEquals(emptySet(), store.favoriteKeys())
         }
     }
+
+    /** 开着的“我喜欢的音乐”靠它知道账号里那张变了 */
+    @Test
+    fun onlyChangesToTheAccountAreCounted() = runTest {
+        choose(FavoriteTarget.LOCAL)
+        hearts.set(song("1"), true)
+        assertEquals(0, likes.cloudEdits.value)
+        for (target in listOf(FavoriteTarget.BOTH, FavoriteTarget.NETEASE)) {
+            choose(target)
+            val before = likes.cloudEdits.value
+            hearts.set(song("5"), true)
+            assertEquals(before + 1, likes.cloudEdits.value, "$target")
+            hearts.set(song("5"), false)
+            assertEquals(before + 2, likes.cloudEdits.value, "$target")
+            likeCode = 500
+            runCatching { hearts.set(song("6"), true) }
+            likeCode = 200
+            assertEquals(before + 2, likes.cloudEdits.value, "$target，没改成的不算")
+        }
+    }
 }
