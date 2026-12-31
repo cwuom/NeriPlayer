@@ -78,6 +78,21 @@ class LocalSongSupportDuplicateKeysTest {
     }
 
     @Test
+    fun `a shared source no longer proves the same file after MediaStore reuses a row`() {
+        val song = song(localFilePath = "/music/A.mp3", mediaUri = "content://media/external/audio/media/7")
+        val different = song.copy(localFilePath = "/music/B.mp3")
+        val uriOnly = song.copy(localFilePath = null)
+        assertTrue(LocalSongSupport.hasSameLocalSource(song, different))
+        assertFalse(LocalSongSupport.hasSameLocalFile(song, different))
+        assertTrue(LocalSongSupport.hasSameLocalFile(song, uriOnly))
+        assertTrue(LocalSongSupport.hasSameLocalFile(uriOnly, song))
+        assertTrue(LocalSongSupport.hasSameLocalFile(song, song.copy(mediaUri = "content://media/external/audio/media/9")))
+        val fileAlias = different.copy(mediaUri = "file:///music/A.mp3")
+        assertTrue(LocalSongSupport.hasSameLocalFile(song, fileAlias))
+        assertTrue(LocalSongSupport.hasSameLocalFile(fileAlias, song))
+    }
+
+    @Test
     fun `comparing two songs directly agrees with comparing their duplicate keys`() {
         val paths = listOf(null, " ", "/music/a.mp3", "/music//a.mp3", "/music/b.mp3")
         val uris = listOf(null, "file:///music/a.mp3", "content://media/external/audio/media/1", "https://cdn.example.com/a.mp3")

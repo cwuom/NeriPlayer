@@ -59,8 +59,10 @@ internal class StoragePermissionEvents(
                     "id=${song.id}, song=${song.name}, reference=${playbackLogReference(reference)}"
             )
             localStoragePermissionLostEvent(reference, StoragePermissionFallback.SKIPPED)
-        } else {
+        } else if (resolution == PlayerLocalPlaybackResolution.Missing) {
             PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.player_playback_local_file_unavailable))
+        } else {
+            PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.player_playback_local_file_retry))
         }
         sideEffects.emitError { port.postPlayerEvent(event) }
         return SongUrlResult.Failure

@@ -28,7 +28,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionAction
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
@@ -117,6 +117,7 @@ import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.download.shouldShowDownloadedSongDeleteProgress
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.screen.playlist.completion.LocalPlaylistCurationEntry
 import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationSheet
 import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
@@ -147,6 +148,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
@@ -165,6 +168,16 @@ internal fun LocalPlaylistDetailModernContent(
         val songKeys = remember(displayedSongs) {
             LazyListItemKeys<SongItem, String> { _, song -> song.stableKey() }
         }
+        val lastPlayed = rememberLastPlayedSong(tabSongs)
+        AutoScrollToLastPlayedOnce(
+            listState = reorderState.listState,
+            lastPlayed = lastPlayed,
+            songs = displayedSongs,
+            itemsBefore = resolveLocalPlaylistSongListIndex(0, metadataProcessingVisible),
+            scrollKey = playlistId,
+            searching = searchQuery.isNotBlank(),
+            refreshing = !tabSongsReady
+        )
         SideEffect {
             reorderState.updatePresentedOrder { key ->
                 val songIndex = displayedSongs.indexOfFirst { it.stableKey() == key }
@@ -337,7 +350,8 @@ internal fun LocalPlaylistDetailModernContent(
             } else null,
             listModifier = Modifier.localPlaylistReorderable(reorderState),
             normalActions = { playlistTopBarContentColor ->
-                PlaylistToolActions(tabSongs, playlistTopBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                LocalPlaylistCurationEntry(tabSongs, playlistTopBarContentColor)
+                PlaylistDownloadAction(playlistTopBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                 if (isFavorites) {
                     HapticIconButton(
                         onClick = { requestNeteaseSync() },
@@ -521,7 +535,7 @@ internal fun LocalPlaylistDetailModernContent(
                                 rememberSongDownloaded(song, downloadPresenceVersion),
                             downloadPresenceVersion = downloadPresenceVersion,
                             isDragging = isDragging,
-                            sortHint = sortHint,
+                            hint = sortHint ?: lastPlayed?.hintFor(songKey),
                             modifier = Modifier.graphicsLayer {
                                 scaleX = rowScale
                                 scaleY = rowScale

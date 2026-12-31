@@ -113,11 +113,13 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -149,11 +151,11 @@ fun YouTubeMusicPlaylistDetailScreen(
     )
     val ui by viewModel.uiState.collectAsState()
     val hasRequestedPlaylistState = ui.playlist?.browseId == playlist.browseId
-    val visibleTracks = rememberWithSavedInfo(
-        rememberModPlaylist(
-            ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
-        )
+    val arranged = rememberArrangedPlaylist(
+        ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
     )
+    val visibleTracks = rememberWithSavedInfo(arranged.items)
+    val lastPlayed = rememberLastPlayedSong(visibleTracks)
     val favoriteSnapshot = ui.favoriteSnapshot.takeIf { hasRequestedPlaylistState }
     val requestedAllTracksLoaded = hasRequestedPlaylistState && ui.allTracksLoaded
     val requestedError = ui.error.takeIf { hasRequestedPlaylistState }
@@ -288,6 +290,16 @@ fun YouTubeMusicPlaylistDetailScreen(
     }
     val resolvedTrackCount = resolvedPlaylist.trackCount.takeIf { it > 0 } ?: visibleTracks.size
     val searchContext = rememberPlaylistSearchContext()
+    AutoScrollToLastPlayedOnce(
+        listState = listState,
+        // 歌还在一页页来，这时最近的一首可能还没到
+        lastPlayed = lastPlayed.takeIf { requestedAllTracksLoaded },
+        songs = visibleTracks,
+        itemsBefore = 2,
+        scrollKey = playlist.browseId,
+        searching = searchQuery.isNotBlank(),
+        refreshing = ui.loading || !arranged.settled
+    )
     val displayedTracks = rememberPlaylistSearchResults(
         query = searchQuery,
         items = visibleTracks,
@@ -423,7 +435,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 tint = chrome.topBarContentColor
                             )
                         }
-                        PlaylistToolActions(visibleTracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                        PlaylistDownloadAction(chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                         ModSubjectActions(resolvedPlaylist.modSubject())
                     },
                     windowInsets = WindowInsets.statusBars,
@@ -688,7 +700,8 @@ fun YouTubeMusicPlaylistDetailScreen(
                                                 )
                                             }
                                         },
-                                        offlineMode = offlineMode
+                                        offlineMode = offlineMode,
+                                        hint = lastPlayed?.hintFor(song.stableKey())
                                     )
                                 }
                             }

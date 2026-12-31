@@ -15,6 +15,7 @@ internal data class PlaylistSourceReconcilePlan(
     val songsToAdd: List<SongItem>,
     val subtitlesByKey: Map<String, String>,
     val songsToRemove: List<SongItem>,
+    val retainedSharedKeys: Set<String>,
     val nextTracksBySource: Map<String, PlaylistSourceTracks>
 ) {
     val hasPlaylistChanges: Boolean
@@ -24,7 +25,7 @@ internal data class PlaylistSourceReconcilePlan(
 /**
  * 计算本地歌单与已绑定来源之间要增删的歌曲：
  * - 每个来源都记下自己有哪些歌，暂停、拉取失败和没有变化的来源沿用上次的记录。
- * - 只删由同步加进来、且所有来源都不再包含的歌；同步前就在歌单里的歌始终归用户。
+ * - 只删由同步加进来、且所有来源都不再包含的歌；主动关联网易云时也跟随双方已确认的共有歌曲
  * - 用户从歌单里移出的歌，在同一来源里一直存在就不会再加回来。
  * - 拿不到详情的歌先只记下来：别的来源加进来的同一首歌不会因此被删，等能拿到详情了再加。
  */
@@ -32,10 +33,13 @@ internal fun computePlaylistSourceReconcilePlan(
     currentSongs: List<SongItem>,
     enabledSourceKeys: List<String>,
     snapshots: Map<String, PlaylistSourceFetchResult>,
-    previousTracksBySource: Map<String, PlaylistSourceTracks>
+    previousTracksBySource: Map<String, PlaylistSourceTracks>,
+    sharedWithNetease: Set<String> = emptySet(),
+    addedLocally: Set<String> = emptySet()
 ): PlaylistSourceReconcilePlan {
     val presentKeys = currentSongs.mapTo(HashSet(currentSongs.size)) { it.stableKey() }
     val heldKeys = currentSongs.mapNotNullTo(HashSet(presentKeys)) { it.sameVideoKeyOrNull() }
+    heldKeys.addAll(addedLocally)
     val incoming = LinkedHashMap<String, SongItem>()
     val subtitles = HashMap<String, String>()
     val membersBySource = LinkedHashMap<String, Set<String>>()
@@ -57,8 +61,13 @@ internal fun computePlaylistSourceReconcilePlan(
     }
 
     val syncedKeys = HashSet<String>()
+    // 最后持有它的来源也要跟删，但解绑并选择保留的歌曲已经没有来源记录
+    val trackedSharedKeys = HashSet<String>()
     previousTracksBySource.values.forEach { tracks ->
-        tracks.forEach { (key, state) -> if (state.addedBySync) syncedKeys.add(key) }
+        tracks.forEach { (key, state) ->
+            if (state.addedBySync) syncedKeys.add(key)
+            if (key in sharedWithNetease) trackedSharedKeys.add(key)
+        }
     }
     val retainedKeys = membersBySource.values.flatMapTo(HashSet()) { it }
 
@@ -66,8 +75,9 @@ internal fun computePlaylistSourceReconcilePlan(
         songsToAdd = incoming.values.toList(),
         subtitlesByKey = missingSubtitles(currentSongs, subtitles),
         songsToRemove = currentSongs.filter { song ->
-            song.stableKey().let { it in syncedKeys && it !in retainedKeys }
+            song.stableKey().let { (it in syncedKeys || it in trackedSharedKeys) && it !in retainedKeys }
         },
+        retainedSharedKeys = trackedSharedKeys.intersect(retainedKeys),
         nextTracksBySource = membersBySource.mapValues { (sourceKey, members) ->
             val previous = previousTracksBySource[sourceKey].orEmpty()
             members.associateWith { key ->

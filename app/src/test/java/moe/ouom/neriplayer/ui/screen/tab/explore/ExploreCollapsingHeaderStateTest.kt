@@ -53,6 +53,19 @@ class ExploreCollapsingHeaderStateTest {
         assertEquals(-200f, state.offsetPx, 0f)
     }
 
+    @Test
+    fun pushingBackDuringAPullToRefreshCancelsThePullInsteadOfFoldingTheHeader() {
+        val state = ExploreCollapsingHeaderState().apply { heightPx = 200 }
+        fun push() = state.connection.onPreScroll(Offset(0f, -30f), NestedScrollSource.UserInput)
+
+        state.pullGate.pulling = true
+        assertEquals(Offset.Zero, push())
+        assertEquals(0f, state.offsetPx, 0f)
+
+        state.pullGate.pulling = false
+        assertEquals(Offset(0f, -30f), push())
+    }
+
     private fun collapsedHeader(): ExploreCollapsingHeaderState =
         ExploreCollapsingHeaderState().apply {
             heightPx = 200

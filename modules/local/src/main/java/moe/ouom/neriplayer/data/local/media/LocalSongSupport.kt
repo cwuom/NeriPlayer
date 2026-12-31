@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.data.local.media
 
 import android.content.Context
 import androidx.core.net.toUri
+import moe.ouom.neriplayer.data.local.media.source.hasConflictingMediaStorePath
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import java.io.File
@@ -147,7 +148,9 @@ object LocalSongSupport {
     internal fun hasSameLocalFile(first: SongItem, second: SongItem): Boolean {
         val firstHasReference = hasLocalReference(first)
         val secondHasReference = hasLocalReference(second)
-        if (firstHasReference && secondHasReference) return sharesLocalReference(first, second)
+        if (firstHasReference && secondHasReference) {
+            return sharesLocalReference(first, second) && !first.hasConflictingMediaStorePath(second)
+        }
         val audioId = localAudioId(first)
         // 两边都没有留下地址的旧记录没法再分
         return audioId == localAudioId(second) && (audioId != null || !firstHasReference && !secondHasReference)

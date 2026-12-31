@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +55,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.ui.component.control.Button
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
@@ -84,6 +86,9 @@ internal fun PlaylistSourceSyncSheet(
     val loadedConfig by remember(manager, playlistId) { manager.observeConfig(playlistId).map(::LoadedSyncConfig) }
         .collectAsStateWithLifecycle(initialValue = null)
     val config = loadedConfig?.config
+    val target by remember(manager, playlistId) { manager.observeNeteaseTarget(playlistId) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    var verifying by remember(playlistId) { mutableStateOf(false) }
     val runtimeStates by manager.runtimeStates.collectAsStateWithLifecycle()
     val syncing = runtimeStates[playlistId]?.syncing == true
     // 打开选择面板时绑定着哪些来源，不为空就是面板开着；保存时只算和它不同的地方
@@ -126,6 +131,21 @@ internal fun PlaylistSourceSyncSheet(
                             removed,
                             removed
                         )
+                    }
+                }
+            },
+            neteaseTarget = target,
+            verifying = verifying,
+            onToggleTarget = { remoteId, enabled ->
+                verifying = true
+                resultMessage = null
+                scope.launch {
+                    try {
+                        if (!manager.setNeteaseTarget(playlistId, remoteId, enabled)) {
+                            resultMessage = resources.getString(AppR.string.playlist_source_link_unavailable)
+                        }
+                    } finally {
+                        verifying = false
                     }
                 }
             },
@@ -209,7 +229,10 @@ internal fun PlaylistSourceSyncSheetContent(
     onToggleAutoSync: (Boolean) -> Unit,
     onToggleSource: (String, Boolean) -> Unit,
     onRemoveSource: (String, Boolean) -> Unit,
-    onOpenPicker: () -> Unit
+    onOpenPicker: () -> Unit,
+    neteaseTarget: Long? = null,
+    verifying: Boolean = false,
+    onToggleTarget: (Long, Boolean) -> Unit = { _, _ -> }
 ) {
     val sources = config?.sources.orEmpty()
     var pendingRemove by remember { mutableStateOf<PlaylistSyncSource?>(null) }
@@ -229,12 +252,14 @@ internal fun PlaylistSourceSyncSheetContent(
             onSyncNow = onSyncNow
         )
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(AppR.string.playlist_source_sync_description),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (neteaseTarget == null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(AppR.string.playlist_source_sync_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         resultMessage?.let { message ->
             Spacer(Modifier.height(8.dp))
@@ -264,7 +289,13 @@ internal fun PlaylistSourceSyncSheetContent(
                         BoundSourceRow(
                             source = source,
                             onToggleEnabled = { onToggleSource(source.sourceKey, it) },
-                            onRequestRemove = { pendingRemove = source }
+                            onRequestRemove = { pendingRemove = source },
+                            showLink = config?.autoSyncEnabled == true && source.enabled &&
+                                source.sourceType == PlaylistSyncSourceType.NETEASE_PLAYLIST &&
+                                (neteaseTarget == null || neteaseTarget == source.remoteId),
+                            linked = neteaseTarget == source.remoteId,
+                            canChangeLink = !verifying && (!offlineMode || neteaseTarget == source.remoteId),
+                            onToggleLink = { onToggleTarget(source.remoteId, it) }
                         )
                     }
                 }
@@ -421,7 +452,11 @@ private fun EmptySourcesCard(onOpenPicker: () -> Unit) {
 private fun BoundSourceRow(
     source: PlaylistSyncSource,
     onToggleEnabled: (Boolean) -> Unit,
-    onRequestRemove: () -> Unit
+    onRequestRemove: () -> Unit,
+    showLink: Boolean,
+    linked: Boolean,
+    canChangeLink: Boolean,
+    onToggleLink: (Boolean) -> Unit
 ) {
     val platformLabel = stringResource(source.sourceType.labelRes())
     val statusLabel = stringResource(source.lastStatus.labelRes())
@@ -477,6 +512,29 @@ private fun BoundSourceRow(
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = stringResource(AppR.string.playlist_source_sync_remove_source)
+                )
+            }
+        }
+        if (showLink) {
+            val title = stringResource(AppR.string.playlist_source_link_title)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(AppR.string.playlist_source_link_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = linked,
+                    enabled = canChangeLink,
+                    onCheckedChange = onToggleLink,
+                    modifier = Modifier.semantics { contentDescription = "$title · ${source.displayName}" }
                 )
             }
         }

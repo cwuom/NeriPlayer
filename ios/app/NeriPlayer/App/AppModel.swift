@@ -257,9 +257,8 @@ final class AppModel {
     /// 小组件、控制中心、快捷指令和桌面图标下的命令。应用可能是刚被系统在后台拉起来的。
     /// `shown` 是按下时上面显示的歌，正好换了歌的话不能收藏错
     func run(_ command: PlaybackCommand, song shown: String? = nil) async {
-        await start()
         // 上次的列表当时没读出来，先再读一次，免得把它换成别的歌
-        let isLatest = await player.recallQueue()
+        let isLatest = await player.recallQueue(after: start)
         // 直接问核心，界面上的状态要晚一点才跟上
         let hasSong = core.player.current.song != nil
         switch command {
@@ -267,11 +266,11 @@ final class AppModel {
         case _ where !isLatest && command != .pause && command != .favorite: break
         // 上次的列表还是读不出来时什么都不做，换成别的歌会把它盖掉
         case .toggle where !hasSong, .play where !hasSong: if !core.player.hasUnreadSession { await shuffleFavorites() }
-        case .toggle: player.togglePlay()
-        case .play: player.set(isPlaying: true)
-        case .pause: player.set(isPlaying: false)
-        case .next: player.next()
-        case .previous: player.previous()
+        case .toggle: player.obey(player.togglePlay)
+        case .play: player.obey { player.set(isPlaying: true) }
+        case .pause: player.obey { player.set(isPlaying: false) }
+        case .next: player.obey(player.next)
+        case .previous: player.obey(player.previous)
         case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }
         case .shuffleFavorites: await shuffleFavorites()
         }

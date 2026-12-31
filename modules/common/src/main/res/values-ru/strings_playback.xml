@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Предпросмотр виджета</string>
     <string name="player_notification_preparing">Подготовка службы воспроизведения</string>
     <string name="player_continue">Продолжить</string>
+    <string name="player_resumed_at">Продолжено с %1$s</string>
+    <string name="player_restart">С начала</string>
     <string name="player_loud_volume_warning_title">Возможно, слишком громко</string>
     <string name="player_loud_volume_warning_message_observed">%1$s: громкость %2$d%%. Пиковый уровень: %3$.1f dBFS. Ваш предел: %4$d dBFS (%5$s). Продолжить?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s: громкость %2$d%%, уровень может достичь %3$.1f dBFS. Ваш предел: %4$d dBFS (%5$s). Продолжить?</string>
@@ -114,6 +116,7 @@
     <string name="player_playback_waiting_for_network">Нет сети. Воспроизведение продолжится после подключения.</string>
     <string name="player_playback_waiting_for_storage">Накопитель отключён. Воспроизведение продолжится, если подключить его снова в течение 30 минут.</string>
     <string name="player_playback_local_file_unavailable">Не удаётся открыть файл этой песни. Возможно, он перемещён или удалён, либо накопитель отключён.</string>
+    <string name="player_playback_local_file_retry">Сейчас не удаётся прочитать этот трек. Повторите попытку позже или заново просканируйте исходную папку.</string>
     <string name="player_playback_failed_with_code">Ошибка воспроизведения: %1$s</string>
     <string name="player_playback_login_required">Чтобы слушать этот трек, нужно войти.</string>
     <string name="player_netease_preview_only">На этой платформе доступен только отрывок</string>

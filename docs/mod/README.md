@@ -118,7 +118,7 @@ neri.menu({
 
 | 想做的事 | 用什么 | 权限 |
 |---|---|---|
-| 新增一个平台，出现在探索、媒体库、搜索和“第三方平台登录”里 | `neri.source` | `source`，需要登录时加 `account` |
+| 新增一个平台，出现在探索、媒体库、搜索和“账号”里 | `neri.source` | `source`，需要登录时加 `account` |
 | 按歌曲、专辑、歌手、歌单搜索，按分类看推荐，打开歌手页和专辑页 | `neri.source` 的 `searchKinds`、`suggest`、`tags`、`explore`、`artist`、`album` | `source` |
 | 把这个平台的推荐放到首页上，用户能移动和隐藏 | `neri.source` 的 `home` | `source` |
 | 让用户用表单、网页或扫码登录这个平台，到期自动续期 | `neri.source` 的 `login`、`neri.account` | `account` |

@@ -104,8 +104,21 @@ class LocalPlaybackUrlsLibraryCopyTest {
         assertSame(SongUrlResult.Failure, playback.resolver.resolveSongUrl(song))
 
         assertEquals(List(LOCAL_LOOKUPS_WITH_RETRIES) { song }, downloads.permittedSongs)
-        val error = PlayerEvent.ShowError("res-${CoreCommonR.string.player_playback_local_file_unavailable}")
+        val error = PlayerEvent.ShowError("res-${CoreCommonR.string.player_playback_local_file_retry}")
         assertEquals(listOf(error), playback.events)
+        verifyNoInteractions(playback.netease)
+    }
+
+    @Test
+    fun `a confirmed missing file still explains that the source is gone`() = runTest {
+        val song = libraryCopy(File(temporaryFolder.root, "gone.flac")).copy(sourceStableKey = null)
+        val playback = LocalPlaybackResolverFixture(FakeDownloads(PlayerLocalPlaybackResolution.NotIndexed) {
+            PlayerLocalPlaybackResolution.Missing
+        })
+
+        assertSame(SongUrlResult.Failure, playback.resolver.resolveSongUrl(song))
+        val missing = PlayerEvent.ShowError("res-${CoreCommonR.string.player_playback_local_file_unavailable}")
+        assertEquals(listOf(missing), playback.events)
         verifyNoInteractions(playback.netease)
     }
 

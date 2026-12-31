@@ -22,7 +22,7 @@ import moe.ouom.neriplayer.data.local.media.tags.decodeTextBytes
 import moe.ouom.neriplayer.data.local.media.document.documentChildrenContainSource
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.media.isMediaStoreUri
-import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.localMediaReadUri
 import moe.ouom.neriplayer.data.local.media.inspection.openTagLibDescriptor
 import moe.ouom.neriplayer.data.local.media.inspection.queryContentInfo
 import moe.ouom.neriplayer.data.local.media.document.queryDocumentChildrenDirect
@@ -49,7 +49,7 @@ object LocalCoverBaselineInspector {
         song: SongItem,
         readRawPictures: (Context, SongItem) -> Boolean?
     ): Boolean = try {
-        val source = song.localMediaUri()
+        val source = song.localMediaReadUri(context)
         val hasRetainedCover = listOf(song.originalCoverUrl, song.customCoverUrl, song.coverUrl).any {
             !it.isNullOrBlank() && !isMediaStoreCoverReference(it.trim())
         }
@@ -162,7 +162,7 @@ object LocalCoverBaselineInspector {
 }
 
 internal fun readRawLocalCoverPicturesEmpty(context: Context, song: SongItem): Boolean? = try {
-    song.localMediaUri()?.let { source ->
+    song.localMediaReadUri(context)?.let { source ->
         val resolved = resolveInspectableLocalMedia(context, source, allowDescriptorFallback = false)
         openTagLibDescriptor(context, resolved.playableUri, resolved.file)?.use { descriptor ->
             TagLib.getMetadata(descriptor.dup().detachFd(), true)?.pictures?.isEmpty()

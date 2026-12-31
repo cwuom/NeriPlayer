@@ -32,6 +32,8 @@
     <string name="widget_preview_description">Widget preview</string>
     <string name="player_notification_preparing">Preparing playback service</string>
     <string name="player_continue">Continue</string>
+    <string name="player_resumed_at">Resumed from %1$s</string>
+    <string name="player_restart">Start over</string>
     <string name="player_loud_volume_warning_title">Volume may be too high</string>
     <string name="player_loud_volume_warning_message_observed">%1$s is at %2$d%% volume. Peak level: %3$.1f dBFS. Your limit is %4$d dBFS (%5$s). Keep playing?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s is at %2$d%% volume and could reach %3$.1f dBFS. Your limit is %4$d dBFS (%5$s). Keep playing?</string>
@@ -117,6 +119,7 @@
     <string name="player_playback_waiting_for_network">You\'re offline. Playback resumes when you reconnect.</string>
     <string name="player_playback_waiting_for_storage">The storage device was disconnected. Playback resumes if you reconnect it within 30 minutes.</string>
     <string name="player_playback_local_file_unavailable">Can\'t open this song\'s file. It may have been moved or deleted, or its storage is disconnected.</string>
+    <string name="player_playback_local_file_retry">Can\'t read this song right now. Try again later or rescan the original folder.</string>
     <string name="player_playback_failed_with_code">Playback failed: %1$s</string>
     <string name="player_playback_login_required">Sign-in is required before this track can be played.</string>
     <string name="player_netease_preview_only">Only a preview is available on this platform</string>

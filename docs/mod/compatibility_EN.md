@@ -33,6 +33,17 @@ These are the rules:
 - An interface text that the mod replaces is removed or gets different placeholders. That text goes back to the app's original.
 - The manifest asks for a higher API level than the app supports. The app says at install time that it needs to be updated.
 
+## On iPhone and iPad
+
+The `.js` and ZIP mods made for Android can also be installed on iPhone and iPad, with the same interface and permissions. A few things differ:
+
+- Changing the system volume has no effect, and m3u8 live streams do not play.
+- Shared words such as Cancel, OK, and Delete cannot be replaced.
+- Mods do not run while the app is not running.
+- There is no mod editor on the device.
+
+The full list is in the [iOS notes](../../ios/README.md#和安卓不一样的地方) (in Chinese).
+
 ## LX Music sources
 
 The app comes with a mod called **LX Music sources**, which is on by default. Go to **Settings → Mods → LX Music sources**, tap **Import from a file** or **Import from a link**, and choose a custom source script made for LX Music (洛雪). It works without changes. The app itself does not come with any script.

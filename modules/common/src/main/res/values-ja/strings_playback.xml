@@ -31,6 +31,8 @@
     <string name="widget_preview_description">ウィジェットのプレビュー</string>
     <string name="player_notification_preparing">再生サービスを準備中</string>
     <string name="player_continue">続きを再生</string>
+    <string name="player_resumed_at">%1$s から再開しました</string>
+    <string name="player_restart">最初から</string>
     <string name="player_loud_volume_warning_title">音量が大きすぎる可能性</string>
     <string name="player_loud_volume_warning_message_observed">%1$sの音量は%2$d%%、ピークは%3$.1f dBFSです。上限は%4$d dBFS（%5$s）です。再生を続けますか？</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$sの音量は%2$d%%で、%3$.1f dBFSに達する可能性があります。上限は%4$d dBFS（%5$s）です。再生を続けますか？</string>
@@ -111,6 +113,7 @@
     <string name="player_playback_waiting_for_network">オフラインです。再接続すると再生を再開します。</string>
     <string name="player_playback_waiting_for_storage">ストレージの接続が切れました。30 分以内に再接続すると再生を再開します。</string>
     <string name="player_playback_local_file_unavailable">この曲のファイルを開けません。移動または削除されたか、ストレージが接続されていない可能性があります。</string>
+    <string name="player_playback_local_file_retry">現在この曲を読み込めません。しばらくしてから再試行するか、元のフォルダを再スキャンしてください。</string>
     <string name="player_playback_failed_with_code">再生に失敗：%1$s</string>
     <string name="player_playback_login_required">この曲の再生にはログインが必要です。</string>
     <string name="player_netease_preview_only">このサービスでは試聴版のみです</string>

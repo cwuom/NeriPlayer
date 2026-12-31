@@ -30,6 +30,8 @@ import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueDiagnostics
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeHeldByMods
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeUsageSnapshot
+import moe.ouom.neriplayer.ui.screen.tab.home.withPodcasts
+import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastSetting
 import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.isSettingsHomeStartAvailable
 
@@ -226,7 +228,7 @@ internal fun rememberNeriAppPreferences(
     val showHomeTrendingCard = repo.homeCardTrendingFlow.collectAsStateWithLifecycle(initialValue = true)
     val showHomeRadarCard = repo.homeCardRadarFlow.collectAsStateWithLifecycle(initialValue = true)
     val showHomeRecommendedCard = repo.homeCardRecommendedFlow.collectAsStateWithLifecycle(initialValue = true)
-    val homePodcastCardEnabled = repo.homeCardPodcastFlow.collectAsStateWithLifecycle(initialValue = true)
+    val homePodcastCardEnabled = repo.homePodcastShownFlow.collectAsStateWithLifecycle(initialValue = true)
     val homeBilibiliCardEnabled = repo.homeCardBilibiliFlow.collectAsStateWithLifecycle(initialValue = true)
     val internationalizationEnabled: State<Boolean?> = repo.internationalizationEnabledFlow.collectAsStateWithLifecycle(initialValue = null)
     val internationalHomeLayout: State<InternationalHomeLayout?> = repo.internationalHomeLayoutFlow.collectAsStateWithLifecycle(
@@ -321,9 +323,11 @@ internal fun rememberAppHomeAvailability(
     context: Context,
     prefs: NeriAppPreferences
 ): AppHomeAvailability {
-    val homeUsageSnapshot by rememberHomeUsageSnapshot(context) {
+    val storedUsageSnapshot by rememberHomeUsageSnapshot(context) {
         AppContainer.playlistUsageRepo
     }
+    val podcastEnabled = rememberPodcastSetting()
+    val homeUsageSnapshot = remember(storedUsageSnapshot, podcastEnabled) { storedUsageSnapshot.withPodcasts(podcastEnabled) }
     val internationalizationEnabled = prefs.internationalizationEnabled
     val activeInternationalLayout = prefs.internationalHomeLayout.takeIf { internationalizationEnabled == true }
     val showActiveContinue = activeInternationalLayout?.let { InternationalHomeSectionIds.CONTINUE !in it.hidden }

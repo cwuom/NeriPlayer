@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Widget önizlemesi</string>
     <string name="player_notification_preparing">Çalma hizmeti hazırlanıyor</string>
     <string name="player_continue">Devam et</string>
+    <string name="player_resumed_at">%1$s konumundan devam ediyor</string>
+    <string name="player_restart">Baştan çal</string>
     <string name="player_loud_volume_warning_title">Ses çok yüksek olabilir</string>
     <string name="player_loud_volume_warning_message_observed">%1$s %%%2$d ses düzeyinde. Tepe seviye: %3$.1f dBFS. Sınırınız %4$d dBFS (%5$s). Çalmaya devam edilsin mi?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s %%%2$d ses düzeyinde ve %3$.1f dBFS\'ye ulaşabilir. Sınırınız %4$d dBFS (%5$s). Çalmaya devam edilsin mi?</string>
@@ -112,6 +114,7 @@
     <string name="player_playback_waiting_for_network">Çevrimdışısınız. Bağlanınca çalma sürer.</string>
     <string name="player_playback_waiting_for_storage">Depolama birimi çıkarıldı. 30 dakika içinde yeniden bağlarsanız çalma sürer.</string>
     <string name="player_playback_local_file_unavailable">Bu şarkının dosyası açılamıyor. Taşınmış veya silinmiş olabilir ya da depolama birimi bağlı değildir.</string>
+    <string name="player_playback_local_file_retry">Bu şarkı şu anda okunamıyor. Daha sonra tekrar deneyin veya asıl klasörü yeniden tarayın.</string>
     <string name="player_playback_failed_with_code">Çalınamadı: %1$s</string>
     <string name="player_playback_login_required">Bu şarkıyı çalmak için oturum açmanız gerekir.</string>
     <string name="player_netease_preview_only">Bu platformda yalnızca önizleme var</string>

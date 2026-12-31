@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Vista previa del widget</string>
     <string name="player_notification_preparing">Preparando la reproducción</string>
     <string name="player_continue">Continuar</string>
+    <string name="player_resumed_at">Reanudado desde %1$s</string>
+    <string name="player_restart">Desde el inicio</string>
     <string name="player_loud_volume_warning_title">El volumen puede ser muy alto</string>
     <string name="player_loud_volume_warning_message_observed">%1$s está al %2$d%% de volumen. Pico: %3$.1f dBFS. Tu límite es %4$d dBFS (%5$s). ¿Seguir?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s está al %2$d%% de volumen y podría llegar a %3$.1f dBFS. Tu límite es %4$d dBFS (%5$s). ¿Seguir?</string>
@@ -112,6 +114,7 @@
     <string name="player_playback_waiting_for_network">Sin conexión. Se reanudará al reconectar.</string>
     <string name="player_playback_waiting_for_storage">Se desconectó el almacenamiento. Se reanudará si lo vuelves a conectar en 30 minutos.</string>
     <string name="player_playback_local_file_unavailable">No se puede abrir el archivo de esta canción. Quizá se movió o eliminó, o el almacenamiento está desconectado.</string>
+    <string name="player_playback_local_file_retry">No se puede leer esta canción ahora. Inténtalo más tarde o vuelve a escanear la carpeta original.</string>
     <string name="player_playback_failed_with_code">Error de reproducción: %1$s</string>
     <string name="player_playback_login_required">Inicia sesión para reproducir esta canción.</string>
     <string name="player_netease_preview_only">Solo hay una muestra en esta plataforma</string>

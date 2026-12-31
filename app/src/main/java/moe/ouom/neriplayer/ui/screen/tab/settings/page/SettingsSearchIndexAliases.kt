@@ -136,6 +136,7 @@ private val SettingSearchAliases = mapOf(
     "always_record_logs_enabled" to listOf("log", "crash", "diagnostic", "rizhi"),
     "local_only_mode" to listOf("offline", "local player", "no network", "bendi", "lixian", "离线", "本地播放器", "纯本地"),
     "youtube_enabled" to listOf("yt", "ytm", "hide youtube", "disable youtube"),
+    "netease_podcast_enabled" to listOf("podcast", "boke", "diantai", "hide podcast", "播客", "网易云播客", "电台"),
     "audio_quality" to listOf("netease", "wy", "wyy", "lossless", "hires", "wusun"),
     "youtube_audio_quality" to listOf("yt", "ytm", "very high", "bitrate"),
     "bili_audio_quality" to listOf("哔哩哔哩", "bzhan", "dolby", "hires"),
@@ -370,7 +371,7 @@ private val SettingSearchAliases = mapOf(
     ),
     "playback_volume_balance" to listOf("balance", "left right", "shengdao"),
     "keep_last_playback_progress" to listOf("resume", "progress", "jindu"),
-    "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "changyinpin"),
+    "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "long video", "changyinpin", "长视频", "boke"),
     "netease_auto_source_switch" to listOf(
         "auto source",
         "bili fallback",

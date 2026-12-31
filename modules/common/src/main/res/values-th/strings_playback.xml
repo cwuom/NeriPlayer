@@ -31,6 +31,8 @@
     <string name="widget_preview_description">ตัวอย่างวิดเจ็ต</string>
     <string name="player_notification_preparing">กำลังเตรียมบริการเล่นเพลง</string>
     <string name="player_continue">ฟังต่อ</string>
+    <string name="player_resumed_at">เล่นต่อจาก %1$s</string>
+    <string name="player_restart">เริ่มใหม่</string>
     <string name="player_loud_volume_warning_title">เสียงอาจดังเกินไป</string>
     <string name="player_loud_volume_warning_message_observed">%1$s อยู่ที่ระดับเสียง %2$d%% ระดับพีก: %3$.1f dBFS ขีดจำกัดของคุณคือ %4$d dBFS (%5$s) เล่นต่อไหม</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s อยู่ที่ระดับเสียง %2$d%% และอาจถึง %3$.1f dBFS ขีดจำกัดของคุณคือ %4$d dBFS (%5$s) เล่นต่อไหม</string>
@@ -111,6 +113,7 @@
     <string name="player_playback_waiting_for_network">คุณออฟไลน์อยู่ จะเล่นต่อเมื่อเชื่อมต่ออีกครั้ง</string>
     <string name="player_playback_waiting_for_storage">การเชื่อมต่อที่เก็บข้อมูลหลุด จะเล่นต่อหากคุณเชื่อมต่ออีกครั้งภายใน 30 นาที</string>
     <string name="player_playback_local_file_unavailable">เปิดไฟล์ของเพลงนี้ไม่ได้ ไฟล์อาจถูกย้ายหรือลบ หรือที่เก็บข้อมูลไม่ได้เชื่อมต่ออยู่</string>
+    <string name="player_playback_local_file_retry">ยังอ่านเพลงนี้ไม่ได้ โปรดลองอีกครั้งในภายหลังหรือสแกนโฟลเดอร์เดิมอีกครั้ง</string>
     <string name="player_playback_failed_with_code">เล่นไม่สำเร็จ: %1$s</string>
     <string name="player_playback_login_required">ต้องเข้าสู่ระบบจึงจะเล่นเพลงนี้ได้</string>
     <string name="player_netease_preview_only">แพลตฟอร์มนี้มีเฉพาะตัวอย่าง</string>

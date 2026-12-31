@@ -28,7 +28,7 @@ internal fun localSongModifiedAt(song: SongItem): Long? =
  * 返回 null 表示这次没能打开文件（比如 SD 卡没挂载），调用方不应把它当成“没有标签”记下来
  */
 internal fun readLocalTrackTagRecord(context: Context, song: SongItem): LocalTrackTagRecord? {
-    for (uri in song.localMediaUriCandidates()) {
+    for (uri in song.localMediaUriCandidates(context)) {
         if (!uri.isSupportedLocalMediaUri()) continue
         val tags = runCatching { readLocalTrackTags(context, uri) }
             .onFailure { NPLogger.d(TAG, "read track tags failed for $uri: ${it.message}") }

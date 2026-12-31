@@ -7,10 +7,10 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.deriveCodecLabel
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.localMediaReadUri
 
 internal fun buildLocalPlaybackAudioInfo(song: SongItem, context: Context): PlaybackAudioInfo? {
-    val localUri = song.localMediaUri() ?: return null
+    val localUri = song.localMediaReadUri(context) ?: return null
     return buildLocalPlaybackAudioInfo(localUri, context)
 }
 

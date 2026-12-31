@@ -32,6 +32,8 @@
     <string name="widget_preview_description">小组件预览</string>
     <string name="player_notification_preparing">正在准备播放服务</string>
     <string name="player_continue">继续播放</string>
+    <string name="player_resumed_at">已从 %1$s 继续播放</string>
+    <string name="player_restart">从头播放</string>
     <string name="player_loud_volume_warning_title">音量可能过高</string>
     <string name="player_loud_volume_warning_message_observed">当前 %1$s 的媒体音量为 %2$d%%。最近采样到的数字峰值为 %3$.1f dBFS，风险阈值为 %4$d dBFS（%5$s）。是否继续播放？</string>
     <string name="player_loud_volume_warning_message_ceiling">当前 %1$s 的媒体音量为 %2$d%%。暂无有效 PCM 峰值样本，按当前音量数字输出上限可达 %3$.1f dBFS，风险阈值为 %4$d dBFS（%5$s）。是否继续播放？</string>
@@ -117,6 +119,7 @@
     <string name="player_playback_waiting_for_network">网络已断开，已停在当前位置，恢复后会自动继续播放</string>
     <string name="player_playback_waiting_for_storage">存储卡或 U 盘已断开，30 分钟内重新连接会自动继续播放</string>
     <string name="player_playback_local_file_unavailable">打不开这首歌的文件，可能已被移动或删除，或者存储卡没有连接</string>
+    <string name="player_playback_local_file_retry">暂时无法读取这首歌，请稍后重试，或重新扫描原文件夹</string>
     <string name="player_playback_failed_with_code">播放失败：%1$s</string>
     <string name="player_playback_login_required">需要登录后才能播放该歌曲</string>
     <string name="player_netease_preview_only">你访问的是该平台的试听资源，当前仅可播放部分试听片段</string>

@@ -87,11 +87,13 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 ### 🎧 Oynatma ve ses kalitesi
 
 - **Çok kaynaklı ve yerel oynatma**: NetEase Cloud Music, Bilibili, YouTube Music ve yerel sesler tek bir kuyruğu paylaşır.
-- **Özelleştirilebilir alt araç çubuğu**: Ayarlar'da araç çubuğunu ("toolbar") aratın; Now Playing ve şarkı sözleri ekranları için bir ila altı düğme seçin ve tutamaçları sürükleyerek sıralayın. Gizlenen işlemler "More" menüsünde kalır. Telefonda sözler için sola, kapağa dönmek için sağa kaydırın.
-- **Klasik plak stili**: Ayarlar'daki Now Playing sayfasında "Klasik plak" stilini seçin. Kapak dönen bir plağa dönüşür. Şarkı değiştirmek için plağı kaydırın, sözler için dokunun, kapağı açmak için basılı tutun. Alt sırada yalnızca çalma modu, önceki, çal, sonraki ve sıra kalır; diğer işlemler "More" menüsündedir.
+- **Özelleştirilebilir alt araç çubuğu**: Ayarlar'da “araç çubuğu” diye aratın; Şimdi Çalıyor ve şarkı sözleri ekranları için bir ila dokuz düğme seçin ve tutamaçları sürükleyerek sıralayın. Seçilmeyen veya sığmayan işlemler “Diğer seçenekler” menüsündedir.
+- **Şimdi Çalıyor ekranında kaydırma**: Şarkı değiştirmek için kapağı sola veya sağa sürükleyin. Kapak parmağınızın altında dönüp küçülür, sonraki veya önceki kapak yandan gelir; yeterince sürüklemezseniz geri döner. Kapağa basılı tutunca parmağınıza doğru eğilir. Şarkının sözleri varsa telefonda kapağın dışında sola kaydırınca sözler açılır, sağa kaydırınca kapağa dönülür; araç çubuğundaki sözler düğmesi de aynı işi görür. Oynatmayı denetlemenize izin verilmeyen bir odada kapak sürüklenmez.
+- **Klasik plak stili**: **Ayarlar → Şimdi Çalıyor** bölümünde “Klasik plak” stilini seçin. Kapak dönen bir plağa dönüşür. Şarkı değiştirmek için plağı kaydırın, sözler için dokunun, kapağı açmak için basılı tutun. Alt sırada yalnızca çalma modu, önceki, çal, sonraki ve sıra kalır; diğer işlemler sağ üstteki “Diğer seçenekler” menüsündedir.
 
   ![Klasik plak stili: çalarken, sonraki şarkıya kaydırırken ve sonraki şarkıda](images/player-vinyl.webp)
 
+- **Hız ve ses efektleri**: Araç çubuğuna hızı, ses efektlerini veya ikisini birden sabitleyin. Hız düğmesiyle bir oran seçin veya kaydırıcıyı sürükleyin, normal hız için 1× seçin. Ses efektleri düğmesiyle geçerli çıkışın ön ayarını değiştirin veya özgün sesi duymak için efektleri kapatın. İkisi de ayarlar sayfasıyla aynı değerleri kullanır. Yerel ağ odasında hızı oda belirler. USB özel çıktısında ve 32-bit yüksek çözünürlüklü çıktıda hız değişmez. Yayın sırasında bu ayarlar yalnızca telefondaki oynatmayı etkiler.
 - **Oynatma yedeği (fallback)**: NetEase önce kaliteyi düşürür; Bilibili yedeği açıkken adaylar başlık, sanatçı ve süreye göre eşleştirilir ve tekrarlanan hatalar atlanır.
 - **YouTube Music uyumluluğu**: Geçerli kimlik çerezleri korunur ve döndürülür; önbelleğe alınmış bir `player.js` veya oynatma adayı başarısız olursa, oynatma EJS / HLS'ye geri döner.
 - **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, parça bazlı ses yüksekliği dengeleme (her şarkıyı hatırlar, ReplayGain etiketlerini okur, kaynağa göre ofset) ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.
@@ -101,6 +103,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Arka planda oynatma**: Uygulama değiştirdiğinizde veya NeriPlayer'ı Son Kullanılanlar'dan kaydırıp kapattığınızda müzik ön plan medya servisi üzerinden çalmaya devam eder.
 - **Yüzen pencere ile canlı tutma**: Sistemin arka plan oynatmayı dondurmasını zorlaştıran isteğe bağlı görünmez 1 piksellik pencere.
 - **Oynatma davranışı**: Yumuşak giriş/çıkış (fade in/out), çapraz geçiş (crossfade), Bluetooth bağlantısı kesildiğinde duraklatma, diğer uygulamalarla ses karıştırma ve ses odağı politikası. Açılışta kalınan konum ve oynatma modu geri yüklenir.
+- **Beğenilmeyenler listesi**: Bir NetEase şarkısı çalarken oynatıcıdaki “Diğer seçenekler” menüsünü açıp “Bu şarkıyı beğenmiyorum” veya “Bu sanatçıyı beğenmiyorum” seçeneğine dokunun. Süresiz, birkaç kez veya birkaç gün atlanabilir; bunu **Ayarlar → Çalma → Beğenilmeyenler listesi** bölümünden değiştirirsiniz. Kalp Atışı modu listedekileri önermez. Özel Radyo ve çalma listeleri de bunları atlar; aynı sayfadaki “Beğenilmeyen şarkıları atla” seçeneğiyle kapatabilirsiniz. Kendiniz dokunduğunuz şarkılar yine çalar.
 - **Bilibili atlama**: SponsorBlock otomatik atlama ve özel aralıklar; varsayılan olarak kapalıdır ve Birlikte Dinle sırasında etkin değildir.
 - **Nakarat algılama**: İlerleme çubuğu ana nakaratta kabarır, diğer doruk noktaları daha alçak tepeciklerle gösterilir; renkleri ve biçimi şarkının ruh haline göre değişir. Başından çalmak için herhangi birine dokunun. Varsayılan olarak NetEase Cloud Music etiketleri esas alınır, cihaz içi analiz bunları tamamlar ve düzeltir; yalnızca cihaz içi analiz de seçilebilir. İndirilen şarkılar cihaz şarj olurken arka planda analiz edilir.
 
@@ -108,19 +111,24 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 - **Satır ve kelime düzeyi**: Vurgulama, çeviri, transliterasyon, zaman kaydırma (offset), dokunarak atlama ve tam ekran şarkı sözleri ile LRC / YRC / TTML desteği.
 - **Otomatik kelime zamanlaması**: Yalnızca satır zamanı olan veya hiç zaman bilgisi bulunmayan Çince (Kantonca dahil), İngilizce ve Japonca sözlerde uygulama şarkıyı cihaz üzerinde dinleyip her kelimenin söylendiği anı ekleyebilir. Varsayılan olarak kapalıdır. İlk açılışta [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) üzerinden yaklaşık 9 MB model, karaoke kurulu değilse ayrıca yaklaşık 4 MB çalışma zamanı indirilir; bu dosyalar kaydedilip cihazdan içe de aktarılabilir. Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
-- **Şarkı sözü zamanını her zaman kalibre et**: Otomatik kelime zamanlaması altında açıldığında, kendi kelime zamanı olan sözler de vokalle karşılaştırılır. Fark tek bir sabit kaymayla açıklanıyorsa sözler yalnızca kaydırılır; aksi halde her kelimenin zamanı yeniden hesaplanır. Özgün zamanlara istendiği an dönülebilir.
+- **Kelime zamanlamasını her zaman kalibre et**: “Sözleri kelime kelime eşitle” altında açıldığında, kendi kelime zamanı olan sözler de vokalle karşılaştırılır. Fark tek bir sabit kaymayla açıklanıyorsa sözler yalnızca kaydırılır; aksi halde her kelimenin zamanı yeniden hesaplanır. Özgün zamanlara istendiği an dönülebilir.
 - **Satır aralığı**: **Ayarlar → Şarkı sözleri → Sözler ve yazı tipleri** bölümünden %50–%200 arasında ayarlanır. Oynatıcı sayfası, tam ekran sözler ve yüzen sözlerde birlikte geçerlidir; yazı boyutu değişmez. Yan ada görünümünün yerleşimi sabittir ve bundan etkilenmez.
 - **CC altyazı sözleri**: Bilibili şarkıları, parça seçimi ve otomatik oluşturulan yedek ile videonun CC altyazılarını kullanabilir.
 - **Basitleştirilmiş/Geleneksel Çince dönüşümü**: Çince sözleri sistem dilinizin yazısıyla gösterir (uygulama dili olarak Basitleştirilmiş veya Geleneksel Çince seçtiyseniz onunla); Tayvan ve Hong Kong için ayrı biçimler kullanır ve karakterleri sözcüğe göre seçer (头发 → 頭髮, 以后 → 以後). Sözlerin gösterildiği her yerde geçerlidir ve Japonca sözlerdeki kanjilere dokunmaz. Yalnızca görünüm değişir; kaydedilen, indirilen ve düzenlenen sözler özgün kalır, söz kartları ve kopyalanan metin ise ekrandakiyle aynıdır. Varsayılan olarak kapalıdır; sistem dilleri arasında Çince yoksa gösterilmez.
 - **Kaynaklar ve düzenleme**: Otomatik kaynak tercihi (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), ayrıca manuel eşleştirme ve düzenleme.
 - **Harici çıktı**: Yüzen şarkı sözleri, durum çubuğu sözleri, SuperLyric, Lyricon, Bluetooth sözleri ve araç ekranı.
+- **Yan ada**: Yüzen sözleri göstermenin başka bir yolu; **Ayarlar → Yüzen ve harici sözler → Gösterim biçimi** bölümünden seçilir. Sözler ekranın kenarında dikey olarak akar ve söylendikçe aydınlanır. Kelime zamanı olmayan satırlar, satır süresi boyunca eşit hızda ilerler.
+  - Yüksekliğini veya tarafını değiştirmek için sürükleyin. Kenara doğru itince kapak renginde ince bir çizgiye katlanır, çizgiye dokununca yeniden açılır.
+  - İngilizce veya yatay yazılan başka metin içeren satırlar dik duran küçük bir kartta gösterilir.
+  - Girişte, ara bölümlerde ve sözü olmayan şarkılarda kendiliğinden çizgiye katlanır, sonraki satırda açılır.
+  - Android 12 ve üzerinde, sistemde pencere bulanıklığı açıksa cam görünümü kullanılır ve sistemin açık veya koyu temasını izler. Pil tasarrufu gibi durumlarda bulanıklık yoksa kapağın düz rengi kullanılır.
 - **ColorOS kilit ekranı sözleri**: Deneyseldir; Root veya Shizuku gerektirir ve ROM desteğine bağlıdır.
 
 ### 🎙️ Şarkı tanıma
 
 **Keşfet** sayfasının sağ üstündeki mikrofon simgesine dokunun. Üç dinleme yolu vardır:
 
-- **Mikrofon**: çevrenizde çalan şarkıyı dinler. NeriPlayer çalıyorsa duraklatılır, dinleme bitince devam eder. Birlikte Dinle odasında duraklatılmaz, yoksa bütün oda dururdu.
+- **Mikrofon**: çevrenizde çalan şarkıyı dinler. NeriPlayer çalıyorsa duraklatılır ve kendiliğinden yeniden başlamaz; devam etmek için oynat düğmesine dokunun. Birlikte Dinle odasında duraklatılmaz, yoksa bütün oda dururdu.
 - **Diğer uygulamalar**: telefondaki başka bir uygulamanın sesini dinler, Android 10 ve üzeri gerekir. Sistem ekran paylaşımı için sorar; görüntü değil, yalnızca ses kullanılır. İzin verdikten sonra diğer uygulamaya geçip şarkıyı çalın, sonuç bildirimle gelir. Bazı uygulamalar seslerinin kaydedilmesine izin vermez, o zaman mikrofonu kullanın.
 - **Dosya**: bir ses veya video dosyası seçin. Yalnızca ilk dakikası kullanılır.
 
@@ -134,13 +142,14 @@ Tanıma hizmeti şimdilik NetEase Cloud Music'tir ve oturum açmak gerekmez. Kı
   - Oturum açma ve ağ bağlantısı gerektirir.
   - Şarkı Bilibili'ye veya yerel sese geçtiğinde ve NetEase'ten indirilen şarkılarda da kullanılabilir.
 - **Kategoriye göre gezinme**: Yerel, favoriler, NetEase Cloud Music, YouTube Music ve Bilibili girişleri. YouTube Music tamamen devre dışı bırakılabilir ve Bilibili müzikleri yalnızca ana sayfadan gizlenebilir.
-- **NetEase podcast'leri**: Kitaplıkta kendi sekmeleri vardır. **Abonelikler**, oturum açılan hesabın takip ettiklerini gösterir ve kaç yeni bölüm olduğunu belirtir. **Keşfet** bölümünde oturum açmadan kategorilere göz atabilir, podcast ve bölüm arayabilirsiniz. Bölümler diğer şarkılar gibi çalınır, indirilir ve çalma listelerine eklenir. Abone olmak veya abonelikten çıkmak NetEase hesabını da değiştirir. Hangi yenilikleri gördüğünüz yalnızca bu cihazda tutulur.
+- **NetEase podcast'leri**: Varsayılan olarak kapalıdır. Ana sayfada, kitaplıkta ve aramada görünmeleri için **Ana sayfa ve kitaplık → Başlangıç ve giriş** altında **NetEase podcast'leri** seçeneğini açın. Keşfet sayfasında **NetEase podcast'leri** seçeneğine geçerek oturum açmadan kategorilere göz atabilir, podcast ve bölüm arayabilirsiniz. Kitaplıktaki **NetEase podcast'leri** sekmesi, oturum açılan hesabın takip ettiklerini gösterir ve kaç yeni bölüm olduğunu belirtir. Uzunluğu ne olursa olsun bir bölüm kaldığınız yerden devam eder ve listede nerede kaldığınız yazar. Oynatıcı bunu bildirir; baştan dinlemek için **Baştan çal**'a dokunun. Bu davranış, oynatma ayarlarındaki **Oynatma konumunu hatırla** seçeneğine bağlıdır. Bölümler diğer şarkılar gibi çalınır, indirilir ve çalma listelerine eklenir. Abone olmak veya abonelikten çıkmak NetEase hesabını da değiştirir. Hangi yenilikleri gördüğünüz yalnızca bu cihazda tutulur.
+- **Son çalınan**: Çalma listesi, albüm, sanatçı veya podcast en son çaldığınız şarkıda açılır ve o satır işaretlenir; uzun seslerde ve podcast'lerde nerede kaldığınız yazar. Şarkı zaten görünüyorsa veya listeyi kendiniz kaydırdıysanız liste yerinde kalır.
 - **Ana sayfa keşfi**: Yerel ana sayfa listeleri, günlük seçimleri, radar çalma listelerini ve NetEase podcast'lerini gösterir. İstemediğiniz bölümleri **Ana sayfa ve kitaplık** altında kapatabilirsiniz. Uluslararası ana sayfada hangi tür YouTube Music önerilerinin görüneceğini seçmek için **Ana sayfa ve kitaplık → Size özel öneriler** bölümünü açın ve parçaları, çalma listelerini, albümleri veya sanatçıları açıp kapatın. Her ana sayfa kendi düzenini korur.
 - **Arama**: NetEase Cloud Music, Bilibili ve YouTube Music'te sayfalama özellikli platform bazlı arama.
 - **Şarkı sözüyle arama**: Kitaplık → Yerel → Çalma listeleri altındaki arama kutusuna bir söz yazın. Önce cihazda kayıtlı sözler aranır; hiçbir şey bulunamazsa söz NetEase Cloud Music'e, gerekirse QQ Music'e gönderilir ve dönen şarkı adları çalma listelerinizde aranır. Çevrimdışı modda ve “Yalnızca cihazdaki müzik” açıkken hiçbir şey gönderilmez.
 - **Bağlantı tanıma**: NetEase Cloud Music, Bilibili ve YouTube Music içeriklerini çözümlemek için başlık veya kısa bağlantı içeren bir paylaşım metni yapıştırın.
 - **İçe aktarma ve toplu kapak görseli**: Paylaşım içe aktarma ve klasör tarama, ayrıca yerel şarkılar için tek dokunuşla toplu şarkı sözü ve kapak görseli eşleştirme ve gömme.
-- **Toplu şarkı bilgisi tamamlama**: Her çalma listesinin üstündeki giriş, Bilibili video başlıklarından şarkıyı tanıyıp şarkı adını, sanatçıyı, kapağı, sözleri ve çeviriyi tamamlar. İstenirse vokali dinleyerek uygun sözleri seçer ve kelime zamanı üretir. Sonuçlar kaydedilmeden önce tek tek denetlenebilir, özgün başlık ve kapak geri getirilebilir. Platform listelerindeki şarkılar için kaydedilen ad ve kapaklar yalnızca bu cihazda kalır, eşitlenmez. Eşleştirme sürerken şarkılar kaydedilebilir, denetlenecek ve diğerleri olarak ayrılır; aynı anda işlenen şarkı sayısı değiştirilebilir.
+- **Toplu şarkı bilgisi tamamlama**: Yalnızca yerel çalma listelerinde kullanılabilir. Üst çubuktaki parıltı simgesine dokunun veya birden fazla şarkı seçip diğer seçenekler menüsünden “Şarkı bilgilerini düzenle”yi seçin. Bu araç Bilibili video başlıklarından şarkıyı tanıyıp şarkı adını, sanatçıyı, kapağı, sözleri ve çeviriyi tamamlar. İstenirse vokali dinleyerek uygun sözleri seçer ve kelime zamanı üretir. Sonuçlar kaydedilmeden önce tek tek denetlenebilir, özgün başlık ve kapak geri getirilebilir. Buluttaki bir çalma listesindeki şarkılar için bu özelliği kullanmak istiyorsanız önce şarkıları yerel bir çalma listesine ekleyin. Eşleştirme sürerken şarkılar kaydedilebilir, denetlenecek ve diğerleri olarak ayrılır; aynı anda işlenen şarkı sayısı değiştirilebilir.
 - **Yerel sanatçılar ve çalma listeleri**: Sıralama, blok ekleme ve silme işlemleri için geri alma özelliğiyle görünen sanatçıya göre gruplandırılır.
 - **Birden çok şarkıyla işlem yapma**: Çalma listesi, albüm, podcast, çalma geçmişi, indirme yöneticisi veya müzik sunucusunda bir şarkıya uzun basıp şarkıları seçin. Altta bir çubuk açılır.
   - **Sırada çal** ve **Kuyruğa ekle** hepsini tek seferde ekler. Sayfadaki sıra korunur, kuyrukta zaten bulunan şarkılar yeni yerine taşınır, çalan şarkı yerinde kalır.
@@ -152,6 +161,7 @@ Tanıma hizmeti şimdilik NetEase Cloud Music'tir ve oturum açmak gerekmez. Kı
 ### ⬇️ İndirmeler, önbellek ve depolama
 
 - **Uygulama içi indirmeler**: Devam ettirme ve başlangıç kurtarma özellikli çok platformlu ses indirme, varsayılan olarak 6 eşzamanlı indirme (1–8 arası ayarlanabilir).
+- **Favorileri otomatik indir**: **Ayarlar → İndirmeler** bölümünden açılır; “Favori müziklerim” listesine yeni eklenen şarkılar Wi-Fi üzerinden kendiliğinden indirilir. Varsayılan olarak kapalıdır. Açarken listede zaten bulunan şarkıları da indirmeyi seçebilirsiniz.
 - **Özel dizin**: SAF dizini ve dosya adı şablonları; değiştirdiğinizde mevcut indirmeler taşınır.
 - **Önbellek sınırı**: Ses önbelleği varsayılan olarak 1 GB ile sınırlandırılmıştır.
 - **Son çalınan şarkıları sakla**: 0–1000 parça kaydırıcısı son çalınan şarkıları korur; geçerli parça her zaman korunur.
@@ -160,6 +170,8 @@ Tanıma hizmeti şimdilik NetEase Cloud Music'tir ve oturum açmak gerekmez. Kı
 
 ### 🔄 Senkronizasyon, istatistikler ve yedekleme
 
+- **NetEase şarkı favorileri senkronizasyonu**: **Ayarlar → Hesaplar → Platformlar arası senkronizasyon** bölümünde NetEase şarkılarının favorilere nerede ekleneceğini seçin: yalnızca cihazda, yalnızca NetEase'de veya ikisinde birden. İki taraflı senkronizasyon önce mevcut favorileri birleştirir, sonra ekleme ve çıkarmaları eşitler. Uygulamaya döndüğünüzde yenilenir, aynı ayardan elle de başlatabilirsiniz.
+- **NetEase liste senkronizasyonu**: Oturum açtıktan sonra aynı sayfada ayrıca açılır. Bir çalma listesini favorilere eklediğinizde veya çıkardığınızda değişiklik önce cihaza kaydedilir, sonra NetEase'de de yapılır. Mevcut favoriler gönderilmez, toplu silme yalnızca cihazı etkiler. Çevrimdışıyken veya hata olursa cihazdaki değişiklik kalır, kendiliğinden yeniden denenmez.
 - **GitHub / WebDAV senkronizasyonu**: Çalma listeleri, favoriler, son çalınanlar, silme kayıtları ve oynatma istatistikleri kendi sahip olduğunuz uzak sunucularda saklanır.
 - **Oynatma istatistikleri**: Parça, sanatçı ve albüm sıralamalarını, dinleme günlerini ve hafta içi gün ve saate göre dinlemeleri keşfedin. Güne, haftaya, aya, yıla veya özel bir tarih aralığına göre göz atın. Senkronizasyon etkinken kaydedilen saatlik toplamlar cihazlar arasında kullanılabilir. Her dinleme aralığının kesin başlangıç ve bitiş zamanları yalnızca onu kaydeden cihazda kalır.
 - **Müzik ruh halleri** bir şarkıda birden fazla olabilir. Cihazdaki analiz, sesin yanı sıra Çince, Japonca, İngilizce ve Korece şarkı sözlerindeki yaygın ifadeleri de değerlendirir. Şarkı sözleri yoksa başlık yalnızca yardımcı bir ipucu sağlar. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler. Eşitleme açıkken tanınan ruh halleri, etiketler ve tempo dinleme istatistikleriyle birlikte diğer cihazlara taşınır; şarkıların yeniden analiz edilmesi gerekmez. Doruk noktalarının yeri yine her cihazda ayrı bulunur.
@@ -182,6 +194,8 @@ Tanıma hizmeti şimdilik NetEase Cloud Music'tir ve oturum açmak gerekmez. Kı
 
 - **TV ve araçta modlar**: Ayarların Modlar bölümünden kurulur ve yönetilir; LX Music kaynak betikleri de buradan kurulur. “Telefondan gönder” seçeneğini seçip kodu tarayın, ardından telefonunuzda dosyayı seçin veya bağlantıyı yapıştırın (iki cihaz aynı ağda olmalıdır). Kurulumdan önce izinler yine tek tek gösterilir. Modların Ana Sayfa ve Keşfet için eklediği düğmeler büyük ekranda Ana Sayfa ve Ara sayfalarında bir sıra olarak görünür; Kitaplık için ekledikleri sayfaların her biri orada ayrı bir bölüm olur.
 - **Arayüzü değiştirme**: Uygulama telefon, TV veya araç arayüzünü kendisi seçer. Yanlış seçerse tema ve görünüm ayarlarındaki Arayüz seçeneğinden, TV ve araç arayüzünde ise ayarların Arayüz bölümünden değiştirebilirsiniz.
+- **Kaydırırken mini oynatıcıyı gizle**: **Ayarlar → Tema ve ekran** bölümünden açılır, varsayılan olarak kapalıdır. Aşağı kaydırınca alttaki oynatma kartı gizlenir; yukarı kaydırınca, sayfa değiştirince veya başa dönünce yeniden görünür. Birden çok şarkı seçerken görünür kalır.
+- Yatay konumda sistem gezinme çubuğu varsayılan olarak görünür. Tabletlerde **Ayarlar → Tema ve ekran** bölümünden “Yatayda sistem gezinme çubuğunu gizle” seçeneğini açabilirsiniz. Bu seçenek araç ekranında da görünüyorsa kapalı bırakın; araç denetimlerine ulaşmak için o çubuk gerekir.
 
 ### 👥 Birlikte Dinle
 
@@ -213,6 +227,8 @@ Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 - **Çevrimdışı mod**: Ağ durumunu algılar ve çevrimdışıyken yalnızca yerel dosyaları ve önbelleği kullanır.
 - **Güvenli mod**: Bir JVM / Native çökmesi veya sistem ANR'sinden sonra günlükleri dışa aktarmak için güvenli moda girin.
 - **Geliştirici modu**: Hata ayıklama problarını ve günlük görüntüleyiciyi etkinleştirmek için sürüm numarasına 7 kez dokunun. TV ve araç arayüzlerini telefonda da gösterebilir.
+- **Uygulama güncellemeleri**: **Ayarlar → Hakkında → Uygulama güncellemeleri** bölümünden istediğiniz zaman elle denetleyebilir, Kararlı, Gecelik veya CI derlemeleri kanalını seçebilirsiniz. Otomatik kontrol varsayılan olarak kapalıdır; ilk kurulumda veya bu sayfada açılır ve yalnızca kararlı sürümlere bakar. Önce yalnızca değişen kısım indirilir. Kurulumdan önce SHA-256 denetlenir, sorun olursa tam paket kullanılır.
+- **GitHub'a ulaşılamadığında**: Uygulama önce GitHub'ın diğer indirme adresini dener. O da olmazsa GitHub proxy'sini açmak isteyip istemediğinizi sorar. Proxy varsayılan olarak kapalıdır. Açıkken indirmeler proxy üzerinden veya doğrudan GitHub'dan yapılır. Yalnızca uygulama güncellemeleri ile karaoke ve kelime zamanlaması dosyaları için kullanılır. Üçüncü taraflar işletir; IP adresinizi ve indirdiğiniz dosyaları görebilirler. Bu dosyalardan biri GitHub'a ulaşılamadığı için indirilemezse hatanın altında proxy'yi açan bir düğme çıkar. Uygulama güncellemeleri sayfasında proxy'yi açıp kapatabilir veya kendi proxy adresinizi yazabilirsiniz (https, GitHub bağlantısının önüne eklenen türden). TV'de ikisi de **Ayarlar → Hakkında** altındadır. İnternet yoksa veya cihazın saati yanlışsa bu ayrıca söylenir, çünkü proxy bunları çözmez.
 
 ---
 
@@ -263,9 +279,15 @@ Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 ### Yerel Sesler
 
 - Paylaş / aç ile içe aktarma, cihaz ve klasör tarama ve oynatma.
+- **Kitaplık → Yerel → Klasörler** bölümünde klasör ekleyin veya bütün cihazı tarayın, sonra klasöre, albüme veya sanatçıya göre gezinin. NetEase'e ait olduğu anlaşılan şarkılar indirilmiş olarak görünür.
+- Güncellemeden sonra şarkılar bulunuyor ama çalınmıyorsa önce yerel müziği okuma iznini denetleyin, sonra aynı klasörü yeniden tarayın. Sistem medya kitaplığı yeniden oluşturulduğunda aynı yoldaki şarkıların oynatma adresi yenilenir; liste sırası ve düzenlemeleriniz korunur. Uygulamayı kaldırmanız veya dosyaları silmeniz gerekmez.
+- Klasör ve albüm sayfaları çalma listeleri gibi sıralanır: dosya adı, şarkı adı, süre, çalınma sayısı ve başkaları. Birden çok şarkı seçince sürükleyebilir veya belirli bir yere taşıyabilir, kendi sıranızı kaydedebilir veya içe aktarabilirsiniz. Her sayfa kendi sırasını hatırlar.
+- İlk içe aktarmadan sonra kitaplık kendiliğinden güncellenir: uygulama açılınca, Klasörler sayfası açılınca veya sistem medya kitaplığı değişince. Yeni ses dosyaları eklenir, değişen etiketler yeniden okunur, dosyası artık olmayan kayıtlar çıkarılır. Seçmediğiniz veya çıkardığınız şarkı ve klasörler geri eklenmez; diğer çalma listelerine ve dosyalara dokunulmaz. **Ayarlar → Genel → Yerel müziği otomatik güncelle** seçeneğiyle kapatılır.
 - Sanatçı gruplama, paylaşım ve çalma listesi yönetimi.
+- **Otomatik eşitleme kaynakları**: Kendi oluşturduğunuz bir yerel çalma listesinde eşitleme simgesine dokunun (veya Kitaplık'ta listenin menüsünden açın) ve oturum açtığınız hesaplardaki bir veya birkaç NetEase listesini ve Bilibili favori klasörünü bağlayın. Liste açıldığında, uygulamaya dönüldüğünde ve arka planda belirli aralıklarla güncellenir; kaynağa eklenen şarkılar eklenir, çıkarılanlar çıkarılır. Elle eklediğiniz şarkılar kalır; çıkarıp yeniden eklediğiniz ve başka bir cihazda da eklediğiniz şarkılar buna dahildir. Bir kaynak okunamazsa veya eksik okunursa hiçbir şarkı silinmez. Listeden sildiğiniz eşitlenmiş şarkılar kendiliğinden geri gelmez; geri getirmek için kaynağın bağlantısını kaldırıp yeniden seçin. Platformdan kaldırılmış şarkılar eklenmez, daha önce eşitlenenler listede kalır. Bağlantıyı kaldırırken yalnızca o kaynaktan gelen şarkıların kalıp kalmayacağını seçebilirsiniz.
+- **Yeni şarkıları NetEase’e ekle**. Otomatik eşitlemede kendi NetEase listeniz için bu seçeneği açın. Yalnızca bu cihazda yeni eklenen NetEase şarkıları gönderilir. Ortak şarkılar NetEase’den kaldırıldığında başka bir kaynakta yoksa yerel listeden de kaldırılır. Yerel silme NetEase’i etkilemez. Eşitlemeyi veya kaynağı kapatmak ya da bağlantıyı kesmek bekleyen eklemeleri iptal eder.
 
-Çevrimiçiyken, hangi bölümün çalınacağını seçmek için **My Favorites** (Favorilerim) içindeki veya yerel bir çalma listesindeki masaüstünden senkronize edilmiş çok parçalı bir Bilibili videosuna dokunun.
+Çevrimiçiyken, hangi bölümün çalınacağını seçmek için “Favori müziklerim” içindeki veya yerel bir çalma listesindeki masaüstünden senkronize edilmiş çok parçalı bir Bilibili videosuna dokunun.
 
 ---
 
@@ -280,19 +302,19 @@ Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 4. Kategorileri değiştirmek arama sorgunuzu korur; bir albümün içinde arama yapmak yalnızca o albümü filtreler.
 5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da bir çalma listesine ekleyin. Listeye ekleme ekranında uygulamadaki listeler ve şarkının sunucusunda değiştirebildiğiniz listeler görünür. Çalma listeleri kategorisinde sunucuda yeni liste oluşturabilir, listenin sağ üstündeki menüden adını değiştirebilir, paylaşabilir veya silebilir, şarkıları seçip kaldırabilirsiniz. Şarkı menüsündeki puan sunucuda saklanır. Bu değişiklikler hemen sunucuya yazılır ve diğer istemcilerde de görünür. Favoriler varsayılan olarak yalnızca uygulamada kalır. Favoriler kategorisinde veya **Ayarlar → Hesaplar** altında müzik sunucusu favori eşitlemesini açarsanız favorileriniz ile sunucuda yıldızlanan şarkılar aynı kalır: ilk eşitleme iki listeyi birleştirir, sonrasında bir taraftaki değişiklik diğerini de değiştirir.
 6. Şarkı sözleri önce sunucunun yapılandırılmış şarkı sözlerinden, ardından standart şarkı sözü uç noktasından gelir.
-7. Bir şarkıya uzun basın veya birkaç şarkı seçin, ardından **Download to local** (Yerele indir) seçeneğini seçin. Sunucu izin veriyorsa dosyalar orijinal biçimini korur; indirme yöneticisinde ilerleme ve yeniden denemeler yer alır.
+7. Bir şarkıya uzun basın veya birkaç şarkı seçin, ardından **İndir** seçeneğini seçin. Sunucu izin veriyorsa dosyalar orijinal biçimini korur; indirme yöneticisinde ilerleme ve yeniden denemeler yer alır.
 8. Tamamlanan indirmeler **Yerel müzik → İndirildi** altında görünür ve çevrimdışı olarak veya profili kaldırdıktan sonra bile çalınabilir kalır.
 
 **Nasıl çalışır**
 
-- **Dizin önbelleği**: Bir profili açmak tam albüm, şarkı ve sanatçı dizinlerini yükler ve önbelleğe alır. Aramalar yerel dizinleri kullanır ve önbellek 24 saat boyunca yeniden kullanılır.
+- **Dizin önbelleği**: Bir profili açmak tam albüm, şarkı ve sanatçı dizinlerini yükler ve önbelleğe alır. Aramalar yerel dizinleri kullanır. Albümler, şarkılar ve sanatçılar 24 saat boyunca yeniden kullanılır. Çalma listeleri ve favoriler bir dakika sonra yeniden okunur; başka bir istemcide yaptığınız değişiklik, sayfayı yeniden açınca görünür.
 - **Manuel yenileme**: Kütüphane değişikliklerinden sonra yenileyin; başarısız bir yenileme mevcut dizinleri korur.
 - **Medya yükleme**: Önbellek yalnızca meta verileri tutar. Kapak görselleri isteğe bağlı olarak yüklenir ve sesler oynatma veya indirme sırasında getirilir.
 - **Sanatçı görselleri**: Önce sunucu görselleri, aksi takdirde sanatçının kapağı olan son şarkısının kapağı kullanılır.
 - **Kimlik bilgileri**: Profiller ve parolalar şifrelenmiş yerel depolamada tutulur ve senkronizasyonla taşınmaz.
 - **Düzenleme**: Yalnızca ad ve parola değiştirilebilir. Yeni bir adres veya kullanıcı adı yeni bir profil gerektirir ve mevcut çalma listesi girişleri taşınmaz.
 - **Kapak görseli senkronizasyonu**: Kapaklar kimlik doğrulama parametreleri olmadan uç nokta URL'leri olarak senkronize edilir; özel sunucular yine de oturum açma gerektirir.
-- **Birden fazla cihaz**: Aynı adres ve kullanıcı adına sahip başka bir Android cihaz bu kapakları yükleyebilir. Masaüstü istemcileri şimdilik yalnızca URL'leri saklar.
+- **Birden fazla cihaz**: Aynı adres ve kullanıcı adı eklendiğinde başka bir Android cihaz veya masaüstü uygulaması da bu kapakları yükleyebilir.
 
 Protokol ve istemci davranışı için [API sözleşmesine](./music-server-api.md) (Çince) bakın.
 
@@ -360,7 +382,7 @@ Her modun sayfasından kodu açılıp düzenlenebilir, kaydedince hemen geçerli
 
 **Bir sorun çıkarsa**
 
-Üç kez hata veren mod kapatılır, nedeni sayfasında yazar. Uygulama açılamazsa güvenli mod gelir ve oradan bütün modlar tek düğmeyle kapatılır.
+On dakika içinde üç kez yanıt vermeyen, belleğini dolduran veya çalıştığı süreci çökerten mod kapatılır. Sıradan betik hataları yalnızca günlüğe yazılır. Uygulamayı çökerten mod da bir sonraki açılışta kapatılır. İki durumda da bir pencere modun adını ve nedenini gösterir. Ayarları ve verileri korunur, modu sayfasından yeniden açabilirsiniz. Uygulama hangi mod olduğunu bilemezse güvenli mod açılır ve o sırada kullanılan modları listeler. Yalnızca onları veya bütün modları kapatabilirsiniz.
 
 ---
 

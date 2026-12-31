@@ -57,4 +57,5 @@
     <plurals name="playlist_meta_song_count">
         <item quantity="other">%d 首</item>
     </plurals>
+    <string name="playlist_last_played">上次播放</string>
 </resources>

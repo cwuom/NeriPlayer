@@ -48,7 +48,7 @@ internal class AppModHome(private val settings: SettingsRepository, private val 
         HomeMajorSectionIds.RADAR to settings.homeCardRadarFlow,
         HomeMajorSectionIds.RECOMMENDED to settings.homeCardRecommendedFlow,
         HomeMajorSectionIds.BILIBILI to settings.homeCardBilibiliFlow,
-        HomeMajorSectionIds.PODCAST to settings.homeCardPodcastFlow
+        HomeMajorSectionIds.PODCAST to settings.homePodcastShownFlow
     ).filterOn()
 
     private suspend fun Map<String, Flow<Boolean>>.filterOn(): Set<String> = filter { (_, on) -> on.first() }.keys

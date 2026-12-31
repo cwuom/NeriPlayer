@@ -57,4 +57,5 @@
     <plurals name="playlist_meta_song_count">
         <item quantity="other">%d lagu</item>
     </plurals>
+    <string name="playlist_last_played">Terakhir diputar</string>
 </resources>

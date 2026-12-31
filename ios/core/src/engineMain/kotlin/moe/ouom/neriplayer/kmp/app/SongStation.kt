@@ -77,15 +77,15 @@ internal class SongStation<Mode : Any>(
     suspend fun start(mode: Mode) = withContext(scope.coroutineContext[ContinuationInterceptor]!!) {
         if (player.room?.isActive == true) throw NeriException(ErrorKind.UNAVAILABLE, "stations are off while listening together")
         val before = player.current.queue
-        val pauses = player.pauses
+        val intent = player.intent
         val account = accountOf(mode) ?: throw NeriException(ErrorKind.UNAVAILABLE, "the station is not available")
         val mine = ++turn
         current.value = StationState(mode, isStarting = true)
         try {
             val batch = collect(mode, emptySet(), emptyList())
             if (turn != mine) return@withContext
-            // 取歌的这段时间用户可能已经点了别的歌，不能再盖掉；按了暂停的不能再响。退出登录或者收回了权限也不再开始
-            if (player.current.queue.songs != before.songs || player.pauses != pauses || accountOf(mode) != account) return@withContext settle()
+            // 取歌的这段时间用户可能已经点了别的歌、切了歌，不能再盖掉；按了暂停、拔了耳机的不能再响。退出登录或者收回了权限也不再开始
+            if (player.current.queue.songs != before.songs || player.intent != intent || accountOf(mode) != account) return@withContext settle()
             batch.use()
             val songs = batch.songs
             if (songs.isEmpty()) throw NeriException(if (batch.isAllHeld) ErrorKind.DISLIKED else ErrorKind.UNAVAILABLE, "the station returned no songs")

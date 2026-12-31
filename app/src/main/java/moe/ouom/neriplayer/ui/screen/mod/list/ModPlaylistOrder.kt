@@ -23,11 +23,7 @@ internal class ShownPlaylist(val source: String, val id: String, val title: Stri
 @Composable
 internal fun modsArrangePlaylists(): Boolean = playlistArranger() != null
 
-/** 让模组整理打开的歌单。先照原样显示，模组答了再换上；没有模组要整理时原样返回 */
-@Composable
-internal fun rememberModPlaylist(playlist: ShownPlaylist, songs: List<SongItem>): List<SongItem> = rememberArrangedPlaylist(playlist, songs).items
-
-/** 和 [rememberModPlaylist] 一样，还能看出模组是不是已经答完了现在这份 */
+/** 让模组整理打开的歌单。先照原样显示，模组答了再换上，看得出是不是已经答完了现在这份；没有模组要整理时原样返回 */
 @Composable
 internal fun rememberArrangedPlaylist(playlist: ShownPlaylist, songs: List<SongItem>): ArrangedList<SongItem> {
     val by = playlistArranger() ?: return ArrangedList(songs, settled = true)
@@ -37,11 +33,11 @@ internal fun rememberArrangedPlaylist(playlist: ShownPlaylist, songs: List<SongI
 /** [settled] 为 false 时模组还没答完，[items] 是原样或者上一次排好的 */
 internal class ArrangedList<T>(val items: List<T>, val settled: Boolean)
 
-/** 列表里放的不是歌曲对象的歌单 */
+/** 和 [rememberArrangedPlaylist] 一样，列表里放的不是歌曲对象 */
 @Composable
-internal fun <T : Any> rememberModPlaylistOf(playlist: ShownPlaylist, items: List<T>, asSong: (T) -> SongItem): List<T> {
-    val by = playlistArranger() ?: return items
-    return rememberArranged(playlist, by, items) { by.lists.playlistOf(playlist.source, playlist.id, playlist.title, items, asSong) }.items
+internal fun <T : Any> rememberArrangedPlaylistOf(playlist: ShownPlaylist, items: List<T>, asSong: (T) -> SongItem): ArrangedList<T> {
+    val by = playlistArranger() ?: return ArrangedList(items, settled = true)
+    return rememberArranged(playlist, by, items) { by.lists.playlistOf(playlist.source, playlist.id, playlist.title, items, asSong) }
 }
 
 /** 现在会整理这类列表的模组。换了版本、授权或设置就不相等，之前的答案要重新问 */

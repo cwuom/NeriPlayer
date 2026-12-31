@@ -9,7 +9,11 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.LastPlayedSong
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
+import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalFilesCurationEntry
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -122,6 +126,7 @@ import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.playlist.detail.HintedSongLine
 import moe.ouom.neriplayer.ui.screen.mod.place.localArtistSubject
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
@@ -373,7 +378,8 @@ fun LocalArtistDetailScreen(
                                     contentDescription = stringResource(CoreCommonR.string.cd_search_songs)
                                 )
                             }
-                            PlaylistToolActions(songs, MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
+                            LocalFilesCurationEntry(songs, MaterialTheme.colorScheme.primary)
+                            PlaylistDownloadAction(MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
                             HapticIconButton(
                                 enabled = displayedSongs.isNotEmpty(),
                                 onClick = {
@@ -488,6 +494,7 @@ fun LocalArtistDetailScreen(
                         toggleSelect(song)
                     }
                 },
+                lastPlayed = rememberLastPlayedSong(baseSongs),
                 offlineMode = offlineMode,
                 modifier = Modifier.padding(padding)
             )
@@ -570,9 +577,11 @@ internal fun LocalArtistDetailContent(
     onToggleSelect: (SongItem) -> Unit,
     onLongClick: (SongItem) -> Unit,
     offlineMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lastPlayed: LastPlayedSong? = null
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
+    AutoScrollToLastPlayedOnce(listState, lastPlayed, displayedSongs, itemsBefore = 1, scrollKey = title, searching = searchQuery.isNotBlank())
     CreatorDetailAdaptiveLayout(
         tabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600,
         miniPlayerHeight = miniPlayerHeight,
@@ -653,7 +662,8 @@ internal fun LocalArtistDetailContent(
                         },
                         onLongClick = { onLongClick(song) },
                         onToggleSelect = { onToggleSelect(song) },
-                        offlineMode = offlineMode
+                        offlineMode = offlineMode,
+                        hint = lastPlayed?.hintFor(song.stableKey())
                     )
                 }
             }
@@ -691,7 +701,8 @@ internal fun LocalArtistSongRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleSelect: () -> Unit,
-    offlineMode: Boolean
+    offlineMode: Boolean,
+    hint: String? = null
 ) {
     val context = LocalContext.current
     val coverUrl = rememberSongDisplayCoverUrl(
@@ -758,10 +769,12 @@ internal fun LocalArtistSongRow(
 
         Column(Modifier.weight(1f)) {
             SongTitle(song, MaterialTheme.typography.titleMedium)
-            SongDownloadSubtitle(
-                text = song.displayArtist(),
-                downloaded = downloaded
-            )
+            HintedSongLine(hint, current = false) {
+                SongDownloadSubtitle(
+                    text = song.displayArtist(),
+                    downloaded = downloaded
+                )
+            }
         }
     }
 }

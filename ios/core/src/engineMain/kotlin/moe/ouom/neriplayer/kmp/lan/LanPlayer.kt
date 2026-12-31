@@ -84,6 +84,9 @@ internal class LanPlayer(
 
     /** 声音还没准备好时进度条停在哪 */
     private var heldMs = 0L
+
+    /** 停着时上次说出去的位置，没停着是空的 */
+    private var toldMs: Long? = null
     private var presentation: Pair<String, LanSharedPresentation>? = null
     private var coverJob: Job? = null
     private var ticking: Job? = null
@@ -108,6 +111,7 @@ internal class LanPlayer(
     override fun begin(onCommand: (String, ListenTogetherTrack?, Double) -> Unit, onStop: () -> Unit) {
         isHost = state.hosting
         heldMs = player.positionMs()
+        toldMs = null
         player.takeOver(Controls())
         command = onCommand
         queue = RoomQueue { sendEdit(it) }
@@ -296,9 +300,9 @@ internal class LanPlayer(
     private suspend fun prepare(output: LanAudio, source: Incoming, sound: LanSound, positionMs: Long): String? {
         // 自己找来的那份已经在手上时，换个位置就行，不用再取一遍
         val needsOwn = sound.file == null && sound.mimeType.substringBefore(';') in FOREIGN_FORMATS && output.heldMediaId != sound.mediaId
-        val wasKept = !isHost && output.isOwnCopyHeldBack && output.heldMediaId == sound.mediaId
+        val wasKept = !isHost && output.holdsOwnCopy && output.heldMediaId == sound.mediaId
         var problem = if (needsOwn) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
-        // 通话中留下的那份，地址可能已经过期。真的装不上时清掉它，重新找一次
+        // 之前找来的那份，地址可能已经过期，或者断在了通话中间。真的装不上时清掉它，重新找一次
         if (wasKept && incoming === source && problem !in STILL_AT_HAND) {
             output.clear()
             problem = "AUDIO_FORMAT"
@@ -444,7 +448,13 @@ internal class LanPlayer(
             else -> PlaybackStatus.PAUSED
         }
         val duration = output.durationMs.takeIf { it > 0 && shownMediaId == output.mediaId } ?: player.current.song?.durationMs ?: 0
-        player.reflect { if (it.status == status && it.durationMs == duration) it else it.copy(status = status, durationMs = duration) }
+        // 停着时位置只会被拖动。锁屏和歌词平时不来问位置，要当成跳转告诉它们
+        val stoppedMs = positionMs().takeIf { status == PlaybackStatus.PAUSED }
+        val seeks = if (stoppedMs != null && toldMs != null && stoppedMs != toldMs) 1 else 0
+        toldMs = stoppedMs
+        player.reflect {
+            if (it.status == status && it.durationMs == duration && seeks == 0) it else it.copy(status = status, durationMs = duration, seeks = it.seeks + seeks)
+        }
     }
 
     // endregion
@@ -529,13 +539,17 @@ internal class LanPlayer(
 
     /** 别的成员拿不到这台设备上的文件，只有房主能放自己手机和服务器里的歌 */
     private fun offer(song: Song): ListenTogetherTrack? = songs.track(song)?.takeIf { track ->
-        isHost || (track.channelId != ListenTogetherChannels.LOCAL && track.channelId != LanSongs.SERVER) ||
-            queue?.shown?.entries?.any { it.track.stableKey == track.stableKey } == true
+        canAdd(track) || queue?.shown?.entries?.any { it.track.stableKey == track.stableKey } == true
     }
+
+    private fun canAdd(track: ListenTogetherTrack) = isHost || (track.channelId != ListenTogetherChannels.LOCAL && track.channelId != LanSongs.SERVER)
 
     private fun request(intent: String, positionSeconds: Double = positionSeconds()) = command(intent, currentTrack(), positionSeconds)
 
     private inner class Controls : PlaybackDirector {
+        /** 被来电打断的时候，房间是不是在放 */
+        private var wasPlaying = false
+
         override fun positionMs(): Long = this@LanPlayer.positionMs()
         override val canSeek: Boolean get() = state.canSeek
 
@@ -558,6 +572,7 @@ internal class LanPlayer(
 
         override fun insertNext(songs: List<Song>) = insert(songs, isNext = true)
         override fun append(songs: List<Song>) = insert(songs, isNext = false)
+        override fun canAppend(songs: List<Song>) = songs.all { song -> this@LanPlayer.songs.track(song)?.let(::canAdd) == true }
 
         private fun insert(songs: List<Song>, isNext: Boolean) {
             val tracks = songs.mapNotNull(::offer)
@@ -589,16 +604,20 @@ internal class LanPlayer(
         override fun setShuffled(isOn: Boolean) { queue?.setMode(shuffled = isOn) }
         override fun refresh(songs: List<Song>) = songs.forEach(this@LanPlayer.songs::replace)
 
-        override fun interrupt() = audioFailure("AUDIO_SUSPENDED")
+        override fun interrupt() {
+            if (!state.audioSuspended) wasPlaying = wantsToPlay || isPlaying()
+            audioFailure("AUDIO_SUSPENDED")
+        }
         override fun sleep() = audioFailure("SLEEP_TIMER")
 
-        /** 房间可能在通话中才开始放。到点睡了、拔了耳机的不算，那是这台设备自己不再出声；房主停着就是大家停着 */
-        override val recoversWhenIdle: Boolean get() = !isHost && !state.audioSuspended
+        /** 房间可能在通话中才开始放。到点睡了、拔了耳机的不算，那是这台设备自己不再出声 */
+        override val recoversWhenIdle: Boolean get() = !state.audioSuspended
 
         override fun recover() {
             if (isHost) {
-                if (state.audioSuspended) request("PLAY_PAUSE")
-                return
+                // 来电时大家本来就停着的，只找回自己的声音，不然成员之后按播放，房主也出不了声
+                if (!state.audioSuspended) return
+                return if (wasPlaying) request("PLAY_PAUSE") else session.sync()
             }
             recoveries++
             // 只找回自己的声音，不替大家按播放。房间停着也要说，不然房主下次开始时还当这台没有声音。

@@ -138,7 +138,8 @@ private fun StartCard(context: SettingsCardContext) {
         context.preferences,
         context.scope,
         AutoSettingsKeys.AUTO_SHOW_KEYBOARD,
-        AutoSettingsKeys.EXPLORE_SEARCH_HISTORY_ENABLED
+        AutoSettingsKeys.EXPLORE_SEARCH_HISTORY_ENABLED,
+        AutoSettingsKeys.NETEASE_PODCAST_ENABLED
     )
 }
 

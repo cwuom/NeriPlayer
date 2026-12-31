@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Prévia do widget</string>
     <string name="player_notification_preparing">Preparando a reprodução</string>
     <string name="player_continue">Continuar</string>
+    <string name="player_resumed_at">Retomado em %1$s</string>
+    <string name="player_restart">Do início</string>
     <string name="player_loud_volume_warning_title">Volume talvez alto demais</string>
     <string name="player_loud_volume_warning_message_observed">%1$s está com %2$d%% de volume. Pico: %3$.1f dBFS. Seu limite é %4$d dBFS (%5$s). Continuar?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s está com %2$d%% de volume e pode chegar a %3$.1f dBFS. Seu limite é %4$d dBFS (%5$s). Continuar?</string>
@@ -112,6 +114,7 @@
     <string name="player_playback_waiting_for_network">Você está offline. A reprodução volta quando reconectar.</string>
     <string name="player_playback_waiting_for_storage">O armazenamento foi desconectado. A reprodução volta se você reconectar em até 30 minutos.</string>
     <string name="player_playback_local_file_unavailable">Não foi possível abrir o arquivo desta música. Ele pode ter sido movido ou apagado, ou o armazenamento está desconectado.</string>
+    <string name="player_playback_local_file_retry">Não foi possível ler esta música agora. Tente novamente mais tarde ou verifique a pasta original de novo.</string>
     <string name="player_playback_failed_with_code">Falha na reprodução: %1$s</string>
     <string name="player_playback_login_required">É preciso entrar para tocar esta música.</string>
     <string name="player_netease_preview_only">Só há uma prévia nesta plataforma</string>
