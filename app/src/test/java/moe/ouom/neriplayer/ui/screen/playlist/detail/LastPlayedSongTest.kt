@@ -355,7 +355,8 @@ class LastPlayedSongTest {
         play(video(180001L, author = "Somebody else"), "a video of somebody else changes nothing", expected = rows[7])
         play(video(180002L, cid = 7L, author = "From the title"), "a part does not say whose it is", expected = null)
         rule.runOnIdle { hasMore = false }
-        rule.waitUntil("everything is loaded", WAIT_MS) { target?.stableKey == rows[7].stableKey() }
+        rule.waitForIdle()
+        assertEquals("everything is loaded", rows[7].stableKey(), target?.stableKey)
     }
 
     @Test
