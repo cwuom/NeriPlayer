@@ -369,8 +369,11 @@ final class AppModel {
     private func accountsChanged(_ state: AccountsState) {
         // 换了人要读，登录失效以后重新登录的同一个人也要读，不然红心一直是灭的
         let isNewLogin = state.netease != nil && state.netease?.isExpired == false && (state.netease?.userId != accounts.netease?.userId || accounts.netease?.isExpired == true || needsLikesSync)
+        let isNewBilibili = state.bilibili != nil && state.bilibili?.userId != accounts.bilibili?.userId
         accounts = state
         if isNewLogin { Task { await syncLikes() } }
+        // 登录以后才读得到视频自己的字幕
+        if isNewBilibili, player.song?.platform == .bilibili { lyrics.contentChanged() }
     }
 
     private func libraryChanged(_ revision: Int64) {
@@ -496,6 +499,7 @@ final class AppModel {
         if online {
             core.player.onNetworkAvailable()
             if needsLikesSync { Task { await syncLikes() } }
+            lyrics.networkReturned()
         }
         together.networkChanged(online: online)
     }

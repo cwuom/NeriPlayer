@@ -1,0 +1,176 @@
+package moe.ouom.neriplayer.kmp
+
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.engine.lyrics.LyricFinder
+import moe.ouom.neriplayer.kmp.bilibili.BiliApi
+import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
+import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.Lyrics
+import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
+import moe.ouom.neriplayer.kmp.lyrics.NeteaseLyricSearch
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.netease.NeteaseApi
+import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+
+/** 一时没读到时顶上来的歌词照常显示，但以后要能换回本来该有的那份 */
+class LyricsCacheTest {
+    private val down = mutableSetOf<String>()
+    private var searches = 0
+    private val site = FakeHttp { request ->
+        if (down.any { it in request.url }) throw NeriException(ErrorKind.OFFLINE, "no network")
+        fun cues(text: String) = """{"body":[{"from":1.0,"to":3.0,"content":"$text"},{"from":3.0,"to":5.0,"content":"$text 2"}]}"""
+        when {
+            "/nav" in request.url -> """{"code":0,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}"""
+            "pagelist" in request.url -> """{"code":0,"data":[{"cid":7}]}"""
+            "ja.json" in request.url -> cues("日本語の字幕")
+            "zh.json" in request.url -> cues("中文字幕")
+            "player/wbi/v2" in request.url -> """{"code":0,"data":{"subtitle":{"subtitles":[$tracks]}}}"""
+            "cloudsearch" in request.url -> """{"code":200,"result":{"songCount":1,"songs":[{"id":5,"name":"晴天","ar":[{"id":1,"name":"周杰伦"}],"al":{"id":2,"name":"叶惠美"},"dt":200000}]}}""".also { searches++ }
+            else -> """{"code":200,"lrc":{"lyric":"[00:01.00]别家的词\n[00:04.50]第二句"}}"""
+        }
+    }
+    private var tracks = """{"id":1,"lan":"ja","lan_doc":"日本語","subtitle_url":"//aisubtitle.hdslb.com/ja.json"},{"id":2,"lan":"zh-Hans","lan_doc":"中文","subtitle_url":"//aisubtitle.hdslb.com/zh.json"}"""
+
+    /** 网易云以外的各家：[down] 里有 others 时连不上，否则都说没有 */
+    private val others = OkHttpClient.Builder().addInterceptor { chain ->
+        if ("others" in down) throw IOException("no network")
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(404).message("").body("".toResponseBody()).build()
+    }.build()
+    private val device = Device("手机") { 1_790_000_000_000L }
+    private val netease = NeteaseApi(NeteaseTransport(site))
+    private val bili = BiliApi(site)
+    private val video = Song(Platform.BILIBILI, "BV1xx411c7mD", "晴天", "周杰伦", durationMs = 200_000)
+
+    /** 重启一次应用：内存里记着的都没了，存下的还在 */
+    private fun opened(preferences: LyricPreferences = LyricPreferences()) =
+        LyricsRepository(device.context.database, netease, bili, SongEditStore(device.context), LyricFinder(NeteaseLyricSearch(netease), others))
+            .also { it.preferences = preferences }
+
+    private suspend fun signIn() = bili.setCookies(mapOf("SESSDATA" to "test"))
+    private suspend fun LyricsRepository.read(song: Song = video): Lyrics = load(song, null)
+    private val Lyrics.first: String? get() = lines.firstOrNull()?.text
+
+    /** 以前的版本不记是不是顶上来的 */
+    private suspend fun forgetWhy() = device.context.database.transaction {
+        execute("UPDATE lyrics_cache SET payload = json_remove(payload, '$.gap')")
+    }
+
+    @Test
+    fun signingInBringsTheSubtitles() = runBlocking {
+        val lyrics = opened()
+        assertEquals(LyricSource.NETEASE, lyrics.read().source)
+        val asked = searches
+        assertEquals(LyricSource.NETEASE, lyrics.read().source)
+        assertEquals(asked, searches, "没登录时不用反复去找")
+        signIn()
+        assertEquals("中文字幕", lyrics.read().first)
+    }
+
+    @Test
+    fun aFailedSubtitleRequestIsAskedAgain() = runBlocking {
+        signIn()
+        down += "player/wbi/v2"
+        assertEquals(LyricSource.NETEASE, opened().read().source)
+        down.clear()
+        assertEquals("中文字幕", opened().read().first)
+        // 以后没有网也还是它
+        down += listOf("http", "others")
+        assertEquals("中文字幕", opened().read().first)
+    }
+
+    /** 想要的那条没读到，别的语言顶上；译文没读到，只有原文 */
+    @Test
+    fun aMissingTrackIsAskedAgain() = runBlocking {
+        signIn()
+        down += "zh.json"
+        assertEquals("日本語の字幕", opened().read().first)
+        down.clear()
+        assertEquals("中文字幕", opened().read().first)
+
+        val japanese = LyricPreferences(subtitleLanguage = "ja")
+        down += "zh.json"
+        assertEquals(listOf("日本語の字幕" to null), opened(japanese).read().lines.take(1).map { it.text to it.translation })
+        down.clear()
+        assertEquals(listOf("日本語の字幕" to "中文字幕"), opened(japanese).read().lines.take(1).map { it.text to it.translation })
+        // 读全了的那份不会被后来缺一截的换掉
+        down += "zh.json"
+        assertTrue(opened(japanese).read().hasTranslation)
+    }
+
+    @Test
+    fun thePreferredSourceComesBack() = runBlocking {
+        signIn()
+        val wanted = LyricPreferences(source = LyricSource.NETEASE)
+        down += "music.163.com"
+        val lyrics = opened(wanted)
+        assertEquals(LyricSource.SUBTITLE, lyrics.read().source)
+        down.clear()
+        lyrics.networkReturned()
+        assertEquals(LyricSource.NETEASE, lyrics.read().source)
+    }
+
+    /** 没有网时找过一次，恢复以后不用等十分钟；真的哪里都没有的，不用反复去问 */
+    @Test
+    fun comingBackOnlineAsksAgainAtOnce() = runBlocking {
+        val local = Song(Platform.LOCAL, "a", "晴天", "周杰伦", durationMs = 200_000)
+        val lyrics = opened()
+        down += listOf("http", "others")
+        assertTrue(lyrics.read(local).lines.isEmpty())
+        down.clear()
+        lyrics.networkReturned()
+        assertEquals("别家的词", lyrics.read(local).first)
+
+        val unknown = local.copy(id = "b", title = "没人知道的歌")
+        assertTrue(lyrics.read(unknown).lines.isEmpty())
+        val asked = searches
+        lyrics.networkReturned()
+        assertTrue(lyrics.read(unknown).lines.isEmpty())
+        assertEquals(asked, searches)
+    }
+
+    /** 已经被旧版本存错的，不清缓存也能换过来；换不到时还给原来的 */
+    @Test
+    fun standInsSavedByOlderVersionsAreReplaced() = runBlocking {
+        opened().read()
+        forgetWhy()
+        signIn()
+        down += listOf("http", "others")
+        assertEquals("别家的词", opened().read().first)
+        down.clear()
+        assertEquals("中文字幕", opened().read().first)
+
+        // 平台自己的歌没有存错的可能，不用重新取
+        val own = song("9")
+        opened().read(own)
+        forgetWhy()
+        down += "http"
+        assertEquals("别家的词", opened().read(own).first)
+        // 没有存过的照旧报错，让界面说明原因
+        assertFailsWith<NeriException> { opened().read(song("10")) }
+        Unit
+    }
+
+    /** 确认没有字幕的视频，找到的那份就是定下来的 */
+    @Test
+    fun aVideoWithoutSubtitlesIsSettled() = runBlocking {
+        signIn()
+        tracks = ""
+        assertEquals(LyricSource.NETEASE, opened().read().source)
+        val asked = site.requests.size
+        assertEquals(LyricSource.NETEASE, opened().read().source)
+        assertEquals(asked, site.requests.size)
+    }
+}

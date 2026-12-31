@@ -48,6 +48,9 @@ class SongLyrics internal constructor(
     fun setPreferences(preferences: LyricPreferences) { repository.preferences = preferences }
 
     /** [embedded] 是本机文件里自带的歌词 */
+    /** 断网时没问到的歌词，联网以后不用再等，马上就能再找 */
+    fun networkReturned() = repository.networkReturned()
+
     @Throws(NeriException::class, CancellationException::class)
     suspend fun load(song: Song, embedded: LyricTexts?): Lyrics = guarded { fromRoom(song) ?: shown(song, embedded) }
 
