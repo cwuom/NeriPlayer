@@ -191,6 +191,7 @@ private fun rememberCustomFontControls(
     onShowMessage: (String) -> Unit
 ): SettingsCustomFontControls {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val visual = bindings.state.appearance.visualBackground
     val onCustomFontChange = bindings.appearanceActions.onCustomFontChange
     return SettingsCustomFontControls(
@@ -205,7 +206,7 @@ private fun rememberCustomFontControls(
             scope.launch {
                 AppFontStorage.deleteManagedFont(context, visual.customFontPath)
                 onCustomFontChange(null, null)
-                onShowMessage(context.getString(moe.ouom.neriplayer.common.R.string.settings_custom_font_reset_done))
+                onShowMessage(resources.getString(moe.ouom.neriplayer.common.R.string.settings_custom_font_reset_done))
             }
         }
     )
