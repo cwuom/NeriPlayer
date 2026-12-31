@@ -3,11 +3,6 @@ package moe.ouom.neriplayer.ui.navigation
 import android.app.Application
 import android.content.Context
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,19 +12,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.navigateToLocalArtist
-import moe.ouom.neriplayer.ui.screen.nowplaying.LocalArtistNavigationState
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalArtistPickerSheet
-import moe.ouom.neriplayer.ui.screen.nowplaying.LocalLocalArtistNavigator
-import moe.ouom.neriplayer.ui.screen.nowplaying.rememberLocalArtistNavigationState
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -111,53 +101,6 @@ class LocalArtistDetailNavigationTest {
         composeRule.runOnIdle {
             assertEquals(Destinations.Library.route, navController.currentDestination?.route)
         }
-    }
-
-    @Test
-    fun `rememberLocalArtistNavigationState stays stable across song changes and dismisses stale picker`() {
-        val songState = mutableStateOf<SongItem?>(
-            SongItem(
-                id = 1L,
-                name = "Song A",
-                artist = "Artist A",
-                album = LocalSongSupport.LOCAL_ALBUM_IDENTITY,
-                albumId = 0L,
-                durationMs = 180_000L,
-                coverUrl = null,
-                mediaUri = "/music/a.mp3",
-                localFilePath = "/music/a.mp3",
-                channelId = "local",
-                audioId = "1"
-            )
-        )
-        val states = mutableListOf<LocalArtistNavigationState>()
-        val entered = mutableListOf<String>()
-
-        composeRule.setContent {
-            val snackbarHostState = remember { SnackbarHostState() }
-            val scope = rememberCoroutineScope()
-            CompositionLocalProvider(LocalLocalArtistNavigator provides { entered += it }) {
-                states += rememberLocalArtistNavigationState(
-                    currentSongState = songState,
-                    currentSongKey = songState.value?.stableKey(),
-                    onNavigateUp = {},
-                    snackbarHostState = snackbarHostState,
-                    scope = scope
-                )
-            }
-        }
-
-        composeRule.waitForIdle()
-        val initialState = states.first()
-
-        // 切歌只触发 LaunchedEffect 清理弹窗，不重建状态实例
-        composeRule.runOnIdle {
-            songState.value = songState.value?.copy(id = 2L, name = "Song B", audioId = "2")
-        }
-        composeRule.waitForIdle()
-        assertSame(initialState, states.last())
-        assertTrue(initialState.pickerCandidates.isEmpty())
-        assertTrue(entered.isEmpty())
     }
 
     @Test

@@ -17,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,7 +45,6 @@ import moe.ouom.neriplayer.core.mod.openArtist
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.isLocalSong
-import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.artist.resolveLocalArtistsForSong
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
@@ -228,8 +225,7 @@ internal class LocalArtistNavigationState(
 }
 
 private data class LocalArtistNavigationDeps(
-    val currentSongState: State<SongItem?>,
-    val repo: LocalPlaylistRepository,
+    val playback: NowPlayingPagePlayback,
     val onEnterLocalArtist: ((String) -> Unit)?,
     val onNavigateUp: () -> Unit,
     val snackbarHostState: SnackbarHostState,
@@ -241,14 +237,14 @@ private data class LocalArtistNavigationDeps(
 private fun createLocalArtistNavigationState(
     deps: LocalArtistNavigationDeps
 ): LocalArtistNavigationState = LocalArtistNavigationState(
-    currentSong = { deps.currentSongState.value },
+    currentSong = { deps.playback.currentSong.value },
     onEnterLocalArtist = deps.onEnterLocalArtist,
     onNavigateUp = deps.onNavigateUp,
     resolveCandidates = { song ->
         resolveLocalArtistCandidates(
             song = song,
-            playlistsFlow = deps.repo.playlists,
-            readyFlow = deps.repo.initializationReadyFlow,
+            playlistsFlow = deps.playback.source.playlistsFlow,
+            readyFlow = deps.playback.source.localPlaylistsReadyFlow,
             unknownArtist = deps.unknownArtist
         )
     },
@@ -262,18 +258,15 @@ private fun createLocalArtistNavigationState(
 
 @Composable
 internal fun rememberLocalArtistNavigationState(
-    currentSongState: State<SongItem?>,
+    playback: NowPlayingPagePlayback,
     currentSongKey: String?,
     onNavigateUp: () -> Unit,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope
 ): LocalArtistNavigationState {
-    val context = LocalContext.current
     val resources = LocalResources.current
-    val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val deps = LocalArtistNavigationDeps(
-        currentSongState = currentSongState,
-        repo = repo,
+        playback = playback,
         onEnterLocalArtist = LocalLocalArtistNavigator.current,
         onNavigateUp = onNavigateUp,
         snackbarHostState = snackbarHostState,

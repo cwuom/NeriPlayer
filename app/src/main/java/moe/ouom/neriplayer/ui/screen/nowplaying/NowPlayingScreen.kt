@@ -768,7 +768,7 @@ fun NowPlayingScreen(
     var resolvingBiliUploader by remember { mutableStateOf(false) }
     var resolvingYouTubeCreator by remember { mutableStateOf(false) }
     val localArtistNavigation = rememberLocalArtistNavigationState(
-        currentSongState = pagePlayback.currentSong,
+        playback = pagePlayback,
         currentSongKey = currentSong?.stableKey(),
         onNavigateUp = onNavigateUp,
         snackbarHostState = snackbarHostState,

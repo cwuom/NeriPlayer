@@ -482,7 +482,6 @@ private fun NavGraphBuilder.registerLibrarySecondaryRoutes(
     onSongClick: (List<SongItem>, Int) -> Unit,
     renderScene: @Composable AnimatedContentScope.(String?, @Composable () -> Unit) -> Unit
 ) {
-
     composable(
         route = Destinations.Recent.route,
         enterTransition = {
