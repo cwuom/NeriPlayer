@@ -115,6 +115,8 @@ nonisolated final class CacheEntry {
         let size = Int64((try? openHandle().seekToEnd()) ?? 0)
         info.ranges.remove(min(range.lowerBound, size)..<(size <= range.lowerBound ? .max : range.upperBound))
         if !info.ranges.covers(0..<min(Self.headBytes, info.contentLength ?? 0)) { info.isHeadReady = false }
+        // 补齐以后要再说一次，等着整首歌的那几处才会接着做
+        if !isComplete { isAnnounced = false }
         isInfoSaved = false
     }
 

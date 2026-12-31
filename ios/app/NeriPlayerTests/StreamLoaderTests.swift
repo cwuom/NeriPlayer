@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import Testing
 @testable import NeriPlayer
 
@@ -251,6 +252,21 @@ struct StreamLoaderTests {
         #expect(entry.info.ranges.spans == [.init(start: 0, end: 90_000)] && entry.info.isHeadReady)
         entry.forget(10..<20)
         #expect(!entry.info.isHeadReady && entry.info.contentLength == 400_000)
+    }
+
+    /// 收全了说一次；坏了一段又补齐的，要再说一次
+    @Test func aRepairedSongIsAnnouncedAgain() throws {
+        let times = OSAllocatedUnfairLock(initialState: 0)
+        let entry = CacheEntry(info: .init(key: "song", fileName: "song"), directory: scratch.folder) { times.withLock { $0 += 1 } }
+        entry.describe(length: 200_000, mimeType: nil)
+        try entry.write(Data(repeating: 1, count: 200_000), at: 0)
+        try entry.prepareHead(length: 1_000)
+        #expect(times.withLock { $0 } == 1)
+        entry.forget(100_000..<120_000)
+        try entry.write(Data(repeating: 1, count: 10_000), at: 100_000)
+        #expect(times.withLock { $0 } == 1)
+        try entry.write(Data(repeating: 1, count: 10_000), at: 110_000)
+        #expect(times.withLock { $0 } == 2)
     }
 
     /// 地址过期以后不能一直等下去，也不能一直催。说成功了却没有内容的也一样

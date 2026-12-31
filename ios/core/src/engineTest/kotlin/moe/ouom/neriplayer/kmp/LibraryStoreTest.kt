@@ -440,6 +440,9 @@ class LibraryStoreTest {
             for (stranger in strangers) assertNull(store.download(stranger), stranger.key)
             assertEquals(mapOf(played.key to "video.m4a"), store.downloadsOf(listOf(played)).mapValues { it.value.fileName })
             assertTrue(store.downloadsOf(strangers).isEmpty())
+            store.setDownloadSize(strangers.first(), 7)
+            store.setDownloadSize(played, 123)
+            assertEquals(123L, store.downloads().single().sizeBytes)
         }
     }
 

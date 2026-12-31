@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp
 
 import com.sun.net.httpserver.HttpServer
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -9,6 +10,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +28,7 @@ import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.engine.SyncFailure
 import moe.ouom.neriplayer.data.sync.engine.SyncProblem
 import moe.ouom.neriplayer.data.sync.store.SyncSecrets
+import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.engine.network.TrafficCount
 import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.kmp.app.CloudSync
@@ -118,6 +121,94 @@ class GitHubConnectionTest {
             assertNull(engine.github.getRepoName())
         }
         assertTrue(engine.connectGitHub("other-token", "another", allowsPublic = true).isSuccess)
+    }
+
+    private fun problem() = runBlocking { (engine.syncGitHub().exceptionOrNull() as SyncFailure).problem }
+
+    /** 从备份恢复的连接没有经过上面那一问，仓库可能一直是公开的，也可能是后来改的 */
+    @Test
+    fun aRestoredPublicRepositoryIsNotSyncedBeforeTheUserAgrees() = runBlocking {
+        val repository = "GET /repos/neri/backup"
+        engine.github.save("neri", "backup", "token")
+        isPrivate = false
+        repeat(2) {
+            asked.clear()
+            assertEquals(SyncProblem.PUBLIC_REPOSITORY, problem())
+            assertEquals(listOf(repository), asked, "除了问是不是公开的，什么都不能做")
+        }
+        assertTrue(engine.github.isAutoSyncEnabled(), "开关留在原来的样子")
+        exists = false
+        asked.clear()
+        assertEquals(SyncProblem.NOT_FOUND, problem())
+        assertEquals(listOf(repository), asked, "问不到就先不同步")
+
+        // 改成私有的以后不用再问用户
+        exists = true
+        isPrivate = true
+        asked.clear()
+        problem()
+        assertTrue(asked.size > 1)
+    }
+
+    /** 上一版连着的私有仓库升级以后照样同步，不用重新登录，进度和开关都在。里面没有记查没查过 */
+    @Test
+    fun aConnectionOfTheLastReleaseKeepsSyncing() = runBlocking {
+        fun opened(name: String, extra: String = ""): SyncEngine {
+            File("$folder/$name").mkdirs()
+            File("$folder/$name/github.json").writeText(
+                "{\"owner\":\"neri\",\"repository\":\"backup\",\"auto_sync\":\"false\",\"target\":\"4:neri6:backup\",\"generation\":\"3\"," +
+                    "\"last_sync_time\":\"5\",\"last_completed_sync_time\":\"5\",\"remote_version\":\"sha\",\"playlist_checkpoint\":\"seen\"$extra}"
+            )
+            return SyncEngine("$folder/$name", "$folder/cache", object : SyncSecrets {
+                override fun read(name: String): String? = "token"
+                override fun write(name: String, value: String?) = Unit
+            }, Device("手机") { 1_790_000_000_000L }.sync, "http://127.0.0.1:${server.address.port}")
+        }
+        val engine = opened("old")
+        val failure = engine.syncGitHub().exceptionOrNull() as SyncFailure
+        assertNotEquals(SyncProblem.PUBLIC_REPOSITORY, failure.problem)
+        assertTrue(asked.size > 1, "查过以后接着去同步")
+        assertTrue(engine.github.isVetted())
+        assertEquals(listOf("neri", "backup", "token"), listOf(engine.github.getRepoOwner(), engine.github.getRepoName(), engine.github.getToken()))
+        assertEquals("seen" to "sha", engine.github.playlistCheckpoint() to engine.github.getLastRemoteSha())
+        assertFalse(engine.github.isAutoSyncEnabled())
+
+        // 装回旧版本换过仓库，记着的还是以前那个
+        isPrivate = false
+        val again = opened("downgraded", ",\"vetted\":\"neri/another\"").syncGitHub().exceptionOrNull() as SyncFailure
+        assertEquals(SyncProblem.PUBLIC_REPOSITORY, again.problem)
+    }
+
+    /** 答应一次就够了，换成别的仓库、又从备份恢复一次都要重新问 */
+    @Test
+    fun agreeingLetsTheRestoredRepositorySync() = runBlocking {
+        isPrivate = false
+        val sync = sync(Vault())
+        fun isVetted() = SecureTokenStorage(File("$folder/sync"), object : SyncSecrets {
+            override fun read(name: String): String? = null
+            override fun write(name: String, value: String?) = Unit
+        }).isVetted()
+        val saved = SavedTargets(github = listOf("neri", "backup", "token"))
+        sync.restoreTargets(saved)
+        assertFalse(isVetted())
+        sync.usePublicRepository("neri/another")
+        assertFalse(isVetted())
+        sync.usePublicRepository("neri/backup")
+        assertTrue(isVetted())
+        assertEquals("sync GITHUB", asked.last())
+        sync.disconnect(SyncTarget.GITHUB)
+        sync.restoreTargets(saved)
+        assertFalse(isVetted())
+
+        // 自己连上的已经问过，不用再查
+        engine.connectGitHub("token", "backup")
+        engine.connectGitHub("token", "backup", allowsPublic = true)
+        asked.clear()
+        assertNotEquals(SyncProblem.PUBLIC_REPOSITORY, problem())
+        engine.github.save("neri", "backup", "token")
+        assertEquals(SyncProblem.PUBLIC_REPOSITORY, problem())
+        engine.github.vet("neri", "backup")
+        assertNotEquals(SyncProblem.PUBLIC_REPOSITORY, problem())
     }
 
     @Test

@@ -56,7 +56,7 @@ class HeartKeeperTest {
         NeteaseLogin(7, checkNotNull(transport.pin()))
     }
     private val likes: NeteaseLikes =
-        NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, unsettled = { hearts.unsettledIds() }) { hearts.refresh() }
+        NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, target = { hearts.target }, unsettled = { hearts.unsettledIds() }) { hearts.refresh() }
     private val hearts: HeartKeeper = HeartKeeper(store, edits, { likes }, isSignedIn = { true }, account = { login?.userId })
 
     private fun isLit(song: Song) = hearts.shown.value.contains(song)
@@ -219,6 +219,21 @@ class HeartKeeperTest {
         runCatching { hearts.set(song("1"), true) }
         checkNotNull(second).join()
         assertEquals(setOf("netease:1") to 1, store.favoriteKeys() to likeRequests())
+    }
+
+    /** 点了还在排队，这时改成了只收藏到本机，就不能再改网易云 */
+    @Test
+    fun aWaitingHeartIsNotSentAfterSwitchingToThisDevice() = runTest {
+        for (target in listOf(FavoriteTarget.BOTH, FavoriteTarget.NETEASE)) {
+            choose(target)
+            beforeLike = { hearts.target = FavoriteTarget.LOCAL }
+            val before = likeRequests()
+            listOf("1", "2").map { async { runCatching { hearts.set(song(it), true) } } }.awaitAll()
+            beforeLike = {}
+            assertEquals(1, likeRequests() - before, "$target")
+            hearts.refresh()
+            assertEquals(setOf("netease:1", "netease:2"), store.favoriteKeys(), "$target")
+        }
     }
 
     /** 网易云那边取消了，同步正要跟着取消时用户又点亮它 */
