@@ -52,7 +52,9 @@ object SpatialAudio {
 
     /** 现在接着的耳机能不能放出来，还没开始用时也能看 */
     val playable: Flow<Boolean> by lazy {
-        combine(parts.output.state, AudioEffectsRuntimeState.stats) { ready, stats -> ready && stats.route in PlayerManagerSpatialPort.headphones }.distinctUntilChanged()
+        combine(parts.output.state, AudioEffectsRuntimeState.stats) { ready, stats ->
+            ready && stats.route in PlayerManagerSpatialPort.headphones
+        }.distinctUntilChanged()
     }
 
     internal val sinkHost: SpatialSinkHost get() = parts.playback
