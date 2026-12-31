@@ -269,6 +269,13 @@ import Testing
     }
 
     /// 有模组在听，暂停以后也不用一直来看有没有新的声音
+    @Test func syncWaitsForWifiOnlyWhenAskedTo() {
+        #expect(AppModel.syncPace(wifiOnly: true, hasWifi: false, savesPower: false) == .paused)
+        #expect(AppModel.syncPace(wifiOnly: true, hasWifi: true, savesPower: false) == .full)
+        #expect(AppModel.syncPace(wifiOnly: false, hasWifi: false, savesPower: false) == .full)
+        #expect(AppModel.syncPace(wifiOnly: false, hasWifi: false, savesPower: true) == .sparing)
+    }
+
     @Test func theEarRestsWhilePaused() {
         let app = AppModel.shared
         var isPlaying = false
