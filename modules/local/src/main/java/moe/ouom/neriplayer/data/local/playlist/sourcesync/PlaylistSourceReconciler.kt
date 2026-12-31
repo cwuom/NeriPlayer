@@ -14,6 +14,7 @@ internal typealias PlaylistSourceTracks = Map<String, PlaylistSyncTrackState>
 internal data class PlaylistSourceReconcilePlan(
     val songsToAdd: List<SongItem>,
     val songsToRemove: List<SongItem>,
+    val retainedSharedKeys: Set<String>,
     val nextTracksBySource: Map<String, PlaylistSourceTracks>
 ) {
     val hasPlaylistChanges: Boolean
@@ -57,16 +58,22 @@ internal fun computePlaylistSourceReconcilePlan(
     }
 
     val syncedKeys = HashSet<String>()
+    // 最后持有它的来源也要跟删，但解绑并选择保留的歌曲已经没有来源记录
+    val trackedSharedKeys = HashSet<String>()
     previousTracksBySource.values.forEach { tracks ->
-        tracks.forEach { (key, state) -> if (state.addedBySync) syncedKeys.add(key) }
+        tracks.forEach { (key, state) ->
+            if (state.addedBySync) syncedKeys.add(key)
+            if (key in sharedWithNetease) trackedSharedKeys.add(key)
+        }
     }
     val retainedKeys = membersBySource.values.flatMapTo(HashSet()) { it }
 
     return PlaylistSourceReconcilePlan(
         songsToAdd = incoming.values.toList(),
         songsToRemove = currentSongs.filter { song ->
-            song.stableKey().let { (it in syncedKeys || it in sharedWithNetease) && it !in retainedKeys }
+            song.stableKey().let { (it in syncedKeys || it in trackedSharedKeys) && it !in retainedKeys }
         },
+        retainedSharedKeys = trackedSharedKeys.intersect(retainedKeys),
         nextTracksBySource = membersBySource.mapValues { (sourceKey, members) ->
             val previous = previousTracksBySource[sourceKey].orEmpty()
             members.associateWith { key ->

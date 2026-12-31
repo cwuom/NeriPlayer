@@ -35,7 +35,9 @@ class NeteaseSourceLinkTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val records = NeteaseLinkRecords.get(context)
     private val source = PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "Mine")
+    private val other = PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 51L, displayName = "Other")
     private val remote = mutableListOf(1L)
+    private val otherSongs = mutableListOf(1L, 2L)
     private var complete = true
     private var writable = true
     private var loseResponse = false
@@ -46,8 +48,10 @@ class NeteaseSourceLinkTest {
     private val gateway = object : PlaylistSourceRemoteGateway {
         override fun hasLogin(type: PlaylistSyncSourceType) = true
         override suspend fun loadCandidates(type: PlaylistSyncSourceType) = listOf(source)
-        override suspend fun fetchSource(source: PlaylistSyncSource, forceRefresh: Boolean) =
-            PlaylistSourceFetchResult.Updated(remote.map(::song), remote.joinToString(), complete = complete)
+        override suspend fun fetchSource(source: PlaylistSyncSource, forceRefresh: Boolean): PlaylistSourceFetchResult {
+            val songs = if (source.remoteId == other.remoteId) otherSongs else remote
+            return PlaylistSourceFetchResult.Updated(songs.map(::song), songs.joinToString(), complete = complete)
+        }
         override suspend fun listMembers(source: PlaylistSyncSource) = fetchSource(source, true)
     }
     private val manager = PlaylistSourceSyncManager(
@@ -99,6 +103,49 @@ class NeteaseSourceLinkTest {
         assertEquals(1, manager.syncPlaylist(id).removedCount)
         assertEquals(setOf(2L), ids())
         assertTrue(sent.isEmpty())
+    }
+
+    private suspend fun bindTwoSources(): Long {
+        val id = bind()
+        manager.saveConfigAndSync(id, true, listOf(source, other))
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        remote.clear()
+        assertEquals(0, manager.syncPlaylist(id).removedCount)
+        assertEquals(setOf(1L, 2L), ids())
+        return id
+    }
+
+    @Test
+    fun sharedMemberFollowsTheLastSourceButUnlinkedLocalMemberStays() = runBlocking {
+        val id = bindTwoSources()
+        otherSongs.clear()
+        complete = false
+        assertEquals(0, manager.syncPlaylist(id).removedCount)
+        complete = true
+        assertEquals(1, manager.syncPlaylist(id).removedCount)
+        assertEquals(setOf(2L), ids())
+    }
+
+    @Test
+    fun readdedMemberDoesNotInheritThePreviousSharedRemoval() = runBlocking {
+        val id = bindTwoSources()
+        offline = true
+        local.removeSongFromPlaylist(id, song(1))
+        local.addSongToPlaylist(id, song(1))
+        withTimeout(10_000L) { offlineAttempt.await() }
+        otherSongs.clear()
+        writable = false
+        offline = false
+        assertTrue(manager.syncPlaylist(id).hasFailures)
+        assertEquals(setOf(1L, 2L), ids())
+    }
+
+    @Test
+    fun unlinkingTheLastSourceWithKeepDoesNotRemoveSharedSongs() = runBlocking {
+        val id = bindTwoSources()
+        manager.removeSource(id, other.sourceKey, removeExclusiveSongs = false)
+        manager.syncPlaylist(id)
+        assertEquals(setOf(1L, 2L), ids())
     }
 
     @Test

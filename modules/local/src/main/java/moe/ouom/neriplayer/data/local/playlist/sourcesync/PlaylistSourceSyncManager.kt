@@ -568,8 +568,7 @@ class PlaylistSourceSyncManager internal constructor(
                     }
                     val plan = computePlaylistSourceReconcilePlan(
                         addedLocally = activeLink?.waiting(playlist.id).orEmpty(),
-                        sharedWithNetease = paired?.sharedKeys(playlist.id, latestPlaylist.songs)
-                            ?.intersect(previousKeys[target?.sourceKey].orEmpty().toSet()).orEmpty(),
+                        sharedWithNetease = activeLink?.sharedKeys(playlist.id, latestPlaylist.songs).orEmpty(),
                         currentSongs = latestPlaylist.songs,
                         enabledSourceKeys = activeSourceKeys,
                         snapshots = activeSnapshots,
@@ -602,9 +601,7 @@ class PlaylistSourceSyncManager internal constructor(
                         now = completedAt
                     )
                     if (paired != null && target != null) {
-                        paired.rememberShared(
-                            playlist.id, latestPlaylist.songs, plan.nextTracksBySource[target.sourceKey].orEmpty().keys
-                        )
+                        paired.rememberShared(playlist.id, latestPlaylist.songs, target.sourceKey, plan)
                     }
                     NPLogger.i(
                         TAG,

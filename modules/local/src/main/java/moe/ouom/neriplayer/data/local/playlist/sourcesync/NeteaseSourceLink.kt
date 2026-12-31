@@ -78,9 +78,11 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         return songs.filter { it.memberToken() in shared }.mapTo(HashSet()) { it.stableKey() }
     }
 
-    fun rememberShared(id: Long, songs: List<SongItem>, members: Set<String>) {
+    fun rememberShared(id: Long, songs: List<SongItem>, sourceKey: String, plan: PlaylistSourceReconcilePlan) {
+        val members = plan.nextTracksBySource[sourceKey].orEmpty().keys
         val shared = songs.mapNotNullTo(HashSet()) { song ->
-            if (song.stableKey() in members) song.memberToken() else null
+            val key = song.stableKey()
+            if (key in members || key in plan.retainedSharedKeys) song.memberToken() else null
         }
         val waiting = acceptedKeys(id)
         if (waiting.isNotEmpty() || shared != prefs.getStringSet("shared:$id", null).orEmpty()) {
