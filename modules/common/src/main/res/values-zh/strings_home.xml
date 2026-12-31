@@ -42,6 +42,8 @@
     <string name="home_favorite_playlist">收藏歌单</string>
     <string name="home_unfavorited">已取消收藏</string>
     <string name="continue_playing_remove">移除</string>
+    <string name="home_continue_tab_music">音乐</string>
+    <string name="home_continue_tab_podcast">播客</string>
     <string name="home_title_brand_loud">音理音理!!</string>
     <string name="home_title_brand_wave">音理音理~</string>
     <string name="home_title_brand_call">NeriPlayer</string>

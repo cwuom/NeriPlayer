@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.ui.bigscreen.collection
 
+import androidx.annotation.PluralsRes
 import androidx.compose.runtime.key
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
@@ -24,6 +27,10 @@ internal sealed interface BigCollection {
     val title: String
     val coverUrl: String?
     val sourceRoute: String? get() = null
+
+    /** “共几首”的写法，播客按期算 */
+    @get:PluralsRes
+    val countText: Int get() = AppR.plurals.library_song_count
 
     data class Netease(val playlist: PlaylistSummary) : BigCollection {
         override val key get() = "netease:${playlist.id}"
@@ -76,6 +83,7 @@ internal sealed interface BigCollection {
     data class Podcast(val radio: NeteasePodcastRadio) : BigCollection {
         override val key get() = "podcast:${radio.id}"
         override val title get() = radio.name
+        override val countText get() = CoreCommonR.plurals.podcast_episode_count
         override val coverUrl get() = radio.coverUrl
     }
 

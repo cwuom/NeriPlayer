@@ -26,7 +26,7 @@ class AppModHomeTest {
         `when`(settings.homeCardRadarFlow).thenReturn(flowOf(true))
         `when`(settings.homeCardRecommendedFlow).thenReturn(flowOf(false))
         `when`(settings.homeCardBilibiliFlow).thenReturn(flowOf(true))
-        `when`(settings.homeCardPodcastFlow).thenReturn(flowOf(true))
+        `when`(settings.homePodcastShownFlow).thenReturn(flowOf(true))
         val sections = sections()
         assertEquals(listOf("bilibili", "continue", "trending", "radar", "recommended", "podcast"), sections.map { it.id })
         assertEquals(listOf("bilibili", "continue", "radar", "podcast"), sections.filter { it.visible }.map { it.id })

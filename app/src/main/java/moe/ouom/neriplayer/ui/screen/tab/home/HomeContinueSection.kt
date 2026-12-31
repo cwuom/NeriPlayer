@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.ui.screen.tab.home
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -13,11 +15,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -27,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
@@ -59,11 +67,15 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.showingSongs
+import moe.ouom.neriplayer.ui.screen.podcast.knownEpisodeCount
+import moe.ouom.neriplayer.ui.screen.podcast.podcastEpisodeCount
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 internal const val HomeContinueEntryLimit = 12
 internal const val HomeLocalPlaylistCoverCandidateLimit = 24
@@ -136,6 +148,111 @@ internal fun ContinueSection(
 }
 
 private val CompactCardSpacing = 10.dp
+
+/** 「继续播放」的两个标签 */
+internal enum class HomeContinueTab { MUSIC, PODCAST }
+
+/** 「继续播放」停在哪个标签、各自滑到哪。打开歌单后首页会离开组合，所以由宿主拿着 */
+@Stable
+class HomeContinueShelfState {
+    internal var tab by mutableStateOf(HomeContinueTab.MUSIC)
+    internal val musicListState = LazyListState()
+    internal val podcastListState = LazyListState()
+
+    internal fun listState(tab: HomeContinueTab): LazyListState = if (tab == HomeContinueTab.PODCAST) podcastListState else musicListState
+}
+
+internal fun homeContinueEntriesForTab(
+    entries: List<UsageEntry>,
+    tab: HomeContinueTab,
+    limit: Int = HomeContinueEntryLimit
+): List<UsageEntry> = entries.asSequence()
+    .filter { isPodcastContinueEntry(it) == (tab == HomeContinueTab.PODCAST) }
+    .take(limit)
+    .toList()
+
+/** 歌单和播客都有时才分成两个标签，只有一种时直接列出来 */
+internal class HomeContinueTabEntries(entries: List<UsageEntry>) {
+    private val byTab = HomeContinueTab.entries.associateWith { homeContinueEntriesForTab(entries, it) }.filterValues { it.isNotEmpty() }
+
+    val hasTabs: Boolean get() = byTab.size > 1
+
+    /** 选中的那种已经没有了，就看另一种 */
+    fun shown(selected: HomeContinueTab): HomeContinueTab = if (selected in byTab) selected else byTab.keys.firstOrNull() ?: selected
+
+    operator fun get(tab: HomeContinueTab): List<UsageEntry> = byTab[tab].orEmpty()
+}
+
+@Composable
+internal fun ContinueTabbedSection(
+    entries: List<UsageEntry>,
+    localPlaylistLookup: Map<Long, LocalPlaylist>,
+    localFilesCoverCandidates: List<SongItem>,
+    onClick: (UsageEntry) -> Unit,
+    shelf: HomeContinueShelfState,
+    offlineMode: Boolean
+) {
+    val tabs = remember(entries) { HomeContinueTabEntries(entries) }
+    val shown = tabs.shown(shelf.tab)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (tabs.hasTabs) HomeContinueTabs(shown, shelf)
+        ContinueSection(
+            items = tabs[shown],
+            localPlaylistLookup = localPlaylistLookup,
+            localFilesCoverCandidates = localFilesCoverCandidates,
+            onClick = onClick,
+            listState = shelf.listState(shown),
+            offlineMode = offlineMode
+        )
+    }
+}
+
+@Composable
+private fun HomeContinueTabs(selected: HomeContinueTab, shelf: HomeContinueShelfState) {
+    val labels = listOf(
+        stringResource(CoreCommonR.string.home_continue_tab_music),
+        stringResource(CoreCommonR.string.home_continue_tab_podcast)
+    )
+    if (NeriDesign.isClean) {
+        CleanSegmentedTabs(labels, selected.ordinal, onSelected = { shelf.tab = HomeContinueTab.entries[it] })
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeContinueTab.entries.forEach { tab ->
+                HomeContinuePill(labels[tab.ordinal], tab == selected) { shelf.tab = tab }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeContinuePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        label = "home_continue_tab_container"
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+        label = "home_continue_tab_content"
+    )
+    Box(
+        modifier = Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(container)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = content,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
 
 // 只限制本次手势的横向位移，纵向滚动仍交给首页
 private class ContinueColumnScroll(private val state: LazyListState) : NestedScrollConnection {
@@ -237,6 +354,9 @@ private fun ContinueSlot(model: ContinueCardModel) {
     )
 }
 
+internal fun isPodcastContinueEntry(entry: UsageEntry): Boolean =
+    entry.source.equals(PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, ignoreCase = true)
+
 internal fun resolveHomeContinuePlaylist(
     entry: UsageEntry,
     lookup: Map<Long, LocalPlaylist>,
@@ -264,10 +384,19 @@ private fun ContinueCard(
     modifier: Modifier = Modifier
 ) {
     val displayName = rememberContinueDisplayName(entry)
+    val countText = continueCardCountText(entry)
     val coverUrl = rememberContinueCoverUrl(entry, localPlaylist, localFilesCoverCandidates)
     val subject = { localPlaylist?.modSubject(displayName) ?: entry.modSubject(displayName) }
-    ContinueCardSurface(entry, displayName, coverUrl, onClick, onRemove, offlineMode, modifier, subject)
+    ContinueCardSurface(entry, displayName, countText, coverUrl, onClick, onRemove, offlineMode, modifier, subject)
 }
+
+@Composable
+private fun continueCardCountText(entry: UsageEntry): String =
+    if (isPodcastContinueEntry(entry)) {
+        podcastEpisodeCount(entry.knownEpisodeCount).ifEmpty { stringResource(CoreCommonR.string.podcast_tab) }
+    } else {
+        pluralStringResource(AppR.plurals.home_song_count_format, entry.trackCount, entry.trackCount)
+    }
 
 @Composable
 private fun rememberContinueDisplayName(entry: UsageEntry): String {
@@ -331,6 +460,7 @@ internal fun continueCoverPlaylist(
 private fun ContinueCardSurface(
     entry: UsageEntry,
     displayName: String,
+    countText: String,
     coverUrl: String?,
     onClick: () -> Unit,
     onRemove: () -> Unit,
@@ -354,7 +484,7 @@ private fun ContinueCardSurface(
             )
     ) {
         HomeRecordCard(coverUrl, offlineMode, interactions) {
-            ContinueCardDetails(displayName, entry.trackCount, Modifier.weight(1f))
+            ContinueCardDetails(displayName, countText, Modifier.weight(1f))
         }
         ContinueRemoveMenu(
             expanded = showMenu,
@@ -369,7 +499,7 @@ private fun ContinueCardSurface(
 }
 
 @Composable
-private fun ContinueCardDetails(displayName: String, trackCount: Int, modifier: Modifier) {
+private fun ContinueCardDetails(displayName: String, countText: String, modifier: Modifier) {
     Column(modifier) {
         Text(
             text = displayName,
@@ -380,7 +510,7 @@ private fun ContinueCardDetails(displayName: String, trackCount: Int, modifier: 
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = pluralStringResource(AppR.plurals.home_song_count_format, trackCount, trackCount),
+            text = countText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             overflow = TextOverflow.Ellipsis,

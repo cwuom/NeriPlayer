@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.server.album
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -63,6 +65,9 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.LastPlayedSong
+import moe.ouom.neriplayer.ui.screen.playlist.detail.SongCaption
 import moe.ouom.neriplayer.ui.screen.playlist.playlistHeroMetaFromSubtitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
@@ -101,9 +106,13 @@ internal class RemoteSongCollection(
     /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
     val subject: ModSubject.Collection? = null,
     /** 歌名下面的一行，返回空时写歌手 */
-    val caption: (SongItem) -> String? = { null },
+    val caption: (SongItem) -> SongCaption? = { null },
+    /** 那一行前面的小标签。正在放的那首位置一直在走，标着的只会是旧的，不显示；暂停了就显示 */
+    val hint: (SongItem) -> String? = { null },
     /** 来自音乐服务器时才有，页面据此提供改歌单等操作 */
-    val serverAlbum: ServerAlbum? = null
+    val serverAlbum: ServerAlbum? = null,
+    /** 上次放的那首，打开后跳过去 */
+    val lastPlayed: LastPlayedSong? = null
 )
 
 /** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面，[summary] 不为空时代替这两项 */
@@ -168,6 +177,10 @@ internal fun RemoteSongCollectionScreen(
     val current = rememberPlayingSongLookup(currentSong)
     val albumIndex = remember(allSongs) { ServerAlbumSongIndex(allSongs) }
     val playingIndex = current.rememberFirstIndexIn(songs)
+    AutoScrollToLastPlayedOnce(
+        listState, collection.lastPlayed, songs, itemsBefore = 2, scrollKey = location,
+        searching = query.isNotBlank(), refreshing = collection.loading || !arranged.settled
+    )
     val details = rememberCollectionDetails(location, server?.title ?: collection.title, collection.about)
     // 歌曲上面是头部和播放按钮两项
     fun locatePlaying() { scope.launch { listState.animateScrollToItem(playingIndex + 2) } }
@@ -277,7 +290,8 @@ internal fun RemoteSongCollectionScreen(
                         else albumIndex.queueIndices[key]?.let { playAll.cancel(); playOrExplain(allSongs, it, play = onSongClick) }
                     },
                     onLongClick = { selectionMode = true; toggleSelection(song) },
-                    onToggleSelection = { toggleSelection(song) }, caption = collection.caption(song)
+                    onToggleSelection = { toggleSelection(song) }, caption = collection.caption(song),
+                    hint = if (playing && current.contains(song)) null else collection.hint(song)
                 ) {
                     if (selectionMode) Spacer(Modifier.size(40.dp))
                     else ServerAlbumSongMenu(
@@ -310,13 +324,13 @@ internal fun RemoteSongCollectionScreen(
 private fun LazyListScope.endItem(collection: RemoteSongCollection, empty: Boolean) {
     val loadMore = collection.onLoadMore
     if (collection.error != null) item(key = "album-error") {
-        ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry)
+        Box(Modifier.padding(horizontal = 16.dp)) { ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry) }
     }
     else if (loadMore != null) item(key = "album-more:${collection.songs.size}") {
         LaunchedEffect(collection.songs.size) { loadMore() }
     }
     else if (!collection.loading && empty) item(key = "album-empty") {
-        ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
+        Box(Modifier.padding(horizontal = 16.dp)) { ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results)) }
     }
 }
 
