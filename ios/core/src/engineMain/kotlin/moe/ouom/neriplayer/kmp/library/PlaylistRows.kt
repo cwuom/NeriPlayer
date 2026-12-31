@@ -176,8 +176,11 @@ internal fun Database.Session.playlistJoin(id: Long, key: String): PlaylistJoin?
 private class RemovedItem(val deletion: SyncPlaylistSongDeletion?)
 
 /** 其他设备按这个身份认歌。从别处同步来的歌用原来的身份，自己换算的可能对不上 */
-internal fun SQLiteStatement.syncIdentity(syncColumn: Int): SongIdentity? =
-    (blobOrNull(syncColumn)?.let { SyncIdentity.serializer().unpack(it)?.song() } ?: readSong(this)?.let(SongMapping::toSync))?.identity()
+internal fun SQLiteStatement.syncIdentity(syncColumn: Int): SongIdentity? = syncSong(syncColumn)?.identity()
+
+/** 只带认歌要用的几项，旧版本留下的原始编号也在里面 */
+internal fun SQLiteStatement.syncSong(syncColumn: Int): SyncSong? =
+    blobOrNull(syncColumn)?.let { SyncIdentity.serializer().unpack(it)?.song() } ?: readSong(this)?.let(SongMapping::toSync)
 
 /** 一首歌的记录里大半是歌词，认出是哪首只要这几项 */
 @Serializable

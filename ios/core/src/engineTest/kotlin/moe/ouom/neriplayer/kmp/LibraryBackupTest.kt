@@ -525,6 +525,28 @@ class LibraryBackupTest {
         for (device in listOf(phone, tablet)) assertEquals(listOf("1"), device.library.recentlyPlayed(9).map { it.song.id })
     }
 
+    /** 先后恢复过两次。第二次恢复的歌要留住，不能连第一次恢复、后来又在别处删掉的也一起带回来 */
+    @Test
+    fun aLaterRestoreDoesNotUndoDeletionsOfEarlierOnes() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        phone.library.recordPlay(song("1"))
+        phone.backup().write("$path-1")
+        phone.library.removeFromHistory(listOf(song("1").key))
+        phone.library.recordPlay(song("2"))
+        phone.backup().write(path)
+        phone.library.removeFromHistory(listOf(song("2").key))
+        phone.backup().restore(path)
+        phone.passHistoryTo(tablet)
+        tablet.library.removeFromHistory(listOf(song("2").key))
+        tablet.library.recordPlay(song("1"))
+        tablet.library.removeFromHistory(listOf(song("1").key))
+        phone.backup().restore("$path-1")
+        tablet.passHistoryTo(phone)
+        phone.passHistoryTo(tablet)
+        for (device in listOf(phone, tablet)) assertEquals(listOf("1"), device.library.recentlyPlayed(9).map { it.song.id })
+    }
+
     /** 删除记录来自时钟快一小时的平板，恢复的歌就比现在还晚。之后照样能放、能记进度、能清空 */
     @Test
     fun historyRestoredPastAFastClockCanStillBeUsed() = runTest {

@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
 import moe.ouom.neriplayer.data.sync.identity.stableKey
+import moe.ouom.neriplayer.data.sync.merge.history.SyncRecentPlayDeletionIndex
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackStatsMergePolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaylistUsageStatsMergePolicy
@@ -370,12 +371,12 @@ internal class LibrarySync(
     }.mapTo(HashSet()) { it.second.key }
 
     private fun Database.Session.forgottenPlays(plays: List<Pair<SyncRecentPlay, Song>>, deletions: List<SyncRecentPlayDeletion>): Set<String> {
-        val deletedAt = deletions.associate { it.stableKey() to it.deletedAt }
-        val latest = deletedAt.values.maxOrNull() ?: return emptySet()
+        val index = SyncRecentPlayDeletionIndex(deletions)
+        val latest = deletions.maxOfOrNull { it.deletedAt } ?: return emptySet()
         val own = query("SELECT song_key FROM history WHERE last_played_at <= ?", latest) { it.getText(0) }.map { key ->
-            key to queryOne("SELECT s.payload, h.sync FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { listOf(it.syncIdentity(1)) }?.single()?.stableKey()
+            key to queryOne("SELECT s.payload, h.sync FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { listOf(it.syncSong(1)) }?.single()
         }
-        return (own + plays.map { (play, song) -> song.key to play.song.stableKey() }).filter { (_, identity) -> identity in deletedAt }.mapTo(HashSet()) { it.first }
+        return (own + plays.map { (play, song) -> song.key to play.song }).filter { (_, song) -> song != null && index.of(song).isNotEmpty() }.mapTo(HashSet()) { it.first }
     }
 
     private fun Database.Session.writeHistory(changes: Changes, deletions: List<SyncRecentPlayDeletion>) {
@@ -391,10 +392,10 @@ internal class LibrarySync(
             written
         ) { (play, song) -> arrayOf(song.key, play.playedAt, play.resumePositionMs, SyncSong.serializer().pack(play.song)) }
         // 同一个视频可能有两种编号，两边又只留时间新的那份，所以删的是不是它，要看最后留下的那行
-        val deletedAt = deletions.associate { it.stableKey() to it.deletedAt }
+        val index = SyncRecentPlayDeletionIndex(deletions)
         val gone = changes.forgottenPlays.filter { key ->
-            queryOne("SELECT s.payload, h.sync, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) {
-                (deletedAt[it.syncIdentity(1)?.stableKey()] ?: Long.MIN_VALUE) >= it.getLong(2)
+            queryOne("SELECT s.payload, h.sync, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { row ->
+                row.syncSong(1)?.let(index::of).orEmpty().any { it.deletedAt >= row.getLong(2) }
             } == true
         }
         executeEach("DELETE FROM history WHERE song_key = ?", gone) { arrayOf(it) }

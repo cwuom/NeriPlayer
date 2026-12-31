@@ -5,8 +5,11 @@ import kotlinx.serialization.builtins.serializer
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
-import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
+import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
+import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
 import moe.ouom.neriplayer.data.sync.identity.stableKey
+import moe.ouom.neriplayer.data.sync.merge.history.SyncRecentPlayDeletionIndex
+import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.net.LenientJson
 
 /**
@@ -62,14 +65,25 @@ internal fun Database.Session.overruledDeletions(data: SyncData): OverruledDelet
         queryOne("SELECT payload FROM saved_collections WHERE source = ? AND id = ? AND is_deleted = 0", deletion.source, deletion.id) { it.getBlob(0) }
             ?.let { SyncFavoritePlaylist.serializer().unpack(it) }?.takeIf { it.modifiedAt <= deletion.modifiedAt }?.copy(modifiedAt = deletion.modifiedAt.nextMoment())
     }
-    val deletedPlays = data.recentPlayDeletions.associate { it.stableKey() to it.deletedAt }.filter { (key, deletedAt) -> isOverruled(restoredPlay(key), deletedAt) }
-    return OverruledDeletions(playlists, collections, if (deletedPlays.isEmpty()) emptyList() else playsMovedPast(deletedPlays, restored.keys)).takeUnless { it.isEmpty }
+    val isPlayOverruled = data.recentPlayDeletions.any { isOverruled(restoredPlay(it.stableKey()), it.deletedAt) }
+    return OverruledDeletions(playlists, collections, if (isPlayOverruled) playsMovedPast(data.recentPlayDeletions, restored) else emptyList()).takeUnless { it.isEmpty }
 }
 
-/** 恢复的歌才跟着挪。别的歌时间改晚了，别处还没传过来的删除就不作数了 */
-private fun Database.Session.playsMovedPast(deletions: Map<String, Long>, restored: Set<String>): List<Pair<String, Long>> {
-    val rows = query("SELECT s.payload, h.sync, h.song_key, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key") { row ->
-        row.syncIdentity(1)?.stableKey()?.takeIf { restoredPlay(it) in restored }?.let { Triple(it, row.getText(2), row.getLong(3)) }
-    }.filterNotNull()
-    return movedPast(rows.mapNotNull { (identity, key) -> deletions[identity]?.let { key to it } }.toMap(), rows.associate { (_, key, time) -> key to time })
+private class RestoredPlay(val key: String, val playedAt: Long, val restoredAt: Long, val deletedAt: Long?)
+
+/**
+ * 同一次恢复的歌才一起挪。别的歌时间改晚了，别处还没传过来的删除就不作数了：
+ * 早先恢复的也一样，那之后、这次恢复之前的删除对它们仍然有效
+ */
+private fun Database.Session.playsMovedPast(deletions: List<SyncRecentPlayDeletion>, restored: Map<String, Long>): List<Pair<String, Long>> {
+    val index = SyncRecentPlayDeletionIndex(deletions)
+    return query("SELECT s.payload, h.sync, h.song_key, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key") { row ->
+        val song = row.syncSong(1) ?: return@query null
+        val restoredAt = song.deletionKeys().mapNotNull { restored[restoredPlay(it)] }.maxOrNull() ?: return@query null
+        val deletedAt = index.of(song).maxOfOrNull { it.deletedAt }
+        // 恢复之后才删的，本来就该删掉
+        if (deletedAt != null && deletedAt >= restoredAt) null else RestoredPlay(row.getText(2), row.getLong(3), restoredAt, deletedAt)
+    }.filterNotNull().groupBy { it.restoredAt }.values.flatMap { batch ->
+        movedPast(batch.mapNotNull { play -> play.deletedAt?.let { play.key to it } }.toMap(), batch.associate { it.key to it.playedAt })
+    }
 }
