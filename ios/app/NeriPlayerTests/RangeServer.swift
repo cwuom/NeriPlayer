@@ -10,6 +10,8 @@ nonisolated final class RangeServer: Sendable {
         case wholeFile
         /// 要中间的也发开头那一段，写明了发的是哪里
         case alwaysFirst
+        /// 给的是中间一段，没写明一共有多长
+        case unknownTotal
         /// 什么都不给
         case refuses
         /// 说给了那一段，其实什么都没给
@@ -77,7 +79,7 @@ nonisolated final class RangeServer: Sendable {
         var range = from..<min(body.count, to + 1)
         requests.withLock { $0.append(range) }
         switch refused.withLock({ $0?.contains(from) }) == true ? .refuses : manner.withLock({ $0 }) {
-        case .ranges: break
+        case .ranges, .unknownTotal: break
         case .silent: return
         case .refuses:
             return connection.send(content: Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".utf8), completion: .idempotent)
@@ -89,8 +91,9 @@ nonisolated final class RangeServer: Sendable {
             return connection.send(content: Data(head.utf8), completion: .idempotent)
         case .alwaysFirst: range = 0..<range.count
         }
-        let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: \(type)\r\nContent-Length: \(range.count)\r\nContent-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(body.count)\r\n\r\n"
-        connection.send(content: Data(head.utf8), completion: .contentProcessed { [weak self] _ in self?.pour(connection, range) })
+        let total = manner.withLock { $0 == .unknownTotal } ? "*" : "\(body.count)"
+        let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: \(type)\r\nContent-Length: \(range.count)\r\nContent-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(total)\r\n\r\n"
+        connection.send(content: Data(head.utf8), completion: .contentProcessed { [weak self, range] _ in self?.pour(connection, range) })
     }
 
     private func pour(_ connection: NWConnection, _ range: Range<Int>) {

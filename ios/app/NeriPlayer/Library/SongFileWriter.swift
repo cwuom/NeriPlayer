@@ -76,7 +76,7 @@ struct SongFileWriter {
     private func write(_ fields: [AudioTags.Field], _ picture: Data?, _ song: Song, _ file: Checked) async throws -> Bool {
         guard let bytes = try await Self.tag(file, fields, picture) else { return false }
         if song.isRemote {
-            try await core.setDownloadSize(key: song.key, bytes: bytes)
+            try await core.setDownloadSize(song: song, bytes: bytes)
         } else {
             try await library.scan()
         }

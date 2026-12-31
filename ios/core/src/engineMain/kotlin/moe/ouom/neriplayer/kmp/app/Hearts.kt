@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.SongEditStore
-import moe.ouom.neriplayer.kmp.library.isSameVideo
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 

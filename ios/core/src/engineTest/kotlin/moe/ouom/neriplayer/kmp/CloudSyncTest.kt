@@ -13,7 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -26,6 +28,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.engine.SyncFailure
 import moe.ouom.neriplayer.data.sync.engine.SyncProblem
+import moe.ouom.neriplayer.engine.youtube.YouTubeLogin
 import moe.ouom.neriplayer.kmp.app.CloudSync
 import moe.ouom.neriplayer.kmp.app.CoreConfig
 import moe.ouom.neriplayer.kmp.app.CredentialVault
@@ -44,8 +47,13 @@ import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.HttpRequest
+import moe.ouom.neriplayer.kmp.net.HttpResponse
+import moe.ouom.neriplayer.kmp.net.HttpTransport
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
+import moe.ouom.neriplayer.kmp.youtube.YouTubeAccount
+import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 
 /** 一台装着应用的设备，[open] 相当于冷启动 */
 private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
@@ -94,7 +102,7 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
         watching.cancel()
     }
 
-    fun logins(onRestored: () -> Unit = {}) = LoginArchive(vault, library, sync, onRestored)
+    fun logins(swapYouTube: suspend (suspend () -> String?) -> Unit = { it() }, onRestored: suspend () -> Unit = {}) = LoginArchive(vault, library, sync, swapYouTube, onRestored)
 
     suspend fun names() = library.playlists().filterNot { it.isLocalFiles }.map { it.name }.toSet()
 }
@@ -673,6 +681,77 @@ class CloudSyncTest {
         val wanted = SavedTargets(webDav = listOf("https://other.test", "sync", "user", "secret"), manual = listOf("WEBDAV"))
         assertEquals(ErrorKind.STORAGE, assertFailsWith<NeriException> { phone.sync.restoreTargets(wanted) }.kind)
         assertEquals(before, phone.logins().export())
+        phone.close()
+    }
+
+    /** 上一版导出的登录信息照样能恢复，那时存的 YouTube 登录也认得，不用重新登录 */
+    @Test
+    fun loginsSavedByTheLastReleaseStillWork() = runBlocking {
+        val cookies = listOf("SID", "SAPISID", "APISID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO").joinToString(",") { "\"$it\":\"old\"" }
+        val youtube = "{\"auth\":{\"cookies\":{$cookies},\"xGoogAuthUser\":\"0\",\"origin\":\"https://music.youtube.com\",\"userAgent\":\"Mozilla/5.0\",\"savedAt\":1}," +
+            "\"visitor\":\"v\",\"session\":\"\"}"
+        fun quoted(text: String) = "\"${text.replace("\"", "\\\"")}\""
+        val saved = "{\"secrets\":{\"netease_cookies\":${quoted("{\"MUSIC_U\":\"old\"}")},\"youtube_login\":${quoted(youtube)}}," +
+            "\"profiles\":{\"netease_cookies\":\"旧昵称\"},\"sync\":{\"github\":[\"neri\",\"backup\",\"token\"]}}"
+        val phone = Phone("新手机")
+        phone.open()
+        val http = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("恢复登录不用联网")
+        }
+        val account = YouTubeAccount(http, YouTubeApi(http), { 1_000_000L }) { phone.vault.write(MusicCore.KEY_YOUTUBE, it) }
+        phone.logins(account::restore) { account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) } }.restore(saved)
+        assertEquals("{\"MUSIC_U\":\"old\"}", phone.vault.read(MusicCore.KEY_NETEASE))
+        assertEquals("旧昵称", phone.library.value("account_netease_cookies"))
+        assertEquals(youtube, phone.vault.read(MusicCore.KEY_YOUTUBE))
+        val login = YouTubeLogin.read(youtube)
+        assertTrue(login?.hasAccount == true)
+        assertEquals(login?.identity, account.identity)
+        assertEquals(listOf("neri", "backup", "token"), phone.sync.savedTargets().github)
+        phone.close()
+    }
+
+    /** 旧账号正在续期时换了登录，续期的回答晚到，不能把旧的又写回钥匙串 */
+    @Test
+    fun aRenewalUnderWayDoesNotBringTheOldLoginBack() = runBlocking {
+        fun login(who: String) = YouTubeLogin(
+            listOf("SID", "SAPISID", "APISID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO").associateWith { who }, "0", "Mozilla/5.0", 1
+        ).save()
+        val old = Phone("旧手机")
+        old.open()
+        old.signIn(MusicCore.KEY_YOUTUBE, login("file"), "2")
+        val imported = old.logins().export()
+        old.close()
+
+        val phone = Phone("新手机")
+        phone.open()
+        phone.signIn(MusicCore.KEY_YOUTUBE, login("mine"), "1")
+        var asked = CompletableDeferred<Unit>()
+        var answer = CompletableDeferred<Unit>()
+        val http = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                asked.complete(Unit)
+                answer.await()
+                return HttpResponse(200, emptyMap(), mapOf("SIDCC" to "renewed"), "[]".encodeToByteArray())
+            }
+        }
+        var now = 1_000_000L
+        val account = YouTubeAccount(http, YouTubeApi(http), { now }) { phone.vault.write(MusicCore.KEY_YOUTUBE, it) }
+        val logins = phone.logins(account::restore) { account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) } }
+        account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) }
+        val before = logins.export()
+        for ((who, change) in listOf<Pair<String, suspend () -> Unit>>("file" to { logins.restore(imported) }, "mine" to { logins.rewind(before, imported) })) {
+            now += 60_000
+            asked = CompletableDeferred()
+            answer = CompletableDeferred()
+            val renewing = async(Dispatchers.Default) { account.pass(renew = true) }
+            asked.await()
+            val changing = async(Dispatchers.Default) { change() }
+            delay(300)
+            answer.complete(Unit)
+            withTimeout(10_000) { renewing.await(); changing.await() }
+            assertEquals(login(who), phone.vault.read(MusicCore.KEY_YOUTUBE), who)
+            assertEquals(YouTubeLogin.read(login(who))?.identity, account.identity, who)
+        }
         phone.close()
     }
 

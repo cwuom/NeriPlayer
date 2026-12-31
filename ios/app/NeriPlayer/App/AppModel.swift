@@ -103,6 +103,7 @@ final class AppModel {
     /// 收藏和取消收藏过几次网易云的歌单，媒体库里那一列要跟着变
     private var neteaseSubscriptions = 0
     @ObservationIgnored private var knownFavorites: Set<String>?
+    @ObservationIgnored private var hasAskedPublic = false
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
     @ObservationIgnored private var isFavoriting = false
@@ -494,10 +495,18 @@ final class AppModel {
         for item in list where !item.isRunning {
             guard syncConnections.first(where: { $0.target == item.target })?.isRunning == true else { continue }
             if let trouble = item.trouble {
+                askAboutPublicRepository(trouble)
                 AppLog.app.error("sync with \(item.target.name, privacy: .public) failed: \(trouble.name, privacy: .public)")
             } else { AppLog.app.notice("synced with \(item.target.name, privacy: .public)") }
         }
         syncConnections = list
+    }
+
+    /// 恢复来的仓库是公开的，要用户答应了才开始同步。每次打开应用只提醒一回，同步页上一直写着
+    private func askAboutPublicRepository(_ trouble: SyncTrouble) {
+        guard trouble == .publicRepository, !hasAskedPublic else { return }
+        hasAskedPublic = true
+        show("GitHub 仓库是公开的，同步先停着", symbol: "exclamationmark.triangle", action: .init(title: "查看") { Router.shared.reveal(.sync) })
     }
 
     private func networkChanged(online: Bool, cellular: Bool) {
