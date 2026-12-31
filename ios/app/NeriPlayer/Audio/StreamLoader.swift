@@ -817,7 +817,11 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             // 从头再收一遍时，已经有的不重写：开头那段修正过
             let kept = entry.info.isHeadReady ? entry.info.ranges.contiguousEnd(from: head.offset) - head.offset : 0
             let fresh = data.dropFirst(Int(clamping: kept))
-            if !fresh.isEmpty { try write(fresh, to: entry, at: head.offset + Int64(data.count - fresh.count)) }
+            if !fresh.isEmpty {
+                try write(fresh, to: entry, at: head.offset + Int64(data.count - fresh.count))
+                // 有新的来了就是通了，别处还没收到的不能再算成要不来
+                lastSetback = nil
+            }
             head.offset += Int64(data.count)
             headBytes += Int64(data.count)
             guard !head.isLengthUnknown else { return }
