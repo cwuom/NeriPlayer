@@ -89,6 +89,12 @@ internal fun Database.Session.renewSong(song: Song): Boolean {
     return before != null && before != stored()
 }
 
+private const val SAME_LENGTH_MS = 2_000L
+
+/** 一个写着是哪一 P、一个没写。断网时问不了有几 P，看长度：和整个视频一样长，就是只有这一 P */
+internal fun Song.isSameVideo(other: Song): Boolean = platform == other.platform && id == other.id && (partId == 0L) != (other.partId == 0L) &&
+    durationMs > 0 && other.durationMs > 0 && abs(durationMs - other.durationMs) <= SAME_LENGTH_MS
+
 internal class LibraryStore(private val context: LibraryContext) {
     private val database get() = context.database
     private fun now() = context.now()
@@ -246,6 +252,14 @@ internal class LibraryStore(private val context: LibraryContext) {
         query("SELECT song_key FROM playlist_items WHERE playlist_id = ?", FAVORITES_ID) { it.getText(0) }.toSet()
     }
 
+    /** 收藏里的视频。单 P 的有新旧两种编号，收藏的是一种、从别处点进来的是另一种也要认得出 */
+    suspend fun favoriteVideos(): List<Song> = database.use { favoriteVideos() }
+
+    private fun Database.Session.favoriteVideos(): List<Song> = query(
+        "SELECT s.payload FROM playlist_items i JOIN songs s ON s.song_key = i.song_key WHERE i.playlist_id = ? AND s.platform = ?",
+        FAVORITES_ID, Platform.BILIBILI.name, map = ::readSong
+    ).filterNotNull()
+
     /** 收藏里的网易云歌曲编号，值是它是不是播客单集 */
     suspend fun neteaseFavorites(): Map<Long, Boolean> = database.use {
         // 查不到内容的也要算在内，漏掉的会被当成已经取消收藏
@@ -268,8 +282,11 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     suspend fun setFavorite(song: Song, favorite: Boolean) = context.edit {
         insertFavorites()
+        val twins = if (song.platform == Platform.BILIBILI) favoriteVideos().filter { it.isSameVideo(song) }.map { it.key } else emptyList()
+        // 已经用另一种编号收藏过了
+        if (favorite && twins.isNotEmpty()) return@edit
         recording(listOf(FAVORITES_ID), now()) {
-            if (favorite) insertOnTop(FAVORITES_ID, listOf(song), now()) else removeItems(FAVORITES_ID, listOf(song.key), now())
+            if (favorite) insertOnTop(FAVORITES_ID, listOf(song), now()) else removeItems(FAVORITES_ID, listOf(song.key) + twins, now())
         }
     }
 
@@ -602,10 +619,6 @@ internal class LibraryStore(private val context: LibraryContext) {
         }.toMap()
     }
 
-    /** 一个写着是哪一 P、一个没写。断网时问不了有几 P，看长度：和整个视频一样长，就是只有这一 P */
-    private fun Song.isSameVideo(other: Song): Boolean = platform == other.platform && id == other.id && (partId == 0L) != (other.partId == 0L) &&
-        durationMs > 0 && other.durationMs > 0 && abs(durationMs - other.durationMs) <= SAME_LENGTH_MS
-
     private fun Database.Session.downloadsWhere(condition: String, value: String): List<DownloadRecord> = query(
         "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d JOIN songs s ON s.song_key = d.song_key WHERE $condition",
         value, map = ::readDownload
@@ -689,7 +702,6 @@ internal class LibraryStore(private val context: LibraryContext) {
         const val COVER_CANDIDATES = 12
         const val MAX_SEARCHES = 20
         const val MAX_ARGUMENTS = 500
-        const val SAME_LENGTH_MS = 2_000L
         const val KEY_HIDDEN = "hidden_files"
         const val LOCAL_PREFIX = "local:"
         const val UNKNOWN_SIZE = 0L

@@ -264,4 +264,21 @@ class HeartKeeperTest {
         assertFailsWith<NeriException> { hearts.set(song("6"), false) }
         assertTrue(isLit(song("6")), "没取消成，红心退回去")
     }
+
+    /** 歌单里存的是旧编号，从搜索点进来的是新编号，还是同一个视频 */
+    @Test
+    fun aVideoIsLitUnderEitherNumber() = runTest {
+        val whole = song("BV1", platform = Platform.BILIBILI).copy(durationMs = 200_000)
+        val part = whole.copy(partId = 8)
+        for (target in FavoriteTarget.entries) for ((saved, shown) in listOf(whole to part, part to whole)) {
+            choose(target)
+            hearts.set(saved, true)
+            assertTrue(isLit(shown), "$target")
+            hearts.refresh()
+            assertTrue(isLit(shown), "$target，重新读过以后")
+            hearts.set(shown, false)
+            assertFalse(isLit(shown) || isLit(saved), "$target")
+            assertEquals(emptySet(), store.favoriteKeys())
+        }
+    }
 }

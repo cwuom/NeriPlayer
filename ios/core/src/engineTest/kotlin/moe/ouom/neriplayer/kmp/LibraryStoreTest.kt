@@ -299,6 +299,24 @@ class LibraryStoreTest {
         }
     }
 
+    /** 只有一 P 的视频有新旧两种编号，收藏里不能出现两遍，用哪种都取消得掉 */
+    @Test
+    fun oneVideoIsOneFavoriteUnderEitherNumber() = runTest {
+        val whole = song("BV1", platform = Platform.BILIBILI).copy(durationMs = 200_000)
+        val part = whole.copy(partId = 8, durationMs = 199_500)
+        val another = whole.copy(partId = 9, durationMs = 60_000)
+        for ((saved, tapped) in listOf(whole to part, part to whole)) {
+            val store = store()
+            store.ensureFavorites()
+            store.setFavorite(saved, true)
+            store.setFavorite(tapped, true)
+            assertEquals(setOf(saved.key), store.favoriteKeys())
+            store.setFavorite(another, true)
+            store.setFavorite(tapped, false)
+            assertEquals(setOf(another.key), store.favoriteKeys(), "多 P 里的另一段不算")
+        }
+    }
+
     /** 用一个文件盖掉另一个：被盖掉的那首没有了，另一首还是原来那首。以前每次扫描都会失败 */
     @Test
     fun aFileMovedOverAnotherOneReplacesIt() = runTest {
