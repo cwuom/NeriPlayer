@@ -303,10 +303,10 @@ struct ImportTests {
         _ = try album("library", ["A.mp3": "B", "A.lrc": "B"])
         let local = LocalLibrary(core: core, root: library)
         let failed = Task<Int, any Error> { throw CocoaError(.fileReadUnknown) }
-        await #expect(throws: CocoaError.self) { try await local.deleteFiles([original.song], after: failed) }
+        await #expect(throws: CocoaError.self) { try await local.deleteFiles([original.song], seen: seen([original]), after: failed) }
         #expect(read("A.mp3") == "B" && read("A.lrc") == "B")
         let broken = LocalLibrary(core: makeCore(database: scratch.folder), root: library)
-        await #expect(throws: (any Error).self) { try await broken.deleteFiles([original.song], after: nil) }
+        await #expect(throws: (any Error).self) { try await broken.deleteFiles([original.song], seen: seen([original]), after: nil) }
         #expect(read("A.mp3") == "B" && read("A.lrc") == "B")
     }
 
@@ -336,10 +336,16 @@ struct ImportTests {
         var played: PlayedSong?
         for _ in 0..<100 where played == nil { played = try await core.recentlyPlayed(limit: 1).first }
         #expect(played?.song.relativePath == "sub/A.mp3")
-        try await LocalLibrary(core: core, root: library).deleteFiles([hidden.song, original.song], after: nil)
+        // 列出来的时候它还在原来的位置
+        let listed = ["A.mp3": try #require(try await core.localFileStamps()["sub/A.mp3"])]
+        try await LocalLibrary(core: core, root: library).deleteFiles([hidden.song, original.song], seen: listed, after: nil)
         #expect(read("sub/A.mp3") == nil && read("sub/A.lrc") == nil)
         #expect(read("A.mp3") == "BB" && read("A.lrc") == "B")
         #expect(read("hidden.mp3") == "C" && read("hidden.lrc") == "C")
+    }
+
+    private func seen(_ files: [LocalFile]) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: files.map { ($0.relativePath, "\($0.sizeBytes):\($0.modifiedAt)") })
     }
 
     /// 歌挪了位置，新的那份一时读不出来。记录要等读出来再对，不能先当成删掉了
@@ -414,15 +420,25 @@ struct ImportTests {
         }
         #expect(!applied)
         try await core.syncLocalFiles(changed: [files[2]], existingPaths: Set(names), unreadSizes: [])
-        await #expect(throws: CocoaError.self) { try await local.delete(files.map(\.song)) }
+        let before = try await core.localFileStamps()
+        await #expect(throws: CocoaError.self) { try await local.delete(files.map(\.song), seen: before) }
         #expect(read("A.mp3") == "another song" && read("A.lrc") == "other words")
         #expect(read("B.mp3") == nil && read("B.lrc") == nil, "没变过的照样删")
         #expect(read("C.lrc") == nil, "文件已经不在的，旁边的歌词要清理")
         #expect(try await core.localSongs().map(\.key) == [replaced.key])
 
-        // 登记跟上以后，用户再删一次就是删现在这首
+        // 问要不要删、改到一半的时候扫描跟上了，编号没变，里面已经是另一首
         try await core.syncLocalFiles(changed: [scanned("A.mp3")], existingPaths: ["A.mp3"], unreadSizes: [])
-        try await local.delete([replaced])
+        let listed = try await core.localFileStamps()
+        #expect(try await !local.deleteFiles([replaced], seen: before, after: nil))
+        let opened = try #require(before["A.mp3"])
+        await #expect(throws: CocoaError.self) { try await writer.write(texts, opened: nil, as: .sidecar, of: replaced, since: opened) }
+        await #expect(throws: CocoaError.self) { try await writer.write(title: "A", artist: "", cover: nil, of: replaced, since: opened) }
+        #expect(read("A.mp3") == "another song" && read("A.lrc") == "other words")
+        #expect(await writer.stamp(of: replaced) == listed["A.mp3"])
+
+        // 看到现在这首以后还想删，就是删它
+        try await local.delete([replaced], seen: listed)
         #expect(read("A.mp3") == nil && read("A.lrc") == nil)
     }
 
@@ -439,7 +455,8 @@ struct ImportTests {
         try FileManager.default.moveItem(at: first, to: folder.appending(path: "A.wav"))
         try sound(900).write(to: first)
         let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
-        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: song))
+        let opened = await writer.stamp(of: song)
+        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: song, since: opened))
         #expect(read("sub/A.lrc") == "edited" && read("A.lrc") == nil)
     }
 

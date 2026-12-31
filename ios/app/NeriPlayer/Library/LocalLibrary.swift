@@ -68,8 +68,9 @@ final class LocalLibrary {
         return (added, paths.compactMap { songs["Music/\($0)"] })
     }
 
-    func delete(_ songs: [Song]) async throws {
-        let isComplete = try await deleteFiles(songs, after: scanTask)
+    /// `seen` 是列出这些歌时各个位置上的文件，键是相对路径
+    func delete(_ songs: [Song], seen: [String: String]) async throws {
+        let isComplete = try await deleteFiles(songs, seen: seen, after: scanTask)
         // 正在跑的扫描开头就列好了清单，会把刚删的又写回来，等它结束再扫
         _ = try? await scanTask?.value
         try await scan()
@@ -77,15 +78,18 @@ final class LocalLibrary {
         if !isComplete { throw CocoaError(.fileReadCorruptFile) }
     }
 
-    /// 返回 false 表示有文件在扫描之后被换过，没有删它
+    /// 返回 false 表示有文件已经不是用户看到的那份，没有删它
     @discardableResult
-    func deleteFiles(_ songs: [Song], after scan: Task<Int, any Error>?) async throws -> Bool {
+    func deleteFiles(_ songs: [Song], seen: [String: String], after scan: Task<Int, any Error>?) async throws -> Bool {
         // 文件可能刚被移动，扫描或查询失败时不能按旧路径删除
         _ = try await scan?.value
         let files = try await registeredFiles(for: songs)
         try Task.checkCancellation()
         guard !files.values.contains(where: \.path.isEmpty) else { throw CocoaError(.fileReadCorruptFile) }
-        return try await LocalScanner.remove(songs.compactMap { files[$0.key] }.map { ($0.path, $0.stamp) }, under: root)
+        // 问要不要删的时候也可能扫到同一个位置换了内容，编号不变，歌已经是另一首
+        let same = songs.compactMap { song in files[song.key].flatMap { file in song.relativePath.flatMap { seen[$0] } == file.stamp ? file : nil } }
+        let isComplete = try await LocalScanner.remove(same.map { ($0.path, $0.stamp) }, under: root)
+        return isComplete && same.count == files.count
     }
 
     func registeredFiles(for songs: [Song]) async throws -> [String: KnownFile] {
@@ -101,9 +105,10 @@ final class LocalLibrary {
     }
 
     /// 要改写的文件，只在内容还是登记时的那份才返回。对不上时先扫描：只是挪了位置就跟过去，
-    /// 原地换了内容就报错，免得把这首歌的信息写进另一首
-    func unchangedFile(for song: Song) async throws -> URL? {
+    /// 原地换了内容就报错，免得把这首歌的信息写进另一首。`stamp` 是用户开始改的时候那份文件的
+    func unchangedFile(for song: Song, since stamp: String? = nil) async throws -> URL? {
         guard let known = try await registeredFiles(for: [song])[song.key], !known.path.isEmpty else { return nil }
+        guard stamp == nil || stamp == known.stamp else { throw CocoaError(.fileReadCorruptFile) }
         if holds(known) { return root.appending(path: known.path) }
         try await scan()
         guard let found = try await registeredFiles(for: [song])[song.key], !found.path.isEmpty else { return nil }
