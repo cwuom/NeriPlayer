@@ -94,8 +94,8 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             addSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted })
             addHistory(content.recentPlays)
             adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true, edits)
-            // 备份里取消过的，不能把现在还不喜欢的也取消掉
-            saveDislikeBook(dislikeBook().adding(content.dislikeEntries, context.now()))
+            // 备份里取消过的，不能把现在还不喜欢的也取消掉。这里没有的要把取消记下来，不然云端旧的那条又会回来
+            saveDislikeBook(dislikeBook().adding(content.dislikeEntries, content.dislikeDeletions, context.now()))
             report
         }
         sync.restoreStatistics(content.playbackStats, content.playbackStatBuckets, content.playbackStatsClearedAt)

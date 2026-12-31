@@ -307,6 +307,22 @@ class LibraryBackupTest {
         assertEquals(1, tablet.context.database.use { dislikeBook() }.entries.size)
     }
 
+    /** 备份里已经取消了的，恢复到新设备以后，别处还没更新的那条不能又把它带回来 */
+    @Test
+    fun aDislikeTakenBackInTheBackupStaysTakenBack() = runTest {
+        val (phone, old, tablet) = listOf("手机", "旧手机", "平板").map { name -> Device(name, clock).also { it.library.ensureFavorites() } }
+        val dislikes = Dislikes(phone.context, CoroutineScope(coroutineContext))
+        assertTrue(dislikes.toggle(song("1")))
+        phone.passHistoryTo(old)
+        assertFalse(dislikes.toggle(song("1")))
+        phone.backup().write(path)
+        tablet.backup().restore(path)
+        old.passHistoryTo(tablet)
+        assertEquals(emptyList(), tablet.context.database.use { dislikeBook() }.entries)
+        tablet.passHistoryTo(old)
+        assertEquals(emptyList(), old.context.database.use { dislikeBook() }.entries)
+    }
+
     /** 恢复错了再撤销，只该从这台设备拿掉。留下删除记录的话，同步时别的设备上的原件也会被删 */
     @Test
     fun undoingARestoreLeavesTheOriginalAlone() = runTest {
