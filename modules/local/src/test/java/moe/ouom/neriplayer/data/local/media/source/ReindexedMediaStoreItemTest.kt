@@ -74,6 +74,19 @@ class ReindexedMediaStoreItemTest {
     }
 
     @Test
+    fun `ambiguous replacement blocks the occupied row but a rename or path alias does not`() {
+        oldRows("/other/song #1.flac")
+        replacementRows(19L, 20L)
+        val conflict = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, true))
+        assertTrue(conflict.hasSourceConflict)
+        assertTrue(conflict.isPlaybackOnly)
+        val renamed = song.copy(localFilePath = "$path.missing")
+        assertNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, renamed, true))
+        oldRows("${directory.root}/./song #1.flac")
+        assertNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, true))
+    }
+
+    @Test
     fun `a restricted file uses its new MediaStore item after removal or id reuse`() {
         path = directory.root.resolve("restricted.flac").absolutePath
         val restricted = song.copy(localFilePath = path)

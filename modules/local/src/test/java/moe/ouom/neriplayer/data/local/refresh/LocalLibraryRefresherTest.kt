@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -430,6 +431,68 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `a completed reindex survives interruption before the new files are committed`() = runTest {
+        val old = fileSong("$MUSIC/old.flac", mediaUri = mediaStoreUri(1))
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val replacement = old.copy(mediaUri = mediaStoreUri(2))
+        val fresh = fileSong("$MUSIC/new.flac", mediaUri = mediaStoreUri(1))
+        onDisk[null] = mutableListOf(replacement, fresh)
+        storage.contents[mediaStoreUri(2)] = LocalLibraryFileState.PRESENT
+        storage.contents[mediaStoreUri(1)] = LocalLibraryFileState.PRESENT
+        val interrupted = LocalLibraryRefresher(
+            context = context,
+            playlists = { repository },
+            store = LocalLibraryRefreshStore(storeFile),
+            storage = storage,
+            sourceScan = LocalLibrarySourceScan { _, selection ->
+                LocalAudioImportResult(selection.select(onDisk.getValue(null)), failedCount = 0, completed = true)
+            },
+            isManagedDownload = { throw IOException("interrupted before adding the new file") },
+            missingRecheckDelay = Duration.ZERO
+        )
+        interrupted.refresh()
+        val persisted = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs.single()
+        assertEquals(replacement.mediaUri, persisted.mediaUri)
+
+        assertEquals(1, refresher.refresh().added)
+        assertEquals(setOf("old", "new"), localFiles().toSet())
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
+    fun `a different recording on the old number does not inherit edits and waits for missing checks`() = runTest {
+        val path = "$MUSIC/old.flac"
+        val old = fileSong(path, mediaUri = mediaStoreUri(1)).copy(customName = "mine")
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val fresh = fileSong("$MUSIC/new.flac", mediaUri = mediaStoreUri(1), modifiedAtMs = 4_000_000L)
+            .copy(durationMs = 300_000L)
+        onDisk[null] = mutableListOf(fresh)
+        storage.existingPaths += requireNotNull(fresh.localFilePath)
+        storage.contents[mediaStoreUri(1)] = LocalLibraryFileState.UNKNOWN
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        storage.contents[mediaStoreUri(1)] = LocalLibraryFileState.PRESENT
+        failedCount = 1
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        failedCount = 0
+        storage.pathsTrusted = false
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        storage.pathsTrusted = true
+        var checks = 0
+        storage.onExists = { if (it == path && ++checks == 2) storage.existingPaths += path }
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertEquals(listOf("old"), localFiles())
+        storage.existingPaths -= path
+        assertEquals(1, refresher.refresh().removed)
+        refresher.refresh()
+        val saved = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs.single()
+        assertEquals(fresh.localFilePath, saved.localFilePath)
+        assertNull(saved.customName)
+    }
+
+    @Test
     fun `a different volume alias for a readable row still allows tag refresh`() = runTest {
         val old = fileSong("$MUSIC/song.flac", mediaUri = mediaStoreUri(1))
         onDisk[null] = mutableListOf(old)
@@ -504,6 +567,24 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         assertEquals("mine", saved.customName)
         assertEquals(mediaStoreUri(2), saved.mediaUri)
         assertEquals(mediaStoreUri(2), saved.explicitLocalSourceReference)
+    }
+
+    @Test
+    fun `a reassigned number also releases its old owner stored under the volume alias`() = runTest {
+        val kept = fileSong("$MUSIC/kept.flac", mediaUri = mediaStoreUri(1))
+        val alias = "content://media/external_primary/audio/media/2"
+        val gone = fileSong("$MUSIC/gone.flac", mediaUri = alias)
+        onDisk[null] = mutableListOf(kept, gone)
+        scanAndImport(kept, gone)
+        onDisk[null] = mutableListOf(kept.copy(mediaUri = mediaStoreUri(2)))
+        storage.contents[mediaStoreUri(2)] = LocalLibraryFileState.PRESENT
+        storage.contents[alias] = LocalLibraryFileState.PRESENT
+        storage.existingPaths += requireNotNull(kept.localFilePath)
+
+        assertEquals(1, refresher.refresh().removed)
+        assertEquals(1, refresher.refresh().updated)
+        val saved = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs.single()
+        assertEquals(mediaStoreUri(2), saved.mediaUri)
     }
 
     @Test

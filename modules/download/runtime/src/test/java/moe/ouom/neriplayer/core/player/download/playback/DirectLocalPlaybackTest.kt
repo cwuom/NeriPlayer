@@ -146,11 +146,57 @@ class DirectLocalPlaybackTest {
     }
 
     @Test
+    fun `a readable occupied row with no verified replacement cannot be played or edited`() = runBlocking {
+        val original = song.copy(localFilePath = directory.root.resolve("Song.flac").absolutePath)
+        doAnswer {
+            MatrixCursor(arrayOf("_data")).apply { addRow(arrayOf("/other/song.flac")) }
+        }.`when`(resolver).query(item, arrayOf("_data"), null, null, null)
+        val conflict = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, original, true))
+        assertTrue(conflict.hasSourceConflict)
+        val result = coordinator.resolvePermittedLocalPlayback(context, original, reference, conflict)
+        assertTrue(result is LocalPlaybackReferenceResolution.TemporarilyUnavailable)
+        assertNull(coordinator.resolveLocalWriteUri(context, original, reference, conflict))
+    }
+
+    @Test
+    fun `a zero length descriptor cannot confirm deletion or authorize playback`() = runBlocking {
+        hasSizeRow = false
+        directory.root.resolve("Song.flac").writeBytes(byteArrayOf())
+        assertTrue(resolve() is LocalPlaybackReferenceResolution.TemporarilyUnavailable)
+    }
+
+    @Test
+    fun `permission loss on opening is stronger evidence than an empty query`() = runBlocking {
+        hasSizeRow = false
+        openFailure = SecurityException("permission denied")
+        val unavailable = resolve() as LocalPlaybackReferenceResolution.TemporarilyUnavailable
+        assertTrue(unavailable.evidence is ManagedDownloadReferenceLookup.Result.PermissionLost)
+    }
+
+    @Test
     fun `an empty size query and a missing descriptor stay missing`() = runBlocking {
         hasSizeRow = false
         openFailure = FileNotFoundException("No such file or directory")
 
         assertEquals(LocalPlaybackReferenceResolution.Missing, resolve())
+    }
+
+    @Test
+    fun `a second probe that cannot reach the provider does not confirm an empty size query`() = runBlocking {
+        hasSizeRow = false
+        openFailure = IllegalStateException("provider unavailable")
+        val unavailable = resolve() as LocalPlaybackReferenceResolution.TemporarilyUnavailable
+        assertTrue(unavailable.evidence is ManagedDownloadReferenceLookup.Result.ProviderFailure)
+        openFailure = null
+        assertEquals(LocalPlaybackReferenceResolution.Playable(reference), resolve())
+    }
+
+    @Test
+    fun `a null asset descriptor does not prove the selected file is gone`() = runBlocking {
+        hasSizeRow = false
+        doAnswer { null }.`when`(resolver).openAssetFileDescriptor(item, "r")
+        val unavailable = resolve() as LocalPlaybackReferenceResolution.TemporarilyUnavailable
+        assertTrue(unavailable.evidence is ManagedDownloadReferenceLookup.Result.ProviderFailure)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.playlist
 
 import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.local.audioimport.withMatchedLyricsOf
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.isMediaStoreAudioReference
@@ -47,25 +48,43 @@ internal class SongMatchIndex(
             }
         }
         val match = songs.getOrNull(matchIndex) ?: return null
-        // 旧行号可能已经属于别的文件
-        if (indexedFile && match.localFilePath?.startsWith('/') == true && isMediaStoreAudioReference(match.mediaUri)) {
-            return null
-        }
+        // 旧行号可能已经属于别的文件，读不到路径时也不能仅凭行号覆盖原记录
+        if (indexedFile && isMediaStoreAudioReference(match.mediaUri)) return null
         return match
     }
 
     private fun sameMediaStoreItem(current: SongItem, scanned: SongItem): SongItem? {
         if (scanned.mediaUri != current.mediaUri) return null
-        if (current.channelId != "local" || scanned.channelId != "local") return scanned
+        val source = current.remoteDownloadIdentityOrNull()
+        val discovered = scanned.remoteDownloadIdentityOrNull()
+        if (source != null && discovered != null && source != discovered) return null
         // 换号后再次导入不能拿扫描器新分配的身份覆盖已有成员及其编辑
-        if (current.id != scanned.id) {
+        if (source == null && discovered == null && current.id != scanned.id) {
             return current.copy(explicitLocalSourceReference = scanned.explicitLocalSourceReference)
         }
-        return scanned.copy(
+        val identified = if (source != null) scanned.withKnownSource(current) else scanned
+        return identified.copy(
             customName = current.customName ?: scanned.customName,
             customArtist = current.customArtist ?: scanned.customArtist,
             customCoverUrl = current.customCoverUrl ?: scanned.customCoverUrl,
+            originalLyric = scanned.originalLyric ?: current.originalLyric,
+            originalTranslatedLyric = scanned.originalTranslatedLyric ?: current.originalTranslatedLyric,
+            originalRomanizedLyric = scanned.originalRomanizedLyric ?: current.originalRomanizedLyric,
             userLyricOffsetMs = current.userLyricOffsetMs
         ).withMatchedLyricsOf(current)
     }
+
+    // 目录的侧载文件可能暂时读不到，仍可刷新音频标签，但不能把已识别的来源降级成本地编号
+    private fun SongItem.withKnownSource(current: SongItem): SongItem = copy(
+        id = current.id,
+        channelId = current.channelId,
+        audioId = current.audioId,
+        subAudioId = current.subAudioId,
+        sourceStableKey = current.sourceStableKey ?: sourceStableKey,
+        playlistContextId = current.playlistContextId ?: playlistContextId,
+        streamUrl = current.streamUrl ?: streamUrl,
+        neteaseArtists = neteaseArtists.takeUnless { it.isNullOrEmpty() } ?: current.neteaseArtists,
+        youtubeContentLabel = youtubeContentLabel ?: current.youtubeContentLabel,
+        modInfo = modInfo ?: current.modInfo
+    )
 }

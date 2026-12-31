@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.local.refresh
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.data.local.media.source.mediaStoreRowKey
 import moe.ouom.neriplayer.data.local.media.source.scannedMediaStoreFilesByPath
 import moe.ouom.neriplayer.data.local.media.source.withRefreshedMediaStoreReference
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -51,6 +52,23 @@ internal class LocalLibraryMediaStoreRefresh(
         }
     }
 
+    /** 仅释放已有文件换号后被新路径占用的编号，用户没选的路径仍留在清单里 */
+    fun reusedReferences(
+        replacements: Map<String, SongItem>,
+        scanned: List<SongItem>,
+        known: LocalLibraryFiles
+    ): Set<String> {
+        if (scanned.isEmpty()) return emptySet()
+        val current = currentFiles()
+        val previous = replacements.keys.mapNotNullTo(HashSet()) { path -> current[path]?.mediaUri }
+        return scanned.mapNotNullTo(HashSet()) { song ->
+            val reference = song.mediaUri ?: return@mapNotNullTo null
+            if (reference !in previous || reference !in known) return@mapNotNullTo null
+            val path = localLibraryFilePath(song) ?: return@mapNotNullTo null
+            reference.takeIf { path !in known && path !in current }
+        }
+    }
+
     /** 只有完整的全盘扫描同时覆盖过新旧路径，才能排除被另一首歌占用的旧编号 */
     fun noteBlockedRows(
         source: LocalLibrarySource,
@@ -62,12 +80,12 @@ internal class LocalLibraryMediaStoreRefresh(
         val occupied = HashSet<String>()
         for ((path, song) in replacements) {
             if (path in repaired || path !in source.files) continue
-            if (!occupied.add(song.mediaUri ?: continue)) return
+            if (!occupied.add(song.mediaStoreRowKey() ?: continue)) return
         }
         if (occupied.isEmpty()) return
         for ((path, entry) in currentFiles()) {
             val reference = entry.mediaUri ?: continue
-            if (path in source.files && reference in occupied) probe.noteReassignedRow(path, reference)
+            if (path in source.files && entry.mediaStoreRowKey() in occupied) probe.noteReassignedRow(path, reference)
         }
     }
 

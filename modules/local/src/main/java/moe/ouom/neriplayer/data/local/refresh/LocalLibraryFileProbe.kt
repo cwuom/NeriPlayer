@@ -28,10 +28,12 @@ internal class LocalLibraryFileProbe(
     private val storage: LocalLibraryStorage,
     private val knownVolumes: Set<String>
 ) {
-    private val reassignedRows = HashMap<String, String>()
+    private data class ReassignedRow(val reference: String, val confirmed: Boolean)
 
-    fun noteReassignedRow(oldPath: String, reference: String) {
-        reassignedRows[oldPath] = reference
+    private val reassignedRows = HashMap<String, ReassignedRow>()
+
+    fun noteReassignedRow(oldPath: String, reference: String, confirmed: Boolean = true) {
+        reassignedRows[oldPath] = ReassignedRow(reference, confirmed)
     }
 
     private fun canVerifyMediaPath(): Boolean = storage.trustsFilePaths() && storage.canReadAudio()
@@ -47,8 +49,9 @@ internal class LocalLibraryFileProbe(
             return pathState ?: LocalLibraryFileState.UNKNOWN
         }
         // 已确认编号指向另一个文件，能打开这个编号不能说明原文件仍在
-        if (path != null && pathState != null && reassignedRows[path] == reference) {
-            return if (canVerifyMediaPath()) pathState else LocalLibraryFileState.UNKNOWN
+        val row = path?.let(reassignedRows::get)
+        if (pathState != null && row != null && row.reference == reference) {
+            return if (row.confirmed && canVerifyMediaPath()) pathState else LocalLibraryFileState.UNKNOWN
         }
         return stateOfContent(path, reference, pathState)
     }
@@ -69,7 +72,9 @@ internal class LocalLibraryFileProbe(
     /** 文件打不开时读取标签会退回文件名，不能拿来更新歌单 */
     fun isReadable(song: SongItem): Boolean =
         localLibraryStoredPath(song)?.let(storage::canOpen) == true ||
-            localLibraryContentReference(song)?.let(storage::openContent) == LocalLibraryFileState.PRESENT
+            localLibraryContentReference(song)?.let(::canReadContent) == true
+
+    fun canReadContent(reference: String): Boolean = storage.openContent(reference) == LocalLibraryFileState.PRESENT
 
     private fun stateOfPath(path: String): LocalLibraryFileState = when {
         storage.exists(path) -> LocalLibraryFileState.PRESENT

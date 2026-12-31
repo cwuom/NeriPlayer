@@ -105,6 +105,39 @@ class LocalPlaybackMediaResolverSourceConflictTest {
     }
 
     @Test
+    fun `an occupied id cannot play or write the other file when a replacement is uncertain`() {
+        val context = mock(Context::class.java)
+        val resolver = mock(ContentResolver::class.java)
+        doReturn(resolver).`when`(context).contentResolver
+        val original = directory.newFile("original.flac").apply { writeText("audio") }
+        val item = Uri.parse("content://media/external/audio/media/17")
+        val collection = Uri.parse("content://media/external/audio/media")
+        val song = SongItem(
+            17L, "Song", "Artist", "Album", 0L, 180_000L, null,
+            mediaUri = item.toString(), localFilePath = original.absolutePath, channelId = "local",
+            explicitLocalSourceReference = item.toString()
+        )
+        doAnswer { mock(AssetFileDescriptor::class.java) }.`when`(resolver).openAssetFileDescriptor(item, "r")
+        doAnswer {
+            MatrixCursor(arrayOf("_data")).apply { addRow(arrayOf("/other.flac")) }
+        }.`when`(resolver).query(eq(item), any(), any(), any(), any())
+        for (rows in listOf(0, 2, -1)) {
+            doAnswer {
+                if (rows < 0) throw IllegalStateException("busy")
+                MatrixCursor(arrayOf("_id", "_data")).apply {
+                    repeat(rows) { addRow(arrayOf<Any>(19L + it, original.absolutePath)) }
+                }
+            }.`when`(resolver).query(eq(collection), any(), any(), any(), any())
+
+            assertNull(LocalPlaybackMediaResolver.source(song, context))
+            val conflict = requireNotNull(LocalPlaybackMediaResolver.sourceContext(song, context))
+            assertEquals(true, conflict.isPlaybackOnly)
+        }
+        val renamed = song.copy(localFilePath = original.absolutePath + ".old")
+        assertEquals(item.toString(), LocalPlaybackMediaResolver.source(renamed, context))
+    }
+
+    @Test
     fun `an unknown preferred provider cannot grant provenance to a readable fallback`() {
         val context = mock(Context::class.java)
         val resolver = mock(ContentResolver::class.java)

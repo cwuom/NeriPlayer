@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.data.local.refresh
 
+import kotlin.math.abs
 import moe.ouom.neriplayer.data.local.audioimport.ScannedSongSelection
 import moe.ouom.neriplayer.data.local.audioimport.withMatchedLyricsOf
+import moe.ouom.neriplayer.data.local.media.source.mediaStoreRowKey
 import moe.ouom.neriplayer.data.model.SongItem
 
 private const val MILLIS_PER_SECOND = 1_000L
@@ -58,10 +60,31 @@ internal fun LocalLibraryDiff.confirmMoves(
     if (moves.isEmpty()) return this
     val (confirmed, uncertain) = moves.partition { move ->
         val path = localLibraryFilePath(move.entry) ?: return@partition false
-        complete && path in source.files && probe.confirmsMissingPath(path)
+        val modified = source.files[path] ?: return@partition false
+        if (!complete) return@partition false
+        val reference = move.entry.mediaUri
+        if (reference != null && move.isDifferentRecording(modified)) {
+            // 不继承原歌曲的编辑，仍由清理流程两次确认旧文件缺失后再释放编号
+            val verified = source.treeUri == null && probe.canReadContent(reference)
+            probe.noteReassignedRow(path, reference, confirmed = verified)
+            return@partition false
+        }
+        probe.confirmsMissingPath(path)
     }
     if (uncertain.isEmpty()) return this
     return copy(moves = confirmed, deferred = deferred + uncertain.flatMap { libraryKeysOf(it.scanned) })
+}
+
+private fun LocalLibraryMove.isDifferentRecording(modified: Long): Boolean {
+    val row = entry.mediaStoreRowKey() ?: return false
+    if (row != scanned.mediaStoreRowKey()) return true
+    val oldKey = entry.sourceStableKey
+    val newKey = scanned.sourceStableKey
+    if (!oldKey.isNullOrBlank() && !newKey.isNullOrBlank()) return oldKey != newKey
+    // 不同读取器对时长取整的方式可能不同，普通改名和小幅误差仍沿用原条目
+    return entry.durationMs > 0 && scanned.durationMs > 0 &&
+        abs(entry.durationMs - scanned.durationMs) >= MILLIS_PER_SECOND &&
+        isModified(modified, scanned.sourceModifiedAtMs?.div(MILLIS_PER_SECOND))
 }
 
 /**

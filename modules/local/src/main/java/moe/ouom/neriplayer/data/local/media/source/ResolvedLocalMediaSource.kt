@@ -25,8 +25,13 @@ class ResolvedLocalMediaSource private constructor(
     val reference: String,
     private val anchorReference: String,
     private val sourceSong: SongItem,
-    val isPlaybackOnly: Boolean = false
+    private val access: Access = Access.NORMAL
 ) {
+    private enum class Access { NORMAL, PLAYBACK_ONLY, CONFLICT }
+
+    val isPlaybackOnly: Boolean get() = access != Access.NORMAL
+    val hasSourceConflict: Boolean get() = access == Access.CONFLICT
+
     fun anchorFor(song: SongItem, actualReference: String?): String? = anchorReference.takeIf {
         sourceSong == song && reference == actualReference &&
             anchorReference == preferredLocalMediaReference(song.localFilePath, song.mediaUri)
@@ -49,18 +54,41 @@ class ResolvedLocalMediaSource private constructor(
             context: Context,
             song: SongItem,
             itemReadable: Boolean
+        ): ResolvedLocalMediaSource? = resolveMediaStorePlayback(context, song, itemReadable)
+            ?.takeUnless { it.hasSourceConflict }
+
+        /** 需要区分没有换号和已经发现地址冲突，后者不能再退回旧编号 */
+        fun resolveMediaStorePlayback(
+            context: Context,
+            song: SongItem,
+            itemReadable: Boolean
         ): ResolvedLocalMediaSource? {
             val item = song.mediaUri?.takeIf(::isMediaStoreAudioReference) ?: return null
             val reference = song.localFilePath ?: return null
             val file = absoluteLocalFile(reference) ?: return null
-            val recovered = try {
-                reindexedReference(context, item, file, reference, itemReadable)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: RuntimeException) {
-                null
-            } ?: return null
-            return ResolvedLocalMediaSource(recovered, item, song, isPlaybackOnly = true)
+            val row = readRow(context, item) ?: return null
+            if (row.file == null && itemReadable) return null
+            if (row.file == file) return null
+            return resolveChangedRow(context, song, item, file, reference, row.file)
+        }
+
+        private fun resolveChangedRow(
+            context: Context, song: SongItem, item: String, file: File, reference: String, current: File?
+        ): ResolvedLocalMediaSource? {
+            val readable = isReadableLocalFile(file)
+            if (current == null && readable) return ResolvedLocalMediaSource(reference, item, song, Access.PLAYBACK_ONLY)
+            val replacement = querySafely { replacementRow(context, item, file) }
+            if (replacement != null) {
+                return ResolvedLocalMediaSource(if (readable) reference else replacement, item, song, Access.PLAYBACK_ONLY)
+            }
+            // 原文件仍能打开时不能把另一个文件当作改名后的它；同一文件的路径别名除外
+            if (!readable || !pointsElsewhere(current, file)) return null
+            return ResolvedLocalMediaSource(item, item, song, Access.CONFLICT)
+        }
+
+        private fun pointsElsewhere(current: File?, file: File): Boolean {
+            if (current == null) return false
+            return runCatching { current.canonicalFile != file.canonicalFile }.getOrDefault(true)
         }
 
         private fun absoluteLocalFile(reference: String): File? {
@@ -68,29 +96,20 @@ class ResolvedLocalMediaSource private constructor(
             return directFile(reference)?.takeIf { it.isAbsolute }
         }
 
-        private fun reindexedReference(
-            context: Context,
-            item: String,
-            file: File,
-            reference: String,
-            itemReadable: Boolean
-        ): String? {
-            val row = context.contentResolver.query(item.toUri(), arrayOf("_data"), null, null, null)
-                ?: return null
-            val current = row.use {
-                if (it.count == 0) null else singleMediaStoreFile(it) ?: return null
+        private class MediaRow(val file: File?)
+
+        private fun readRow(context: Context, item: String): MediaRow? = querySafely {
+            context.contentResolver.query(item.toUri(), arrayOf("_data"), null, null, null)?.use {
+                if (it.count == 0) MediaRow(null) else singleMediaStoreFile(it)?.let(::MediaRow)
             }
-            if (current == null) {
-                if (itemReadable) return null
-                return if (isReadableLocalFile(file)) reference else replacementRow(context, item, file)
-            }
-            if (current == file) return null
-            return resolveReusedRow(context, item, file, reference)
         }
 
-        private fun resolveReusedRow(context: Context, item: String, file: File, reference: String): String? {
-            val replacement = replacementRow(context, item, file) ?: return null
-            return if (isReadableLocalFile(file)) reference else replacement
+        private fun <T> querySafely(query: () -> T?): T? = try {
+            query()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            null
         }
 
         /** 同一个编号也可能只是改名，只有原路径现在有另一个唯一编号时才认定发生了复用 */

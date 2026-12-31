@@ -62,6 +62,68 @@ class LocalPlaylistMediaStoreRescanTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `rescanning with or without a sidecar keeps the source and edits but updates file tags`() = runTest {
+        val storage = storage()
+        val repository = repository(storage)
+        val tags = scanned(1, "one", old)
+        val identified = scanned(859470, "one", old).copy(channelId = "netease", sourceStableKey = "859470|netease|")
+        val first = identified.copy(
+            customName = "My title", customArtist = "My artist", customCoverUrl = "file:///my-cover.jpg",
+            matchedLyric = "Edited", lyricSyncEdited = true, originalLyric = "Original", userLyricOffsetMs = 250L
+        )
+        val saved = repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(first)).addedSongs.single()
+        for (scan in listOf(identified.copy(name = "New title"), tags.copy(name = "File title"))) {
+            assertEquals(0, repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(scan)).addedCount)
+            val after = requireNotNull(repository(storage).readFastPlaylist(LocalFilesPlaylist.SYSTEM_ID)).songs.single()
+            assertEquals(saved.copy(name = scan.name, durationMs = scan.durationMs), after)
+        }
+    }
+
+    @Test
+    fun `a first sidecar match adopts the song identity without clearing app edits`() {
+        val local = scanned(1, "one", old).copy(customName = "My title")
+        val identified = scanned(859470, "one", old).copy(channelId = "netease", sourceStableKey = "859470|netease|")
+        val index = SongMatchIndex(listOf(identified), true)
+        assertEquals(identified.copy(customName = local.customName), index.firstMatch(local))
+        assertNull(index.firstMatch(identified.copy(sourceStableKey = "123|netease|")))
+    }
+
+    @Test
+    fun `a reused row without a readable path cannot replace an indexed file`() = runTest {
+        val storage = storage()
+        val repository = repository(storage)
+        val first = scanned(1, "one", old).copy(customName = "My title")
+        val saved = repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(first)).addedSongs.single()
+        val other = scanned(2, "two", old).copy(localFilePath = null)
+        assertEquals(0, repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(other)).addedCount)
+        assertEquals(saved, requireNotNull(repository(storage).readFastPlaylist(LocalFilesPlaylist.SYSTEM_ID)).songs.single())
+    }
+
+    @Test
+    fun `partial rescans respect primary and removable volume aliases without conflating cards`() {
+        val first = scanned(1, "one", old)
+        val primary = scanned(2, "two", fresh.replace("external", "external_primary"))
+        val next = first.copy(mediaUri = fresh)
+        val scanned = scannedMediaStoreFilesByPath(listOf(next))
+        assertTrue(mediaStoreReferenceUpdates(listOf(first, primary), scanned).isEmpty())
+        val unlocated = primary.copy(mediaUri = fresh, localFilePath = null)
+        assertTrue(mediaStoreReferenceUpdates(listOf(first, unlocated), scanned).isEmpty())
+        assertEquals(scanned, scannedMediaStoreFilesByPath(listOf(next, next.copy(mediaUri = primary.mediaUri))))
+        assertNull(withRefreshedMediaStoreReference(first, next.copy(mediaUri = fresh.replace("external", "internal"))))
+        val card = first.copy(localFilePath = "/storage/ABCD-1234/Music/one.flac")
+        val other = primary.copy(
+            mediaUri = fresh.replace("external", "abcd-1234"), localFilePath = "/storage/ABCD-1234/Music/two.flac"
+        )
+        val cardScan = scannedMediaStoreFilesByPath(listOf(card.copy(mediaUri = fresh)))
+        assertTrue(mediaStoreReferenceUpdates(listOf(card, other), cardScan).isEmpty())
+        val differentCard = other.copy(
+            mediaUri = fresh.replace("external", "abcd-4567"), localFilePath = "/storage/ABCD-4567/Music/two.flac"
+        )
+        assertEquals(fresh, mediaStoreReferenceUpdates(listOf(card, differentCard), cardScan)[0]?.mediaUri)
+        assertEquals(next, mediaStoreReferenceUpdates(listOf(first, other), scanned)[0])
+    }
+
+    @Test
     fun `a whole library can rotate ids but an incomplete rotation cannot steal a row`() {
         val original = (1..373).map { scanned(it, it.toString(), "content://media/external/audio/media/$it") }
         val rotation = original.mapIndexed { index, song ->

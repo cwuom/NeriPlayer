@@ -207,7 +207,11 @@ class LocalLibraryRefresher internal constructor(
             seen += observer.files.keys
             val replacements = mediaStore.readable(candidates)
             val repaired = if (replacements.isEmpty()) emptyMap() else commit(snapshot) { state ->
-                if (state.sources.any { it.treeUri == treeUri }) mediaStore.apply(replacements) else emptyMap()
+                if (state.sources.none { it.treeUri == treeUri }) return@commit emptyMap()
+                // 歌单换号后可能来不及导入新文件，重启时旧编号加相同修改时间会被当成用户跳过的文件
+                val reused = mediaStore.reusedReferences(replacements, scanned.songs, state.knownFiles(treeUri))
+                if (reused.isNotEmpty()) snapshot.write(state.withoutFiles(reused))
+                mediaStore.apply(replacements)
             }
             if (scanned.failedCount == 0) mediaStore.noteBlockedRows(source, replacements, repaired, probe)
             val unread = refreshModifiedSongs(treeUri, observer.files, scanned.songs, probe, snapshot)

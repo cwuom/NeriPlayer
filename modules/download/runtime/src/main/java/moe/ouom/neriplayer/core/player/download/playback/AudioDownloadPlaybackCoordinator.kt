@@ -354,6 +354,12 @@ internal class AudioDownloadPlaybackCoordinator(
         forPlayback: Boolean
     ): LocalPlaybackReferenceResolution {
         val diagnostics = PlaybackDiagnostics(tag, "download_permitted", song, rawLocalReference)
+        if (sourceContext?.hasSourceConflict == true) {
+            return diagnostics.finish(
+                LocalPlaybackReferenceResolution.TemporarilyUnavailable(ManagedDownloadReferenceLookup.Result.OutOfScope),
+                "media_store_source_conflict"
+            )
+        }
         resolveIndependentExternalImportPlayback(appContext, song, diagnostics)?.let {
             return diagnostics.finish(it, "independent_import")
         }
@@ -595,14 +601,19 @@ internal class AudioDownloadPlaybackCoordinator(
 
         // 部分提供方允许读取音频却查不到大小，这次打开只证明当前 URI 可播放
         return try {
-            context.contentResolver.openAssetFileDescriptor(reference.toUri(), "r")?.use {
-                if (it.length == 0L) result else ManagedDownloadReferenceLookup.Result.Present
-            } ?: result
+            val length = context.contentResolver.openAssetFileDescriptor(reference.toUri(), "r")?.use { it.length }
+            // 长度未知的流仍然可以读取，明确的空文件则等提供方就绪后再试
+            when (length) {
+                null, 0L -> ManagedDownloadReferenceLookup.Result.ProviderFailure(
+                    IllegalStateException("Provider returned an empty or missing asset descriptor")
+                )
+                else -> ManagedDownloadReferenceLookup.Result.Present
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             val failure = ManagedDownloadReferenceLookup.classifyFailure(error)
-            if (failure is ManagedDownloadReferenceLookup.Result.PermissionLost) failure else result
+            if (failure == ManagedDownloadReferenceLookup.Result.Missing) result else failure
         }
     }
 

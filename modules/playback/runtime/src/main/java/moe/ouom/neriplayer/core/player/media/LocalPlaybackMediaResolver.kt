@@ -18,7 +18,8 @@ import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal object LocalPlaybackMediaResolver {
-    fun source(song: SongItem, context: Context): String? = sourceContext(song, context)?.reference
+    fun source(song: SongItem, context: Context): String? =
+        sourceContext(song, context)?.takeUnless { it.hasSourceConflict }?.reference
 
     fun sourceContext(song: SongItem, context: Context): ResolvedLocalMediaSource? {
         val preferred = preferredLocalMediaReference(song.localFilePath, song.mediaUri)
@@ -45,7 +46,7 @@ internal object LocalPlaybackMediaResolver {
         preferred: String?,
         readable: String?
     ): ResolvedLocalMediaSource? {
-        ResolvedLocalMediaSource.recoverReindexedMediaStoreItem(context, song, itemReadable = readable != null && readable == preferred)
+        ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, itemReadable = readable != null && readable == preferred)
             ?.let { return it }
         if (readable == null) return ResolvedLocalMediaSource.recoverFromFolderGrant(context, song)
         if (readable == preferred) return ResolvedLocalMediaSource.direct(song, readable)
@@ -59,8 +60,13 @@ internal object LocalPlaybackMediaResolver {
         resolved: ResolvedLocalMediaSource?,
         selected: ResolvedLocalMediaSource?
     ) {
+        val status = when {
+            resolved == null -> "no_readable_source"
+            resolved.hasSourceConflict -> "source_conflict"
+            else -> "readable"
+        }
         val message = "LocalPlaybackTrace stage=source id=${song.id} channel=${song.channelId} " +
-            "result=${if (resolved != null) "readable" else "no_readable_source"} " +
+            "result=$status " +
             "mediaUri=${playbackLogReference(song.mediaUri)} " +
             "localPath=${playbackLogReference(song.localFilePath)} " +
             "selected=${playbackLogReference(selected?.reference)}"
