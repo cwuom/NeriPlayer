@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 import moe.ouom.neriplayer.data.sync.archive.v4.SyncArchiveV4Bridge
 import moe.ouom.neriplayer.data.sync.archive.v4.SyncArchiveV4Format
 import moe.ouom.neriplayer.data.sync.archive.v5.SyncArchiveV5Bridge
@@ -95,7 +96,7 @@ class SyncArchiveRepository private constructor(
         val checkActive = { context.ensureActive() }
         legacySource?.let { source ->
             val data = readLegacySource(source, checkActive)
-            sharedLegacy.capture(data.lyricOverrides.asSequence(), expandedLimits.lyricBytes, checkActive)
+            sharedLegacy.capture(data.lyricOverrides.asSequence().mapNotNull { it.withoutLocalPath() }, expandedLimits.lyricBytes, checkActive)
         }
         val budget = SyncArchiveMetadataBudget(expandedLimits.metadata)
         expanded.prepare(SyncArchiveRecords.header(dataset.data), sharedLegacy.current, expandedLimits.lyricBytes, checkActive) { output, lyrics ->

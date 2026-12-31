@@ -38,9 +38,16 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         var shift: Int64 = 0
         /// 在第几次换地方以后对不上，连着几次了。又换了地方就不算数
         var misses = (turn: -1, count: 0)
+        /// `shift` 是在第几次换地方以后核对出来的
+        var checkedIn = -1
+        /// 这首歌错开过，错多少每个地方不一样。别处的结果不能拿来用，也不能当成没错开
+        var drifts = false
 
         /// 播放器放的和分离用的对不上。硬减会留下原唱，还多出一个错开的人声，不如先放原声
         func isLost(in turn: Int) -> Bool { misses.turn == turn && misses.count > 0 }
+
+        /// `landed` 是现在放的这一处从第几次算起。没核对过就减人声的话，减掉的是别处的
+        func isUnchecked(since landed: Int) -> Bool { drifts && checkedIn < landed }
 
         mutating func covers(_ ms: Int64, seconds: Double, in turn: Int) -> Bool {
             guard let store = stores.last, !isLost(in: turn) else { return false }
@@ -73,6 +80,9 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     private var track = NeriVocalTrack()
     private var shift: Int64 = 0
     private var isLost = false
+    private var isUnchecked = false
+    /// 声音上一次真的跳了是第几次换地方。刚要求跳转时放的还是原来那里，核对过的照样算数
+    private var landed = 0
     private var rate = 48_000.0
     private var expected: Int64 = -1
     private let probe = UnsafeMutablePointer<Float>.allocate(capacity: probeFrames)
@@ -107,7 +117,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         // 连着的几段用自己数的位置，免得时间换算来回抖一个采样
         if expected < 0 || abs(measured - expected) > Int64(rate / 500) {
             expected = measured
-            turns.wrappingAdd(1, ordering: .relaxed)
+            landed = turns.wrappingAdd(1, ordering: .relaxed).newValue
         }
         let frame = expected
         expected += Int64(frames)
@@ -117,8 +127,8 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         if pinned >= 0, abs(pinned - now) < 1000 { pinnedMs.store(-1, ordering: .relaxed) }
         target.read(into: &gains)
         if gains.enabled { capture(channels[0], stride: stride, frames: frames, at: frame) }
-        if let latest = shared.withLockIfAvailableUnchecked({ ($0.track, $0.shift, $0.isLost(in: turn)) }) { (track, shift, isLost) = latest }
-        guard track.count > 0, !isLost else {
+        if let latest = shared.withLockIfAvailableUnchecked({ ($0.track, $0.shift, $0.isLost(in: turn), $0.isUnchecked(since: landed)) }) { (track, shift, isLost, isUnchecked) = latest }
+        guard track.count > 0, !isLost, !isUnchecked else {
             var silent = NeriVocalTrack(samples: nil, done: nil, count: 0, window: 1, hop: 1, ratio: 1)
             _ = neri_vocal_mixer_process(mixer, &silent, -1, gains, channels, Int32(count), Int32(stride), Int32(frames))
             return
@@ -170,7 +180,16 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         shared.withLockUnchecked { state in
             state.stores.append(store)
             state.track = store.track
-            state.shift = 0
+            (state.shift, state.checkedIn, state.drifts) = (0, -1, false)
+            turns.wrappingAdd(1, ordering: .relaxed)
+        }
+    }
+
+    /// 关了又打开。已经认定对不上的，重新核对一次，核对好以前还是放原声
+    func recheck() {
+        shared.withLockUnchecked { state in
+            guard state.isLost(in: turn) else { return }
+            (state.checkedIn, state.drifts) = (-1, true)
             turns.wrappingAdd(1, ordering: .relaxed)
         }
     }
@@ -205,7 +224,8 @@ nonisolated final class VocalFeed: @unchecked Sendable {
             guard turn == self.turn else { return nil }
             switch match {
             case .shift(let shift):
-                (state.shift, state.misses) = (shift, (turn, 0))
+                (state.shift, state.checkedIn, state.misses) = (shift, turn, (turn, 0))
+                if shift != 0 { state.drifts = true }
                 return true
             case .quiet: return false
             case .lost:

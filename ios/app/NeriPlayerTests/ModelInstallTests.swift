@@ -21,13 +21,12 @@ struct ModelInstallTests {
         override func stopLoading() {}
     }
 
-    private func installer(_ names: [String]) -> (ModelInstaller<Int>, folder: URL) {
+    private func installer(_ names: [String], folder: String = "test-model-\(UUID().uuidString)", build: @escaping @concurrent @Sendable (URL) async throws -> Int = { _ in 7 }) -> (ModelInstaller<Int>, folder: URL) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Files.self]
-        let folder = "test-model-\(UUID().uuidString)"
         let package = ModelInstaller<Int>.Package(
             folder: folder, address: URL(string: "https://models.invalid")!,
-            files: names.map { .init(name: $0, size: 4, sha256: "") }, load: { _ in nil }, build: { _ in 7 }
+            files: names.map { .init(name: $0, size: 4, sha256: "") }, load: { _ in nil }, build: build
         )
         return (ModelInstaller(package, transfer: ModelTransfer(configuration)), URL.applicationSupportDirectory.appending(path: folder))
     }
@@ -82,5 +81,37 @@ struct ModelInstallTests {
         try await settle(installer)
         #expect(installer.isInstalled)
         #expect(!FileManager.default.fileExists(atPath: mark.path))
+    }
+
+    /// 芯片编译或者测速出错时下载的留着，可是不能每次启动都让手机满负荷再跑一遍
+    @Test func aFailedSetupWaitsForTheUser() async throws {
+        let builds = Mutex(0), name = "test-model-\(UUID().uuidString)"
+        func opened() -> ModelInstaller<Int> {
+            installer(["a.bin"], folder: name) { _ in
+                if builds.withLock({ $0 += 1; return $0 }) == 1 { throw URLError(.unknown) }
+                return 7
+            }.0
+        }
+        let first = opened()
+        first.install()
+        for _ in 0..<100 where first.state != .failed(.setup) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(first.state == .failed(.setup) && first.isDownloaded)
+        let next = opened()
+        defer { next.remove() }
+        next.resume()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(builds.withLock { $0 } == 1 && !next.isInstalled && next.isDownloaded)
+        next.install()
+        try await settle(next)
+        #expect(next.isInstalled)
+    }
+
+    /// 坏掉的和太慢的不留，也不能留下记号
+    @Test(arguments: [ModelRecipe.Trouble.damaged, .tooSlow]) func aUselessDownloadLeavesNothing(trouble: ModelRecipe.Trouble) async throws {
+        let (installer, folder) = installer(["a.bin"]) { _ in throw trouble }
+        defer { installer.remove() }
+        installer.install()
+        for _ in 0..<100 where installer.state.isBusy || installer.state == .none { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 }

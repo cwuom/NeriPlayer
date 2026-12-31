@@ -87,12 +87,12 @@ final class SystemSurfaces {
         hasNewCover = false
     }
 
-    private func snapshot() -> NowPlayingSnapshot? {
+    func snapshot() -> NowPlayingSnapshot? {
         let player = app.player
         guard let song = player.song else { return nil }
         return NowPlayingSnapshot(
             key: song.key, title: song.title, artist: song.artist, isPlaying: player.isPlaying, isMoving: player.isAdvancing, isFavorite: app.isFavorite(song),
-            position: Double(player.positionMs) / 1000, duration: Double(player.durationMs) / 1000, rate: Double(player.rate), at: .now,
+            canFavorite: !song.isBorrowed, position: Double(player.positionMs) / 1000, duration: Double(player.durationMs) / 1000, rate: Double(player.rate), at: .now,
             hasCover: coverKey == song.key, next: player.upcoming(4).map { .init(title: $0.title, artist: $0.artist) }, lines: hasLyricWidget ? lines : nil
         )
     }
@@ -123,14 +123,7 @@ final class SystemSurfaces {
             if app.isReady { endActivity() }
             return
         }
-        let player = app.player
-        var clock = SongClock(position: Double(player.positionMs) / 1000, duration: Double(player.durationMs) / 1000, rate: Double(player.rate), at: .now, isMoving: player.isAdvancing)
-        // 推算得出来的就不算变了，不然每次都要更新一遍
-        if let shown = activityState?.clock, shown.agrees(with: clock) { clock = shown }
-        let state = LyricActivityAttributes.ContentState(
-            title: song.title, artist: song.artist, line: line?.text, translation: app.settings.lyrics.showsTranslation ? line?.translation : nil, next: nextLine,
-            isPlaying: player.isPlaying, cover: coverCount, song: song.key, isFavorite: app.isFavorite(song), clock: clock
-        )
+        let state = activityState(of: song)
         guard state != activityState else { return }
         if let activityId, LyricActivities.isRunning(activityId) {
             activityState = state
@@ -140,6 +133,17 @@ final class SystemSurfaces {
             activityId = LyricActivities.start(state)
             activityState = activityId == nil ? nil : state
         }
+    }
+
+    func activityState(of song: Song) -> LyricActivityAttributes.ContentState {
+        let player = app.player
+        var clock = SongClock(position: Double(player.positionMs) / 1000, duration: Double(player.durationMs) / 1000, rate: Double(player.rate), at: .now, isMoving: player.isAdvancing)
+        // 推算得出来的就不算变了，不然每次都要更新一遍
+        if let shown = activityState?.clock, shown.agrees(with: clock) { clock = shown }
+        return LyricActivityAttributes.ContentState(
+            title: song.title, artist: song.artist, line: line?.text, translation: app.settings.lyrics.showsTranslation ? line?.translation : nil, next: nextLine,
+            isPlaying: player.isPlaying, cover: coverCount, song: song.isBorrowed ? nil : song.key, isFavorite: app.isFavorite(song), clock: clock
+        )
     }
 
     func endActivity() {

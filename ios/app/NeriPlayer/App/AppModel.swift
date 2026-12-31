@@ -32,6 +32,24 @@ struct Toast: Equatable, Identifiable {
     static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
 }
 
+/// 每次打开应用只说一回的提示。没人在看时先欠着，回到前台再说；没看清就被别的提示盖掉的不算说过
+struct OnceNotice {
+    private var isOwed = false
+    private var isDone = false
+
+    mutating func owe() { isOwed = !isDone }
+
+    /// 现在该不该说。`isTrue` 是事情还是不是这样，已经处理好的就不用说了
+    mutating func take(isSeen: Bool, isTrue: Bool) -> Bool {
+        guard isOwed, isSeen else { return false }
+        isOwed = false
+        isDone = isTrue
+        return isTrue
+    }
+
+    mutating func missed() { (isOwed, isDone) = (true, false) }
+}
+
 /// 应用的根状态，界面从环境里拿它
 @Observable
 final class AppModel {
@@ -55,6 +73,8 @@ final class AppModel {
     @ObservationIgnored let recognition: RecognitionModel
     @ObservationIgnored let mods: ModsModel
     @ObservationIgnored let servers: ServersModel
+    @ObservationIgnored let awake: ScreenAwake
+    @ObservationIgnored let wakeup: Wakeup
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
@@ -101,11 +121,12 @@ final class AppModel {
     /// 收藏和取消收藏过几次网易云的歌单，媒体库里那一列要跟着变
     private var neteaseSubscriptions = 0
     @ObservationIgnored private var knownFavorites: Set<String>?
+    @ObservationIgnored private var publicNotice = OnceNotice()
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
     @ObservationIgnored private var isFavoriting = false
     /// 刚导入设置，还能撤销，红心先不对，也先不自动同步
-    @ObservationIgnored lazy var likesHold = LikesHold { [weak self] in
+    @ObservationIgnored lazy var likesHold = LikesHold(store: .standard) { [weak self] in
         self?.servers.holdLikes(true)
         self?.core.sync.hold(on: true)
     } onEnd: { [weak self] in
@@ -117,8 +138,11 @@ final class AppModel {
     }
     let podcasts = PodcastSubscriptions()
     private(set) var isOnCellular = false
+    @ObservationIgnored private var isConnected = true
     /// 断网要稳定一会儿才算，切换网络时不闪一下
     private(set) var isOffline = false
+    /// 这个网络开着低数据模式
+    @ObservationIgnored private var isConstrained = false
     @ObservationIgnored private var offlineCheck: Task<Void, Never>?
     private(set) var toast: Toast?
 
@@ -144,10 +168,12 @@ final class AppModel {
         settings = AppSettings()
         // 任何连接建立之前
         NetworkRoute.apply(settings.network)
+        let wakeup = Wakeup()
+        self.wakeup = wakeup
         cache = StreamCache(
             directory: URL.cachesDirectory.appending(path: "streams", directoryHint: .isDirectory),
             limitBytes: settings.cacheLimitBytes
-        )
+        ) { Task { @MainActor in wakeup.ring() } }
         core = Self.sharedCore
         core.keptAudio.files = CachedAudio(cache)
         // 读歌词和写文件要等同一次扫描登记完路径
@@ -156,14 +182,19 @@ final class AppModel {
         local.downloaded = { [weak downloads] in await downloads?.file(of: $0) }
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
-        insights = InsightRunner(core: core, player: player, cache: cache, local: local)
+        awake = ScreenAwake { [player] in player.isAdvancing }
+        player.trackObservers.append { [awake, wakeup] in
+            awake.update()
+            wakeup.ring()
+        }
+        insights = InsightRunner(core: core, player: player, cache: cache, local: local, wakeup: wakeup)
         lyrics = LyricsModel(core: core, player: player, settings: settings, local: local)
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
         settings.insight.apply(to: core.insights)
         core.comments.useGuard(guard: CommentGuard())
-        aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache) { [bridge] in bridge.sound(of: $0) }
+        aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache, wakeup: wakeup) { [bridge] in bridge.sound(of: $0) }
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
@@ -206,6 +237,7 @@ final class AppModel {
         }
         // 接着放还是从头放，要在读上次的列表之前就告诉它
         applyPlayback(reload: false)
+        likesHold.resume()
         do {
             try await core.setFavoriteTarget(target: settings.favoriteTarget)
             try await core.start()
@@ -215,7 +247,8 @@ final class AppModel {
             surfaces?.updateActivity()
             return
         }
-        servers.setSyncsLikes(settings.syncsServerLikes)
+        likesHold.settle(with: core.signedIn)
+        if !likesHold.isOn { servers.setSyncsLikes(settings.syncsServerLikes) }
         knownFavorites = try? await core.localFavoriteKeys()
         // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
         await lan.load()
@@ -266,7 +299,7 @@ final class AppModel {
         let hasSong = core.player.current.song != nil
         switch command {
         // 等的时候又点了别的，或者按了暂停，这一下就过时了。暂停和收藏照样算
-        case _ where !isLatest && command != .pause && command != .favorite: break
+        case _ where !isLatest && ![.pause, .favorite, .like, .unlike].contains(command): break
         // 上次的列表还是读不出来时什么都不做，换成别的歌会把它盖掉
         case .toggle where !hasSong, .play where !hasSong: if !core.player.hasUnreadSession { await shuffleFavorites() }
         case .toggle: player.obey(player.togglePlay)
@@ -275,6 +308,7 @@ final class AppModel {
         case .next: player.obey(player.next)
         case .previous: player.obey(player.previous)
         case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }
+        case .like, .unlike: if let song = player.song, shown == nil || shown == song.key { try? await settle(song, isLiked: command == .like) }
         case .shuffleFavorites: await shuffleFavorites()
         }
         // 状态经过核心再回来要一小会儿
@@ -343,6 +377,7 @@ final class AppModel {
         bridge.onDetails = { [weak self] details in
             guard let self else { return }
             player.details = details
+            wakeup.ring()
             if let song = player.song { core.mods.device.soundRead(song: song, codec: details.codec, sampleRateHz: Int32(details.sampleRate), bitDepth: Int32(details.bits)) }
         }
         bridge.onBlocked = { [weak self] in
@@ -360,13 +395,21 @@ final class AppModel {
         }
         network.pathUpdateHandler = { [weak self] path in
             let cellular = path.usesInterfaceType(.cellular) || path.isExpensive
-            let online = path.status == .satisfied, isMetered = path.isExpensive || path.isConstrained
+            let online = path.status == .satisfied, isConstrained = path.isConstrained, isMetered = path.isExpensive || isConstrained
             DispatchQueue.main.async {
+                self?.isConstrained = isConstrained
                 self?.networkChanged(online: online, cellular: cellular)
                 self?.core.mods.device.networkChanged(isOnline: online, isCellular: cellular, isMetered: isMetered)
             }
         }
         network.start(queue: DispatchQueue(label: "moe.ouom.neriplayer.network", qos: .utility))
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.syncPaceChanged()
+                self?.applyPlayback(reload: false)
+            }
+        }
+        syncPaceChanged()
     }
 
     private func accountsChanged(_ state: AccountsState) {
@@ -374,6 +417,8 @@ final class AppModel {
         let isNewBilibili = state.bilibili != nil && state.bilibili?.userId != accounts.bilibili?.userId
         let isNewLogin = state.netease != nil && state.netease?.isExpired == false && (state.netease?.userId != accounts.netease?.userId || accounts.netease?.isExpired == true || needsLikesSync)
         accounts = state
+        // 启动时账号还没读出来，不能当成都退出了
+        if isReady { likesHold.settle(with: core.signedIn) }
         // 登录以后才读得到视频自己的字幕
         if isNewBilibili, player.song?.platform == .bilibili { lyrics.contentChanged() }
         if isNewLogin { Task { await syncLikes() } }
@@ -459,6 +504,9 @@ final class AppModel {
         }
     }
 
+    /// 已经是这样就不动，再存一次会把它挪到歌单最前面。刚启动还没收到名单时不知道是不是，照样存
+    private func settle(_ song: Song, isLiked: Bool) async throws { if hearts == nil || isFavorite(song) != isLiked { try await setFavorite(song, isLiked) } }
+
     /// 在锁屏、控制中心或灵动岛上按的。暂停着的时候系统随时会把应用停住，要多留一会儿等它存好
     private func setFavoriteFromOutside(_ song: Song, _ wanted: Bool) {
         keepRunning("favorite") { [weak self] in
@@ -470,10 +518,26 @@ final class AppModel {
         for item in list where !item.isRunning {
             guard syncConnections.first(where: { $0.target == item.target })?.isRunning == true else { continue }
             if let trouble = item.trouble {
+                if trouble == .publicRepository { publicNotice.owe() }
                 AppLog.app.error("sync with \(item.target.name, privacy: .public) failed: \(trouble.name, privacy: .public)")
             } else { AppLog.app.notice("synced with \(item.target.name, privacy: .public)") }
         }
         syncConnections = list
+        if isReady { likesHold.settle(with: core.signedIn) }
+        askAboutPublicRepository(isSeen: UIApplication.shared.applicationState == .active)
+    }
+
+    /// 恢复来的仓库是公开的，要用户答应了才开始同步，同步页上一直写着。在后台同步时才发现的，等回到前台再说
+    func askAboutPublicRepository(isSeen: Bool) {
+        guard publicNotice.take(isSeen: isSeen, isTrue: syncConnections.contains { $0.trouble == .publicRepository }) else { return }
+        show(
+            "GitHub 仓库是公开的，同步先停着", symbol: "exclamationmark.triangle",
+            action: .init(title: "查看") { [weak self] in
+                self?.dismissToast()
+                Router.shared.reveal(.sync)
+            },
+            detail: .init(onReplaced: { [weak self] in self?.publicNotice.missed() })
+        )
     }
 
     private func networkChanged(online: Bool, cellular: Bool) {
@@ -486,6 +550,7 @@ final class AppModel {
         saveTraffic()
         TrafficMeter.shared.isOnCellular = cellular
         isOnCellular = cellular
+        isConnected = online
         offlineCheck?.cancel()
         if online {
             if isOffline { withAnimation(Motion.gentle) { isOffline = false } }
@@ -497,7 +562,9 @@ final class AppModel {
             }
         }
         applyPlayback(reload: false)
+        syncPaceChanged()
         aligner.set(isOnCellular: cellular)
+        wakeup.ring()
         downloads.networkChanged(online: online, cellular: cellular)
         if online {
             core.player.onNetworkAvailable()
@@ -508,8 +575,23 @@ final class AppModel {
     }
 
     func saveTraffic() {
-        TrafficMeter.shared.add(core.takeReceivedBytes(), .content)
+        let used = core.takeTraffic()
+        TrafficMeter.shared.add(used.content, .content)
+        TrafficMeter.shared.add(used.sync, .sync)
+        TrafficMeter.shared.add(used.mods, .mods)
+        TrafficMeter.shared.add(used.rooms, .rooms)
         TrafficMeter.shared.save()
+    }
+
+    /// 现在能不能自己去同步
+    func syncPaceChanged() {
+        let hasWifi = isConnected && !isOnCellular
+        core.sync.changePace(value: Self.syncPace(wifiOnly: settings.syncsOnWifiOnly, hasWifi: hasWifi, savesPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
+    }
+
+    /// 断着网时也算不能同步，不然白试一次，等 Wi-Fi 真的回来就不再补传了
+    nonisolated static func syncPace(wifiOnly: Bool, hasWifi: Bool, savesPower: Bool) -> SyncPace {
+        if wifiOnly && !hasWifi { .paused } else if savesPower { .sparing } else { .full }
     }
 
     /// 从备份里恢复了设置以后，让各处照新的来
@@ -517,6 +599,7 @@ final class AppModel {
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
+        syncPaceChanged()
         if !likesHold.isOn { servers.setSyncsLikes(settings.syncsServerLikes) }
         NetworkRoute.apply(settings.network)
         Task {
@@ -541,7 +624,8 @@ final class AppModel {
 
     /// 换网络只影响之后的歌；用户在设置里改音质时当前歌立刻换
     func applyPlayback(reload: Bool) {
-        core.player.changeOptions(value: settings.playback.options(onCellular: isOnCellular), reloadCurrent: reload)
+        let savesData = isOnCellular && (isConstrained || ProcessInfo.processInfo.isLowPowerModeEnabled)
+        core.player.changeOptions(value: settings.playback.options(onCellular: isOnCellular, savesData: savesData), reloadCurrent: reload)
     }
 
     // MARK: 播放顺序
@@ -778,7 +862,7 @@ final class AppModel {
         let remote = songs.filter { $0.canDownload && !downloads.isDownloaded($0) }
         guard !remote.isEmpty else { return show("已经下载过了") }
         downloads.add(remote)
-        switch downloads.hold {
+        switch downloads.hold(for: remote) {
         case .wifiOnly: show("已加入下载，连上 Wi‑Fi 后开始", symbol: "wifi")
         case .offline: show("已加入下载，联网后开始", symbol: "wifi.slash")
         case nil: show("开始下载 \(remote.count) 首", symbol: "arrow.down")
@@ -828,10 +912,23 @@ final class AppModel {
         }
     }
 
+    /// 撤销导入时有的账号没能换回来，自己点的同步也先不做，会对到别人那里
+    func refusesSync() -> Bool {
+        guard likesHold.isStuck else { return false }
+        // 把不是自己的那个退出就好了，账号都列在设置的第一页
+        show("有的账号没能换回来，自动同步先停着", symbol: "exclamationmark.triangle", action: .init(title: "查看") {
+            (Router.shared.tab, Router.shared.settingsPath) = (.settings, [])
+        })
+        return true
+    }
+
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
         // 自己点的不用等“撤销”过去，但正在换账号时不知道会对到谁那里
-        if isManual { await likesHold.settled() }
+        if isManual {
+            await likesHold.settled()
+            if refusesSync() { return }
+        }
         guard settings.favoriteTarget != .local, let account = accounts.netease, isManual || (!account.isExpired && !likesHold.isOn) else { return }
         needsLikesSync = false
         do {

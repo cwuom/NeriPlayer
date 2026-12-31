@@ -27,7 +27,9 @@ data class PlaybackOptions(
     /** 把听过的歌告诉平台，下面三个默认都关 */
     val reportsNetease: Boolean = false,
     val reportsBilibili: Boolean = false,
-    val reportsServers: Boolean = false
+    val reportsServers: Boolean = false,
+    /** 省着用流量：离结束约半分钟才准备下一首，中途切歌时不会白下 */
+    val preparesLate: Boolean = false
 ) {
     fun quality(platform: Platform): AudioQuality = when (platform) {
         Platform.BILIBILI -> bilibili

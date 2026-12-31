@@ -181,6 +181,8 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
             append("\r\n")
         }
         connection.wire.write(head.encodeToByteArray() + (request.body?.bytes ?: ByteArray(0)))
+        client.events.requestHeadersEnd(call, request)
+        request.body?.let { client.events.requestBodyEnd(call, it.bytes.size.toLong()) }
         while (true) {
             val status = line(connection.source)
             onAnswer()
@@ -221,6 +223,7 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
     /** 读完时把连接还回去，中途放弃就断开 */
     private inner class BodySource(private val connection: PooledConnection, private val reader: BodyReader, private val reusable: Boolean) : Source {
         private var ended = false
+        private var received = 0L
 
         init {
             if (reader is FixedReader && reader.isDone) end()
@@ -234,13 +237,19 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
                 close()
                 throw call.explain(error)
             }
+            if (count > 0) received += count
             if (reader.isDone) end()
-            return if (count < 0 && !reader.isDone) throw java.io.EOFException("unexpected end of stream") else count
+            if (count < 0 && !reader.isDone) {
+                close()
+                throw java.io.EOFException("unexpected end of stream")
+            }
+            return count
         }
 
         private fun end() {
             if (ended) return
             ended = true
+            client.events.responseBodyEnd(call, received)
             call.attach {}
             if (reusable) client.pool.put(connection) else connection.wire.close()
         }
@@ -250,6 +259,7 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
         override fun close() {
             if (ended) return
             ended = true
+            client.events.responseBodyEnd(call, received)
             connection.wire.close()
         }
     }

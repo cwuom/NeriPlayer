@@ -69,6 +69,26 @@ final class Router {
     /// 从外面打开过几次。短链接要联网才知道是什么，等的时候又点了别的，就不用再跳过去
     @ObservationIgnored var arrivals = 0
 
+    /// 现在停在哪里、上面盖着什么。等网络的时候用户自己去了别处，前后就不一样
+    var place: [AnyHashable] {
+        [tab, homePath, explorePath, libraryPath, settingsPath, playlistPath, showsPlayer, showsTogether, addingToPlaylist?.id, songSheet?.id, signingIn?.id]
+    }
+
+    /// 屏幕变窄时自动挪了位置，挪之前和之后其实是同一页
+    @ObservationIgnored private var carried: (from: [AnyHashable], to: [AnyHashable])?
+
+    /// 开始等网络之前记下现在在哪里。之前自动挪过的不算，不然等的时候自己走了同样的路，也会当成没动
+    func rememberPlace() -> [AnyHashable] {
+        carried = nil
+        return place
+    }
+
+    /// 用户还停在 [earlier] 那里，没有自己去别处
+    func isStill(at earlier: [AnyHashable]) -> Bool {
+        let place = place
+        return place == earlier || carried.map { $0.from == earlier && $0.to == place } == true
+    }
+
     /// 现在这个标签里一层层打开的页面
     private var path: [Route] {
         get {
@@ -128,12 +148,19 @@ final class Router {
         if !showsPlayer {
             bottom.dismiss(animated: true)
         } else if keepsPlayer {
-            return
+            // 播放页留着，定时、音效这些盖在它上面的收起来，不然翻到了歌词也看不见
+            guard let player = bottom.presentedViewController, player.presentedViewController != nil else { return }
+            player.dismiss(animated: true)
+            return await Self.waitUntilClear(player)
         } else {
             showsPlayer = false
         }
-        // 正常半秒就收完了
-        for _ in 0..<30 where bottom.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+        await Self.waitUntilClear(bottom)
+    }
+
+    /// 正常半秒就收完了
+    private static func waitUntilClear(_ page: UIViewController) async {
+        for _ in 0..<30 where page.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func findSongs() {
@@ -146,6 +173,8 @@ final class Router {
     /// 屏幕合上后没有侧栏了，停在侧栏歌单里的人要换到媒体库的同一张歌单
     func leaveSidebar(_ playlists: [LocalPlaylist]) {
         guard case .playlist(let id) = tab else { return }
+        let earlier = place
+        defer { carried = (earlier, place) }
         let playlist = playlists.first { $0.id == id }
         libraryPath = playlist.map { [$0.isLocalFiles ? .localSongs : .playlist(id: id, name: $0.displayName)] + playlistPath } ?? []
         playlistPath = []

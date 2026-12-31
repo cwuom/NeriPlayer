@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.data.model.extension.ModLyrics
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouSongSearchResult
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.kmp.lyrics.NeteaseLyricSearch
 import moe.ouom.neriplayer.kmp.model.SearchKind
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
@@ -23,7 +25,7 @@ import okhttp3.OkHttpClient
 /** 洛雪脚本只会按编号给地址，歌和歌词由应用已有的搜索来找，和安卓的 AppLxPlatforms 一样 */
 internal class HostLxPlatforms(
     private val songs: SongBridge, private val netease: NeteaseApi,
-    http: OkHttpClient = OkHttpClient.Builder().callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build(),
+    http: OkHttpClient = TrafficCount.client(TrafficSource.MODS).callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build(),
     private val qqMusic: SearchApi = QQMusicSearchApi(http),
     private val kugou: KugouLyricsRepository = KugouLyricsRepository(KugouLyricsClient(http))
 ) : LxPlatforms {

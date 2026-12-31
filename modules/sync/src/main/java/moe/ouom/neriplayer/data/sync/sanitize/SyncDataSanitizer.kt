@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.sync.policy.copyWithNormalizedMembershipTokens
 import moe.ouom.neriplayer.data.sync.policy.hasResolvableSyncIdentity
 import moe.ouom.neriplayer.data.sync.policy.sanitizeCoverUrlForSync
 import moe.ouom.neriplayer.data.sync.policy.sanitizeCoverUrlsForSync
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 
 class SyncDataSanitizer(private val host: SyncSanitizationHost) {
     fun sanitize(data: SyncData): SyncData {
@@ -127,7 +128,8 @@ class SyncDataSanitizer(private val host: SyncSanitizationHost) {
         )
     }
 
-    private fun sanitizeSyncSong(song: SyncSong): SyncSong? {
+    private fun sanitizeSyncSong(stored: SyncSong): SyncSong? {
+        val song = stored.withoutLocalPath() ?: return null
         if (!song.hasResolvableSyncIdentity()) {
             return null
         }

@@ -9,7 +9,7 @@
    </BuildAction>
    <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">
       <Testables>
-         <TestableReference skipped = "NO" parallelizable = "YES">
+         <TestableReference skipped = "NO" parallelizable = "NO">
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "4E4552490000000000000011" BuildableName = "NeriPlayerTests.xctest" BlueprintName = "NeriPlayerTests" ReferencedContainer = "container:NeriPlayer.xcodeproj"></BuildableReference>
          </TestableReference>
       </Testables>

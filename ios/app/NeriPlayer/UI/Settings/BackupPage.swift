@@ -122,35 +122,62 @@ struct BackupPage: View {
             let opened = try await Self.unseal(data, password: password)
             let settings = (try? JSONSerialization.jsonObject(with: opened.settings) as? [String: Any]) ?? [:]
             guard let logins = opened.logins else { return apply(.init(settings: settings)) }
-            let before = try await app.core.logins.export()
-            try await app.likesHold.during {
-                do { try await app.core.logins.restore(text: logins) } catch {
-                    // 只换了一半的账号比没换更糟，全部换回来
-                    try? await app.core.logins.rewind(text: before, imported: logins)
-                    throw error
+            let before = try await app.core.logins.export(), mine = app.core.signedIn
+            let rewind = Rewind(mine: mine, strangers: app.likesHold.strangers) { try await app.core.logins.rewind(text: before, imported: logins) }
+            var isTakenBack = true
+            do {
+                try await app.likesHold.during {
+                    do {
+                        let restored = try await app.core.logins.restore(text: logins)
+                        app.likesHold.release(app.core.signedIn(from: restored), signedIn: app.core.signedIn)
+                    } catch {
+                        // 只换了一半的账号比没换更糟，全部换回来
+                        isTakenBack = await takeBack(rewind)
+                        throw error
+                    }
                 }
+            } catch {
+                // 没能全换回来的已经说过了，那句更要紧
+                if isTakenBack { throw error }
+                return
             }
-            apply(.init(settings: settings)) { try await app.core.logins.rewind(text: before, imported: logins) }
+            apply(.init(settings: settings), rewind: rewind)
         }
     }
 
+    /// `mine` 是导入之前登录着的，其中 `strangers` 是更早一次导入没能换回去的
+    private struct Rewind {
+        var mine: Set<String>
+        var strangers: Set<String>
+        var run: () async throws -> Void
+    }
+
+    /// 把导入之前的账号换回来。有的没能换回来时自动同步先停着，可以接着再换
+    private func takeBack(_ rewind: Rewind) async -> Bool {
+        let core = app.core
+        do { try await app.likesHold.takeBack(core.signedIn.subtracting(rewind.mine), earlier: rewind.strangers, signedIn: { core.signedIn }, rewind.run) } catch {
+            AppLog.app.error("could not undo an import: \(error.localizedDescription, privacy: .public)")
+            app.show("有的账号没能换回来，自动同步先停着", symbol: "exclamationmark.triangle", action: .init(title: "重试") {
+                Task { if await takeBack(rewind) { app.show("已换回原来的设置", symbol: "arrow.uturn.backward") } }
+            })
+            return false
+        }
+        return true
+    }
+
     /// 文件里有账号时，`rewind` 把登录信息换回导入之前的
-    private func apply(_ content: SettingsFile.Content, rewind: (() async throws -> Void)? = nil) {
+    private func apply(_ content: SettingsFile.Content, rewind: Rewind? = nil) {
         let before = app.settings.copy()
         app.likesHold.start()
         app.settings.restore(content.settings)
         app.settingsRestored()
         app.show("设置已导入", action: .init(title: "撤销") {
-            app.perform {
-                try await app.likesHold.during {
-                    // 账号没能全换回来时，设置照样要换
-                    defer {
-                        app.settings.take(from: before)
-                        app.settingsRestored()
-                    }
-                    try await rewind?()
-                }
-                app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+            Task {
+                let isTakenBack = if let rewind { await takeBack(rewind) } else { true }
+                // 账号没能全换回来时，设置照样要换
+                app.settings.take(from: before)
+                app.settingsRestored()
+                if isTakenBack { app.show("已换回原来的设置", symbol: "arrow.uturn.backward") }
             }
         })
     }
