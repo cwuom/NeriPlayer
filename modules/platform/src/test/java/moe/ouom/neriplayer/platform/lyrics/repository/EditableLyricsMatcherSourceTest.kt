@@ -142,7 +142,7 @@ class EditableLyricsMatcherSourceTest {
     fun `a search or a detail that could not be read is reported next to the empty result`() = runTest {
         fun cloud(songs: List<SongSearchInfo>?, lyric: String?) = object : SearchApi {
             override suspend fun search(keyword: String, page: Int): List<SongSearchInfo> = songs ?: throw IOException("offline")
-            override suspend fun getSongInfo(id: String): SongDetails = songDetails(id, lyric ?: throw IOException("offline"))
+            override suspend fun getSongInfo(id: String): SongDetails = songDetails(id, lyric = lyric ?: throw IOException("offline"))
         }
         suspend fun hasFailed(api: SearchApi): Boolean = LyricLoadFailure.attempt {
             matcher(cloud = api).matchHighConfidenceLyricsForSource(request, EditableLyricMatchSource.CLOUD_MUSIC)
