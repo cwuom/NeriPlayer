@@ -134,7 +134,7 @@ internal fun SongItem.withMatchedLyricsOf(entry: SongItem): SongItem {
     return withMatchedLyricsFrom(entry)
 }
 
-private fun SongItem.withMatchedLyricsFrom(entry: SongItem): SongItem = copy(
+internal fun SongItem.withMatchedLyricsFrom(entry: SongItem): SongItem = copy(
     matchedLyric = entry.matchedLyric,
     matchedTranslatedLyric = entry.matchedTranslatedLyric,
     matchedRomanizedLyric = entry.matchedRomanizedLyric,

@@ -28,6 +28,19 @@ internal class LocalLibraryFileProbe(
     private val storage: LocalLibraryStorage,
     private val knownVolumes: Set<String>
 ) {
+    private data class ReassignedRow(val reference: String, val confirmed: Boolean)
+
+    private val reassignedRows = HashMap<String, ReassignedRow>()
+
+    fun noteReassignedRow(oldPath: String, reference: String, confirmed: Boolean = true) {
+        reassignedRows[oldPath] = ReassignedRow(reference, confirmed)
+    }
+
+    private fun canVerifyMediaPath(): Boolean = storage.trustsFilePaths() && storage.canReadAudio()
+
+    fun confirmsMissingPath(path: String): Boolean =
+        canVerifyMediaPath() && stateOfPath(path) == LocalLibraryFileState.MISSING
+
     fun stateOf(song: SongItem): LocalLibraryFileState {
         val path = localLibraryFilePath(song)
         val reference = localLibraryContentReference(song)
@@ -35,6 +48,19 @@ internal class LocalLibraryFileProbe(
         if (pathState == LocalLibraryFileState.PRESENT || reference == null) {
             return pathState ?: LocalLibraryFileState.UNKNOWN
         }
+        // 已确认编号指向另一个文件，能打开这个编号不能说明原文件仍在
+        val row = path?.let(reassignedRows::get)
+        if (pathState != null && row != null && row.reference == reference) {
+            return if (row.confirmed && canVerifyMediaPath()) pathState else LocalLibraryFileState.UNKNOWN
+        }
+        return stateOfContent(path, reference, pathState)
+    }
+
+    private fun stateOfContent(
+        path: String?,
+        reference: String,
+        pathState: LocalLibraryFileState?
+    ): LocalLibraryFileState {
         return when (storage.openContent(reference)) {
             LocalLibraryFileState.PRESENT -> LocalLibraryFileState.PRESENT
             LocalLibraryFileState.MISSING -> pathState.takeIf { it == LocalLibraryFileState.MISSING }
@@ -46,14 +72,16 @@ internal class LocalLibraryFileProbe(
     /** 文件打不开时读取标签会退回文件名，不能拿来更新歌单 */
     fun isReadable(song: SongItem): Boolean =
         localLibraryStoredPath(song)?.let(storage::canOpen) == true ||
-            localLibraryContentReference(song)?.let(storage::openContent) == LocalLibraryFileState.PRESENT
+            localLibraryContentReference(song)?.let(::canReadContent) == true
+
+    fun canReadContent(reference: String): Boolean = storage.openContent(reference) == LocalLibraryFileState.PRESENT
 
     private fun stateOfPath(path: String): LocalLibraryFileState = when {
         storage.exists(path) -> LocalLibraryFileState.PRESENT
         !storage.isVolumeMounted(path) -> LocalLibraryFileState.UNKNOWN
         storage.isAppPrivate(path) -> LocalLibraryFileState.MISSING
         storage.isRestricted(path) -> LocalLibraryFileState.UNKNOWN
-        storage.trustsFilePaths() && storage.canReadAudio() -> LocalLibraryFileState.MISSING
+        canVerifyMediaPath() -> LocalLibraryFileState.MISSING
         else -> LocalLibraryFileState.UNKNOWN
     }
 

@@ -15,15 +15,13 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
-import moe.ouom.neriplayer.data.local.media.LocalSongSupport
-import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.local.playlist.editing.ApplySyncedSongs
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistAddUndo
+import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistFileSources
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMembership
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMetadata
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
 import moe.ouom.neriplayer.data.local.playlist.editing.PLAYLIST_NAME_LIMIT
-import moe.ouom.neriplayer.data.local.playlist.editing.validExplicitLocalSourceReference
 import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistBootstrap
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistLegacyStorage
@@ -32,7 +30,6 @@ import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistOutbox
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistPublication
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistWritePolicy
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
@@ -128,6 +125,7 @@ class LocalPlaylistRepository private constructor(
         outbox, autoSyncEnabled, history, serverFavorites
     )
     internal val membership = LocalPlaylistMembership(context, syncMutationStore)
+    private val fileSources = LocalPlaylistFileSources(context, state, bootstrap, publication)
     private val metadata = LocalPlaylistMetadata(context, state, bootstrap, publication, membership, syncStorage)
     private val ordering = LocalPlaylistOrdering(context, state, bootstrap, publication, membership, metadata)
     private val addUndo = LocalPlaylistAddUndo(context, state, bootstrap, publication, membership)
@@ -142,21 +140,8 @@ class LocalPlaylistRepository private constructor(
         bootstrap.start(loadSynchronously)
     }
 
-    internal fun containsExplicitLocalFileReferenceCached(reference: String): Boolean? {
-        if (!state.initializationReadyFlow.value) return null
-        if (!LocalSongSupport.isLocalMediaUri(reference)) return false
-        val playlists = state.playlists.value
-        val localFiles = LocalFilesPlaylist.firstOrNull(playlists)
-        if (localFiles?.songs?.any { song ->
-                preferredLocalMediaReference(song.localFilePath, song.mediaUri) == reference
-            } == true
-        ) {
-            return true
-        }
-        return playlists.any { playlist ->
-            playlist.songs.any { song -> song.validExplicitLocalSourceReference() == reference }
-        }
-    }
+    internal fun containsExplicitLocalFileReferenceCached(reference: String): Boolean? =
+        fileSources.containsExplicitReference(reference)
 
     suspend fun awaitInitialized(): Boolean = bootstrap.awaitInitialized()
 
@@ -283,6 +268,9 @@ class LocalPlaylistRepository private constructor(
 
     suspend fun <T> commitSyncedPlaylistUpdate(playlistId: Long, block: suspend (LocalPlaylist?, ApplySyncedSongs) -> T): T =
         ordering.commitSyncedPlaylistUpdate(playlistId, block)
+
+    internal suspend fun refreshMediaStoreReferences(scannedByPath: Map<String, SongItem>): Int =
+        fileSources.refreshMediaStoreReferences(scannedByPath)
 
     suspend fun refreshScannedLocalSongMetadata(
         songs: List<SongItem>,

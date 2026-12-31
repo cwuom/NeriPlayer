@@ -936,8 +936,12 @@ internal class LocalPlaylistOrdering(
             songs = scannedSongs,
             includeLocalMetadataFallback = true
         )
+        val refreshed = mediaStoreReferenceUpdates(playlist.songs, scannedSongIndex.mediaStoreByPath)
         var syncMutation = LocalPlaylistSyncMutation()
-        val songs = playlist.songs.mapTo(mutableListOf()) existingSong@{ existingSong ->
+        val songs = playlist.songs.mapIndexedTo(mutableListOf()) existingSong@{ index, existingSong ->
+            refreshed[index]?.let { updated ->
+                return@existingSong updated.copy(explicitLocalSourceReference = updated.mediaUri)
+            }
             val scannedSong = scannedSongIndex.firstMatch(existingSong)
                 ?: return@existingSong existingSong
             val metadataUpdate = metadata.prepareFavoriteMetadataMembership(

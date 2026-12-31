@@ -873,6 +873,32 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     @Test
+    fun `a reused MediaStore row cannot redirect an edit to the playing file`() {
+        val selected = localSong("/music/A.mp3").copy(mediaUri = "content://media/external/audio/media/7")
+        val playing = selected.copy(id = 8L, localFilePath = "/music/B.mp3")
+        manager.nowPlaying.publishCurrentSong(playing)
+        for (queue in listOf(listOf(playing), emptyList())) {
+            manager.publishCurrentQueue(queue, queue.lastIndex)
+            assertEquals(selected.localFilePath, manager.localAssets.songToEdit(selected).localFilePath)
+        }
+    }
+
+    @Test
+    fun `bulk embedding skips a reused row and finds the reindexed copy`() = runTest {
+        configurePlaybackStats()
+        val selected = localSong("/music/A.mp3").copy(mediaUri = "content://media/external/audio/media/7")
+        val playing = selected.copy(id = 8L, localFilePath = "/music/B.mp3")
+        val current = selected.copy(mediaUri = "content://media/external/audio/media/9")
+        manager.publishCurrentQueue(listOf(playing, current), 0)
+        manager.nowPlaying.publishCurrentSong(playing)
+        withSuccessfulAssetWrite { writes ->
+            manager.localAssets.embedLocalSongAssetsImpl(selected, replacementLyrics())
+            assertEquals(listOf(current.localFilePath), writes.map { it.localFilePath })
+            assertEquals(listOf(current.mediaUri), writes.map { it.mediaUri })
+        }
+    }
+
+    @Test
     fun `an edit of a download outside the queue goes to its own file and to no other copy's`() = runTest {
         val (online, playing) = queueDownloadBehindOnlineCopy()
         val asked = secondDownload(playing)
@@ -1024,8 +1050,9 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }
     }
 
-    private fun lastUpdate(repository: Any): List<SongItem> =
-        mockingDetails(repository).invocations.last { it.method.name == "updateSongMetadata" }.arguments.take(2).map { it as SongItem }
+    private fun lastUpdate(repository: Any?): List<SongItem> =
+        mockingDetails(checkNotNull(repository)).invocations.last { it.method.name == "updateSongMetadata" }
+            .arguments.take(2).map { it as SongItem }
 
     private fun songAwaitingPlaybackHydration(fileName: String): SongItem {
         val audio = temporaryFolder.newFile("$fileName.mp3").apply { writeText("audio") }
