@@ -808,6 +808,8 @@ class PlayerController internal constructor(
         }
         persistQueue()
         persistPosition()
+        // 进房间之前没读出来的，现在接着读
+        if (hasUnreadSession && current.song == null) scope.launch { restoreSession() }
     }
 
     /** 房间的样子变了 */
@@ -1504,7 +1506,8 @@ class PlayerController internal constructor(
     // region 会话保存
 
     suspend fun restoreSession() {
-        if (current.song != null) return
+        // 房间里的队列不是自己的，等离开了再读
+        if (current.song != null || director != null) return
         hasUnreadSession = true
         val (payload, oldPosition, place) = readSession() ?: return
         val stored = withContext(coder) { runCatching { LenientJson.decodeFromString(PlayQueue.serializer(), payload) }.getOrNull() } ?: return
@@ -1518,6 +1521,7 @@ class PlayerController internal constructor(
             return
         }
         val position = if (options.keepsPosition && !song.isStation) savedMs.coerceAtLeast(0) else 0L
+        if (director != null) return
         hasUnreadSession = false
         // 读取期间用户可能已经点了别的歌
         if (current.song != null) return
@@ -1570,6 +1574,8 @@ class PlayerController internal constructor(
     }
 
     private fun persistQueue(waitMs: Long = SAVE_DEBOUNCE_MS) {
+        // 上次的列表没读出来时手上是空的，存下去会把它盖掉
+        if (hasUnreadSession && (own?.queue ?: current.queue).songs.isEmpty()) return
         isUnsaved = true
         saveJob?.cancel()
         saveJob = scope.launch {
@@ -1587,6 +1593,7 @@ class PlayerController internal constructor(
                     savedQueue = queue
                 }
                 isUnsaved = false
+                hasUnreadSession = false
             }
         }
     }

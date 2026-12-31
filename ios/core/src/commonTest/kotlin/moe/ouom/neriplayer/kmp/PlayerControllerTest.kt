@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.AudioEngine
 import moe.ouom.neriplayer.kmp.playback.EngineItem
@@ -32,6 +33,7 @@ import moe.ouom.neriplayer.kmp.playback.FinishedPlay
 import moe.ouom.neriplayer.kmp.playback.LimitAnswer
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
 import moe.ouom.neriplayer.kmp.playback.LocalAction
+import moe.ouom.neriplayer.kmp.playback.PlayQueue
 import moe.ouom.neriplayer.kmp.playback.PlaySession
 import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
@@ -1146,6 +1148,40 @@ class PlayerControllerTest {
         assertEquals("2" to 42_000L, reopened(first.journal))
     }
 
+    /** 6a810de1f 那一版真正存下来的样子。升级后第一次读取时一样不能少，隔着一次房间、当时没读出来也是这样，再存出去还是那一版认得的格式 */
+    @Test
+    fun aQueueWrittenByTheLastReleaseIsRestoredUnchanged() = runTest {
+        val shuffled = """{"songs":[{"platform":"BILIBILI","id":"BV1xx","title":"现场","artist":"UP 主","durationMs":300000,"partId":77,"subtitle":"第一部分"},""" +
+            """{"platform":"NETEASE","id":"2","title":"歌 2","artist":"歌手","album":"专辑","durationMs":200000,"coverUrl":"https://example.com/2.jpg",""" +
+            """"artists":[{"id":"9","name":"歌手"}],"albumId":"8","requiresMembership":true,"albumPosition":1002},""" +
+            """{"platform":"LOCAL","id":"目录/3.mp3","title":"歌 3","artist":"","relativePath":"目录/3.mp3"}],"index":1,"repeat":"ALL","shuffled":true,""" +
+            """"naturalOrder":["netease:2","local:目录/3.mp3","bili:BV1xx:77"],"playlistId":12,""" +
+            """"source":{"platform":"NETEASE","kind":"PLAYLIST","id":"55","title":"歌单","trackCount":3}}"""
+        val heartbeat = """{"songs":[{"platform":"NETEASE","id":"1","title":"歌 1","artist":"歌手","durationMs":200000},""" +
+            """{"platform":"NETEASE","id":"2","title":"歌 2","artist":"歌手","durationMs":200000}],"index":1,"repeat":"ONE","playlistId":-1,"heartbeat":true,"recommended":["netease:2"]}"""
+        for (stored in listOf(shuffled, heartbeat)) for (goesThroughARoom in listOf(false, true)) {
+            val journal = FakeJournal()
+            journal.values += mapOf("playback_queue" to stored, "playback_position" to "42000")
+            val rig = Rig(this, journal)
+            if (goesThroughARoom) {
+                journal.isBroken = true
+                rig.player.restoreSession()
+                rig.player.takeOver(GuestControls())
+                rig.player.giveBack(restoresQueue = true)
+                journal.isBroken = false
+                advanceTimeBy(5_000)
+            }
+            rig.player.restoreSession()
+            assertEquals(LenientJson.decodeFromString(PlayQueue.serializer(), stored), rig.state.queue)
+            assertEquals(Triple("netease:2", 42_000L, PlaybackStatus.PAUSED), Triple(rig.state.song?.key, rig.player.positionMs(), rig.state.status))
+            assertFalse(rig.player.hasUnreadSession)
+            assertTrue(rig.engine.loaded.isEmpty(), "只是停在那里，不会自己响")
+            rig.player.persistNow()
+            rig.player.close()
+            assertEquals(mapOf("playback_queue" to stored, "playback_spot" to "1 42000 netease:2"), journal.values.toMap())
+        }
+    }
+
     @Test
     fun goingBackToAnOlderVersionInBetweenKeepsWhatItSaved() = runTest {
         val first = Rig(this)
@@ -1644,6 +1680,54 @@ class PlayerControllerTest {
         rig.player.setRepeat(RepeatMode.ONE)
         rig.player.onEnded(rig.engine.last.token)
         assertTrue(rig.player.sounding.value)
+    }
+
+    /** 上次的列表没读出来就进了房间，出来时不能拿空的把它盖掉，能读了就接回来 */
+    @Test
+    fun leavingARoomKeepsAQueueThatCouldNotBeRead() = runTest {
+        val first = Rig(this)
+        playing(first)
+        first.player.onProgress(first.engine.last.token, 80_000, 200_000)
+        first.player.persistNow()
+        first.player.close()
+        val stored = first.journal.values.toMap()
+
+        first.journal.isBroken = true
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        second.player.takeOver(GuestControls())
+        second.player.updateSong(song("1"))
+        advanceTimeBy(1_000)
+        // 在房间里又去读了一次，也不能把它放进大家的队列
+        second.player.restoreSession()
+        second.player.giveBack(restoresQueue = true)
+        advanceTimeBy(5_000)
+        second.player.persistNow()
+        assertEquals(stored, first.journal.values)
+        assertTrue(second.player.hasUnreadSession)
+
+        second.player.takeOver(GuestControls())
+        first.journal.isBroken = false
+        second.player.restoreSession()
+        assertNull(second.state.song)
+        second.player.giveBack(restoresQueue = true)
+        advanceTimeBy(5_000)
+        assertEquals("1" to 80_000L, second.state.song?.id to second.player.positionMs())
+        assertEquals(PlaybackStatus.PAUSED, second.state.status)
+        assertEquals(stored, first.journal.values)
+
+        // 自己选了别的歌再清空，就是真的不要了
+        first.journal.isBroken = true
+        val third = Rig(this, first.journal)
+        third.player.restoreSession()
+        playing(third, count = 2)
+        advanceTimeBy(1_000)
+        assertFalse(third.player.hasUnreadSession)
+        third.player.clear()
+        advanceTimeBy(1_000)
+        assertNull(first.journal.values["playback_spot"])
+        third.player.close()
+        second.player.close()
     }
 
     /** 按了暂停、声音还没淡完时卡住又断了：换个地址接着加载，但不能响 */
