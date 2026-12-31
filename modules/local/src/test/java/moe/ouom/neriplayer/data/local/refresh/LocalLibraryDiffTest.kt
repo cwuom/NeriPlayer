@@ -113,6 +113,33 @@ class LocalLibraryDiffTest {
     }
 
     @Test
+    fun `a changed media row with a different known source cannot refresh the old file tags`() {
+        val original = kept.copy(mediaUri = mediaStoreUri(5), sourceStableKey = "123|netease|")
+        val other = original.copy(
+            mediaUri = mediaStoreUri(7), sourceStableKey = "456|netease|", sourceModifiedAtMs = 7_000_000L
+        )
+        val changes = diff(listOf(original), listOf(other), listOf(original))
+        assertTrue(changes.modified.isEmpty())
+        assertTrue(other.localFilePath in changes.deferred)
+    }
+
+    @Test
+    fun `an aggregate row on another volume cannot carry edits across cards`() {
+        val reference = mediaStoreUri(5)
+        val old = fileSong("/storage/1234-ABCD/Music/song.flac", mediaUri = reference)
+        val other = fileSong("/storage/0000-FFFF/Music/song.flac", mediaUri = reference)
+        val storage = FakeLibraryStorage().apply { contents[reference] = LocalLibraryFileState.PRESENT }
+        val changes = diff(listOf(old), listOf(other), listOf(old)).confirmMoves(
+            source = LocalLibrarySource(null, libraryFilesOf(listOf(old))),
+            probe = LocalLibraryFileProbe(storage, emptySet()),
+            complete = true
+        )
+
+        assertTrue(changes.moves.isEmpty())
+        assertTrue(other.localFilePath in changes.deferred)
+    }
+
+    @Test
     fun `a moved file updates its entry and keeps what the user edited`() {
         val entry = fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(5)).copy(
             customName = "my title",

@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,13 +17,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
@@ -33,6 +38,7 @@ import moe.ouom.neriplayer.ui.screen.history.RecentRowRich
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
 import moe.ouom.neriplayer.ui.screen.server.ServerStationRow
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseDailySongRowFrame
+import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -78,17 +84,61 @@ class PlayingSongRowsTest {
         assertNotEquals(colors.primary, textColor("Label"))
     }
 
+    /** 勾选时歌名保留播放强调色，底色改为整行选中态，退出时两者都恢复 */
     @Test
     fun aTickedRowKeepsTheColorOfThePlayingSong() {
+        var selecting by mutableStateOf(false)
         var ticked by mutableStateOf(false)
         playing = true
         rule.setContent {
-            MaterialTheme(colors) { Box(Modifier.background(Color.White).testTag("row")) { LocalRow(compact = false, ticked = ticked) } }
+            MaterialTheme(colors) {
+                Box(Modifier.background(Color.White).testTag("row")) {
+                    LocalRow(compact = false, selecting = selecting, ticked = ticked)
+                }
+            }
         }
-        val before = topEdge() to titleColor()
+        val playbackBackground = topEdge()
+        val playbackTitle = titleColor()
 
+        selecting = true
         ticked = true
-        assertEquals(before, topEdge() to titleColor())
+        val selectedBackground = topEdge()
+        assertEquals(playbackTitle, titleColor())
+        assertNotEquals(playbackBackground, selectedBackground)
+        assertNotEquals(Color.White, selectedBackground)
+        assertEquals(selectedBackground, topEdge(x = 1))
+
+        playing = false
+        assertEquals(selectedBackground, topEdge())
+        assertNotEquals(playbackTitle, titleColor())
+
+        playing = true
+        ticked = false
+        assertEquals(Color.White, topEdge())
+        selecting = false
+        assertEquals(playbackBackground to playbackTitle, topEdge() to titleColor())
+    }
+
+    @Test
+    fun wallpaperSelectionMarksThePlayingCoverWithoutMovingTheTitle() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val label = app.getString(CoreCommonR.string.player_now_playing)
+        var wallpaper by mutableStateOf(false)
+        playing = true
+        rule.setContent {
+            CompositionLocalProvider(LocalHasCustomBackground provides wallpaper) {
+                MaterialTheme(colors) { LocalRow(compact = false, selecting = true, ticked = true) }
+            }
+        }
+        val marker = rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label))
+        val title = rule.onNodeWithText(song.name, useUnmergedTree = true)
+        marker.assertDoesNotExist()
+        val bounds = title.fetchSemanticsNode().boundsInRoot
+        wallpaper = true
+        marker.assertExists()
+        assertEquals(bounds, title.fetchSemanticsNode().boundsInRoot)
+        playing = false
+        marker.assertDoesNotExist()
     }
 
     @Test
@@ -125,8 +175,8 @@ class PlayingSongRowsTest {
     fun radioStation() = highlights { ServerStationRow(song, playing, playing = false) {} }
 
     @Composable
-    private fun LocalRow(compact: Boolean, ticked: Boolean = false) = PlaylistModernSongRow(
-        song, 0, null, false, ticked, ticked, playing, false, false, 0, {}, {}, {}, compact = compact
+    private fun LocalRow(compact: Boolean, selecting: Boolean = false, ticked: Boolean = false) = PlaylistModernSongRow(
+        song, 0, null, false, selecting, ticked, playing, false, false, 0, {}, {}, {}, compact = compact
     ) {}
 
     private fun highlights(row: @Composable () -> Unit) {
@@ -147,8 +197,11 @@ class PlayingSongRowsTest {
         assertEquals(title, titleColor())
     }
 
-    /** 正中间靠上，那里没有文字和封面 */
-    private fun topEdge(): Color = rule.onNodeWithTag("row").captureToImage().toPixelMap().let { it[it.width / 2, 6] }
+    /** 靠上避开封面和文字，左边缘能看出选中底色有没有被播放圆角截断 */
+    private fun topEdge(x: Int? = null): Color {
+        val pixels = rule.onNodeWithTag("row").captureToImage().toPixelMap()
+        return pixels[x ?: (pixels.width / 2), 6]
+    }
 
     private fun titleColor(): Color = textColor("Track")
 

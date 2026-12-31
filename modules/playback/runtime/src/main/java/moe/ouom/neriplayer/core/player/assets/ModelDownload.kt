@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 
@@ -23,8 +24,8 @@ enum class ModelDownload(@param:StringRes internal val title: Int) {
 
 /** 用户要的是哪一次下载；应用进程被系统结束以后，后台任务照着它接着做同一件事 */
 internal data class ModelDownloadRequest(
-    /** 已经有 CPU 版，另外补下 NPU 版 */
-    val npuOnly: Boolean = false,
+    /** 已经有 CPU 版，另外补下这个加速处理器用的；null 是普通的下载 */
+    val accelerator: KaraokeAccelerator? = null,
     /** 装好以后直接打开功能 */
     val thenEnable: Boolean = false,
     /** 在 Wi-Fi 下开始的，断开后等到有 Wi-Fi 再继续，不改用流量 */
@@ -85,8 +86,8 @@ internal class BackgroundDownload(
     val permitted: Boolean get() = !unmeteredOnly || onUnmeteredNetwork()
 
     /** 用户刚点了下载 */
-    fun newRequest(npuOnly: Boolean = false, thenEnable: Boolean = false) =
-        ModelDownloadRequest(npuOnly, thenEnable, unmeteredOnly = onUnmeteredNetwork())
+    fun newRequest(accelerator: KaraokeAccelerator? = null, thenEnable: Boolean = false) =
+        ModelDownloadRequest(accelerator, thenEnable, unmeteredOnly = onUnmeteredNetwork())
 
     fun start(request: ModelDownloadRequest) {
         unmeteredOnly = request.unmeteredOnly

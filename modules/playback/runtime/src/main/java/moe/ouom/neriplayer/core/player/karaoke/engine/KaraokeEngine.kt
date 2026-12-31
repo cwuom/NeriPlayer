@@ -53,6 +53,9 @@ internal interface KaraokeEngineListener {
     /** 可用内存不够，没有尝试载入 */
     fun onMemoryShort(model: KaraokeModelSpec)
     fun onUnloaded()
+
+    /** 在手机上编译网络这件事结束了，磁盘上可能多了编译结果；在准备线程上调用 */
+    fun onSetupEnded() = Unit
 }
 
 /** 重叠比例对应的窗口步长，不小于半个窗口 */
@@ -91,6 +94,12 @@ internal class KaraokeEngine(
     private var loadedModel: KaraokeModelSpec? = null
     private var loadedThreads = 0
     private var failedModel: KaraokeModelSpec? = null
+
+    /** 正在后台准备、还不能用的网络 */
+    private var setup: NetworkSetup? = null
+
+    /** 不要了但还没做完的准备 */
+    private var leaving: NetworkSetup? = null
     private var lastWorkNanos = 0L
     private var nextInferenceNanos: Long? = null
     private var lastBufferUseNanos = 0L
@@ -176,6 +185,11 @@ internal class KaraokeEngine(
         closeSeparator()
         monitor.withLock { failedModel = model }
         listener.onMemoryShort(model)
+        // 不要了的准备可能在检查之后、报告之前才放掉内存，它的结束通知就来早了；补一次，否则没人知道现在可以再试
+        if (leaving?.busy == false) {
+            leaving = null
+            listener.onSetupEnded()
+        }
     }
 
     private fun awaitChange(nanos: Long, keepBudget: Boolean = false): Long = try {
@@ -206,12 +220,14 @@ internal class KaraokeEngine(
         val model = state.model
         workingModel = model
         if (current == null || model == null || !state.separates) {
+            dropSetup()
             current?.setSeparating(false)
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
             return false
         }
-        if (hasFailed(model)) {
-            current.setSeparating(false)
+        if (hasFailed(model) || !isSetUp(model, state.threads)) {
+            current.setSeparating(false, vocalsComing = setup == null)
+            listener.onProgress(current.progress(), current.format.sampleRate)
             return false
         }
         val layout = model.layout.at(current.format.modelSampleRate)
@@ -287,13 +303,53 @@ internal class KaraokeEngine(
         return null
     }
 
+    /** 还没在手机上编译过的网络放到后台准备，做好之前返回 false，这段时间只放原声；编译过的和别的网络一样，用到才载入 */
+    private fun isSetUp(model: KaraokeModelSpec, threads: Int): Boolean {
+        if (setup?.model != model) dropSetup()
+        if (setup == null && (loadedModel == model || !needsSetup(model))) return true
+        val running = setup ?: run {
+            closeSeparator()
+            if (separators.hasRoomFor(model)) {
+                setup = NetworkSetup(model, { separators.create(model, threads) }, ::endSetup).start()
+            } else {
+                disableForMemory(model)
+            }
+            return false
+        }
+        if (!running.finished) return false
+        setup = null
+        return adopt(running.take(), model, threads) != null
+    }
+
+    // 编译结果写好以后还要核对一遍才算做完；这时直接载入的话，前一个放掉时会擦掉这一次的尝试记录，所以排在它后面
+    private fun needsSetup(model: KaraokeModelSpec): Boolean {
+        val accelerated = model.accelerated ?: return false
+        return accelerated.needsSetup || leaving?.busy == true
+    }
+
+    private fun endSetup() {
+        listener.onSetupEnded()
+        wake()
+    }
+
+    private fun dropSetup() {
+        val dropped = setup ?: return
+        setup = null
+        dropped.drop()
+        // 还在排队的已经撤掉，前面那个可能仍在做
+        if (dropped.busy) leaving = dropped
+    }
+
     private fun load(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         closeSeparator()
         if (!separators.hasRoomFor(model)) {
             disableForMemory(model)
             return null
         }
-        val created = separators.create(model, threads)
+        return adopt(separators.create(model, threads), model, threads)
+    }
+
+    private fun adopt(created: VocalSeparator?, model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         if (created == null) {
             markFailed(model, null)
             return null

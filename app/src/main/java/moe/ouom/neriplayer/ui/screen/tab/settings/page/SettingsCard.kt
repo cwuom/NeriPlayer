@@ -71,7 +71,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "playback_service_idle_shutdown_minutes"
     ),
     PlaybackSegments(Playback, "bili_sponsor_block_enabled", "bili_skip_segment_prompt_enabled"),
-    PlaybackHeartbeat(Playback),
+    PlaybackHeartbeat(Playback, "dislike_list_in_playback_enabled"),
 
     QualityDefault(AudioQuality, "audio_quality", "youtube_audio_quality", "bili_audio_quality"),
     QualityMobileData(

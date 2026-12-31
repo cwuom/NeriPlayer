@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Mode Heartbeat</string>
     <string name="settings_heartbeat_section_desc">Saran NetEase berdasarkan lagu yang Anda sukai. Perlu login NetEase.</string>
     <string name="settings_heartbeat_dislike_title">Daftar tidak disukai</string>
-    <string name="settings_heartbeat_dislike_desc">Lagu dan artis yang dilewati Heartbeat</string>
+    <string name="settings_heartbeat_dislike_desc">Lagu dan artis yang tidak ingin Anda dengar</string>
+    <string name="settings_dislike_in_playback">Lewati lagu yang tidak disukai</string>
+    <string name="settings_dislike_in_playback_desc">Untuk Radio Pribadi dan playlist. Lagu yang Anda ketuk tetap diputar.</string>
     <string name="settings_playback_volume_normalization">Normalisasi kenyaringan</string>
     <string name="settings_playback_volume_normalization_desc">Putar semua lagu di volume serupa. Nonaktif dengan output eksklusif USB.</string>
     <string name="settings_playback_loudness_max_boost">Penguatan maksimum</string>

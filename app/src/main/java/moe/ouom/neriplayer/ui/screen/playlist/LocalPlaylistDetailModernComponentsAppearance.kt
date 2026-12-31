@@ -112,7 +112,8 @@ internal data class PlaylistHeroVisualColors(
     val readableAccent: Color,
     val controlContent: Color,
     /** [readableAccent] 渐变的终点 */
-    val readableAccentTarget: Color = readableAccent
+    val readableAccentTarget: Color = readableAccent,
+    val hasCoverColor: Boolean = false
 )
 
 internal fun PlaylistHeroVisualColors?.accentOr(fallback: Color): Color = this?.accent ?: fallback
@@ -202,7 +203,8 @@ private fun rememberResolvedPlaylistHeroVisualColors(
         accent = accentColor,
         readableAccent = readableAccentColor,
         controlContent = playlistHeroControlContentColor(isDarkTheme),
-        readableAccentTarget = readableAccentTarget
+        readableAccentTarget = readableAccentTarget,
+        hasCoverColor = coverColorArgb != null
     )
 }
 

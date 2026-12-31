@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Modo Latido</string>
     <string name="settings_heartbeat_section_desc">Sugerencias de NetEase según tus favoritas. Requiere sesión.</string>
     <string name="settings_heartbeat_dislike_title">Lista de no me gusta</string>
-    <string name="settings_heartbeat_dislike_desc">Canciones y artistas que Latido salta</string>
+    <string name="settings_heartbeat_dislike_desc">Canciones y artistas que no quieres oír</string>
+    <string name="settings_dislike_in_playback">Saltar lo que no te gusta</string>
+    <string name="settings_dislike_in_playback_desc">En Radio privada y playlists. Lo que toques sonará igual.</string>
     <string name="settings_playback_volume_normalization">Normalización de volumen</string>
     <string name="settings_playback_volume_normalization_desc">Todas a un volumen similar. No con salida USB exclusiva.</string>
     <string name="settings_playback_loudness_max_boost">Aumento máximo</string>

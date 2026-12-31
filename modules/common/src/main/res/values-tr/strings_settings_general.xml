@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Kalp Atışı modu</string>
     <string name="settings_heartbeat_section_desc">Beğendiğiniz şarkılara göre NetEase önerileri. NetEase oturumu gerekir.</string>
     <string name="settings_heartbeat_dislike_title">Beğenilmeyenler listesi</string>
-    <string name="settings_heartbeat_dislike_desc">Kalp Atışı\'nın atladığı şarkı ve sanatçılar</string>
+    <string name="settings_heartbeat_dislike_desc">Duymak istemediğiniz şarkı ve sanatçılar</string>
+    <string name="settings_dislike_in_playback">Beğenilmeyen şarkıları atla</string>
+    <string name="settings_dislike_in_playback_desc">Özel Radyo ve çalma listeleri için. Dokunduğunuz şarkılar yine çalar.</string>
     <string name="settings_playback_volume_normalization">Ses seviyesi dengeleme</string>
     <string name="settings_playback_volume_normalization_desc">Tüm şarkıları benzer seste çalar. USB özel çıkışta kapalıdır.</string>
     <string name="settings_playback_loudness_max_boost">En fazla yükseltme</string>

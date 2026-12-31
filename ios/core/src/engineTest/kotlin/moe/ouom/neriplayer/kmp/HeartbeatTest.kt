@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.kmp.app.HeartbeatState
 import moe.ouom.neriplayer.kmp.app.HeartbeatStation
+import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
+import moe.ouom.neriplayer.kmp.library.DislikeRelease
 import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.model.ArtistRef
@@ -41,13 +43,17 @@ class HeartbeatTest {
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val dislikes = Dislikes(Device("手机") { time }.context, scope)
         val player = PlayerController({ song, _ -> ResolvedStream(url = song.id, cacheKey = song.key) }, SilentJournal, dispatcher) { 0 }.also { it.attach(SilentEngine()) }
-        var pages: (Song) -> List<Song> = { seed -> List(10) { recommended("${seed.id}-$it") } }
+        var pages: suspend (Song) -> List<Song> = { seed -> List(10) { recommended("${seed.id}-$it") } }
         val seeds = mutableListOf<String>()
         val station = HeartbeatStation(scope, player, dislikes) { seeds += it.id; pages(it) }
         var state = HeartbeatState()
+        var releases = emptyList<DislikeRelease>()
         val queue get() = player.current.queue
 
-        init { station.observe { state = it } }
+        init {
+            station.observe { state = it }
+            dislikes.observeReleases { releases = it }
+        }
 
         fun play(count: Int = 3) = player.play(songs(count), 0, shuffle = false)
 
@@ -115,6 +121,73 @@ class HeartbeatTest {
         assertEquals(listOf("c"), setup.queue.songs.filter { it.key in setup.queue.recommended }.map { it.id })
     }
 
+    /** 补进来的歌切歌时也会跳过，把它们都标成不喜欢，得马上换一批，不然放完这首就停了 */
+    @Test
+    fun suggestionsMarkedLaterAreReplaced() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.station.start()
+        setup.pages = { seed -> List(10) { recommended("${seed.id}-$it").copy(id = "${seed.id}-q$it", artists = listOf(ArtistRef("8", "安静"))) } }
+        setup.dislikes.toggle(ArtistRef("9", "新歌手"), null)
+        setup.settle { setup.player.songsAhead(1).firstOrNull()?.artists?.single()?.name == "安静" }
+        assertEquals(30, setup.player.recommendedIn(setup.queue))
+        // 前面插的一首也被标了，它后面的推荐还是接得上
+        setup.player.playNext(listOf(song("x")))
+        setup.dislikes.toggle(song("x"))
+        setup.settle { setup.player.songsAhead(1).single().id != "x" }
+        assertEquals(30, setup.player.recommendedIn(setup.queue))
+    }
+
+    /** 第二次去取的途中把歌手标成不喜欢，头六次给的都是这位歌手的。[then] 在标记之后做 */
+    private fun Setup.markWhileFetching(then: () -> Unit = {}) {
+        var asked = 0
+        pages = { seed ->
+            if (++asked == 2) {
+                dislikes.toggle(ArtistRef("8", "安静"), null)
+                then()
+                delay(1)
+            }
+            val artist = if (asked <= 6) ArtistRef("8", "安静") else ArtistRef("7", "好听")
+            List(10) { song("${seed.id}-q$it").copy(artist = artist.name, artists = listOf(artist)) }
+        }
+    }
+
+    private suspend fun Setup.awaitOthers() = settle { player.songsAhead(1).firstOrNull()?.artist == "好听" }
+
+    /** 补歌要取好几次，途中标的歌手前面已经取到了，补完还得再看够不够 */
+    @Test
+    fun suggestionsMarkedWhileFetchingAreReplaced() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.station.start()
+        setup.markWhileFetching()
+        setup.dislikes.toggle(ArtistRef("9", "新歌手"), null)
+        setup.awaitOthers()
+    }
+
+    /** 刚打开时也一样 */
+    @Test
+    fun suggestionsMarkedWhileStartingAreReplaced() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.markWhileFetching()
+        setup.station.start()
+        setup.awaitOthers()
+    }
+
+    /** 途中按了暂停就先不联网，接着放时再补 */
+    @Test
+    fun nothingMoreIsFetchedWhilePaused() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.markWhileFetching(then = setup.player::pause)
+        setup.station.start()
+        delay(1_000)
+        assertEquals(6, setup.seeds.size)
+        setup.player.resume()
+        setup.awaitOthers()
+    }
+
     @Test
     fun aCountedDislikeComesBackAfterTheLastSkipAndSaysSo() = heartbeat { setup ->
         setup.dislikes.setDefaultRule(DislikeRule(isPermanent = false, skips = 1, days = 0))
@@ -126,11 +199,13 @@ class HeartbeatTest {
         setup.station.stop()
         setup.station.start()
         assertEquals(setOf("netease:a", "netease:b"), setup.queue.recommended)
-        assertEquals("a" to 1, setup.state.releases.single().let { it.song.id to it.skipped })
-        setup.station.consumeReleases()
+        testScheduler.runCurrent()
+        assertEquals("a" to 1, setup.releases.single().let { it.song.id to it.skipped })
+        setup.dislikes.consumeReleases()
         setup.station.stop()
         setup.station.start()
-        assertTrue(setup.state.releases.isEmpty())
+        testScheduler.runCurrent()
+        assertTrue(setup.releases.isEmpty())
         // 失效两天后自动移出
         time += 3 * 24 * 3_600_000L
         setup.dislikes.load()

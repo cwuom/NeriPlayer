@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
@@ -8,10 +9,11 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
 import moe.ouom.neriplayer.ui.screen.playlist.detail.LastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
+import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalFilesCurationEntry
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -375,12 +377,13 @@ fun LocalArtistDetailScreen(
                                     contentDescription = stringResource(CoreCommonR.string.cd_search_songs)
                                 )
                             }
-                            PlaylistToolActions(songs, MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
+                            LocalFilesCurationEntry(songs, MaterialTheme.colorScheme.primary)
+                            PlaylistDownloadAction(MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
                             HapticIconButton(
                                 enabled = displayedSongs.isNotEmpty(),
                                 onClick = {
                                     if (displayedSongs.isNotEmpty()) {
-                                        onSongClick(displayedSongs, 0)
+                                        onSongClick(displayedSongs, playAllStartIndex(displayedSongs, shuffled = false))
                                     }
                                 }
                             ) {

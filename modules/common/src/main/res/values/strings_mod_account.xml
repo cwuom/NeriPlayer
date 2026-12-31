@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Play similar songs</string>
     <string name="mod_play_similar_about">Keeps going until you stop it</string>
     <string name="mod_radio_empty">%1$s has nothing more to play right now</string>
+    <string name="mod_radio_disliked">Every song from %1$s is on your disliked list</string>
     <string name="mod_account_until">Until %1$s</string>
 </resources>

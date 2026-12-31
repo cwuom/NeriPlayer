@@ -124,6 +124,15 @@ class LanTogetherTest {
         /** 通话中，系统不让出声 */
         var isInCall = false
 
+        /** 不为空时，被拒绝的话先压在这里，由测试决定什么时候传到 */
+        var heldRefusals: MutableList<() -> Unit>? = null
+
+        /** 又压住一句时叫一次 */
+        var onRefusalHeld: () -> Unit = {}
+
+        /** 这份的地址过期了，装不上 */
+        var expired: LanAudioFile? = null
+
         /** 定位要多久，出声以后多久才说自己在放 */
         var cueMs = 15L
         var reportsLateMs = 0L
@@ -142,9 +151,18 @@ class LanTogetherTest {
                 if (now < at) at - base else now - exactPositionMs()
             }
 
+        /** 让不让出声是问的那一刻定的，答复可能过一会儿才到 */
+        private fun refuse(onReady: (String?) -> Unit) {
+            val answer = { onReady("AUDIO_SUSPENDED") }
+            val held = heldRefusals ?: return answer()
+            held += answer
+            onRefusalHeld()
+        }
+
         override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) {
             pause()
-            if (isInCall) return onReady("AUDIO_SUSPENDED")
+            if (isInCall) return refuse(onReady)
+            if (sound.file != null && sound.file === expired) return onReady("LOCAL_TRANSFER")
             sounds += sound
             scope.launch {
                 if (sound.file == null) received += http.execute(HttpRequest(sound.url, headers = mapOf("Authorization" to "Bearer ${sound.token}"))).body
@@ -157,9 +175,10 @@ class LanTogetherTest {
         override fun cue(positionMs: Long, onReady: (String?) -> Unit) {
             pause()
             base = positionMs.toDouble()
+            if (isInCall) return refuse(onReady)
             scope.launch {
                 delay(cueMs)
-                onReady(if (isInCall) "AUDIO_SUSPENDED" else null)
+                onReady(null)
             }
         }
 
@@ -233,9 +252,15 @@ class LanTogetherTest {
         ) {}
         var state = LanState()
 
+        /** 出现过的提示，一闪而过的也算 */
+        val problems = mutableSetOf<String>()
+
         init {
             together.attach(this)
-            together.observe { state = it }
+            together.observe {
+                state = it
+                it.problem?.let(problems::add)
+            }
         }
 
         private fun resolve(song: Song) = ResolvedStream(url = "https://example.invalid/${song.id}", cacheKey = song.key)
@@ -586,8 +611,34 @@ class LanTogetherTest {
         }
     }
 
+    /** 来电时没在放的，要不要记着由房间说；通话中按了暂停、拔了耳机，挂断后就不再响 */
+    @Test
+    fun aCallWhileNothingPlaysIsRememberedOnlyIfTheRoomWantsIt() = runTest {
+        val director = GuestControls()
+        val player = PlayerController({ _, _ -> error("房间接管了播放") }, Journal, StandardTestDispatcher(testScheduler))
+        try {
+            player.takeOver(director)
+            fun call(during: () -> Unit = {}): Int {
+                director.recoveries = 0
+                player.beginInterruption(wasPlaying = false)
+                during()
+                player.resumeAfterInterruption()
+                return director.recoveries
+            }
+            assertEquals(0, call())
+            director.recoversWhenIdle = true
+            assertEquals(1, call())
+            assertEquals(0, call { player.pause() })
+            assertEquals(0, call { player.onOutputDisconnected() })
+            assertEquals(1, call { director.recoversWhenIdle = false }, "以来电的那一刻为准")
+        } finally {
+            player.close()
+        }
+    }
+
     private class GuestControls : PlaybackDirector {
         var recoveries = 0
+        override var recoversWhenIdle = false
         override fun recover() { recoveries++ }
         override fun interrupt() = Unit
         override fun positionMs() = 0L
@@ -663,19 +714,192 @@ class LanTogetherTest {
         assertFalse(host.state.isPreparing || host.state.isPlaying)
     }
 
-    /** 房间停着的时候，通话结束不能替大家按播放 */
+    /** 房间停着的时候，通话结束不能替大家按播放；房主接着放时，自己要跟着响 */
     @Test
     fun aCallThatEndsInAPausedRoomLeavesItPaused() = rooms { host, guest ->
         connect(host, guest)
         assertInSync(host, guest)
+        // 有权限时误按了播放，房间会响起来；没有权限时会被房主拒绝
+        for (mayPlay in listOf(true, false)) {
+            host.act { host.together.changeRules(LanRules(playPause = mayPlay, queue = false, volume = false)) }
+            guest.waitUntil("权限") { guest.state.canPlayPause == mayPlay }
+            guest.act { guest.player.onInterrupted() }
+            guest.waitUntil("自己停下") { guest.state.isSuspended }
+            host.act { host.player.pause() }
+            guest.waitUntil("房间停下") { !guest.state.isPlaying && !guest.state.isPreparing }
+            guest.act { guest.player.resumeAfterInterruption() }
+            delay(500)
+            assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
+            assertFalse(host.state.isPreparing || host.state.isPlaying || guest.state.isSuspended)
+            assertNull(guest.state.problem)
+            host.act { host.player.resume() }
+            assertInSync(host, guest)
+        }
+    }
+
+    /** 来电时房间停着，系统那边看到的是没有在放 */
+    private suspend fun callInAPausedRoom(host: Phone, guest: Phone) {
+        if (!host.state.isActive) connect(host, guest)
+        assertInSync(host, guest)
+        host.act { host.player.pause() }
+        guest.waitUntil("停下") { guest.status == PlaybackStatus.PAUSED && !guest.state.isPlaying }
+        guest.output!!.isInCall = true
+        guest.act { guest.player.beginInterruption(wasPlaying = false) }
+    }
+
+    /** 通话中房主才按了播放 */
+    private suspend fun startDuringACall(host: Phone, guest: Phone, beforeStart: () -> Unit = {}) {
+        callInAPausedRoom(host, guest)
+        beforeStart()
+        host.act { host.player.resume() }
+    }
+
+    /** [late] 是压着没送到的拒绝，挂断后马上送到，赶在房主的新安排前面 */
+    private suspend fun endCall(guest: Phone, late: List<() -> Unit> = emptyList()) = guest.act {
+        guest.output!!.isInCall = false
+        guest.player.resumeAfterInterruption()
+        late.forEach { it() }
+    }
+
+    @Test
+    fun aGuestLeftOutDuringACallComesBackByItself() = rooms { host, guest ->
+        startDuringACall(host, guest)
+        guest.waitUntil("自己没算上") { guest.state.isSuspended }
+        host.waitUntil("房主接着放") { host.status == PlaybackStatus.PLAYING }
+        endCall(guest)
+        assertInSync(host, guest)
+        assertNull(guest.state.problem)
+    }
+
+    /** 别人还在准备，自己还不知道这次没算上，通话就结束了 */
+    @Test
+    fun aCallThatEndsBeforeTheOthersStartedIsNotMissed() = rooms { host, guest ->
+        startDuringACall(host, guest) { host.output!!.cueMs = 3_000 }
+        guest.waitUntil("系统不让出声") { guest.state.problem == "AUDIO_SUSPENDED" }
+        // 原因可能被别的提示盖掉，这里是一首别人拿不到的歌
+        guest.act { guest.player.append(listOf(song("a.mp3", platform = Platform.LOCAL))) }
+        guest.waitUntil("换了提示") { guest.state.problem == "QUEUE_SOURCE" }
+        assertFalse(guest.state.isSuspended)
+        endCall(guest)
+        host.output!!.cueMs = 15
+        assertInSync(host, guest)
+        assertNull(guest.state.problem)
+    }
+
+    /** 通话中房主拖了进度，那次准备没算上自己。挂断后还没准备完，房主就按了播放 */
+    @Test
+    fun aCallThatEndsWhileAPausedRoomPreparesIsNotMissed() = rooms { host, guest ->
+        callInAPausedRoom(host, guest)
+        host.output!!.cueMs = 3_000
+        host.act { host.player.seekTo(60_000) }
+        guest.waitUntil("系统不让出声") { guest.state.problem == "AUDIO_SUSPENDED" }
+        endCall(guest)
+        host.act { host.player.resume() }
+        host.output!!.cueMs = 15
+        assertInSync(host, guest)
+        assertNull(guest.state.problem)
+    }
+
+    /** 系统说不让出声，话还没传到，通话就结束了 */
+    @Test
+    fun aRefusalThatArrivesAfterTheCallDoesNotSilenceTheGuest() = rooms { host, guest ->
+        val refusals = mutableListOf<() -> Unit>()
+        startDuringACall(host, guest) { guest.output!!.heldRefusals = refusals }
+        guest.waitUntil("系统不让出声") { refusals.isNotEmpty() }
+        assertNull(guest.state.problem)
+        endCall(guest, refusals)
+        assertInSync(host, guest)
+        assertNull(guest.state.problem)
+    }
+
+    /**
+     * 刚挂断又来一通，再问的那句也被拒绝，而且也是挂断以后才传到。
+     * 记成没有声音的话，路上还有一条旧的暂停状态时又会静音
+     */
+    @Test
+    fun aRefusalThatArrivesAfterASecondCallDoesNotSilenceTheGuestEither() = rooms { host, guest ->
+        val refusals = mutableListOf<() -> Unit>()
+        startDuringACall(host, guest) { guest.output!!.heldRefusals = refusals }
+        guest.waitUntil("系统不让出声") { refusals.isNotEmpty() }
+        val output = guest.output!!
+        var calls = 1
+        fun hangUp() {
+            output.isInCall = false
+            guest.player.resumeAfterInterruption()
+        }
+        guest.act {
+            output.onRefusalHeld = {
+                output.onRefusalHeld = {}
+                calls++
+                hangUp()
+                refusals.last()()
+            }
+            hangUp()
+            output.isInCall = true
+            guest.player.onInterrupted()
+            refusals.toList().forEach { it() }
+        }
+        guest.waitUntil("第二通也挂断了") { calls == 2 }
+        assertInSync(host, guest)
+        guest.waitUntil("没有留下提示") { !guest.state.isSuspended && guest.state.problem == null }
+        assertFalse("AUDIO_SUSPENDED" in guest.act { guest.problems.toSet() })
+    }
+
+    /** 换歌时来了电话，系统不让装。这句话也是通话结束以后才传到，迟到的拒绝不能再让自己静音 */
+    @Test
+    fun aLoadRefusedDuringTheCallIsForgottenAfterIt() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        val refusals = mutableListOf<() -> Unit>().also { guest.output!!.heldRefusals = it }
+        guest.output!!.isInCall = true
+        host.act { host.player.next() }
+        guest.waitUntil("系统不让装") { refusals.isNotEmpty() }
         guest.act { guest.player.onInterrupted() }
         guest.waitUntil("自己停下") { guest.state.isSuspended }
+        endCall(guest, refusals)
+        assertInSync(host, guest)
+        assertEquals("3", guest.song)
+        guest.waitUntil("没有留下提示") { !guest.state.isSuspended && guest.state.problem == null }
+    }
+
+    /** 停着的房间接了个电话，什么都没错过，挂断后也什么都不做 */
+    @Test
+    fun aCallInAPausedRoomDoesNotStartIt() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
         host.act { host.player.pause() }
-        guest.waitUntil("房间停下") { !guest.state.isPlaying && !guest.state.isPreparing }
-        guest.act { guest.player.resumeAfterInterruption() }
+        for (phone in listOf(host, guest)) phone.waitUntil("停下") { phone.status == PlaybackStatus.PAUSED && !phone.state.isPlaying }
+        host.output!!.cueMs = 1_000
+        for ((phone, positionMs) in listOf(guest to 60_000L, host to 90_000L)) {
+            // 拖一下进度，房间在准备，但不是要放。房主一接电话准备就作废，所以两边都看到了才来电话
+            host.act { host.player.seekTo(positionMs) }
+            for (each in listOf(host, guest)) each.waitUntil("在准备") { each.state.isPreparing }
+            phone.act { phone.player.beginInterruption(wasPlaying = false) }
+            phone.waitUntil("自己停下") { phone.state.isSuspended }
+            phone.act { phone.player.resumeAfterInterruption() }
+            delay(500)
+            for (each in listOf(host, guest)) each.waitUntil("准备好了") { !each.state.isPreparing }
+            delay(300)
+            assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
+            assertFalse(host.state.isPlaying || guest.state.isSuspended)
+            assertNull(guest.state.problem)
+        }
+    }
+
+    /** 拔了耳机以后又来电话，挂断时不能从扬声器里响起来 */
+    @Test
+    fun aCallDoesNotUndoUnpluggedHeadphones() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        guest.act { guest.player.onOutputDisconnected() }
+        guest.waitUntil("自己停下") { guest.state.isSuspended }
+        guest.act {
+            guest.player.beginInterruption(wasPlaying = false)
+            guest.player.resumeAfterInterruption()
+        }
         delay(500)
-        assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
-        assertFalse(host.state.isPreparing)
+        assertTrue(guest.state.isSuspended)
+        assertEquals(PlaybackStatus.PLAYING to PlaybackStatus.PAUSED, host.status to guest.status)
     }
 
     /** 歌早就在手上，只是出不了声。别人照常放，自己通话结束后按一下就回来 */
@@ -775,6 +999,38 @@ class LanTogetherTest {
         guest.waitUntil("从新的位置接着放") { guest.status == PlaybackStatus.PLAYING && guest.player.positionMs() > 60_000 }
         assertEquals(opened, guest.opened)
         assertNull(guest.state.problem)
+    }
+
+    /** 自己找来的那份还在手上，通话结束不用再找：这时找不到的话，整个房间都会停 */
+    @Test
+    fun aCallDoesNotSendTheGuestLookingForItsOwnCopyAgain() = rooms { host, guest ->
+        host.mimeType = "audio/webm"
+        connect(host, guest)
+        assertInSync(host, guest)
+        val opened = guest.opened.toList()
+        startDuringACall(host, guest)
+        guest.waitUntil("自己没算上") { guest.state.isSuspended }
+        endCall(guest)
+        assertInSync(host, guest)
+        assertEquals(opened, guest.opened)
+        assertNull(host.state.problem)
+    }
+
+    /** 留着的那份在通话中过期了，要重新找一次，不能让整个房间停下 */
+    @Test
+    fun aCopyThatExpiredDuringTheCallIsFoundAgain() = rooms { host, guest ->
+        host.mimeType = "audio/webm"
+        connect(host, guest)
+        assertInSync(host, guest)
+        val opened = guest.opened.toList()
+        startDuringACall(host, guest)
+        guest.waitUntil("自己没算上") { guest.state.isSuspended }
+        guest.output!!.expired = guest.output!!.sounds.last().file
+        assertEquals(opened, guest.opened, "通话中不用找")
+        endCall(guest)
+        assertInSync(host, guest)
+        assertEquals(opened + song("2").key, guest.opened)
+        assertNull(host.state.problem)
     }
 
     private companion object {

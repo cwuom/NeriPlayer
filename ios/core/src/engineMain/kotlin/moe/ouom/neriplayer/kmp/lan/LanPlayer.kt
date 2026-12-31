@@ -94,6 +94,9 @@ internal class LanPlayer(
     private var command: (String, ListenTogetherTrack?, Double) -> Unit = { _, _, _ -> }
     private var sendEdit: (LanQueueEdit) -> Unit = {}
     private var audioFailure: (String) -> Unit = {}
+
+    /** 通话结束过几次 */
+    private var recoveries = 0
     private var hostTrackEnded: (ListenTogetherTrack?, Boolean) -> Unit = { _, _ -> }
     private var relayBroken: (String, String) -> Unit = { _, _ -> }
     private var refilled: (String) -> Unit = {}
@@ -269,10 +272,13 @@ internal class LanPlayer(
         val positionMs = (positionSeconds * 1000).toLong().coerceAtLeast(0)
         val resource = source.resource
         val sound = LanSound(resource.mediaId, resource.mimeType, resource.byteLength ?: 0, from.url(resource.mediaId), from.token, publisher.file(resource.mediaId))
-        // 自己找来的那份已经在手上时，换个位置就行，不用再取一遍
-        val needsOwn = sound.file == null && resource.mimeType.substringBefore(';') in FOREIGN_FORMATS && output.mediaId != sound.mediaId
-        var problem = if (needsOwn) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
-        if (problem == "AUDIO_FORMAT" && !isHost && incoming === source) problem = prepareOwn(output, source, sound, positionMs)
+        var problem: String?
+        do {
+            val before = recoveries
+            problem = prepare(output, source, sound, positionMs)
+            // 问的时候还在通话，答复回来时已经挂断了。挂断只通知一次，这时不再问一遍，就要静音到用户按播放。
+            // 再问时可能又赶上一通电话，所以每次都重新记
+        } while (problem == "AUDIO_SUSPENDED" && recoveries != before && incoming === source)
         if (incoming != source || endpoint != from || !isCurrent(source)) return refuse("SOURCE_CHANGED")
         if (problem != null) return refuse(problem)
         if (StartTiming.isPreview(track.channelId, track.durationMs, output.durationMs.takeIf { it > 0 })) {
@@ -285,6 +291,19 @@ internal class LanPlayer(
         }
         refresh()
         return true
+    }
+
+    private suspend fun prepare(output: LanAudio, source: Incoming, sound: LanSound, positionMs: Long): String? {
+        // 自己找来的那份已经在手上时，换个位置就行，不用再取一遍
+        val needsOwn = sound.file == null && sound.mimeType.substringBefore(';') in FOREIGN_FORMATS && output.heldMediaId != sound.mediaId
+        val wasKept = !isHost && output.isOwnCopyHeldBack && output.heldMediaId == sound.mediaId
+        var problem = if (needsOwn) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
+        // 通话中留下的那份，地址可能已经过期。真的装不上时清掉它，重新找一次
+        if (wasKept && incoming === source && problem !in STILL_AT_HAND) {
+            output.clear()
+            problem = "AUDIO_FORMAT"
+        }
+        return if (problem == "AUDIO_FORMAT" && !isHost && incoming === source) prepareOwn(output, source, sound, positionMs) else problem
     }
 
     private fun refuse(code: String): Boolean {
@@ -573,11 +592,19 @@ internal class LanPlayer(
         override fun interrupt() = audioFailure("AUDIO_SUSPENDED")
         override fun sleep() = audioFailure("SLEEP_TIMER")
 
+        /** 房间可能在通话中才开始放。到点睡了、拔了耳机的不算，那是这台设备自己不再出声；房主停着就是大家停着 */
+        override val recoversWhenIdle: Boolean get() = !isHost && !state.audioSuspended
+
         override fun recover() {
-            if (!state.audioSuspended) return
-            if (isHost) return request("PLAY_PAUSE")
-            // 换歌、拖动时房间会先停下来准备，这时通话结束也要接着放。只跟上房间，不替大家按播放：房主可能刚好按了暂停
-            if (state.room?.playback?.let { it.playing || it.playAfterPreparation } == true) session.sync()
+            if (isHost) {
+                if (state.audioSuspended) request("PLAY_PAUSE")
+                return
+            }
+            recoveries++
+            // 只找回自己的声音，不替大家按播放。房间停着也要说，不然房主下次开始时还当这台没有声音。
+            // 房间在通话中才动起来的，这时可能还没记成中断，看房间在放或在准备、自己却没有出声就知道
+            val isRoomBusy = state.room?.playback?.let { it.playing || it.preparing } == true
+            if (state.audioSuspended || isRoomBusy && !isPlaying()) session.sync()
         }
     }
 
@@ -596,6 +623,9 @@ internal class LanPlayer(
 
         /** AVPlayer 读不了的容器 */
         val FOREIGN_FORMATS = setOf("audio/webm", "audio/ogg", "audio/opus", "audio/x-matroska")
+
+        /** 这些结果都不说明手上那份坏了 */
+        val STILL_AT_HAND = setOf(null, "AUDIO_SUSPENDED", "SOURCE_CHANGED")
     }
 }
 

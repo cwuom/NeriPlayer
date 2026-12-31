@@ -80,6 +80,8 @@ class AudioDownloadPlaybackIndexTest {
         val result = coordinator.resolvePermittedLocalPlayback(context, song, song.localFilePath)
 
         assertEquals(LocalPlaybackReferenceResolution.Playable(Uri.fromFile(moved).toString()), result)
+        assertEquals("tags follow it too", Uri.fromFile(moved).toString(),
+            coordinator.resolveLocalWriteUri(context, song, requireNotNull(song.localFilePath)))
     }
 
     @Test

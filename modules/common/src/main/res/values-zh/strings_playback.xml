@@ -119,6 +119,7 @@
     <string name="player_playback_waiting_for_network">网络已断开，已停在当前位置，恢复后会自动继续播放</string>
     <string name="player_playback_waiting_for_storage">存储卡或 U 盘已断开，30 分钟内重新连接会自动继续播放</string>
     <string name="player_playback_local_file_unavailable">打不开这首歌的文件，可能已被移动或删除，或者存储卡没有连接</string>
+    <string name="player_playback_local_file_retry">暂时无法读取这首歌，请稍后重试，或重新扫描原文件夹</string>
     <string name="player_playback_failed_with_code">播放失败：%1$s</string>
     <string name="player_playback_login_required">需要登录后才能播放该歌曲</string>
     <string name="player_netease_preview_only">你访问的是该平台的试听资源，当前仅可播放部分试听片段</string>
@@ -133,8 +134,8 @@
     <string name="heartbeat_room_auto_disabled">已加入一起听，心动模式已关闭</string>
     <string name="heartbeat_room_cannot_enable">一起听房间中无法开启心动模式</string>
     <string name="heartbeat_candidates_insufficient">心动模式暂时拿不到推荐，按原队列继续播放</string>
-    <string name="heartbeat_dislike_released_song">「%1$s」已跳过 %2$d 次，这次照常推荐</string>
-    <string name="heartbeat_dislike_released_artist">%1$s 的歌已跳过 %2$d 次，这次照常推荐「%3$s」</string>
+    <string name="heartbeat_dislike_released_song">「%1$s」已跳过 %2$d 次，这次照常播放</string>
+    <string name="heartbeat_dislike_released_artist">%1$s 的歌已跳过 %2$d 次，这次照常播放「%3$s」</string>
     <string name="heartbeat_mode_content_description">心动模式</string>
     <string name="heartbeat_dislike_action">不喜欢这首歌</string>
     <string name="heartbeat_dislike_marked">已标记不喜欢</string>

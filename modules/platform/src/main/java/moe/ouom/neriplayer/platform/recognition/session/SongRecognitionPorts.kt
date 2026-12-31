@@ -26,14 +26,5 @@ interface RecognitionPlayer {
     /** 真的在出声；暂停有淡出，过一会儿才变成 false */
     val sounding: StateFlow<Boolean>
 
-    /**
-     * 播放器此刻的处境：被操作过几次、声音往哪里放。
-     *
-     * 识别前后不一样，就说明用户、睡眠定时器或车机又动过它，或者耳机被拔掉了，不能再替用户接着放。
-     */
-    val standing: Any
-
     fun pause()
-
-    fun resume()
 }

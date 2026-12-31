@@ -29,6 +29,13 @@ internal class PlaylistSourceSyncRound(
         return result
     }
 
+    /** 写入会让本轮共用的列表和移除核对一起过期 */
+    suspend fun refresh(source: PlaylistSyncSource): PlaylistSourceFetchResult {
+        results.remove(source.sourceKey)
+        confirmed.remove(source.sourceKey)
+        return read(source, forceRefresh = true)
+    }
+
     /**
      * 来源里少了 [previousKeys] 里的歌时再核对一次；要删歌都得先过这里
      *

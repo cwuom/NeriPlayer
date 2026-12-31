@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.player.playback.start
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
@@ -126,6 +128,14 @@ class ModPlaybackGateTest {
         val round = Round(listOf(song(1), song(2), song(2)))
         assertEquals(listOf(false, true), round.refuse(1, 2))
         assertEquals("the next attempt gets a fresh round", listOf(false), round.refuse(1))
+    }
+
+    @Test
+    fun `a disliked song that is never reached does not keep the round going`() {
+        val round = Round(listOf(song(1), song(2), song(3)))
+        DislikesFixture(dislikedSong(song(2))).installedDuring {
+            assertEquals(listOf(false, true), round.refuse(1, 3))
+        }
     }
 
     @Test

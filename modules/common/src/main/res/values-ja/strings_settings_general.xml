@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">ハートビートモード</string>
     <string name="settings_heartbeat_section_desc">お気に入りの曲に基づくNetEaseのおすすめ。ログインが必要です。</string>
     <string name="settings_heartbeat_dislike_title">好きじゃないリスト</string>
-    <string name="settings_heartbeat_dislike_desc">ハートビートがスキップする曲とアーティスト</string>
+    <string name="settings_heartbeat_dislike_desc">聴きたくない曲とアーティスト</string>
+    <string name="settings_dislike_in_playback">好きじゃない曲をスキップ</string>
+    <string name="settings_dislike_in_playback_desc">プライベートラジオとプレイリストが対象です。自分で選んだ曲は再生します。</string>
     <string name="settings_playback_volume_normalization">音量の均一化</string>
     <string name="settings_playback_volume_normalization_desc">すべての曲を近い音量で再生。USB排他出力では無効。</string>
     <string name="settings_playback_loudness_max_boost">最大の増幅</string>

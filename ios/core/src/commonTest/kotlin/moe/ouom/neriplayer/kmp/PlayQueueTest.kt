@@ -6,7 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import moe.ouom.neriplayer.kmp.playback.NoSkips
 import moe.ouom.neriplayer.kmp.playback.PlayQueue
+import moe.ouom.neriplayer.kmp.playback.QueueSkips
 import moe.ouom.neriplayer.kmp.playback.RepeatMode
 
 class PlayQueueTest {
@@ -30,6 +32,65 @@ class PlayQueueTest {
         assertEquals(4, five.copy(index = 0).skipBackward()?.index)
     }
 
+    /** 跳过名字在 [ids] 里的歌 */
+    private fun PlayQueue.without(vararg ids: String): QueueSkips = { songs[it].id in ids }
+
+    @Test
+    fun skippedSongsAreSteppedOverInBothDirections() {
+        assertEquals("5", five.run { advance(without("3", "4")) }?.current?.id)
+        assertEquals("5", five.run { upcoming(without("3", "4")) }?.id)
+        assertEquals("5", five.run { skipBackward(without("1")) }?.current?.id)
+        assertEquals("1", five.copy(index = 3).run { skipBackward(without("2", "3")) }?.current?.id)
+        // 后面只剩要跳过的，就是放完了。循环时绕回开头，也不从要跳过的开始
+        assertNull(five.run { advance(without("3", "4", "5")) })
+        val looped = five.copy(repeat = RepeatMode.ALL)
+        assertEquals("2", looped.run { advance(without("1", "3", "4", "5")) }?.current?.id)
+        assertNull(looped.run { upcoming(without("1", "3", "4", "5")) }, "绕一圈又是自己")
+        assertEquals("3", looped.copy(index = 4).run { upcoming(without("1", "2")) }?.id)
+        assertEquals("2", five.copy(repeat = RepeatMode.ONE).run { advance(without("2")) }?.current?.id, "单曲循环不受影响")
+    }
+
+    @Test
+    fun theSongsBesideAreTheOnesSteppingWouldPlay() {
+        fun PlayQueue.beside(distance: Int, vararg ids: String) = indexBeside(distance, without(*ids))?.let { songs[it].id }
+        assertEquals(listOf("4", "5", "1", "5"), listOf(1, 2, 3, -2).map { five.beside(it, "3") })
+        assertNull(five.beside(1, "1", "3", "4", "5"))
+        assertNull(five.copy(shuffled = true, index = 3).beside(1, "5"), "要等重新洗牌")
+        assertEquals("5", five.copy(shuffled = true, index = 0).beside(-1), "往前绕不洗牌")
+        assertNull(PlayQueue().indexBeside(1))
+        assertNull(PlayQueue().replace(songs(1), 0).indexBeside(1))
+    }
+
+    @Test
+    fun aNewShuffledRoundStartsWithASongThatMayPlay() = repeat(50) { seed ->
+        val end = five.shuffle(Random(seed)).copy(index = 4, repeat = RepeatMode.ALL)
+        val finished = end.current!!.id
+        val skipped = end.songs.first { it.id != finished }.id
+        // 洗牌以后位置变了，看的还得是原来那几首
+        val next = end.run { advance(without(skipped), Random(seed + 1000)) }!!
+        assertTrue(next.current?.id !in setOf(skipped, finished))
+        assertEquals(end.ids().toSet(), next.ids().toSet())
+        assertTrue(next.ids().take(next.index).all { it == skipped })
+    }
+
+    @Test
+    fun theSongsPassedOnTheWayAreKnown() {
+        fun passed(from: PlayQueue, to: PlayQueue) = to.passedSince(from).map { it.id }
+        assertEquals(listOf("3", "4"), passed(five, five.copy(index = 4)))
+        assertEquals(listOf("5", "1"), passed(five.copy(index = 3), five.copy(index = 1)))
+        assertEquals(listOf("3"), five.run { skippedAhead(without("3", "5")) }.map { it.id })
+    }
+
+    @Test
+    fun removingTheCurrentSongSettlesOnOneThatMayPlay() {
+        fun left(index: Int, vararg ids: String) = five.copy(index = index).run { remove(songs[index].key) }.run { settled(without(*ids)) }.current?.id
+        assertEquals("4", left(1, "3"))
+        assertEquals("1", left(1, "3", "4", "5"), "后面没有了就往前找")
+        assertEquals("4", left(4))
+        assertEquals("3", left(4, "4"))
+        assertNull(PlayQueue().settled(NoSkips).current)
+    }
+
     @Test
     fun shuffleKeepsCurrentFirstAndUndoRestoresOrder() {
         val shuffled = five.shuffle(Random(3))
@@ -45,7 +106,7 @@ class PlayQueueTest {
     @Test
     fun shuffledWrapNeverRepeatsTheSongThatJustEnded() = repeat(50) { seed ->
         val end = five.shuffle(Random(seed)).copy(index = 4, repeat = RepeatMode.ALL)
-        val next = end.advance(Random(seed + 1000))!!
+        val next = end.advance(random = Random(seed + 1000))!!
         assertNotEquals(end.current?.key, next.current?.key)
         assertEquals(5, next.songs.size)
     }
@@ -55,7 +116,7 @@ class PlayQueueTest {
         val queue = five.insertNext(listOf(song("1"), song("8"), song("2")))
         assertEquals(listOf("2", "1", "8", "3", "4", "5"), queue.ids())
         assertEquals("2", queue.current?.id)
-        assertEquals("1", queue.upcoming?.id)
+        assertEquals("1", queue.upcoming()?.id)
     }
 
     @Test
@@ -77,11 +138,11 @@ class PlayQueueTest {
 
     @Test
     fun upcomingIsOnlyReportedWhenItIsCertain() {
-        assertNull(five.copy(repeat = RepeatMode.ONE).upcoming)
-        assertNull(five.copy(index = 4).upcoming)
-        assertEquals("1", five.copy(index = 4, repeat = RepeatMode.ALL).upcoming?.id)
-        assertNull(five.copy(index = 4, repeat = RepeatMode.ALL, shuffled = true).upcoming)
-        assertTrue(PlayQueue().replace(songs(1), 0).copy(repeat = RepeatMode.ALL).upcoming == null)
+        assertNull(five.copy(repeat = RepeatMode.ONE).upcoming())
+        assertNull(five.copy(index = 4).upcoming())
+        assertEquals("1", five.copy(index = 4, repeat = RepeatMode.ALL).upcoming()?.id)
+        assertNull(five.copy(index = 4, repeat = RepeatMode.ALL, shuffled = true).upcoming())
+        assertTrue(PlayQueue().replace(songs(1), 0).copy(repeat = RepeatMode.ALL).upcoming() == null)
     }
 
     @Test

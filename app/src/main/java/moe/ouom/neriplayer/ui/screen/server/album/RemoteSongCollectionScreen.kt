@@ -31,7 +31,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,8 +51,8 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
-import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
+import moe.ouom.neriplayer.ui.component.song.playWhole
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
@@ -71,7 +70,6 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.LastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.detail.SongCaption
 import moe.ouom.neriplayer.ui.screen.playlist.playlistHeroMetaFromSubtitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerSongFavorites
 import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongs
@@ -195,10 +193,7 @@ internal fun RemoteSongCollectionScreen(
         showDownloads = true
     }
     fun play(shuffled: Boolean) {
-        val index = resolvePlaylistPlaybackStartIndex(
-            allSongs.size, shuffled, if (allSongs.isEmpty()) 0 else Random.nextInt(allSongs.size)
-        )
-        if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
+        if (allSongs.isNotEmpty()) { PlayerManager.setShuffle(shuffled); playWhole(allSongs, shuffled, play = onSongClick) }
     }
     val playAll = rememberCollectionPlayAll(
         collection, ready = arranged.settled && resolvedSongs != null, queue = queue, commands = PlayerManager.playbackCommandFlow,

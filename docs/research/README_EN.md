@@ -2,19 +2,20 @@
 
 # NeriPlayer research documents
 
-> Document version 1.0, 2026-12-21, for master `24621b0b3`; each document states the code and model versions it was checked against. The documents describe only merged code, released models and completed experiments. The article on library management was added on 2026-12-22; the migration code it describes is in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072). The article on test integrity was added on 2026-12-28.
+> Document version 1.2, 2026-12-31. The first edition (2026-12-21) covered master `24621b0b3`. The article on library management followed on 2026-12-22, with migration code in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072). The article on test integrity followed on 2026-12-28. The combined article on quality gates and NeriGuard uses `43d20f5af4`. The expanded Android mod architecture and experiments refer to `8a9c2a5f35`. The articles use merged code and released models. Proposed experiments are labeled separately. Each article identifies the code and model versions used in its experiments.
 
 These documents are intended for researchers and developers who need to understand, verify or cite the technical work in NeriPlayer. Each document states the problem addressed, the existing methods adopted, the parts designed in this project, the measurement method and results, and the attempts that did not succeed. For using the app, see the [user guide](../user-guide_EN.md); for modules and code structure, see the [architecture quick reference](../architecture/README_EN.md).
 
 ## Documents
 
-Ordered by practical value: first the three with public code of their own, which can be used and checked without this app, then methods that other projects can adopt directly, and finally features that mainly serve this app.
+The first three articles cover projects with their own public repositories, including lyric alignment, vocal separation and NeriGuard. The Android mod system follows, showing how the app supports extensions. The remaining articles cover data management, synchronized playback, audio processing and licensing.
 
-| Topic | Content | First implemented | Measurements so far |
+| Topic | Content | First implemented | Evidence and limitations |
 |---|---|---|---|
 | [Lyric alignment](./lyrics-alignment_EN.md) | Word-level alignment of known lyrics to audio; Mandarin, Cantonese, English, Japanese | 2026-12-19 | Public dataset and held-out set; time and memory on one phone |
-| [Vocal separation](./vocal-separation_EN.md) | Separation of vocals and accompaniment during playback, with CPU and NPU inference | 2026-12-17 | MUSDB18-HQ; speed, memory and energy on two phones; one blind test with a single listener |
-| [Test integrity](./test-integrity_EN.md) | Finding changes after which tests guarantee less, and fixes without evidence: comparing both versions of the tests, and running each on the code of the other | 2026-12-29 | Replay of the 669 pull requests merged on the main line, with 248 findings that need a decision reviewed; for 160 of 262 fixes (61%) a test shows the problem in the title on the old code; about three in ten findings wrong in the desktop project, which was not used for tuning; projects of other maintainers and differences between models not measured |
+| [Vocal separation](./vocal-separation_EN.md) | Separation of vocals and accompaniment during playback, with CPU, NPU and GPU inference | 2026-12-17 | MUSDB18-HQ; speed, memory and energy on two phones; one blind test with a single listener |
+| [Quality gates and NeriGuard](./test-integrity_EN.md) | Checking structure, dependencies and test coverage, detecting weaker gates and assertions, and running tests against both versions of the code | 2026-09-28 (CRAP and line counts) / 2026-12-27 (test integrity) | NeriGuard replayed 669 pull requests. The review covered 248 findings from the first frozen 1.1 rule set. Tests reproduced the stated problem on the old code for 160 of 262 fixes (61%). About three in ten findings requiring a decision were wrong in the desktop project. The study did not cover other maintainers or differences between models |
+| [Android mod system (MOD)](./mod-system_EN.md) · [Case studies](./mod-case-studies_EN.md) | Batch downloads, a pause button and word timing illustrate runtime hooks, IPC, permission checks and efforts to reduce energy use | 2026-12-22 | Emulator startup, host engine and tracing costs, replication of 973 tests and a proposed device energy study |
 | [Data sync](./data-sync_EN.md) | Merging data from several devices through GitHub or WebDAV | 2026-01-08 | Scale tests; V4 passed 9 tests against three locally deployed WebDAV servers (#495), V5 not tested against real servers |
 | [Library management: downloading, adding songs, scanning and folder migration](./saf-download-storage_EN.md) | Downloading, adding and scanning songs, and resumable folder migration on Android's Storage Access Framework | 2026-03-24 | Internal storage of one phone: cost of operations, time to scan and migrate 1,000 songs, recovery after forced stops; no before-and-after comparison for downloads, no SD card or other phone |
 | [Synchronized playback](./synchronized-playback_EN.md) | Scheduled start on a LAN and online Listen Together | 2026-03-27 / 2026-10-29 | Comparison with the upstream algorithm, loopback network tests; acoustic error not measured |
@@ -45,6 +46,7 @@ Commit or merge dates in UTC+8.
 | 2026-03-27 | Listening together online and WebDAV sync (TheSmallHanCat, [#85](https://github.com/cwuom/NeriPlayer/pull/85)) |
 | 2026-07-10 to 07-20 | USB exclusive output: UAC1, UAC2, explicit feedback |
 | 2026-07-14 | Per-track loudness normalization; playlist sync switched to causal tokens |
+| 2026-09-28 | CRAP and line count gates introduced ([#450](https://github.com/cwuom/NeriPlayer/pull/450)) |
 | 2026-10-03 | Archive-based sync protocol ([#475](https://github.com/cwuom/NeriPlayer/pull/475)) |
 | 2026-10-08 | Native DSP engine ([#502](https://github.com/cwuom/NeriPlayer/pull/502)) |
 | 2026-11-21 | Listening together on a LAN (Lollipop2233, [#632](https://github.com/cwuom/NeriPlayer/pull/632)) |
@@ -58,9 +60,12 @@ Commit or merge dates in UTC+8.
 | 2026-12-21 | ARM64 devices without LSE use a compatible ExecuTorch runtime, shared by karaoke and lyric alignment ([#1052](https://github.com/cwuom/NeriPlayer/pull/1052)) |
 | 2026-12-22 | Ultra model `nvs-p-v5` published, with fewer weakened and fluttering sustained notes ([`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)) |
 | 2026-12-22 | Training, evaluation, export and runtime code of vocal separation published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0); version 5.0.0 archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
+| 2026-12-22 | First commit of the Android mod engine and bundled mods ([`2575584d92`](https://github.com/cwuom/NeriPlayer/commit/2575584d92c01a187f8a7ba994740ccb24a35b07)) |
+| 2026-12-23 | Android mod system merged ([#1087](https://github.com/cwuom/NeriPlayer/pull/1087)) |
 | 2026-12-27 | Checks for weakened tests and unproven fixes merged ([#1224](https://github.com/cwuom/NeriPlayer/pull/1224), [#1227](https://github.com/cwuom/NeriPlayer/pull/1227)) |
 | 2026-12-28 | Their general part published as [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0, GPL-3.0; the CI of this repository changed to it ([#1280](https://github.com/cwuom/NeriPlayer/pull/1280)) |
 | 2026-12-29 | NeriGuard 1.1.0: finds tests that were useless from the start and code that was fitted to its tests, and lets the code answer wrongly on purpose to examine new tests; crosswise runs for all fixes with unit tests, and a review of false alarms in the desktop project |
+| 2026-12-30 | CI switched to NeriGuard 1.1.0 ([#1355](https://github.com/cwuom/NeriPlayer/pull/1355)) |
 
 ## Authors and contributions
 
@@ -77,7 +82,7 @@ The full list is on the [GitHub contributors page](https://github.com/cwuom/Neri
 
 ## Use of AI tools
 
-This project uses AI coding assistants to write code, design and run experiments, keep records, and write and translate these documents. Since 2026-11-29 the pull request template has required a statement on AI use and the models involved ([#768](https://github.com/cwuom/NeriPlayer/pull/768)); the related pull requests name Claude Opus 5.5, Claude Opus 5.6, Claude Fable 5.2 and the GPT-6 series. Part of the blind listening and annotation was performed by GPT-6.3 Astra rather than human listeners, and these results are marked in the text. The public code archive of lyric alignment further states that most of its code, experiment scripts, analysis and documentation were written by Claude (Anthropic) through Claude Code, while the research goals, data selection, on-device trials and release decisions were the maintainer's. For test integrity, the tool and the documents were written by Claude, and the findings about the history were labelled once each by Claude Opus 5.6 and GPT-6.3 Astra; no independent person took part. AI tools are not listed as authors; the maintainer is responsible for the content.
+This project uses AI coding assistants to write code, design and run experiments, keep records, and write and translate these documents. Since 2026-11-29 the pull request template has required a statement on AI use and the models involved ([#768](https://github.com/cwuom/NeriPlayer/pull/768)); the related pull requests name Claude Opus 5.5, Claude Opus 5.6, Claude Fable 5.2 and the GPT-6 series. Part of the blind listening and annotation was performed by GPT-6.3 Astra rather than human listeners, and these results are marked in the text. The public code archive of lyric alignment further states that most of its code, experiment scripts, analysis and documentation were written by Claude (Anthropic) through Claude Code, while the research goals, data selection, on-device trials and release decisions were the maintainer's. Claude wrote the test integrity tool and the original article. Claude Opus 5.6 and GPT-6.3 Astra each labelled the historical findings. No independent human reviewer took part in the labelling. GPT-6 assisted with writing and translating the quality gate additions and the Android mod system article on 2026-12-31. The maintainer is responsible for the content. AI tools are excluded from the author list.
 
 ## How to cite
 

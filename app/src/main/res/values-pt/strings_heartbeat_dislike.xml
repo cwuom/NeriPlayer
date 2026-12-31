@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Sair da seleção</string>
     <string name="heartbeat_dislike_batch_edit">Mudar regra</string>
     <string name="heartbeat_dislike_remove">Remover</string>
-    <string name="heartbeat_dislike_confirm_remove_message">O modo Batimento pode recomendá-los de novo.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Eles podem tocar e ser recomendados de novo.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Remover</string>
     <string name="heartbeat_dislike_cancel">Cancelar</string>
     <string name="heartbeat_dislike_empty_title">Ainda não há nada aqui</string>
-    <string name="heartbeat_dislike_empty_hint">Durante a reprodução, abra Mais e toque em \"Não gosto desta música\" ou \"Não gosto deste artista\". O Batimento vai pular.</string>
+    <string name="heartbeat_dislike_empty_hint">Durante a reprodução, abra Mais e toque em \"Não gosto desta música\" ou \"Não gosto deste artista\". Vai ser pulado.</string>
     <string name="heartbeat_dislike_empty_filtered">Nada corresponde a este filtro</string>
     <string name="heartbeat_dislike_empty_query">Sem resultados para \"%1$s\"</string>
-    <string name="heartbeat_dislike_footer">Vale só para o Batimento. Itens expirados saem após 2 dias.</string>
+    <string name="heartbeat_dislike_footer">Sempre vale para o Batimento. A Rádio privada e as playlists seguem a opção nas configurações de reprodução. Itens expirados saem após 2 dias.</string>
     <string name="heartbeat_dislike_artist_subtitle">Artista · todas as músicas</string>
     <string name="heartbeat_dislike_song_subtitle">Música</string>
     <string name="heartbeat_dislike_unknown_song">Música %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Vale para o que você marcar a partir de agora</string>
     <string name="heartbeat_dislike_batch_sheet_desc">A contagem de pulos recomeça.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Bloqueado de vez</string>
-    <string name="heartbeat_dislike_hero_permanent_body">O modo Batimento não vai recomendar.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Pulado até você remover.</string>
     <string name="heartbeat_dislike_hero_count_title">%1$d de %2$d pulos</string>
     <string name="heartbeat_dislike_hero_count_done">Pulos esgotados. Toca da próxima vez, e você será avisado.</string>
     <string name="heartbeat_dislike_hero_date_body">Volta à rotação após %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Marcado em %1$s</string>
     <string name="heartbeat_dislike_marked_early">Marcado em versão anterior</string>
     <string name="heartbeat_dislike_artist_picker_title">Qual artista?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">O Batimento pula todas as músicas destes artistas</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Todas as músicas destes artistas são puladas</string>
     <string name="heartbeat_dislike_artist_picker_done">Concluir</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">Pular %d vez</item>
@@ -77,8 +77,8 @@
         <item quantity="other">Bloquear %d dias</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Pulado ao ser recomendado, %d vez</item>
-        <item quantity="other">Pulado ao ser recomendado, %d vezes</item>
+        <item quantity="one">Pulado quando chega a vez, %d vez</item>
+        <item quantity="other">Pulado quando chega a vez, %d vezes</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">Bloqueado por %d dia, depois volta à rotação</item>
@@ -117,8 +117,8 @@
         <item quantity="other">Volta à rotação após mais %d pulos</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">O modo Batimento o trata normalmente. Sai em %d dia</item>
-        <item quantity="other">O modo Batimento o trata normalmente. Sai em %d dias</item>
+        <item quantity="one">Não é mais pulado. Sai em %d dia</item>
+        <item quantity="other">Não é mais pulado. Sai em %d dias</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d item</item>

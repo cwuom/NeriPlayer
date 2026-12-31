@@ -22,11 +22,19 @@ internal class SyncPlaylistNamePolicy(private val host: SyncMergeHost, private v
             ?: changesSince(local, remote, lastSyncTime)
         val resolution = when {
             localChanged == remoteChanged -> ConflictResolution.MANUAL_REQUIRED
-            remoteChanged -> ConflictResolution.REMOTE_WINS
+            remoteChanged || settledAsRemote(local, remote) -> ConflictResolution.REMOTE_WINS
             else -> ConflictResolution.LOCAL_WINS
         }
         return renamed(local, remote, resolution)
     }
+
+    // 几个名称沿着两个同步目标来回换时，各设备都选同一个才停得下来
+    private fun settledAsRemote(local: SyncPlaylist, remote: SyncPlaylist): Boolean =
+        baseline.namesAlternate(local, remote) && comesLater(remote.name, local.name)
+
+    // 按 UTF-8 字节比较，和桌面端选出同一个；字符串自己的比较遇到表情符号会得出别的结果
+    private fun comesLater(name: String, other: String): Boolean =
+        name.encodeToByteArray().toHexString() > other.encodeToByteArray().toHexString()
 
     private fun changesSince(local: SyncPlaylist, remote: SyncPlaylist, checkpoint: Long) =
         (local.modifiedAt > checkpoint) to (remote.modifiedAt > checkpoint)

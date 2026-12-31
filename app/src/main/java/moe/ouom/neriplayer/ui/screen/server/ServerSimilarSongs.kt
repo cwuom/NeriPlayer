@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
@@ -70,7 +71,7 @@ internal fun rememberServerSimilarSongs(snackbar: SnackbarHostState): ServerSimi
             scope, resources,
             load = { profileId, id, artist -> AppContainer.subsonicRepository.similarSongs(profileId, id, artist) },
             loadAlbum = { AppContainer.subsonicRepository.similarSongs(it) },
-            play = { songs -> PlayerManager.playPlaylist(songs, 0) },
+            play = { songs -> PlayerManager.playPlaylist(songs, playAllStartIndex(songs, shuffled = false)) },
             pending = PendingServerPlayback.shared,
             showMessage = { snackbar.showNeriSnackbar(it) }
         )

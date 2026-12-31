@@ -352,7 +352,7 @@ internal class LocalSongAssetWriter(
         val sourceContext = file ?: port.localMediaSourceContext(song)
         val directReference = sourceContext?.reference
         if (directReference != null) {
-            return downloads().resolvePermittedLocalPlaybackUri(
+            return downloads().resolveLocalWriteUri(
                 context = engine.application,
                 song = song,
                 rawLocalReference = directReference,

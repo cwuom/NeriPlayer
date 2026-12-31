@@ -7,9 +7,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.data.model.extension.ModSongInfo
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -48,6 +56,24 @@ class ModSongMarksTest {
         assertEquals(listOf("all gone"), told)
         val clean = listOf(song(1), song(2))
         assertSame("a list without such songs is used as it is", clean, PlayableSongs(clean).songs)
+    }
+
+    @Test
+    fun theWholeListStartsAtASongThatWorksAndIsNotDisliked() {
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        PlaybackDislikes.installed = PlaybackDislikes(
+            flowOf(listOf(DislikeEntry(HeartbeatSongIdentity.identityKey(song(3)), DislikeKind.SONG, permanent = true))),
+            flowOf(true), scope, record = { _, _ -> emptyList() }, queueIsShared = { false }, onReleased = { _, _ -> }
+        )
+        try {
+            playWhole(listOf(song(1, "gone"), song(3), song(4)), shuffled = false, told::add, play)
+            assertEquals("the first one cannot play, the second one is disliked", listOf(listOf(3L, 4L) to 1), played)
+            playWhole(listOf(song(9, "all gone")), shuffled = true, told::add, play)
+            assertEquals(listOf("all gone"), told)
+        } finally {
+            scope.cancel()
+            PlaybackDislikes.installed = null
+        }
     }
 
     @Test

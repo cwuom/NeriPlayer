@@ -237,16 +237,28 @@ internal fun resolveDurationFastImpl(context: Context, uri: Uri): Long {
 internal fun resolveMediaStoreDurationsFastImpl(
     context: Context,
     sources: List<Uri>
-): Map<String, Long> {
+): Map<String, Long> = buildMap {
+    for ((source, duration) in queryMediaStoreDurationRows(context, sources, emptyMap())) {
+        if (duration != null && duration > 0L) put(source, duration)
+    }
+}
+
+/** 冲突的行保留 null，避免再次按旧编号查询；唯一匹配但缺时长的行保留 0，允许探测音轨 */
+internal fun queryMediaStoreDurationRows(
+    context: Context,
+    sources: List<Uri>,
+    expectedPaths: Map<String, String>
+): Map<String, Long?> {
     val sourcesByCollection = groupMediaStoreSourcesByCollection(sources)
     if (sourcesByCollection.isEmpty()) return emptyMap()
 
-    val result = HashMap<String, Long>(sourcesByCollection.values.sumOf { it.size })
+    val result = HashMap<String, Long?>(sourcesByCollection.values.sumOf { it.size })
     sourcesByCollection.forEach { (audioUri, sourceById) ->
         sourceById.keys.chunked(MAX_MEDIASTORE_DURATION_QUERY_IDS).forEach { ids ->
             runCatching {
-                collectMediaStoreDurations(context, audioUri, ids, sourceById, result)
+                collectMediaStoreDurations(context, audioUri, ids, sourceById, expectedPaths, result)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 NPLogger.d(
                     LOCAL_MEDIA_TAG,
                     "bulk MediaStore duration query unavailable for $audioUri: " +
@@ -277,30 +289,37 @@ private fun collectMediaStoreDurations(
     audioUri: Uri,
     ids: List<Long>,
     sourceById: Map<Long, String>,
-    result: MutableMap<String, Long>
+    expectedPaths: Map<String, String>,
+    result: MutableMap<String, Long?>
 ) {
     val placeholders = ids.joinToString(",") { "?" }
+    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DURATION)
+    val verifyPaths = ids.any { sourceById[it] in expectedPaths }
     context.contentResolver.query(
         audioUri,
-        arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DURATION),
+        if (verifyPaths) projection + "_data" else projection,
         "${MediaStore.Audio.Media._ID} IN ($placeholders)",
         ids.map(Long::toString).toTypedArray(),
         null
-    )?.use { cursor -> readPositiveMediaStoreDurations(cursor, sourceById, result) }
+    )?.use { cursor -> result.putAll(readMediaStoreDurationRows(cursor, sourceById, expectedPaths)) }
 }
 
-private fun readPositiveMediaStoreDurations(
+private fun readMediaStoreDurationRows(
     cursor: Cursor,
     sourceById: Map<Long, String>,
-    result: MutableMap<String, Long>
-) {
+    expectedPaths: Map<String, String>
+): Map<String, Long?> = buildMap {
     val idIndex = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
     val durationIndex = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
-    if (idIndex < 0 || durationIndex < 0) return
+    if (idIndex < 0 || durationIndex < 0) return@buildMap
     while (cursor.moveToNext()) {
-        val durationMs = cursor.getLong(durationIndex)
-        if (durationMs <= 0L) continue
-        sourceById[cursor.getLong(idIndex)]?.let { source -> result[source] = durationMs }
+        val source = sourceById[cursor.getLong(idIndex)] ?: continue
+        val path = expectedPaths[source]
+        this[source] = when {
+            source in this -> null
+            path != null && cursor.getOptionalString("_data") != path -> null
+            else -> cursor.getLong(durationIndex).coerceAtLeast(0L)
+        }
     }
 }
 
@@ -513,9 +532,10 @@ private fun unknownContentInfo(mimeType: String?) = QueriedContentInfo(
 
 private fun queryProviderContentInfo(resolver: ContentResolver, uri: Uri): QueriedContentInfo? {
     val includeRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-    val projection = contentInfoProjection(includeRelativePath, uri.authority == MediaStore.AUTHORITY)
+    val mediaStore = uri.authority == MediaStore.AUTHORITY
+    val projection = contentInfoProjection(includeRelativePath, mediaStore)
     return resolver.query(uri, projection, null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) contentInfoAtCursor(cursor, includeRelativePath) else null
+        if (cursor.moveToFirst()) contentInfoAtCursor(cursor, includeRelativePath, mediaStore) else null
     }
 }
 
@@ -535,13 +555,16 @@ private fun contentInfoProjection(includeRelativePath: Boolean, mediaStore: Bool
     add(MediaStore.Audio.Media.DURATION)
 }.toTypedArray()
 
-private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): QueriedContentInfo {
+private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean, mediaStore: Boolean): QueriedContentInfo {
     val displayName = cursor.getOptionalString(OpenableColumns.DISPLAY_NAME)
     val relativePath = if (includeRelativePath) {
         cursor.getOptionalString(MediaStore.MediaColumns.RELATIVE_PATH)
     } else {
         null
     }
+    val volumeName = if (includeRelativePath) cursor.getOptionalString(MediaStore.MediaColumns.VOLUME_NAME) else null
+    // external 聚合多个存储卷，同名相对路径不能直接指向主存储
+    val allowPrimaryPath = !mediaStore || isPrimaryMediaStoreVolume(volumeName)
     return QueriedContentInfo(
         displayName = displayName,
         sizeBytes = cursor.getOptionalLong(OpenableColumns.SIZE),
@@ -549,7 +572,7 @@ private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): Q
         lastModifiedMs = cursor.getOptionalLong(MediaStore.MediaColumns.DATE_MODIFIED)?.times(1000),
         filePath = resolveQueryFilePath(
             rawPath = cursor.getOptionalString("_data"),
-            relativePath = relativePath,
+            relativePath = relativePath.takeIf { allowPrimaryPath },
             displayName = displayName
         ),
         relativePath = relativePath,
@@ -557,7 +580,7 @@ private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): Q
         artist = cursor.getOptionalString(MediaStore.Audio.Media.ARTIST),
         album = cursor.getOptionalString(MediaStore.Audio.Media.ALBUM),
         durationMs = cursor.getOptionalLong(MediaStore.Audio.Media.DURATION),
-        volumeName = if (includeRelativePath) cursor.getOptionalString(MediaStore.MediaColumns.VOLUME_NAME) else null
+        volumeName = volumeName
     )
 }
 
@@ -577,6 +600,9 @@ internal fun resolvePathFromDescriptor(context: Context, uri: Uri): String? {
         null
     }
 }
+
+internal fun isPrimaryMediaStoreVolume(volumeName: String?): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && volumeName == MediaStore.VOLUME_EXTERNAL_PRIMARY
 
 internal fun resolveQueryFilePath(
     rawPath: String?,

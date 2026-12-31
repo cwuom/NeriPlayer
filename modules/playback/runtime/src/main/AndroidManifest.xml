@@ -38,6 +38,32 @@
             android:name="libcdsprpc.so"
             android:required="false"
             tools:targetApi="31" />
+        <!-- 用 GPU 计算时通过手机自带的 OpenCL 驱动访问，同样是没有也能安装 -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false"
+            tools:targetApi="31" />
+        <!-- 天玑手机的 NPU 库，不同系统版本的文件名不一样；最后一个用来读该用哪一版 -->
+        <uses-native-library
+            android:name="libneuronusdk_adapter.mtk.so"
+            android:required="false"
+            tools:targetApi="31" />
+        <uses-native-library
+            android:name="libneuronusdk_adapter.9.mtk.so"
+            android:required="false"
+            tools:targetApi="31" />
+        <uses-native-library
+            android:name="libneuronusdk_adapter.10.mtk.so"
+            android:required="false"
+            tools:targetApi="31" />
+        <uses-native-library
+            android:name="libneuron_adapter_mgvi.so"
+            android:required="false"
+            tools:targetApi="31" />
+        <uses-native-library
+            android:name="libneuron_sys_util.mtk.so"
+            android:required="false"
+            tools:targetApi="31" />
         <meta-data android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
         <!-- 直接装在车机系统（Android Automotive）上时读这一份 -->

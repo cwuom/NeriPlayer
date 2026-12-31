@@ -30,6 +30,14 @@ DRAWN = {"ModPageView.swift", "ModPartView.swift", "ModBarButtons.swift", "ModDi
 # 同一句中文在 iOS 拆成了两个键, 或者两边说法不一样的, 靠中文对不上, 写明是哪一个。iOS 还没有那个键时照旧用中文对
 SPLIT = {
     "app_icon_classic": "经典图标", "playlist_import_done_again": "再导入一个",
+    # 不喜欢名单管到电台和歌单以后的说法，安卓跟上以后可以删
+    "heartbeat_dislike_both_hint": "两项都开启时，任意一项到期就不再跳过。",
+    "heartbeat_dislike_confirm_remove_message": "移出后，这些歌可能会重新被推荐和播放。",
+    "heartbeat_dislike_footer": "心动模式始终按名单跳过，私人漫游和歌单播放是否跳过由播放设置里的开关决定；失效的条目会在 2 天后自动移出。",
+    "heartbeat_dislike_hero_date_body": "%@ 后不再跳过",
+    "heartbeat_dislike_hero_permanent_body": "移出名单之前一直跳过。",
+    "heartbeat_dislike_released_artist": "%@ 的歌已跳过 %d 次，这次照常播放「%@」",
+    "heartbeat_dislike_released_song": "「%@」已跳过 %d 次，这次照常播放",
     "settings_server_favorite_sync_held": "服务器上一下子少了很多喜欢的歌，这里先全部留着。想加回服务器，请在“编辑服务器”里关掉再打开“音乐服务器收藏同步”；确实不要了，请在“我喜欢的音乐”里取消喜欢",
 }
 # 和安卓 TextOverrides.PROTECTED_PREFIXES 一致

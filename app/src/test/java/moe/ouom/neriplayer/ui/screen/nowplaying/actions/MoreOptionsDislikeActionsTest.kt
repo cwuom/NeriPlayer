@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +45,26 @@ class MoreOptionsDislikeActionsTest {
 
         assertEquals(listOf("artist:周杰伦", "artist:费玉清"), choices.map { it.key })
     }
+
+    @Test
+    fun `an artist marked by number can be taken back from a song that lost the number`() {
+        val marked = listOf(numbered(7L, "AC/DC"), numbered(8L, "A-Lin"), numbered(9L, "Beyond"))
+        val restored = song(artist = "AC/DC / a-lin / Queen", artists = emptyList()).copy(channelId = "netease")
+        val keys = marked.map { it.key }.toSet()
+
+        val choices = restored.dislikeArtistChoices(marked)
+        assertEquals(listOf("AC/DC", "a-lin", "Queen"), choices.map { it.name })
+        assertEquals("a new mark is still made by name", listOf("artist:ac/dc", "artist:a-lin", "artist:queen"), choices.map { it.key })
+        assertEquals(listOf(setOf("netease-artist:7"), setOf("netease-artist:8"), emptySet()), choices.map { it.keys.toSet() intersect keys })
+
+        val namesake = song(artist = "Beyond", artists = listOf(11127L to "Beyond")).copy(channelId = "netease")
+        assertFalse(namesake.dislikeArtistChoices(marked).single().isMarked(keys))
+        val slashed = song("AC/DC", emptyList()).copy(channelId = "netease").dislikeArtistChoices(listOf(numbered(12L, "DC")))
+        assertFalse("DC is somebody else", slashed.any { it.isMarked(setOf("netease-artist:12")) })
+        assertFalse(song("Beyond", emptyList()).copy(channelId = "local").dislikeArtistChoices(marked).single().isMarked(keys))
+    }
+
+    private fun numbered(id: Long, name: String) = DislikeEntry("netease-artist:$id", DislikeKind.ARTIST, permanent = true, title = name)
 
     private fun song(artist: String, artists: List<Pair<Long, String>>) = SongItem(
         id = 1L,

@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Putar lagu serupa</string>
     <string name="mod_play_similar_about">Terus diputar sampai kamu menghentikannya</string>
     <string name="mod_radio_empty">%1$s belum punya lagu lain untuk diputar</string>
+    <string name="mod_radio_disliked">Semua lagu dari %1$s ada di daftar tidak disukai</string>
     <string name="mod_account_until">Sampai %1$s</string>
 </resources>

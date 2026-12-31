@@ -183,6 +183,26 @@ class NowPlayingLyricsBackgroundStageTest {
     }
 
     @Test
+    fun `online translation without an original is not a result that could replace lyrics`() = runTest {
+        var original = emptyList<LyricEntry>()
+        val sources = object : FakeNowPlayingLyricsSources() {
+            override suspend fun onlineOriginal(song: SongItem) = original
+            override suspend fun onlineTranslated(song: SongItem) = listOf(LyricEntry("translation", 1_000L, 2_000L))
+        }
+        val stages = NowPlayingLyricsLoadStages(sources, StandardTestDispatcher(testScheduler))
+        val request = request(remote)
+        val collapsed = request(remote.copy(matchedLyric = "[00:00.00]one\n[00:00.00]two\n[00:00.00]three"))
+        val onlyTags = request(remote.copy(matchedLyric = "[ar:Artist]"))
+
+        assertFalse(stages.readBackground(request, stages.readFast(request)).hasDisplayableContent())
+        assertFalse(stages.readBackground(collapsed, stages.readFast(collapsed)).hasDisplayableContent())
+        assertTrue(stages.readBackground(onlyTags, stages.readFast(onlyTags)).translatedLyrics.isEmpty())
+
+        original = listOf(LyricEntry("original", 1_000L, 2_000L))
+        assertEquals("translation", stages.readBackground(request, stages.readFast(request)).translatedLyrics.single().text)
+    }
+
+    @Test
     fun `netease fallback reads only missing original and phonetic variants`() = runTest {
         var originalReads = 0
         var romanizedReads = 0

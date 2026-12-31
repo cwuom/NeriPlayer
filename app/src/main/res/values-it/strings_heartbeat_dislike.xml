@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Esci dalla selezione</string>
     <string name="heartbeat_dislike_batch_edit">Cambia regola</string>
     <string name="heartbeat_dislike_remove">Rimuovi</string>
-    <string name="heartbeat_dislike_confirm_remove_message">La modalità Heartbeat potrebbe consigliarli di nuovo.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Potranno essere riprodotti e consigliati di nuovo.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Rimuovi</string>
     <string name="heartbeat_dislike_cancel">Annulla</string>
     <string name="heartbeat_dislike_empty_title">Ancora niente qui</string>
-    <string name="heartbeat_dislike_empty_hint">Durante l\'ascolto, apri Altro e tocca \"Questo brano non mi piace\" o \"Questo artista non mi piace\". Heartbeat lo salterà.</string>
+    <string name="heartbeat_dislike_empty_hint">Durante l\'ascolto, apri Altro e tocca \"Questo brano non mi piace\" o \"Questo artista non mi piace\". Verrà saltato.</string>
     <string name="heartbeat_dislike_empty_filtered">Nessun risultato con questo filtro</string>
     <string name="heartbeat_dislike_empty_query">Nessun risultato per \"%1$s\"</string>
-    <string name="heartbeat_dislike_footer">Vale solo per Heartbeat. Le voci scadute vengono rimosse dopo 2 giorni.</string>
+    <string name="heartbeat_dislike_footer">Vale sempre per Heartbeat. Radio privata e playlist seguono l\'interruttore nelle impostazioni di riproduzione. Le voci scadute vengono rimosse dopo 2 giorni.</string>
     <string name="heartbeat_dislike_artist_subtitle">Artista · tutti i suoi brani</string>
     <string name="heartbeat_dislike_song_subtitle">Brano</string>
     <string name="heartbeat_dislike_unknown_song">Brano %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Vale per ciò che segnerai d\'ora in poi</string>
     <string name="heartbeat_dislike_batch_sheet_desc">Il conteggio dei salti riparte.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Bloccato per sempre</string>
-    <string name="heartbeat_dislike_hero_permanent_body">La modalità Heartbeat non lo consiglierà.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Viene saltato finché non lo rimuovi.</string>
     <string name="heartbeat_dislike_hero_count_title">Saltato %1$d volte su %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Salti esauriti. La prossima volta verrà riprodotto e ti avviseremo.</string>
     <string name="heartbeat_dislike_hero_date_body">Torna in rotazione dopo il %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Segnato il %1$s</string>
     <string name="heartbeat_dislike_marked_early">Segnato in una versione precedente</string>
     <string name="heartbeat_dislike_artist_picker_title">Quale artista?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">Heartbeat salta tutti i brani di questi artisti</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Tutti i brani di questi artisti vengono saltati</string>
     <string name="heartbeat_dislike_artist_picker_done">Fine</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">Salta %d volta</item>
@@ -77,8 +77,8 @@
         <item quantity="other">Blocca %d giorni</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Saltato quando consigliato, %d volta</item>
-        <item quantity="other">Saltato quando consigliato, %d volte</item>
+        <item quantity="one">Saltato quando arriva il suo turno, %d volta</item>
+        <item quantity="other">Saltato quando arriva il suo turno, %d volte</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">Bloccato per %d giorno, poi torna in rotazione</item>
@@ -117,8 +117,8 @@
         <item quantity="other">Torna in rotazione dopo altri %d salti</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">Heartbeat lo tratta normalmente. Rimosso tra %d giorno</item>
-        <item quantity="other">Heartbeat lo tratta normalmente. Rimosso tra %d giorni</item>
+        <item quantity="one">Non viene più saltato. Rimosso tra %d giorno</item>
+        <item quantity="other">Non viene più saltato. Rimosso tra %d giorni</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d elemento</item>

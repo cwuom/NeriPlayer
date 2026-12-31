@@ -96,13 +96,9 @@ private struct ModAddSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
             // 不同来源给出的类型五花八门，这里不按类型过滤，内容由解析器核对
-            .fileImporter(isPresented: $picksFile, allowedContentTypes: [.javaScript, .zip, .plainText, .data]) { result in
-                switch result {
-                case .success(let url):
-                    dismiss()
-                    app.mods.read(file: url)
-                case .failure(let error): app.report(error)
-                }
+            .filePicker(isPresented: $picksFile, types: [.javaScript, .zip, .plainText, .data]) { url in
+                dismiss()
+                app.mods.read(file: url)
             }
         }
         .presentationDetents([.medium, .large])

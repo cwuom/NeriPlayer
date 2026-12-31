@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
@@ -78,7 +79,7 @@ internal class BigEnvironment(
     fun playShuffled(songs: List<SongItem>, sourceRoute: String? = null) {
         if (songs.isEmpty()) return
         PlayerManager.setShuffle(true)
-        play(songs, songs.indices.random(), sourceRoute)
+        play(songs, playAllStartIndex(songs, shuffled = true), sourceRoute)
     }
 
     /** B 站视频可能分好几段，先查一下再决定是直接播放还是让用户挑一段 */

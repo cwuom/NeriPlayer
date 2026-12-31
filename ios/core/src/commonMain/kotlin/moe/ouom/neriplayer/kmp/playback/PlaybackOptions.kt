@@ -18,6 +18,8 @@ data class PlaybackOptions(
     val resumesLongItems: Boolean = true,
     /** 跳过哔哩哔哩视频里的片头、赞助和闲聊 */
     val skipsSegments: Boolean = false,
+    /** 私人漫游不放「不喜欢」名单里的歌，切歌时也跳过它们。心动模式总是按名单来 */
+    val skipsDisliked: Boolean = true,
     /** 网易云的歌没有权限时，先找本地有没有同一首 */
     val findsLocalSource: Boolean = false,
     /** 再去哔哩哔哩找 */

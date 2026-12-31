@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.policy.network.PLAYBACK_NETWORK_RESUME_WINDOW_MS
 import moe.ouom.neriplayer.core.player.policy.network.PlaybackNetworkResumeRequest
 import moe.ouom.neriplayer.data.local.library.isPathInside
@@ -154,9 +155,12 @@ internal class PlaybackStorageHold(
 
     private fun hasPlayableElsewhere(missingRoot: String): Boolean {
         val mounted = HashMap<String, Boolean>().apply { put(missingRoot, false) }
-        return port.queue.any { song ->
-            val root = localSongFilePath(song)?.let(::removableVolumeRootOf)
-            root == null || mounted.getOrPut(root) { port.isVolumeMounted(root) }
+        val queue = port.queue
+        // 「不喜欢」名单里的歌换不过去
+        val skips = queueSkipsIn(queue)
+        return queue.indices.any { at ->
+            val root = localSongFilePath(queue[at])?.let(::removableVolumeRootOf)
+            !skips(at) && (root == null || mounted.getOrPut(root) { port.isVolumeMounted(root) })
         }
     }
 }

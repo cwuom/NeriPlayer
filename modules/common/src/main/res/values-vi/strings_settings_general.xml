@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Chế độ Nhịp tim</string>
     <string name="settings_heartbeat_section_desc">Gợi ý NetEase theo bài bạn thích. Cần đăng nhập NetEase.</string>
     <string name="settings_heartbeat_dislike_title">Danh sách không thích</string>
-    <string name="settings_heartbeat_dislike_desc">Bài và nghệ sĩ mà Nhịp tim bỏ qua</string>
+    <string name="settings_heartbeat_dislike_desc">Bài hát và nghệ sĩ bạn không muốn nghe</string>
+    <string name="settings_dislike_in_playback">Bỏ qua bài không thích khi phát</string>
+    <string name="settings_dislike_in_playback_desc">Cho Radio riêng và playlist. Bài bạn chạm vào vẫn phát.</string>
     <string name="settings_playback_volume_normalization">Cân bằng âm lượng</string>
     <string name="settings_playback_volume_normalization_desc">Phát mọi bài ở âm lượng tương đương. Tắt khi xuất USB độc quyền.</string>
     <string name="settings_playback_loudness_max_boost">Tăng tối đa</string>

@@ -106,7 +106,9 @@
     <string name="settings_heartbeat_section_title">Heartbeat mode</string>
     <string name="settings_heartbeat_section_desc">NetEase suggestions based on your liked songs. Requires NetEase sign-in.</string>
     <string name="settings_heartbeat_dislike_title">Disliked list</string>
-    <string name="settings_heartbeat_dislike_desc">Songs and artists that Heartbeat skips</string>
+    <string name="settings_heartbeat_dislike_desc">Songs and artists you don\'t want to hear</string>
+    <string name="settings_dislike_in_playback">Skip disliked songs when playing</string>
+    <string name="settings_dislike_in_playback_desc">For Private Radio and playlists. Songs you tap still play.</string>
     <string name="settings_playback_volume_normalization">Loudness normalization</string>
     <string name="settings_playback_volume_normalization_desc">Play all songs at a similar volume. Off with USB exclusive output.</string>
     <string name="settings_playback_loudness_max_boost">Maximum boost</string>

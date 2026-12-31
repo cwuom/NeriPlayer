@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -200,11 +199,7 @@ fun NeteaseHomeSongListScreen(
 
     fun playSection(shuffle: Boolean) {
         if (songs.isEmpty()) return
-        val startIndex = resolvePlaylistPlaybackStartIndex(
-            songCount = songs.size,
-            shuffleEnabled = shuffle,
-            randomIndex = Random.nextInt(songs.size)
-        )
+        val startIndex = resolvePlaylistPlaybackStartIndex(songs, shuffle)
         if (startIndex < 0) return
         PlayerManager.setShuffle(shuffle)
         onSongClick(songs, startIndex)

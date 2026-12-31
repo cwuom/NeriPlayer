@@ -1,9 +1,14 @@
 package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import androidx.media3.common.C
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
-import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorRuntime
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDimensityCatalog
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeGpuCatalog
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -203,11 +208,18 @@ class VocalResultCacheTest {
         assertNotEquals(key, vocalResultKey(model, format, work(8), pcm.copyOf().also { it[5] = 0 }))
         assertNotEquals(key, vocalResultKey(model, format, work(7), pcm))
         assertNotEquals(key, vocalResultKey(model.copy(file = File("def-m.pte")), format, work(8), pcm))
-        assertNotEquals(key, vocalResultKey(model.copy(npu = KaraokeNpuSpec(File("ef-m.gguf"), File("npu"), "v81")), format, work(8), pcm))
+        // 同一份权重在两种处理器上算出来的也略有差别
+        val onNpu = model.copy(accelerated = accelerated(checkNotNull(KaraokeNpuCatalog.runtime("v81"))))
+        fun phone(chip: String) = KaraokeDeviceProfile(List(8) { 4_000_000 }, 8, 16_000, chip, "arm64-v8a")
+        val onGpu = model.copy(accelerated = accelerated(checkNotNull(KaraokeGpuCatalog.runtimeFor(phone("SM8450"), sdk = 31))))
+        val onDimensity = model.copy(accelerated = accelerated(checkNotNull(KaraokeDimensityCatalog.runtimeFor(phone("MT6991"), sdk = 31))))
+        assertEquals(4, (listOf(onNpu, onGpu, onDimensity).map { vocalResultKey(it, format, work(8), pcm) } + key).toSet().size)
         assertNotEquals(key, vocalResultKey(model.copy(layout = model.layout.copy(fftSize = 8_192)), format, work(8), pcm))
         val faster = checkNotNull(KaraokePcmFormat.of(48_000, 2, C.ENCODING_PCM_16BIT))
         assertNotEquals(key, vocalResultKey(model, faster, work(8), pcm))
     }
+
+    private fun accelerated(runtime: KaraokeAcceleratorRuntime) = KaraokeAcceleratorSpec(File("ef-m.gguf"), File("runtime"), runtime)
 
     private fun cache(limitBytes: Long = 1L shl 20) = VocalResultCache(directory, { limitBytes }, reservedBytes = 0L) { 1L shl 30 }
 

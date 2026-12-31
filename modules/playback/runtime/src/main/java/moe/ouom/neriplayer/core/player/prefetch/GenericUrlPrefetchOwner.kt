@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GENERIC_URL_PREFETCH_RETRY_COUNT
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GenericUrlPrefetchCache
@@ -203,7 +204,8 @@ internal class GenericUrlPrefetchOwner(
             queueSize = playlist.size,
             currentIndex = port.currentIndex(),
             repeatMode = port.repeatMode(),
-            shuffleEnabled = port.isShuffleEnabled()
+            shuffleEnabled = port.isShuffleEnabled(),
+            skips = queueSkipsIn(playlist)
         )?.let(playlist::getOrNull)
         if (nextSong?.isServerSong() == true) {
             prefetchNextServerTrack(nextSong)

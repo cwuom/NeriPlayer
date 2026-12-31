@@ -31,6 +31,7 @@ import android.content.Intent
 import java.io.IOException
 import moe.ouom.neriplayer.common.io.isFileInsideDirectory
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
+import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -557,21 +558,30 @@ fun SongItem.localMediaUri(): Uri? {
     return localMediaUriCandidates().firstOrNull()
 }
 
+/** 会查询媒体库，仅供后台读取，不能用作写入授权 */
+fun SongItem.localMediaReadUri(context: Context): Uri? = localMediaUriCandidates(context).firstOrNull()
+
+/** 旧编号可能已经属于另一首歌，读标签和播放必须核对同一个文件 */
+internal fun SongItem.localMediaUriCandidates(context: Context?): List<Uri> {
+    val resolved = context?.let { ResolvedLocalMediaSource.resolveMediaStoreRead(it, this) }
+        ?: return localMediaUriCandidates()
+    if (resolved.hasSourceConflict) return emptyList()
+    return listOfNotNull(localMediaUriOf(resolved.reference))
+}
+
 internal fun SongItem.localMediaUriCandidates(): List<Uri> {
     val preferredSource = preferredLocalMediaReference(
         localFilePath = localFilePath,
         mediaUri = mediaUri
     )
     return listOfNotNull(preferredSource, localFilePath, mediaUri)
-        .mapNotNull { source ->
-            val localUri = if (source.startsWith("/")) {
-                Uri.fromFile(File(source))
-            } else {
-                runCatching { source.toUri() }.getOrNull()
-            }
-            localUri?.takeIf { it.isSupportedLocalMediaUri() }
-        }
+        .mapNotNull(::localMediaUriOf)
         .distinctBy { it.toString() }
+}
+
+private fun localMediaUriOf(source: String): Uri? {
+    val uri = if (source.startsWith("/")) Uri.fromFile(File(source)) else runCatching { source.toUri() }.getOrNull()
+    return uri?.takeIf { it.isSupportedLocalMediaUri() }
 }
 
 internal fun resolveContentShareFallbackUri(localUri: Uri?, mediaUri: String?): Uri? {
@@ -601,8 +611,10 @@ internal fun String?.isContentLocalMediaReference(): Boolean {
 }
 
 internal fun SongItem.resolveShareableLocalUri(context: Context): Uri? {
-    val localUri = localMediaUri() ?: return null
+    val candidates = localMediaUriCandidates(context)
+    val localUri = candidates.firstOrNull() ?: return null
     val contentFallbackUri = resolveContentShareFallbackUri(localUri, mediaUri)
+        ?.takeIf { it in candidates }
     val resolvedFile = runCatching {
         resolveLocalFile(context, localUri)
     }.getOrNull()

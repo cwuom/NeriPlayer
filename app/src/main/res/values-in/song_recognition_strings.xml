@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">Ketuk untuk mendengarkan</string>
     <string name="song_recognition_start_system">Ketuk, lalu putar lagu di aplikasi lain</string>
     <string name="song_recognition_start_file">Pilih file audio atau video</string>
-    <string name="song_recognition_hint_microphone">Dekatkan ponsel ke sumber suara. Jika NeriPlayer sedang memutar, pemutaran dijeda selama mendengarkan.</string>
+    <string name="song_recognition_hint_microphone">Dekatkan ponsel ke sumber suara. Jika NeriPlayer sedang memutar, pemutaran dijeda dulu.</string>
     <string name="song_recognition_hint_system">Android meminta izin berbagi layar. Hanya suaranya yang dipakai. Beberapa aplikasi tidak mengizinkan suaranya direkam.</string>
     <string name="song_recognition_hint_file">Hanya menit pertama yang dipakai.</string>
     <string name="song_recognition_stop">Hentikan</string>

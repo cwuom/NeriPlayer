@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">แตะเพื่อฟัง</string>
     <string name="song_recognition_start_system">แตะแล้วเปิดเพลงในแอปอื่น</string>
     <string name="song_recognition_start_file">เลือกไฟล์เสียงหรือวิดีโอ</string>
-    <string name="song_recognition_hint_microphone">ถือโทรศัพท์ไว้ใกล้เสียง หาก NeriPlayer กำลังเล่นอยู่ จะหยุดชั่วคราวระหว่างฟัง</string>
+    <string name="song_recognition_hint_microphone">ถือโทรศัพท์ไว้ใกล้เสียง หาก NeriPlayer กำลังเล่นอยู่ จะหยุดชั่วคราวก่อน</string>
     <string name="song_recognition_hint_system">Android จะถามเรื่องการแชร์หน้าจอ แต่ใช้เฉพาะเสียงเท่านั้น บางแอปไม่อนุญาตให้บันทึกเสียงของตัวเอง</string>
     <string name="song_recognition_hint_file">ใช้เฉพาะนาทีแรก</string>
     <string name="song_recognition_stop">หยุด</string>

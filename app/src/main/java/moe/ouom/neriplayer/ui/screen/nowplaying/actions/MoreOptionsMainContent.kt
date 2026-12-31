@@ -779,9 +779,10 @@ private fun NeteaseRoamingAction(offlineMode: Boolean) {
  */
 @Composable
 private fun DislikeArtistAction(song: SongItem) {
-    val choices = remember(song) { song.dislikeArtistChoices() }
+    val artists by rememberDislikedArtists()
+    val choices = remember(song, artists) { song.dislikeArtistChoices(artists) }
     if (choices.isEmpty()) return
-    val artistKeys by rememberDislikedArtistKeys()
+    val artistKeys = remember(artists) { artists.mapTo(HashSet()) { it.key } }
     val disliked = choices.filter { it.isMarked(artistKeys) }
     val scope = rememberStorageSafeScope()
     var showPicker by remember { mutableStateOf(false) }

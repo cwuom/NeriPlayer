@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.player.playback.start
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.playback.BiliVideoSkipPlaybackController
 import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStartFixture.Companion.song
 import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStartFixture.Companion.withFixture
@@ -186,6 +188,18 @@ class SongPlaybackStartTest {
         mods = Mods(refusesSong = { it.id == 1L })
         play()
         assertEquals("PlaybackFailureRecoveryOwner.onRefused(1, LOCAL, false, null)", callsTo("PlaybackFailureRecoveryOwner").single())
+    }
+
+    @Test
+    fun `stopping because a mod refused all songs that may play spends the skips behind them`() = withFixture(song(1L), song(2L), song(3L)) {
+        val rule = dislikedSong(song(2L), count = 3)
+        val list = DislikesFixture(rule, dislikedSong(song(3L)))
+        list.installedDuring {
+            mods = Mods(refusesSong = { true })
+            play()
+        }
+        assertEquals("PlaybackFailureRecoveryOwner.onRefused(1, LOCAL, true, null)", callsTo("PlaybackFailureRecoveryOwner").single())
+        assertEquals(listOf(setOf(rule.revision)), list.rejected)
     }
 
     @Test

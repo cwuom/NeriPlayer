@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">Nhiều bài bạn chưa nghe hơn</string>
     <string name="roaming_failed_login">Đăng nhập NetEase Cloud Music để dùng Radio riêng</string>
     <string name="roaming_failed_empty">Hiện không có bài phát được ở chế độ này</string>
+    <string name="roaming_failed_disliked">Mọi bài tìm được đều nằm trong danh sách không thích. Hãy thử chế độ khác.</string>
     <string name="roaming_failed_not_played">Radio riêng chưa bắt đầu. Hãy thử lại.</string>
     <string name="roaming_failed_generic">Không mở được Radio riêng: %1$s</string>
     <string name="roaming_mode_default">Mặc định</string>

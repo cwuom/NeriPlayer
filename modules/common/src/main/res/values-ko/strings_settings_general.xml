@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">하트비트 모드</string>
     <string name="settings_heartbeat_section_desc">좋아요 표시한 곡 기반의 NetEase 추천. NetEase 로그인이 필요합니다.</string>
     <string name="settings_heartbeat_dislike_title">싫어요 목록</string>
-    <string name="settings_heartbeat_dislike_desc">하트비트에서 건너뛰는 곡과 아티스트</string>
+    <string name="settings_heartbeat_dislike_desc">듣고 싶지 않은 곡과 아티스트</string>
+    <string name="settings_dislike_in_playback">재생할 때 싫어요 곡 건너뛰기</string>
+    <string name="settings_dislike_in_playback_desc">프라이빗 라디오와 재생목록에 적용됩니다. 직접 누른 곡은 재생됩니다.</string>
     <string name="settings_playback_volume_normalization">음량 평준화</string>
     <string name="settings_playback_volume_normalization_desc">모든 곡을 비슷한 음량으로 재생합니다. USB 독점 출력에서는 꺼집니다.</string>
     <string name="settings_playback_loudness_max_boost">최대 증폭</string>

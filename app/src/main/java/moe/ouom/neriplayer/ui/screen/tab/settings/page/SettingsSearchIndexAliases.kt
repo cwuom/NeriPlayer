@@ -363,6 +363,9 @@ private val SettingSearchAliases = mapOf(
     "compatible_playback_enabled" to listOf(
         "no sound", "silent", "compatibility", "ffmpeg", "没有声音", "无声", "解码", "meiyou shengyin", "jianrong"
     ),
+    "dislike_list_in_playback_enabled" to listOf(
+        "dislike", "blocklist", "skip", "不喜欢", "不喜歡", "屏蔽", "拉黑", "跳过", "buxihuan", "pingbi", "lahei"
+    ),
     "playback_volume_balance" to listOf("balance", "left right", "shengdao"),
     "keep_last_playback_progress" to listOf("resume", "progress", "jindu"),
     "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "long video", "changyinpin", "长视频", "boke"),

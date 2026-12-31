@@ -111,6 +111,7 @@ import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.TextFormat
 import androidx.compose.material.icons.rounded.TextIncrease
+import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
@@ -219,6 +220,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "allow_mixed_playback" -> g(Icons.Rounded.Layers, Teal)
     "preempt_audio_focus" -> g(Icons.Rounded.NotificationsActive, Red)
     "stop_on_bluetooth_disconnect" -> g(Icons.Rounded.BluetoothDisabled, Blue)
+    "dislike_list_in_playback_enabled" -> g(Icons.Rounded.ThumbDown, Pink)
     "bili_sponsor_block_enabled" -> g(Icons.Rounded.ContentCut, Pink)
     "usb_exclusive_playback" -> g(Icons.Rounded.Usb, Green)
     "youtube_playback_source" -> g(Icons.Rounded.SmartDisplay, Red)

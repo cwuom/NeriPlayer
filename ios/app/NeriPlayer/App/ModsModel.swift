@@ -304,10 +304,10 @@ final class ModsModel {
 
     // MARK: 安装
 
+    /// `url` 是选文件时拷进来的那一份，读完就删
     func read(file url: URL) {
         load {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            defer { PickedFile.discard(url) }
             return try await self.core.readFile(path: url.path)
         }
     }

@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">โหมดฮาร์ทบีต</string>
     <string name="settings_heartbeat_section_desc">คำแนะนำจาก NetEase ตามเพลงที่ถูกใจ ต้องเข้าสู่ระบบ NetEase</string>
     <string name="settings_heartbeat_dislike_title">รายการที่ไม่ชอบ</string>
-    <string name="settings_heartbeat_dislike_desc">เพลงและศิลปินที่โหมดฮาร์ทบีตจะข้าม</string>
+    <string name="settings_heartbeat_dislike_desc">เพลงและศิลปินที่คุณไม่อยากฟัง</string>
+    <string name="settings_dislike_in_playback">ข้ามเพลงที่ไม่ชอบขณะเล่น</string>
+    <string name="settings_dislike_in_playback_desc">ใช้กับวิทยุส่วนตัวและเพลย์ลิสต์ เพลงที่คุณแตะเองจะเล่นตามปกติ</string>
     <string name="settings_playback_volume_normalization">ปรับความดังให้เท่ากัน</string>
     <string name="settings_playback_volume_normalization_desc">เล่นทุกเพลงด้วยความดังใกล้เคียงกัน ปิดเมื่อใช้ USB เอกสิทธิ์</string>
     <string name="settings_playback_loudness_max_boost">เพิ่มเสียงสูงสุด</string>

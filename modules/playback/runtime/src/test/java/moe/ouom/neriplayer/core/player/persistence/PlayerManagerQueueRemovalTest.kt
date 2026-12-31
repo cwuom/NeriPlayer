@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastController
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
@@ -32,6 +34,8 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.SongLabels
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
@@ -850,12 +854,7 @@ class PlayerManagerQueueRemovalTest {
     fun `removing the paused current row selects the next retained song without starting playback`() {
         val songs = List(4) { song(it.toLong()) }
         withQueue(songs, currentIndex = 1) { fake, commands ->
-            manager.playbackResume.updateResumeRequested(false)
-            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
-            manager.nowPlaying.publishPlayWhenReady(false)
-            manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
-            fake.isPlaying = false
-            fake.playWhenReady = false
+            pause(fake)
 
             manager.queueCommands.removeQueueItemsImpl(setOf(1, 2))
 
@@ -868,6 +867,37 @@ class PlayerManagerQueueRemovalTest {
             assertEquals(1, fake.commands.count { it == "stop" })
             assertFalse(fake.commands.any { it == "play" || it == "prepare" })
             assertEquals(false, commands.single().shouldPlay)
+        }
+    }
+
+    private fun pause(fake: FakeExoPlayer) {
+        manager.playbackResume.updateResumeRequested(false)
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
+        manager.nowPlaying.publishPlayWhenReady(false)
+        manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
+        fake.isPlaying = false
+        fake.playWhenReady = false
+    }
+
+    @Test
+    fun `mods the cover and a removal all go past a disliked song`() {
+        val songs = List(4) { song(it + 1L) }
+        withQueue(songs, currentIndex = 0) { fake, _ ->
+            pause(fake)
+            assertSame(songs[1], PlayerScriptPort.songAhead)
+            DislikesFixture(dislikedSong(songs[1]), dislikedSong(songs[3])).installedDuring {
+                assertSame(songs[2], PlayerScriptPort.songAhead)
+                assertSame(songs[2], PlayerScriptPort.songBeside(songs[0], 1))
+                assertTrue(PlayerScriptPort.canStep(forward = true))
+                assertFalse(PlayerScriptPort.canStep(forward = false))
+
+                manager.queueCommands.removeQueueItemImpl(0)
+
+                assertSame(songs[2], manager.currentSongFlow.value)
+                assertNull("only a disliked one is left", PlayerScriptPort.songAhead)
+                assertFalse(PlayerScriptPort.canStep(forward = true))
+                assertEquals("the queue itself keeps them", songs.drop(1), manager.currentPlaylist)
+            }
         }
     }
 
@@ -964,6 +994,21 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `an answer is only good for the song and the queue it was asked about`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 1) { _, _ ->
+            assertTrue(PlayerScriptPort.isStillOn(songs[1], songs.toList()))
+            assertFalse("another song of the same queue", PlayerScriptPort.isStillOn(songs[0], songs))
+
+            val other = listOf(song(3), song(2))
+            manager.queueStore.publish(other, 1)
+            assertNull("the new queue is at its end as well", PlayerScriptPort.songAhead)
+            assertFalse("the same song in another queue", PlayerScriptPort.isStillOn(songs[1], songs))
+            assertTrue(PlayerScriptPort.isStillOn(songs[1], other))
+        }
+    }
+
+    @Test
     fun `an arrangement from a mod keeps the playing song and is dropped when the queue has changed since`() {
         val songs = listOf(song(1), song(2), song(3))
         withQueue(songs, currentIndex = 1) { fake, commands ->
@@ -1049,6 +1094,31 @@ class PlayerManagerQueueRemovalTest {
             val restored = manager.currentPlaylist
             PlayerScriptPort.restoreLabels(SongLabels::original)
             assertSame("nothing to take back", restored, manager.currentPlaylist)
+        }
+    }
+
+    @Test
+    fun `a label that names a disliked artist changes what is prepared as the next song`() {
+        val songs = listOf(song(50_001), song(50_002), song(50_003))
+        val fixture = DislikesFixture(DislikeEntry("artist:singer", DislikeKind.ARTIST, permanent = true))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            fixture.installedDuring {
+                val before = fixture.blockingChanges
+                PlayerScriptPort.relabel(songs[1], songs[1].copy(name = "Clean"))
+                assertEquals("the next song is the same one", before, fixture.blockingChanges)
+                PlayerScriptPort.relabel(songs[1], songs[1].copy(artist = "Singer"))
+                assertEquals(before + 1, fixture.blockingChanges)
+                PlayerScriptPort.restoreLabels(SongLabels::original)
+                assertEquals("and back again", before + 2, fixture.blockingChanges)
+            }
+        }
+        withQueue(songs, currentIndex = 2) { _, _ ->
+            PlayerScriptPort.setRepeatMode(Player.REPEAT_MODE_ALL)
+            fixture.installedDuring {
+                val before = fixture.blockingChanges
+                PlayerScriptPort.relabel(songs[0], songs[0].copy(artist = "Singer"))
+                assertEquals("the queue starts over with another song", before + 1, fixture.blockingChanges)
+            }
         }
     }
 

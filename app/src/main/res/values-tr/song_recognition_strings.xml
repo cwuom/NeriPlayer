@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">Dinlemek için dokunun</string>
     <string name="song_recognition_start_system">Dokunun, sonra şarkıyı diğer uygulamada çalın</string>
     <string name="song_recognition_start_file">Ses veya video dosyası seçin</string>
-    <string name="song_recognition_hint_microphone">Telefonu sese yaklaştırın. NeriPlayer çalıyorsa dinlerken duraklatılır.</string>
+    <string name="song_recognition_hint_microphone">Telefonu sese yaklaştırın. NeriPlayer çalıyorsa önce duraklatılır.</string>
     <string name="song_recognition_hint_system">Android ekran paylaşımı için sorar. Yalnızca ses kullanılır. Bazı uygulamalar seslerinin kaydedilmesine izin vermez.</string>
     <string name="song_recognition_hint_file">Yalnızca ilk dakika kullanılır.</string>
     <string name="song_recognition_stop">Durdur</string>

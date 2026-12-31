@@ -7,6 +7,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.kmp.library.Dislike
+import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.mod.ModNeeds
 import moe.ouom.neriplayer.kmp.mod.ModShownText
 import moe.ouom.neriplayer.kmp.playback.RepeatMode
@@ -90,6 +92,142 @@ internal class ModSignalsTest : ModPlayerCase() {
         delay(2_800)
         // 给的都是队列里已经有的，不重复接上
         assertEquals(listOf("甲", "乙"), queue)
+    }
+
+    @Test
+    fun dislikedSongsAModGivesAreLeftOut() = withPlayer {
+        val id = install(
+            script(
+                "endless", listOf("playback.modify", "player.read"),
+                """
+                let known = []
+                neri.hook('queue.ending', async ({ song }) => {
+                  const { items } = await neri.player.queue()
+                  if (items.length > 2) known = items
+                  console.log('asked at ' + song.title)
+                  return known.filter((it) => it.title !== song.title)
+                })
+                """
+            ), "playback.modify", "player.read"
+        )
+        suspend fun asked(title: String, times: Int) = until("the mod is asked at $title $times times") { said(id).count { it == "asked at $title" } == times }
+        delay(300)
+        play("丙", "丁", "戊", index = 2)
+        asked("戊", 1)
+        core.dislikes.toggle(file("丙"))
+        play("甲")
+        until("only the others are added") { queue == listOf("甲", "丁", "戊") }
+
+        // 一首都不剩时等着，有放出来的再问
+        core.dislikes.toggle(file("丁"))
+        core.dislikes.toggle(file("戊"))
+        play("乙")
+        asked("乙", 1)
+        delay(500)
+        assertEquals(listOf("乙"), queue)
+        core.dislikes.toggle(file("丁"))
+        until("the freed song is added") { queue == listOf("乙", "丁") }
+        assertEquals(2, said(id).count { it == "asked at 乙" })
+    }
+
+    /** 放出一首后再问，模组正好没答上来，剩下的放出来时还要再问 */
+    @Test
+    fun anEmptyAnswerKeepsWaitingForTheOtherSongs() = freesOneByOne(whileAsking = false)
+
+    /** 第二首在模组还没答的时候就放出来了，也不能漏掉 */
+    @Test
+    fun aSongFreedWhileTheModIsAskedCounts() = freesOneByOne(whileAsking = true)
+
+    /** 第二次答的是另一首，也拦着。第一次拦下的放出来时还要再问 */
+    @Test
+    fun aSecondAnswerKeepsWaitingForTheFirstSongs() = freesOneByOne(whileAsking = false, second = "丙")
+
+    /** 第二次问时模组只答 [second]，没有就是什么也没答 */
+    private fun freesOneByOne(whileAsking: Boolean, second: String? = null) = withPlayer {
+        val id = install(
+            script(
+                "forgetful", listOf("playback.modify", "player.read"),
+                """
+                let known = []
+                let asked = 0
+                neri.hook('queue.ending', async ({ song }) => {
+                  const { items } = await neri.player.queue()
+                  if (items.length > 1) known = items
+                  if (song.title !== '乙') return null
+                  asked += 1
+                  console.log('asked ' + asked)
+                  if (asked !== 2) return known.filter((it) => it.title !== '丙')
+                  await new Promise((resolve) => setTimeout(resolve, 600))
+                  return known.filter((it) => it.title === '丙')
+                })
+                """
+            ), "playback.modify", "player.read"
+        )
+        suspend fun asked(times: Int) = until("the mod is asked $times times") { "asked $times" in said(id) }
+        delay(300)
+        val all = listOfNotNull(second, "丁", "戊")
+        play(*all.toTypedArray(), index = all.lastIndex)
+        delay(3_000)
+        for (title in all) core.dislikes.toggle(file(title))
+        play("乙")
+        asked(1)
+        delay(500)
+        core.dislikes.toggle(file("丁"))
+        asked(2)
+        if (!whileAsking) delay(1_200)
+        assertEquals(listOf("乙"), queue)
+        core.dislikes.toggle(file("戊"))
+        until("the other song is added") { queue == listOf("乙", "丁", "戊") }
+    }
+
+    /** 同一首歌后面问第二次才出现的歌，它的条目也要算一次；前面算过的不再算 */
+    @Test
+    fun everyEntryCountsOnceAfterTheSameSong() = withPlayer {
+        val id = install(
+            script(
+                "late", listOf("playback.modify", "player.read"),
+                """
+                let known = []
+                let asked = 0
+                neri.hook('queue.ending', async ({ song }) => {
+                  const { items } = await neri.player.queue()
+                  if (items.length > 2) known = items
+                  console.log('asked at ' + song.title)
+                  if (song.title !== '乙') return null
+                  asked += 1
+                  return known.filter((it) => it.title !== (asked === 1 ? '戊' : '丙'))
+                })
+                """
+            ), "playback.modify", "player.read"
+        )
+        var list = emptyList<Dislike>()
+        val watching = core.dislikes.observe { list = it }
+        fun skipped(title: String) = list.firstOrNull { it.key == file(title).key }?.skipped
+        delay(300)
+        play("丙", "丁", "戊", index = 2)
+        until("the mod is asked") { "asked at 戊" in said(id) }
+        for (title in listOf("丙", "丁", "戊")) core.dislikes.toggle(file(title))
+        until("all are on the list") { list.size == 3 }
+        core.dislikes.apply(DislikeRule(isPermanent = false, skips = 3, days = 0), list.filter { it.key != file("丙").key }.map { it.id })
+        play("乙")
+        until("the first answer is counted") { skipped("丁") == 1 }
+        core.dislikes.toggle(file("丙"))
+        until("the song that came later is counted") { skipped("戊") == 1 }
+        assertEquals(1, skipped("丁"))
+        watching.cancel()
+    }
+
+    /** 后面的歌都标成不喜欢，就是放到结尾了 */
+    @Test
+    fun aQueueWithOnlyDislikedSongsLeftIsEnding() = withPlayer {
+        val id = install(script("ear", listOf("playback.modify"), "neri.hook('queue.ending', ({ song }) => { console.log('asked at ' + song.title); return null })"), "playback.modify")
+        delay(300)
+        play("甲", "乙")
+        playing("甲")
+        delay(2_600)
+        assertFalse("asked at 甲" in said(id))
+        core.dislikes.toggle(file("乙"))
+        until("the mod is asked") { "asked at 甲" in said(id) }
     }
 
     @Test

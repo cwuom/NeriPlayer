@@ -64,7 +64,7 @@ internal fun KaraokeSetupCard(
     state: KaraokeUiState,
     actions: KaraokeModelActions,
     onSelectCompute: (KaraokeCompute) -> Unit,
-    onRetryNpu: () -> Unit
+    onRetryAccelerator: () -> Unit
 ) {
     KaraokeCard {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -73,7 +73,7 @@ internal fun KaraokeSetupCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            KaraokeSetupContent(state, actions, onSelectCompute, onRetryNpu)
+            KaraokeSetupContent(state, actions, onSelectCompute, onRetryAccelerator)
         }
     }
 }
@@ -84,7 +84,7 @@ internal fun KaraokeSetupContent(
     state: KaraokeUiState,
     actions: KaraokeModelActions,
     onSelectCompute: (KaraokeCompute) -> Unit,
-    onRetryNpu: () -> Unit,
+    onRetryAccelerator: () -> Unit,
     @StringRes message: Int? = karaokeSetupText(state)
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -96,13 +96,14 @@ internal fun KaraokeSetupContent(
             )
         }
         if (state.advice?.supported == false) return@Column
-        if (state.models.size > 1) KaraokeModelRows(state, actions, allowDelete = false)
+        // 文件还在但现在的处理器用不了时，也要能在这里删掉
+        if (state.models.size > 1 || state.models.any { it.installed }) KaraokeModelRows(state, actions)
         if (karaokeSetupOffersCompute(state)) {
-            KaraokeComputePicker(state.settings.compute, karaokeComputeDescription(state.settings.compute), onSelectCompute)
+            KaraokeComputePicker(state, karaokeComputeDescription(state), onSelectCompute)
         }
         KaraokeInstallControls(state, actions)
-        if (karaokeSetupOffersNpuRetry(state) && !state.install.busy) {
-            TextButton(onClick = onRetryNpu) { Text(stringResource(CoreCommonR.string.karaoke_compute_npu_retry)) }
+        if (karaokeSetupOffersRetry(state) && !state.install.busy) {
+            TextButton(onClick = onRetryAccelerator) { Text(stringResource(state.accelerated.accelerator.texts.retry)) }
         }
     }
 }
@@ -124,17 +125,17 @@ internal fun KaraokeModelsCard(state: KaraokeUiState, actions: KaraokeModelActio
     }
 }
 
-/** 下载 NPU 版时导入会被忽略，不给入口 */
+/** 下载加速处理器用的文件时导入会被忽略，不给入口 */
 @Composable
 private fun KaraokeImportAction(state: KaraokeUiState, actions: KaraokeModelActions) {
-    if (state.install != KaraokeInstallState.Installed || state.npu.install.busy) return
+    if (state.install != KaraokeInstallState.Installed || state.accelerated.install.busy) return
     TextButton(onClick = actions.onImport) { Text(stringResource(CoreCommonR.string.karaoke_import)) }
 }
 
 @Composable
 private fun KaraokeModelsContent(state: KaraokeUiState, actions: KaraokeModelActions) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        KaraokeModelRows(state, actions, allowDelete = true)
+        KaraokeModelRows(state, actions)
         state.fallback?.let { fallback ->
             Text(
                 text = stringResource(karaokeFallbackText(fallback)),
@@ -168,7 +169,7 @@ internal fun VocalSeparationModels(refreshesCatalog: Boolean = true) {
             state = state,
             actions = actions,
             onSelectCompute = { compute -> controller.updateSettings { it.copy(compute = compute) } },
-            onRetryNpu = controller::retryNpu,
+            onRetryAccelerator = controller::retryAccelerator,
             // 放这一段的卡片自己说明了用途，这里只提示装不了或失败的情况
             message = karaokeSetupText(state).takeIf { it != CoreCommonR.string.karaoke_setup_description }
         )
@@ -194,8 +195,8 @@ internal fun rememberKaraokeModelActions(controller: KaraokeController, thenEnab
 private val AnyFile = arrayOf("*/*")
 
 @Composable
-private fun KaraokeModelRows(state: KaraokeUiState, actions: KaraokeModelActions, allowDelete: Boolean) {
-    val busy = state.install.busy || state.npu.install.busy
+private fun KaraokeModelRows(state: KaraokeUiState, actions: KaraokeModelActions) {
+    val busy = state.install.busy || state.accelerated.install.busy
     Column {
         state.models.forEach { model ->
             KaraokeModelRow(
@@ -204,7 +205,7 @@ private fun KaraokeModelRows(state: KaraokeUiState, actions: KaraokeModelActions
                 recommended = model.tier == state.advice?.recommendedTier,
                 enabled = !busy,
                 onSelect = { actions.onSelect(model.id) },
-                onDelete = if (allowDelete && model.installed && !busy) ({ actions.onDelete(model.id) }) else null
+                onDelete = if (model.installed && !busy) ({ actions.onDelete(model.id) }) else null
             )
         }
     }
@@ -267,10 +268,10 @@ private fun KaraokeModelRow(
 @Composable
 private fun KaraokeModelFootprint(model: KaraokeModelInfo) {
     val size = formatFileSize(model.sizeBytes)
-    val download = when {
-        model.installed -> stringResource(CoreCommonR.string.karaoke_model_installed, size)
-        model.downloadsNpu -> stringResource(CoreCommonR.string.karaoke_model_npu_build, size)
-        else -> stringResource(CoreCommonR.string.karaoke_model_cpu_build, size)
+    val download = if (model.installed) {
+        stringResource(CoreCommonR.string.karaoke_model_installed, size)
+    } else {
+        stringResource(model.downloadsFor?.texts?.build ?: CoreCommonR.string.karaoke_model_cpu_build, size)
     }
     val facts = if (model.memoryMb > 0) {
         listOf(download, stringResource(CoreCommonR.string.karaoke_model_memory, model.memoryMb))
