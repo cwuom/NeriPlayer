@@ -36,11 +36,11 @@ internal interface SongPreparePort {
     /** 取一份最低音质，用完必须关闭 */
     suspend fun fetch(song: SongItem): FetchedAudio?
 
-    /** 现在的网络不按流量计费 */
+    /** 现在用的不是移动网络，也不按流量计费 */
     fun canDownload(): Boolean
 
-    /** 和播放时显示的是同一份歌词，否则算出的结果用不上 */
-    suspend fun lyrics(song: SongItem): List<LyricEntry>
+    /** 和播放时显示的是同一份歌词，否则算出的结果用不上。确实没有歌词时是空的，没读到时是 null */
+    suspend fun lyrics(song: SongItem): List<LyricEntry>?
 }
 
 /** 依次做一首歌选中的几项；已经有结果的不再做，几项共用同一次下载和同一次解码 */
@@ -54,17 +54,19 @@ internal class SongPreparer(
     /** 到真的要听时才取 */
     private inner class SharedAudio(private val song: SongItem, private val source: PrepareSource) : AutoCloseable {
         private var fetched: FetchedAudio? = null
-        var metered = false
+        var waitsForNetwork = false
             private set
 
         suspend fun get(): TrackAudio? {
             (source.audio ?: fetched?.audio)?.let { return it }
-            if (!port.canDownload()) {
-                metered = true
-                return null
-            }
-            fetched = port.fetch(song)
+            if (port.canDownload()) fetched = port.fetch(song)
+            if (fetched == null) missed()
             return fetched?.audio
+        }
+
+        /** 有东西没取到。下载途中断了 Wi-Fi 的也要等网络，不能当作这首歌取不到 */
+        fun missed() {
+            if (!port.canDownload()) waitsForNetwork = true
         }
 
         override fun close() {
@@ -86,7 +88,7 @@ internal class SongPreparer(
             if (PrepareItem.SPATIAL in task.items) ready = guarded { spatial.prepare(source.identity, audio::get) } && ready
             when {
                 ready -> PrepareOutcome.READY
-                audio.metered -> PrepareOutcome.NEEDS_NETWORK
+                audio.waitsForNetwork -> PrepareOutcome.NEEDS_NETWORK
                 else -> PrepareOutcome.FAILED
             }
         }
@@ -115,7 +117,11 @@ internal class SongPreparer(
         source: PrepareSource,
         alongside: ((Int) -> PcmConsumer<*>)?,
         audio: SharedAudio
-    ): Boolean = lyrics.prepare(source.identity, port.lyrics(song), alongside, audio::get) != LyricPreparation.UNAVAILABLE
+    ): Boolean {
+        val lines = port.lyrics(song)
+        if (lines == null) audio.missed()
+        return lines != null && lyrics.prepare(source.identity, lines, alongside, audio::get) != LyricPreparation.UNAVAILABLE
+    }
 
     private suspend fun findMood(song: SongItem, heard: TrackFeatures?, audio: SharedAudio): Boolean {
         val known = heard?.let { HeardFeatures(insight, it) } ?: insight

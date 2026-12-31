@@ -11,7 +11,8 @@ import moe.ouom.neriplayer.core.player.lyrics.align.FetchedAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.core.player.lyrics.align.recordingIdentity
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
-import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
+import moe.ouom.neriplayer.core.player.metadata.LyricLoadFailure
+import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -27,9 +28,10 @@ internal class PlayerManagerSongPreparePort(private val context: Context) : Song
         return PrepareSource(recordingIdentity(recording), cached)
     }
 
-    override suspend fun fetch(song: SongItem): FetchedAudio? = LyricWordAlignment.libraryFetcherOrNull()?.fetch(song)
+    override suspend fun fetch(song: SongItem): FetchedAudio? =
+        LyricWordAlignment.libraryFetcherOrNull()?.fetch(song, permitted = ::canDownload)
 
-    override fun canDownload(): Boolean = context.isOnUnmeteredNetwork()
+    override fun canDownload(): Boolean = context.isOnFreeNetwork()
 
-    override suspend fun lyrics(song: SongItem): List<LyricEntry> = PlayerManager.getLyrics(song)
+    override suspend fun lyrics(song: SongItem): List<LyricEntry>? = LyricLoadFailure.watch { PlayerManager.getLyrics(song) }
 }

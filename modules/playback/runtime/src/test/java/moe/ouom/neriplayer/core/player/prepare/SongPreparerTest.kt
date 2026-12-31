@@ -116,6 +116,29 @@ class SongPreparerTest {
     }
 
     @Test
+    fun `losing wifi during the download is not the song's fault`() = preparerTest { preparer ->
+        port.whileFetching = { port.online = false; null }
+        assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(PrepareTask(song, both)))
+
+        port.online = true
+        port.whileFetching = { null }
+        assertEquals("the server has no such song", PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, both)))
+
+        port.whileFetching = { it }
+        assertEquals(PrepareOutcome.READY, preparer.prepare(PrepareTask(song, both)))
+    }
+
+    @Test
+    fun `lyrics that could not be loaded are not taken for a song without lyrics`() = preparerTest { preparer ->
+        port.lyrics = null
+        assertEquals(PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, both)))
+        assertNotNull("the mood does not need them", insight.records[song.stableKey()]?.mood)
+
+        port.online = false
+        assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(PrepareTask(song, setOf(PrepareItem.LYRICS))))
+    }
+
+    @Test
     fun `lyrics that cannot be timed do not stop the mood`() = preparerTest { preparer ->
         engine.error = IOException("model")
 
@@ -178,20 +201,21 @@ class SongPreparerTest {
         val copy by lazy { File(folder.root, "copy") }
         var source: PrepareSource? = PrepareSource("recording|1", audio = null)
         var online = true
-        var lyrics = listOf(LyricEntry("晴天", 100L, 400L), LyricEntry("花海", 500L, 900L))
+        var lyrics: List<LyricEntry>? = listOf(LyricEntry("晴天", 100L, 400L), LyricEntry("花海", 500L, 900L))
         var fetches = 0
+        var whileFetching: (FetchedAudio) -> FetchedAudio? = { it }
 
         override suspend fun source(song: SongItem): PrepareSource? = source
 
-        override suspend fun fetch(song: SongItem): FetchedAudio {
+        override suspend fun fetch(song: SongItem): FetchedAudio? {
             fetches++
             copy.writeText("audio")
-            return FetchedAudio(TrackAudio.Local("/fetched"), copy)
+            return whileFetching(FetchedAudio(TrackAudio.Local("/fetched"), copy))
         }
 
         override fun canDownload(): Boolean = online
 
-        override suspend fun lyrics(song: SongItem): List<LyricEntry> = lyrics
+        override suspend fun lyrics(song: SongItem): List<LyricEntry>? = lyrics
     }
 
     private class FakeInsight : LocalInsightPort {

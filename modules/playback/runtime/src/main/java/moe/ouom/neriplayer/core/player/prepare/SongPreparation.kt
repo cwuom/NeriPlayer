@@ -6,7 +6,9 @@ import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,8 +16,8 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.insight.AppLocalInsightPort
 import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
 import moe.ouom.neriplayer.core.player.prefetch.isOnMobileData
-import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
@@ -75,7 +77,9 @@ object SongPreparation {
     private class Parts(context: Context) {
         private val directory = File(context.noBackupFilesDir, DIRECTORY)
         val queue = PrepareQueue(PrepareQueueFiles(directory, Gson()))
-        val log = AutoPrepareLog(File(directory, "automatic"))
+        val log = AutoPrepareLog(File(directory, "automatic")) { item ->
+            if (item == PrepareItem.LYRICS) LyricWordAlignment.preparerOrNull()?.evictedUntilDay() else null
+        }
         val controller = SongPreparationController(
             queue, SongPrepareWorker.schedule(context), CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1, "song-prepare"))
         )
@@ -91,7 +95,7 @@ object SongPreparation {
     /** 做完或者不宜再做时才返回；模型没有准备好时为空 */
     internal suspend fun run(context: Context): PrepareEnd? {
         val preparer = preparer(context) ?: return null
-        val runner = PrepareRunner(parts.queue, context::isOnUnmeteredNetwork, PrepareConditions(context)::hold, preparer::prepare)
+        val runner = PrepareRunner(parts.queue, context::isOnFreeNetwork, PrepareConditions(context)::hold, preparer::prepare)
         return turn.withLock { runner.run() }
     }
 
@@ -106,13 +110,14 @@ object SongPreparation {
             mayStart = {
                 SystemClock.elapsedRealtime() - began < AutoPrepareRunner.START_WITHIN_MS && !turn.isLocked && hold() == null && !context.isOnMobileData()
             },
+            mayGoOn = { hold() == null },
             prepare = { task -> turn.withLock { preparer.prepare(task) } }
         )
         return runner.run(AutoPrepareSongs(context).all(), AutoPrepareSongs.items())
     }
 
-    /** 自动算好了多少首；要读文件，在后台线程上调用 */
-    fun automaticallyPrepared(): Int = if (PlayerDependencies.isInitialized()) parts.log.prepared() else 0
+    /** 自动算好了多少首，后台又算好时会变；收的时候要读文件，不能在主线程上 */
+    fun automaticallyPrepared(): Flow<Int> = if (PlayerDependencies.isInitialized()) parts.log.prepared else flowOf(0)
 
     private fun preparer(context: Context): SongPreparer? {
         val lyrics = LyricWordAlignment.preparerOrNull() ?: return null

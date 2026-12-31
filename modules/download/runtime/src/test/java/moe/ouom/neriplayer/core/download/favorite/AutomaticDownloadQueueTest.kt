@@ -68,6 +68,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -459,6 +460,23 @@ class AutomaticDownloadQueueTest {
         wakeUntilFetching(reason = "test_space_freed")
 
         assertEquals(emptySet<String>(), AutomaticDownloadSpace.heldSongKeys.value)
+    }
+
+    @Test
+    fun `a song the user starts no longer counts as waiting for space`() = runBlocking<Unit> {
+        connectWifi()
+        reportFreeSpace(gigabytes = 31)
+        val song = testSong(92_064L)
+        withTimeout(10_000L) {
+            assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song)))
+            AutomaticDownloadSpace.heldSongKeys.first { it.isNotEmpty() }
+        }
+
+        val operation = fixture.operationDao.findAll().single().operationId
+        assertNotNull(DownloadExecutionRoomStore.promoteUserInitiatedOperation(context, operation, song.stableKey(), fixture.database))
+        wakeUntilFetching(reason = "test_taken_over")
+
+        withTimeout(10_000L) { AutomaticDownloadSpace.heldSongKeys.first { it.isEmpty() } }
     }
 
     @Test

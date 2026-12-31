@@ -191,6 +191,22 @@ class ServerMediaPrefetcherTest {
     }
 
     @Test
+    fun `a cellular network the carrier calls unmetered is not free`() {
+        val capabilities = mock(NetworkCapabilities::class.java)
+        val active = network.connectivity.activeNetwork
+        `when`(network.connectivity.getNetworkCapabilities(active)).thenReturn(capabilities)
+        `when`(network.connectivity.isActiveNetworkMetered).thenReturn(false)
+        assertTrue(network.context.isOnFreeNetwork())
+
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(true)
+        assertFalse("cellular", network.context.isOnFreeNetwork())
+
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
+        `when`(network.connectivity.isActiveNetworkMetered).thenReturn(true)
+        assertFalse("a metered hotspot", network.context.isOnFreeNetwork())
+    }
+
+    @Test
     fun `only a readable cellular network counts as mobile data`() {
         val capabilities = mock(NetworkCapabilities::class.java)
         val active = network.connectivity.activeNetwork

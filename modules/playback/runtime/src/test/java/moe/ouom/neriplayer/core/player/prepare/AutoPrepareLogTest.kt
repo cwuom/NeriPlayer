@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.core.player.prepare
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -18,7 +24,7 @@ class AutoPrepareLogTest {
     private val both = lyrics + mood
 
     @Test
-    fun `what was done is still known after a restart`() {
+    fun `what was done is still known after a restart`() = runBlocking {
         AutoPrepareLog(file).run {
             assertEquals(both, missing("a", both, today = 10))
             remember("a", mood, today = 10, failed = false)
@@ -29,27 +35,27 @@ class AutoPrepareLogTest {
             assertEquals("only what was switched on later is left", lyrics, missing("a", both, today = 12))
             assertEquals(emptyMap<PrepareItem, String>(), missing("b", both, today = 400))
             assertEquals(1 to 1, handledOn(10) to handledOn(11))
-            assertEquals(2, prepared())
+            assertEquals(2, prepared.first())
             remember("a", lyrics, today = 12, failed = false)
         }
 
         val again = AutoPrepareLog(file)
         assertEquals(emptyMap<PrepareItem, String>(), again.missing("a", both, today = 12))
-        assertEquals("a song counts once", 2, again.prepared())
+        assertEquals("a song counts once", 2, again.prepared.first())
     }
 
     @Test
-    fun `a song that failed is left alone for a week`() {
+    fun `a song that failed is left alone for a week`() = runBlocking {
         val log = AutoPrepareLog(file)
         log.remember("a", both, today = 10, failed = true)
 
-        assertEquals(0, log.prepared())
+        assertEquals(0, log.prepared.first())
         assertEquals(emptyMap<PrepareItem, String>(), log.missing("a", both, today = 16))
         assertEquals(both, log.missing("a", both, today = 17))
         assertEquals("the clock was set back", both, log.missing("a", both, today = 9))
 
         log.remember("a", both, today = 17, failed = false)
-        assertEquals(1, AutoPrepareLog(file).prepared())
+        assertEquals(1, AutoPrepareLog(file).prepared.first())
     }
 
     @Test
@@ -66,13 +72,13 @@ class AutoPrepareLogTest {
     }
 
     @Test
-    fun `the file does not grow forever`() {
+    fun `the file does not grow forever`() = runBlocking {
         file.parentFile!!.mkdirs()
         file.writeText((0 until 12_500).joinToString("\n") { "song${it % 11_000} 5 done MOOD@m1" })
 
         val log = AutoPrepareLog(file)
 
-        assertEquals(10_000, log.prepared())
+        assertEquals(10_000, log.prepared.first())
         assertEquals("the newest stay", emptyMap<PrepareItem, String>(), log.missing("song1499", mood, today = 5))
         assertEquals(10_000, file.readLines().size)
     }
@@ -98,5 +104,34 @@ class AutoPrepareLogTest {
         assertEquals(emptyMap<PrepareItem, String>(), AutoPrepareLog(file).missing("a", mood + newer, today = 7))
         assertNotEquals(versionOf("model a|b", 10), versionOf("model a|b", 11))
         assertTrue("it has to fit into one column", versionOf("model a, b", 10).all(Char::isLetterOrDigit))
+    }
+
+    @Test
+    fun `an item whose results were thrown away is done again, but not twice on one day`() {
+        var evictedUntil: Long? = null
+        val log = AutoPrepareLog(file) { item -> evictedUntil.takeIf { item == PrepareItem.LYRICS } }
+        log.remember("old", both, today = 10, failed = false)
+        log.remember("new", both, today = 12, failed = false)
+        assertEquals(emptyMap<PrepareItem, String>(), log.missing("old", both, today = 13))
+
+        evictedUntil = 11
+        assertEquals("the mood is kept elsewhere", lyrics, log.missing("old", both, today = 13))
+        assertEquals("used or made later", emptyMap<PrepareItem, String>(), log.missing("new", both, today = 13))
+
+        evictedUntil = 13
+        log.remember("old", lyrics, today = 13, failed = false)
+        assertEquals("it was just done", emptyMap<PrepareItem, String>(), log.missing("old", both, today = 13))
+        assertEquals(lyrics, log.missing("old", both, today = 14))
+    }
+
+    @Test
+    fun `the number of songs changes while it is shown`() = runBlocking {
+        val log = AutoPrepareLog(file)
+        val seen = async(start = CoroutineStart.UNDISPATCHED) { log.prepared.take(2).toList() }
+
+        log.remember("a", both, today = 10, failed = true)
+        log.remember("b", both, today = 10, failed = false)
+
+        assertEquals(listOf(0, 1), seen.await())
     }
 }

@@ -62,7 +62,7 @@ class PrepareRunnerTest {
         assertEquals(PrepareEnd.DONE, runner.run())
 
         assertEquals(PrepareHold.HOT, seen[1])
-        assertEquals(3 * PrepareRunner.HOLD_CHECK_MS, currentTime)
+        assertEquals(3 * CHECK_MS, currentTime)
         assertNull(queue.progress.value.hold)
     }
 
@@ -96,6 +96,39 @@ class PrepareRunnerTest {
 
         assertEquals(2, attempts)
         assertEquals(0, queue.progress.value.failed)
+    }
+
+    @Test
+    fun `a song stops as soon as the phone gets hot and is prepared again later`() = runTest {
+        queue.add(tasks(1, 2))
+        var stopped = 0
+        val runner = runner {
+            if (prepared.size == 1) {
+                hold = PrepareHold.HOT
+                try {
+                    awaitCancellation()
+                } finally {
+                    stopped++
+                    hold = null
+                }
+            }
+            PrepareOutcome.READY
+        }
+
+        assertEquals(PrepareEnd.DONE, runner.run())
+
+        assertEquals(1, stopped)
+        assertEquals("the first one is not lost", listOf(1L, 1L, 2L), prepared)
+        assertEquals("long before the time limit of a song", CHECK_MS, currentTime)
+        assertEquals(listOf(2, 0), queue.progress.value.let { listOf(it.finished, it.failed) })
+    }
+
+    @Test
+    fun `an error in the work is passed on and does not leave the check running`() = runTest {
+        val error = runCatching { whileAllowed<Unit>({ true }) { throw IllegalStateException("broken") } }.exceptionOrNull()
+
+        assertEquals("broken", error?.message)
+        assertEquals(0L, currentTime)
     }
 
     @Test

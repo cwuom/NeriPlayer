@@ -239,6 +239,9 @@ internal fun Context.isOnUnmeteredNetwork(): Boolean {
 }
 
 /** 走的是不是移动网络，不管按不按流量计费；开着 VPN 时看它底下的网络 */
+/** 不按流量计费，也不是移动网络：有的运营商把移动网络标成不计费 */
+internal fun Context.isOnFreeNetwork(): Boolean = isOnUnmeteredNetwork() && !isOnMobileData()
+
 internal fun Context.isOnMobileData(): Boolean {
     val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
     return runCatching {

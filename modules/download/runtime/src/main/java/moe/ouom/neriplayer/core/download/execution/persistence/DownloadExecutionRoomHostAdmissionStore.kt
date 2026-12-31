@@ -19,8 +19,8 @@ internal class DownloadExecutionRoomHostAdmissionStore(
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): Boolean {
         if (capacity <= 0 || operationId.isBlank()) return false
-        val runsAutomatic = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI &&
-            !AutomaticDownloadSpace.isShort()
+        val shortOfSpace = AutomaticDownloadSpace.isShort()
+        val runsAutomatic = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI && !shortOfSpace
         return database.withTransaction {
             val dao = database.downloadOperationDao()
             // Room 只在主进程使用，其他令牌留下的记录已经无法继续拥有系统宿主
@@ -41,6 +41,10 @@ internal class DownloadExecutionRoomHostAdmissionStore(
                 return@withTransaction false
             }
             if (access.hasOtherValidWaitingStorageMutation(database, operation)) {
+                return@withTransaction false
+            }
+            // 选中以后空间才不够的自动下载也要停下，它留在队列里等空间
+            if (shortOfSpace && operation.state in PUMP_OPERATION_STATES && dao.isWifiOnly(operationId)) {
                 return@withTransaction false
             }
             if (operation.state in PUMP_OPERATION_STATES && (

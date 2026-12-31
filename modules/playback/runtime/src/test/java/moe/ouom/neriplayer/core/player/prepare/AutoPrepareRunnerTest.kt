@@ -1,6 +1,10 @@
 package moe.ouom.neriplayer.core.player.prepare
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
@@ -9,6 +13,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AutoPrepareRunnerTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -18,6 +23,7 @@ class AutoPrepareRunnerTest {
     private val prepared = mutableListOf<Pair<Long, Set<PrepareItem>>>()
     private var today = 20L
     private var mayStart: () -> Boolean = { true }
+    private var mayGoOn: () -> Boolean = { true }
     private var outcome: suspend (Long) -> PrepareOutcome = { PrepareOutcome.READY }
 
     @Test
@@ -78,6 +84,19 @@ class AutoPrepareRunnerTest {
     }
 
     @Test
+    fun `a song stops as soon as the phone gets hot and nothing is written down`() = runTest {
+        var hot = false
+        mayGoOn = { !hot }
+        outcome = { hot = true; awaitCancellation() }
+
+        assertEquals(AutoPrepareEnd.LATER, run(listOf(1, 2)))
+
+        assertEquals("long before the time limit of a song", CHECK_MS, currentTime)
+        assertEquals(listOf(1L), prepared.map { it.first })
+        assertEquals(0, log.handledOn(today))
+    }
+
+    @Test
     fun `a song that cannot be read or takes too long does not hold up the others`() = runTest {
         outcome = { id ->
             if (id == 1L) delay(AutoPrepareRunner.SONG_LIMIT_MS + 1)
@@ -85,14 +104,14 @@ class AutoPrepareRunnerTest {
         }
         assertEquals(AutoPrepareEnd.DONE, run(listOf(1, 2, 3)))
         assertEquals(listOf(1L, 2L, 3L), prepared.map { it.first })
-        assertEquals("the third", 1, log.prepared())
+        assertEquals("the third", 1, log.prepared.first())
 
         run(listOf(1, 2, 3))
         assertEquals("not tried again the same day", 3, prepared.size)
     }
 
     private suspend fun run(ids: List<Int>, items: Set<PrepareItem> = both): AutoPrepareEnd =
-        AutoPrepareRunner(log, { today }, { mayStart() }) { task ->
+        AutoPrepareRunner(log, { today }, { mayStart() }, { mayGoOn() }) { task ->
             prepared += task.song.id to task.items
             outcome(task.song.id)
         }.run(ids.map(::song), items.associateWith { "1" })

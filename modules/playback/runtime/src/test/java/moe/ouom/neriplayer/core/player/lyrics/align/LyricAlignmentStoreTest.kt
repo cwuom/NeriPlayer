@@ -127,6 +127,27 @@ class LyricAlignmentStoreTest {
     }
 
     @Test
+    fun `it is known until when results were thrown away`() {
+        store.write("a", stored())
+        store.write("b", stored())
+        assertEquals(0L, store.evictedUntilMs())
+        directory.listFiles()!!.forEach { it.setLastModified(if (it.name.startsWith("a")) 1_000L else 2_000L) }
+
+        store.write("c", stored())
+        assertEquals(1_000L, store.evictedUntilMs())
+        assertEquals("after a restart", 1_000L, LyricAlignmentStore(directory, limit = 2).evictedUntilMs())
+
+        store.write("d", stored())
+        assertEquals(2_000L, store.evictedUntilMs())
+        assertNotNull(store.read("c"))
+        assertEquals("the note itself takes no place", 2, directory.listFiles()!!.count { it.name != "evicted" })
+
+        store.clear()
+        assertEquals(0L, store.evictedUntilMs())
+        assertEquals(0L, LyricAlignmentStore(directory).evictedUntilMs())
+    }
+
+    @Test
     fun `a directory that cannot be written only costs the next start`() {
         directory.writeText("not a directory")
 
