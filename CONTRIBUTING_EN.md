@@ -257,6 +257,9 @@ Library responsibilities:
   - Protocol code uses only models, serialization, and the standard library.
   - Host interfaces provide playback, resources, and Android services.
 - **LAN Listen Together**: `:ltwlan` owns room discovery, audio sharing, and BeatSync scheduling.
+- **Mods**: `:mod` owns manifests and permissions, the script engine in an isolated process, the network and data proxies, LX Music source support, and the bundled mods.
+  - Permissions are decided only in `broker`.
+  - It does not depend on any platform module.
 - **App and tooling**: `:app` owns Android entry points, Compose screens, and dependency assembly.
   - KSP tools, the upstream lyrics submodule, `build-logic`, and the Listen Together server are outside the 16-library count.
   - The vendored Miuix source and docs tree is outside the app build.
@@ -357,8 +360,8 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
   - `SongCompletionCoordinator` owns the process-wide session and reaches the network, word timing, and saving through `SongCompletionPorts`. Nothing is written before the user confirms.
   - `SongCompletionPolicy` holds the unit-tested rules for scope, missing parts, and auto-selection.
   - Video title reading and candidate lookup live in `platform/completion/` of `:platform`.
-  - Platform playlists have no local copy, so `OnlineSongInfoStore` in `:local` keeps the chosen titles and covers on the device.
-  - `PlaylistCurationEntry` is the entry shared by all playlist pages: local files go to `curation/`, online songs go to `completion/`, and a chooser appears when a list has both.
+  - Platform playlist pages do not offer completion. `OnlineSongInfoStore` in `:local` keeps the titles, artists, and covers chosen for platform songs on the device, and platform playlist pages show them through `SavedSongInfoProjection.kt`.
+  - `LocalPlaylistCurationEntry` appears only in local playlists: local files go to `curation/`, online songs go to `completion/`, and a chooser appears when a list has both. The artist page and the most-played list use `LocalFilesCurationEntry`, which handles local files only.
 - File-side embedded asset inspection, artwork compression, folder artwork lookup, and media write consent live in `data/local/media/curation/` of `modules/local`.
 - Timeline, live-version, and LRC tag weighting live in `LyricMatchSupplementalSignals.kt` of `:platform`.
 
@@ -464,7 +467,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - Writeback, completion, and cancellation use the task's `RefreshRequestHandle` identity, so an old task cannot affect a new task with identical parameters.
 - The watchdog reads the controller directly and keeps no separate "refreshing" flag.
 - Completion cleanup covers lazy coroutines cancelled before they start.
-- Playback intent changes through `updateResumePlaybackRequested`, which revokes conflicting refreshes.
+- Playback intent changes through `PlaybackResumeOwner.updateResumeRequested`, which revokes conflicting refreshes.
 - Quality refresh captures current state and creates its request synchronously on the main thread, avoiding cross-thread reads of a newer generation.
 
 **Playback startup, fallback, and compatibility**
@@ -642,13 +645,13 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - Sync snapshots may come from older JSON / ProtoBuf or malformed remote files, so reads use safe defaults.
 - Sync reads drop records without a resolvable song identity, without a valid deletion time, or with an invalid playlist ID.
 - Songs missing `addedAt` sort after songs that have timestamps.
-- V4 format:
-  - Writes a Protobuf record stream, ZSTD content chunks, and a root manifest.
+- V5 format:
+  - Writes a Protobuf record stream, ZSTD content chunks, and a root manifest. Each lyric text is stored once, and only changed parts are uploaded.
   - Each compressed object is at most 2 MiB.
   - When the manifest is absent, reads legacy `backup.json`, `backup-raw.bin` GZIP, and `backup.bin` Base64.
   - The 8 / 12 / 16 MiB safety limits apply to legacy reads only.
-  - V3 is read only for migration, and unknown future versions are rejected.
-  - Every syncing device must support V4, and legacy data or V3 migration needs confirmed upgrade first.
+  - V3 and V4 are read only for migration, and unknown future versions are rejected.
+  - Every syncing device must support V5, and migrating legacy, V3, or V4 data needs a confirmed upgrade first.
 - GitHub fast path:
   - Eligible commits publish objects, the manifest, and cleanup together through GraphQL `createCommitOnBranch` with `expectedHeadOid`.
   - Other commits write through Git Data API blob / tree / commit calls, then publish atomically with GraphQL `updateRefs` using `beforeOid` and `force=false`.
@@ -770,7 +773,7 @@ Use this for cover, lyrics, and track info completion.
    - `SettingsNavigationSearch.kt`: page switching and search entry.
    - `SettingsThemeControls.kt`: theme mode and palette options, including switch requests and animation origin decisions.
    - `SettingsPlaybackControlLayout.kt`: dialog state and preference change decisions for playback control position and size.
-   - `SettingsPersonalizationContent.kt`: personalization and lyric appearance cards, each subscribing to the settings flow independently.
+   - `appearance/SettingsPersonalizationContentHome.kt` and `SettingsPersonalizationLibraryCard.kt`: the cards for Home, Library, and Explore, each subscribing to the settings flow independently. Lyric appearance is in `appearance/LyricAppearanceSettings.kt`.
 7. When adding or renaming a setting, also update:
    - strings in all 15 languages. `values/` is English, Simplified Chinese is in `values-zh/`, and lint fails when any language is missing one. Text shown only in debug builds goes into resource files with `debug` in the name, in English and Chinese only
    - `SettingsSearchIndex.kt` keywords
@@ -819,8 +822,8 @@ Use this for cover, lyrics, and track info completion.
 1. First understand the compatibility strategy of `data/model/sync/SyncDataModels.kt` and `data/sync/codec/SyncDataSerializer.kt` in `:sync`. Shared payload models live in `:model`, not in the GitHub provider package.
 2. Sync data includes playlists, favorite playlists, recent plays, deletion records, playback stats, and independent lyric override records.
 3. Format rules:
-   - V4 uses a Protobuf record stream, ZSTD content chunks, and a root manifest, and keeps the `neriplayer-sync-v3.manifest` filename.
-   - V3 is read only for migration.
+   - V5 uses a Protobuf record stream, ZSTD content chunks, and a root manifest, and keeps the `neriplayer-sync-v3.manifest` filename.
+   - V3 and V4 are read only for migration.
    - Legacy JSON, raw GZIP, and Base64 are read only when the manifest is absent.
    - GitHub binary uploads use Base64 as a transport envelope. The repository stores the raw body.
    - Lyric migration keeps all legacy data and offers no lossy option. See `modules/sync/LYRIC_SYNC.md`.
@@ -879,7 +882,7 @@ Verification commands:
 
 #### 10. Modify storage usage and cache cleanup
 
-1. Entry points are `data/local/storage/StorageUsageAnalyzer.kt` and `SettingsStorageCacheSection.kt`.
+1. Entry points are `data/local/storage/StorageUsageAnalyzer.kt` and `ui/screen/tab/settings/component/storage/StorageCacheSettings.kt`.
 2. When adding a cache directory, first decide whether it is cleanable cache, downloaded content, diagnostics, or app data.
 3. Cleanup covers only regenerable content. Downloaded songs, downloaded lyrics, download indexes, and auth data are never removed by normal cache cleanup.
 4. Download staging holds working files, resume credentials, and HLS checkpoints, which normal cache cleanup keeps. Download recovery handles these files, and a UI task-state snapshot does not decide to delete the whole directory.

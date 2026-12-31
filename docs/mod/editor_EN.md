@@ -116,7 +116,7 @@ Tools with MCP support, such as Claude Code, Cursor or VS Code, can read and wri
 
 **Turn the service on**
 
-1. Choose **Use the AI on your computer** on the New mod page, or open **Settings → Network → Local network MCP**.
+1. Choose **Use the AI on your computer** on the New mod page, or open **Settings → Network and data → Local network MCP**.
 2. Turn on **Let AI tools develop mods**. It is off by default.
 3. Choose how to connect, then tap **Start service**:
    - **Local network**: phone and computer on the same Wi-Fi, nothing else to set up. The connection is not encrypted, so use it only on a network you trust, such as the one at home.
@@ -188,4 +188,4 @@ When the AI submits a new mod, the phone shows the same install page as always, 
 - **It cannot change platform accounts.** In a run started by an AI tool, creating playlists and adding, liking or removing songs with `neri.platform` is refused, in scheduled tasks and hooks as well. It takes your own tap on the phone. A trial run you start in the editor works as usual and really makes the changes.
 - **It can read what belongs to the mod itself.** Being able to change the code and read the log means being able to read the data the mod saved and its own sign-in. Share a mod that signs in somewhere only with an AI tool you trust.
 
-**Settings → Network → Local network MCP** shows what it did recently. Turning off **Let AI tools develop mods** or stopping the service takes effect immediately and cancels unanswered requests. If you think the token leaked, tap **Reset token** and the old one stops working.
+**Settings → Network and data → Local network MCP** shows what it did recently. Turning off **Let AI tools develop mods** or stopping the service takes effect immediately and cancels unanswered requests. If you think the token leaked, tap **Reset token** and the old one stops working.
