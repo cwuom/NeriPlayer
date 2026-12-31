@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.engine.lyrics.LyricFinder
@@ -130,12 +131,14 @@ class LyricsCacheTest {
         val lyrics = opened()
         down += listOf("http", "others")
         assertTrue(lyrics.read(local).lines.isEmpty())
+        assertTrue(lyrics.isUnanswered(local), "没有网，不代表这首歌没有歌词")
         down.clear()
         lyrics.networkReturned()
         assertEquals("别家的词", lyrics.read(local).first)
 
         val unknown = local.copy(id = "b", title = "没人知道的歌")
         assertTrue(lyrics.read(unknown).lines.isEmpty())
+        assertFalse(lyrics.isUnanswered(unknown))
         val asked = searches
         lyrics.networkReturned()
         assertTrue(lyrics.read(unknown).lines.isEmpty())

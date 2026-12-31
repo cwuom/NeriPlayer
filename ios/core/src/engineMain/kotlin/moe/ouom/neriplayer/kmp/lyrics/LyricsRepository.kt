@@ -73,6 +73,8 @@ internal class LyricsRepository(
 
     /** 刚找过但哪里都没有的、没找全的歌，短时间内不再逐家去问 */
     private val asked = HashMap<String, Asked>()
+    /** 播放的歌和预处理的歌会同时来找 */
+    private val askedLock = Mutex()
     @Volatile
     private var networkBackAt = 0L
 
@@ -103,20 +105,28 @@ internal class LyricsRepository(
         val isGuest = song.platform == Platform.BILIBILI && !bili.isSignedIn()
         val saved = cached(key)
         if (saved != null && saved.isSettled(song, wanted, isGuest)) return saved.lyrics
-        // 歌名改对了、登录以后都值得再找一次
-        val tried = "$key|${song.title}|${song.artist}|$isGuest"
-        if (asked[tried]?.isRecent() == true) return saved?.lyrics ?: Lyrics.EMPTY
+        val tried = attempt(key, song, isGuest)
+        if (askedLock.withLock { asked[tried] }?.isRecent() == true) return saved?.lyrics ?: Lyrics.EMPTY
         val beganAt = now()
         val fresh = try {
             fetch(song, wanted)
         } catch (error: NeriException) {
             return saved?.lyrics ?: throw error
         }
-        if (fresh.lyrics.lines.isEmpty() || fresh.gap == LyricGap.FAILED) asked[tried] = Asked(beganAt, fresh.gap == LyricGap.FAILED)
+        if (fresh.lyrics.lines.isEmpty() || fresh.gap == LyricGap.FAILED) askedLock.withLock { asked[tried] = Asked(beganAt, fresh.gap == LyricGap.FAILED) }
         // 空结果不写进缓存，歌词以后可能会补上
         if (fresh.lyrics.lines.isEmpty() || saved != null && fresh.isWorseThan(saved.lyrics, aim(song, wanted))) return saved?.lyrics ?: Lyrics.EMPTY
         save(key, fresh)
         return fresh.lyrics
+    }
+
+    /** 歌名改对了、登录以后都值得再找一次 */
+    private fun attempt(key: String, song: Song, isGuest: Boolean): String = "$key|${song.title}|${song.artist}|$isGuest"
+
+    /** 最近一次找 [song] 的歌词时有一步没读到，找出来是空的不代表真的没有 */
+    suspend fun isUnanswered(song: Song): Boolean {
+        val tried = attempt(cacheKey(song, preferences), song, song.platform == Platform.BILIBILI && !bili.isSignedIn())
+        return askedLock.withLock { asked[tried] }?.isFailed == true
     }
 
     /** 最想要的来源；没有特别想要的就是空 */
@@ -286,7 +296,7 @@ internal class LyricsRepository(
     suspend fun cachedBytes(): Long = database.use { queryOne("SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))), 0) FROM lyrics_cache") { it.getLong(0) } } ?: 0
 
     suspend fun clearCache() {
-        asked.clear()
+        askedLock.withLock { asked.clear() }
         database.transaction { execute("DELETE FROM lyrics_cache") }
     }
 

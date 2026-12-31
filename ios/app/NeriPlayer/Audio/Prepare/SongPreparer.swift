@@ -267,6 +267,8 @@ final class SongPreparer {
         let core = app.core
         // 和播放时显示的是同一份歌词，不然算出来的用不上
         let lyrics = try await app.local.withLyrics(of: song) { $0.lines.isEmpty && !$0.isEdited } load: { try await core.lyrics.load(song: song, embedded: $0) }
+        // 当时没读到的，以后还要再试，不能当成没有歌词
+        if lyrics.lines.isEmpty, try await core.lyrics.isUnanswered(song: song).boolValue { throw SongAudio.Trouble.unreachable }
         try await app.aligner.prepare(song, lyrics: lyrics, recording: recording, audio: listen)
     }
 
@@ -294,7 +296,7 @@ final class SongPreparer {
     /// 充电并连着 Wi-Fi 时从最可能听到的歌开始，一次做一点。全部看完返回真
     func runAutomatically() async -> Bool {
         guard app.settings.preparing.isAutomatic else { return true }
-        let wanted = automaticItems()
+        let wanted = await automaticItems()
         guard !wanted.isEmpty else { return true }
         let today = PrepareLog.today()
         var seen: Set<String> = []
@@ -315,10 +317,11 @@ final class SongPreparer {
     }
 
     /// 用户开着的功能才算，否则算了也看不到
-    private func automaticItems() -> [PrepareItem: String] {
+    private func automaticItems() async -> [PrepareItem: String] {
         var items: [PrepareItem: String] = [:]
         if app.settings.insight.isOn { items[.mood] = "1" }
-        if app.settings.lyrics.alignsWords, let model = app.aligner.installer.model { items[.lyrics] = model.revision }
+        // 存满了再做，会把听过的挤掉
+        if app.settings.lyrics.alignsWords, let model = app.aligner.installer.model, (try? await app.core.wordTimings.hasRoom())?.boolValue ?? true { items[.lyrics] = model.revision }
         // 开着卡拉 OK，或者模型只能亮着屏幕算时，先做别的几项，这一项留到以后
         if app.settings.preparing.spreadsSound, isAvailable(.spatial), app.spatial.store.hasRoom, hold(for: [.spatial]).map({ $0 == .heat || $0 == .power }) ?? true { items[.spatial] = SpatialStore.version }
         return items
