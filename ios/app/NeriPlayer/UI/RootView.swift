@@ -49,20 +49,25 @@ private struct MainTabs: View {
 
     private var hasTopTabs: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
 
+    /// iPad 的标签栏在顶上，系统的附件没有东西可以依着，会横贯整个屏幕，按钮离歌名很远。这时换成自己的一条短的
+    private var floatsMiniPlayer: Bool {
+        if #available(iOS 26.1, *) { hasTopTabs } else if #available(iOS 26, *) { false } else { true }
+    }
+
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
             Tab(value: AppTab.home) {
-                NavigationStack(path: $router.homePath) { HomeView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+                NavigationStack(path: $router.homePath) { HomeView().pageBackdrop() }.modifier(FloatingMiniPlayer(isOn: floatsMiniPlayer, zoom: zoom))
             } label: { TabLabel(title: "首页", symbol: "music.note.house", slot: "nav.home", tab: .home) }
             Tab(value: AppTab.explore) {
-                NavigationStack(path: $router.explorePath) { SearchView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+                NavigationStack(path: $router.explorePath) { SearchView().pageBackdrop() }.modifier(FloatingMiniPlayer(isOn: floatsMiniPlayer, zoom: zoom))
             } label: { TabLabel(title: "探索", symbol: "magnifyingglass", slot: "nav.explore", tab: .explore) }
             Tab(value: AppTab.library) {
-                NavigationStack(path: $router.libraryPath) { LibraryView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+                NavigationStack(path: $router.libraryPath) { LibraryView().pageBackdrop() }.modifier(FloatingMiniPlayer(isOn: floatsMiniPlayer, zoom: zoom))
             } label: { TabLabel(title: "媒体库", symbol: "square.stack", slot: "nav.library", tab: .library) }
             Tab(value: AppTab.settings) {
-                NavigationStack(path: $router.settingsPath) { SettingsView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+                NavigationStack(path: $router.settingsPath) { SettingsView().pageBackdrop() }.modifier(FloatingMiniPlayer(isOn: floatsMiniPlayer, zoom: zoom))
             } label: { TabLabel(title: "设置", symbol: "gearshape", slot: "nav.settings", tab: .settings) }
             // 平板的侧栏里把本地歌单也列出来，一点就到。折叠屏没有侧栏，列了会多出一个“更多”页
             if hasTopTabs {
@@ -70,7 +75,7 @@ private struct MainTabs: View {
                     ForEach(app.playlists, id: \.id) { playlist in
                         Tab(playlist.displayName, systemImage: playlist.symbol, value: AppTab.playlist(playlist.id)) {
                             NavigationStack(path: $router.playlistPath) { SidebarPlaylist(playlist: playlist).pageBackdrop() }
-                                .modifier(LegacyMiniPlayer(zoom: zoom))
+                                .modifier(FloatingMiniPlayer(isOn: floatsMiniPlayer, zoom: zoom))
                         }
                     }
                 }
@@ -80,7 +85,7 @@ private struct MainTabs: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(PlaylistPathReset())
-        .modifier(MiniPlayerAccessory(zoom: zoom))
+        .modifier(MiniPlayerAccessory(isOn: !floatsMiniPlayer, zoom: zoom))
     }
 }
 
@@ -162,6 +167,7 @@ private struct CommonSheets: ViewModifier {
 
 /// iOS 26 起放进系统的标签栏附件，跟着标签栏一起收放
 private struct MiniPlayerAccessory: ViewModifier {
+    let isOn: Bool
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
 
@@ -169,7 +175,7 @@ private struct MiniPlayerAccessory: ViewModifier {
         if #available(iOS 26.1, *) {
             content
                 .tabBarMinimizeBehavior(.onScrollDown)
-                .tabViewBottomAccessory(isEnabled: app.player.hasSong) { AccessoryMiniPlayer().matchedTransitionSource(id: "player", in: zoom) }
+                .tabViewBottomAccessory(isEnabled: isOn && app.player.hasSong) { AccessoryMiniPlayer().matchedTransitionSource(id: "player", in: zoom) }
         } else if #available(iOS 26, *) {
             content
                 .tabBarMinimizeBehavior(.onScrollDown)
@@ -180,29 +186,92 @@ private struct MiniPlayerAccessory: ViewModifier {
     }
 }
 
-/// 更早的系统没有标签栏附件，自己在标签栏上方放一条
-private struct LegacyMiniPlayer: ViewModifier {
+/// 自己放的一条，居中，按钮离歌名不会太远：iPad 上，以及更早的、没有标签栏附件的系统
+private struct FloatingMiniPlayer: ViewModifier {
+    let isOn: Bool
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
+    private let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    private static let height: CGFloat = 52
 
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
+        // 新系统的手机一直用附件，不多套一层
+        if #available(iOS 26, *), !isPad {
             content
         } else {
-            content.safeAreaInset(edge: .bottom) {
-                if app.player.hasSong {
-                    MiniPlayer()
-                        .padding(.vertical, 6)
-                        .background(.regularMaterial, in: .rect(cornerRadius: 16, style: .continuous))
-                        .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
-                        .matchedTransitionSource(id: "player", in: zoom) { $0.clipShape(.rect(cornerRadius: 16, style: .continuous)) }
-                        .frame(maxWidth: 560)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 6)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+            let isShown = isOn && app.player.hasSong
+            content
+                .background { MiniPlayerRoom(height: isShown ? Self.height + 12 : 0).accessibilityHidden(true) }
+                // 键盘弹出来时它留在键盘底下，不会被顶到正在找的歌上面
+                .overlay {
+                    ZStack(alignment: .bottom) {
+                        Color.clear.allowsHitTesting(false)
+                        if isShown {
+                            bar
+                                .frame(maxWidth: 560)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
+                    .ignoresSafeArea(.keyboard)
                 }
-            }
-            .animation(Motion.cover, value: app.player.hasSong)
+                .animation(Motion.cover, value: app.player.hasSong)
+        }
+    }
+
+    @ViewBuilder
+    private var bar: some View {
+        // 高度固定，字和系统附件里的一样不再跟着放大
+        let player = MiniPlayer(hasPrevious: isPad).dynamicTypeSize(...DynamicTypeSize.xLarge).frame(height: Self.height)
+        if #available(iOS 26, *) {
+            player
+                .padding(.horizontal, 6)
+                .glassSurface()
+                .matchedTransitionSource(id: "player", in: zoom) { $0.clipShape(.rect(cornerRadius: 26, style: .continuous)) }
+        } else {
+            player
+                .background(.regularMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+                .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
+                .matchedTransitionSource(id: "player", in: zoom) { $0.clipShape(.rect(cornerRadius: 16, style: .continuous)) }
+        }
+    }
+}
+
+/// 给迷你播放器让出地方，列表滑到底、多选的按钮都不会被它压住。
+/// 写在 `NavigationStack` 外面的 `safeAreaInset` 和 `safeAreaPadding` 传不到里面的页面，只能直接告诉导航控制器
+private struct MiniPlayerRoom: UIViewRepresentable {
+    let height: CGFloat
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ view: Probe, context: Context) {
+        view.height = height
+        view.apply()
+    }
+
+    final class Probe: UIView {
+        var height: CGFloat = 0
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            apply()
+        }
+
+        func apply() {
+            guard window != nil else { return }
+            var next = next
+            while let current = next, !(current is UIViewController) { next = current.next }
+            guard let page = next as? UIViewController, let stack = Self.stack(in: page) else { return }
+            if stack.additionalSafeAreaInsets.bottom != height { stack.additionalSafeAreaInsets.bottom = height }
+        }
+
+        private static func stack(in page: UIViewController) -> UINavigationController? {
+            page as? UINavigationController ?? page.children.lazy.compactMap(stack).first
         }
     }
 }
