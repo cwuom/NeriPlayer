@@ -368,7 +368,7 @@ class MusicCore internal constructor(
 
     val likes: NeteaseLikes = NeteaseLikes(
         library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist,
-        isMirrored = { hearts.target == FavoriteTarget.BOTH }, unsettled = { hearts.unsettledIds() }
+        target = { hearts.target }, unsettled = { hearts.unsettledIds() }
     ) { hearts.refresh() }
 
     /** “我喜欢的音乐”和音乐服务器上的星标互相同步 */

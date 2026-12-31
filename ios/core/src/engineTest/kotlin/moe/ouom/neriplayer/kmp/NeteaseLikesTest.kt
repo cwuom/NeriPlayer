@@ -8,6 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.app.NeteaseLikes
 import moe.ouom.neriplayer.kmp.app.planLikes
 import moe.ouom.neriplayer.kmp.library.Database
@@ -56,8 +57,8 @@ class NeteaseLikesTest {
     }
     private val transport = NeteaseTransport(http)
     private var login: NeteaseLogin? = runBlocking { signIn(7) }
-    private var isMirrored = true
-    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, isMirrored = { isMirrored }) {}
+    private var target = FavoriteTarget.BOTH
+    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, target = { target }) {}
 
     private suspend fun signIn(user: Long): NeteaseLogin {
         transport.setCookies(mapOf("MUSIC_U" to "account-$user", "__csrf" to "0"))
@@ -195,11 +196,11 @@ class NeteaseLikesTest {
         assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { likes.sync(retrySkipped = false) }.kind)
         assertEquals(setOf(1, 2), local())
         login = signedIn
-        onRequest = { if ("/song/detail" in it) isMirrored = false }
+        onRequest = { if ("/song/detail" in it) target = FavoriteTarget.LOCAL }
         assertFailsWith<CancellationException> { likes.sync(retrySkipped = false) }
         assertEquals(setOf(1, 2), local())
         onRequest = {}
-        isMirrored = true
+        target = FavoriteTarget.BOTH
         likes.sync(retrySkipped = false)
         assertEquals(setOf(1, 3), local(), "再打开以后接着做")
     }
@@ -439,7 +440,7 @@ class NeteaseLikesTest {
         liked = listOf(1, 2, 3)
         likes.sync(retrySkipped = false)
         for (id in 1..3) store.setFavorite(song("$id"), false)
-        onRequest = { if ("/radio/like" in it) isMirrored = false }
+        onRequest = { if ("/radio/like" in it) target = FavoriteTarget.LOCAL }
         assertFailsWith<CancellationException> { likes.sync(retrySkipped = false) }
         assertEquals(1, sent("/radio/like"))
     }
@@ -504,6 +505,41 @@ class NeteaseLikesTest {
         likes.setLiked(2, true)
         store.setFavorite(song("2"), false)
         liked = listOf(2, 1)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1), local())
+    }
+
+    /** 传到一半改成了只收藏到本机：剩下的几批、重试和单首补救都不能再发 */
+    @Test
+    fun switchingOffStopsTheRestOfTheUpload() = runTest {
+        store.ensureFavorites()
+        like(*(1..120).toList().toIntArray())
+        onRequest = { if ("/manipulate/tracks" in it) target = FavoriteTarget.LOCAL }
+        for (code in listOf(200, 405, 524)) {
+            target = FavoriteTarget.BOTH
+            addCode = code
+            if (code == 524) for (id in 2..120) store.setFavorite(song("$id"), false)
+            val before = sent("/manipulate/tracks")
+            assertFailsWith<CancellationException>("$code") { likes.sync(retrySkipped = false) }
+            assertEquals(1, sent("/manipulate/tracks") - before, "$code")
+        }
+        assertEquals(0, sent("/radio/like"))
+        assertEquals(setOf(1), local())
+    }
+
+    /** 不带到网易云以后取消的单集，等哪天又带了再去取消 */
+    @Test
+    fun aWithdrawalWaitsWhileHeartsStayOnThisDevice() = runTest {
+        store.ensureFavorites()
+        store.setFavorite(episode(2), true)
+        known = 1..1
+        liked = listOf(1, 2)
+        likes.sync(retrySkipped = false)
+        target = FavoriteTarget.LOCAL
+        store.setFavorite(episode(2), false)
+        likes.withdraw(2)
+        assertEquals(0, sent("/radio/like"))
+        target = FavoriteTarget.BOTH
         assertEquals(1, likes.sync(retrySkipped = false).removed)
         assertEquals(setOf(1), local())
     }
