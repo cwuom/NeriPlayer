@@ -137,7 +137,7 @@ internal class LyricsRepository(
 
     /** 这次没找全，手上的 [saved] 反而更好 */
     private fun Found.isWorseThan(saved: Lyrics, aim: LyricSource?): Boolean =
-        gap != LyricGap.NONE && saved.source == aim && (lyrics.source != aim || saved.hasTranslation && !lyrics.hasTranslation)
+        gap != LyricGap.NONE && saved.source == aim && (lyrics.source != aim || isSubstitute || saved.hasTranslation && !lyrics.hasTranslation)
 
     private fun Asked.isRecent(): Boolean =
         if (isFailed) atMs > networkBackAt && now() - atMs < RETRY_MS else now() - atMs < MISSING_TTL_MS
@@ -226,6 +226,7 @@ internal class LyricsRepository(
     private suspend fun fetch(song: Song, wanted: LyricPreferences): Found {
         val failures = finder.failures
         var gap = LyricGap.NONE
+        var isSubstitute = false
         wanted.source?.let { source ->
             val picked = if (source == LyricSource.NETEASE && song.platform == Platform.NETEASE) fromNetease(song.id)
             else source.matchSource?.let { matched(song, wanted, listOf(it)) }
@@ -239,11 +240,16 @@ internal class LyricsRepository(
                 if (lines == null) gap = LyricGap.FAILED
                 lines?.let { LyricsAssembler.assemble(it, emptyList()).copy(isSynced = it.hasRealLineTimes(), source = LyricSource.SERVER) }
             }
-            Platform.BILIBILI -> if (wanted.usesSubtitles) subtitles(song, wanted).also { gap = maxOf(gap, it.gap ?: gap) }.lyrics else null
+            Platform.BILIBILI -> if (wanted.usesSubtitles) {
+                val found = subtitles(song, wanted)
+                gap = maxOf(gap, found.gap ?: gap)
+                isSubstitute = found.isSubstitute
+                found.lyrics
+            } else null
             Platform.MOD -> modLyrics(song)?.let { LyricsAssembler.fromText(it.lyric, song.durationMs, it.translation, it.romanization).copy(source = LyricSource.MOD) }
             else -> null
         }?.takeIf { it.lines.isNotEmpty() }
-        if (lyrics != null && (lyrics.hasWordTiming || !wanted.prefersWordTimed || !wanted.usesAmll || lyrics.source == LyricSource.SUBTITLE)) return Found(lyrics, gap)
+        if (lyrics != null && (lyrics.hasWordTiming || !wanted.prefersWordTimed || !wanted.usesAmll || lyrics.source == LyricSource.SUBTITLE)) return Found(lyrics, gap, isSubstitute)
         if (wanted.usesAmll) {
             runCatchingApi { finder.wordTimed(song.title, song.artist, song.durationMs) }
                 ?.let { LyricsAssembler.fromText(it, song.durationMs).copy(source = LyricSource.AMLL) }
@@ -268,7 +274,8 @@ internal class LyricsRepository(
         if (!bili.isSignedIn()) return Found(Lyrics.EMPTY, LyricGap.LOGIN)
         val read = runCatchingApi { bili.subtitles(song)?.let { subtitleReader.read(it, wanted.subtitleLanguage, wanted.usesAiSubtitles) } }
             ?: return Found(Lyrics.EMPTY, LyricGap.FAILED)
-        return Found(LyricsAssembler.assemble(read.lines, read.translation).copy(source = LyricSource.SUBTITLE), if (read.isWhole) LyricGap.NONE else LyricGap.FAILED)
+        val lyrics = LyricsAssembler.assemble(read.lines, read.translation).copy(source = LyricSource.SUBTITLE)
+        return Found(lyrics, if (read.isWhole) LyricGap.NONE else LyricGap.FAILED, read.isSubstitute)
     }
 
     private suspend fun matched(song: Song, wanted: LyricPreferences, sources: List<EditableLyricMatchSource>): Lyrics? {
@@ -327,8 +334,8 @@ internal class LyricsRepository(
 /** 找歌词时缺了哪一步，后面的更要紧 */
 private enum class LyricGap { NONE, LOGIN, FAILED }
 
-/** [gap] 为空是以前的版本存下的，说不准 */
-private class Found(val lyrics: Lyrics, val gap: LyricGap?)
+/** [gap] 为空是以前的版本存下的，说不准。[isSubstitute] 是最该用的字幕没读到，拿别的字幕顶上的，这一项不存 */
+private class Found(val lyrics: Lyrics, val gap: LyricGap?, val isSubstitute: Boolean = false)
 
 private class Asked(val atMs: Long, val isFailed: Boolean)
 

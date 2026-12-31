@@ -497,6 +497,9 @@ class MusicCore internal constructor(
 
     // region 观察
 
+    /** 观察到的要晚一步，换账号时要知道这一刻的 */
+    val currentAccounts: AccountsState get() = accounts.value
+
     fun observeAccounts(onChange: (AccountsState) -> Unit): Subscription =
         Subscription(scope.launch { accounts.collect { onChange(it) } })
 

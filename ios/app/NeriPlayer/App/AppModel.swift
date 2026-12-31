@@ -108,7 +108,7 @@ final class AppModel {
     @ObservationIgnored private var needsLikesSync = false
     @ObservationIgnored private var isFavoriting = false
     /// 刚导入设置，还能撤销，红心先不对，也先不自动同步
-    @ObservationIgnored lazy var likesHold = LikesHold { [weak self] in
+    @ObservationIgnored lazy var likesHold = LikesHold(store: .standard) { [weak self] in
         self?.servers.holdLikes(true)
         self?.core.sync.hold(on: true)
     } onEnd: { [weak self] in
@@ -218,6 +218,7 @@ final class AppModel {
         }
         // 接着放还是从头放，要在读上次的列表之前就告诉它
         applyPlayback(reload: false)
+        likesHold.resume()
         do {
             try await core.setFavoriteTarget(target: settings.favoriteTarget)
             try await core.start()
@@ -227,7 +228,8 @@ final class AppModel {
             surfaces?.updateActivity()
             return
         }
-        servers.setSyncsLikes(settings.syncsServerLikes)
+        likesHold.settle(with: core.signedIn)
+        if !likesHold.isOn { servers.setSyncsLikes(settings.syncsServerLikes) }
         knownFavorites = try? await core.localFavoriteKeys()
         // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
         await lan.load()
@@ -396,6 +398,8 @@ final class AppModel {
         let isNewBilibili = state.bilibili != nil && state.bilibili?.userId != accounts.bilibili?.userId
         let isNewLogin = state.netease != nil && state.netease?.isExpired == false && (state.netease?.userId != accounts.netease?.userId || accounts.netease?.isExpired == true || needsLikesSync)
         accounts = state
+        // 启动时账号还没读出来，不能当成都退出了
+        if isReady { likesHold.settle(with: core.signedIn) }
         // 登录以后才读得到视频自己的字幕
         if isNewBilibili, player.song?.platform == .bilibili { lyrics.contentChanged() }
         if isNewLogin { Task { await syncLikes() } }
@@ -500,6 +504,7 @@ final class AppModel {
             } else { AppLog.app.notice("synced with \(item.target.name, privacy: .public)") }
         }
         syncConnections = list
+        if isReady { likesHold.settle(with: core.signedIn) }
     }
 
     /// 恢复来的仓库是公开的，要用户答应了才开始同步。每次打开应用只提醒一回，同步页上一直写着
@@ -875,10 +880,23 @@ final class AppModel {
         }
     }
 
+    /// 撤销导入时有的账号没能换回来，自己点的同步也先不做，会对到别人那里
+    func refusesSync() -> Bool {
+        guard likesHold.isStuck else { return false }
+        // 把不是自己的那个退出就好了，账号都列在设置的第一页
+        show("有的账号没能换回来，自动同步先停着", symbol: "exclamationmark.triangle", action: .init(title: "查看") {
+            (Router.shared.tab, Router.shared.settingsPath) = (.settings, [])
+        })
+        return true
+    }
+
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
         // 自己点的不用等“撤销”过去，但正在换账号时不知道会对到谁那里
-        if isManual { await likesHold.settled() }
+        if isManual {
+            await likesHold.settled()
+            if refusesSync() { return }
+        }
         guard settings.favoriteTarget != .local, let account = accounts.netease, isManual || (!account.isExpired && !likesHold.isOn) else { return }
         needsLikesSync = false
         do {
