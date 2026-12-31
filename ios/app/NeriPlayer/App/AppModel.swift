@@ -32,6 +32,24 @@ struct Toast: Equatable, Identifiable {
     static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
 }
 
+/// 每次打开应用只说一回的提示。没人在看时先欠着，回到前台再说；没看清就被别的提示盖掉的不算说过
+struct OnceNotice {
+    private var isOwed = false
+    private var isDone = false
+
+    mutating func owe() { isOwed = !isDone }
+
+    /// 现在该不该说。`isTrue` 是事情还是不是这样，已经处理好的就不用说了
+    mutating func take(isSeen: Bool, isTrue: Bool) -> Bool {
+        guard isOwed, isSeen else { return false }
+        isOwed = false
+        isDone = isTrue
+        return isTrue
+    }
+
+    mutating func missed() { (isOwed, isDone) = (true, false) }
+}
+
 /// 应用的根状态，界面从环境里拿它
 @Observable
 final class AppModel {
@@ -103,7 +121,7 @@ final class AppModel {
     /// 收藏和取消收藏过几次网易云的歌单，媒体库里那一列要跟着变
     private var neteaseSubscriptions = 0
     @ObservationIgnored private var knownFavorites: Set<String>?
-    @ObservationIgnored private var hasAskedPublic = false
+    @ObservationIgnored private var publicNotice = OnceNotice()
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
     @ObservationIgnored private var isFavoriting = false
@@ -500,19 +518,26 @@ final class AppModel {
         for item in list where !item.isRunning {
             guard syncConnections.first(where: { $0.target == item.target })?.isRunning == true else { continue }
             if let trouble = item.trouble {
-                askAboutPublicRepository(trouble)
+                if trouble == .publicRepository { publicNotice.owe() }
                 AppLog.app.error("sync with \(item.target.name, privacy: .public) failed: \(trouble.name, privacy: .public)")
             } else { AppLog.app.notice("synced with \(item.target.name, privacy: .public)") }
         }
         syncConnections = list
         if isReady { likesHold.settle(with: core.signedIn) }
+        askAboutPublicRepository(isSeen: UIApplication.shared.applicationState == .active)
     }
 
-    /// 恢复来的仓库是公开的，要用户答应了才开始同步。每次打开应用只提醒一回，同步页上一直写着
-    private func askAboutPublicRepository(_ trouble: SyncTrouble) {
-        guard trouble == .publicRepository, !hasAskedPublic else { return }
-        hasAskedPublic = true
-        show("GitHub 仓库是公开的，同步先停着", symbol: "exclamationmark.triangle", action: .init(title: "查看") { Router.shared.reveal(.sync) })
+    /// 恢复来的仓库是公开的，要用户答应了才开始同步，同步页上一直写着。在后台同步时才发现的，等回到前台再说
+    func askAboutPublicRepository(isSeen: Bool) {
+        guard publicNotice.take(isSeen: isSeen, isTrue: syncConnections.contains { $0.trouble == .publicRepository }) else { return }
+        show(
+            "GitHub 仓库是公开的，同步先停着", symbol: "exclamationmark.triangle",
+            action: .init(title: "查看") { [weak self] in
+                self?.dismissToast()
+                Router.shared.reveal(.sync)
+            },
+            detail: .init(onReplaced: { [weak self] in self?.publicNotice.missed() })
+        )
     }
 
     private func networkChanged(online: Bool, cellular: Bool) {
