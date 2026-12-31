@@ -209,7 +209,7 @@ final class ModsModel {
     }
 
     /// 没有选歌单时按 `name` 先建一张
-    func add(_ songs: [Song], to playlist: CollectionRef?, or name: String, in source: ModSource) {
+    func add(_ songs: [Song], to playlist: CollectionRef?, or name: String, in source: ModSource, done: @escaping () -> Void = {}) {
         app?.perform {
             let target = if let playlist { playlist } else { try await self.createPlaylist(in: source, name: name) }
             let result = try await self.core.sources.add(ref: target, songs: songs)
@@ -218,6 +218,7 @@ final class ModsModel {
                 self.app?.show("这个音源里没有找到同一首歌", symbol: "exclamationmark.triangle")
             } else if result.missing == 0 {
                 self.app?.show("已添加 \(Int(result.added)) 首到「\(target.title)」")
+                done()
             } else {
                 self.app?.show("已添加 \(Int(result.added)) 首，还有 \(Int(result.missing)) 首没有找到", symbol: "info.circle")
             }

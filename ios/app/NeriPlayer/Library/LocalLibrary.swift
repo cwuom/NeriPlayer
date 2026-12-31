@@ -104,6 +104,14 @@ final class LocalLibrary {
         return root.appending(path: path)
     }
 
+    /// 音频文件里自带的封面，全屏看图时用；`saveCover` 存下来的那份缩小过。换过的封面不从文件里取。
+    /// 图再大也只解到 2048 像素，太大的就看存下来的那份
+    func embeddedCover(of song: Song) async -> UIImage? {
+        guard song.coverUrl?.wholeMatch(of: /local-cover:[0-9a-f]+\.jpg/) != nil, let file = try? await registeredFile(for: song) else { return nil }
+        guard let data = await LocalScanner.artwork(at: file), data.count <= 16 << 20 else { return nil }
+        return await ImagePipeline.decode(data, pixels: 2048)
+    }
+
     /// 要改写的文件，只在内容还是登记时的那份才返回。对不上时先扫描：只是挪了位置就跟过去，
     /// 原地换了内容就报错，免得把这首歌的信息写进另一首。`stamp` 是用户开始改的时候那份文件的
     func unchangedFile(for song: Song, since stamp: String? = nil) async throws -> URL? {

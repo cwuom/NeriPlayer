@@ -1074,6 +1074,12 @@ class MusicCore internal constructor(
     }
 
     @Throws(NeriException::class, CancellationException::class)
+    suspend fun addFavorites(songs: List<Song>): FavoritesAdded = guarded { hearts.addAll(songs.filterNot { it.isBorrowed }) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun undoFavorites(added: FavoritesAdded) = guarded { hearts.takeBack(added) { history.undo(it, Database.FAVORITES_ID) } }
+
+    @Throws(NeriException::class, CancellationException::class)
     suspend fun playlists(): List<LocalPlaylist> = guarded { library.playlists() }
 
     /** 按这张歌单记住的排序方式排好 */

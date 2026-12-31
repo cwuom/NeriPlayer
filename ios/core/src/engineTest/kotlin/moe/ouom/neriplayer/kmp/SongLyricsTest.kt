@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.kmp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.app.LyricMatch
@@ -10,11 +12,14 @@ import moe.ouom.neriplayer.kmp.app.SongLyrics
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.lyrics.LyricLine
 import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
+import moe.ouom.neriplayer.kmp.lyrics.LyricWord
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
+import moe.ouom.neriplayer.kmp.lyrics.wordTimedLrc
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
@@ -38,6 +43,19 @@ class SongLyricsTest {
         assertEquals(first, lyrics.load(song("1"), null))
         assertEquals(asked, http.requests.size)
         assertEquals(LyricSource.FILE, lyrics.load(song("1"), LyricTexts("[00:02.00]文件里的词")).source)
+    }
+
+    /** 写出去的时间已经提前过，自己再读回来，每个字还是在同一个时刻亮 */
+    @Test
+    fun wordTimedLyricsCanLeaveAsAnLrcFile() = runTest {
+        val words = listOf(LyricWord("春", 1_000, 1_500), LyricWord("风", 1_500, 2_500))
+        val timed = Lyrics(listOf(LyricLine("春风", 1_000, 2_500, words, translation = "不导出"), LyricLine("吹", 4_000, 5_000)), isSynced = true)
+        val file = assertNotNull(wordTimedLrc(timed, 500))
+        assertEquals("[nerishift:500]\n[00:00.50]<00:00.50>春<00:01.00>风<00:02.00>\n[00:03.50]吹", file)
+        val reloaded = lyrics.load(song("1.mp3", platform = Platform.LOCAL), LyricTexts(file))
+        assertEquals(listOf(500L, 3_500L), reloaded.lines.map { it.startMs })
+        assertEquals(listOf(LyricWord("春", 500, 1_000), LyricWord("风", 1_000, 2_000)), reloaded.lines.first().words)
+        assertNull(wordTimedLrc(Lyrics(listOf(LyricLine("吹", 4_000, 5_000)), isSynced = true), 0))
     }
 
     @Test

@@ -103,6 +103,7 @@ final class AppModel {
     @ObservationIgnored private var knownFavorites: Set<String>?
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
+    @ObservationIgnored private var isFavoriting = false
     /// 刚导入设置，还能撤销，红心先不对，也先不自动同步
     @ObservationIgnored lazy var likesHold = LikesHold { [weak self] in
         self?.servers.holdLikes(true)
@@ -370,8 +371,11 @@ final class AppModel {
 
     private func accountsChanged(_ state: AccountsState) {
         // 换了人要读，登录失效以后重新登录的同一个人也要读，不然红心一直是灭的
+        let isNewBilibili = state.bilibili != nil && state.bilibili?.userId != accounts.bilibili?.userId
         let isNewLogin = state.netease != nil && state.netease?.isExpired == false && (state.netease?.userId != accounts.netease?.userId || accounts.netease?.isExpired == true || needsLikesSync)
         accounts = state
+        // 登录以后才读得到视频自己的字幕
+        if isNewBilibili, player.song?.platform == .bilibili { lyrics.contentChanged() }
         if isNewLogin { Task { await syncLikes() } }
     }
 
@@ -497,6 +501,7 @@ final class AppModel {
         downloads.networkChanged(online: online, cellular: cellular)
         if online {
             core.player.onNetworkAvailable()
+            lyrics.networkReturned()
             if needsLikesSync { Task { await syncLikes() } }
         }
         together.networkChanged(online: online)
@@ -658,11 +663,12 @@ final class AppModel {
     }
 
     /// 只移出媒体库，文件留在原处，可以马上撤销
-    func removeFromLibrary(_ songs: [Song]) {
+    func removeFromLibrary(_ songs: [Song], done: @escaping () -> Void = {}) {
         let keys = songs.filter { $0.relativePath != nil }.map(\.key)
         perform {
             let hidden = try await self.core.hideLocalSongs(keys: keys)
             guard hidden.count > 0 else { return self.show("这些歌曲来自其他歌单，请到对应的歌单里移除", symbol: "info.circle") }
+            done()
             self.show("已从本地库移除 \(Int(hidden.count)) 首歌曲", action: .init(title: "撤销") {
                 self.perform {
                     try await self.core.unhideLocalSongs(hidden: hidden)
@@ -708,16 +714,61 @@ final class AppModel {
         perform { try await self.setFavorite(song, wanted) }
     }
 
-    func playNext(_ songs: [Song]) {
-        if let reason = songs.refusal { return refuse(reason) }
-        core.player.playNext(songs: songs.filter { $0.blockedReason == nil })
-        show("接下来播放", symbol: "text.line.first.and.arrowtriangle.forward")
+    /// 一首都没加进去时返回 false，选好的歌要留着
+    @discardableResult
+    func playNext(_ songs: [Song]) -> Bool {
+        queue(songs) { core.player.playNext(songs: $0) } said: { show("接下来播放", symbol: "text.line.first.and.arrowtriangle.forward") }
     }
 
-    func enqueue(_ songs: [Song]) {
-        if let reason = songs.refusal { return refuse(reason) }
-        core.player.append(songs: songs.filter { $0.blockedReason == nil })
-        show("已加入播放列表", symbol: "text.append")
+    @discardableResult
+    func enqueue(_ songs: [Song]) -> Bool {
+        queue(songs) { core.player.enqueue(songs: $0) } said: { show("已加入播放列表", symbol: "text.append") }
+    }
+
+    /// `add` 返回局域网房间没收的有几首
+    private func queue(_ songs: [Song], add: ([Song]) -> Int32, said: () -> Void) -> Bool {
+        if let reason = songs.refusal {
+            refuse(reason)
+            return false
+        }
+        let playable = songs.filter { $0.blockedReason == nil }, mayQueue = core.player.canQueue
+        let refused = Int(add(playable))
+        guard mayQueue else { return false }
+        if refused > 0 { show("有 \(refused) 首歌没能放进房间", symbol: "exclamationmark.triangle") } else { said() }
+        return refused < playable.count
+    }
+
+    /// 一次收藏选中的歌，可以整次撤销。有没收下的就不调用 `done`，还能再试一次
+    func favorite(_ songs: [Song], done: @escaping () -> Void) {
+        guard !isFavoriting else { return }
+        isFavoriting = true
+        perform {
+            defer { self.isFavoriting = false }
+            let result = try await self.core.addFavorites(songs: songs)
+            // 只收藏到网易云的不进本机歌单，在这里接着下
+            if self.settings.download.autoFavorites, !result.cloudOnly.isEmpty { self.downloads.add(result.cloudOnly, wifiOnly: true) }
+            if result.failed > 0 {
+                self.showRefused(added: result.added, failed: result.failed, reason: result.reason)
+            } else {
+                done()
+                if result.added == 0 { self.show("选中的歌都已经收藏过了", symbol: "info.circle") } else {
+                    self.show("已收藏 \(Int(result.added)) 首歌", symbol: "heart.fill", action: .init(title: "撤销") { self.undo(result) })
+                }
+            }
+            if self.settings.favoriteTarget == .both { Task { await self.syncLikes() } }
+        }
+    }
+
+    private func undo(_ favorites: FavoritesAdded) {
+        perform {
+            try await self.core.undoFavorites(added: favorites)
+            self.show("已撤销", symbol: "arrow.uturn.backward")
+            if self.settings.favoriteTarget == .both { await self.syncLikes() }
+        }
+    }
+
+    private func showRefused(added: Int32, failed: Int32, reason: String) {
+        show(reason.isEmpty ? "新增 \(added) 首，还有 \(failed) 首没加上，请稍后再试" : "网易云拒绝添加 \(failed) 首：\(reason)", symbol: "exclamationmark.triangle")
     }
 
     /// 模组说放不了，照它写的原因告诉用户
@@ -761,17 +812,15 @@ final class AppModel {
     var neteaseEditCount: Int { neteaseEdits.values.reduce(0, +) + cloudLikeEdits + neteaseSubscriptions }
 
     /// `target` 为空时加进网易云的“我喜欢的音乐”
-    func copyToNetease(_ songs: [Song], target: CollectionRef?) {
+    func copyToNetease(_ songs: [Song], target: CollectionRef?, done: @escaping () -> Void = {}) {
         let name = target?.title ?? String(localized: "我喜欢的音乐")
         show("正在收藏到「\(name)」", symbol: "icloud.and.arrow.up")
         perform {
             let report = try await self.core.likes.addSongs(songs: songs, playlistId: target?.id ?? "")
             if report.added > 0 { self.neteaseEdits[target?.id ?? "", default: 0] += 1 }
-            if report.failed > 0, !report.reason.isEmpty {
-                self.show("网易云拒绝添加 \(report.failed) 首：\(report.reason)", symbol: "exclamationmark.triangle")
-            } else if report.failed > 0 {
-                self.show("新增 \(report.added) 首，还有 \(report.failed) 首没加上，请稍后再试", symbol: "exclamationmark.triangle")
-            } else if report.added == 0 {
+            if report.failed > 0 { return self.showRefused(added: report.added, failed: report.failed, reason: report.reason) }
+            if report.added + report.existing > 0 { done() }
+            if report.added == 0 {
                 self.show(report.existing > 0 ? "已同步到网易云，无需重复同步" : "没有可同步的歌曲", symbol: "info.circle")
             } else {
                 self.show("已收藏到「\(name)」，新增 \(report.added) 首")
@@ -804,10 +853,11 @@ final class AppModel {
         }
     }
 
-    func add(_ songs: [Song], to playlist: LocalPlaylist) {
+    func add(_ songs: [Song], to playlist: LocalPlaylist, done: @escaping () -> Void = {}) {
         perform {
             let added = try await self.core.addToPlaylist(id: playlist.id, songs: songs)
             self.show(added.intValue > 0 ? "已添加到「\(playlist.name)」" : "这些歌已经在「\(playlist.name)」里了")
+            done()
         }
     }
 }

@@ -1,3 +1,4 @@
+import NeriCore
 import Photos
 import SwiftUI
 
@@ -5,6 +6,15 @@ struct PictureRequest: Identifiable {
     let id = UUID()
     let references: [String]
     var index = 0
+    /// 这张图是哪首歌的封面，本机的歌能从文件里拿到更清楚的
+    var song: Song?
+}
+
+extension PictureRequest {
+    init?(coverOf song: Song?) {
+        guard let song, let cover = song.coverUrl else { return nil }
+        self.init(references: [cover], song: song)
+    }
 }
 
 /// 全屏看图：双指缩放、双击放大、下滑关闭、存到相册
@@ -15,6 +25,8 @@ struct PictureViewer: View {
     @State private var index: Int
     @State private var drag: CGFloat = 0
     @State private var isZoomed = false
+    /// 只在这一页留着，不进图片缓存，列表占的内存不变
+    @State private var embedded: UIImage?
 
     init(request: PictureRequest) {
         self.request = request
@@ -24,7 +36,7 @@ struct PictureViewer: View {
     var body: some View {
         let progress = min(1, abs(drag) / 300)
         TabView(selection: $index) {
-            ForEach(Array(request.references.enumerated()), id: \.offset) { item in ZoomablePicture(reference: item.element, isZoomed: $isZoomed).tag(item.offset) }
+            ForEach(Array(request.references.enumerated()), id: \.offset) { item in ZoomablePicture(reference: item.element, sharper: embedded, isZoomed: $isZoomed).tag(item.offset) }
         }
         .tabViewStyle(.page(indexDisplayMode: request.references.count > 1 ? .automatic : .never))
         .offset(y: drag)
@@ -40,6 +52,7 @@ struct PictureViewer: View {
             isEnabled: !isZoomed
         )
         .onChange(of: index) { isZoomed = false }
+        .task { if let song = request.song { embedded = await app.local.embeddedCover(of: song) } }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 10) {
                 button("square.and.arrow.down", "存到相册") { save() }
@@ -64,7 +77,9 @@ struct PictureViewer: View {
     private func save() {
         let reference = request.references[index]
         Task {
-            guard let image = await ImagePipeline.shared.original(reference) else { return app.show("图片没有下载下来", symbol: "photo") }
+            var found = embedded
+            if found == nil { found = await ImagePipeline.shared.original(reference) }
+            guard let image = found else { return app.show("图片没有下载下来", symbol: "photo") }
             do {
                 try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.creationRequestForAsset(from: image) }
                 app.show("已存到相册", symbol: "photo")
@@ -77,6 +92,7 @@ struct PictureViewer: View {
 
 struct ZoomablePicture: View {
     let reference: String
+    var sharper: UIImage?
     @Binding var isZoomed: Bool
     @State private var picture = Fetched<UIImage>()
     @State private var scale: CGFloat = 1
@@ -84,12 +100,12 @@ struct ZoomablePicture: View {
     @State private var offset = CGSize.zero
     @State private var settledOffset = CGSize.zero
 
-    private var image: UIImage? { picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: 1080) }, fetch: { await ImagePipeline.shared.original($0) }) }
+    private var image: UIImage? { sharper ?? picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: 1080) }, fetch: { await ImagePipeline.shared.original($0) }) }
 
     var body: some View {
         GeometryReader { proxy in
             Group {
-                if picture.hasFailed(reference) {
+                if sharper == nil, picture.hasFailed(reference) {
                     VStack(spacing: 16) {
                         Text("图片没有下载下来").foregroundStyle(.white.opacity(0.8))
                         Button("重试", systemImage: "arrow.clockwise") { picture.retry() }.buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.white)

@@ -116,6 +116,45 @@ struct ModLookTests {
         #expect(deck.target == 0 && deck.scroll == 0)
     }
 
+    /// 拖着的时候这首正好放完，松手不能把刚开始的下一首也跳过去
+    @Test func aSongThatEndsDuringADragIsNotSkipped() {
+        let deck = deck(at: 1)
+        deck.step = { _ in Issue.record("the new song was skipped") }
+        deck.grab(at: 0)
+        deck.pull(to: -150, width: 300)
+        deck.place(Self.songs[2], near: near(2))
+        // 换过来的就是拖出来的那张，接着滑到中间
+        #expect(deck.base == 1 && deck.target == 1 && deck.hasTurned)
+        deck.release(velocity: -900, width: 300)
+        #expect(deck.target == 1 && deck.scroll == 1)
+
+        // 往回拖着时换的是下一首，那张不在手里，留在原地换
+        deck.grab(at: 0)
+        deck.pull(to: 150, width: 300)
+        deck.place(Self.songs[3], near: near(3))
+        deck.release(velocity: 900, width: 300)
+        #expect(deck.base == 1 && deck.target == 1 && deck.scroll == 1)
+
+        // 再拖一次照常算数
+        var asked: [Bool] = []
+        deck.step = { asked.append($0) }
+        drag(deck, by: 150)
+        #expect(asked == [false])
+    }
+
+    /// 斜着往下拉是收起播放页，左右走得再远也不换歌
+    @Test(arguments: [(CGSize(width: -120, height: 200), false), (CGSize(width: -120, height: 60), true), (CGSize(width: 120, height: -120), false)])
+    func aSlantedPullDownKeepsTheSong(moved: CGSize, changes: Bool) {
+        let deck = deck(at: 2)
+        var isAsked = false
+        deck.step = { _ in isAsked = true }
+        deck.grab(at: 0)
+        deck.pull(to: moved.width, width: 300)
+        deck.end(moved: moved, velocity: 0, width: 300)
+        #expect(isAsked == changes && !deck.isHeld)
+        #expect((deck.target != 0) == changes)
+    }
+
     /// 不是拖出来的换歌，封面在原地渐变，不滑动
     @Test func otherChangesHappenInPlace() {
         let deck = deck(at: 1)
