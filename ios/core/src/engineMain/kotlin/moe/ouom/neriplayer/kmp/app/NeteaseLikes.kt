@@ -312,6 +312,7 @@ class NeteaseLikes internal constructor(
             netease.setLiked(songId.toString(), false, login.session)
             noteCloudEdit()
             saveWithdrawn(user, withdrawn(user) - songId)
+            dropAccepted(user, setOf(songId))
             if (songId in cloud) cloudOnly = user to cloud - songId
         }
         onChange()

@@ -661,7 +661,7 @@ class CloudSyncTest {
         assertTrue(phone.sync.savedTargets().github.isEmpty() && phone.sync.savedTargets().webDav.isEmpty())
         phone.logins().restore(imported)
         assertEquals("neri-sync", phone.sync.savedTargets().github[1])
-        assertEquals(listOf(true, true), phone.sync.currentConnections.map { it.hasLogin })
+        assertEquals(mapOf("WEBDAV" to false, "GITHUB" to true), phone.sync.currentConnections.associate { it.target.name to it.hasLogin }, "文件里只有 GitHub 的")
         assertEquals(listOf("GITHUB"), phone.sync.savedTargets().manual)
         phone.logins().rewind(before, imported)
         assertEquals(before, phone.logins().export())

@@ -188,7 +188,7 @@ internal class SongEditStore(private val context: LibraryContext) {
 
     private fun plain(shown: Song): Song = ShownLabels.original(shown).let { song -> renamed.value[song.key]?.let { song.copy(title = it.title) } ?: song }
 
-    suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.edit
+    suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.takeUnless { it.isUntouched }?.edit
 
     /** 歌词改到第几版了，没改过是 0 */
     suspend fun lyricRevision(key: String): Long = context.database.use { storedEdit(key) }?.lyricRevision ?: 0L
