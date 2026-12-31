@@ -111,6 +111,20 @@ class LyricsCacheTest {
         assertTrue(opened(japanese).read().hasTranslation)
     }
 
+    /** 旧版本存下的就是最该用的那条，这次它没读到、换别的字幕顶上，不能把它换掉 */
+    @Test
+    fun anOldSubtitleIsNotReplacedByAStandIn() = runBlocking {
+        signIn()
+        tracks = """{"id":1,"lan":"zh-Hans","lan_doc":"中文","subtitle_url":"//aisubtitle.hdslb.com/zh.json"},{"id":2,"lan":"zh-Hant","lan_doc":"中文（繁體）","subtitle_url":"//aisubtitle.hdslb.com/ja.json"}"""
+        assertEquals("中文字幕", opened().read().first)
+        forgetWhy()
+        down += "zh.json"
+        assertEquals("中文字幕", opened().read().first)
+        // 后来没有网，看到的也还是它
+        down += listOf("http", "others")
+        assertEquals("中文字幕", opened().read().first)
+    }
+
     @Test
     fun thePreferredSourceComesBack() = runBlocking {
         signIn()

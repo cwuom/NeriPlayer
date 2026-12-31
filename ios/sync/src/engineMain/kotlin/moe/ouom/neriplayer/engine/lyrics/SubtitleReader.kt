@@ -13,8 +13,11 @@ data class SubtitleTrack(val language: String, val name: String, val isAiGenerat
 
 /** 把哔哩哔哩的 CC 字幕当歌词用；选哪条轨道、怎么切行都和安卓一致 */
 class SubtitleReader(private val loadText: suspend (url: String) -> String?) {
-    /** [isWhole] 为 false 是有的轨道没读到，再读一次可能不一样。一条字幕都没有时 [lines] 是空的 */
-    class Result(val lines: List<LyricEntry>, val translation: List<LyricEntry>, val isWhole: Boolean)
+    /**
+     * [isWhole] 为 false 是有的轨道没读到，再读一次可能不一样。一条字幕都没有时 [lines] 是空的。
+     * [isSubstitute] 是最该用的那条没读到，拿后面的顶上来的
+     */
+    class Result(val lines: List<LyricEntry>, val translation: List<LyricEntry>, val isWhole: Boolean, val isSubstitute: Boolean = false)
 
     /**
      * [subtitle] 是播放接口里 subtitle 那一段的原文。[language] 空着就是自动，中文优先；
@@ -29,7 +32,8 @@ class SubtitleReader(private val loadText: suspend (url: String) -> String?) {
             if (lines.isEmpty()) continue
             val other = selectBiliTranslatedSubtitleTrack(track, tracks, aiSubtitleAllowed = usesAi)
             val translation = other?.let { cues(it.url) }.orEmpty()
-            return Result(lines, translation, isWhole = track == candidates.first() && (other == null || translation.isNotEmpty()))
+            val isSubstitute = track != candidates.first()
+            return Result(lines, translation, isWhole = !isSubstitute && (other == null || translation.isNotEmpty()), isSubstitute)
         }
         // 平台有时给的清单缺一截，那时说不准到底有没有
         return Result(emptyList(), emptyList(), isWhole = candidates.isEmpty() && list.optJSONArray("subtitles")?.length() == tracks.size)
