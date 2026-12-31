@@ -41,6 +41,8 @@
     <string name="home_favorite_playlist">เพิ่มเพลย์ลิสต์โปรด</string>
     <string name="home_unfavorited">นำออกจากรายการโปรดแล้ว</string>
     <string name="continue_playing_remove">นำออก</string>
+    <string name="home_continue_tab_music">เพลง</string>
+    <string name="home_continue_tab_podcast">พอดแคสต์</string>
     <string name="home_title_brand_loud">NeriPlayer!</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">สวัสดี NeriPlayer</string>

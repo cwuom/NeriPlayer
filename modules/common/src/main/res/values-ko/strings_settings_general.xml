@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">AMLL TTML 가사 우선, 단어별 품질 최상</string>
     <string name="settings_keep_last_playback_progress">마지막 재생 위치 유지</string>
     <string name="settings_keep_last_playback_progress_desc">다시 시작해도 이어서 재생</string>
-    <string name="settings_remember_long_form_playback_progress">긴 동영상 재생 위치 기억</string>
-    <string name="settings_remember_long_form_playback_progress_desc">15분이 넘는 항목에 적용되며 다른 기기에서도 유지됩니다</string>
+    <string name="settings_remember_long_form_playback_progress">재생 위치 기억</string>
+    <string name="settings_remember_long_form_playback_progress_desc">팟캐스트는 길이와 관계없이, 그 외에는 15분이 넘는 항목에 적용되며 다른 기기에서도 유지됩니다</string>
     <string name="settings_keep_playback_mode_state">재생 모드 유지</string>
     <string name="settings_keep_playback_mode_state_desc">다시 시작해도 반복과 셔플 유지</string>
     <string name="settings_stop_on_bluetooth_disconnect">블루투스 연결 해제 시 정지</string>
@@ -429,4 +429,5 @@
     <string name="settings_build_uuid">빌드 UUID</string>
     <string name="settings_version_debug_suffix">디버그 모드</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">끄면 홈, 라이브러리, 검색에서 NetEase 팟캐스트 관련 내용을 숨깁니다</string>
 </resources>

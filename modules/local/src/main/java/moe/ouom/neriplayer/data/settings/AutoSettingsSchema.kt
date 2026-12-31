@@ -128,6 +128,15 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Keyboard
         )
 
+        @AutoSetting(order = 49)
+        val neteasePodcastEnabled = autoSwitchSetting(
+            key = "netease_podcast_enabled",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.podcast_tab,
+            descriptionRes = CoreCommonR.string.settings_netease_podcast_desc,
+            icon = AutoSettingIcon.RecordVoiceOver
+        )
+
         @AutoSetting(order = 43)
         val usbDeviceAttachHandlingEnabled = autoSwitchSetting(
             key = "usb_device_attach_handling_enabled",

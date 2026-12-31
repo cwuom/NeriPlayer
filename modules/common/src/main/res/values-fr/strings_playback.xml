@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Aperçu du widget</string>
     <string name="player_notification_preparing">Préparation du service de lecture</string>
     <string name="player_continue">Reprendre</string>
+    <string name="player_resumed_at">Reprise à %1$s</string>
+    <string name="player_restart">Depuis le début</string>
     <string name="player_loud_volume_warning_title">Volume peut-être trop élevé</string>
     <string name="player_loud_volume_warning_message_observed">%1$s est à %2$d%% de volume. Crête : %3$.1f dBFS. Votre limite : %4$d dBFS (%5$s). Continuer ?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s est à %2$d%% de volume et peut atteindre %3$.1f dBFS. Votre limite : %4$d dBFS (%5$s). Continuer ?</string>

@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">AMLL TTMLを優先。単語同期の品質が最良</string>
     <string name="settings_keep_last_playback_progress">前回の再生位置を保持</string>
     <string name="settings_keep_last_playback_progress_desc">再起動後も続きから再生します</string>
-    <string name="settings_remember_long_form_playback_progress">長い動画の再生位置を記憶</string>
-    <string name="settings_remember_long_form_playback_progress_desc">15分超が対象。他の端末にも反映されます</string>
+    <string name="settings_remember_long_form_playback_progress">再生位置を記憶</string>
+    <string name="settings_remember_long_form_playback_progress_desc">ポッドキャストは長さを問わず、その他は15分超が対象。他の端末にも反映されます</string>
     <string name="settings_keep_playback_mode_state">再生モードを保持</string>
     <string name="settings_keep_playback_mode_state_desc">再起動後もリピートとシャッフルを保ちます</string>
     <string name="settings_stop_on_bluetooth_disconnect">Bluetooth切断で停止</string>
@@ -429,4 +429,5 @@
     <string name="settings_build_uuid">ビルドUUID</string>
     <string name="settings_version_debug_suffix">デバッグモード</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">オフにすると、ホーム・ライブラリ・検索でNetEaseのポッドキャストを表示しません</string>
 </resources>
