@@ -132,7 +132,7 @@ internal class HeartKeeper(
         val fresh = ids - library.neteaseFavorites().keys
         batches.update { it.plusElement(fresh) }
         try {
-            likes().forgetUploads(fresh, owner)
+            likes().prepareBatch(fresh, owner)
             return library.addFavorites(songs).also { likes().relight(fresh, owner) }
         } finally {
             batches.update { it.minusElement(fresh) }

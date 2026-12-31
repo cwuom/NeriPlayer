@@ -89,6 +89,9 @@ class NeteaseLikes internal constructor(
     /** 这次打开以后由同步传上去、那边原来没有的歌，按账号分开。撤销批量收藏时只取消这些 */
     private val uploaded = MutableStateFlow<Map<Long, Set<Long>>>(emptyMap())
 
+    /** 批量收藏之前本机已经取消、还没告诉网易云的歌。撤销那次收藏以后仍要去取消 */
+    private val unsent = MutableStateFlow<Map<Long, Set<Long>>>(emptyMap())
+
     /** 网易云明确不收的，只有手动同步时才再试。[refusedBy] 是当时的账号，换了人就不算 */
     private var refused = emptySet<Long>()
     private var refusedBy: Long? = null
@@ -153,6 +156,7 @@ class NeteaseLikes internal constructor(
         }) { left -= it }
         if (left.size < liked.size) noteCloudEdit()
         saveWithdrawn(login.userId, due intersect left)
+        dropAccepted(login.userId, liked - left)
         return left
     }
 
@@ -185,6 +189,7 @@ class NeteaseLikes internal constructor(
             cloudOnly = login.userId to if (liked) ids + songId else ids - songId
             justLit = login.userId to justLit(login.userId).let { if (liked && songId !in ids) it + songId else it - songId }
             if (liked) dropWithdrawals(login.userId, setOf(songId))
+            dropAccepted(login.userId, setOf(songId))
             noteCloudEdit()
         }
         onChange()
@@ -197,6 +202,7 @@ class NeteaseLikes internal constructor(
             withContext(Dispatchers.Default) {
                 val before = likedIds(login).toHashSet()
                 dropWithdrawals(login.userId, ids.toSet())
+                dropAccepted(login.userId, ids.toSet())
                 val missing = ids.filter { it !in before }
                 val result = if (missing.isEmpty()) null else add(login, likedPlaylist(login), missing, isLiked = true) { requireSentToNetease() }
                 val now = if (result == null) before else likedIds(login).toHashSet()
@@ -231,11 +237,11 @@ class NeteaseLikes internal constructor(
 
     /**
      * 撤销批量收藏以后，下次同步时把那一批传上去的从网易云取消。只留记号，不联网。
-     * 没传过的不动：那边要是有，就是原来就有的，或者别的设备点亮的
+     * 没传过的不动：那边要是有，就是原来就有的，或者别的设备点亮的。收藏之前就等着取消的，接着等
      */
     internal suspend fun withdrawLater(ids: Set<Long>, owner: Long?) = mutex.withLock {
         val user = login()?.userId?.takeIf { it == owner } ?: return@withLock
-        saveWithdrawn(user, withdrawn(user) + (ids intersect uploaded.value[user].orEmpty()))
+        saveWithdrawn(user, withdrawn(user) + (ids intersect uploaded.value[user].orEmpty() + unsent.value[user].orEmpty()))
         saveShared(user, shared(user) - ids)
     }
 
@@ -245,8 +251,18 @@ class NeteaseLikes internal constructor(
         if (marked.any(ids::contains)) saveWithdrawn(user, marked - ids)
     }
 
-    /** 这几首马上要批量收藏到本机。以前传过的不算这一批传的 */
-    internal fun forgetUploads(ids: Set<Long>, owner: Long) = uploaded.update { it + (owner to it[owner].orEmpty() - ids) }
+    /** 以前收下了还没在名单里见到的，这时已经又点过，不能再照那次的来 */
+    private suspend fun dropAccepted(user: Long, ids: Set<Long>) {
+        val waiting = accepted(user)
+        if (waiting.any(ids::contains)) saveAccepted(user, waiting - ids)
+    }
+
+    /** 这几首马上要批量收藏到本机。以前传过的不算这一批传的，断网时取消过、还没告诉网易云的先记下 */
+    internal suspend fun prepareBatch(ids: Set<Long>, owner: Long) {
+        uploaded.update { it + (owner to it[owner].orEmpty() - ids) }
+        val waiting = ids intersect (shared(owner) + withdrawn(owner))
+        unsent.update { it + (owner to it[owner].orEmpty() - ids + waiting) }
+    }
 
     /** 刚批量收藏到本机。断网时取消过的留着记号，不去掉的话下次同步会当成网易云那边取消的 */
     internal suspend fun relight(ids: Set<Long>, owner: Long) {
@@ -353,7 +369,8 @@ class NeteaseLikes internal constructor(
                 // 以重新读到的为准：没生效的歌一旦记成两边都有，下次会把本机收藏当成已取消而删掉
                 val now = likedIds(login).toHashSet()
                 confirmed += uploads.filter(now::contains)
-                saveAccepted(user, accepted(user) - now)
+                // 传的工夫里才出现的留到下次，那时才认得出本机后来取消了哪些
+                saveAccepted(user, accepted(user) - confirmed)
                 val missing = uploads.filter { it !in now }
                 val rejected = missing.filter { id -> result.rejections[id]?.interruptedBy == null && id in result.rejections }
                 val unanswered = missing.filter { it in result.failedIds && it !in rejected }

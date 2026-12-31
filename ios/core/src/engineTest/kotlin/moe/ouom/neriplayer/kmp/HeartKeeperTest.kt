@@ -429,6 +429,27 @@ class HeartKeeperTest {
         assertEquals(setOf(song("1").key, song("2").key), store.favoriteKeys())
     }
 
+    /** 断网时取消过一次，又跟着一批点亮了再撤销，回到的是已经取消、等着告诉网易云的样子 */
+    @Test
+    fun aPendingRemovalSurvivesABatchThatIsUndone() = runTest {
+        choose(FavoriteTarget.BOTH)
+        liked = listOf(1, 9)
+        for (isSyncedBetween in listOf(false, true)) {
+            hearts.set(song("1"), true)
+            likes.sync(retrySkipped = false)
+            likeCode = 500
+            runCatching { hearts.set(song("1"), false) }
+            likeCode = 200
+            val added = hearts.addAll(listOf(song("1"), song("2")))
+            if (isSyncedBetween) likes.sync(retrySkipped = false)
+            undo(added)
+            val before = likeRequests()
+            likes.sync(retrySkipped = false)
+            assertEquals(1, likeRequests() - before, "$isSyncedBetween")
+            assertFalse(song("1").key in store.favoriteKeys(), "$isSyncedBetween")
+        }
+    }
+
     /** 以前读到过、后来在别的设备上取消了的，这一批重新点亮，撤销时也要取消 */
     @Test
     fun aHeartRemovedElsewhereCountsAsNewInABatch() = runTest {

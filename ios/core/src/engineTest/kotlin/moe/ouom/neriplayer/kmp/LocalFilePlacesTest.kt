@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.kmp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -77,6 +78,27 @@ class LocalFilePlacesTest {
             store.syncLocalFiles(emptyList(), emptySet())
             assertTrue(store.recentlyPlayed(5).isEmpty())
         }
+    }
+
+    /** 等着读出来的歌没有位置可放，队列里记着的旧位置已经是别的歌。等的文件没了，别的都没变也要再对一遍 */
+    @Test
+    fun aWaitingSongIsNotPlayedFromItsOldPlace() = runTest {
+        store.syncLocalFiles(listOf(file("a.mp3", "甲", 10)), setOf("a.mp3"))
+        val song = store.localSongs().single()
+        assertEquals("b.mp3", store.leftoverPath(song.copy(id = "没登记的", relativePath = "b.mp3")))
+        assertNull(store.leftoverPath(song.copy(id = "没登记的")), "已经是甲的了")
+        val list = store.createPlaylist("跑步")
+        store.addToPlaylist(list, listOf(song))
+        assertFalse(store.hasSettledFiles(emptySet()))
+        store.hideLocalSongs(listOf(song.key))
+        store.syncLocalFiles(listOf(file("a.mp3", "乙", 20)), setOf("a.mp3", "b.mp3"), setOf(10L))
+        assertNull(store.leftoverPath(song))
+        assertNull(store.leftoverPath(song.copy(relativePath = "c.mp3")))
+        for (unread in listOf(setOf(10L), setOf(0L), setOf(10L, 30L))) assertFalse(store.hasSettledFiles(unread), "$unread")
+        for (unread in listOf(emptySet(), setOf(30L))) assertTrue(store.hasSettledFiles(unread), "$unread")
+        store.syncLocalFiles(emptyList(), setOf("a.mp3"))
+        assertTrue(titles(list).isEmpty())
+        assertFalse(store.hasSettledFiles(emptySet()))
     }
 
     /** 等的那个文件原来是别的歌，或者已经不在了，就不再留着 */

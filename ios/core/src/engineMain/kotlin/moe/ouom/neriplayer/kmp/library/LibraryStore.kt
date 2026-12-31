@@ -477,6 +477,15 @@ internal class LibraryStore(private val context: LibraryContext) {
         query("SELECT payload FROM songs WHERE platform = ? AND song_key NOT IN (SELECT song_key FROM local_songs) ORDER BY rowid", Platform.LOCAL.name) { it.getText(0) }
             .mapNotNull(::decodeSong).filter { it.relativePath in paths }
 
+    /** 没登记的歌，歌曲信息里记的位置。那里已经是别的歌，或者它自己在等着读出来时没有 */
+    suspend fun leftoverPath(song: Song): String? = song.relativePath?.takeIf { path ->
+        database.use { song.key !in lostFiles() && queryOne("SELECT 1 FROM local_songs WHERE relative_path = ?", path) { true } == null }
+    }
+
+    /** [unreadSizes] 是这次没读出来的文件的大小。等着的歌里有对不上的，说明它等的那个已经读出来或者不在了 */
+    suspend fun hasSettledFiles(unreadSizes: Set<Long>): Boolean =
+        UNKNOWN_SIZE !in unreadSizes && database.use { lostFiles().values.any { it !in unreadSizes } }
+
     /** 位置给了别的歌、自己可能挪到了一个还读不出来的文件里的歌，和它的大小。旧版本不认识这一项，不影响它读别的 */
     private fun Database.Session.lostFiles(): Map<String, Long> =
         value(KEY_LOST)?.let { runCatching { LenientJson.decodeFromString(LOST_FILES, it) }.getOrNull() }.orEmpty().filterKeys { registeredPath(it) == null }

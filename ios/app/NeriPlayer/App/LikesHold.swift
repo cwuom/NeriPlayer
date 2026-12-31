@@ -10,7 +10,7 @@ final class LikesHold {
     private var timer: Task<Void, Never>?
     private var works = 0
     /// 导入换上来、没能换回去的账号。记在磁盘上，重启以后也不照着它们去对，等它们都退出了再放开
-    private var strangers: Set<String> { didSet { store?.set(strangers.isEmpty ? nil : strangers.sorted(), forKey: Self.key) } }
+    private(set) var strangers: Set<String> { didSet { store?.set(strangers.isEmpty ? nil : strangers.sorted(), forKey: Self.key) } }
     private let store: UserDefaults?
     private static let key = "undo.strangers"
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -63,8 +63,11 @@ final class LikesHold {
         strangers.subtract(added)
     }
 
-    /// 账号整个换好了，之前停在一半的不算了
-    func release() { strangers = [] }
+    /// 导入成功以后调用，`chosen` 是文件里带着的，用户自己要用它们了。文件里没有的那几个还是别人的，接着停
+    func release(_ chosen: Set<String>, signedIn: Set<String>) { strangers = strangers.intersection(signedIn).subtracting(chosen) }
+
+    /// 导入之前还没换回去的那几个。撤销那次导入以后，它们又回来了
+    func keep(_ earlier: Set<String>, signedIn: Set<String>) { strangers.formUnion(earlier.intersection(signedIn)) }
 
     /// 启动时调用，上次没换完的接着停
     func resume() { if isStuck { onStart() } }
@@ -84,11 +87,18 @@ final class LikesHold {
 
 extension MusicCore {
     /// 现在登录着的账号、服务器和连着的同步。只用来认是不是同一个，存下的看不出是谁
-    var signedIn: Set<String> {
+    var signedIn: Set<String> { signedIn(from: nil) }
+
+    /// 给了 `restored` 时只算那次导入带来的
+    func signedIn(from restored: RestoredLogins?) -> Set<String> {
         let now = currentAccounts
-        let people = [("netease", now.netease), ("bilibili", now.bilibili), ("youtube", now.youtube)].compactMap { name, account in account.map { [name, $0.userId] } }
-        let servers = now.servers.map { ["server", $0.id, $0.address, $0.username] }
-        let targets = sync.currentConnections.map { ["sync", $0.target.name, $0.title, $0.username, $0.folder] }
+        let people = zip(PlatformLogins.shared.names, [("netease", now.netease), ("bilibili", now.bilibili), ("youtube", now.youtube)])
+            .filter { key, _ in restored?.platforms.contains(key) ?? true }
+            .compactMap { _, person in person.1.map { [person.0, $0.userId] } }
+        let servers = now.servers.filter { restored?.servers.contains($0.id) ?? true }.map { ["server", $0.id, $0.address, $0.username] }
+        // 只剩地址、连不上的不能和填好登录的算成同一个，不然导入时补上的令牌看不出来
+        let targets = sync.currentConnections.filter { restored?.targets.contains($0.target.name) ?? true }
+            .map { ["sync", $0.target.name, $0.title, $0.username, $0.folder] + ($0.hasLogin ? [] : ["address only"]) }
         return Set((people + servers + targets).map { parts in
             SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
         })

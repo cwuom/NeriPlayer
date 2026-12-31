@@ -79,6 +79,19 @@ import Testing
         #expect(!hold.isOn && !opened().isStuck)
     }
 
+    /// 又导入了一个文件，里面没有的那个还是别人的；撤销这次导入，原先没换回去的也一起回来
+    @Test func anotherImportOnlyReleasesWhatItBrings() async throws {
+        let hold = LikesHold(wait: .milliseconds(20)) {}
+        await #expect(throws: Refused.self) { try await hold.takeBack(["甲", "乙", "丙"]) { throw Refused() } }
+        let earlier = hold.strangers
+        hold.release(["乙", "新来的"], signedIn: ["甲", "乙", "新来的"])
+        #expect(hold.strangers == ["甲"], "丙已经被换掉了")
+        hold.release(["甲"], signedIn: ["甲", "乙"])
+        #expect(!hold.isStuck)
+        hold.keep(earlier, signedIn: ["甲", "乙"])
+        #expect(hold.strangers == ["甲", "乙"])
+    }
+
     /// 自己点的同步不等“撤销”过去，但要等账号换完
     @Test func aSyncTheUserAsksForWaitsUntilTheAccountsAreSettled() async throws {
         let hold = LikesHold(wait: .seconds(60)) {}

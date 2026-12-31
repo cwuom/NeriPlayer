@@ -548,6 +548,50 @@ class NeteaseLikesTest {
         assertEquals(setOf(1, 2), local())
     }
 
+    /** 传别的歌时它才出现在名单里，这时还没去取消，记号要留到下次 */
+    @Test
+    fun aLikeListedDuringAnUploadIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 1..3
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        like(2)
+        likes.setLiked(2, true)
+        store.setFavorite(song("2"), false)
+        like(3)
+        afterUpload = listOf(3, 2, 1)
+        likes.sync(retrySkipped = false)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1, 3), local())
+    }
+
+    /** 改成只收藏到网易云以后取消过、又点亮了的，换回两边一致时不能照以前的记号去取消 */
+    @Test
+    fun anOldLikeDoesNotCancelANewOne() = runTest {
+        store.ensureFavorites()
+        known = 1..2
+        val relight = listOf<suspend () -> Unit>(
+            { likes.setCloudOnly(2, true) }, { likes.likeAllCloudOnly(listOf(2), 7) },
+            // 先补上没取消成的，再在别的设备上点亮
+            { likes.withdraw(2); liked = listOf(1, 2); likes.loadCloud() }
+        )
+        for ((index, act) in relight.withIndex()) {
+            target = FavoriteTarget.BOTH
+            liked = listOf(1)
+            likes.sync(retrySkipped = false)
+            like(2)
+            likes.setLiked(2, true)
+            store.setFavorite(song("2"), false)
+            target = FavoriteTarget.NETEASE
+            afterUpload = listOf(2, 1)
+            act()
+            liked = listOf(2, 1)
+            target = FavoriteTarget.BOTH
+            likes.sync(retrySkipped = false)
+            assertEquals(setOf(1, 2), local(), "$index")
+        }
+    }
+
     /** 传到一半改成了只收藏到本机：剩下的几批、重试和单首补救都不能再发 */
     @Test
     fun switchingOffStopsTheRestOfTheUpload() = runTest {

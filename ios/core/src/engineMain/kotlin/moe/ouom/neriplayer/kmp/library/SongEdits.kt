@@ -59,8 +59,11 @@ internal data class StoredEdit(
     /** 在这台设备上改过又恢复原样的，和从来没改过的不一样 */
     val cleared: Set<EditedPart> = emptySet()
 ) {
-    /** 没有要存的。恢复原样但改过歌词的不算，版本号要留着，否则别的设备上的旧歌词又会合并回来 */
-    val isBlank: Boolean get() = edit == SongEdit() && lyricRevision <= 0L
+    /** 看起来和没改过的一样 */
+    val isUntouched: Boolean get() = edit == SongEdit() && lyricRevision <= 0L
+
+    /** 没有要存的。自己恢复原样的不算：不记着的话，恢复备份以后第一次同步分不出它和没改过的，云端的旧名字又会回来 */
+    val isBlank: Boolean get() = isUntouched && cleared.isEmpty()
 
     fun applyTo(song: Song): Song = song.copy(
         title = edit.title ?: title, artist = edit.artist ?: artist, coverUrl = edit.coverUrl ?: coverUrl
@@ -353,7 +356,7 @@ internal fun Database.Session.rewriteSong(key: String, stored: StoredEdit) {
 
 /** 把一首歌上的改动转给另一首。那首自己改过的不动，返回有没有转 */
 internal fun Database.Session.passEdit(from: String, to: String): Boolean {
-    val edit = storedEdit(from)?.takeIf { storedEdit(to) == null } ?: return false
+    val edit = storedEdit(from)?.takeIf { storedEdit(to)?.isUntouched != false } ?: return false
     val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", to) { it.getText(0) }?.let(::decodeSong) ?: return false
     val passed = edit.copy(title = song.title, artist = song.artist, coverUrl = song.coverUrl)
     putEdit(to, passed)

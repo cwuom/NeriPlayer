@@ -39,9 +39,10 @@ final class LocalLibrary {
             }
             let known = try await core.localFileStamps()
             let found = await LocalScanner.scan(root: root, covers: Self.covers, known: known)
+            let unread = Set(found.unreadSizes.map { KotlinLong(value: $0) })
             // 每次回到前台都会扫，没有变化就别惊动曲库
-            if found.changed.isEmpty, found.paths.isSuperset(of: known.keys) { return 0 }
-            try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths, unreadSizes: Set(found.unreadSizes.map { KotlinLong(value: $0) }))
+            if found.changed.isEmpty, found.paths.isSuperset(of: known.keys), try await !core.hasSettledFiles(unreadSizes: unread).boolValue { return 0 }
+            try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths, unreadSizes: unread)
             return found.changed.count
         }
         scanTask = task

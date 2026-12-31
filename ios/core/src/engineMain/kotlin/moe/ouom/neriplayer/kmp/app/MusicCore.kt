@@ -651,7 +651,7 @@ class MusicCore internal constructor(
         if (song.isStation) return servers.stationStream(song)
         if (song.platform == Platform.LOCAL) {
             // 队列里存的可能还是文件挪动之前的位置
-            val path = library.localPath(song.key) ?: hiddenPath(song) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
+            val path = library.localPath(song.key) ?: hiddenPath(song) ?: library.leftoverPath(song) ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
             return localStream(song, "${config.documentsPath}/$path")
         }
         library.download(song)?.let { record ->
@@ -1257,6 +1257,10 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun localFileStamps(): Map<String, String> = guarded { library.localFileStamps() }
+
+    /** 有歌在等的文件已经读出来或者不在了，这时文件没有变化也要对一遍 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun hasSettledFiles(unreadSizes: Set<Long>): Boolean = guarded { library.hasSettledFiles(unreadSizes) }
 
     /** [unreadSizes] 是这次没读出来的文件各有多大，0 是连大小都不知道 */
     @Throws(NeriException::class, CancellationException::class)
