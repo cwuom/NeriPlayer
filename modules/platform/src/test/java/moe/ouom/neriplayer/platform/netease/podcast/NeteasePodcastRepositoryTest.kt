@@ -221,6 +221,6 @@ class NeteasePodcastRepositoryTest {
         override fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String = programs ?: error("not expected")
         override suspend fun songDetail(songId: Long): String = error("not expected")
         override suspend fun searchRadios(keyword: String, limit: Int): String = error("not expected")
-        override fun searchPrograms(keyword: String, limit: Int): String = foundPrograms ?: error("not expected")
+        override fun searchPrograms(keyword: String, limit: Int, offset: Int): String = foundPrograms ?: error("not expected")
     }
 }

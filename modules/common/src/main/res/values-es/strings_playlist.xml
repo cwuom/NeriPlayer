@@ -58,4 +58,5 @@
         <item quantity="one">%d canción</item>
         <item quantity="other">%d canciones</item>
     </plurals>
+    <string name="playlist_last_played">Reproducido por última vez</string>
 </resources>

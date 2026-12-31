@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -65,7 +66,7 @@ class HomeBiliMusicOfflineTest {
         val env = HomeMajorSectionEnv(
             ui = ui, showContinue = false, showTrending = false, showRadar = false, showRecommended = false,
             showBiliMusic = cardEnabled, showOnlineFeeds = online, offlineMode = !online,
-            continueListState = rememberLazyListState(), radarPlaylistListState = rememberLazyListState(),
+            continueShelf = remember { HomeContinueShelfState() }, radarPlaylistListState = rememberLazyListState(),
             loadingText = "Loading", registerKey = { it }
         )
         LazyVerticalGrid(columns = GridCells.Fixed(2)) { addHomeBiliMusicBlock(env) }

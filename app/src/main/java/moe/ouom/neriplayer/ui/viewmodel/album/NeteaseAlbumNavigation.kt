@@ -6,13 +6,13 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
+import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import org.json.JSONObject
 
 /** 播客单集的专辑名其实是播客的名字，没有专辑可以打开。下载过的歌都没有专辑编号，歌手的同名专辑和单集分不开，入口留着 */
 internal fun isNeteaseAlbumNavigationSource(song: SongItem): Boolean {
-    if (!song.isLocalSong() && song.neteasePodcastNameOrNull() != null) return false
+    if (!song.isLocalSong() && song.isPodcastEpisode()) return false
     return song.channelId.equals("netease", ignoreCase = true) ||
         song.album.startsWith(PlayerManager.NETEASE_SOURCE_TAG) ||
         song.mediaUri?.contains("music.163.com", ignoreCase = true) == true

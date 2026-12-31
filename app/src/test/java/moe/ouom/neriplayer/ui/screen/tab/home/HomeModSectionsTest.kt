@@ -98,7 +98,7 @@ class HomeModSectionsTest {
 
     private fun env(mods: HomeMods) = HomeMajorSectionEnv(
         ui = HomeUiState(), showContinue = false, showTrending = false, showRadar = false, showRecommended = false, showBiliMusic = false,
-        showOnlineFeeds = true, onSongClick = { list, _ -> played += list.map { it.id } }, continueListState = LazyListState(),
+        showOnlineFeeds = true, onSongClick = { list, _ -> played += list.map { it.id } }, continueShelf = HomeContinueShelfState(),
         radarPlaylistListState = LazyListState(), loadingText = "", registerKey = { it }, mods = mods
     )
 

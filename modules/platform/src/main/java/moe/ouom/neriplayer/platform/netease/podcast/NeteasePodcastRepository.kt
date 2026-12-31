@@ -39,11 +39,14 @@ import moe.ouom.neriplayer.platform.netease.mapping.NeteasePodcastMapping
 
 private const val TAG = "NeteasePodcast"
 
-/** 发现页、搜索和首页每页取的电台数 */
+/** 发现页和首页每页取的电台数 */
 const val NETEASE_PODCAST_RADIO_PAGE_SIZE = 30
 
 /** 一期的响应有十几 KB，一页太多会超过客户端的响应大小上限 */
 const val NETEASE_PODCAST_PROGRAM_PAGE_SIZE = 100
+
+/** 搜单集时一次最多给 20 条，多要也只有这些，再多要就会漏掉中间的 */
+const val NETEASE_PODCAST_FOUND_PAGE_SIZE = 20
 private const val SUBSCRIPTION_PAGE_SIZE = 100
 
 /** 服务端一直说还有下一页时到这里为止，免得没完没了地取 */
@@ -112,9 +115,9 @@ class NeteasePodcastRepository(
         NeteasePodcastMapping.radios(requests.searchRadios(keyword, NETEASE_PODCAST_RADIO_PAGE_SIZE)).items
     }
 
-    suspend fun searchPrograms(keyword: String): List<NeteasePodcastProgram> = io {
-        NeteasePodcastMapping.searchedPrograms(requests.searchPrograms(keyword, NETEASE_PODCAST_RADIO_PAGE_SIZE)).items
-            .also(episodes::remember)
+    suspend fun searchPrograms(keyword: String, offset: Int = 0): NeteasePodcastPage<NeteasePodcastProgram> = io {
+        NeteasePodcastMapping.searchedPrograms(requests.searchPrograms(keyword, NETEASE_PODCAST_FOUND_PAGE_SIZE, offset))
+            .also { episodes.remember(it.items) }
     }
 
     /** 歌曲 [songId] 是哪一期，评论要用节目 id。不是播客的歌返回 null，找不到时抛出 404 */

@@ -58,4 +58,5 @@
         <item quantity="one">%d şarkı</item>
         <item quantity="other">%d şarkı</item>
     </plurals>
+    <string name="playlist_last_played">Son çalınan</string>
 </resources>
