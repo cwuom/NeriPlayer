@@ -169,4 +169,37 @@ struct OutsideTests {
         try await Task.sleep(for: .milliseconds(600))
         #expect(root.presentedViewController === player)
     }
+
+    // MARK: 别的页面
+
+    private static func feed(_ count: Int, next: String?) -> FeedPage {
+        let item = CollectionRef.make(platform: .youtube, kind: .playlist, id: "a", title: "甲", coverUrl: nil)
+        return FeedPage(sections: (0..<count).map { _ in DetailSection(kind: .other, collections: [item], songs: [], title: "推荐", more: nil) }, next: next, notice: nil)
+    }
+
+    /// 第一批一排能显示的都没有，后面还有，要接着取。一直没有就停下来，不能取个没完
+    @Test(arguments: [true, false]) func anEmptyFirstPageIsNotTheEnd(hasMore: Bool) async throws {
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        var asked: [String?] = []
+        let page = FeedHost { cursor in
+            asked.append(cursor)
+            // 第三批才有内容，或者永远没有
+            return hasMore && asked.count == 3 ? Self.feed(1, next: nil) : Self.feed(0, next: "\(asked.count)")
+        }
+        window.rootViewController = UIHostingController(rootView: page.environment(app).environment(Router.shared))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let expected = hasMore ? 3 : 5
+        for _ in 0..<150 where asked.count < expected { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(asked.count == expected)
+        #expect(Array(asked.prefix(3)) == [nil, "1", "2"])
+    }
+
+    private struct FeedHost: View {
+        let read: (String?) async throws -> FeedPage
+        @Namespace private var zoom
+
+        var body: some View { NavigationStack { YouTubeHomePage(zoom: zoom, read: read) } }
+    }
 }
