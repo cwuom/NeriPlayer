@@ -84,10 +84,10 @@ final class DownloadManager {
     private var isOnCellular = false
     var hold: Hold? { !isOnline ? .offline : isOnCellular && !settings.download.overCellular ? .wifiOnly : nil }
     func hold(for entry: Entry) -> Hold? { !isOnline ? .offline : isOnCellular && !allowsCellular(entry) ? .wifiOnly : nil }
-    /// 这几首里有在等的就给出原因。单独放行过的已经在下了，不能再说要等 Wi‑Fi。还没排进来的按设置里的算
+    /// 这几首里有在等的就给出原因。单独放行过的已经在下了，不能再说要等 Wi‑Fi。模组还没点头、没排进来的按设置里的算
     func hold(for songs: [Song]) -> Hold? {
         let keys = Set(songs.map(\.key)), entries = pending.filter { keys.contains($0.id) }
-        return entries.isEmpty ? hold : entries.lazy.compactMap { self.hold(for: $0) }.first
+        return entries.lazy.compactMap { self.hold(for: $0) }.first ?? (entries.count < keys.count ? hold : nil)
     }
     /// 有歌只等着 Wi-Fi。收藏时自动下的那些有自己的限制，设置里放开了流量也不走
     var isWaitingForWifi: Bool { isOnline && pending.contains { !$0.state.isFailed && hold(for: $0) == .wifiOnly } }

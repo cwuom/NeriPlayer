@@ -442,6 +442,7 @@ struct DownloadTests {
         #expect(queue.isWaitingForWifi)
         #expect(queue.hold(for: [first]) == nil, "放行过的已经在下了")
         #expect(queue.hold(for: [first, later]) == .wifiOnly && queue.hold(for: [song("9300000004")]) == .wifiOnly)
+        #expect(queue.hold(for: [first, song("9300000004")]) == .wifiOnly, "还有一首没排进来，它是要等的")
         queue.cancel([first.key])
         await transfers.waitForRequests(2)
         #expect(transfers.requests.last?.job.key == second.key && transfers.requests.last?.overCellular == true)
