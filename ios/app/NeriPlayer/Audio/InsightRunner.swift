@@ -35,11 +35,11 @@ final class InsightRunner {
         update()
     }
 
-    /// 把下载好的、还没有结论的歌都听一遍。全部看完返回真，中途被叫停或者太热返回假
+    /// 把下载好的、还没有结论的歌都听一遍。全部看完返回真，中途被叫停、太热或者在省电返回假
     func analyzeDownloads() async -> Bool {
         guard let records = try? await core.downloads() else { return false }
         for record in records {
-            guard !Task.isCancelled, ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return false }
+            guard !Task.isCancelled, !wakeup.isStrained else { return false }
             let file = DownloadManager.folder.appending(path: record.fileName)
             guard let duration = try? await AVURLAsset(url: file).load(.duration), duration.isNumeric else { continue }
             let durationMs = Int64(duration.seconds * 1000)

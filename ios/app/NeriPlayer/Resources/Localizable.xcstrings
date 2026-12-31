@@ -34245,6 +34245,94 @@
         }
       }
     },
+    "充电时分析下载的歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze downloads while charging"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電時分析下載的歌"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電中にダウンロードした曲を分析"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충전 중 다운로드한 곡 분석"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizar descargas al cargar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analisar downloads ao recarregar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser les téléchargements en charge"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads beim Laden analysieren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizza i download in carica"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Анализ скачанного при зарядке"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarjda indirilenleri analiz et"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analisis unduhan saat mengisi daya"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phân tích bài đã tải khi sạc"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วิเคราะห์เพลงที่ดาวน์โหลดตอนชาร์จ"
+          }
+        }
+      }
+    },
     "先按型号找到你的耳机，或者自己加一个频段，就能打开。": {
       "localizations": {
         "en": {
@@ -97857,90 +97945,90 @@
         }
       }
     },
-    "平时先用网易云音乐的标注，没有的歌由这台设备自己听一遍来判断；选本机分析时不再向平台查询。下载好的歌会在充电时提前分析好。全程不出声，也不上传。": {
+    "平时先用网易云音乐的标注，没有的歌由这台设备自己听一遍来判断；选本机分析时不再向平台查询。全程不出声，也不上传。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NetEase tags are used first, and this device listens to songs that have none. With on-device analysis the platform isn't asked. Downloaded songs are analyzed ahead of time while charging. It's silent and nothing is uploaded."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les tags NetEase sont utilisés d’abord ; cet appareil écoute les titres sans tag. En analyse locale, la plateforme n’est pas consultée. Les téléchargements sont analysés pendant la charge. En silence, sans rien envoyer."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuerst zählen NetEase-Tags, Songs ohne Tag hört dieses Gerät selbst an. Bei lokaler Analyse wird die Plattform nicht gefragt. Downloads werden beim Laden des Akkus analysiert. Stumm, nichts wird hochgeladen."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сначала берутся метки NetEase, а треки без них устройство прослушивает само. При анализе на устройстве платформа не запрашивается. Скачанные треки анализируются заранее во время зарядки. Всё беззвучно и без отправки данных."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Önce NetEase etiketleri kullanılır, etiketi olmayanları cihaz dinleyip belirler; cihazda analiz seçiliyse platforma sorulmaz. İndirilen şarkılar şarj sırasında önceden analiz edilir. Sessizce yapılır, hiçbir şey yüklenmez."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primero se usan las etiquetas de NetEase y este dispositivo escucha las canciones que no las tienen. Con el análisis local no se consulta a la plataforma. Las descargas se analizan mientras se carga el teléfono. Sin sonido y sin subir nada."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primeiro valem as classificações da NetEase; este dispositivo ouve as músicas sem classificação. Na análise local, a plataforma não é consultada. Downloads são analisados durante a recarga. Sem som e sem envio."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prima si usano le etichette di NetEase; il dispositivo ascolta i brani che non ne hanno. Con l'analisi locale la piattaforma non viene interrogata. I download vengono analizzati durante la ricarica. Senza suono e senza caricare nulla."
+            "value": "NetEase tags are used first, and this device listens to songs that have none. With on-device analysis the platform isn't asked. It's silent and nothing is uploaded."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "平時先用網易雲音樂的標註，沒有的歌由這台裝置自己聽一遍來判斷；選本機分析時不再向平台查詢。下載好的歌會在充電時提前分析好。全程不出聲，也不上傳。"
+            "value": "平時先用網易雲音樂的標註，沒有的歌由這台裝置自己聽一遍來判斷；選本機分析時不再向平台查詢。全程不出聲，也不上傳。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "通常はNetEase Cloud Musicのタグを使い、ない曲は端末が聴いて判定します。端末内分析を選ぶとサービスには問い合わせません。ダウンロード済みの曲は充電中に先に分析します。音は出ず、アップロードもしません。"
+            "value": "通常はNetEase Cloud Musicのタグを使い、ない曲は端末が聴いて判定します。端末内分析を選ぶとサービスには問い合わせません。音は出ず、アップロードもしません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "평소에는 NetEase Cloud Music의 태그를 먼저 사용하고, 태그가 없는 곡은 이 기기가 듣고 판정합니다. 기기 분석을 선택하면 플랫폼에 조회하지 않습니다. 다운로드한 곡은 충전 중에 미리 분석합니다. 소리가 나지 않고 업로드되지 않습니다."
+            "value": "평소에는 NetEase Cloud Music의 태그를 먼저 사용하고, 태그가 없는 곡은 이 기기가 듣고 판정합니다. 기기 분석을 선택하면 플랫폼에 조회하지 않습니다. 소리가 나지 않고 업로드되지 않습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero se usan las etiquetas de NetEase y este dispositivo escucha las canciones que no las tienen. Con el análisis local no se consulta a la plataforma. Sin sonido y sin subir nada."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeiro valem as classificações da NetEase; este dispositivo ouve as músicas sem classificação. Na análise local, a plataforma não é consultada. Sem som e sem envio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les tags NetEase sont utilisés d’abord ; cet appareil écoute les titres sans tag. En analyse locale, la plateforme n’est pas consultée. En silence, sans rien envoyer."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuerst zählen NetEase-Tags, Songs ohne Tag hört dieses Gerät selbst an. Bei lokaler Analyse wird die Plattform nicht gefragt. Stumm, nichts wird hochgeladen."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prima si usano le etichette di NetEase; il dispositivo ascolta i brani che non ne hanno. Con l'analisi locale la piattaforma non viene interrogata. Senza suono e senza caricare nulla."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала берутся метки NetEase, а треки без них устройство прослушивает само. При анализе на устройстве платформа не запрашивается. Всё беззвучно и без отправки данных."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce NetEase etiketleri kullanılır, etiketi olmayanları cihaz dinleyip belirler; cihazda analiz seçiliyse platforma sorulmaz. Sessizce yapılır, hiçbir şey yüklenmez."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Label NetEase dipakai dulu; lagu tanpa label disimak sendiri oleh perangkat ini. Jika memilih analisis di perangkat, platform tidak ditanya. Lagu unduhan dianalisis lebih dulu saat mengisi daya. Semuanya tanpa suara dan tanpa unggahan."
+            "value": "Label NetEase dipakai dulu; lagu tanpa label disimak sendiri oleh perangkat ini. Jika memilih analisis di perangkat, platform tidak ditanya. Semuanya tanpa suara dan tanpa unggahan."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trước hết dùng nhãn của NetEase, bài chưa có nhãn thì thiết bị tự nghe để đoán. Nếu chọn phân tích trên máy thì không hỏi nền tảng. Bài đã tải được phân tích sẵn trong lúc sạc. Không phát tiếng, không tải lên."
+            "value": "Trước hết dùng nhãn của NetEase, bài chưa có nhãn thì thiết bị tự nghe để đoán. Nếu chọn phân tích trên máy thì không hỏi nền tảng. Không phát tiếng, không tải lên."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ใช้ป้ายจาก NetEase ก่อน เพลงที่ไม่มีป้าย อุปกรณ์จะฟังเองแล้วประเมิน หากเลือกวิเคราะห์ในเครื่องจะไม่ถามแพลตฟอร์ม เพลงที่ดาวน์โหลดจะวิเคราะห์ล่วงหน้าตอนชาร์จ ไม่ออกเสียงและไม่อัปโหลด"
+            "value": "ใช้ป้ายจาก NetEase ก่อน เพลงที่ไม่มีป้าย อุปกรณ์จะฟังเองแล้วประเมิน หากเลือกวิเคราะห์ในเครื่องจะไม่ถามแพลตฟอร์ม ไม่ออกเสียงและไม่อัปโหลด"
           }
         }
       }

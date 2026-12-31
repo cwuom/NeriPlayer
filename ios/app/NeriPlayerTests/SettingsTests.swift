@@ -77,6 +77,14 @@ struct SettingsTests {
         #expect(settings.syncsOnWifiOnly)
     }
 
+    /// 更新以后照旧在充电时分析，单独关掉以后正在放的歌还是分析
+    @Test func analyzingWhileChargingCanBeTurnedOffAlone() {
+        var settings = SettingsCoder.decode(Data(#"{"findsMood":false}"#.utf8), fallback: InsightSettings())
+        #expect(!settings.findsMood && settings.analyzesWhileCharging)
+        settings.analyzesDownloads = false
+        #expect(settings.isOn && !settings.analyzesWhileCharging)
+    }
+
     @Test func resetBringsEverythingBackExceptTheWelcome() throws {
         let name = "test.reset.\(UUID())", store = try #require(UserDefaults(suiteName: name))
         defer { store.removePersistentDomain(forName: name) }
