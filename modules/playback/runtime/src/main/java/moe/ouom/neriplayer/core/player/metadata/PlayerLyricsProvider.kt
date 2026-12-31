@@ -46,7 +46,6 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfiden
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.lyrics.repository.LrcLibLyricsRepository
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
-import moe.ouom.neriplayer.platform.lyrics.matching.editableLyricMatchSourcePriority
 import moe.ouom.neriplayer.platform.lyrics.matching.extractPlainLyricsFromCollapsedTimedLyrics
 import moe.ouom.neriplayer.lyrics.parser.hasEditableLyricWordTiming
 import moe.ouom.neriplayer.platform.lyrics.matching.hasLrcTimestamp
@@ -1983,23 +1982,4 @@ object PlayerLyricsProvider {
         }
         return null
     }
-}
-
-private val automaticYouTubeExternalLyricSourceOrder = listOf(
-    EditableLyricMatchSource.KUGOU,
-    EditableLyricMatchSource.CLOUD_MUSIC,
-    EditableLyricMatchSource.QQ_MUSIC,
-    EditableLyricMatchSource.LRCLIB
-)
-
-private val automaticYouTubeExternalLyricSources = automaticYouTubeExternalLyricSourceOrder.toSet()
-
-private fun automaticExternalLyricMatchComparator(): Comparator<RankedEditableLyricMatch> {
-    return compareByDescending<RankedEditableLyricMatch> {
-        editableLyricMatchSourcePriority(it.candidate.source)
-    }
-        .thenByDescending { it.confidence.rank }
-        .thenBy { it.durationDeltaMs ?: Long.MAX_VALUE }
-        .thenByDescending { it.score }
-        .thenBy { it.candidate.title }
 }

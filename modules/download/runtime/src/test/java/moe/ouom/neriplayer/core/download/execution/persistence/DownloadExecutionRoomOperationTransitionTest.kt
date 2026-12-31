@@ -570,9 +570,9 @@ class DownloadExecutionRoomOperationTransitionTest {
 
     @Test
     fun `an automatic song that was already picked does not start once the phone is short of space`() = runTest {
-        fixture.upsert(request(testSong(1L)).copy(wifiOnly = true), "QUEUED", queueOrder = 1)
+        fixture.upsert(request(testSong(1L), userInitiated = false).copy(wifiOnly = true), "QUEUED", queueOrder = 1)
         fixture.upsert(request(testSong(2L)), "QUEUED", queueOrder = 2)
-        fixture.upsert(request(testSong(3L)).copy(wifiOnly = true), "RUNNING", queueOrder = 3)
+        fixture.upsert(request(testSong(3L), userInitiated = false).copy(wifiOnly = true), "RUNNING", queueOrder = 3)
 
         reportFreeSpace(gigabytes = 31)
         assertFalse(store.tryAcquireHostAdmission(context, "op-1", capacity = 3, nowMs = 1_000L, database = database))
