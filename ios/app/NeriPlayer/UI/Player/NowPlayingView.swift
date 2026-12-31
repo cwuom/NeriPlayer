@@ -84,8 +84,7 @@ private struct PlayerEvents: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if app.settings.look.keepsPlayerAwake { UIApplication.shared.isIdleTimerDisabled = true } }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+            .keepsScreenAwake(app.settings.look.keepsPlayerAwake)
             .onChange(of: app.player.hasSong) { _, hasSong in if !hasSong { dismiss() } }
             .onChange(of: router.opensLyrics, initial: true) { _, opens in
                 guard opens else { return }

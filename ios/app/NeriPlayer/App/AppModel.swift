@@ -55,6 +55,7 @@ final class AppModel {
     @ObservationIgnored let recognition: RecognitionModel
     @ObservationIgnored let mods: ModsModel
     @ObservationIgnored let servers: ServersModel
+    @ObservationIgnored let awake: ScreenAwake
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
@@ -153,6 +154,8 @@ final class AppModel {
         local.downloaded = { [weak downloads] in await downloads?.file(of: $0) }
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
+        awake = ScreenAwake { [player] in player.isAdvancing }
+        player.trackObservers.append { [awake] in awake.update() }
         insights = InsightRunner(core: core, player: player, cache: cache, local: local)
         lyrics = LyricsModel(core: core, player: player, settings: settings, local: local)
         core.content = settings.content.choices
