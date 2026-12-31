@@ -214,6 +214,44 @@ class CachedLyricSearchTest {
     }
 
     @Test
+    fun `a file that looks like a played song also gets the cached playlists of that song`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        val cloud = LyricPlace("云端歌单", LyricPlace.NETEASE, 11L)
+        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(1L, "纸船"), cloud))
+        val file = song(77L, "纸船", matchedLyric = "[00:01.00]纸船漂过清晨的河")
+
+        val hit = search().hits(library(file to "本地", netease(1L, "纸船") to "最近播放"), "清晨").single()
+
+        assertEquals(77L, hit.song.id)
+        assertEquals(listOf(LyricPlace("本地"), LyricPlace("最近播放"), cloud), hit.places)
+    }
+
+    @Test
+    fun `a full list still learns the other playlists of the songs in it`() {
+        fun copy(id: Long, number: Int) = song(id, "歌 $number", matchedLyric = "[00:01.00]清晨的第 $number 班车")
+        val first = List(50) { copy(it + 1L, it) to "甲" }
+        val second = listOf(copy(101L, 60) to "乙", copy(102L, 7) to "乙")
+
+        val hits = search().hits(library(*(first + second).toTypedArray()), "清晨的第")
+
+        assertEquals(50, hits.size)
+        assertEquals(listOf(LyricPlace("甲"), LyricPlace("乙")), hits.single { it.song.name == "歌 7" }.places)
+        assertEquals("songs that are not shown bring nothing", 1, hits.count { LyricPlace("乙") in it.places })
+    }
+
+    @Test
+    fun `in one playlist every version of a song is found, not only the first`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        writeLyrics(2L, "清晨的河上有纸船")
+        writeLyrics(3L, "没有对上的版本")
+        val versions = listOf(1L, 2L, 3L).map { LyricLibrarySong(netease(it, "纸船")) }
+
+        val hits = search().hits(LyricLibrary(versions.asSequence(), onlyThese = true), "清晨")
+
+        assertEquals(mapOf(1L to "纸船漂过清晨的河", 2L to "清晨的河上有纸船"), hits.associate { it.song.id to it.excerpt?.text })
+    }
+
+    @Test
     fun `cached playlists that cannot be read leave the songs that were found`() {
         writeLyrics(1L, "纸船漂过清晨的河")
         val search = CachedLyricSearch(directory, { throw SQLiteException() })

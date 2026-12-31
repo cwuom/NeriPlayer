@@ -52,7 +52,9 @@ internal class LyricSearchSources(
     /** 不能联网时为空 */
     val online: (suspend (words: String, key: String) -> OnlineLyricResult)?,
     /** 可以不等用户点就联网 */
-    val asksItself: Boolean = true
+    val asksItself: Boolean = true,
+    /** 歌名和歌手一样的几首也都留下，歌单里它们各占一行 */
+    val everyVersion: Boolean = false
 )
 
 /**
@@ -99,7 +101,8 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
             view = view.copy(step = LyricSearchStep.DONE)
         } else {
             // 本机没搜完整时，没有结果不代表真的没有，不能就这样把歌词发出去
-            askUntilAnswered(online, words, key, sources.asksItself && complete, otherMatches)
+            waitToAsk(sources.asksItself && complete, otherMatches)
+            while (!ask(online, words, key, sources.everyVersion)) requests.receive()
         }
         answered = question
     }
@@ -130,17 +133,6 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         return complete
     }
 
-    private suspend fun askUntilAnswered(
-        online: suspend (String, String) -> OnlineLyricResult,
-        words: String,
-        key: String,
-        asksItself: Boolean,
-        otherMatches: suspend () -> Boolean
-    ) {
-        waitToAsk(asksItself, otherMatches)
-        while (!ask(online, words, key)) requests.receive()
-    }
-
     private suspend fun waitToAsk(asksItself: Boolean, otherMatches: suspend () -> Boolean) {
         requests.tryReceive()
         if (!asksItself || view.hits.isNotEmpty() || otherMatches()) {
@@ -151,14 +143,19 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         }
     }
 
-    private suspend fun ask(online: suspend (String, String) -> OnlineLyricResult, words: String, key: String): Boolean {
+    private suspend fun ask(
+        online: suspend (String, String) -> OnlineLyricResult,
+        words: String,
+        key: String,
+        everyVersion: Boolean
+    ): Boolean {
         view = view.copy(step = LyricSearchStep.ASKING)
         val answer = online(words, key)
         if (answer.failed) {
             view = view.copy(step = LyricSearchStep.FAILED)
             return false
         }
-        val hits = (view.hits + answer.hits).withoutRepeats()
+        val hits = (view.hits + answer.hits).withoutRepeats(everyVersion)
         val nothingMore = hits.size == view.hits.size && answer.elsewhere == null
         view = LyricSearchView(LyricSearchStep.DONE, hits, answer.elsewhere, nothingMore)
         return true

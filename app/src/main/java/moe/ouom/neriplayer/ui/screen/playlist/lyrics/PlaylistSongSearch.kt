@@ -223,7 +223,8 @@ private class PlaylistLyricSource<T>(
         val lyrics by lazy { AppContainer.libraryLyrics }
         return LyricSearchSources(
             cached = { key -> flow { emitAll(lyrics.cached.search(library(), key)) } },
-            online = if (online) { words, key -> lyrics.online.search(library(), words, key) } else null
+            online = if (online) { words, key -> lyrics.online.search(library(), words, key) } else null,
+            everyVersion = true
         )
     }
 }

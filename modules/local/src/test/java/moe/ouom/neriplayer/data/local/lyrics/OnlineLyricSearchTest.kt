@@ -114,6 +114,16 @@ class OnlineLyricSearchTest {
     }
 
     @Test
+    fun `in one playlist every version of the song is found`() {
+        val versions = listOf(netease("纸船", "某人", 7L), netease("纸船", "某人", 8L)).mapIndexed { index, song -> song.copy(id = index + 1L) }
+        fun find(onlyThese: Boolean) = search(source("netease", candidate("纸船", "某人", 7L, "漂过清晨")))
+            .find(LyricLibrary(versions.asSequence().map { LyricLibrarySong(it) }, onlyThese = onlyThese), "漂过清晨").hits.map { it.song.id }
+
+        assertEquals(listOf(1L, 2L), find(onlyThese = true))
+        assertEquals("in the library they look the same", listOf(1L), find(onlyThese = false))
+    }
+
+    @Test
     fun `songs that only share the title are shown when nothing better is there`() {
         val source = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
         val cover = song("纸船", "翻唱的人") to "翻唱"

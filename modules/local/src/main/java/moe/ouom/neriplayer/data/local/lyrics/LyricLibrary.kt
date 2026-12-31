@@ -81,9 +81,18 @@ internal class LyricLibraryEntry(val song: SongItem) {
     fun toHit(excerpt: LyricExcerpt?, sameSong: Boolean = true) = LyricHit(song, places, excerpt, sameSong)
 }
 
-/** 下载过的歌和它的在线版本是两首，搜出来却完全一样，只留先给出的那首，几首各自所在的歌单都记在它上面 */
-fun List<LyricHit>.withoutRepeats(): List<LyricHit> =
-    onePer { it.song.stableKey() }.onePer { it.song.displayName() to it.song.displayArtist() }
+/**
+ * 下载过的歌和它的在线版本是两首，搜出来却完全一样，只留先给出的那首，几首各自所在的歌单都记在它上面
+ *
+ * [everyVersion] 用在一个歌单里：看起来一样的几首在列表里各占一行，每首都要留下
+ */
+fun List<LyricHit>.withoutRepeats(everyVersion: Boolean = false): List<LyricHit> {
+    val songs = onePer { it.song.stableKey() }
+    return if (everyVersion) songs else songs.onePer { it.song.shownAs() }
+}
+
+/** 结果里看得到的歌名和歌手 */
+internal fun SongItem.shownAs(): Pair<String, String> = displayName() to displayArtist()
 
 private fun <K> List<LyricHit>.onePer(key: (LyricHit) -> K): List<LyricHit> =
     groupBy(key).values.map { same -> if (same.size == 1) same.first() else same.first().alsoIn(same.drop(1).flatMap { it.places }) }

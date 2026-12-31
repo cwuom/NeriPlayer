@@ -123,7 +123,10 @@ class CachedLyricSearch(
         /** 曲库里有的歌按曲库的来：用户换过或清空了歌词的，不能又从缓存的歌单里带着旧歌词回来 */
         private val owned by lazy { library.entries.mapNotNullTo(HashSet()) { it.song.neteaseLyricId() } }
         private var hits = emptyList<LyricHit>()
-        private val placed = HashSet<Long>()
+
+        /** 结果里的歌各有哪些网易云编号。看起来一样的几首合成了一条，每首的编号都要记着 */
+        private val songIds = HashMap<Pair<String, String>, MutableSet<Long>>()
+        private val cachedPlaces = HashMap<Long, List<LyricPlace>>()
 
         fun shown(): List<LyricHit> = hits
 
@@ -144,27 +147,36 @@ class CachedLyricSearch(
 
         /** 曲库里的歌也可能在缓存的歌单里，比如只播放过、没收藏的。只补上在哪个歌单，歌词不从那里拿 */
         private suspend fun addCachedPlaces() {
-            val songIds = hits.mapNotNull { it.song.neteaseLyricId() }.filter { it in owned && placed.add(it) }
-            if (songIds.isEmpty()) return
-            val places = try {
-                cachedPlaylistSongs(songIds).groupBy({ it.song.neteaseLyricId() }, { it.place })
+            val unasked = songIds.values.flatten().distinct().filter { it in owned && it !in cachedPlaces }
+            if (unasked.isNotEmpty()) cachedPlaces += placesOf(unasked)
+            hits = hits.map { hit -> hit.alsoIn(songIds[hit.song.shownAs()].orEmpty().flatMap { cachedPlaces[it].orEmpty() }) }
+        }
+
+        private suspend fun placesOf(ids: List<Long>): Map<Long, List<LyricPlace>> {
+            val found = try {
+                cachedPlaylistSongs(ids).groupBy { it.song.neteaseLyricId() }
             } catch (error: SQLiteException) {
                 NPLogger.w(TAG, "Cached playlists could not be searched", error)
-                return
+                emptyMap()
             }
-            hits = hits.map { hit -> places[hit.song.neteaseLyricId()]?.let { hit.alsoIn(it.filterNotNull()) } ?: hit }
+            return ids.associateWith { id -> found[id].orEmpty().mapNotNull { it.place } }
         }
 
         private suspend fun add(songs: LyricLibrary, wanted: Set<String>) {
             for (entry in songs.entries) {
-                if (hits.size >= MAX_HITS) return
+                currentCoroutineContext().ensureActive()
+                if (!hasRoomFor(entry.song)) continue
                 val excerpt = entry.lyrics.firstNotNullOfOrNull { (lyricKey, song) ->
                     if (lyricKey in wanted) excerptOf(lyricKey, song) else null
-                }
-                if (excerpt != null) hits = (hits + entry.toHit(excerpt)).withoutRepeats()
-                currentCoroutineContext().ensureActive()
+                } ?: continue
+                hits = (hits + entry.toHit(excerpt)).withoutRepeats(library.onlyThese)
+                songIds.getOrPut(entry.song.shownAs()) { LinkedHashSet() } += listOfNotNull(entry.song.neteaseLyricId())
             }
         }
+
+        /** 够显示了以后不再加新的歌，只补上已有的歌还在哪些歌单，其余的不用再读歌词 */
+        private fun hasRoomFor(song: SongItem): Boolean =
+            hits.size < MAX_HITS || !library.onlyThese && song.shownAs() in songIds
 
         private fun excerptOf(lyricKey: String, song: SongItem): LyricExcerpt? {
             val tracks = neteaseIdOfKey(lyricKey)?.let { cache.tracksFor(song, it) } ?: song.storedLyricTracks()
