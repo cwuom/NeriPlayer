@@ -290,7 +290,7 @@ class SignInTest {
 
         val api = YouTubeApi(http)
         val restored = YouTubeAccount(http, api, { now }) { saved = it }.also { api.session = it }
-        restored.restore(stored)
+        restored.restore { stored }
         assertTrue("__Secure-3PSIDTS=new-$now" in assertNotNull(restored.pass(renew = false)).headers.getValue("Cookie"))
         restored.signOut()
         assertNull(saved)

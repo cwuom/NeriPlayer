@@ -14,8 +14,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -26,15 +29,18 @@ import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.engine.SyncFailure
 import moe.ouom.neriplayer.data.sync.engine.SyncProblem
+import moe.ouom.neriplayer.engine.youtube.YouTubeLogin
 import moe.ouom.neriplayer.kmp.app.CloudSync
 import moe.ouom.neriplayer.kmp.app.CoreConfig
 import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.app.decodeServers
 import moe.ouom.neriplayer.kmp.app.encodeServers
 import moe.ouom.neriplayer.kmp.app.LoginArchive
+import moe.ouom.neriplayer.kmp.app.RestoredLogins
 import moe.ouom.neriplayer.kmp.app.MusicCore
 import moe.ouom.neriplayer.kmp.app.SavedTargets
 import moe.ouom.neriplayer.kmp.app.SyncConnection
+import moe.ouom.neriplayer.kmp.app.SyncPace
 import moe.ouom.neriplayer.kmp.app.SyncTarget
 import moe.ouom.neriplayer.kmp.app.SyncTrouble
 import moe.ouom.neriplayer.kmp.library.Database
@@ -43,8 +49,13 @@ import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.HttpRequest
+import moe.ouom.neriplayer.kmp.net.HttpResponse
+import moe.ouom.neriplayer.kmp.net.HttpTransport
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
+import moe.ouom.neriplayer.kmp.youtube.YouTubeAccount
+import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 
 /** 一台装着应用的设备，[open] 相当于冷启动 */
 private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
@@ -93,7 +104,7 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
         watching.cancel()
     }
 
-    fun logins(onRestored: () -> Unit = {}) = LoginArchive(vault, library, sync, onRestored)
+    fun logins(swapYouTube: suspend (suspend () -> String?) -> Unit = { it() }, onRestored: suspend () -> Unit = {}) = LoginArchive(vault, library, sync, swapYouTube, onRestored)
 
     suspend fun names() = library.playlists().filterNot { it.isLocalFiles }.map { it.name }.toSet()
 }
@@ -158,6 +169,25 @@ class CloudSyncTest {
         phone.close()
     }
 
+    /** 只在 Wi-Fi 下同步时，同步到一半离开了 Wi-Fi 也一样停下；用户自己点的照常做完 */
+    @Test
+    fun leavingWifiDuringTheRunStopsTheRetries() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        lateinit var sync: CloudSync
+        sync = phone.automatic(this) { target ->
+            calls += target
+            sync.changePace(SyncPace.PAUSED)
+            Result.success(SyncResult(true, "", messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        assertEquals(1, calls.size)
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(3, calls.size)
+        phone.close()
+    }
+
     @Test
     fun aTargetSwitchedOffDuringTheRunStillGetsTheEditsLater() = runTest {
         val phone = Phone("手机")
@@ -218,6 +248,107 @@ class CloudSyncTest {
         assertEquals(both + both, calls)
         sync.syncEdits()
         assertEquals(4, calls.size)
+        phone.close()
+    }
+
+    /** 只让用 Wi-Fi 时，在移动网络上自己不去同步，自己点的照样同步，回到 Wi-Fi 马上补上 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun automaticSyncWaitsForWifiWhenAskedTo() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(backgroundScope) { target -> calls += target; Result.success(SyncResult(true, "ok")) }
+        sync.changePace(SyncPace.PAUSED)
+        sync.start()
+        runCurrent()
+        phone.library.createPlaylist("路上改的")
+        advanceTimeBy(60_000)
+        sync.syncHistory()
+        sync.syncIfStale()
+        sync.syncEdits()
+        runCurrent()
+        assertEquals(emptyList(), calls)
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(listOf(SyncTarget.GITHUB), calls)
+        sync.changePace(SyncPace.FULL)
+        testScheduler.advanceUntilIdle()
+        sync.syncEdits()
+        assertEquals(1, calls.count { it == SyncTarget.WEBDAV }, "攒下的改动只补一次")
+        phone.close()
+    }
+
+    /** 低电量模式里一首接一首地听、慢慢改歌单都不去同步，切到后台和回来时才同步 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun savingPowerOnlySyncsWhenLeavingAndComingBack() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(backgroundScope) { target -> calls += target; Result.success(SyncResult(true, "ok")) }
+        val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
+        // 自己点的排在前面的后面，等它做完就知道之前都同步过什么
+        suspend fun callsSoFar(): List<SyncTarget> {
+            runCurrent()
+            sync.run(SyncTarget.GITHUB)
+            return calls.dropLast(1).also { calls.clear() }
+        }
+        sync.changePace(SyncPace.SPARING)
+        sync.start()
+        advanceTimeBy(20_000)
+        assertEquals(both, callsSoFar(), "打开应用时")
+        phone.library.createPlaylist("听歌时改的")
+        runCurrent()
+        advanceTimeBy(60_000)
+        assertEquals(emptyList(), callsSoFar(), "改动停下来以后")
+        advanceTimeBy(11 * 60_000L)
+        sync.syncHistory()
+        assertEquals(emptyList(), callsSoFar(), "又听了一首")
+        sync.syncEdits()
+        assertEquals(both, callsSoFar(), "切到后台")
+        advanceTimeBy(11 * 60_000L)
+        sync.syncIfStale()
+        assertEquals(both, callsSoFar(), "回到应用")
+        sync.syncHistory()
+        assertEquals(emptyList(), callsSoFar(), "只听歌，没有改动")
+        sync.syncEdits()
+        assertEquals(both, callsSoFar(), "听过的歌切到后台时也要传")
+        sync.syncEdits()
+        assertEquals(emptyList(), callsSoFar(), "传过就不再传")
+        sync.syncHistory()
+        sync.changePace(SyncPace.FULL)
+        assertEquals(both, callsSoFar(), "关掉低电量模式以后补上")
+        phone.close()
+    }
+
+    /** 少同步的这一阵只听过歌，切到后台时没传成，恢复以后要补上，不能当成传过了 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun playsThatFailedToUploadAreStillOwed() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        var isOnline = true
+        val sync = phone.automatic(backgroundScope) { target ->
+            calls += target
+            if (isOnline || target == SyncTarget.GITHUB) Result.success(SyncResult(true, "ok")) else Result.failure(SyncFailure(SyncProblem.OFFLINE, "offline"))
+        }
+        val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
+        sync.changePace(SyncPace.SPARING)
+        // 先建好再启动。启动以后再建，等数据库的工夫启动那次同步就已经跑过了
+        phone.library.createPlaylist("先传一次")
+        sync.start()
+        sync.syncEdits()
+        assertEquals(both, calls)
+        isOnline = false
+        sync.syncHistory()
+        sync.syncEdits()
+        assertEquals(both + both, calls)
+        isOnline = true
+        sync.changePace(SyncPace.FULL)
+        runCurrent()
+        // 恢复时已经开始补了。自己点的排在它后面，等到它就知道前面的整轮都做完了
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(both + both + both + SyncTarget.GITHUB, calls)
+        sync.syncEdits()
+        assertEquals(7, calls.size, "都传到了，不再传")
         phone.close()
     }
 
@@ -500,7 +631,7 @@ class CloudSyncTest {
         val before = new.logins().export()
         var restored = 0
         val imported = old.logins().export()
-        new.logins { restored++ }.restore(imported)
+        assertEquals(RestoredLogins(setOf(MusicCore.KEY_NETEASE), setOf("a"), setOf("WEBDAV")), new.logins { restored++ }.restore(imported), "本来就连着的不是文件里的")
         assertEquals(listOf("WEBDAV"), new.sync.savedTargets().manual, "新连上的照原来的开关，已经连着的不动")
 
         assertEquals("{\"MUSIC_U\":\"old\"}", new.vault.read(MusicCore.KEY_NETEASE))
@@ -585,11 +716,14 @@ class CloudSyncTest {
         phone.sync.restoreTargets(SavedTargets(github = listOf("me", "mine", "lost"), webDav = listOf("https://example.test", "sync", "user", "lost")))
         phone.vault.write("sync_github_token", null)
         phone.vault.write("sync_webdav_password", null)
+        phone.sync.refresh()
+        assertEquals(listOf(false, false), phone.sync.currentConnections.map { it.hasLogin })
         val before = phone.logins().export()
         assertEquals(mapOf("GITHUB" to listOf("me", "mine"), "WEBDAV" to listOf("https://example.test", "sync", "user")), phone.sync.savedTargets().addresses)
         assertTrue(phone.sync.savedTargets().github.isEmpty() && phone.sync.savedTargets().webDav.isEmpty())
         phone.logins().restore(imported)
         assertEquals("neri-sync", phone.sync.savedTargets().github[1])
+        assertEquals(mapOf("WEBDAV" to false, "GITHUB" to true), phone.sync.currentConnections.associate { it.target.name to it.hasLogin }, "文件里只有 GitHub 的")
         assertEquals(listOf("GITHUB"), phone.sync.savedTargets().manual)
         phone.logins().rewind(before, imported)
         assertEquals(before, phone.logins().export())
@@ -613,6 +747,110 @@ class CloudSyncTest {
         val wanted = SavedTargets(webDav = listOf("https://other.test", "sync", "user", "secret"), manual = listOf("WEBDAV"))
         assertEquals(ErrorKind.STORAGE, assertFailsWith<NeriException> { phone.sync.restoreTargets(wanted) }.kind)
         assertEquals(before, phone.logins().export())
+        phone.close()
+    }
+
+    /** 上一版导出的登录信息照样能恢复，那时存的 YouTube 登录也认得，不用重新登录 */
+    @Test
+    fun loginsSavedByTheLastReleaseStillWork() = runBlocking {
+        val cookies = listOf("SID", "SAPISID", "APISID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO").joinToString(",") { "\"$it\":\"old\"" }
+        val youtube = "{\"auth\":{\"cookies\":{$cookies},\"xGoogAuthUser\":\"0\",\"origin\":\"https://music.youtube.com\",\"userAgent\":\"Mozilla/5.0\",\"savedAt\":1}," +
+            "\"visitor\":\"v\",\"session\":\"\"}"
+        fun quoted(text: String) = "\"${text.replace("\"", "\\\"")}\""
+        val saved = "{\"secrets\":{\"netease_cookies\":${quoted("{\"MUSIC_U\":\"old\"}")},\"youtube_login\":${quoted(youtube)}}," +
+            "\"profiles\":{\"netease_cookies\":\"旧昵称\"},\"sync\":{\"github\":[\"neri\",\"backup\",\"token\"]}}"
+        val phone = Phone("新手机")
+        phone.open()
+        val http = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("恢复登录不用联网")
+        }
+        val account = YouTubeAccount(http, YouTubeApi(http), { 1_000_000L }) { phone.vault.write(MusicCore.KEY_YOUTUBE, it) }
+        phone.logins(account::restore) { account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) } }.restore(saved)
+        assertEquals("{\"MUSIC_U\":\"old\"}", phone.vault.read(MusicCore.KEY_NETEASE))
+        assertEquals("旧昵称", phone.library.value("account_netease_cookies"))
+        assertEquals(youtube, phone.vault.read(MusicCore.KEY_YOUTUBE))
+        val login = YouTubeLogin.read(youtube)
+        assertTrue(login?.hasAccount == true)
+        assertEquals(login?.identity, account.identity)
+        assertEquals(listOf("neri", "backup", "token"), phone.sync.savedTargets().github)
+        phone.close()
+    }
+
+    private fun youtube(who: String) = YouTubeLogin(
+        listOf("SID", "SAPISID", "APISID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO").associateWith { who }, "0", "Mozilla/5.0", 1
+    ).save()
+
+    private suspend fun youtubeBackup(): String {
+        val old = Phone("旧手机")
+        old.open()
+        old.signIn(MusicCore.KEY_YOUTUBE, youtube("file"), "2")
+        return old.logins().export().also { old.close() }
+    }
+
+    /** 续期问出去以后先不回答，等放行 */
+    private class SlowRenewal(phone: Phone) {
+        private var asked = CompletableDeferred<Unit>()
+        private var answer = CompletableDeferred<Unit>()
+        private var now = 1_000_000L
+        private val http = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                asked.complete(Unit)
+                answer.await()
+                return HttpResponse(200, emptyMap(), mapOf("SIDCC" to "renewed"), "[]".encodeToByteArray())
+            }
+        }
+        val account = YouTubeAccount(http, YouTubeApi(http), { now }) { phone.vault.write(MusicCore.KEY_YOUTUBE, it) }
+
+        /** 续期还没有回答时依次做 [changes]，都排上队以后才回答 */
+        suspend fun during(vararg changes: suspend () -> Unit) = coroutineScope {
+            now += 60_000
+            asked = CompletableDeferred()
+            answer = CompletableDeferred()
+            launch(Dispatchers.Default) { account.pass(renew = true) }
+            asked.await()
+            for (change in changes) {
+                launch(Dispatchers.Default) { change() }
+                delay(300)
+            }
+            answer.complete(Unit)
+        }
+    }
+
+    /** 旧账号正在续期时换了登录，续期的回答晚到，不能把旧的又写回钥匙串 */
+    @Test
+    fun aRenewalUnderWayDoesNotBringTheOldLoginBack() = runBlocking {
+        val imported = youtubeBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        phone.signIn(MusicCore.KEY_YOUTUBE, youtube("mine"), "1")
+        val renewal = SlowRenewal(phone)
+        val account = renewal.account
+        val logins = phone.logins(account::restore) { account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) } }
+        account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) }
+        val before = logins.export()
+        for ((who, change) in listOf<Pair<String, suspend () -> Unit>>("file" to { logins.restore(imported) }, "mine" to { logins.rewind(before, imported) })) {
+            withTimeout(10_000) { renewal.during(change) }
+            assertEquals(youtube(who), phone.vault.read(MusicCore.KEY_YOUTUBE), who)
+            assertEquals(YouTubeLogin.read(youtube(who))?.identity, account.identity, who)
+        }
+        phone.close()
+    }
+
+    /** 撤销导入在排队时先退出了登录，轮到它时不能又登录回去 */
+    @Test
+    fun undoingAnImportDoesNotSignInAgainAfterSigningOut() = runBlocking {
+        val imported = youtubeBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        phone.signIn(MusicCore.KEY_YOUTUBE, youtube("mine"), "1")
+        val renewal = SlowRenewal(phone)
+        val account = renewal.account
+        val logins = phone.logins(account::restore)
+        val before = logins.export()
+        logins.restore(imported)
+        withTimeout(10_000) { renewal.during({ account.signOut() }, { logins.rewind(before, imported) }) }
+        assertNull(phone.vault.read(MusicCore.KEY_YOUTUBE))
+        assertNull(account.identity)
         phone.close()
     }
 

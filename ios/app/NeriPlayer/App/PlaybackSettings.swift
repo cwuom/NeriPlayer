@@ -54,13 +54,14 @@ struct PlaybackSettings: Codable, Equatable {
     /// 用户把选播放设备的按钮拖离了中间
     var freesOutput = false
 
-    func options(onCellular: Bool) -> PlaybackOptions {
+    /// `savesData` 时快放完才准备下一首
+    func options(onCellular: Bool, savesData: Bool = false) -> PlaybackOptions {
         let quality = onCellular ? cellular : wifi
         return PlaybackOptions(
             netease: quality[.netease], bilibili: quality[.bilibili], youtube: quality[.youtube],
             keepsPosition: keepsPosition, keepsMode: keepsMode, resumesLongItems: resumesLongItems, skipsSegments: skipsSegments, skipsDisliked: skipsDisliked,
             findsLocalSource: findsLocalSource, findsBiliSource: findsBiliSource,
-            reportsNetease: reportsNetease, reportsBilibili: reportsBilibili, reportsServers: reportsServers
+            reportsNetease: reportsNetease, reportsBilibili: reportsBilibili, reportsServers: reportsServers, preparesLate: savesData
         )
     }
 

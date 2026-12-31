@@ -8,7 +8,7 @@ import moe.ouom.neriplayer.kmp.jdk.synchronized
 import moe.ouom.neriplayer.kmp.jdk.toByteArray
 import moe.ouom.neriplayer.kmp.jdk.toNSData
 import moe.ouom.neriplayer.engine.network.SessionRoute
-import okio.Buffer
+import okio.utf8Size
 import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
@@ -50,7 +50,9 @@ abstract class WebSocketListener {
 }
 
 /** 收到关闭或出错后只报一次，之后的回调都不再传出去 */
-private class NativeWebSocket(private val request: Request, private val listener: WebSocketListener, private val pingMs: Long, private val isDirect: Boolean) : WebSocket {
+private class NativeWebSocket(private val call: Call, private val listener: WebSocketListener, private val settings: ClientSettings) : WebSocket {
+    private val request = call.request
+    private val pingMs = settings.pingMs
     private var task: NSURLSessionWebSocketTask? = null
     private var finished = false
     private var awaitsPong = false
@@ -63,7 +65,7 @@ private class NativeWebSocket(private val request: Request, private val listener
             setTimeoutInterval(HANDSHAKE_TIMEOUT_SECONDS)
             request.headers.pairs.forEach { (name, value) -> setValue(value, forHTTPHeaderField = name) }
         }
-        val started = (if (isDirect) WebSockets.direct else WebSockets.shared).start(native, this)
+        val started = (if (settings.isDirect) WebSockets.direct else WebSockets.shared).start(native, this)
         synchronized(this) { task = started }
         started.resume()
         receive(started)
@@ -73,7 +75,10 @@ private class NativeWebSocket(private val request: Request, private val listener
         task.receiveMessageWithCompletionHandler { message: NSURLSessionWebSocketMessage?, error: NSError? ->
             // 出错时系统随后会报一次结束，在那里统一处理
             if (error != null || message == null || synchronized(this) { finished }) return@receiveMessageWithCompletionHandler
-            message.string?.let { listener.onMessage(this, it) }
+            message.string?.let {
+                settings.events.responseBodyEnd(call, it.utf8Size())
+                listener.onMessage(this, it)
+            }
             receive(task)
         }
     }
@@ -123,6 +128,7 @@ private class NativeWebSocket(private val request: Request, private val listener
         val open = synchronized(this) { task.takeUnless { finished } } ?: return false
         val size = text.length.toLong()
         queued.addAndGet(size)
+        settings.events.requestBodyEnd(call, text.utf8Size())
         open.sendMessage(NSURLSessionWebSocketMessage(text)) { queued.addAndGet(-size) }
         return true
     }
@@ -138,8 +144,8 @@ private class NativeWebSocket(private val request: Request, private val listener
     override fun cancel() { synchronized(this) { task }?.cancel() }
 }
 
-internal fun openWebSocket(request: Request, listener: WebSocketListener, pingMs: Long, isDirect: Boolean): WebSocket =
-    NativeWebSocket(request, listener, pingMs, isDirect).also { it.open() }
+internal fun openWebSocket(call: Call, listener: WebSocketListener, settings: ClientSettings): WebSocket =
+    NativeWebSocket(call, listener, settings).also { it.open() }
 
 private class WebSockets(isDirect: Boolean) {
     private val sockets = HashMap<ULong, NativeWebSocket>()

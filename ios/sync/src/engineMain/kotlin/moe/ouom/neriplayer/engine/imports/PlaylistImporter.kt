@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
@@ -27,7 +29,6 @@ import moe.ouom.neriplayer.platform.playlistimport.source.RemoteImportPlaylist
 import moe.ouom.neriplayer.platform.playlistimport.text.PlaylistImportMerger
 import moe.ouom.neriplayer.platform.playlistimport.text.parsePlaylistImportText
 import moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi
-import okhttp3.OkHttpClient
 
 enum class ImportLineOrder { AUTO, TITLE_FIRST, ARTIST_FIRST }
 
@@ -67,7 +68,7 @@ class ImportNames(val title: String, val artist: String, val coverUrl: String?)
 
 /** 外部歌单导入：认文本、展开链接、打分和挑选都是安卓那一份规则 */
 class PlaylistImporter(private val catalog: ImportCatalog) {
-    private val http = OkHttpClient.Builder().callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build()
+    private val http = TrafficCount.client(TrafficSource.CONTENT).callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build()
     private val qq = QQMusicSearchApi(http)
     private val bridge = Bridge(catalog, qq)
     private val matcher = PlaylistImportMatcher(bridge)

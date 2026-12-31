@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.hasSyncLyricText
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataBudget
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataLimits
@@ -116,7 +117,7 @@ internal class SyncLegacyLyricArchive(private val cache: SyncArchiveCache,
     fun candidates(data: SyncData, optimize: Boolean = false): Sequence<SyncSong> {
         val songs = data.lyricOverrides.asSequence() + data.playlists.asSequence().flatMap { it.songs.asSequence() } +
             data.favoritePlaylists.asSequence().flatMap { it.songs.asSequence() } + data.recentPlays.asSequence().map { it.song }
-        return SyncSongLyricMergePolicy.distinctCandidates(songs.filter(::hasUnconfirmedLyrics)
+        return SyncSongLyricMergePolicy.distinctCandidates(songs.filter(::hasUnconfirmedLyrics).mapNotNull { it.withoutLocalPath() }
             .filter { !optimize || SyncSongLyricMergePolicy.prepareLegacy(it, optimize).lyricSyncEdited == true }).asSequence()
     }
 

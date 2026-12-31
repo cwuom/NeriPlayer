@@ -144,7 +144,8 @@ final class ModsModel {
     func start(on bridge: PlaybackBridge) {
         guard subscriptions.isEmpty else { return }
         core.effects.attach(player: bridge, engineLayout: neri_chain_layout())
-        listening = SoundListening(ears: core.ears, bridge: bridge)
+        listening = SoundListening(ears: core.ears, bridge: bridge) { [weak self] in self?.app?.player.isAdvancing == true }
+        app?.player.trackObservers.append { [weak self] in self?.listening?.update() }
         device = ModDevice(facts: core.device, bridge: bridge)
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },

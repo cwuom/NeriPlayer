@@ -39,9 +39,10 @@ final class LocalLibrary {
             }
             let known = try await core.localFileStamps()
             let found = await LocalScanner.scan(root: root, covers: Self.covers, known: known)
+            let unread = Set(found.unreadSizes.map { KotlinLong(value: $0) })
             // 每次回到前台都会扫，没有变化就别惊动曲库
-            if found.changed.isEmpty, found.paths.isSuperset(of: known.keys) { return 0 }
-            try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths, unreadSizes: Set(found.unreadSizes.map { KotlinLong(value: $0) }))
+            if found.changed.isEmpty, found.paths.isSuperset(of: known.keys), try await !core.hasSettledFiles(unreadSizes: unread).boolValue { return 0 }
+            try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths, unreadSizes: unread)
             return found.changed.count
         }
         scanTask = task
@@ -208,6 +209,8 @@ nonisolated enum LocalScanner {
         var pending: [(url: URL, path: String, size: Int64, modified: Int64)] = []
         let base = root.standardizedFileURL.path + "/"
         let (files, unread) = audioFiles(under: root)
+        // 挪了位置的歌可能就在没读到的文件夹里，还要接着等
+        if !unread.isEmpty { result.unreadSizes.insert(0) }
         // 有文件夹没读到时，不能把里面的歌都当成删掉了
         for folder in unread {
             let path = folder.standardizedFileURL.path + "/"
