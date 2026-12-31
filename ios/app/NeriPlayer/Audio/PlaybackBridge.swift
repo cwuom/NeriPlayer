@@ -14,6 +14,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     /// 换了耳机、音箱，按设备存的音效要跟着换
     var onOutputChanged: ((SoundOutput) -> Void)?
     private var outputFollowers: [(SoundOutput) -> Void] = []
+    /// 正接着的耳机能不能放空间音频变了。没有戴、耳机不支持、在控制中心里关掉时都是假
+    var onSpreadChanged: ((Bool) -> Void)?
+    private var couldSpread = false
     private(set) var output = SoundOutput()
     private var mixesWithOthers = false
 
@@ -89,6 +92,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     func attach(vocals: VocalWorker) { engine.attach(vocals: vocals) }
     func apply(vocals gains: NeriVocalGains, waits: Bool) { engine.apply(vocals: gains, waits: waits) }
 
+    func apply(placements: SpatialStore?) { engine.apply(placements: placements) }
+    func placed(_ recording: String) { engine.placed(recording) }
+
     func follow(music: Bool) { engine.follow(music: music) }
     func listen(_ wanted: Bool) { engine.listen(wanted) }
     var heard: (ear: SoundEar, seconds: Double, speed: Float)? { engine.heard }
@@ -107,10 +113,11 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         case .youtube: .youtube
         default: .other
         }
+        let recording = Recording.name(of: item.song, playing: stream)
         guard !stream.isLocalFile, let url = URL(string: stream.url) else {
-            return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: .file(URL(filePath: stream.url)))
+            return EngineTrack(token: item.token, songKey: item.song.key, recording: recording, origin: origin, location: .file(URL(filePath: stream.url)))
         }
-        return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: stream.isLive ? .live(url) : .stream(StreamSource(stream, url: url)))
+        return EngineTrack(token: item.token, songKey: item.song.key, recording: recording, origin: origin, location: stream.isLive ? .live(url) : .stream(StreamSource(stream, url: url)))
     }
 
     // MARK: QueueEngineDelegate
@@ -181,7 +188,22 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         tell(output)
     }
 
+    /// 手机自己的扬声器也会说支持，但那不是给两只耳朵听的
+    static var canSpread: Bool {
+        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return false }
+        return [.bluetoothA2DP, .bluetoothLE, .headphones, .usbAudio].contains(port.portType) && port.isSpatialAudioEnabled
+    }
+
+    private func spreadMayHaveChanged() {
+        let now = Self.canSpread
+        guard now != couldSpread else { return }
+        couldSpread = now
+        Self.log.notice("spatial audio is now \(now ? "available" : "unavailable", privacy: .public)")
+        onSpreadChanged?(now)
+    }
+
     private func outputMayHaveChanged() {
+        spreadMayHaveChanged()
         let now = Self.currentOutput()
         guard now != output else { return }
         output = now
@@ -302,6 +324,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
                     }
                     self?.outputMayHaveChanged()
                 }
+            },
+            center.addObserver(forName: AVAudioSession.spatialPlaybackCapabilitiesChangedNotification, object: session, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.spreadMayHaveChanged() }
             },
             center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {

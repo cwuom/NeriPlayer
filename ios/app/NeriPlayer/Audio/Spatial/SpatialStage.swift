@@ -1,0 +1,177 @@
+import Foundation
+import os
+import Synchronization
+
+/// 一首歌的空间音频：在自己的队列里另外解码一份，提前按摆法算成六声道，音频线程只管取现成的。
+///
+/// 系统给的声音处理环节一次最多看到 4096 帧，不能往后多读，在那里现算就会晚十分之一秒，首尾还接不上
+nonisolated final class SpatialStage: @unchecked Sendable {
+    private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "spatial")
+    private static let chunk = 4096
+    /// 少于这么多秒就补满，处理器一次干完睡得更久
+    private static let low = 1.2
+    private static let tick = 0.4
+    /// 这么多次都没有往前放，就先歇着
+    private static let patience = 12
+    /// 两边差这么多帧以内听不出来，不用重新算
+    private static let tolerance = 64
+
+    private let core: OpaquePointer
+    private let feed: VocalFeed
+    private let source: SongSource
+    private let rate: Int
+    private let onUnfit: @Sendable () -> Void
+    private let queue = DispatchQueue(label: "moe.ouom.neriplayer.spatial", qos: .userInitiated)
+    private let allowed = Atomic<Bool>(true)
+    private let matches = Atomic<Bool>(true)
+    private let isRetired = Atomic<Bool>(false)
+
+    // 下面这些只在 queue 上用
+    private var decoder: SongDecoder?
+    private var timer: (any DispatchSourceTimer)?
+    private var music = [Float](repeating: 0, count: SpatialStage.chunk * 2)
+    /// 接下来从哪一帧解码，放完了是空的
+    private var next: Int64?
+    /// 播放器放的第 n 帧是解码出来的第 n + shift 帧
+    private var shift: Int64 = 0
+    private var last = (ms: Int64(-1), ticks: 0)
+    private var isBroken = false
+
+    /// 摆法损坏、和这首歌不一样长、采样率太高时返回空。`onUnfit` 在放起来才发现用不了时调用，不在主线程
+    init?(map: Data, source: SongSource, rate: Int, seconds: Double, feed: VocalFeed, onUnfit: @escaping @Sendable () -> Void) {
+        guard (32_000...96_000).contains(rate), let core = map.withUnsafeBytes({ bytes in
+            bytes.bindMemory(to: UInt8.self).baseAddress.flatMap { neri_spatial_stage_create($0, Int32(bytes.count)) }
+        }) else { return nil }
+        // 同一首歌的另一个版本，摆法对不上
+        guard abs(neri_spatial_stage_seconds(core) - seconds) < 3 else {
+            neri_spatial_stage_destroy(core)
+            return nil
+        }
+        (self.core, self.feed, self.source, self.rate, self.onUnfit) = (core, feed, source, rate, onUnfit)
+    }
+
+    deinit {
+        timer?.cancel()
+        neri_spatial_stage_destroy(core)
+    }
+
+    // MARK: 音频线程
+
+    /// 前两个声道是原来的声音，写回六个
+    func play(in sound: OpaquePointer, channels: UnsafePointer<UnsafeMutablePointer<Float>>, stride: Int, frames: Int, at frame: Int64) {
+        neri_sound_spread(sound, core, frame, allowed.load(ordering: .relaxed) && matches.load(ordering: .relaxed), channels, Int32(stride), Int32(frames))
+    }
+
+    // MARK: 主线程
+
+    /// 变调、卡拉 OK 和模组的效果链只认双声道，开着时放原来的声音
+    func set(isAllowed: Bool) { allowed.store(isAllowed, ordering: .relaxed) }
+
+    /// 开始放、跳转、接上下一首时叫一声
+    func wake() {
+        queue.async { [self] in
+            last.ticks = 0
+            if timer == nil {
+                let made = DispatchSource.makeTimerSource(queue: queue)
+                made.schedule(deadline: .now() + Self.tick, repeating: Self.tick, leeway: .milliseconds(80))
+                made.setEventHandler { [weak self] in self?.step() }
+                made.resume()
+                timer = made
+            }
+            step()
+        }
+    }
+
+    /// 等后台把这一轮做完，返回从正在放的地方往后备好了多少秒。测试用
+    @discardableResult
+    func settle() -> Double {
+        queue.sync {
+            var begin: Int64 = 0
+            let now = feed.positionMs * Int64(rate) / 1000, ready = neri_spatial_stage_ready(core, &begin)
+            return now < begin ? 0 : Double(ready - now) / Double(rate)
+        }
+    }
+
+    /// 这首歌换掉了。正在淡出的那一点已经备好，不再等下载
+    func retire() { isRetired.store(true, ordering: .relaxed) }
+
+    // MARK: 后台
+
+    private func step() {
+        let now = feed.positionMs
+        last = (now, now == last.ms ? last.ticks + 1 : 0)
+        if last.ticks > Self.patience || isBroken {
+            timer?.cancel()
+            timer = nil
+            return
+        }
+        let actual = feed.sampleRate
+        if actual > 0, actual != rate { return fail("the player runs at \(actual), not \(rate)") }
+        do {
+            try open()
+            try check()
+            try fill(from: now * Int64(rate) / 1000)
+        } catch SongDecoder.Trouble.interrupted, SongDecoder.Trouble.unreachable {
+            // 还没下载到，或者跳到别处了，下次从同一个地方接着来
+        } catch { fail(errorTrail(error)) }
+    }
+
+    private func fail(_ reason: String) {
+        Self.log.error("back to stereo: \(reason, privacy: .public)")
+        isBroken = true
+        onUnfit()
+    }
+
+    private func open() throws {
+        guard decoder == nil else { return }
+        let made = try SongDecoder(source, rate: rate) { [weak self] in
+            guard let self else { return true }
+            return self.isRetired.load(ordering: .relaxed) || self.feed.turn != self.turn
+        }
+        guard neri_spatial_stage_open(core, Double(rate)) else { throw SongDecoder.Trouble.unsupported }
+        decoder = made
+    }
+
+    /// 等下载时又换了地方就不等了
+    private var turn = 0
+
+    /// 拿播放器放出来的一小段核对位置：没有精确时长的文件，跳转以后能差出大半秒
+    private func check() throws {
+        turn = feed.turn
+        guard let decoder, let probe = feed.takeProbe() else { return }
+        turn = probe.turn
+        let match = try DecoderMatch.find(probe, in: decoder, rate: rate)
+        feed.settle(match, turn: probe.turn)
+        // 对不上时放原来的声音，等下一次跳转再核对
+        if case .lost = match { matches.store(false, ordering: .relaxed) }
+        guard case .shift(let found) = match else { return }
+        matches.store(true, ordering: .relaxed)
+        guard abs(found - shift) > Self.tolerance else { return }
+        Self.log.notice("player and decoder differ by \(found) frames")
+        (shift, next) = (found, nil)
+    }
+
+    private func fill(from now: Int64) throws {
+        guard let decoder else { return }
+        var begin: Int64 = 0
+        let ready = neri_spatial_stage_ready(core, &begin)
+        let isElsewhere = next == nil && !isFinished || now < begin || now > ready
+        guard isElsewhere || Double(ready - now) < Self.low * Double(rate) else { return }
+        if isElsewhere {
+            next = neri_spatial_stage_move(core, now, shift)
+            isFinished = false
+        }
+        while let at = next, neri_spatial_stage_ready(core, &begin) < now + neri_spatial_stage_room(core) {
+            let count = try music.withUnsafeMutableBufferPointer { try decoder.read(from: at + shift, count: Self.chunk, into: $0.baseAddress!) }
+            neri_spatial_stage_push(core, music, Int32(count))
+            next = at + Int64(count)
+            if count < Self.chunk {
+                neri_spatial_stage_finish(core)
+                (next, isFinished) = (nil, true)
+            }
+        }
+    }
+
+    /// 已经算到了歌的结尾
+    private var isFinished = false
+}

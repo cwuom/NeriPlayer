@@ -10781,6 +10781,94 @@
         }
       }
     },
+    "一次最多添加前 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the first %lld songs are added"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次最多加入前 %lld 首"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一度に追加できるのは先頭の %lld 曲までです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 번에 앞의 %lld곡까지만 추가됩니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se añaden las primeras %lld canciones"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só as primeiras %lld músicas são adicionadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seuls les %lld premiers titres sont ajoutés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die ersten %lld Songs werden hinzugefügt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vengono aggiunti solo i primi %lld brani"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляются только первые песни, не больше %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca ilk %lld şarkı eklenir"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hanya %lld lagu pertama yang ditambahkan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ thêm %lld bài đầu tiên"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มได้เฉพาะ %lld เพลงแรกต่อครั้ง"
+          }
+        }
+      }
+    },
     "一直放下去，直到你停止": {
       "localizations": {
         "en": {
@@ -34069,6 +34157,534 @@
         }
       }
     },
+    "充电并连接 WIFI 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When charging and on Wi-Fi, gets songs ready that you played recently, your favorites and your playlists. Does some every day, not all at once."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電並連接 Wi-Fi 時，自動算好最近聽過的、收藏的和歌單裡的歌。每天算一部分，不會一次做完。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電中で Wi-Fi に接続しているとき、最近聴いた曲、お気に入り、プレイリストの曲を自動で処理します。毎日少しずつ進めます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충전 중이고 Wi-Fi에 연결되어 있으면 최근 들은 곡, 즐겨찾기, 재생목록의 곡을 자동으로 처리합니다. 한 번에 다 하지 않고 매일 조금씩 합니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al cargar y con Wi-Fi, prepara las canciones que escuchaste hace poco, tus favoritas y las de tus listas. Hace una parte cada día, no todo a la vez."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ao carregar e com Wi-Fi, prepara as músicas ouvidas há pouco, as favoritas e as das playlists. Faz uma parte por dia, não tudo de uma vez."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En charge et en Wi-Fi, prépare les titres écoutés récemment, vos favoris et ceux de vos playlists. Une partie chaque jour, pas tout d'un coup."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Laden und mit WLAN werden zuletzt gehörte Songs, Favoriten und Songs aus Playlists vorbereitet. Jeden Tag ein Teil, nicht alles auf einmal."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In carica e con il Wi-Fi, prepara i brani ascoltati di recente, i preferiti e quelli delle playlist. Una parte ogni giorno, non tutto insieme."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При зарядке и подключении к Wi-Fi готовит недавно прослушанные песни, избранное и песни из плейлистов. Каждый день понемногу, а не всё сразу."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarj olurken ve Wi-Fi bağlıyken son dinlenenleri, favorileri ve listelerdeki şarkıları hazırlar. Hepsini birden değil, her gün bir kısmını yapar."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saat mengisi daya dan terhubung ke Wi-Fi, menyiapkan lagu yang baru diputar, favorit, dan isi playlist. Sebagian setiap hari, tidak sekaligus."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi đang sạc và có Wi-Fi, tự chuẩn bị các bài vừa nghe, bài yêu thích và bài trong danh sách phát. Mỗi ngày làm một phần, không làm hết một lần."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ขณะชาร์จและเชื่อมต่อ Wi-Fi จะเตรียมเพลงที่เพิ่งฟัง เพลงโปรด และเพลงในเพลย์ลิสต์ ทำวันละส่วน ไม่ทำทั้งหมดในครั้งเดียว"
+          }
+        }
+      }
+    },
+    "充电并连接 WIFI 时，自动算好歌词和情绪。几乎不占空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works out lyrics and mood while charging on Wi-Fi. Takes almost no space."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電並連接 Wi-Fi 時算好歌詞和情緒，幾乎不佔空間"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電中に Wi-Fi で歌詞と雰囲気を計算します。容量はほとんど使いません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충전 중 Wi-Fi에서 가사와 분위기를 계산합니다. 공간은 거의 차지하지 않습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcula letras y ambiente al cargar con Wi-Fi. Casi no ocupa espacio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcula letras e clima ao carregar com Wi-Fi. Quase não ocupa espaço"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcule paroles et ambiance pendant la charge en Wi-Fi. Ne prend presque pas de place"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechnet Songtexte und Stimmung beim Laden im WLAN. Braucht kaum Speicher"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcola testi e atmosfera in carica con il Wi-Fi. Occupa pochissimo spazio"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рассчитывает текст и настроение при зарядке по Wi-Fi. Почти не занимает места"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarj olurken Wi-Fi ile sözleri ve ruh halini hesaplar. Neredeyse yer kaplamaz"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menghitung lirik dan suasana saat mengisi daya dengan Wi-Fi. Hampir tidak memakan ruang"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tính lời và tâm trạng khi sạc bằng Wi-Fi. Gần như không tốn dung lượng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คำนวณเนื้อเพลงและอารมณ์ขณะชาร์จผ่าน Wi-Fi แทบไม่ใช้พื้นที่"
+          }
+        }
+      }
+    },
+    "充电时自动预处理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare songs while charging"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電時自動預處理"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電中に自動で事前処理"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충전 중 자동으로 미리 처리"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparar canciones al cargar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparar músicas ao carregar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparer les titres pendant la charge"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Laden automatisch vorbereiten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepara i brani durante la ricarica"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готовить песни во время зарядки"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarj olurken şarkıları hazırla"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siapkan lagu saat mengisi daya"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự chuẩn bị bài hát khi sạc"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เตรียมเพลงอัตโนมัติขณะชาร์จ"
+          }
+        }
+      }
+    },
+    "先下载好、算好，播放时不用等": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded and worked out before you play"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先下載好、算好，播放時不用等"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先にダウンロードと計算を済ませ、待たずに再生できます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리 내려받고 계산해 두어 기다리지 않고 재생합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargadas y calculadas antes de reproducir"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixadas e calculadas antes de tocar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargés et calculés avant la lecture"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Abspielen geladen und berechnet"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scaricati e calcolati prima dell'ascolto"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружены и рассчитаны до воспроизведения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalmadan önce indirilir ve hesaplanır"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diunduh dan dihitung sebelum diputar"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tải và tính sẵn trước khi phát"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดาวน์โหลดและคำนวณไว้ก่อนเล่น ไม่ต้องรอ"
+          }
+        }
+      }
+    },
+    "先在歌词设置里下载模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download the model in the lyrics settings first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先在歌詞設定裡下載模型。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に歌詞の設定でモデルをダウンロードしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 가사 설정에서 모델을 다운로드하세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero descarga el modelo en los ajustes de letras."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeiro baixe o modelo nas configurações de letras."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargez d'abord le modèle dans les réglages des paroles."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lade zuerst das Modell in den Liedtext-Einstellungen herunter."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prima scarica il modello nelle impostazioni dei testi."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала скачайте модель в настройках текстов."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce şarkı sözü ayarlarından modeli indir."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unduh model dulu di setelan lirik."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trước tiên hãy tải mô hình trong cài đặt lời bài hát."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดาวน์โหลดโมเดลในการตั้งค่าเนื้อเพลงก่อน"
+          }
+        }
+      }
+    },
+    "先在设置的预处理里下载人声分离模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download the vocal separation model under Prepare songs in settings first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先在設定的預處理裡下載人聲分離模型。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に設定の「事前処理」でボーカル分離のモデルをダウンロードしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 설정의 미리 처리에서 보컬 분리 모델을 다운로드하세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero descarga el modelo de separación de voces en Preparar canciones, en los ajustes."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeiro baixe o modelo de separação vocal em Preparar músicas, nas configurações."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargez d'abord le modèle de séparation vocale dans Préparer les titres, dans les réglages."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lade zuerst in den Einstellungen unter „Songs vorbereiten“ das Modell für die Gesangstrennung herunter."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prima scarica il modello di separazione vocale in Prepara i brani, nelle impostazioni."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала скачайте модель отделения вокала в разделе «Подготовить песни» в настройках."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce ayarlardaki Şarkıları hazırla bölümünden vokal ayırma modelini indir."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unduh model pemisahan vokal dulu di Siapkan lagu dalam setelan."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trước tiên hãy tải mô hình tách giọng hát trong mục Chuẩn bị bài hát ở cài đặt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดาวน์โหลดโมเดลแยกเสียงร้องในหัวข้อเตรียมเพลงในการตั้งค่าก่อน"
+          }
+        }
+      }
+    },
     "先按型号找到你的耳机，或者自己加一个频段，就能打开。": {
       "localizations": {
         "en": {
@@ -37025,6 +37641,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ปิด"
+          }
+        }
+      }
+    },
+    "关闭卡拉 OK 后继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for karaoke to turn off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉卡拉 OK 後繼續"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カラオケがオフになったら再開します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래방이 꺼지면 계속합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando a que se desactive el karaoke"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando o karaokê ser desativado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente de la fin du karaoké"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet, bis Karaoke aus ist"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In attesa che il karaoke si disattivi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём отключения караоке"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karaokenin kapanması bekleniyor"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menunggu karaoke dimatikan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ tắt karaoke"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รอให้ปิดคาราโอเกะ"
           }
         }
       }
@@ -45253,6 +45957,94 @@
         }
       }
     },
+    "剩余 %@，不足 32 GB 时不会自动下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ free. Automatic downloads need at least 32 GB."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩餘 %@，不足 32 GB 時不會自動下載"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空き容量 %@。32 GB 未満では自動ダウンロードしません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 공간 %@. 32 GB 미만이면 자동으로 내려받지 않습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ libres. Las descargas automáticas necesitan al menos 32 GB."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ livres. Os downloads automáticos precisam de pelo menos 32 GB."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ libres. Les téléchargements automatiques demandent au moins 32 Go."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ frei. Automatische Downloads brauchen mindestens 32 GB."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ liberi. I download automatici richiedono almeno 32 GB."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свободно %@. Для автозагрузки нужно не меньше 32 ГБ."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ boş. Otomatik indirme için en az 32 GB gerekir."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tersisa %@. Unduhan otomatis butuh minimal 32 GB."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn trống %@. Tự động tải cần ít nhất 32 GB."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เหลือพื้นที่ %@ ระบบจะไม่ดาวน์โหลดอัตโนมัติเมื่อเหลือน้อยกว่า 32 GB"
+          }
+        }
+      }
+    },
     "加入": {
       "localizations": {
         "en": {
@@ -47801,6 +48593,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เล่นซ้ำเพลงเดียว"
+          }
+        }
+      }
+    },
+    "占用空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage used"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "佔用空間"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用容量"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 중인 저장 공간"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio usado"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço usado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace utilisé"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belegter Speicher"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spazio usato"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Занято места"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanılan alan"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penyimpanan terpakai"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dung lượng đã dùng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พื้นที่ที่ใช้"
           }
         }
       }
@@ -51157,6 +52037,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เลิกติดตาม"
+          }
+        }
+      }
+    },
+    "变调、卡拉 OK 和模组的音效开着时，放原来的声音。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While pitch shift, karaoke or a mod's sound effect is on, songs play as usual."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變調、卡拉 OK 和模組的音效開著時，播放原來的聲音。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピッチ変更、カラオケ、MODの音響効果がオンの間は、元の音で再生します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음높이 조절, 노래방, 모드의 음향 효과가 켜져 있으면 원래 소리로 재생합니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el cambio de tono, el karaoke o el efecto de sonido de un mod activos, las canciones suenan como siempre."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Com a mudança de tom, o karaokê ou o efeito sonoro de um mod ativos, as músicas tocam como sempre."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand le changement de tonalité, le karaoké ou l'effet sonore d'un mod est activé, les titres sont lus normalement."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sind Tonhöhe, Karaoke oder der Klangeffekt einer Mod an, werden Songs wie gewohnt abgespielt."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando il cambio di tonalità, il karaoke o l'effetto sonoro di una mod è attivo, i brani suonano come sempre."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда включены смена тональности, караоке или звуковой эффект мода, песни звучат как обычно."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perde değiştirme, karaoke veya bir modun ses efekti açıkken şarkılar her zamanki gibi çalar."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saat perubahan nada, karaoke, atau efek suara mod aktif, lagu diputar seperti biasa."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi đang bật đổi cao độ, karaoke hoặc hiệu ứng âm thanh của mod, bài hát phát như bình thường."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เมื่อเปิดการปรับระดับเสียง คาราโอเกะ หรือเอฟเฟกต์เสียงของม็อด เพลงจะเล่นตามปกติ"
           }
         }
       }
@@ -65465,6 +66433,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ฮิปฮอป"
+          }
+        }
+      }
+    },
+    "回到应用后继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continues when you return to the app"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到應用程式後繼續"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリに戻ると再開します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱으로 돌아오면 계속합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continúa cuando vuelvas a la app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua quando você voltar ao app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprend quand vous revenez dans l'app"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geht weiter, wenn du zur App zurückkehrst"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprende quando torni nell'app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжится, когда вы вернётесь в приложение"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaya döndüğünde devam eder"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berlanjut saat kamu kembali ke aplikasi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếp tục khi bạn quay lại ứng dụng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ทำต่อเมื่อคุณกลับมาที่แอป"
           }
         }
       }
@@ -93653,6 +94709,94 @@
         }
       }
     },
+    "已自动算好 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepared automatically: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已自動算好 %lld 首"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動で処理済み：%lld 曲"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동으로 처리됨: %lld곡"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparadas automáticamente: %lld"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparadas automaticamente: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparés automatiquement : %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch vorbereitet: %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparati automaticamente: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовлено автоматически: %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otomatik hazırlanan: %lld"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disiapkan otomatis: %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã tự chuẩn bị: %lld"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เตรียมอัตโนมัติแล้ว %lld เพลง"
+          }
+        }
+      }
+    },
     "已补全 %lld 首歌曲": {
       "localizations": {
         "en": {
@@ -99441,6 +100585,94 @@
         }
       }
     },
+    "开始": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Começar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commencer"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inizia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlat"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mulai"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เริ่ม"
+          }
+        }
+      }
+    },
     "开始下载": {
       "localizations": {
         "en": {
@@ -100513,6 +101745,238 @@
           "stringUnit": {
             "state": "translated",
             "value": "เริ่มฟัง"
+          }
+        }
+      }
+    },
+    "开始预处理 %lld 首歌曲": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparing one song"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparing %lld songs"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "開始預處理 %lld 首歌曲"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld曲の事前処理を始めました"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld곡을 미리 처리하기 시작했습니다"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparando %lld canción"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparando %lld canciones"
+                }
+              }
+            }
+          }
+        },
+        "pt": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparando %lld música"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparando %lld músicas"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Préparation de %lld titre"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Préparation de %lld titres"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Song wird vorbereitet"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Songs werden vorbereitet"
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparazione di %lld brano"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Preparazione di %lld brani"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Подготовка %lld песни"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Подготовка %lld песен"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Подготовка %lld песен"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Подготовка %lld песни"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld şarkı hazırlanıyor"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld şarkı hazırlanıyor"
+                }
+              }
+            }
+          }
+        },
+        "id": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Menyiapkan %lld lagu"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Đang chuẩn bị %lld bài hát"
+                }
+              }
+            }
+          }
+        },
+        "th": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "กำลังเตรียม %lld เพลง"
+                }
+              }
+            }
           }
         }
       }
@@ -107133,6 +108597,94 @@
         }
       }
     },
+    "戴耳机时让人声留在前面，其余的声音铺到四周。只对预处理过的歌有效，别的歌照常播放。不是每个人都觉得更好听，可以开关对比一下。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With headphones, keeps the voice in front and spreads the rest around you. Only works for songs you prepared first, all others play as usual. Not everyone finds it better, so listen to both."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴耳機時讓人聲留在前面，其餘的聲音鋪到四周。只對預處理過的歌有效，別的歌照常播放。不是每個人都覺得更好聽，可以開關對比一下。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドホンで聴くとき、ボーカルは正面に残し、ほかの音を周りに広げます。事前処理した曲だけが対象で、ほかの曲は通常どおり再生します。好みが分かれるので、聴き比べてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰으로 들을 때 보컬은 앞에 두고 나머지 소리는 주위로 펼칩니다. 미리 처리한 곡에만 적용되고 다른 곡은 평소처럼 재생됩니다. 모두가 더 좋게 느끼는 것은 아니니 비교해 들어 보세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con auriculares, deja la voz delante y reparte el resto a tu alrededor. Solo funciona con las canciones ya preparadas, las demás suenan como siempre. No a todos les gusta más, así que compara."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Com fones, mantém a voz na frente e espalha o resto ao seu redor. Só vale para as músicas já preparadas, as outras tocam como sempre. Nem todos acham melhor, então compare."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Au casque, garde la voix devant et répartit le reste autour de vous. Ne concerne que les titres préparés, les autres sont lus normalement. Tout le monde ne préfère pas ce rendu, comparez les deux."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Kopfhörern bleibt der Gesang vorn und der Rest verteilt sich um dich herum. Gilt nur für vorbereitete Songs, alle anderen klingen wie gewohnt. Nicht jeder findet es besser, also hör dir beides an."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In cuffia lascia la voce davanti e distribuisce il resto intorno a te. Vale solo per i brani già preparati, gli altri suonano come sempre. Non a tutti piace di più, quindi confronta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В наушниках голос остаётся впереди, а остальное звучит вокруг. Работает только для подготовленных песен, остальные играют как обычно. Не всем это нравится больше, так что сравните."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kulaklıkla sesi önde tutar, geri kalanını çevrene yayar. Yalnızca hazırlanan şarkılarda çalışır, diğerleri her zamanki gibi çalar. Herkes daha iyi bulmuyor, ikisini de dinleyip karşılaştır."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dengan headphone, vokal tetap di depan dan suara lain disebar di sekeliling. Hanya untuk lagu yang sudah disiapkan, lagu lain diputar seperti biasa. Tidak semua orang lebih suka, jadi bandingkan keduanya."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi dùng tai nghe, giọng hát ở phía trước còn các âm khác trải ra xung quanh. Chỉ áp dụng cho bài đã chuẩn bị, các bài khác phát như thường. Không phải ai cũng thấy hay hơn, hãy nghe thử cả hai."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เมื่อใช้หูฟัง เสียงร้องจะอยู่ด้านหน้าและเสียงอื่นกระจายรอบตัว ใช้ได้เฉพาะเพลงที่เตรียมไว้แล้ว เพลงอื่นเล่นตามปกติ บางคนอาจไม่ชอบ ลองฟังเทียบกันดู"
+          }
+        }
+      }
+    },
     "房主": {
       "localizations": {
         "en": {
@@ -109861,6 +111413,94 @@
         }
       }
     },
+    "手机凉下来后继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the phone to cool down"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手機降溫後繼續"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端末の温度が下がったら再開します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "휴대전화가 식으면 계속합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando a que se enfríe el teléfono"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando o celular esfriar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente du refroidissement du téléphone"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet, bis das Gerät abgekühlt ist"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In attesa che il telefono si raffreddi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём, пока телефон остынет"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefonun soğuması bekleniyor"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menunggu ponsel mendingin"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ điện thoại nguội bớt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รอให้โทรศัพท์เย็นลง"
+          }
+        }
+      }
+    },
     "手机号": {
       "localizations": {
         "en": {
@@ -112233,6 +113873,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่พบเว็บไซต์"
+          }
+        }
+      }
+    },
+    "找出歌曲的情绪和高潮位置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finds the mood and where the chorus is"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找出歌曲的情緒和高潮位置"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲の雰囲気とサビの位置を調べます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡의 분위기와 후렴 위치를 찾습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encuentra el ambiente y el estribillo"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encontra o clima e o refrão"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouve l'ambiance et le refrain"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Findet die Stimmung und den Refrain"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trova l'atmosfera e il ritornello"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Находит настроение и припев"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarkının ruh halini ve nakaratını bulur"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mencari suasana dan bagian reff"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm tâm trạng và vị trí điệp khúc"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หาอารมณ์ของเพลงและตำแหน่งท่อนฮุก"
           }
         }
       }
@@ -120913,6 +122641,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "提前 %lld 秒"
+          }
+        }
+      }
+    },
+    "提前准备好歌曲": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get songs ready ahead"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提前準備好歌曲"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲を先に準備"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡을 미리 준비"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tener las canciones listas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deixar as músicas prontas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparer les titres à l'avance"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs vorab bereitlegen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brani pronti in anticipo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песни наготове"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarkıları önceden hazırla"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siapkan lagu lebih awal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuẩn bị bài hát trước"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เตรียมเพลงไว้ล่วงหน้า"
           }
         }
       }
@@ -132805,90 +134621,90 @@
         }
       }
     },
-    "新加进“我喜欢的音乐”的歌，连着 Wi‑Fi 时会自己下载。": {
+    "新加进“我喜欢的音乐”的歌，连着 Wi‑Fi 时会自己下载。剩余空间不到 32 GB 时停下。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs you add to Favorites download on their own over Wi‑Fi."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les titres ajoutés à vos favoris se téléchargent seuls en Wi‑Fi."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Favoriten werden im WLAN automatisch geladen."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Новые треки из «Моей любимой музыки» скачиваются сами по Wi‑Fi."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Favori müziklerim listesine eklenen yeni şarkılar Wi‑Fi'da kendiliğinden iner."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las canciones que añadas a Mi música favorita se descargan solas con Wi‑Fi."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Músicas adicionadas às favoritas são baixadas sozinhas no Wi‑Fi."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I brani aggiunti ai preferiti si scaricano da soli con Wi‑Fi."
+            "value": "Songs you add to your favorites download by themselves on Wi‑Fi. This stops when less than 32 GB is free."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新加進「我喜歡的音樂」的歌，連著 Wi‑Fi 時會自動下載。"
+            "value": "新加進「我喜歡的音樂」的歌，連著 Wi‑Fi 時會自動下載。剩餘空間不到 32 GB 時停下。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「お気に入りの音楽」に追加した曲は、Wi‑Fi接続時に自動でダウンロードします。"
+            "value": "「お気に入りの音楽」に追加した曲は、Wi‑Fi接続時に自動でダウンロードします。空き容量が 32 GB を下回ると止まります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "‘내가 좋아하는 음악’에 새로 추가한 곡은 Wi‑Fi에서 자동으로 다운로드됩니다."
+            "value": "‘내가 좋아하는 음악’에 새로 추가한 곡은 Wi‑Fi에서 자동으로 다운로드됩니다. 남은 공간이 32 GB 미만이면 멈춥니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones que añadas a Mi música favorita se descargan solas con Wi‑Fi. Se detiene si quedan menos de 32 GB libres."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Músicas adicionadas às favoritas são baixadas sozinhas no Wi‑Fi. Isso para quando restam menos de 32 GB livres."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les titres ajoutés à vos favoris se téléchargent seuls en Wi‑Fi. Cela s'arrête quand il reste moins de 32 Go."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Favoriten werden im WLAN automatisch geladen. Bei weniger als 32 GB freiem Speicher stoppt das."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I brani aggiunti ai preferiti si scaricano da soli con Wi‑Fi. Si ferma quando restano meno di 32 GB liberi."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые треки из «Моей любимой музыки» скачиваются сами по Wi‑Fi. Загрузка остановится, если свободно меньше 32 ГБ."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favori müziklerim listesine eklenen yeni şarkılar Wi‑Fi'da kendiliğinden iner. 32 GB'tan az boş alan kalınca durur."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lagu yang baru masuk Musik favoritku diunduh otomatis saat tersambung Wi‑Fi."
+            "value": "Lagu yang baru masuk Musik favoritku diunduh otomatis saat tersambung Wi‑Fi. Berhenti jika ruang tersisa kurang dari 32 GB."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bài mới thêm vào “Nhạc yêu thích của tôi” sẽ tự tải khi có Wi‑Fi."
+            "value": "Bài mới thêm vào “Nhạc yêu thích của tôi” sẽ tự tải khi có Wi‑Fi. Dừng khi còn trống dưới 32 GB."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เพลงที่เพิ่มใหม่ใน “เพลงโปรดของฉัน” จะดาวน์โหลดเองเมื่อต่อ Wi‑Fi"
+            "value": "เพลงที่เพิ่มใหม่ใน “เพลงโปรดของฉัน” จะดาวน์โหลดเองเมื่อต่อ Wi‑Fi และจะหยุดเมื่อพื้นที่เหลือน้อยกว่า 32 GB"
           }
         }
       }
@@ -165829,6 +167645,94 @@
         }
       }
     },
+    "正在预处理歌曲 %lld/%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing songs %1$lld/%2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在預處理歌曲 %1$lld/%2$lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲を事前処理中 %1$lld/%2$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡을 미리 처리하는 중 %1$lld/%2$lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando canciones %1$lld/%2$lld"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando músicas %1$lld/%2$lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparation des titres %1$lld/%2$lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs werden vorbereitet %1$lld/%2$lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparazione dei brani %1$lld/%2$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка песен %1$lld/%2$lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarkılar hazırlanıyor %1$lld/%2$lld"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menyiapkan lagu %1$lld/%2$lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chuẩn bị bài hát %1$lld/%2$lld"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังเตรียมเพลง %1$lld/%2$lld"
+          }
+        }
+      }
+    },
     "正常": {
       "localizations": {
         "en": {
@@ -176509,6 +178413,94 @@
         }
       }
     },
+    "清空名单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空名單"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リストを消去"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록 비우기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaciar lista"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vider la liste"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste leeren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Svuota elenco"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить список"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listeyi temizle"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kosongkan daftar"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xóa danh sách"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ล้างรายการ"
+          }
+        }
+      }
+    },
     "清空后无法再通过记录撤销这些操作，歌单本身不受影响。": {
       "localizations": {
         "en": {
@@ -181173,6 +183165,94 @@
         }
       }
     },
+    "现在先算好，播放时直接能用。只保存结果，不会多存一份歌曲。没有下载的歌用最低音质来算，不会使用移动流量。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works these out now, so they're ready when you play. Only the results are saved, not copies of the songs. Songs that aren't on this device are read in the lowest quality, and never on mobile data."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在先算好，播放時直接能用。只儲存結果，不會多存一份歌曲。沒有下載的歌用最低音質來算，不會使用行動數據。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に計算しておき、再生時にすぐ使えるようにします。保存するのは結果だけで、曲のコピーは作りません。端末にない曲は最低音質で読み込み、モバイルデータは使いません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 계산해 두고 재생할 때 바로 사용합니다. 결과만 저장하고 곡의 사본은 만들지 않습니다. 기기에 없는 곡은 가장 낮은 음질로 읽으며 모바일 데이터는 사용하지 않습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se calcula ahora para que esté listo al reproducir. Solo se guardan los resultados, no copias de las canciones. Las que no están en el dispositivo se leen en la calidad más baja y nunca con datos móviles."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcula agora para já estar pronto na hora de tocar. Só os resultados são salvos, não cópias das músicas. As que não estão no aparelho são lidas na qualidade mais baixa e nunca com dados móveis."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculé maintenant pour être prêt à la lecture. Seuls les résultats sont enregistrés, pas de copie des titres. Les titres absents de l'appareil sont lus dans la qualité la plus basse, jamais en données mobiles."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird jetzt berechnet und ist beim Abspielen sofort da. Gespeichert werden nur die Ergebnisse, keine Kopien der Songs. Songs, die nicht auf dem Gerät sind, werden in der niedrigsten Qualität gelesen, nie über mobile Daten."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcola tutto ora, così è pronto quando ascolti. Vengono salvati solo i risultati, non copie dei brani. I brani che non sono sul dispositivo vengono letti alla qualità più bassa, mai con i dati mobili."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё считается сейчас, чтобы было готово при воспроизведении. Сохраняются только результаты, а не копии песен. Песни, которых нет на устройстве, читаются в самом низком качестве и никогда через мобильную сеть."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdi hesaplanır, çalarken hazır olur. Yalnızca sonuçlar kaydedilir, şarkıların kopyası tutulmaz. Cihazda olmayan şarkılar en düşük kalitede okunur ve mobil veri kullanılmaz."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dihitung sekarang agar siap saat diputar. Hanya hasilnya yang disimpan, bukan salinan lagu. Lagu yang tidak ada di perangkat dibaca dengan kualitas terendah dan tidak pernah memakai data seluler."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tính trước ngay bây giờ để sẵn sàng khi phát. Chỉ lưu kết quả, không lưu bản sao bài hát. Bài không có trên máy được đọc ở chất lượng thấp nhất và không bao giờ dùng dữ liệu di động."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คำนวณไว้ตอนนี้เพื่อให้พร้อมใช้ตอนเล่น บันทึกเฉพาะผลลัพธ์ ไม่เก็บสำเนาเพลง เพลงที่ไม่มีในเครื่องจะอ่านด้วยคุณภาพต่ำสุด และไม่ใช้เน็ตมือถือ"
+          }
+        }
+      }
+    },
     "现在是你自己调的声音，可以在“我的”里保存下来。": {
       "localizations": {
         "en": {
@@ -181345,6 +183425,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่ได้เชื่อมต่อ Wi-Fi หรือฮอตสปอต"
+          }
+        }
+      }
+    },
+    "现在用不了。要接上支持空间音频的耳机，并在系统设置里开启它。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't be used right now. Connect headphones that support spatial audio and turn it on in the system settings."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在用不了。要接上支援空間音訊的耳機，並在系統設定裡開啟它。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今は使えません。空間オーディオ対応のヘッドホンを接続し、システム設定でオンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 사용할 수 없습니다. 공간 음향을 지원하는 헤드폰을 연결하고 시스템 설정에서 켜세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora no se puede usar. Conecta unos auriculares compatibles con audio espacial y actívalo en los ajustes del sistema."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não dá para usar agora. Conecte fones compatíveis com áudio espacial e ative nas configurações do sistema."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indisponible pour le moment. Connectez un casque compatible avec l'audio spatial et activez-le dans les réglages du système."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geht gerade nicht. Verbinde Kopfhörer, die Raumklang unterstützen, und schalte ihn in den Systemeinstellungen ein."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ora non si può usare. Collega cuffie che supportano l'audio spaziale e attivalo nelle impostazioni di sistema."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас недоступно. Подключите наушники с поддержкой пространственного звука и включите его в настройках системы."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda kullanılamıyor. Uzamsal sesi destekleyen bir kulaklık bağla ve sistem ayarlarından aç."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belum bisa dipakai. Hubungkan headphone yang mendukung audio spasial dan aktifkan di setelan sistem."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện chưa dùng được. Hãy kết nối tai nghe hỗ trợ âm thanh không gian và bật trong cài đặt hệ thống."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ตอนนี้ใช้ไม่ได้ ให้เชื่อมต่อหูฟังที่รองรับเสียงรอบทิศทางและเปิดใช้ในการตั้งค่าระบบ"
           }
         }
       }
@@ -187861,6 +190029,94 @@
         }
       }
     },
+    "省电模式关闭后继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Low Power Mode to turn off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "省電模式關閉後繼續"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バッテリーセーバーがオフになったら再開します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "절전 모드가 꺼지면 계속합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando a que se desactive el ahorro de batería"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando a economia de bateria ser desativada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente de la fin de l'économiseur de batterie"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet, bis der Stromsparmodus aus ist"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In attesa che il risparmio energetico si disattivi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём отключения режима энергосбережения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pil tasarrufunun kapanması bekleniyor"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menunggu penghemat baterai dimatikan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ tắt chế độ tiết kiệm pin"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รอให้ปิดโหมดประหยัดแบตเตอรี่"
+          }
+        }
+      }
+    },
     "看不了评论": {
       "localizations": {
         "en": {
@@ -192581,6 +194837,94 @@
         }
       }
     },
+    "空间音频（实验）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spatial audio (experimental)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間音訊（實驗）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間オーディオ（試験的）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공간 음향(실험적)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio espacial (experimental)"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Áudio espacial (experimental)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spatial (expérimental)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raumklang (experimentell)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spaziale (sperimentale)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространственный звук (эксперимент)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzamsal ses (deneysel)"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spasial (eksperimental)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âm thanh không gian (thử nghiệm)"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เสียงรอบทิศทาง (ทดลอง)"
+          }
+        }
+      }
+    },
     "立体声": {
       "localizations": {
         "en": {
@@ -195305,6 +197649,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "กรอง"
+          }
+        }
+      }
+    },
+    "算出人声和乐器该放在哪里，几项里最花时间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works out where the voice and the instruments belong. Takes the longest of all."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "算出人聲和樂器該放在哪裡，幾項裡最花時間"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボーカルと楽器の位置を計算します。いちばん時間がかかります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보컬과 악기의 위치를 계산합니다. 가장 오래 걸립니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcula dónde van la voz y los instrumentos. Es lo que más tarda"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcula onde ficam a voz e os instrumentos. É o que mais demora"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcule la place de la voix et des instruments. C'est l'étape la plus longue"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechnet, wo Gesang und Instrumente hingehören. Dauert am längsten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcola dove vanno la voce e gli strumenti. È la parte più lunga"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рассчитывает, где должны звучать голос и инструменты. Занимает больше всего времени"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vokalin ve çalgıların yerini hesaplar. En uzun süren adım budur"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menghitung letak vokal dan alat musik. Paling lama prosesnya"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tính vị trí của giọng hát và nhạc cụ. Mất nhiều thời gian nhất"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คำนวณตำแหน่งของเสียงร้องและเครื่องดนตรี ใช้เวลานานที่สุด"
           }
         }
       }
@@ -208163,6 +210595,94 @@
         }
       }
     },
+    "让每个字跟上歌声": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Times every word to the singing"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓每個字跟上歌聲"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一語ずつ歌声に合わせます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단어마다 노래에 맞춥니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta cada palabra a la voz"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta cada palavra ao canto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cale chaque mot sur le chant"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passt jedes Wort an den Gesang an"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adatta ogni parola al canto"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подгоняет каждое слово под пение"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her kelimeyi söyleyişe göre zamanlar"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mencocokkan setiap kata dengan nyanyian"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khớp từng từ với giọng hát"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "จับเวลาทุกคำให้ตรงกับเสียงร้อง"
+          }
+        }
+      }
+    },
     "让电脑上的 AI 工具查你的听歌统计": {
       "localizations": {
         "en": {
@@ -209215,6 +211735,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "นำเข้าการตั้งค่าแล้ว"
+          }
+        }
+      }
+    },
+    "设置里没有开启空间音频，开启后才能听到效果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spatial audio is off in settings. Turn it on to hear the result."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定裡沒有開啟空間音訊，開啟後才能聽到效果。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定で空間オーディオがオフです。オンにすると効果が聞こえます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정에서 공간 음향이 꺼져 있습니다. 켜야 효과를 들을 수 있습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio espacial está desactivado en los ajustes. Actívalo para oír el resultado."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O áudio espacial está desativado nas configurações. Ative para ouvir o resultado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'audio spatial est désactivé dans les réglages. Activez-le pour entendre le résultat."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raumklang ist in den Einstellungen aus. Schalte ihn ein, um das Ergebnis zu hören."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'audio spaziale è disattivato nelle impostazioni. Attivalo per sentire il risultato."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространственный звук отключён в настройках. Включите его, чтобы услышать результат."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzamsal ses ayarlarda kapalı. Sonucu duymak için aç."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spasial dimatikan di setelan. Aktifkan untuk mendengar hasilnya."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âm thanh không gian đang tắt trong cài đặt. Hãy bật để nghe kết quả."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เสียงรอบทิศทางปิดอยู่ในการตั้งค่า เปิดเพื่อฟังผลลัพธ์"
           }
         }
       }
@@ -211680,6 +214288,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "โปรดอ่าน (%lld วิ.)"
+          }
+        }
+      }
+    },
+    "读不了：%lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't be read: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取：%lld 首"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込めない曲：%lld 曲"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽을 수 없음: %lld곡"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer: %lld"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Illisibles : %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht lesbar: %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non leggibili: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать: %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okunamayan: %lld"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak bisa dibaca: %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được: %lld"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อ่านไม่ได้: %lld เพลง"
           }
         }
       }
@@ -217744,6 +220440,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "คืนค่าเดิม"
+          }
+        }
+      }
+    },
+    "还有 %@ 空间，推荐开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ free. Recommended."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還有 %@ 空間，推薦開啟"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空き容量 %@。オンがおすすめです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 공간 %@, 켜는 것을 권장합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ libres. Recomendado"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ livres. Recomendado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ libres. Recommandé"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ frei. Empfohlen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ liberi. Consigliato"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свободно %@. Рекомендуем включить"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ boş alan var. Önerilir"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tersisa %@. Disarankan aktif"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn trống %@. Nên bật"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เหลือพื้นที่ %@ แนะนำให้เปิด"
           }
         }
       }
@@ -225312,6 +228096,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remote"
+          }
+        }
+      }
+    },
+    "连上 Wi‑Fi 后继续": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Wi‑Fi"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連上 Wi‑Fi 後繼續"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fiにつながったら再開します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi에 연결되면 계속합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando la conexión Wi‑Fi"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando o Wi‑Fi"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente du Wi‑Fi"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf WLAN"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In attesa del Wi‑Fi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём подключения к Wi‑Fi"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi bekleniyor"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menunggu Wi‑Fi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ Wi‑Fi"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รอการเชื่อมต่อ Wi‑Fi"
           }
         }
       }
@@ -234820,6 +237692,94 @@
         }
       }
     },
+    "需要先下载人声分离模型，和卡拉 OK 共用一份。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs the vocal separation model first. Karaoke uses the same one."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要先下載人聲分離模型，和卡拉 OK 共用一份。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先にボーカル分離のモデルが必要です。カラオケと同じものを使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 보컬 분리 모델이 필요합니다. 노래방과 같은 모델을 씁니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero hace falta el modelo de separación de voces. Es el mismo que usa el karaoke."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeiro é preciso baixar o modelo de separação vocal. É o mesmo do karaokê."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il faut d'abord le modèle de séparation vocale. Le karaoké utilise le même."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuerst wird das Modell für die Gesangstrennung benötigt. Karaoke nutzt dasselbe."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prima serve il modello di separazione vocale. Il karaoke usa lo stesso."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала нужна модель отделения вокала. Караоке использует её же."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce vokal ayırma modeli gerekir. Karaoke de aynı modeli kullanır."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Butuh model pemisahan vokal dulu. Karaoke memakai model yang sama."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trước tiên cần mô hình tách giọng hát. Karaoke dùng chung mô hình này."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ต้องมีโมเดลแยกเสียงร้องก่อน คาราโอเกะใช้โมเดลเดียวกัน"
+          }
+        }
+      }
+    },
     "需要先下载模型": {
       "localizations": {
         "en": {
@@ -237720,6 +240680,270 @@
           "stringUnit": {
             "state": "translated",
             "value": "หน้าโปรเจกต์"
+          }
+        }
+      }
+    },
+    "预处理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare songs"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預處理"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事前処理"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리 처리"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparar canciones"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparar músicas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparer les titres"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs vorbereiten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepara i brani"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовить песни"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarkıları hazırla"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siapkan lagu"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuẩn bị bài hát"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เตรียมเพลง"
+          }
+        }
+      }
+    },
+    "预处理…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預處理…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事前処理…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리 처리…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparar…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparar…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparer…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorbereiten…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepara…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовить…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hazırla…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siapkan…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuẩn bị…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เตรียม…"
+          }
+        }
+      }
+    },
+    "预处理完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All songs prepared"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預處理完成"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事前処理が完了しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리 처리가 끝났습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canciones preparadas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Músicas preparadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titres préparés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs sind vorbereitet"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brani preparati"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Песни подготовлены"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarkılar hazır"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagu sudah siap"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã chuẩn bị xong"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เตรียมเพลงเสร็จแล้ว"
           }
         }
       }

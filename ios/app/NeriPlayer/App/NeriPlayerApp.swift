@@ -90,7 +90,7 @@ private extension AppModel {
             saveBeforeSuspension()
             saveTraffic()
             wasInBackground = true
-            InsightSchedule.plan(settings.insight)
+            InsightSchedule.plan(settings)
         }
         mods.core.visibilityChanged(isShown: phase != .background)
         if phase == .active {

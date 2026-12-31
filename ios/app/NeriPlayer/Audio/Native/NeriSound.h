@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NeriChain.h"
+#include "NeriSpatial.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -44,7 +45,8 @@ typedef struct {
 
 typedef struct NeriSound NeriSound;
 
-NeriSound *neri_sound_create(bool shiftsPitch);
+/// `spreads` 为真时可以铺成六声道
+NeriSound *neri_sound_create(bool shiftsPitch, bool spreads);
 void neri_sound_destroy(NeriSound *sound);
 
 /// 分配全部内存。prior 是这首歌以前量到的响度，没有就全填 0
@@ -58,6 +60,10 @@ void neri_sound_reset(NeriSound *sound);
 
 /// 原地处理。channels 里每个指针是一个声道，stride 是同一声道相邻两个采样的间隔
 void neri_sound_process(NeriSound *sound, float *_Nonnull const *_Nonnull channels, int count, int stride, int frames);
+
+/// 六个声道，来的时候只有前两个有声音。按 `stage` 备好的铺开，再给每个方向套上同样的音效。
+/// `frame` 是歌里的第几帧，`allowed` 为假时放原来的
+void neri_sound_spread(NeriSound *sound, NeriSpatialStage *stage, int64_t frame, bool allowed, float *_Nonnull const *_Nonnull channels, int stride, int frames);
 
 /// 模组的效果链，和这首歌的处理一起创建和释放
 NeriChain *neri_sound_chain(NeriSound *sound);

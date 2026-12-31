@@ -34,6 +34,7 @@ final class AppSettings {
     var network: NetworkSettings { didSet { save(network, Key.network) } }
     var dataServer: DataServerSettings { didSet { save(dataServer, Key.dataServer) } }
     var insight: InsightSettings { didSet { save(insight, Key.insight) } }
+    var preparing: PrepareSettings { didSet { save(preparing, Key.preparing) } }
     var remembersSearches: Bool { didSet { store.set(remembersSearches, forKey: Key.remembersSearches) } }
     /// 第一次打开时的引导看过了
     var hasOnboarded: Bool { didSet { store.set(hasOnboarded, forKey: Key.onboarded) } }
@@ -85,6 +86,7 @@ final class AppSettings {
         network = SettingsCoder.decode(store.data(forKey: Key.network), fallback: NetworkSettings())
         dataServer = SettingsCoder.decode(store.data(forKey: Key.dataServer), fallback: DataServerSettings())
         insight = SettingsCoder.decode(store.data(forKey: Key.insight), fallback: InsightSettings())
+        preparing = SettingsCoder.decode(store.data(forKey: Key.preparing), fallback: PrepareSettings())
         remembersSearches = store.bool(forKey: Key.remembersSearches)
         hasOnboarded = store.bool(forKey: Key.onboarded)
         acceptedStatement = store.integer(forKey: Key.acceptedStatement)
@@ -120,6 +122,7 @@ final class AppSettings {
         sound = group(Key.sound, sound)
         vocals = group(Key.vocals, vocals)
         insight = group(Key.insight, insight)
+        preparing = group(Key.preparing, preparing)
         if let limit = values[Key.cacheLimit] as? Int, Self.cacheChoices.contains(limit) { cacheLimitMegabytes = limit }
         accent = (values[Key.accent] as? String).flatMap(AccentChoice.init) ?? accent
         appearance = (values[Key.appearance] as? String).flatMap(AppearanceChoice.init) ?? appearance
@@ -179,6 +182,7 @@ final class AppSettings {
         network = other.network
         dataServer = other.dataServer
         insight = other.insight
+        preparing = other.preparing
         remembersSearches = other.remembersSearches
     }
 
@@ -204,6 +208,7 @@ final class AppSettings {
         static let network = "network"
         static let dataServer = "data.server"
         static let insight = "insight"
+        static let preparing = "preparing"
         static let remembersSearches = "search.history"
         static let searchPlatform = "search.platform"
         static let onboarded = "onboarded"
@@ -211,7 +216,7 @@ final class AppSettings {
         /// 写进备份文件的
         static let all = [
             playback, download, cacheLimit, lyrics, lyricCard, look, home, accent, appearance, sound, vocals, librarySources,
-            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, content, network, dataServer, insight, remembersSearches
+            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, content, network, dataServer, insight, preparing, remembersSearches
         ]
     }
 }

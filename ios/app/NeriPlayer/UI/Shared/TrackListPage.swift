@@ -585,6 +585,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 // 后面还有没载入的，说清楚只算已经载入的这些
                 Button(more == nil ? "全部添加到歌单…" : "添加已载入的 \(songs.count) 首到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
                 Button(more == nil ? "全部下载" : "下载已载入的 \(songs.count) 首", systemImage: "arrow.down.circle") { app.download(songs) }
+                Button("预处理…", systemImage: "clock.badge.checkmark") { router.preparing = PrepareRequest(songs: songs) }
                 // 这些管的是整张列表，搜着的时候放在一起，会以为只动找到的几首
                 if !isFiltering {
                     actions
@@ -889,6 +890,7 @@ struct BatchBar<Extra: View>: View {
             BatchButton("接着放", symbol: "text.line.first.and.arrowtriangle.forward") { finish { app.playNext(songs) } }
             BatchButton("加到歌单", symbol: "text.badge.plus") { finish { router.addingToPlaylist = AddRequest(songs: songs) } }
             BatchButton("下载歌曲", symbol: "arrow.down.circle") { finish { app.download(songs) } }
+            BatchButton("预处理", symbol: "clock.badge.checkmark") { finish { router.preparing = PrepareRequest(songs: songs) } }
             extra
             // 有几千首时只拿前两首看看有没有对得上的操作
             if app.mods.hasMenu, !songs.isEmpty, !app.mods.core.menu(about: app.mods.core.about(songs: Array(songs.prefix(2)))).isEmpty {

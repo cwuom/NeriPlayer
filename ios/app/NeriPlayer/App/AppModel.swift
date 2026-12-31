@@ -50,6 +50,8 @@ final class AppModel {
     @ObservationIgnored let lyrics: LyricsModel
     @ObservationIgnored let sound: SoundModel
     @ObservationIgnored let vocals: VocalModel
+    @ObservationIgnored let spatial: SpatialModel
+    @ObservationIgnored lazy var preparer = SongPreparer(app: self)
     @ObservationIgnored let together: TogetherModel
     @ObservationIgnored let lan: LanModel
     @ObservationIgnored let recognition: RecognitionModel
@@ -163,6 +165,7 @@ final class AppModel {
         aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache) { [bridge] in bridge.sound(of: $0) }
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
+        spatial = SpatialModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
         lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache, local: local), player: player)
         recognition = RecognitionModel(core: core.recognition, bridge: bridge)
@@ -223,6 +226,8 @@ final class AppModel {
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
         aligner.installer.resume()
+        // 上次没做完的接着做
+        preparer.resume()
         #if DEBUG
         // 两台模拟器试局域网房间时，其中一台启动时带 -launch.room 地址:端口 就直接进房
         if let address = UserDefaults.standard.string(forKey: "launch.room") { lan.join(address: address, as: "Guest") }
@@ -440,14 +445,14 @@ final class AppModel {
         guard let keys = try? await core.localFavoriteKeys() else { return }
         let added = knownFavorites.map { keys.subtracting($0) } ?? []
         knownFavorites = keys
-        guard settings.download.autoFavorites, !added.isEmpty, let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId) else { return }
+        guard settings.download.autoFavorites, DownloadSettings.hasSpareRoom, !added.isEmpty, let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId) else { return }
         downloads.add(songs.filter { added.contains($0.key) }, wifiOnly: true)
     }
 
     private func setFavorite(_ song: Song, _ wanted: Bool) async throws {
         try await core.setFavorite(song: song, favorite: wanted)
         // 只收藏到网易云的不进本机歌单，在这里接着下。播客单集总是存在本机，不归这里管
-        if wanted, settings.download.autoFavorites, settings.favoriteTarget == .netease, song.fitsNeteasePlaylist, accounts.netease != nil {
+        if wanted, settings.download.autoFavorites, DownloadSettings.hasSpareRoom, settings.favoriteTarget == .netease, song.fitsNeteasePlaylist, accounts.netease != nil {
             downloads.add([song], wifiOnly: true)
         }
     }
@@ -522,6 +527,7 @@ final class AppModel {
         aligner.settingChanged()
         sound.reload()
         vocals.reload()
+        spatial.apply()
         wallpaper.render(blur: settings.look.wallpaperBlur)
         downloads.cellularAllowanceChanged()
     }

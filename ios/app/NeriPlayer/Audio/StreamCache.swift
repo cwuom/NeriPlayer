@@ -250,6 +250,14 @@ nonisolated final class StreamCache: @unchecked Sendable {
         }
     }
 
+    /// 只为听一遍取来的，别处没有在用就删掉
+    func drop(key: String) {
+        queue.async {
+            guard self.open[key] == nil, let entry = self.load(key: key), self.held[entry.fileURL.lastPathComponent] == nil else { return }
+            self.delete(entry.fileURL)
+        }
+    }
+
     /// 磁盘满了，把没在用的缓存都让出来
     func makeRoom() {
         dispatchPrecondition(condition: .onQueue(queue))

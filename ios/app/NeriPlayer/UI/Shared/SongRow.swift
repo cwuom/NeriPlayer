@@ -317,6 +317,7 @@ struct SongMenu: View {
                     Button("下载歌曲", systemImage: "arrow.down.circle") { use { app.download([$0]) } }
                 }
             }
+            if !song.isStation { Button("预处理…", systemImage: "clock.badge.checkmark") { use { router.preparing = PrepareRequest(songs: [$0]) } } }
         }
         Section {
             if let album = song.albumRef, app.mods.opens(album) { Button("查看专辑", systemImage: "square.stack") { router.open(.collection(album)) } }

@@ -121,6 +121,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
     }
 
+    /// 从头起连着下好了多少字节
+    var readyBytes: Int64 { cache.queue.sync { entry?.info.ranges.contiguousEnd(from: 0) ?? 0 } }
+
     /// 缺的部分连着几次都要不来，多半是断网或者地址过期了
     var isOutOfReach: Bool { cache.queue.sync { fillFailures >= 5 } }
 

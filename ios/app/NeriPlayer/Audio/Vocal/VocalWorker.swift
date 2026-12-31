@@ -423,57 +423,20 @@ nonisolated final class VocalWorker: @unchecked Sendable {
 
     // MARK: 核对位置
 
-    /// 分离用的文件和播放器各自解码。大多数格式一个采样都不差，个别会错开一点，人声就减不干净。
-    /// 拿播放器放出来的一小段和自己解出来的比一比，算出差多少
+    /// 播放器放出来的和自己解出来的对不齐，人声就减不干净
     private func align(_ session: Session, turn: Int) throws {
         guard let probe = session.song.feed.takeProbe() else { return }
         patience = turn
         checking = (session.song.feed, probe.turn)
         defer { checking = nil }
         // 整首都用存下的结果时还没打开过解码器，照样要比
-        let decoder = try decoder(session, turn: turn), feed = session.song.feed
-        guard Self.isLoud(probe.samples) else { return feed.settle(.quiet, turn: probe.turn) }
-        // 先在附近找。长短不一的 MP3 跳转以后能差出大半秒，附近没有再找远一点
-        for reach in [2205, 2 * session.rate] {
-            let count = VocalFeed.probeFrames + 2 * reach
-            var stereo = [Float](repeating: 0, count: count * 2)
-            _ = try stereo.withUnsafeMutableBufferPointer { try decoder.read(from: probe.frame - Int64(reach), count: count, into: $0.baseAddress!) }
-            guard let place = Self.offset(of: probe.samples, in: (0..<count).map { stereo[2 * $0] }) else { continue }
-            if place != reach { Self.log.notice("player and decoder differ by \(place - reach) frames") }
-            return feed.settle(.shift(Int64(place - reach)), turn: probe.turn)
+        let match = try DecoderMatch.find(probe, in: decoder(session, turn: turn), rate: session.rate)
+        switch match {
+        case .shift(let shift) where shift != 0: Self.log.notice("player and decoder differ by \(shift) frames")
+        case .lost: Self.log.error("player and decoder do not match at frame \(probe.frame)")
+        default: break
         }
-        Self.log.error("player and decoder do not match at frame \(probe.frame)")
-        feed.settle(.lost, turn: probe.turn)
-    }
-
-    private static func isLoud(_ samples: [Float]) -> Bool {
-        var energy: Float = 0
-        vDSP_svesq(samples, 1, &energy, vDSP_Length(samples.count))
-        return energy > 1e-6 * Float(samples.count)
-    }
-
-    /// `part` 和 `whole` 里从哪里开始的一段一样。太安静或者对不上返回空
-    static func offset(of part: [Float], in whole: [Float]) -> Int? {
-        let size = vDSP_Length(part.count), lags = whole.count - part.count + 1
-        var energy: Float = 0
-        vDSP_svesq(part, 1, &energy, size)
-        guard lags > 0, isLoud(part) else { return nil }
-        var products = [Float](repeating: 0, count: lags)
-        vDSP_conv(whole, 1, part, 1, &products, 1, vDSP_Length(lags), size)
-        var running: Float = 0
-        vDSP_svesq(whole, 1, &running, size)
-        var best = (score: -Float.infinity, index: 0)
-        let center = (lags - 1) / 2
-        var middle: Float = 0
-        for lag in 0..<lags {
-            if lag > 0 { running += whole[lag + part.count - 1] * whole[lag + part.count - 1] - whole[lag - 1] * whole[lag - 1] }
-            let score = products[lag] / max(1e-9, (max(0, running) * energy).squareRoot())
-            if lag == center { middle = score }
-            if score > best.score { best = (score, lag) }
-        }
-        guard best.score > 0.9 else { return nil }
-        // 音高稳定的地方错开一个周期也很像，差不多好时相信没有错开
-        return middle > best.score * 0.9999 ? center : best.index
+        session.song.feed.settle(match, turn: probe.turn)
     }
 
     // MARK: 报告

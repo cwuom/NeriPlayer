@@ -132,6 +132,7 @@ struct FinishStep: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             downloads
+            PrepareCard()
             Text("接下来可以试试").font(.headline)
             WelcomeCard {
                 tip("play.circle", "正在播放", "点底下的迷你播放器打开播放页，按键那一排可以在封面、歌词和队列之间切换")
@@ -196,6 +197,49 @@ struct FinishStep: View {
     private func tip(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey, isLast: Bool = false) -> some View {
         WelcomeRow(symbol: symbol, title: Text(title), detail: Text(detail)) {}
         if !isLast { Divider() }
+    }
+}
+
+/// 提前把歌下载好、算好。会用流量和空间，所以只推荐，由用户自己打开。
+/// 只能放在同步和恢复之后：自动下载开着时，恢复进来的收藏全算新加的，几千首会不问就下载
+private struct PrepareCard: View {
+    @Environment(AppModel.self) private var app
+    @State private var free: Int64?
+    /// 比停止自动下载的线高一倍，否则刚推荐完下几首就停了
+    private static let recommended = DownloadSettings.spareBytes * 2
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        WelcomeCard(title: "提前准备好歌曲") {
+            note.font(.footnote)
+            Toggle(isOn: $settings.download.autoFavorites) { row("自动下载喜欢的音乐", "点了喜欢的歌，连着 Wi‑Fi 时自己存下来。") }
+            Divider()
+            Toggle(isOn: $settings.preparing.isAutomatic) { row("充电时自动预处理", "充电并连接 WIFI 时，自动算好歌词和情绪。几乎不占空间") }
+        }
+        .task { free = await Task.detached(priority: .utility) { DownloadSettings.freeBytes }.value }
+    }
+
+    @ViewBuilder
+    private var note: some View {
+        if let free, free != .max {
+            let size = free.formatted(.byteCount(style: .file))
+            if free >= Self.recommended {
+                Text("还有 \(size) 空间，推荐开启").fontWeight(.medium).foregroundStyle(.tint)
+            } else if free < DownloadSettings.spareBytes {
+                Text("剩余 \(size)，不足 32 GB 时不会自动下载").foregroundStyle(.secondary)
+            } else {
+                Text("先下载好、算好，播放时不用等").foregroundStyle(.secondary)
+            }
+        } else {
+            Text("先下载好、算好，播放时不用等").foregroundStyle(.secondary)
+        }
+    }
+
+    private func row(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.headline)
+            Text(detail).font(.footnote).foregroundStyle(.secondary)
+        }
     }
 }
 
