@@ -202,6 +202,28 @@ struct StreamLoaderTests {
         player.replaceCurrentItem(with: nil)
     }
 
+    /// 一直要不来以后，服务器改成从头发整个文件：还没收到的地方是在路上，不能说成要不来
+    @Test func theRestIsOnItsWayOnceTheWholeFileComes() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        _ = try await loader.open()
+        server.manner.withLock { $0 = .refuses }
+        for _ in 0..<600 where !loader.isOutOfReach {
+            _ = loader.read(at: 4 << 20, count: 1_000, asks: true)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(loader.isOutOfReach)
+        server.ceiling.withLock { $0 = 8 << 20 }
+        server.manner.withLock { $0 = .wholeFile }
+        for _ in 0..<300 where loader.isOutOfReach {
+            loader.askAgain()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(!loader.isOutOfReach)
+        guard case .coming = loader.answer(at: 12 << 20, count: 1_000, isUnpacked: false, asks: true) else { Issue.record("还在收，不是要不来"); return }
+        server.ceiling.withLock { $0 = .max }
+        #expect(try await listen(loader) == 44_100 * 120)
+    }
+
     /// 文件头修正过以后，再从头来的数据不能把它盖回去
     @Test func whatIsStoredIsNotWrittenAgain() throws {
         let entry = CacheEntry(info: .init(key: "song", fileName: "song"), directory: scratch.folder)
