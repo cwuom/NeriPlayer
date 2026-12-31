@@ -615,8 +615,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             return hand(job, filled.dropFirst(skipped).prefix(Int(min(Int64(filled.count), end - job.position))))
         }
         if ready >= fragment.end {
-            // 目录说有、段里却没有的帧，拿前一帧补上，时间才对得上
-            guard let previous = known.frames.last, previous.count <= audio.frameBytes else { return finish(job, error: StreamError.damaged) }
+            // 目录说有、段里却没有的帧，拿前一帧补上，时间才对得上。前一帧要是伸到了这一段外面，再读多少次都读不出来
+            guard let previous = known.frames.last, previous.upperBound <= available, previous.count <= audio.frameBytes else { return finish(job, error: StreamError.damaged) }
             guard let data = bytes(entry, at: fragment.offset + Int64(previous.lowerBound), count: previous.count) else { return recover(job) }
             return hand(job, (data + Data(count: audio.frameBytes - data.count)).dropFirst(skipped).prefix(Int(min(Int64(audio.frameBytes), end - job.position))))
         }
