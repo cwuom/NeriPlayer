@@ -81,7 +81,7 @@ internal fun AppHomeCardsSettingsState.homeStartAvailability(
         showHomeContinueCard,
         hasRecentUsage,
         showHomeBilibiliCard,
-        showPodcast = showHomePodcastCard,
+        showPodcast = showHomePodcastCard && podcastEnabled,
         internationalLayout = internationalLayout.takeIf { international }
     )
     return if (available) true else null

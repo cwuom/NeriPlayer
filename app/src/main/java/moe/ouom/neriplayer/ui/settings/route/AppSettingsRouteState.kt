@@ -113,6 +113,8 @@ internal data class AppHomeCardsSettingsState(
     val showHomeRecommendedCard: Boolean,
     val showHomeBilibiliCard: Boolean,
     val showHomePodcastCard: Boolean = true,
+    /** 网易云播客的总开关。关着时首页没有这一栏，也不用调它的位置 */
+    val podcastEnabled: Boolean = true,
     val majorOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds.DEFAULT_ORDER,
     val trendingOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds.DEFAULT_ORDER,
     val trendingHidden: Set<String> = emptySet(),
@@ -342,8 +344,9 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
     val majorFlows = combine(
         baseFlows,
         repo.homeMajorOrderFlow,
-        repo.homeCardPodcastFlow
-    ) { base, majorOrder, podcast -> base.copy(majorOrder = majorOrder, podcast = podcast) }
+        repo.homeCardPodcastFlow,
+        repo.neteasePodcastEnabledFlow
+    ) { base, majorOrder, podcast, podcastEnabled -> base.copy(majorOrder = majorOrder, podcast = podcast, podcastEnabled = podcastEnabled) }
     val trendingFlows = combine(
         repo.homeTrendingOrderFlow,
         repo.homeTrendingHiddenFlow
@@ -373,6 +376,7 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
             showHomeRadarCard = major.radar,
             showHomeRecommendedCard = major.recommended,
             showHomePodcastCard = major.podcast,
+            podcastEnabled = major.podcastEnabled,
             showHomeBilibiliCard = major.bilibili,
             majorOrder = major.majorOrder,
             trendingOrder = trending.first,
@@ -395,7 +399,8 @@ private data class HomeMajorVisibility(
     val recommended: Boolean,
     val bilibili: Boolean,
     val majorOrder: List<String>,
-    val podcast: Boolean = true
+    val podcast: Boolean = true,
+    val podcastEnabled: Boolean = true
 )
 
 private val HomeMajorDefaultOrder: List<String> =

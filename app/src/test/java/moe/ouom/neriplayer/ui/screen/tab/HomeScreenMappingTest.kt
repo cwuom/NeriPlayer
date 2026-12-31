@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.resolveHomeContinuePlaylist
+import moe.ouom.neriplayer.ui.screen.tab.home.homeContinueEntriesForTab
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueTab
 import moe.ouom.neriplayer.ui.screen.tab.home.buildHomeSongInfo
 import moe.ouom.neriplayer.ui.screen.tab.home.continueCoverPlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.homeGridSpec
@@ -164,6 +166,35 @@ class HomeScreenMappingTest {
             )
         )
     }
+
+    @Test
+    fun continueTabsSplitMusicAndPodcastEntriesWithSeparateLimits() {
+        val entries = listOf(
+            continueTabEntry("music-1", "netease"),
+            continueTabEntry("podcast-1", "neteasePodcast"),
+            continueTabEntry("music-2", "netease"),
+            continueTabEntry("podcast-2", "neteasePodcast")
+        )
+
+        assertEquals(
+            listOf("music-1"),
+            homeContinueEntriesForTab(entries, HomeContinueTab.MUSIC, limit = 1).map { it.name }
+        )
+        assertEquals(
+            listOf("podcast-1", "podcast-2"),
+            homeContinueEntriesForTab(entries, HomeContinueTab.PODCAST).map { it.name }
+        )
+    }
+
+    private fun continueTabEntry(name: String, source: String) = UsageEntry(
+        id = name.hashCode().toLong(),
+        name = name,
+        picUrl = null,
+        trackCount = 1,
+        source = source,
+        lastOpened = 1L,
+        openCount = 1
+    )
 
     @Test
     fun toPlayableSongItem_keepsHomeItemDuration() {

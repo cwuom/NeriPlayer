@@ -68,7 +68,7 @@ class NeteasePodcastEpisodesTest {
     fun `the title finds it and the answer is remembered`() {
         answer = { if (it.startsWith("songDetail")) hosted else found(500L, 501L) }
         assertEquals(501L, find())
-        assertEquals(listOf("songDetail:9001", "searchPrograms:The first ferry:30"), calls)
+        assertEquals(listOf("songDetail:9001", "searchPrograms:The first ferry:20:0"), calls)
         assertEquals(501L, find())
         assertEquals("the other results are known as well", 500L, find(songId = 9000L))
         assertEquals(2, calls.size)

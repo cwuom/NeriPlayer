@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">AMLL TTML sözlerini tercih eder; en iyi kelime zamanlaması</string>
     <string name="settings_keep_last_playback_progress">Kaldığı yeri hatırla</string>
     <string name="settings_keep_last_playback_progress_desc">Yeniden başlatınca kaldığınız yerden sürdürün</string>
-    <string name="settings_remember_long_form_playback_progress">Uzun video ilerlemesini hatırla</string>
-    <string name="settings_remember_long_form_playback_progress_desc">15 dakikadan uzun her şey için, diğer cihazlarınızda da</string>
+    <string name="settings_remember_long_form_playback_progress">Oynatma konumunu hatırla</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Her uzunluktaki podcast ve 15 dakikadan uzun diğer her şey için, diğer cihazlarınızda da</string>
     <string name="settings_keep_playback_mode_state">Çalma modunu koru</string>
     <string name="settings_keep_playback_mode_state_desc">Yineleme ve karıştırmayı yeniden başlatınca korur</string>
     <string name="settings_stop_on_bluetooth_disconnect">Bluetooth kesilince dur</string>
@@ -431,4 +431,5 @@
     <string name="settings_build_uuid">Derleme UUID\'si</string>
     <string name="settings_version_debug_suffix">HATA AYIKLAMA MODU</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Kapatıldığında NetEase podcast\'lerini Ana Sayfa, Kitaplık ve Arama bölümlerinden gizler</string>
 </resources>

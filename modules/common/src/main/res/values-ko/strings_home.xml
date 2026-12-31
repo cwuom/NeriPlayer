@@ -41,6 +41,8 @@
     <string name="home_favorite_playlist">재생목록 즐겨찾기</string>
     <string name="home_unfavorited">즐겨찾기 해제됨</string>
     <string name="continue_playing_remove">삭제</string>
+    <string name="home_continue_tab_music">음악</string>
+    <string name="home_continue_tab_podcast">팟캐스트</string>
     <string name="home_title_brand_loud">NeriPlayer!</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">Hey, NeriPlayer</string>

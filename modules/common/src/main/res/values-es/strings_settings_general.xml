@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">Prefiere AMLL TTML; la mejor sincronía por palabra</string>
     <string name="settings_keep_last_playback_progress">Conservar el progreso</string>
     <string name="settings_keep_last_playback_progress_desc">Sigue donde lo dejaste tras reiniciar</string>
-    <string name="settings_remember_long_form_playback_progress">Recordar videos largos</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Lo de más de 15 min, también en tus otros dispositivos</string>
+    <string name="settings_remember_long_form_playback_progress">Recordar el progreso</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Pódcast de cualquier duración y todo lo de más de 15 min, también en tus otros dispositivos</string>
     <string name="settings_keep_playback_mode_state">Conservar modo de reproducción</string>
     <string name="settings_keep_playback_mode_state_desc">Mantiene repetir y aleatorio tras reiniciar</string>
     <string name="settings_stop_on_bluetooth_disconnect">Parar al desconectar Bluetooth</string>
@@ -431,4 +431,5 @@
     <string name="settings_build_uuid">UUID de compilación</string>
     <string name="settings_version_debug_suffix">MODO DEPURACIÓN</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Al desactivarlo, oculta los pódcasts de NetEase en Inicio, Biblioteca y Búsqueda</string>
 </resources>

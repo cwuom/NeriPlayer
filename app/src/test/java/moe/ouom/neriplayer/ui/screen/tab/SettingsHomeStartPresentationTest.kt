@@ -63,6 +63,9 @@ class SettingsHomeStartPresentationTest {
         for (international in listOf(false, true)) {
             assertEquals(false, cards.homeStartAvailability(localOnly = true, international, hasRecentUsage = true))
         }
+        val onlyPodcasts = cards.copy(showHomePodcastCard = true)
+        assertEquals(true, onlyPodcasts.homeStartAvailability(localOnly = false, international = false, hasRecentUsage = false))
+        assertEquals(null, onlyPodcasts.copy(podcastEnabled = false).homeStartAvailability(localOnly = false, international = false, hasRecentUsage = false))
     }
 
     @Test

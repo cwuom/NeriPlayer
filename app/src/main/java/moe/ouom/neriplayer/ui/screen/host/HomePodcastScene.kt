@@ -11,13 +11,14 @@ import moe.ouom.neriplayer.ui.screen.podcast.HomePodcastListScreen
 import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
+import moe.ouom.neriplayer.ui.screen.podcast.recordPodcastOpen
 
 /** 首页本身，里面的播客点了交给 [open] */
 @Composable
 internal fun HomePodcastEntries(modifier: Modifier, open: (HomeSelectedItem) -> Unit, content: @Composable () -> Unit) =
     CompositionLocalProvider(
         LocalPodcastOpener provides PodcastOpener(
-            open = { open(HomeSelectedItem.Podcast(it)) },
+            open = { recordPodcastOpen(it); open(HomeSelectedItem.Podcast(it)) },
             openList = { open(HomeSelectedItem.PodcastSection(it)) }
         )
     ) {
@@ -38,7 +39,7 @@ internal fun HomePodcastScene(
         is HomeSelectedItem.PodcastSection -> HomePodcastListScreen(
             source = page.source,
             onBack = onBack,
-            onOpen = { open(HomeSelectedItem.Podcast(it, page.source)) },
+            onOpen = { recordPodcastOpen(it); open(HomeSelectedItem.Podcast(it, page.source)) },
             gridState = runtimeState.podcastSectionGridStates.getOrPut(page.source.key) { LazyGridState() },
             offlineMode = offlineMode
         )
