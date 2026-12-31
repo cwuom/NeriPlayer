@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -155,7 +156,7 @@ class InternationalHomeContentTest {
             val shelves = buildInternationalHomeShelves(snapshot.ytMusicHomeShelves.items)
             val env = HomeMajorSectionEnv(ui = snapshot, showContinue = false, showTrending = false,
                 showRadar = false, showRecommended = false, showBiliMusic = false, showOnlineFeeds = true,
-                continueListState = rememberLazyListState(), radarPlaylistListState = rememberLazyListState(),
+                continueShelf = remember { HomeContinueShelfState() }, radarPlaylistListState = rememberLazyListState(),
                 loadingText = "Loading", registerKey = { it },
                 onSongClick = { songs, index -> action = "$index:" + songs.joinToString(",") { it.name } })
             LazyVerticalGrid(columns = GridCells.Fixed(2)) {

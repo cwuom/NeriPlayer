@@ -45,13 +45,17 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
+import moe.ouom.neriplayer.ui.screen.podcast.lastPodcastSetting
+import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSourceOrder
 import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.LocalShelfRows
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryMainTabs
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTabOrder
+import moe.ouom.neriplayer.ui.screen.tab.explore.rememberExploreSourceOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.rememberLibraryTabOrder
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
+import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -165,6 +169,37 @@ class ModTabsTest {
         }
         rule.waitForIdle()
         assertEquals("every frame starts with it", listOf(LibraryTab.Mod("a.b")), seen.map { it.tabs.first() }.distinct())
+    }
+
+    /** 冷启动时播客开关晚一点才读出来，这时不能当成关着：开着的播客标签会被换成别的 */
+    @Test
+    fun podcastsAreNotTakenForTurnedOffBeforeTheirSwitchIsKnown() {
+        val fake = FakeModPages()
+        runBlocking { AppContainer.settingsRepo.setNeteasePodcastEnabled(true) }
+        var open by mutableStateOf(true)
+        val library = mutableListOf<LibraryTabOrder>()
+        val explore = mutableListOf<ExploreSourceOrder>()
+        rule.setContent {
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
+                if (open) {
+                    library += rememberLibraryTabOrder(international = false)
+                    explore += rememberExploreSourceOrder(isInternational = false)
+                }
+            }
+        }
+        fun bothKnown() = library.lastOrNull()?.loaded == true && explore.lastOrNull()?.loaded == true
+        rule.waitUntil(5_000) { bothKnown() }
+        rule.runOnIdle { open = false }
+        rule.runOnIdle {
+            library.clear()
+            explore.clear()
+            lastPodcastSetting = null
+            open = true
+        }
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { bothKnown() }
+        assertFalse("only the switch was not known yet", library.first().loaded || explore.first().loaded)
+        assertTrue(explore.filter { it.loaded }.all { SearchSource.NETEASE_PODCAST in it.sources })
     }
 
     /** 更新期间标签留在原处，里面还是旧版本取到的内容，所以要自己重新取一次 */

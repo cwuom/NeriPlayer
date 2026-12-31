@@ -346,8 +346,8 @@ object PlayerManager {
     val playWhenReadyFlow: StateFlow<Boolean> = nowPlaying.playWhenReady
     val playerPlaybackStateFlow: StateFlow<Int> = nowPlaying.playerPlaybackState
     val playbackPositionFlow: StateFlow<Long> = playbackStatus.positionMs
-    val playbackDurationFlow: StateFlow<Long>
-        get() = playbackProgressOwner.duration
+    val playbackDurationFlow: StateFlow<Long> get() = playbackProgressOwner.duration
+    val resumedPlaybackFlow get() = playbackProgressOwner.resumed
     val usbExclusivePlaybackPreparingFlow: StateFlow<Boolean> = nowPlaying.usbExclusivePlaybackPreparing
     val shuffleModeFlow: StateFlow<Boolean> = queueStore.shuffleModeFlow
     val repeatModeFlow: StateFlow<Int> = nowPlaying.repeatMode
@@ -559,7 +559,7 @@ object PlayerManager {
     internal val playbackStartCommands get() = playbackStartCommandsOwner
     private val playbackStartCommandsOwner = PlayerManagerPlaybackWiring.createPlaybackStartCommands(
         engine, nowPlaying, queueStore, playbackStatus, playbackAttempt, statePersistence, playbackResume,
-        queueSessionBindings, heartbeat, songPlaybackStart, queueNavigation, eventChannels,
+        playbackProgressOwner, queueSessionBindings, heartbeat, songPlaybackStart, queueNavigation, eventChannels,
     )
 
     private val audioOffload = PlayerManagerLifecycleWiring.createAudioOffload(

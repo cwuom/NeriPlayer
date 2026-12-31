@@ -17,10 +17,12 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableSharedFlow
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.ui.screen.mod.list.FakeListMods
+import moe.ouom.neriplayer.ui.screen.playlist.detail.LastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayLabelRes
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import org.junit.Assert.assertEquals
@@ -85,6 +87,25 @@ class RemoteSongCollectionScreenTest {
         openMenu()
         rule.onNodeWithText(context.getString(CoreCommonR.string.download_manager), useUnmergedTree = true).assertExists()
         assertEquals(0, shown("详情"))
+    }
+
+    /** 模组答得慢，页面先按原来的顺序显示，上次放的那首就在眼前。答完以后它被排到了后面 */
+    @Test
+    fun thePageFollowsTheLastSongToWhereAModPutsIt() {
+        val answer = CountDownLatch(1)
+        val mods = FakeListMods { items, _ -> answer.await(10, TimeUnit.SECONDS); items.drop(30) + items.take(30) }
+        val many = List(60) { songs[0].copy(id = 100L + it, name = "第 $it 首", audioId = "$it") }
+        val page = RemoteSongCollection(
+            "netease-podcast:1", "播客", "", null, many, loading = false, error = null, onRetry = {},
+            lastPlayed = LastPlayedSong(many[1].stableKey(), hint = null)
+        )
+        rule.setContent { mods.Provide { MaterialTheme { RemoteSongCollectionScreen(page, {}, { _, _ -> }, false) } } }
+        rule.waitUntil(5_000) { mods.asked.size == 1 }
+        rule.waitForIdle()
+        rule.onNodeWithText("第 1 首", useUnmergedTree = true).assertIsDisplayed()
+
+        answer.countDown()
+        rule.waitUntil("the last song is the first row", 5_000) { shown("第 0 首") == 0 && shown("第 1 首") == 1 }
     }
 
     /** 两页的播客：点了播放以后才给第二页。返回放出来的队列 */

@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatNextTrackSelecto
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.persistence.PlaybackStatePersistenceCoordinator
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
@@ -133,6 +134,29 @@ class PlaylistSwitchHeartbeatTest {
         assertTrue(start())
         assertEquals(2, starts)
         assertEquals("the songs are in the queue by then", List(2) { listOf(11L, 12L, 13L) }, queueWhenStarted)
+    }
+
+    @Test
+    fun `a page far from the player hears about its own request only`() = runTest {
+        val fixture = Fixture(this)
+        var starts = 0
+        fun tap() = PlaybackStartWatch.during({ starts++ }) { fixture.commands.playPlaylistImpl(fixture.other, 0) }
+        fixture.blocked = true
+        tap()
+        PlaybackStartWatch.during({ starts++ }) { }
+        fixture.blocked = false
+        assertTrue(fixture.commands.playPlaylistImpl(fixture.original, 0))
+        assertEquals("the room said no, and somebody else started the next list", 0, starts)
+
+        fixture.asksAboutVolume = true
+        tap()
+        assertEquals("the user has not said yes", 0, starts)
+        fixture.confirmed()
+        assertEquals(1, starts)
+
+        fixture.asksAboutVolume = false
+        tap()
+        assertEquals(2, starts)
     }
 
     @Test
@@ -259,6 +283,7 @@ class PlaylistSwitchHeartbeatTest {
             playbackAttempt = playbackAttempt,
             statePersistence = statePersistence(),
             playbackResume = playbackResume,
+            playbackProgressOwner = mock(PlaybackProgressOwner::class.java),
             queueSessionBindings = queueSessionBindings,
             heartbeat = heartbeat,
             // 起播时发布当前歌，心动模式由此检查要不要补歌，与 PlayerManager 的接线一致

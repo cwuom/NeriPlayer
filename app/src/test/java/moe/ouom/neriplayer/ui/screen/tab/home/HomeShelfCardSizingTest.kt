@@ -41,11 +41,13 @@ import coil.size.Dimension
 import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeShelf
 import moe.ouom.neriplayer.ui.theme.CleanDesignTokens
 import moe.ouom.neriplayer.ui.theme.LocalNeriDesign
 import moe.ouom.neriplayer.ui.theme.MaterialDesignTokens
+import moe.ouom.neriplayer.ui.theme.NeriDesignTokens
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -210,6 +212,86 @@ class HomeShelfCardSizingTest {
         assertEquals(viewport.left, cardBounds("Recent 1").left, 1f)
         assertEquals(viewport.right, cardBounds("Recent 3").right, 1f)
     }
+
+    @Test
+    @Config(qualifiers = "w382dp-h834dp-mdpi")
+    fun continueTabsDefaultToMusicAndSwitchToPodcasts() = switchBetweenTabs(CleanDesignTokens)
+
+    @Test
+    fun materialPillsSwitchTheSameWay() = switchBetweenTabs(MaterialDesignTokens)
+
+    private fun switchBetweenTabs(design: NeriDesignTokens) {
+        showContinueTabs(design = design) { listOf(podcastEntry("Podcast Recent"), continueEntry("Music Recent")) }
+
+        composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
+        composeRule.onNodeWithText("Podcast Recent").assertDoesNotExist()
+        composeRule.onNodeWithText(podcastTab).performClick()
+        composeRule.onNodeWithText("Podcast Recent").assertIsDisplayed()
+        composeRule.onNodeWithText("Music Recent").assertDoesNotExist()
+        composeRule.onNodeWithText(musicTab).performClick()
+        composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
+    }
+
+    @Test
+    fun oneKindAloneIsListedWithoutTabs() {
+        var entries by mutableStateOf(listOf(podcastEntry("Podcast Recent")))
+        showContinueTabs { entries }
+        composeRule.onNodeWithText("Podcast Recent").assertIsDisplayed()
+        composeRule.onNodeWithText(podcastTab).assertDoesNotExist()
+
+        composeRule.runOnIdle { entries = listOf(continueEntry("Music Recent")) }
+        composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
+        composeRule.onNodeWithText(musicTab).assertDoesNotExist()
+    }
+
+    @Test
+    fun comingBackHomeKeepsTheTabAndThePlaceOfBothLists() {
+        val shelf = HomeContinueShelfState()
+        val entries = List(10) { podcastEntry("Podcast $it") } + List(10) { continueEntry("Music $it") }
+        var home by mutableStateOf(true)
+        showContinueTabs(shelf) { entries.takeIf { home }.orEmpty() }
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        composeRule.onNodeWithText(podcastTab).performClick()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        val places = { HomeContinueTab.entries.map { shelf.listState(it).firstVisibleItemIndex } }
+        val before = composeRule.runOnIdle { places() }
+        assertTrue("both lists were moved: $before", before.all { it > 0 })
+
+        composeRule.runOnIdle { home = false }
+        composeRule.onNodeWithText(podcastTab).assertDoesNotExist()
+        composeRule.runOnIdle { home = true }
+        composeRule.onNodeWithText("Podcast 0").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(before, places()) }
+        composeRule.onNodeWithText(musicTab).performClick()
+        composeRule.onNodeWithText("Music 0").assertDoesNotExist()
+    }
+
+    @Test
+    fun theTabThatIsGoneGivesWayToTheOtherOne() {
+        val music = HomeContinueTabEntries(listOf(continueEntry("A")))
+        assertEquals(HomeContinueTab.MUSIC, music.shown(HomeContinueTab.PODCAST))
+        val podcasts = HomeContinueTabEntries(listOf(podcastEntry("B")))
+        assertEquals(HomeContinueTab.PODCAST, podcasts.shown(HomeContinueTab.MUSIC))
+        assertEquals(HomeContinueTab.PODCAST, podcasts.shown(HomeContinueTab.PODCAST))
+        assertEquals("nothing to choose from", HomeContinueTab.PODCAST, HomeContinueTabEntries(emptyList()).shown(HomeContinueTab.PODCAST))
+        assertTrue(podcasts[HomeContinueTab.MUSIC].isEmpty())
+    }
+
+    private val musicTab get() = context.getString(CoreCommonR.string.home_continue_tab_music)
+    private val podcastTab get() = context.getString(CoreCommonR.string.home_continue_tab_podcast)
+
+    private fun podcastEntry(name: String) =
+        continueEntry(name).copy(source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, trackCount = 5)
+
+    private fun showContinueTabs(
+        shelf: HomeContinueShelfState = HomeContinueShelfState(), design: NeriDesignTokens = CleanDesignTokens, entries: () -> List<UsageEntry>
+    ) =
+        composeRule.setContent {
+            CompositionLocalProvider(LocalNeriDesign provides design) {
+                val shown = entries()
+                if (shown.isNotEmpty()) ContinueTabbedSection(shown, emptyMap(), emptyList(), {}, shelf, offlineMode = true)
+            }
+        }
 
     @Test
     @Config(qualifiers = "w382dp-h834dp-mdpi")
