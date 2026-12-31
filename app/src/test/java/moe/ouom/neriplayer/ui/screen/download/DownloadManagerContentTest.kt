@@ -131,6 +131,14 @@ class DownloadManagerContentTest {
         context.resources.getQuantityString(id, count, *args)
 
     @Test
+    fun `offline downloads show the subtitle and play the original item`() {
+        val song = alpha.copy(subtitle = "译名")
+        val callbacks = setContent(listOf(song))
+        composeRule.onNodeWithText("Alpha Track（译名）").assertIsDisplayed().performClick()
+        assertEquals(listOf(song), callbacks.played)
+    }
+
+    @Test
     fun `renders library stats and songs and routes toolbar actions`() {
         val coveredBeta = beta.copy(coverUrl = "https://example.com/beta.jpg")
         val callbacks = setContent(

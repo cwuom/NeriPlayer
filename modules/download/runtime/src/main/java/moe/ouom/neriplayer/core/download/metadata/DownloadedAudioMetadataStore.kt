@@ -680,6 +680,7 @@ internal class DownloadedAudioMetadataStore(
             put("identityAlbum", identity.album)
             put("album", persistedDownloadedAlbum(song.album))
             put("name", song.name)
+            put("subtitle", song.subtitle)
             put("artist", song.artist)
             put("coverUrl", song.coverUrl)
             put("matchedLyric", song.matchedLyric)
@@ -910,9 +911,10 @@ internal fun preserveMissingDownloadedSongMetadata(
     explicitUserLyricOffset: Boolean = false
 ): SongItem {
     if (metadata == null) return song
+    val sameSong = metadata.takeIf { it.stableKey == song.stableKey() }
     return song.copy(
-        youtubeContentLabel = song.youtubeContentLabel
-            ?: metadata.takeIf { it.stableKey == song.stableKey() }?.youtubeContentLabel,
+        subtitle = song.subtitle ?: sameSong?.subtitle,
+        youtubeContentLabel = song.youtubeContentLabel ?: sameSong?.youtubeContentLabel,
         matchedLyric = if (explicitLyrics) song.matchedLyric else {
             song.matchedLyric ?: metadata.matchedLyric
         },

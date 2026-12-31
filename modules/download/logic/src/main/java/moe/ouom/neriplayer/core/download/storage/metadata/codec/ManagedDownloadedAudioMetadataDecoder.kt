@@ -22,6 +22,7 @@ class ManagedDownloadedAudioMetadataDecoder(private val root: JSONObject) {
             identityAlbum = nonblankString("identityAlbum"),
             album = nonblankString("album"),
             name = nonblankString("name", baseline.title),
+            subtitle = nonblankString("subtitle"),
             artist = nonblankString("artist", baseline.artist),
             coverUrl = nonblankString("coverUrl"),
             matchedLyric = overriddenLyric("matchedLyric", overrides.originalLyric),

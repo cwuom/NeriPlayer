@@ -164,13 +164,8 @@ class NeteasePlaylistSourceFetcher internal constructor(
                 complete = parsed.addsUp
             )
         }
-        val tracks = resolveTracks(parsed, readCachedSongsById(playlistId))
-        // 下架的歌平台一直不给详情，不能让它们挡住整个歌单
-        if (tracks.missingIds.isNotEmpty()) {
-            NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${tracks.songs.size}/${parsed.orderedIds.size}")
-        } else if (parsed.addsUp) {
-            gateway.saveCache(buildNeteaseCache(playlistId, parsed, parsed.orderedIds, tracks.songs, startedAtMs))
-        }
+        val tracks = resolveTracks(parsed, gateway.readCache(playlistId))
+        updateCacheIfComplete(playlistId, parsed, tracks, startedAtMs)
         return PlaylistSourceFetchResult.Updated(
             songs = tracks.songs,
             snapshotSignature = signature + tracks.retryMarker(startedAtMs),
@@ -182,10 +177,19 @@ class NeteasePlaylistSourceFetcher internal constructor(
         )
     }
 
-    private fun readCachedSongsById(playlistId: Long): Map<Long, SongItem> =
-        gateway.readCache(playlistId)
-            ?.takeIf { it.recentTrackSignature.startsWith(NETEASE_TRACK_CACHE_PREFIX) }
-            ?.tracks.orEmpty().associate { it.id to it.toCanonicalSongItem() }
+    private fun updateCacheIfComplete(
+        playlistId: Long,
+        parsed: ParsedNeteasePlaylist,
+        tracks: ResolvedNeteaseTracks,
+        startedAtMs: Long
+    ) {
+        // 可以同步已拿到的歌曲，但不能把缺歌或用旧数据补齐的结果写成新版缓存。
+        if (tracks.missingIds.isNotEmpty()) {
+            NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${tracks.songs.size}/${parsed.orderedIds.size}")
+        } else if (parsed.addsUp && !tracks.usedLegacyFallback) {
+            gateway.saveCache(buildNeteaseCache(playlistId, parsed, parsed.orderedIds, tracks.songs, startedAtMs))
+        }
+    }
 
     suspend fun loadUserPlaylistCandidates(): List<PlaylistSyncSourceCandidate> =
         withContext(Dispatchers.IO) {
@@ -215,14 +219,34 @@ class NeteasePlaylistSourceFetcher internal constructor(
 
     private suspend fun resolveTracks(
         parsed: ParsedNeteasePlaylist,
-        cachedById: Map<Long, SongItem>
+        cache: CachedNeteasePlaylistDetail?
     ): ResolvedNeteaseTracks {
-        val known = LinkedHashMap(cachedById)
+        val legacy = cache != null && !cache.recentTrackSignature.startsWith(NETEASE_TRACK_CACHE_PREFIX)
+        val cachedTracks = cache?.tracks.orEmpty()
+        val known = LinkedHashMap<Long, SongItem>()
+        if (!legacy) cachedTracks.associateTo(known) { it.id to it.toCanonicalSongItem() }
         parsed.tracks.associateByTo(known) { it.id }
         val lookup = NeteaseSongLookup(gateway)
-        val failure = lookup.askFor(parsed.orderedIds.filterNot { it in known })
+        val requested = parsed.orderedIds.filterNot { it in known }
+        val failure = lookup.askFor(requested)
         lookup.received.associateByTo(known) { it.id }
-        return ResolvedNeteaseTracks(parsed.orderedIds, known, lookup.everyBatchAnswered, failure)
+        val usedLegacyFallback = legacy && restoreMissingTracks(cachedTracks, requested, known)
+        return ResolvedNeteaseTracks(parsed.orderedIds, known, lookup.everyBatchAnswered, failure, usedLegacyFallback)
+    }
+
+    /** 旧缓存缺少副标题，只补回本次仍在歌单里且详情接口没返回的歌。 */
+    private fun restoreMissingTracks(
+        cachedTracks: List<CachedNeteasePlaylistTrack>,
+        requested: List<Long>,
+        known: MutableMap<Long, SongItem>
+    ): Boolean {
+        val missing = requested.filterNotTo(hashSetOf()) { it in known }
+        if (missing.isEmpty()) return false
+        val before = known.size
+        for (track in cachedTracks) {
+            if (track.id in missing) known[track.id] = track.toCanonicalSongItem()
+        }
+        return known.size > before
     }
 }
 
@@ -263,19 +287,20 @@ private class ResolvedNeteaseTracks(
     orderedIds: List<Long>,
     songsById: Map<Long, SongItem>,
     private val everyBatchAnswered: Boolean,
-    val failure: PlaylistSourceFetchResult.Failed?
+    val failure: PlaylistSourceFetchResult.Failed?,
+    val usedLegacyFallback: Boolean
 ) {
     val songs: List<SongItem> = orderedIds.mapNotNull { songsById[it] }
     val missingIds: List<Long> = orderedIds.filterNot { it in songsById }
 
     /** 没查完，有一批没给歌曲列表，或一首详情都没拿到，多半是接口出错 */
     val lookupFailed: Boolean
-        get() = failure != null || missingIds.isNotEmpty() && (songs.isEmpty() || !everyBatchAnswered)
+        get() = failure != null || !everyBatchAnswered || missingIds.isNotEmpty() && songs.isEmpty()
 
     /** 有歌没拿到详情时带上试过的时间，过一阵再试；接口出错的下次同步就再试 */
     fun retryMarker(triedAtMs: Long): String = when {
         lookupFailed -> "${UNRESOLVED_MARKER}0"
-        missingIds.isEmpty() -> ""
+        missingIds.isEmpty() && !usedLegacyFallback -> ""
         else -> "$UNRESOLVED_MARKER$triedAtMs"
     }
 }

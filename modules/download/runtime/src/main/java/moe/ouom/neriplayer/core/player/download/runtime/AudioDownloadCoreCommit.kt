@@ -50,6 +50,7 @@ internal suspend fun buildCorePendingMetadata(
         identityAlbum = identity.album,
         album = song.album,
         name = song.name,
+        subtitle = song.subtitle,
         artist = song.artist,
         coverUrl = song.coverUrl,
         matchedLyric = song.matchedLyric,

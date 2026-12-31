@@ -45,9 +45,11 @@ internal class DownloadOptimisticCatalogEntry(
             ?: storedAudio.lastModifiedMs.takeIf { it > 0L }
             ?: System.currentTimeMillis()
 
+        val sameSong = previousSong?.takeIf { it.stableKey == song.stableKey() }
         return DownloadedSong(
             id = song.id,
             name = song.name,
+            subtitle = song.subtitle ?: sameSong?.subtitle,
             artist = song.artist,
             album = song.album,
             filePath = storedAudio.reference,
@@ -78,8 +80,7 @@ internal class DownloadOptimisticCatalogEntry(
             sourceChannelId = sourceChannel,
             sourceAudioId = sourceAudioId,
             sourceSubAudioId = sourceSubAudioId,
-            youtubeContentLabel = song.youtubeContentLabel
-                ?: previousSong?.takeIf { it.stableKey == song.stableKey() }?.youtubeContentLabel,
+            youtubeContentLabel = song.youtubeContentLabel ?: sameSong?.youtubeContentLabel,
             sourcePlaylistContextId = song.playlistContextId?.takeIf { remoteSource != null },
             localFileName = storedAudio.logicalName
         )

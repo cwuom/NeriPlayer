@@ -539,6 +539,7 @@ internal fun mergeCatalogBackupWithPreviews(
             val mergedMediaUri = if (hasPreviewReference) previewMediaUri else backup.mediaUri
             val mergedReference = mergedMediaUri?.takeIf(String::isNotBlank) ?: mergedFilePath
             val backupReference = backup.mediaUri?.takeIf(String::isNotBlank) ?: backup.filePath
+            val sameSong = preview.takeIf { stableKey != null && it.stableKey == stableKey }
             backup.copy(
                 filePath = mergedFilePath,
                 localFileName = preview.resolvedLocalFileName()
@@ -547,8 +548,8 @@ internal fun mergeCatalogBackupWithPreviews(
                 downloadTime = preview.downloadTime.takeIf { it > 0L } ?: backup.downloadTime,
                 name = backup.name.ifBlank { preview.name },
                 artist = backup.artist.ifBlank { preview.artist },
-                youtubeContentLabel = preview.youtubeContentLabel?.takeIf { stableKey != null && preview.stableKey == stableKey }
-                    ?: backup.youtubeContentLabel,
+                subtitle = sameSong?.subtitle ?: backup.subtitle,
+                youtubeContentLabel = sameSong?.youtubeContentLabel ?: backup.youtubeContentLabel,
                 album = backup.album.ifBlank { preview.album },
                 coverPath = preview.coverPath?.trim()
                     ?.takeIf(String::isNotBlank)

@@ -10,3 +10,9 @@ internal object SongSubtitleMigration : Migration(27, 28) {
         db.execSQL("ALTER TABLE `play_history` ADD COLUMN `subtitle` TEXT")
     }
 }
+
+internal object DownloadedSongSubtitleMigration : Migration(28, 29) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `managed_library_item` ADD COLUMN `subtitle` TEXT")
+    }
+}

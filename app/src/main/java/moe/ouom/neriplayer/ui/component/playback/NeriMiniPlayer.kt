@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -307,6 +308,8 @@ internal fun EllipsizingMiniPlayerText(
     )
 }
 
+internal val LocalMiniPlayerSubtitle = compositionLocalOf<String?> { null }
+
 @Composable
 fun NeriMiniPlayer(
     title: String,
@@ -332,8 +335,7 @@ fun NeriMiniPlayer(
     clearCover: Boolean = false,
     // 不贴底栏单独悬浮时传入完整圆角外形, 玻璃层和裁切共用同一个形状
     containerShape: Shape? = null,
-    immediatePlaybackWaiting: Boolean = false,
-    subtitle: String? = null
+    immediatePlaybackWaiting: Boolean = false
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
@@ -831,7 +833,7 @@ fun NeriMiniPlayer(
                         Column(metadataModifier.padding(vertical = NeriMiniPlayerDefaults.TabletMetadataVerticalPadding)) {
                             EllipsizingMiniPlayerText(
                                 text = title,
-                                subtitle = subtitle,
+                                subtitle = LocalMiniPlayerSubtitle.current,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,
                                 maxLineHeightDp = 20f,
@@ -891,7 +893,7 @@ fun NeriMiniPlayer(
                         Column(modifier = Modifier.weight(1f).testTag("miniPlayerMetadata")) {
                             EllipsizingMiniPlayerText(
                                 text = title,
-                                subtitle = subtitle,
+                                subtitle = LocalMiniPlayerSubtitle.current,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,
                                 maxLineHeightDp = MINI_PLAYER_TITLE_LINE_HEIGHT_DP,

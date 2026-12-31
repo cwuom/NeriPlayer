@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.component.playback
 
 import android.content.Context
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -64,22 +65,23 @@ class NeriMiniPlayerComposeTest {
         subtitle: String? = null
     ) {
         composeRule.setContent {
-            NeriMiniPlayer(
-                title = "Song Title",
-                subtitle = subtitle,
-                artist = "Song Artist",
-                coverUrl = coverUrl,
-                isPlaying = isPlaying,
-                modifier = (if (width != null) Modifier.width(width) else Modifier).testTag("mini"),
-                playPauseEnabled = playPauseEnabled,
-                skipEnabled = skipEnabled,
-                onPlayPause = { events += "playPause" },
-                onPrevious = { events += "previous" },
-                onNext = { events += "next" },
-                onExpand = { events += "expand" },
-                enableBlur = false,
-                tabletControls = tabletControls
-            )
+            CompositionLocalProvider(LocalMiniPlayerSubtitle provides subtitle) {
+                NeriMiniPlayer(
+                    title = "Song Title",
+                    artist = "Song Artist",
+                    coverUrl = coverUrl,
+                    isPlaying = isPlaying,
+                    modifier = (if (width != null) Modifier.width(width) else Modifier).testTag("mini"),
+                    playPauseEnabled = playPauseEnabled,
+                    skipEnabled = skipEnabled,
+                    onPlayPause = { events += "playPause" },
+                    onPrevious = { events += "previous" },
+                    onNext = { events += "next" },
+                    onExpand = { events += "expand" },
+                    enableBlur = false,
+                    tabletControls = tabletControls
+                )
+            }
         }
     }
 

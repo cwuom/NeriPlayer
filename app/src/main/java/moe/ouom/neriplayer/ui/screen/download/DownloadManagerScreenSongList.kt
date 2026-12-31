@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.ui.component.appicon.rememberAppIconPainter
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
@@ -337,7 +338,7 @@ private fun DownloadedSongInfo(
     // 歌曲信息
     Column(modifier = modifier) {
         Text(
-            text = song.displayName(),
+            text = songTitleText(song.displayName(), song.subtitle, Color.Unspecified),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
