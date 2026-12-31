@@ -89,7 +89,11 @@ class AdvancedLyricsRecompositionTest {
         }
         // 逐字的行另外在后台量宽度，量好一行列表就更新一次。机器慢时要等很久，全部量完才能开始数
         val sungLines = lyrics.count { it.words != null }
-        composeRule.waitUntil(30_000L) { sungLines == 0 || writtenMaps.any { it.size == sungLines } }
+        composeRule.waitUntil(30_000L) {
+            // 量好的结果要回到主线程才写进列表，光等不会轮到它
+            composeRule.waitForIdle()
+            sungLines == 0 || writtenMaps.any { it.size == sungLines }
+        }
         composeRule.mainClock.advanceTimeBy(2_000L)
         composeRule.waitForIdle()
     }
