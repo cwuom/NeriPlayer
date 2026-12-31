@@ -15,6 +15,7 @@ final class SongAudio {
     private let network: StreamNetwork
     private let downloads: DownloadManager
     private let canDownload: () -> Bool
+    private let wifi: () -> Int?
     private var hold: StreamCache.Hold?
     private var fetched: String?
     private var getting: Task<(source: SongSource, seconds: Double), any Error>?
@@ -22,9 +23,9 @@ final class SongAudio {
     /// 下载花了多久，本机有的歌是空的
     private(set) var downloadTime: Duration?
 
-    init(song: Song, core: MusicCore, cache: StreamCache, network: StreamNetwork, downloads: DownloadManager, canDownload: @escaping () -> Bool) {
+    init(song: Song, core: MusicCore, cache: StreamCache, network: StreamNetwork, downloads: DownloadManager, canDownload: @escaping () -> Bool, wifi: @escaping () -> Int?) {
         (self.song, self.core, self.cache, self.network) = (song, core, cache, network)
-        (self.downloads, self.canDownload) = (downloads, canDownload)
+        (self.downloads, self.canDownload, self.wifi) = (downloads, canDownload, wifi)
     }
 
     /// 播放时用来找结果的名字
@@ -60,7 +61,7 @@ final class SongAudio {
 
     private func fetch() async throws -> SongSource {
         guard canDownload() else { throw Trouble.metered }
-        let stream = try await core.resolveForDownload(song: song, quality: .low)
+        let stream = try await Self.reading(over: wifi) { [core, song] in try await core.resolveForDownload(song: song, quality: .low) }
         guard RecordingID.name(of: song, playing: stream) != nil, let url = URL(string: stream.url) else { throw Trouble.unreachable }
         if let kept = cache.hold(key: stream.cacheKey) { return keep(kept) }
         // 查地址的工夫网络可能换了
@@ -70,14 +71,21 @@ final class SongAudio {
         // 先记下，半路没下成的也要删
         fetched = stream.cacheKey
         do {
-            let done = try await download(StreamSource(stream, url: url))
+            let done = try await Self.reading(over: wifi) { try await download(StreamSource(stream, url: url)) }
             guard !isClosed else { throw CancellationError() }
             return keep(done)
         } catch {
             // 已经不要了的，没有别人会来删
             if isClosed { cache.drop(key: stream.cacheKey) }
-            // 断开 Wi-Fi 才没下成的，等有了再来
-            if !error.isCancellation, !canDownload() { throw Trouble.metered }
+            throw error
+        }
+    }
+
+    /// 要用网络的一步。没有 Wi-Fi，或者途中断过一下才没成的，等有了再来，不能当作这首歌做不了
+    static func reading<T>(over wifi: () -> Int?, _ step: () async throws -> T) async throws -> T {
+        let before = wifi()
+        do { return try await step() } catch {
+            if !error.isCancellation, before == nil || wifi() != before { throw Trouble.metered }
             throw error
         }
     }

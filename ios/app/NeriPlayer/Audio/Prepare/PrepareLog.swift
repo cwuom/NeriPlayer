@@ -36,6 +36,17 @@ nonisolated struct PrepareLog {
         let key = Self.key(song), before = entries[key].flatMap { $0.failed ? nil : $0.items } ?? [:]
         entries[key] = Entry(items: before.merging(items.map { ($0.key.rawValue, $0.value) }) { $1 }, day: today, failed: failed)
         if entries.count > Self.limit, let oldest = entries.min(by: { $0.value.day < $1.value.day }) { entries[oldest.key] = nil }
+        save()
+    }
+
+    /// 这一项的结果都不在了，下次重新做。别的几项还算数
+    mutating func forget(_ item: PrepareItem) {
+        guard entries.values.contains(where: { $0.items[item.rawValue] != nil }) else { return }
+        for key in entries.keys { entries[key]?.items[item.rawValue] = nil }
+        save()
+    }
+
+    private func save() {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         // 存不下时只是下次再看一遍
         try? JSONEncoder().encode(entries).write(to: file, options: .atomic)

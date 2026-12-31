@@ -41,6 +41,8 @@ final class WordAligner {
     @ObservationIgnored private let wakeup: Wakeup
     @ObservationIgnored private let sound: (Song) -> PlayingSound?
     @ObservationIgnored private let listener = SongListener()
+    /// 模型删掉以后，以前算好的都不在了
+    @ObservationIgnored var onCleared: () -> Void = {}
     /// 移动网络上不为对齐多花流量
     @ObservationIgnored private var isOnCellular = false
 
@@ -169,6 +171,7 @@ final class WordAligner {
             listener.forget()
             lyrics.showOriginal()
             Task { try? await core.wordTimings.clear() }
+            onCleared()
             return
         }
         restart()

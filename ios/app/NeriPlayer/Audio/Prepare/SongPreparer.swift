@@ -181,7 +181,7 @@ final class SongPreparer {
 
     // MARK: 条件
 
-    private var canDownload: Bool { !app.isOffline && !app.isOnCellular }
+    private var canDownload: Bool { app.wifi != nil }
 
     private func hold(for items: Set<PrepareItem>) -> Hold? {
         let process = ProcessInfo.processInfo
@@ -197,7 +197,7 @@ final class SongPreparer {
     // MARK: 一首歌
 
     private func sound(of song: Song) -> SongAudio {
-        SongAudio(song: song, core: app.core, cache: app.cache, network: network, downloads: app.downloads) { [weak self] in self?.canDownload == true }
+        SongAudio(song: song, core: app.core, cache: app.cache, network: network, downloads: app.downloads) { [weak self] in self?.canDownload == true } wifi: { [app] in app.wifi }
     }
 
     /// 几项一起做：歌词和情绪用处理器，人声分离用另外的芯片。中途条件变了返回空，这首下次重来
@@ -267,9 +267,12 @@ final class SongPreparer {
     private func timeLyrics(_ song: Song, _ recording: String, _ listen: Listen) async throws {
         let core = app.core
         // 和播放时显示的是同一份歌词，不然算出来的用不上
-        let lyrics = try await app.local.withLyrics(of: song) { $0.lines.isEmpty && !$0.isEdited } load: { try await core.lyrics.load(song: song, embedded: $0) }
-        // 当时没读到的，以后还要再试，不能当成没有歌词
-        if lyrics.lines.isEmpty, try await core.lyrics.isUnanswered(song: song).boolValue { throw SongAudio.Trouble.unreachable }
+        let lyrics = try await SongAudio.reading(over: { [app] in app.wifi }) {
+            let found = try await app.local.withLyrics(of: song) { $0.lines.isEmpty && !$0.isEdited } load: { try await core.lyrics.load(song: song, embedded: $0) }
+            // 当时没读到的，以后还要再试，不能当成没有歌词
+            if found.lines.isEmpty, try await core.lyrics.isUnanswered(song: song).boolValue { throw SongAudio.Trouble.unreachable }
+            return found
+        }
         try await app.aligner.prepare(song, lyrics: lyrics, recording: recording, audio: listen)
     }
 
@@ -316,6 +319,9 @@ final class SongPreparer {
         analyst.rest()
         return true
     }
+
+    /// 这一项的结果都删掉了，以后要重新做
+    func forget(_ item: PrepareItem) { log.forget(item) }
 
     /// 用户开着的功能才算，否则算了也看不到
     private func automaticItems() async -> [PrepareItem: String] {

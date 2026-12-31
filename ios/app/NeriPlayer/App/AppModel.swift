@@ -141,6 +141,7 @@ final class AppModel {
     let podcasts = PodcastSubscriptions()
     private(set) var isOnCellular = false
     @ObservationIgnored private var isConnected = true
+    @ObservationIgnored private var wifiCount = 0
     /// 断网要稳定一会儿才算，切换网络时不闪一下
     private(set) var isOffline = false
     /// 这个网络开着低数据模式
@@ -261,6 +262,7 @@ final class AppModel {
         mods.start(on: bridge)
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
+        aligner.onCleared = { [weak self] in self?.preparer.forget(.lyrics) }
         aligner.installer.resume()
         spatial.installer.resume()
         // 上次没做完的接着做
@@ -555,6 +557,7 @@ final class AppModel {
         // 之前收到的记在旧的网络上
         saveTraffic()
         TrafficMeter.shared.isOnCellular = cellular
+        if wifi != nil, !online || cellular { wifiCount += 1 }
         isOnCellular = cellular
         isConnected = online
         offlineCheck?.cancel()
@@ -580,6 +583,9 @@ final class AppModel {
         together.networkChanged(online: online)
     }
 
+    /// 现在连着的是第几次连上的 Wi-Fi，没有连着时是空的。前后不一样就是断过，哪怕只断了一下
+    var wifi: Int? { isConnected && !isOnCellular ? wifiCount : nil }
+
     func saveTraffic() {
         let used = core.takeTraffic()
         TrafficMeter.shared.add(used.content, .content)
@@ -591,8 +597,7 @@ final class AppModel {
 
     /// 现在能不能自己去同步
     func syncPaceChanged() {
-        let hasWifi = isConnected && !isOnCellular
-        core.sync.changePace(value: Self.syncPace(wifiOnly: settings.syncsOnWifiOnly, hasWifi: hasWifi, savesPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
+        core.sync.changePace(value: Self.syncPace(wifiOnly: settings.syncsOnWifiOnly, hasWifi: wifi != nil, savesPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
     }
 
     /// 断着网时也算不能同步，不然白试一次，等 Wi-Fi 真的回来就不再补传了

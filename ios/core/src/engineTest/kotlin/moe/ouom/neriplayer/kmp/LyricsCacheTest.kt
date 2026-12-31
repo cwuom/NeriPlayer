@@ -42,9 +42,10 @@ class LyricsCacheTest {
             "en.json" in request.url -> cues("English subtitles")
             "player/wbi/v2" in request.url -> """{"code":0,"data":{"subtitle":{"subtitles":[$tracks]}}}"""
             "cloudsearch" in request.url -> """{"code":200,"result":{"songCount":1,"songs":[{"id":5,"name":"晴天","ar":[{"id":1,"name":"周杰伦"}],"al":{"id":2,"name":"叶惠美"},"dt":200000}]}}""".also { searches++ }
-            else -> """{"code":200,"lrc":{"lyric":"[00:01.00]别家的词\n[00:04.50]第二句"}}"""
+            else -> """{"code":200,"lrc":{"lyric":"$own"}}"""
         }
     }
+    private var own = "[00:01.00]别家的词\\n[00:04.50]第二句"
     private var tracks = """{"id":1,"lan":"ja","lan_doc":"日本語","subtitle_url":"//aisubtitle.hdslb.com/ja.json"},{"id":2,"lan":"zh-Hans","lan_doc":"中文","subtitle_url":"//aisubtitle.hdslb.com/zh.json"}"""
 
     /** 网易云以外的各家：[down] 里有 others 时连不上，否则都说没有 */
@@ -174,6 +175,20 @@ class LyricsCacheTest {
         lyrics.networkReturned()
         assertTrue(lyrics.read(unknown).lines.isEmpty())
         assertEquals(asked, searches)
+    }
+
+    /** 平台说没有歌词，逐字词库却没连上，这时还说不准 */
+    @Test
+    fun aSongWithoutLyricsIsSettledOnceEveryoneAnswered() = runBlocking {
+        own = ""
+        val lyrics = opened(LyricPreferences(usesAmll = true, prefersWordTimed = true))
+        down += "others"
+        assertTrue(lyrics.read(song("9")).lines.isEmpty())
+        assertTrue(lyrics.isUnanswered(song("9")))
+        down.clear()
+        lyrics.networkReturned()
+        assertTrue(lyrics.read(song("9")).lines.isEmpty())
+        assertFalse(lyrics.isUnanswered(song("9")))
     }
 
     /** 已经被旧版本存错的，不清缓存也能换过来；换不到时还给原来的 */

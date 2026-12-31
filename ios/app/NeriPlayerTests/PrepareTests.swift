@@ -98,6 +98,35 @@ struct PrepareTests {
         #expect(log.missing("a", wanted: [.mood: "1", .spatial: "1"], today: 11).isEmpty)
     }
 
+    @Test func resultsThatWereDeletedAreMadeAgain() {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        let file = scratch.folder.appending(path: "automatic.json"), wanted: [PrepareItem: String] = [.mood: "1", .lyrics: "m1"]
+        var log = PrepareLog(file: file)
+        log.remember("a", items: wanted, today: 10, failed: false)
+        log.remember("b", items: [.mood: "1"], today: 10, failed: false)
+        log.forget(.lyrics)
+        log = PrepareLog(file: file)
+        #expect(log.missing("a", wanted: wanted, today: 10) == [.lyrics] && log.missing("b", wanted: [.mood: "1"], today: 10).isEmpty)
+    }
+
+    /// Wi-Fi 断一下又连上，不能当成这首歌做不了：那样一周以后才会再试
+    @MainActor @Test func aMomentWithoutWifiIsNotTheSongsFault() async throws {
+        struct Failure: Error {}
+        var wifi: Int? = 1
+        func fail(after change: () -> Void) async -> SongAudio.Trouble? {
+            do { return try await SongAudio.reading(over: { wifi }) { change(); throw Failure() } } catch { return error as? SongAudio.Trouble }
+        }
+        #expect(await fail {} == nil)
+        #expect(await fail { wifi = 2 } == .metered)
+        #expect(await fail { wifi = nil } == .metered)
+        #expect(await fail { wifi = 3 } == .metered)
+        let kept = try await SongAudio.reading(over: { wifi }) { wifi = 4; return 7 }
+        #expect(kept == 7)
+        wifi = nil
+        await #expect(throws: CancellationError.self) { try await SongAudio.reading(over: { wifi }) { throw CancellationError() } }
+    }
+
     @Test func failuresAreTriedAgainAfterAWeek() {
         let scratch = Scratch()
         defer { withExtendedLifetime(scratch) {} }

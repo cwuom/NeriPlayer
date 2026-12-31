@@ -265,9 +265,9 @@ internal class LyricsRepository(
                 ?.let { LyricsAssembler.fromText(it, song.durationMs).copy(source = LyricSource.AMLL) }
                 ?.takeIf { it.lines.isNotEmpty() }?.let { return Found(it, gap) }
         }
+        if (lyrics != null) return Found(lyrics, gap)
         // 网易云自己的歌没有歌词多半是纯音乐，不去别家找，免得配错
-        if (lyrics != null || song.platform == Platform.NETEASE) return Found(lyrics ?: Lyrics.EMPTY, gap)
-        matched(song, wanted, LyricFinder.AUTOMATIC_ORDER)?.let { return Found(it, gap) }
+        if (song.platform != Platform.NETEASE) matched(song, wanted, LyricFinder.AUTOMATIC_ORDER)?.let { return Found(it, gap) }
         return Found(Lyrics.EMPTY, if (finder.failures != failures) LyricGap.FAILED else gap)
     }
 
