@@ -40,9 +40,11 @@ class LocalPlaylistMediaStoreRescanTest : LocalPlaylistRepositoryTestSupport() {
         assertEquals(false, reopened.containsExplicitLocalFileReferenceCached(old))
         assertEquals(true, reopened.containsExplicitLocalFileReferenceCached(fresh))
 
-        val repeated = reopened.addScannedSongsToLocalFilesPlaylistWithResult(listOf(scanned(2, "one", fresh)))
+        val retagged = scanned(2, "one", fresh)
+        val repeated = reopened.addScannedSongsToLocalFilesPlaylistWithResult(listOf(retagged))
         assertEquals(0, repeated.addedCount)
-        assertEquals(after, requireNotNull(repository(storage).readFastPlaylist(LocalFilesPlaylist.SYSTEM_ID)).songs.single())
+        val saved = requireNotNull(repository(storage).readFastPlaylist(LocalFilesPlaylist.SYSTEM_ID)).songs.single()
+        assertEquals(after.copy(name = retagged.name, durationMs = retagged.durationMs), saved)
     }
 
     @Test
@@ -76,13 +78,23 @@ class LocalPlaylistMediaStoreRescanTest : LocalPlaylistRepositoryTestSupport() {
         for (scan in listOf(tags.copy(name = "New tag"), scanned(2, "one", old))) {
             assertEquals(0, repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(scan)).addedCount)
             val saved = requireNotNull(repository(storage).readFastPlaylist(LocalFilesPlaylist.SYSTEM_ID)).songs.single()
-            if (scan.id == first.id) assertEquals(scan.name, saved.name)
+            assertEquals(first.id, saved.id)
+            assertEquals(first.audioId, saved.audioId)
+            assertEquals(scan.localFilePath, saved.localFilePath)
+            assertEquals(scan.name, saved.name)
+            assertEquals(scan.durationMs, saved.durationMs)
             assertEquals(first.customName, saved.customName)
             assertEquals(first.customArtist, saved.customArtist)
             assertEquals(first.customCoverUrl, saved.customCoverUrl)
             assertEquals(first.matchedLyric, saved.matchedLyric)
             assertEquals(first.userLyricOffsetMs, saved.userLyricOffsetMs)
         }
+        val reindexed = scanned(3, "one", fresh)
+        assertEquals(0, repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(reindexed)).addedCount)
+        val restored = requireNotNull(repository(storage).readFastPlaylist(LocalFilesPlaylist.SYSTEM_ID)).songs.single()
+        assertEquals(first.id, restored.id)
+        assertEquals(first.customName, restored.customName)
+        assertEquals(fresh, restored.mediaUri)
     }
 
     @Test

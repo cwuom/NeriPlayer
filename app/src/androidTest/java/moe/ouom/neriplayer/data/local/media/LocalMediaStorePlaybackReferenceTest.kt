@@ -45,7 +45,7 @@ class LocalMediaStorePlaybackReferenceTest {
             val stale = ContentUris.withAppendedId(collection, Long.MAX_VALUE)
             val song = localSong(stale, displayName).copy(localFilePath = path, explicitLocalSourceReference = stale.toString())
 
-            val source = requireNotNull(ResolvedLocalMediaSource.recoverReindexedMediaStoreItem(context, song, itemReadable = false))
+            val source = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, itemReadable = false))
             val result = AudioDownloadManager.resolvePermittedLocalPlayback(context, song, source.reference, source)
 
             assertEquals(LocalPlaybackReferenceResolution.Playable(path), result)
@@ -60,7 +60,7 @@ class LocalMediaStorePlaybackReferenceTest {
             withMediaStoreAudio { reused, _ ->
                 val path = mediaPath(original)
                 val song = localSong(reused, name).copy(localFilePath = path, explicitLocalSourceReference = reused.toString())
-                val source = requireNotNull(ResolvedLocalMediaSource.recoverReindexedMediaStoreItem(context, song, itemReadable = true))
+                val source = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, itemReadable = true))
                 assertEquals(path, source.reference)
                 assertNull(AudioDownloadManager.resolveLocalWriteUri(context, song, path, source))
                 assertDecodable(Uri.fromFile(File(source.reference)))
