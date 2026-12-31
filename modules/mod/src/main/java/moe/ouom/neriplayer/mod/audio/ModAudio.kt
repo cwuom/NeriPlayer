@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.extension.ModNetworkException
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.ModSongRefusedException
+import moe.ouom.neriplayer.data.model.extension.ModSourceLevels
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
 import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
@@ -110,6 +111,17 @@ class ModAudio(
         val mod = ModSongRef.from(song)?.let { manager.find(it.modId) } ?: return general
         val picked = mod.quality.of(use) ?: return general
         return ModLevels.of(mod.contributions.source).takeIf(ModLevels::named)?.find(picked)?.key ?: general
+    }
+
+    override suspend fun levelsFor(song: SongItem, general: String, use: ModQualityUse): ModSourceLevels? {
+        manager.awaitLoaded()
+        val mod = ModSongRef.from(song)?.let { manager.find(it.modId) }?.takeIf(InstalledMod::running) ?: return null
+        val source = mod.contributions.source
+        val levels = ModLevels.of(source)
+        val options = levels.all.ifEmpty { ModQuality.entries.map(ModLevels::common) }.map(ModLevel::option)
+        if (options.size < 2) return null
+        val current = levels.candidates(qualityFor(song, general, use)).first().key
+        return ModSourceLevels(mod.id, source?.name ?: mod.manifest.name, options, current)
     }
 
     override fun chooseQuality(song: SongItem, key: String, use: ModQualityUse) {

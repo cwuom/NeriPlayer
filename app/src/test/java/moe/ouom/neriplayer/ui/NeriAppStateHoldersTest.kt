@@ -7,10 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Job
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityPlatform
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityRequest
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -127,14 +132,30 @@ class NeriAppStateHoldersTest {
             storedUsbExclusivePlayback = mutableStateOf(false),
             promptSuppressed = mutableStateOf(false)
         )
-        assertFalse(prompt.blocksGlobalDialogs(prefs, lifecycleResumed = true, trafficRiskRequest = null))
+        assertFalse(prompt.blocksGlobalDialogs(prefs, lifecycleResumed = true, trafficRiskRequest = null, downloadQualityRequest = null))
 
         prompt.dialogVisible = true
-        assertTrue(prompt.blocksGlobalDialogs(prefs, lifecycleResumed = true, trafficRiskRequest = null))
+        assertTrue(prompt.blocksGlobalDialogs(prefs, lifecycleResumed = true, trafficRiskRequest = null, downloadQualityRequest = null))
 
         prompt.dialogVisible = false
         val unknownPrefs = preferences()
-        assertTrue(prompt.blocksGlobalDialogs(unknownPrefs, lifecycleResumed = true, trafficRiskRequest = null))
+        assertTrue(prompt.blocksGlobalDialogs(unknownPrefs, lifecycleResumed = true, trafficRiskRequest = null, downloadQualityRequest = null))
+    }
+
+    @Test
+    fun `choosing a download quality opens the global dialogs and waits for the traffic prompt`() {
+        val prompt = UsbBackgroundPermissionPromptState(mutableStateOf(false))
+        val prefs = preferences(storedUsbExclusivePlayback = mutableStateOf(false), promptSuppressed = mutableStateOf(false))
+        val quality = DownloadQualityRequest(
+            1L, emptyList(), false, listOf(DownloadQualityPlatform.Netease), emptyList(), DownloadAudioQualitySelection("exhigh", "high", "high")
+        )
+        assertTrue(prompt.blocksGlobalDialogs(prefs, lifecycleResumed = true, trafficRiskRequest = null, downloadQualityRequest = quality))
+
+        val dialogs = AppGlobalDialogs(null, {}, quality, prompt, canShow = true)
+        assertEquals(quality, dialogs.shownDownloadQualityRequest)
+        assertNull(dialogs.copy(canShow = false).shownDownloadQualityRequest)
+        val traffic = TrafficRiskDownloadRequest(1L, emptyList(), TrafficNetworkType.MOBILE, isBatch = false)
+        assertNull(dialogs.copy(trafficRiskRequest = traffic).shownDownloadQualityRequest)
     }
 
     @Test

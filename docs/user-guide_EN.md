@@ -166,6 +166,7 @@ NetEase Cloud Music is the recognition service for now, and no login is needed. 
 ### ⬇️ Downloads, cache, and storage
 
 - **In-app downloads**: multi-platform audio with resume and startup recovery, 6 concurrent by default (adjustable 1–8).
+- **Ask for quality before downloading**: turn it on in Settings → Downloads, and a dialog asks for the quality before every download you start yourself, for one song or several. The choice counts for that download only, and Cancel downloads nothing. Each source has its own choice; songs from a self-hosted server have nothing to choose and are not asked about. Off by default. While it is on, the other download quality options are hidden, but automatic downloads still follow them.
 - **Auto-download favorites**: turn it on in Settings → Downloads, and songs added to My Favorite Music are downloaded automatically over Wi-Fi. Off by default. When you turn it on, you can choose to download the songs already in the list too.
 - **Custom directory**: SAF directory and filename templates; existing downloads migrate when you switch.
 - **Cache limit**: the audio cache is capped at 1 GB by default.

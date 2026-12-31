@@ -354,12 +354,9 @@ class NowPlayingViewModel : ViewModel() {
         GlobalDownloadManager.cancelDownloadTask(songKey)
     }
 
+    /** 取消过的重新开始，失败的接着重试，和下载管理里一样 */
     fun resumeDownload(context: Context, songKey: String) {
         GlobalDownloadManager.resumeDownloadTask(context, songKey)
-    }
-
-    fun retryDownload(context: Context, song: SongItem) {
-        GlobalDownloadManager.startDownload(context, song)
     }
 
     fun resolveNeteaseArtists(

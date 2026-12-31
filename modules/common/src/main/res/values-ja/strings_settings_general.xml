@@ -349,6 +349,10 @@
     <string name="settings_download_metadata_post_processing_desc">ダウンロードにタグ、歌詞、アートワークを保存</string>
     <string name="settings_standardized_lyric_embedding">標準形式で歌詞を埋め込む</string>
     <string name="settings_standardized_lyric_embedding_desc">他のプレーヤーで読める素のLRCで埋め込みます</string>
+    <string name="settings_download_ask_audio_quality">ダウンロード前に音質を選ぶ</string>
+    <string name="settings_download_ask_audio_quality_desc">自動ダウンロードの音質は今の設定のままです</string>
+    <string name="download_quality_title">ダウンロードする音質</string>
+    <string name="download_quality_confirm">ダウンロード</string>
     <string name="settings_download_follow_playback_audio_quality">再生の音質設定に合わせる</string>
     <string name="settings_download_follow_playback_audio_quality_desc">オフにするとサービスごとに音質を選べます</string>
     <string name="settings_download_netease_audio_quality">NetEaseのダウンロード音質</string>

@@ -31,6 +31,9 @@ enum class ModQualityUse { Stream, Cellular, Download }
  */
 data class ModLevelOption(val key: String, val title: String? = null, val detail: String? = null)
 
+/** 一个模组音源能挑的全部档位，低的在前。[current] 是不挑时会用的那一档的键 */
+data class ModSourceLevels(val modId: String, val name: String, val options: List<ModLevelOption>, val current: String)
+
 /** 模组自己的音质档位在应用里的键 */
 object ModQualityKey {
     private const val PREFIX = "mod:"

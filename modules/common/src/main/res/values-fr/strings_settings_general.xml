@@ -350,6 +350,10 @@
     <string name="settings_download_metadata_post_processing_desc">Enregistrer tags, paroles et pochettes avec les téléchargements</string>
     <string name="settings_standardized_lyric_embedding">Intégration standard des paroles</string>
     <string name="settings_standardized_lyric_embedding_desc">Intègre des paroles LRC simples lisibles ailleurs</string>
+    <string name="settings_download_ask_audio_quality">Demander la qualité avant de télécharger</string>
+    <string name="settings_download_ask_audio_quality_desc">Les téléchargements automatiques gardent leur qualité</string>
+    <string name="download_quality_title">Choisir la qualité de téléchargement</string>
+    <string name="download_quality_confirm">Télécharger</string>
     <string name="settings_download_follow_playback_audio_quality">Suivre la qualité de lecture</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Désactivez pour choisir par plateforme</string>
     <string name="settings_download_netease_audio_quality">Qualité de téléchargement NetEase</string>

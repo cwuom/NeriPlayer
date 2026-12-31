@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.dialog.AppTrafficRiskDialogHost
 import moe.ouom.neriplayer.ui.dialog.AppUsbBackgroundPermissionDialogHost
+import moe.ouom.neriplayer.ui.dialog.DownloadQualityDialogHost
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassNavigationHandoff
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
@@ -580,7 +581,7 @@ internal fun AppNowPlayingLayer(
     }
 }
 
-/** 流量风险确认优先于 USB 独占后台权限提示，两者都受外层启动弹窗门控 */
+/** 流量风险确认最先，其次是下载前询问音质，最后是 USB 独占后台权限提示，都受外层启动弹窗门控 */
 @Composable
 internal fun NeriAppGlobalDialogs(
     dialogs: AppGlobalDialogs,
@@ -597,10 +598,11 @@ internal fun NeriAppGlobalDialogs(
         },
         onDismiss = dialogs.onTrafficRiskRequestHandled
     )
+    DownloadQualityDialogHost(dialogs.shownDownloadQualityRequest, context)
 
     AppUsbBackgroundPermissionDialogHost(
         visible = usbBackgroundPrompt.dialogVisible && dialogs.canShow &&
-            dialogs.trafficRiskRequest == null,
+            dialogs.trafficRiskRequest == null && dialogs.downloadQualityRequest == null,
         readBatteryOptimizationAllowed = {
             context.readBackgroundBehaviorAllowance().ignoringBatteryOptimizations
         },

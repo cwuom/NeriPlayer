@@ -349,6 +349,10 @@
     <string name="settings_download_metadata_post_processing_desc">บันทึกแท็ก เนื้อเพลง และปกพร้อมการดาวน์โหลด</string>
     <string name="settings_standardized_lyric_embedding">ฝังเนื้อเพลงแบบมาตรฐาน</string>
     <string name="settings_standardized_lyric_embedding_desc">ฝังเนื้อเพลง LRC ธรรมดาที่เครื่องเล่นอื่นอ่านได้</string>
+    <string name="settings_download_ask_audio_quality">ถามคุณภาพก่อนดาวน์โหลด</string>
+    <string name="settings_download_ask_audio_quality_desc">การดาวน์โหลดอัตโนมัติจะใช้คุณภาพเดิม</string>
+    <string name="download_quality_title">เลือกคุณภาพการดาวน์โหลด</string>
+    <string name="download_quality_confirm">ดาวน์โหลด</string>
     <string name="settings_download_follow_playback_audio_quality">ใช้การตั้งค่าคุณภาพการเล่น</string>
     <string name="settings_download_follow_playback_audio_quality_desc">ปิดเพื่อเลือกคุณภาพของแต่ละแพลตฟอร์ม</string>
     <string name="settings_download_netease_audio_quality">คุณภาพดาวน์โหลด NetEase</string>

@@ -349,6 +349,10 @@
     <string name="settings_download_metadata_post_processing_desc">다운로드에 태그, 가사, 커버 저장</string>
     <string name="settings_standardized_lyric_embedding">표준 가사 삽입</string>
     <string name="settings_standardized_lyric_embedding_desc">다른 플레이어에서 읽을 수 있는 일반 LRC 가사 삽입</string>
+    <string name="settings_download_ask_audio_quality">다운로드 전에 음질 묻기</string>
+    <string name="settings_download_ask_audio_quality_desc">자동 다운로드는 지금 음질을 그대로 사용합니다</string>
+    <string name="download_quality_title">다운로드 음질 선택</string>
+    <string name="download_quality_confirm">다운로드</string>
     <string name="settings_download_follow_playback_audio_quality">재생 음질 설정 따르기</string>
     <string name="settings_download_follow_playback_audio_quality_desc">끄면 플랫폼별로 음질을 선택할 수 있습니다</string>
     <string name="settings_download_netease_audio_quality">NetEase 다운로드 음질</string>
