@@ -56,10 +56,12 @@ final class LikesHold {
     /// 把账号换回去，`added` 是导入时换上来的，`earlier` 是更早一次导入没能换回去、这次会跟着回来的。
     /// 没能全换回来就一直停着，再来一次做成了，或者它们都退出了才放开
     func takeBack(_ added: Set<String>, earlier: Set<String> = [], signedIn: () -> Set<String>, _ rewind: () async throws -> Void) async throws {
-        // 先都记下，换到一半应用就被关掉也一样停着
-        strangers.formUnion(added.union(earlier))
         defer { strangers.formIntersection(signedIn()) }
-        try await during(rewind)
+        try await during {
+            // 动手之前先都记下，换到一半应用就被关掉也一样停着。要等同步停了再记，记早了会以为早就停着
+            strangers.formUnion(added.union(earlier))
+            try await rewind()
+        }
         strangers.subtract(added)
     }
 
