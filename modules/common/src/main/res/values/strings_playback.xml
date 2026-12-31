@@ -32,6 +32,8 @@
     <string name="widget_preview_description">Widget preview</string>
     <string name="player_notification_preparing">Preparing playback service</string>
     <string name="player_continue">Continue</string>
+    <string name="player_resumed_at">Resumed from %1$s</string>
+    <string name="player_restart">Start over</string>
     <string name="player_loud_volume_warning_title">Volume may be too high</string>
     <string name="player_loud_volume_warning_message_observed">%1$s is at %2$d%% volume. Peak level: %3$.1f dBFS. Your limit is %4$d dBFS (%5$s). Keep playing?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s is at %2$d%% volume and could reach %3$.1f dBFS. Your limit is %4$d dBFS (%5$s). Keep playing?</string>

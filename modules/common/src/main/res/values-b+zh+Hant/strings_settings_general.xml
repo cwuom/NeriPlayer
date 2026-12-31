@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">優先使用 AMLL TTML 歌詞，逐字效果最好</string>
     <string name="settings_keep_last_playback_progress">保留上次播放進度</string>
     <string name="settings_keep_last_playback_progress_desc">應用程式重新啟動後繼續記住目前歌曲的播放進度</string>
-    <string name="settings_remember_long_form_playback_progress">記憶長影片播放進度</string>
-    <string name="settings_remember_long_form_playback_progress_desc">同步 15 分鐘及以上內容的播放位置，並在其他裝置續播</string>
+    <string name="settings_remember_long_form_playback_progress">記憶播放進度</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Podcast 不限長度，其他內容要滿 15 分鐘。換一台裝置也能接著聽</string>
     <string name="settings_keep_playback_mode_state">保留播放狀態</string>
     <string name="settings_keep_playback_mode_state_desc">應用程式重新啟動後恢復單曲重複、清單重複和隨機播放狀態</string>
     <string name="settings_stop_on_bluetooth_disconnect">藍牙中斷自動停止</string>
@@ -430,4 +430,5 @@
     <string name="settings_build_uuid">建置 UUID</string>
     <string name="settings_version_debug_suffix">偵錯模式</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">關閉後首頁、媒體庫、搜尋將不顯示網易雲播客相關內容</string>
 </resources>

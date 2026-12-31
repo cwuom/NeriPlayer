@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsList
 import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsSelection
 import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsTitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastExploreTab
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.app.Application
@@ -179,7 +180,6 @@ import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
-import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -457,6 +457,7 @@ fun ExploreScreen(
     serverListState: LazyListState = rememberLazyListState(),
     serverScrollContextKey: String? = null,
     onServerScrollContextKeyChange: (String?) -> Unit = {},
+    podcastListState: LazyListState = rememberLazyListState(),
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
@@ -552,6 +553,7 @@ fun ExploreScreen(
     val isTabletLayout = windowWidthDp >= 720.dp
     val searchPanelHorizontalPadding = if (isTabletLayout) 28.dp else 16.dp
     val youtubeGridState = rememberLazyGridState()
+    val lists = ExploreListStates(gridState, youtubeGridState, serverListState, podcastListState, searchListState, modListState)
     val tagChipSelectedAlpha = if (backgroundImageUri == null) 1f else 0.86f
     val tagChipUnselectedAlpha = if (backgroundImageUri == null) 1f else 0.74f
     val tagChipBorderAlpha = if (backgroundImageUri == null) 1f else 0.58f
@@ -782,51 +784,15 @@ fun ExploreScreen(
         // follow the finger and stay put; a release snap reads as an unwanted bounce
         snapAnimationSpec = null,
         canScroll = {
-            when {
-                ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> shouldAllowCollapsingTopAppBar(
-                    serverListState.canScrollForward, serverListState.canScrollBackward, topAppBarState.collapsedFraction
-                )
-                modListState != null -> shouldAllowCollapsingTopAppBar(
-                    modListState.canScrollForward, modListState.canScrollBackward, topAppBarState.collapsedFraction
-                )
-                searchQuery.isNotEmpty() -> shouldAllowCollapsingTopAppBar(
-                    canScrollForward = searchListState.canScrollForward,
-                    canScrollBackward = searchListState.canScrollBackward,
-                    collapsedFraction = topAppBarState.collapsedFraction
-                )
-                ui.selectedSearchSource == SearchSource.NETEASE ->
-                    shouldAllowCollapsingTopAppBar(
-                        canScrollForward = gridState.canScrollForward,
-                        canScrollBackward = gridState.canScrollBackward,
-                        collapsedFraction = topAppBarState.collapsedFraction
-                    )
-                ui.selectedSearchSource == SearchSource.YOUTUBE_MUSIC ->
-                    shouldAllowCollapsingTopAppBar(
-                        canScrollForward = youtubeGridState.canScrollForward,
-                        canScrollBackward = youtubeGridState.canScrollBackward,
-                        collapsedFraction = topAppBarState.collapsedFraction
-                    )
-                else -> shouldAllowCollapsingTopAppBar(
-                    canScrollForward = false,
-                    canScrollBackward = false,
-                    collapsedFraction = topAppBarState.collapsedFraction
-                )
-            }
+            !collapsingHeader.pullGate.pulling &&
+                topAppBarState.canCollapseOver(lists.shown(ui.selectedSearchSource, searchQuery))
         }
     )
 
     // 与顶部栏折叠判定使用同一套「当前列表」规则
     val scrollExploreToTop: suspend () -> Unit = {
         scrollMainTabToTop(topAppBarState) {
-            when {
-                ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> serverListState.scrollToTopForReselect()
-                modListState != null -> modListState.scrollToTopForReselect()
-                searchQuery.isNotEmpty() -> searchListState.scrollToTopForReselect()
-                ui.selectedSearchSource == SearchSource.NETEASE -> gridState.scrollToTopForReselect()
-                ui.selectedSearchSource == SearchSource.YOUTUBE_MUSIC ->
-                    youtubeGridState.scrollToTopForReselect()
-                else -> Unit
-            }
+            lists.scrollToTop(ui.selectedSearchSource, searchQuery)
         }
     }
     MainTabReselectEffect(reselectRequests, scrollExploreToTop)
@@ -881,6 +847,7 @@ fun ExploreScreen(
                         placeholder = when {
                             ui.selectedSearchSource == SearchSource.LINK_RECOGNITION ->
                                 stringResource(CoreCommonR.string.explore_link_input_placeholder)
+                            ui.selectedSearchSource == SearchSource.NETEASE_PODCAST -> stringResource(CoreCommonR.string.podcast_search_hint)
                             ui.selectedSearchSource == SearchSource.NETEASE && !ui.isNeteaseLoggedIn ->
                                 stringResource(CoreCommonR.string.netease_login_required_search_placeholder)
                             else -> searchFieldLabel
@@ -982,6 +949,19 @@ fun ExploreScreen(
                             )
                         }
                     )
+                } else if (currentSource == SearchSource.NETEASE_PODCAST) {
+                    ExplorePullArea(topAppBarState, collapsingHeader) { canPull ->
+                        PodcastExploreTab(
+                            query = if (searchQuery.isBlank()) "" else effectiveSearchKeyword,
+                            active = page == pagerState.currentPage, selected = ui.selectedSearchSource == currentSource,
+                            discoverListState = podcastListState,
+                            searchListState = searchListState,
+                            canPull = canPull,
+                            // 列表自己两边留了 16 dp，大屏幕上再补一点，和上面的搜索框对齐
+                            modifier = Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)
+                                .padding(horizontal = searchPanelHorizontalPadding - 16.dp)
+                        )
+                    }
                 } else if (searchQuery.isNotEmpty()) {
                     if (shouldRenderExploreSearchResults(page, pagerState.currentPage)) {
                         when {
@@ -1210,7 +1190,7 @@ fun ExploreScreen(
                                 gridState = youtubeGridState
                             )
                         }
-                        SearchSource.MUSIC_SERVER, is SearchSource.Mod -> Unit
+                        SearchSource.MUSIC_SERVER, SearchSource.NETEASE_PODCAST, is SearchSource.Mod -> Unit
                         SearchSource.LINK_RECOGNITION -> ExploreLinkRecognitionPlaceholder(
                             horizontalPadding = searchPanelHorizontalPadding,
                             bottomPadding = miniPlayerHeight

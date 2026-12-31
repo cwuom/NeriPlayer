@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Widget-Vorschau</string>
     <string name="player_notification_preparing">Wiedergabedienst wird vorbereitet</string>
     <string name="player_continue">Fortsetzen</string>
+    <string name="player_resumed_at">Fortgesetzt ab %1$s</string>
+    <string name="player_restart">Von vorn</string>
     <string name="player_loud_volume_warning_title">Lautstärke evtl. zu hoch</string>
     <string name="player_loud_volume_warning_message_observed">%1$s steht auf %2$d %% Lautstärke. Spitzenpegel: %3$.1f dBFS. Dein Limit ist %4$d dBFS (%5$s). Weiterspielen?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s steht auf %2$d %% Lautstärke und könnte %3$.1f dBFS erreichen. Dein Limit ist %4$d dBFS (%5$s). Weiterspielen?</string>

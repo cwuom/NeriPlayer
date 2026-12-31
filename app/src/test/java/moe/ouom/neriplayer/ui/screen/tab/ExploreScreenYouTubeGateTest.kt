@@ -32,6 +32,7 @@ class ExploreScreenYouTubeGateTest {
             listOf(
                 SearchSource.NETEASE,
                 SearchSource.BILIBILI,
+                SearchSource.NETEASE_PODCAST,
                 SearchSource.LINK_RECOGNITION
             ),
             sources
@@ -60,6 +61,7 @@ class ExploreScreenYouTubeGateTest {
             listOf(
                 SearchSource.NETEASE,
                 SearchSource.BILIBILI,
+                SearchSource.NETEASE_PODCAST,
                 SearchSource.MUSIC_SERVER,
                 SearchSource.LINK_RECOGNITION
             ),
@@ -77,6 +79,7 @@ class ExploreScreenYouTubeGateTest {
                 SearchSource.MUSIC_SERVER,
                 SearchSource.NETEASE,
                 SearchSource.BILIBILI,
+                SearchSource.NETEASE_PODCAST,
                 SearchSource.LINK_RECOGNITION
             ),
             international

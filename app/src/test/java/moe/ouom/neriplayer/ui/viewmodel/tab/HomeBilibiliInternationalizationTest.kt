@@ -134,7 +134,7 @@ class HomeBilibiliInternationalizationTest {
             MutableStateFlow(HomeRecommendedSubSectionIds.DEFAULT_ORDER)
         )
         `when`(settingsRepo.homeRecommendedHiddenFlow).thenReturn(MutableStateFlow(emptySet<String>()))
-        `when`(settingsRepo.homeCardPodcastFlow).thenReturn(savedPodcastEnabled)
+        `when`(settingsRepo.homePodcastShownFlow).thenReturn(savedPodcastEnabled)
         `when`(settingsRepo.homePodcastOrderFlow).thenReturn(MutableStateFlow(HomePodcastSubSectionIds.DEFAULT_ORDER))
         `when`(settingsRepo.homePodcastHiddenFlow).thenReturn(MutableStateFlow(setOf(HomePodcastSubSectionIds.RECOMMENDED, HomePodcastSubSectionIds.CATEGORIES)))
         val youtubeAuthRepo = mock(YouTubeAuthRepository::class.java)
