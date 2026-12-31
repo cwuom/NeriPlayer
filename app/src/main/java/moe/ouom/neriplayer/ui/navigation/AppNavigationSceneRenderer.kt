@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.navigation
 
 import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,18 +75,23 @@ internal class AppNavigationSceneRenderer(
         val intent = navHostSceneMotionIntent(
             sceneRoute, currentRoute(), visibleNavigationRoutes()
         )
+        val returnMotion = LocalMainTabReturnMotion.current
         val motion = transition.animateAdvancedGlassVisibilitySceneMotion(
             coherentFeedbackEnabled = coherentFeedbackEnabled,
             enteringFromDeeperScene = intent.enteringFromDeeperScene,
             exitingToDeeperScene = intent.exitingToDeeperScene,
             label = "nav_scene_${sceneRoute.orEmpty()}"
-        )
+        ) { reveal ->
+            if (transition.targetState == EnterExitState.PostExit) {
+                returnMotion?.BindClosingDrawer(reveal)
+            }
+        }
         RenderNavigationScene(
             motion = motion,
             navigationDepth = intent.sceneDepth,
             fixedBackground = false,
             modifier = if (coherentFeedbackEnabled) {
-                LocalMainTabReturnMotion.current?.detailModifier ?: Modifier
+                returnMotion?.detailModifier ?: Modifier
             } else Modifier,
             content = content
         )
@@ -102,7 +108,7 @@ internal class AppNavigationSceneRenderer(
             motion.contentScale,
             sceneDepth,
             backgroundImageUri != null,
-            mainTabNavigationMotion()
+            LocalMainTabReturnMotion.current?.tabMotion() ?: mainTabNavigationMotion()
         )
         RenderNavigationScene(
             motion = motion.copy(

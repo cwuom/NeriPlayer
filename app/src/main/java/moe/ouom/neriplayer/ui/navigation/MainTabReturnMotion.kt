@@ -2,8 +2,10 @@ package moe.ouom.neriplayer.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,7 +21,8 @@ internal val LocalMainTabReturnMotion = compositionLocalOf<MainTabReturnMotion?>
 internal class MainTabReturnMotion(private val motion: () -> MainTabNavigationMotionState) {
     private var host: LayoutCoordinates? = null
     private var detailTop by mutableStateOf<Int?>(null)
-    private var tabCount = 0
+    private var tabCount by mutableIntStateOf(0)
+    private var drawerReveal by mutableStateOf<State<Float>?>(null)
 
     val hostModifier = Modifier.onPlaced { host = it }
     val detailModifier = Modifier.onPlaced { page ->
@@ -33,6 +36,24 @@ internal class MainTabReturnMotion(private val motion: () -> MainTabNavigationMo
         val y = detailTop?.let { it - heightPx }
             ?: (motion().tabLayerTransform.translationYFraction * heightPx).roundToInt()
         return IntOffset(0, y)
+    }
+
+    @Composable
+    fun BindClosingDrawer(reveal: State<Float>) {
+        // 共用抽屉的动画状态，等详情页重组后再复制进度会让底层慢一帧
+        DisposableEffect(this, reveal) {
+            drawerReveal = reveal
+            onDispose {
+                if (drawerReveal === reveal) drawerReveal = null
+            }
+        }
+    }
+
+    fun tabMotion(): MainTabNavigationMotionState {
+        // 详情之间返回时，主标签仍在两页下面
+        if (tabCount == 0) return motion()
+        val reveal = drawerReveal?.value ?: return motion()
+        return resolveMainTabNavigationMotionState(MainTabBackgroundMotion.DRAWER_SINK, 1f - reveal)
     }
 
     @Composable

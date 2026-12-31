@@ -29,6 +29,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSceneMotion
+import moe.ouom.neriplayer.ui.effect.glass.DRAWER_RECESSED_CONTENT_SCALE
 import moe.ouom.neriplayer.ui.pictures.PagePictures
 import moe.ouom.neriplayer.ui.rememberAppNavigationVisibility
 import moe.ouom.neriplayer.ui.rememberMainTabNavigationMotion
@@ -62,16 +64,126 @@ class DetailPredictiveBackTest {
     }
 
     @Test
-    fun disabledPreviewWaitsForRelease() {
-        rule.setContent { NavigationFixture(coherent = true, preview = false) }
+    fun rightEdgeDragFromRecognitionRestoresExploreInStepWithTheDrawer() {
+        rule.setContent { NavigationFixture(coherent = false) }
+        val full = bounds("tab-content")
+        rule.runOnIdle { nav.navigate(Destinations.SongRecognition.route) }
+        val recessed = bounds("tab-content")
+        assertEquals(full.width * DRAWER_RECESSED_CONTENT_SCALE, recessed.width, 0.1f)
+        rule.runOnIdle { dispatcher.dispatchOnBackStarted(rightEdge(full, 0f)) }
+        val firstTop = dragDrawer(full, 0.4f)
+        rule.runOnIdle {
+            PagePictures.save("navigation-back-recognition-drawer", rule.activity.window.decorView)
+        }
+        assertTrue(dragDrawer(full, 0.8f) > firstTop)
+        val cancelTop = dragDrawer(full, 0.25f)
+        assertTrue(cancelTop < firstTop)
+        rule.mainClock.autoAdvance = false
+        assertRelease(full, cancelTop, commit = false, coherent = false)
+        rule.mainClock.autoAdvance = true
+        assertEquals(recessed, bounds("tab-content"))
+        rule.runOnIdle {
+            assertEquals(Destinations.SongRecognition.route, nav.currentDestination?.route)
+            dispatcher.dispatchOnBackStarted(rightEdge(full, 0f))
+        }
+        val commitTop = dragDrawer(full, 0.55f)
+        rule.mainClock.autoAdvance = false
+        assertRelease(full, commitTop, commit = true, coherent = false)
+        rule.mainClock.autoAdvance = true
+        assertEquals(full, bounds("tab-content"))
+        rule.runOnIdle { assertEquals(Destinations.Explore.route, nav.currentDestination?.route) }
+    }
+
+    private fun rightEdge(full: Rect, progress: Float) = BackEventCompat(
+        full.right - 1f - progress * full.width, full.center.y, progress, BackEventCompat.EDGE_RIGHT
+    )
+
+    private fun dragDrawer(full: Rect, progress: Float): Float {
+        rule.runOnIdle { dispatcher.dispatchOnBackProgressed(rightEdge(full, progress)) }
+        return assertFrame(full, coherent = false)
+    }
+
+    private fun assertDrawerScale(full: Rect, top: Float) {
+        val revealed = (top - full.top) / full.height
+        val scale = DRAWER_RECESSED_CONTENT_SCALE + (1f - DRAWER_RECESSED_CONTENT_SCALE) * revealed
+        val content = bounds("tab-content")
+        assertEquals("tab width at drawer top $top", full.width * scale, content.width, 0.1f)
+        assertEquals("tab height at drawer top $top", full.height * scale, content.height, 0.1f)
+        assertEquals(full.center.x, content.center.x, 0.1f)
+        assertEquals(full.top, content.top, 0.1f)
+    }
+
+    @Test
+    fun standaloneTabUsesItsOwnDrawerProgressWithFixedWallpaper() {
+        rule.setContent {
+            val renderer = remember {
+                AppNavigationSceneRenderer(
+                    AdvancedGlassController(35, false, false, false), "file:///wallpaper", 0f, 1f,
+                    false, { null }, { emptySet() }
+                ) { resolveMainTabNavigationMotionState(MainTabBackgroundMotion.DRAWER_SINK, 0.5f) }
+            }
+            Box(Modifier.fillMaxSize().testTag("tab")) {
+                renderer.RenderMainTabNavigationScene(AdvancedGlassSceneMotion.None, 0) {
+                    Box(Modifier.fillMaxSize().testTag("tab-content"))
+                }
+            }
+        }
+        val full = bounds("tab")
+        assertDrawerScale(full, full.center.y)
+    }
+
+    @Test
+    fun backBetweenDrawersLeavesTheTabRecessed() {
+        rule.setContent { NavigationFixture(coherent = false) }
+        rule.runOnIdle { nav.navigate(Destinations.SongRecognition.route) }
+        val full = bounds("detail")
+        rule.runOnIdle { nav.navigate(Destinations.PlaybackStats.route) }
+        rule.runOnIdle { dispatcher.dispatchOnBackStarted(rightEdge(full, 0f)) }
+        rule.runOnIdle { dispatcher.dispatchOnBackProgressed(rightEdge(full, 0.6f)) }
+        assertDrawerScale(full, full.top)
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        assertEquals(full, bounds("detail"))
+        assertDrawerScale(full, full.top)
+        rule.runOnIdle { assertEquals(Destinations.SongRecognition.route, nav.currentDestination?.route) }
+    }
+
+    @Test
+    fun drawerBackBeforeRecognitionFinishesOpening() {
+        rule.setContent { NavigationFixture(coherent = false) }
+        val full = bounds("tab")
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { nav.navigate(Destinations.SongRecognition.route) }
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(bounds("detail").top in 1f..(full.bottom - 1f))
+        rule.runOnIdle { dispatcher.dispatchOnBackStarted(rightEdge(full, 0f)) }
+        rule.runOnIdle { dispatcher.dispatchOnBackProgressed(rightEdge(full, 0.4f)) }
+        rule.mainClock.advanceTimeBy(48)
+        repeat(18) {
+            rule.mainClock.advanceTimeByFrame()
+            assertFrame(full, coherent = false)
+        }
+        val top = assertFrame(full, coherent = false)
+        assertRelease(full, top, commit = true, coherent = false)
+    }
+
+    @Test
+    fun disabledPreviewWaitsForRelease() = checkDisabledPreview(coherent = true)
+
+    @Test
+    fun disabledDrawerPreviewWaitsForRelease() = checkDisabledPreview(coherent = false)
+
+    private fun checkDisabledPreview(coherent: Boolean) {
+        rule.setContent { NavigationFixture(coherent, preview = false) }
         rule.runOnIdle { nav.navigate(Destinations.SongRecognition.route) }
         val full = bounds("detail")
         rule.runOnIdle { dispatcher.dispatchOnBackStarted(event(0f)) }
         drag(0.6f)
         assertEquals(full, bounds("detail"))
+        if (!coherent) assertDrawerScale(full, full.top)
         rule.runOnIdle { dispatcher.onBackPressed() }
         rule.onNodeWithTag("detail").assertDoesNotExist()
         assertEquals(full, bounds("tab"))
+        assertEquals(full, bounds("tab-content"))
     }
 
     @Test
@@ -181,7 +293,7 @@ class DetailPredictiveBackTest {
         assertRelease(full, releaseTop, commit = true)
     }
 
-    private fun assertRelease(full: Rect, releaseTop: Float, commit: Boolean) {
+    private fun assertRelease(full: Rect, releaseTop: Float, commit: Boolean, coherent: Boolean = true) {
         rule.runOnIdle {
             if (commit) dispatcher.onBackPressed() else dispatcher.dispatchOnBackCancelled()
         }
@@ -192,18 +304,20 @@ class DetailPredictiveBackTest {
             rule.mainClock.advanceTimeByFrame()
             val pages = rule.onAllNodesWithTag("detail").fetchSemanticsNodes()
             assertTrue("duplicate detail pages", pages.size <= 1)
-            val detail = pages.singleOrNull()?.boundsInRoot
-            val top = if (commit && (detail == null || detail.top >= full.bottom)) {
+            // 抽屉完全滑出后，裁剪过的 boundsInRoot 会变为 Rect.Zero
+            val detail = pages.singleOrNull()
+            val top = if (commit && (detail == null || detail.positionInRoot.y >= full.bottom)) {
                 assertEquals(full, bounds("tab"))
                 full.bottom
-            } else if (!commit && detail == full) {
-                assertTrue("tab still visible after cancel", bounds("tab").bottom <= full.top + 1f)
+            } else if (!commit && detail?.boundsInRoot == full) {
+                if (coherent) assertTrue("tab still visible after cancel", bounds("tab").bottom <= full.top + 1f)
                 full.top
             } else {
-                val current = assertFrame(full, coherent = true)
+                val current = assertFrame(full, coherent)
                 if (current != previous) movingFrames++
                 current
             }
+            if (!coherent && (top == full.top || top == full.bottom)) assertDrawerScale(full, top)
             val correctDirection = if (commit) top >= previous else top <= previous
             assertTrue("unexpected movement from $previous to $top (commit=$commit)", correctDirection)
             previous = top
@@ -256,7 +370,11 @@ class DetailPredictiveBackTest {
         val detail = bounds("detail")
         assertEquals("detail width at $detail", full.width, detail.width, 1f)
         assertTrue("expected a partial return, got $detail", detail.top > full.top && detail.top < full.bottom)
-        if (coherent) assertEquals("gap between pages", detail.top, bounds("tab").bottom, 1f)
+        if (coherent) {
+            assertEquals("gap between pages", detail.top, bounds("tab").bottom, 1f)
+        } else {
+            assertDrawerScale(full, detail.top)
+        }
         return detail.top
     }
 
@@ -288,10 +406,13 @@ class DetailPredictiveBackTest {
                     Modifier.fillMaxSize()
                         .onSizeChanged { height.intValue = it.height }
                         .offset { returnMotion.offsetFor(height.intValue) }
-                        .background(Color(0xFF8FCDDC))
                         .testTag("tab")
                 ) {
-                    Text("Explore", Modifier.align(Alignment.Center).padding(12.dp))
+                    renderer.RenderMainTabNavigationScene(AdvancedGlassSceneMotion.None, 0) {
+                        Box(Modifier.fillMaxSize().background(Color(0xFF8FCDDC)).testTag("tab-content")) {
+                            Text("Explore", Modifier.align(Alignment.Center).padding(12.dp))
+                        }
+                    }
                 }
                 PredictiveBackPreviewGate(previewEnabled = preview) {
                     AppNavigationGraph(fixtureOwner(renderer, coherent, start))
