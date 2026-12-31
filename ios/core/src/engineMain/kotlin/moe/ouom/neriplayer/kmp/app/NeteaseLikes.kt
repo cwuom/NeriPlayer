@@ -138,7 +138,9 @@ class NeteaseLikes internal constructor(
     suspend fun loadCloud() = guarded {
         mutex.withLock {
             val login = requireLogin()
-            cloudOnly = login.userId to withContext(Dispatchers.Default) { finishWithdrawals(login, likedIds(login).toSet()) }
+            val listed = withContext(Dispatchers.Default) { likedIds(login).toSet() }
+            justLit = login.userId to justLit(login.userId) - listed
+            cloudOnly = login.userId to withContext(Dispatchers.Default) { finishWithdrawals(login, listed) }
         }
         onChange()
     }

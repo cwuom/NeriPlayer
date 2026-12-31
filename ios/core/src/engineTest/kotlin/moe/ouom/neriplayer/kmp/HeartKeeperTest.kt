@@ -465,6 +465,23 @@ class HeartKeeperTest {
         assertFalse(isLit(song("1")))
     }
 
+    /** 单独点亮以后已经在名单里见到了，别处再取消的一样算这一批新加的 */
+    @Test
+    fun aHeartSeenInTheListIsNoLongerJustLit() = runTest {
+        liked = listOf(9)
+        choose(FavoriteTarget.NETEASE)
+        likes.loadCloud()
+        hearts.set(song("1"), true)
+        liked = listOf(1, 9)
+        likes.loadCloud()
+        liked = listOf(9)
+        afterUpload = listOf(1, 9)
+        val added = hearts.addAll(listOf(song("1")))
+        assertEquals(1, added.added)
+        undo(added)
+        assertFalse(isLit(song("1")))
+    }
+
     /** 名单更新得慢，刚单独点亮的看着像是这一批新加的 */
     @Test
     fun aHeartLitJustBeforeTheBatchIsNotTakenBack() = runTest {
