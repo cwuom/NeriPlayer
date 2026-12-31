@@ -175,6 +175,7 @@ class LanTogetherTest {
             pause()
             base = positionMs.toDouble()
             if (isInCall) return refuse(onReady)
+            if (expired != null && sounds.last().file === expired) return onReady("LOCAL_TRANSFER")
             scope.launch {
                 delay(cueMs)
                 onReady(null)
@@ -1005,6 +1006,88 @@ class LanTogetherTest {
         assertInSync(host, guest)
         assertEquals(opened + song("2").key, guest.opened)
         assertNull(host.state.problem)
+    }
+
+    /** 正常放着的时候来电，手上那份一直是装好的，断在了通话中间。也要重新找一次 */
+    @Test
+    fun aReadyCopyThatBrokeDuringTheCallIsFoundAgainToo() = rooms { host, guest ->
+        host.mimeType = "audio/webm"
+        connect(host, guest)
+        assertInSync(host, guest)
+        val opened = guest.opened.toList()
+        guest.act { guest.player.onInterrupted() }
+        guest.waitUntil("自己停下") { guest.state.isSuspended }
+        guest.output!!.expired = guest.output!!.sounds.last().file
+        endCall(guest)
+        assertInSync(host, guest)
+        assertEquals(opened + song("2").key, guest.opened)
+        assertNull(host.state.problem)
+        assertFalse("LOCAL_TRANSFER" in host.act { host.problems.toSet() })
+    }
+
+    /** 房间停着，房主拖进度时来了电话。挂断后房间还停着，但成员按播放时房主要能出声，不然大家都放不了 */
+    @Test
+    fun aHostCalledWhileSeekingInAPausedRoomCanStillBeStartedByAGuest() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        host.act { host.player.pause() }
+        for (phone in listOf(host, guest)) phone.waitUntil("停下") { phone.status == PlaybackStatus.PAUSED && !phone.state.isPlaying }
+        host.output!!.cueMs = 1_000
+        host.act { host.player.seekTo(60_000) }
+        host.waitUntil("在准备") { host.state.isPreparing }
+        host.output!!.isInCall = true
+        host.act { host.player.beginInterruption(wasPlaying = false) }
+        host.waitUntil("自己停下") { host.state.isSuspended }
+        host.output!!.cueMs = 15
+        endCall(host)
+        host.waitUntil("找回了声音") { !host.state.isSuspended }
+        delay(500)
+        assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
+        guest.act { guest.player.resume() }
+        assertInSync(host, guest)
+        assertNull(host.state.problem)
+    }
+
+    /** 拔了耳机的房主，之后来过电话也不能自己找回声音 */
+    @Test
+    fun aCallDoesNotUndoTheHostsUnpluggedHeadphones() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        host.act { host.player.onOutputDisconnected() }
+        host.waitUntil("停下") { host.state.isSuspended && host.status == PlaybackStatus.PAUSED }
+        host.act {
+            host.player.beginInterruption(wasPlaying = false)
+            host.player.resumeAfterInterruption()
+        }
+        delay(500)
+        assertTrue(host.state.isSuspended)
+        assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
+    }
+
+    /** 停着的时候拖进度，状态和时长都没变，锁屏和歌词靠跳转的次数知道位置变了 */
+    @Test
+    fun seekingInAPausedRoomIsToldToEveryScreen() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        host.act { host.player.pause() }
+        for (phone in listOf(host, guest)) phone.waitUntil("停下") { phone.status == PlaybackStatus.PAUSED && !phone.state.isPlaying && !phone.state.isPreparing }
+        delay(300)
+        for ((phone, positionMs) in listOf(host to 60_000L, guest to 90_000L)) {
+            val shown = mutableMapOf<Phone, Long>()
+            // 和界面一样，只在数字变了的时候才去看一眼位置
+            val watching = listOf(host, guest).map { each ->
+                var seen = each.act { each.player.current.seeks }
+                each.act { each.player.observe { state -> if (state.seeks != seen) { seen = state.seeks; shown[each] = each.player.positionMs() } } }
+            }
+            phone.act { phone.player.seekTo(positionMs) }
+            for (each in listOf(host, guest)) each.waitUntil("知道拖到了哪里") { shown[each] == positionMs }
+            assertEquals(PlaybackStatus.PAUSED to PlaybackStatus.PAUSED, host.status to guest.status)
+            watching.forEach { it.cancel() }
+        }
+        // 停着不动时不再一直说
+        val before = host.act { host.player.current.seeks } to guest.act { guest.player.current.seeks }
+        delay(700)
+        assertEquals(before, host.act { host.player.current.seeks } to guest.act { guest.player.current.seeks })
     }
 
     /** 房主手机里的歌被成员清掉以后，成员自己加不回来，就不能说还可以撤销 */
