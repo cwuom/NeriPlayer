@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.data.local.playlist.editing
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
-import moe.ouom.neriplayer.data.local.playlist.hasConflictingMediaStorePath
+import moe.ouom.neriplayer.data.local.media.source.hasConflictingMediaStorePath
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 

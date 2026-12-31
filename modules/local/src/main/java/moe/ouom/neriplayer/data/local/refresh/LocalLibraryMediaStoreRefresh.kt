@@ -9,12 +9,12 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 
-/** 全盘和文件夹扫描可能用不同的卷名指向同一行，不用每次刷新都再打开一次 */
+/** 新行有冲突时也要延后读标签，不能再拿旧编号打开文件 */
 internal fun SongItem.hasNewMediaStoreRow(scanned: SongItem): Boolean {
-    val previous = mediaUri ?: return false
-    val replacement = scanned.mediaUri ?: return false
-    if (previous == replacement || previous.substringAfterLast('/') == replacement.substringAfterLast('/')) return false
-    return withRefreshedMediaStoreReference(this, scanned) != null
+    if (mediaUri == scanned.mediaUri) return false
+    val previous = mediaStoreRowKey() ?: return false
+    val replacement = scanned.mediaStoreRowKey() ?: return false
+    return previous != replacement
 }
 
 /** 行号变化不改变文件时间，按歌单当前地址检查，不能只对照上次的扫描记录 */
@@ -38,7 +38,10 @@ internal class LocalLibraryMediaStoreRefresh(
         val scanned = scannedMediaStoreFilesByPath(songs)
         if (scanned.isEmpty()) return emptyMap()
         val current = currentFiles()
-        return scanned.filter { (path, song) -> current[path]?.hasNewMediaStoreRow(song) == true }
+        return scanned.filter { (path, song) ->
+            val entry = current[path] ?: return@filter false
+            entry.hasNewMediaStoreRow(song) && withRefreshedMediaStoreReference(entry, song) != null
+        }
     }
 
     /** 整个媒体库换号时可能要打开几千个文件，扫描成功后再检查，允许中途取消 */
@@ -69,14 +72,15 @@ internal class LocalLibraryMediaStoreRefresh(
         }
     }
 
-    /** 只有完整的全盘扫描同时覆盖过新旧路径，才能排除被另一首歌占用的旧编号 */
+    /** 只有完整的全盘扫描确认另一个已知路径占用旧编号，才能复核旧文件是否消失 */
     fun noteBlockedRows(
         source: LocalLibrarySource,
+        known: LocalLibraryFiles,
         replacements: Map<String, SongItem>,
         repaired: Map<String, String>,
         probe: LocalLibraryFileProbe
     ) {
-        if (source.treeUri != null || replacements.size == repaired.size) return
+        if (source.treeUri != null) return
         val occupied = HashSet<String>()
         for ((path, song) in replacements) {
             if (path in repaired || path !in source.files) continue
@@ -85,7 +89,9 @@ internal class LocalLibraryMediaStoreRefresh(
         if (occupied.isEmpty()) return
         for ((path, entry) in currentFiles()) {
             val reference = entry.mediaUri ?: continue
-            if (path in source.files && entry.mediaStoreRowKey() in occupied) probe.noteReassignedRow(path, reference)
+            if (entry.mediaStoreRowKey() in occupied && source.canRecheckRow(path, reference, known)) {
+                probe.noteReassignedRow(path, reference)
+            }
         }
     }
 

@@ -588,6 +588,68 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `a blocked reindex retries after interruption between forgetting and removing the old owner`() = runTest {
+        val kept = fileSong("$MUSIC/kept.flac", mediaUri = mediaStoreUri(1))
+        val gone = fileSong("$MUSIC/gone.flac", mediaUri = mediaStoreUri(2))
+        onDisk[null] = mutableListOf(kept, gone)
+        scanAndImport(kept, gone)
+        onDisk[null] = mutableListOf(kept.copy(mediaUri = mediaStoreUri(2)))
+        storage.contents[mediaStoreUri(2)] = LocalLibraryFileState.PRESENT
+        storage.existingPaths += requireNotNull(kept.localFilePath)
+        refreshStore.write(refreshStore.read().withoutFiles(libraryKeysOf(gone).toSet()))
+
+        failedCount = 1
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        failedCount = 0
+        var checks = 0
+        storage.onExists = { if (it == gone.localFilePath) checks++ }
+        assertEquals(1, refresher.refresh().removed)
+        assertEquals(2, checks)
+        assertEquals(1, refresher.refresh().updated)
+        assertEquals(listOf("kept"), localFiles())
+    }
+
+    @Test
+    fun `a reused row with an interrupted removal admits the new recording without inheriting edits`() = runTest {
+        val old = fileSong("$MUSIC/old.flac", mediaUri = mediaStoreUri(1)).copy(customName = "mine")
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val fresh = fileSong("$MUSIC/new.flac", mediaUri = mediaStoreUri(1), modifiedAtMs = 4_000_000L)
+            .copy(durationMs = 300_000L)
+        onDisk[null] = mutableListOf(fresh)
+        storage.contents[mediaStoreUri(1)] = LocalLibraryFileState.PRESENT
+        storage.existingPaths += requireNotNull(fresh.localFilePath)
+        refreshStore.write(refreshStore.read().withoutFiles(libraryKeysOf(old).toSet()))
+
+        storage.pathsTrusted = false
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        storage.pathsTrusted = true
+        assertEquals(1, refresher.refresh().removed)
+        assertEquals(1, refresher.refresh().added)
+        val saved = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs.single()
+        assertEquals(fresh.localFilePath, saved.localFilePath)
+        assertNull(saved.customName)
+    }
+
+    @Test
+    fun `a missing path key alone never proves a removal was interrupted or a song was renamed`() = runTest {
+        val old = fileSong("$MUSIC/old.flac", mediaUri = mediaStoreUri(1))
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val fresh = fileSong("$MUSIC/new.flac", mediaUri = mediaStoreUri(1), modifiedAtMs = 4_000_000L)
+        onDisk[null] = mutableListOf(fresh.copy(durationMs = 300_000L))
+        storage.contents[mediaStoreUri(1)] = LocalLibraryFileState.PRESENT
+        storage.existingPaths += requireNotNull(fresh.localFilePath)
+        refreshStore.write(refreshStore.read().withoutFiles(setOf(requireNotNull(old.localFilePath))))
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+
+        refreshStore.write(refreshStore.read().withoutFiles(libraryKeysOf(old).toSet()))
+        onDisk[null] = mutableListOf(fresh)
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertEquals(listOf("old"), localFiles())
+    }
+
+    @Test
     fun `moved files keep their place and the user's edits`() = runTest {
         val old = fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(1)).copy(customName = "mine")
         onDisk[null] = mutableListOf(old)

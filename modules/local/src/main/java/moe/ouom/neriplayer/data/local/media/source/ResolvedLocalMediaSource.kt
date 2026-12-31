@@ -55,7 +55,7 @@ class ResolvedLocalMediaSource private constructor(
             song: SongItem,
             itemReadable: Boolean
         ): ResolvedLocalMediaSource? {
-            val item = song.mediaUri?.takeIf(::isMediaStoreAudioReference) ?: return null
+            val item = song.mediaStoreAudioUri() ?: return null
             val reference = song.localFilePath ?: return null
             val file = absoluteLocalFile(reference) ?: return null
             val row = readRow(context, item) ?: return null

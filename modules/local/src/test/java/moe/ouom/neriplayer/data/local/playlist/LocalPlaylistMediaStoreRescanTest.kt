@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.local.playlist
 import com.google.gson.Gson
 import java.io.File
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.local.media.source.mediaStoreRowKey
 import moe.ouom.neriplayer.data.local.media.source.scannedMediaStoreFilesByPath
 import moe.ouom.neriplayer.data.local.media.source.withRefreshedMediaStoreReference
 import moe.ouom.neriplayer.data.local.playlist.editing.mediaStoreReferenceUpdates
@@ -62,6 +63,29 @@ class LocalPlaylistMediaStoreRescanTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `rescanning a content only entry keeps its edits even when the path becomes available`() = runTest {
+        val storage = storage()
+        val repository = repository(storage)
+        val tags = scanned(1, "one", old).copy(localFilePath = null)
+        val first = tags.copy(
+            customName = "My title", customArtist = "My artist", customCoverUrl = "file:///my-cover.jpg",
+            matchedLyric = "Edited", lyricSyncEdited = true, userLyricOffsetMs = 250L
+        )
+        repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(first))
+
+        for (scan in listOf(tags.copy(name = "New tag"), scanned(2, "one", old))) {
+            assertEquals(0, repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(scan)).addedCount)
+            val saved = requireNotNull(repository(storage).readFastPlaylist(LocalFilesPlaylist.SYSTEM_ID)).songs.single()
+            if (scan.id == first.id) assertEquals(scan.name, saved.name)
+            assertEquals(first.customName, saved.customName)
+            assertEquals(first.customArtist, saved.customArtist)
+            assertEquals(first.customCoverUrl, saved.customCoverUrl)
+            assertEquals(first.matchedLyric, saved.matchedLyric)
+            assertEquals(first.userLyricOffsetMs, saved.userLyricOffsetMs)
+        }
+    }
+
+    @Test
     fun `rescanning with or without a sidecar keeps the source and edits but updates file tags`() = runTest {
         val storage = storage()
         val repository = repository(storage)
@@ -85,7 +109,9 @@ class LocalPlaylistMediaStoreRescanTest : LocalPlaylistRepositoryTestSupport() {
         val identified = scanned(859470, "one", old).copy(channelId = "netease", sourceStableKey = "859470|netease|")
         val index = SongMatchIndex(listOf(identified), true)
         assertEquals(identified.copy(customName = local.customName), index.firstMatch(local))
-        assertNull(index.firstMatch(identified.copy(sourceStableKey = "123|netease|")))
+        val conflicting = identified.copy(sourceStableKey = "123|netease|")
+        assertNull(index.firstMatch(conflicting))
+        assertNull(withRefreshedMediaStoreReference(conflicting, identified.copy(mediaUri = fresh)))
     }
 
     @Test
@@ -208,6 +234,21 @@ class LocalPlaylistMediaStoreRescanTest : LocalPlaylistRepositoryTestSupport() {
         }
         assertNull(withRefreshedMediaStoreReference(current, current))
         assertTrue(scannedMediaStoreFilesByPath(listOf(current, replacement)).isEmpty())
+    }
+
+    @Test
+    fun `only a known storage root can disambiguate aggregate audio rows`() {
+        val item = scanned(1, "one", old)
+        assertNull(item.copy(mediaUri = null).mediaStoreRowKey())
+        assertNull(item.copy(mediaUri = "content://other/audio/17").mediaStoreRowKey())
+        assertEquals("external/17", item.copy(localFilePath = null).mediaStoreRowKey())
+        assertEquals("external/17", item.copy(localFilePath = "/music/one.flac").mediaStoreRowKey())
+        assertEquals("external_primary/17", item.mediaStoreRowKey())
+        assertEquals("abcd-1234/17", item.copy(localFilePath = "/storage/ABCD-1234/one.flac").mediaStoreRowKey())
+        val known = item.copy(sourceStableKey = "123|netease|")
+        val updated = requireNotNull(withRefreshedMediaStoreReference(known, item.copy(mediaUri = fresh)))
+        assertEquals(known.sourceStableKey, updated.sourceStableKey)
+        assertEquals(fresh, updated.mediaUri)
     }
 
     @Test

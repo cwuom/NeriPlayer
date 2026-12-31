@@ -48,8 +48,12 @@ internal class SongMatchIndex(
             }
         }
         val match = songs.getOrNull(matchIndex) ?: return null
+        if (!isMediaStoreAudioReference(match.mediaUri)) return match
         // 旧行号可能已经属于别的文件，读不到路径时也不能仅凭行号覆盖原记录
-        if (indexedFile && isMediaStoreAudioReference(match.mediaUri)) return null
+        if (indexedFile) return null
+        if (path.isNullOrBlank() && isMediaStoreAudioReference(candidate.mediaUri)) {
+            return sameMediaStoreItem(candidate, match)
+        }
         return match
     }
 

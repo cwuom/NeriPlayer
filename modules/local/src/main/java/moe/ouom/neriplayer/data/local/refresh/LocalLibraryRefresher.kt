@@ -213,9 +213,15 @@ class LocalLibraryRefresher internal constructor(
                 if (reused.isNotEmpty()) snapshot.write(state.withoutFiles(reused))
                 mediaStore.apply(replacements)
             }
-            if (scanned.failedCount == 0) mediaStore.noteBlockedRows(source, replacements, repaired, probe)
+            if (scanned.failedCount == 0 && replacements.size > repaired.size) {
+                val known = recordMutex.withLock { snapshot.read() }.knownFiles(treeUri)
+                mediaStore.noteBlockedRows(source, known, replacements, repaired, probe)
+            }
             val unread = refreshModifiedSongs(treeUri, observer.files, scanned.songs, probe, snapshot)
-            commitChanges(source, observer.files, scanned, unread, snapshot, repaired, probe)
+            // 未完成换号的地址不能提前写回，否则中断后第一次部分扫描就会把旧编号重新记为已知
+            val pending = candidates.mapNotNullTo(HashSet()) { (path, song) -> song.mediaUri.takeUnless { path in repaired } }
+            val observed = if (pending.isEmpty()) observer.files else observer.files - pending
+            commitChanges(source, observed, scanned, unread, snapshot, repaired, probe)
         } else {
             null
         }
@@ -267,7 +273,7 @@ class LocalLibraryRefresher internal constructor(
         val known = state.knownFiles(treeUri)
         val baseline = if (repaired.isEmpty()) known else known - repaired.values
         val diff = diffLocalLibrary(baseline, observed, scanned.songs, libraryEntries())
-            .confirmMoves(source, probe, complete = scanned.failedCount == 0)
+            .confirmMoves(source, probe, complete = scanned.failedCount == 0, known = known)
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
         val incoming = state.withoutRemovedFolders(diff.additions.filterNot(isManagedDownload))
         val added = if (incoming.isEmpty()) 0 else {
