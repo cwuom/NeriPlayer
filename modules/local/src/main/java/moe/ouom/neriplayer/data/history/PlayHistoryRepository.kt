@@ -165,7 +165,7 @@ internal fun playHistoryAutoSyncDelayMillis(urgency: PlayHistorySyncUrgency): Lo
 }
 
 /** 列表里最近放过的一首，[song] 是它在列表里的那一行。[whole] 为假时放的只是一部分，比如视频的某一P */
-data class LastPlayedInList(val song: SongItem, val playedAt: Long, val whole: Boolean = true)
+data class LastPlayedInList(val song: SongItem, val whole: Boolean = true)
 
 class PlayHistoryRepository private constructor(
     private val app: Context,
@@ -588,7 +588,7 @@ class PlayHistoryRepository private constructor(
         val last = historyWithLatestPosition()
             .filter { it.playedAt > 0L && (rowOf(it) != null || toCome?.invoke(it.toSongItem()) == true) }
             .maxByOrNull { it.playedAt } ?: return null
-        return rowOf(last)?.let { row -> LastPlayedInList(row, last.playedAt, whole = row.identityKey() == last.identityKey()) }
+        return rowOf(last)?.let { row -> LastPlayedInList(row, whole = row.identityKey() == last.identityKey()) }
     }
 
     fun updateRememberedPlaybackPosition(

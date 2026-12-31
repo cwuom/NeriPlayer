@@ -211,11 +211,11 @@ class PlayHistoryPositionCheckpointTest {
 
             val songs = listOf(song(3), song(1), song(2))
             assertEquals(
-                LastPlayedInList(song(1), playedAt = 20L),
+                LastPlayedInList(song(1)),
                 fixture.repository.lastPlayedAmong(songs)
             )
             assertEquals(
-                LastPlayedInList(song(2), playedAt = 10L),
+                LastPlayedInList(song(2)),
                 fixture.repository.lastPlayedAmong(listOf(song(3), song(2)))
             )
             assertNull("a song with the same id but another album is not the played one", fixture.repository.lastPlayedAmong(listOf(song(1).copy(album = "other"))))
@@ -234,7 +234,7 @@ class PlayHistoryPositionCheckpointTest {
             val belongsHere = { song: SongItem -> song.id < 20L }
             assertNull("song 12 comes with the next page", fixture.repository.lastPlayedAmong(listOf(song(1), song(2)), toCome = belongsHere))
             assertEquals(
-                LastPlayedInList(song(12), playedAt = 20L),
+                LastPlayedInList(song(12)),
                 fixture.repository.lastPlayedAmong(listOf(song(1), song(2), song(12)), toCome = belongsHere)
             )
         }
@@ -250,11 +250,11 @@ class PlayHistoryPositionCheckpointTest {
             val byLastDigit = { song: SongItem -> song.id % 10 }
             assertEquals(
                 "song 12 belongs to the row of song 2",
-                LastPlayedInList(song(2), playedAt = 20L, whole = false), fixture.repository.lastPlayedAmong(rows, byLastDigit)
+                LastPlayedInList(song(2), whole = false), fixture.repository.lastPlayedAmong(rows, byLastDigit)
             )
             assertEquals(
                 "songs without a row key are matched as they are",
-                LastPlayedInList(song(1), playedAt = 10L), fixture.repository.lastPlayedAmong(rows, rowKey = { null })
+                LastPlayedInList(song(1)), fixture.repository.lastPlayedAmong(rows, rowKey = { null })
             )
         }
     }

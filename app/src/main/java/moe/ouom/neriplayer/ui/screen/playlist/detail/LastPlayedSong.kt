@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -37,13 +38,13 @@ import moe.ouom.neriplayer.util.format.formatDuration
  */
 @Immutable
 internal class LastPlayedSong(
-    val stableKey: String, val playedAt: Long, private val hint: String?, val checked: Boolean = true
+    val stableKey: String, private val hint: String?, val checked: Boolean = true
 ) {
     fun hintFor(songKey: String): String? = hint.takeIf { songKey == stableKey }
 }
 
 /** 在 [among] 里查出来的。[resumeMs] 是再放时从哪里接上，从头放时是 0 */
-private class LastPlay(val among: List<SongItem>, val song: SongItem, val playedAt: Long, val resumeMs: Long)
+private class LastPlay(val among: List<SongItem>, val song: SongItem, val resumeMs: Long)
 
 /** 历史和歌单都可能有几千首，放到后台去比 */
 private fun lastPlayIn(
@@ -53,7 +54,7 @@ private fun lastPlayIn(
 ): Flow<LastPlay?> = rememberedPositions.map { positionOf ->
     AppContainer.playHistoryRepo.lastPlayedAmong(songs, rowKey, toCome)?.let {
         // 放的是视频的某一P时，整个视频以前听到的位置对不上，不写时间
-        LastPlay(songs, it.song, it.playedAt, if (it.whole) it.song.resumablePositionMs(positionOf(it.song)) else 0L)
+        LastPlay(songs, it.song, if (it.whole) it.song.resumablePositionMs(positionOf(it.song)) else 0L)
     }
 }.flowOn(Dispatchers.Default)
 
@@ -77,7 +78,7 @@ internal fun rememberLastPlayedSong(
     // 正在放的那首不写成“上次播放/听到 xx:xx”，直接标成正在播放
     val hint = if (last.song.isRowOf(playing, rowKey)) nowPlaying else last.hintText()
     val checked = last.among === listed
-    return remember(last, hint, checked) { LastPlayedSong(last.song.stableKey(), last.playedAt, hint, checked) }
+    return remember(last, hint, checked) { LastPlayedSong(last.song.stableKey(), hint, checked) }
 }
 
 private fun SongItem.isRowOf(playing: SongItem?, rowKey: ((SongItem) -> Any?)?): Boolean {
@@ -118,7 +119,7 @@ internal fun AutoScrollToLastPlayedOnce(
     refreshing: Boolean = false,
     currentSong: StateFlow<SongItem?> = PlayerManager.currentSongFlow
 ) {
-    val openedAt = rememberSaveable(scrollKey) { System.currentTimeMillis() }
+    val songAtOpening = rememberSaveable(scrollKey) { currentSong.value?.stableKey().orEmpty() }
     var settled by rememberSaveable(scrollKey) { mutableStateOf(false) }
     val jumped = remember(scrollKey, listState) { mutableStateOf<ListPlace?>(null) }
     // 用户一滑就作罢，哪怕这时还没查到上次放的是哪首，后来又滑回了顶上。自己跳的那一下当场就完，这里看不到
@@ -126,15 +127,16 @@ internal fun AutoScrollToLastPlayedOnce(
         snapshotFlow { listState.isScrollInProgress }.first { it }
         settled = true
     }
-    // 点了歌也作罢。历史要过一会儿才记下，新的列表可能先到，里面还不一定有那首，所以直接看换没换歌
+    // 点了歌也作罢，去别的页面点的也算。不看历史：点的歌它要过一会儿才记下，一直在放的那首又会随着进度变成刚放过的
     LaunchedEffect(scrollKey, currentSong) {
-        val before = currentSong.value?.stableKey()
-        currentSong.first { it?.stableKey() != before }
+        val loaded = currentSong.filterNotNull()
+        // App 刚启动时播放器还没准备好，先来的是恢复出来的那首，不是点的
+        val before = songAtOpening.ifEmpty { loaded.first().stableKey() }
+        loaded.first { it.stableKey() != before }
         settled = true
     }
-    val playedSince = lastPlayed != null && lastPlayed.playedAt > openedAt
-    LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, playedSince, songs, itemsBefore, listState, searching, refreshing) {
-        if (searching || playedSince) settled = true
+    LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, songs, itemsBefore, listState, searching, refreshing) {
+        if (searching) settled = true
         if (settled || lastPlayed?.checked != true) return@LaunchedEffect
         val index = songs.indexOfFirst { it.stableKey() == lastPlayed.stableKey }
         if (index < 0) return@LaunchedEffect

@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -71,23 +72,28 @@ class LastPlayedSongTest {
     private var searching by mutableStateOf(false)
     private var refreshing by mutableStateOf(false)
     private var visit by mutableIntStateOf(1)
+    private var open by mutableStateOf(true)
     private val current = MutableStateFlow<SongItem?>(null)
 
     private fun song(index: Int, minutes: Long = 3) =
         SongItem(8_810_001L + index, "Song $index", "Artist $index", "Album", 1L, minutes * 60_000L, null)
 
-    private fun played(index: Int, at: Long = 1L, checked: Boolean = true) =
-        LastPlayedSong(songs[index].stableKey(), at, "Last played", checked)
+    private fun played(index: Int, checked: Boolean = true) =
+        LastPlayedSong(songs[index].stableKey(), "Last played", checked)
 
-    private fun page(restoration: StateRestorationTester? = null) {
+    /** [open] 为假时去了别的页面，这一页存下的状态还在 */
+    private fun page(restoration: StateRestorationTester? = null, lastPlayed: @Composable () -> LastPlayedSong? = { last }) {
         val content: @Composable () -> Unit = {
-            AutoScrollToLastPlayedOnce(
-                list, last, shown, itemsBefore = 1, scrollKey = "page $visit",
-                searching = searching, refreshing = refreshing, currentSong = current
-            )
-            LazyColumn(Modifier.testTag("list").fillMaxWidth().height(500.dp), list, contentPadding = PaddingValues(bottom = 100.dp)) {
-                item { Box(Modifier.height(50.dp)) }
-                itemsIndexed(shown, key = { _, song -> song.id }) { _, song -> Text(song.name, Modifier.height(50.dp)) }
+            val pages = rememberSaveableStateHolder()
+            if (open) pages.SaveableStateProvider("page") {
+                AutoScrollToLastPlayedOnce(
+                    list, lastPlayed(), shown, itemsBefore = 1, scrollKey = "page $visit",
+                    searching = searching, refreshing = refreshing, currentSong = current
+                )
+                LazyColumn(Modifier.testTag("list").fillMaxWidth().height(500.dp), list, contentPadding = PaddingValues(bottom = 100.dp)) {
+                    item { Box(Modifier.height(50.dp)) }
+                    itemsIndexed(shown, key = { _, song -> song.id }) { _, song -> Text(song.name, Modifier.height(50.dp)) }
+                }
             }
         }
         restoration?.setContent(content) ?: rule.setContent(content)
@@ -129,9 +135,9 @@ class LastPlayedSongTest {
 
         rule.runOnIdle { shown = songs; refreshing = false; last = played(30, checked = false) }
         assertEquals("song 12 came in above, song 30 is still the first row", 31, firstShown())
-        rule.runOnIdle { last = played(12, at = 2L) }
+        rule.runOnIdle { last = played(12) }
         assertEquals("but song 12 was played later", 13, firstShown())
-        rule.runOnIdle { last = played(50, at = 3L) }
+        rule.runOnIdle { last = played(50) }
         assertEquals("the fresh list counts once", 13, firstShown())
     }
 
@@ -151,7 +157,7 @@ class LastPlayedSongTest {
         openSavedListAndSwipe()
         val place = firstShown()
         assertTrue("further down", place > 31)
-        rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
+        rule.runOnIdle { refreshing = false; last = played(50) }
         assertEquals(place, firstShown())
     }
 
@@ -159,7 +165,7 @@ class LastPlayedSongTest {
     fun `also when it was brought back to the top`() {
         openSavedListAndSwipe()
         rule.runOnIdle { runBlocking { list.scrollToItem(0) } }
-        rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
+        rule.runOnIdle { refreshing = false; last = played(50) }
         assertEquals(0, firstShown())
     }
 
@@ -175,28 +181,58 @@ class LastPlayedSongTest {
         assertEquals(0, firstShown())
     }
 
+    /** 历史要等一会儿才记下点的歌，新的列表可能先到，查出来的就还是更早放过的 */
     @Test
     fun `a song tapped while the fresh list loads ends the jump`() {
-        page()
-        tapWhileTheFreshListLoads("another song") { last = played(33, at = AFTER_OPENING) }
-        tapWhileTheFreshListLoads("the last song itself") { last = played(30, at = AFTER_OPENING) }
-    }
-
-    /** 历史要等一会儿才记下点的歌，新的列表可能先到 */
-    @Test
-    fun `also when the history does not know the tap yet`() {
         current.value = songs[30]
+        refreshing = true
+        last = played(30)
         page()
-        tapWhileTheFreshListLoads("another song") { current.value = songs[33] }
+        assertEquals(31, firstShown())
+        rule.runOnIdle { current.value = songs[33] }
+        rule.runOnIdle { refreshing = false; last = played(50) }
+        assertEquals(31, firstShown())
     }
 
-    /** 新的列表里没有刚点的那首，查出来的又是更早放过的 */
-    private fun tapWhileTheFreshListLoads(name: String, tap: () -> Unit) {
-        rule.runOnIdle { visit++; list = LazyListState(); refreshing = true; last = played(30) }
+    /** App 刚启动就进了歌单，播放器这时才恢复出上次那首 */
+    @Test
+    fun `a song brought back at startup was not tapped`() {
+        page()
+        rule.runOnIdle { current.value = songs[30] }
+        rule.runOnIdle { last = played(30) }
         assertEquals(31, firstShown())
-        rule.runOnIdle(tap)
-        rule.runOnIdle { refreshing = false; last = played(50, at = 2L) }
-        assertEquals(name, 31, firstShown())
+    }
+
+    @Test
+    fun `also when it was tapped on another page`() {
+        current.value = songs[30]
+        refreshing = true
+        page()
+        rule.runOnIdle { open = false }
+        rule.runOnIdle { current.value = songs[33] }
+        rule.runOnIdle { open = true }
+        rule.runOnIdle { refreshing = false; last = played(50) }
+        assertEquals(0, firstShown())
+    }
+
+    /** 播放中每隔十几秒记一次进度，“放过的时间”跟着变，可是没有人点过歌 */
+    @Test
+    fun `a song that just plays on does not end the jump`() {
+        val history = emptyPlayHistory()
+        current.value = songs[12]
+        refreshing = true
+        shown = songs - songs[12]
+        history.record(songs[30], now = 1_000L)
+        history.record(songs[12], now = 2_000L)
+        page { rememberLastPlayedSong(shown, playing = current.value) }
+        rule.waitUntil("song 30 from the saved list", WAIT_MS) { list.firstVisibleItemIndex == 30 }
+
+        val now = System.currentTimeMillis() + 60_000L
+        history.checkpointRememberedPlaybackPosition(songs[12], 60_000L, now)
+        rule.waitUntil("the position is saved", WAIT_MS) { history.historyWithLatestPosition().first().playedAt == now }
+        rule.runOnIdle { shown = songs; refreshing = false }
+        rule.waitForIdle()
+        rule.waitUntil("song 12 is in the fresh list", WAIT_MS) { list.firstVisibleItemIndex == 13 }
     }
 
     private fun openSavedListAndSwipe() {
@@ -262,15 +298,16 @@ class LastPlayedSongTest {
 
     @Test
     fun `a song in sight, a list the user moved and a song tapped on this page stay where they are`() {
+        current.value = songs[5]
         last = played(5)
         page()
         assertEquals("song 5 is in sight", 0, firstShown())
 
         for ((name, change) in mapOf<String, suspend () -> Unit>(
             "the user is further down" to { list.scrollToItem(12); last = played(40) },
-            "tapped after the page was opened" to { last = played(40, at = System.currentTimeMillis() + 60_000L) }
+            "tapped after the page was opened" to { current.value = songs[40]; last = played(40) }
         )) {
-            rule.runOnIdle { last = null; list = LazyListState() }
+            rule.runOnIdle { visit++; last = null; list = LazyListState() }
             rule.waitForIdle()
             runBlocking { rule.runOnIdle { runBlocking { change() } } }
             assertEquals(name, if (name.startsWith("the user")) 12 else 0, firstShown())
@@ -440,6 +477,5 @@ class LastPlayedSongTest {
 
     private companion object {
         const val WAIT_MS = 5_000L
-        const val AFTER_OPENING = Long.MAX_VALUE
     }
 }
