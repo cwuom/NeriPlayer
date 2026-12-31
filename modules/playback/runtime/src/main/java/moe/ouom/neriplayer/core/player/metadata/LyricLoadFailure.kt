@@ -12,8 +12,10 @@ internal class LyricLoadFailure : AbstractCoroutineContextElement(LyricLoadFailu
     private var happened = false
 
     companion object Key : CoroutineContext.Key<LyricLoadFailure> {
-        suspend fun note() {
+        /** 出错的地方照常当作没读到，返回 [instead] */
+        suspend fun <T> note(instead: T): T {
             currentCoroutineContext()[Key]?.happened = true
+            return instead
         }
 
         /** 确实没有歌词时返回空名单，途中出过错、最后也没读到时返回 null */

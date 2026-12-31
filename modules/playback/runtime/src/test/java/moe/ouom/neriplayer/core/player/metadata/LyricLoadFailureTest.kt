@@ -14,14 +14,14 @@ class LyricLoadFailureTest {
     @Test
     fun `a song without lyrics and lyrics that could not be loaded are told apart`() = runTest {
         assertEquals(emptyList<LyricEntry>(), LyricLoadFailure.watch { emptyList() })
-        assertNull(LyricLoadFailure.watch { withContext(Dispatchers.IO) { LyricLoadFailure.note() }; emptyList() })
+        assertNull(LyricLoadFailure.watch { withContext(Dispatchers.IO) { LyricLoadFailure.note(Unit) }; emptyList() })
     }
 
     @Test
     fun `lyrics found at the next place are good`() = runTest {
-        assertEquals(lines, LyricLoadFailure.watch { LyricLoadFailure.note(); lines })
+        assertEquals(lines, LyricLoadFailure.watch { LyricLoadFailure.note(Unit); lines })
     }
 
     @Test
-    fun `the player itself does not have to ask`() = runTest { LyricLoadFailure.note() }
+    fun `the player itself does not have to ask`() = runTest { LyricLoadFailure.note(Unit) }
 }
