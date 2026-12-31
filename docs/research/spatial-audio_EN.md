@@ -4,7 +4,7 @@
 
 > **Summary**　This document describes how NeriPlayer turns an ordinary stereo song into 5.1 and hands it to the phone's own spatial audio renderer for headphones. There are two steps. First, a background job separates the vocals once, works out where each frequency band should go and how much its tone has to be corrected, and stores about 0.3 MB of "placement data" per song. Then, during playback, the original song plus this data gives six channels in real time. No copy of the song is stored. Both apps share one C++ core. The app's own sound effects (equaliser, compressor, reverb and so on) can be used at the same time.
 >
-> **The listening result first**: three rounds of blind listening by one person during development did not show that the spatial version sounds better, nor that it is clearly worse. When the same songs were heard a second time, the result went from 8 better, 3 equal, 1 worse to 4 better, 3 equal, 5 worse. The feature is therefore off by default and labelled experimental. Six-channel output from an iPhone to AirPods has not been verified on a real device.
+> **The listening result first**: three rounds of blind listening by one person during development did not show that the spatial version sounds better, nor that it is clearly worse. When the same songs were heard a second time, the result went from 8 better, 3 equal, 1 worse to 4 better, 3 equal, 5 worse. The feature is therefore off by default and labelled experimental. The new method on the iPhone, a mixer inside the app, has not been listened to on a real device.
 
 | Item | Content |
 |---|---|
@@ -14,7 +14,7 @@
 | Shared core | `native/spatial` in NeriPlayer-Core (analysis, data format, rendering) and `native/dsp` (several effect engines sharing one gain reduction) |
 | Android code | [`core/player/spatial`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/spatial), [`core/player/prepare`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/prepare) |
 | iOS code | [`Audio/Spatial`](../../ios/app/NeriPlayer/Audio/Spatial), [`Audio/Prepare`](../../ios/app/NeriPlayer/Audio/Prepare), [`Audio/Native`](../../ios/app/NeriPlayer/Audio/Native) |
-| Requirements | Android 12L (API 32) or later on a phone and headphones that support the system's spatial audio; iOS 27 or later |
+| Requirements | Android 12L (API 32) or later on a phone and headphones that support the system's spatial audio; iOS 18 or later with any headphones |
 | Related documents | [Vocal separation](./vocal-separation_EN.md), [Audio DSP](./audio-dsp_EN.md) |
 
 ## 1. The problem
@@ -35,7 +35,7 @@ The constraints, in order of importance:
 | Not one byte changed when a condition is missing | Without headphones, with the system feature off, without data, or with another recording, the original plays |
 | No copy of the song | Only "where" and "how much tone" are stored; the data contains no sound |
 | Low energy use during playback | The expensive separation is done ahead of time; playback only needs a few Fourier transforms |
-| The app's own effects keep working | On Android they run before spreading; on iOS they run on every direction, in a way that still adds up |
+| The app's own effects keep working | They always work on two channels: before spreading on Android, after the sound for the two ears has been made on iOS |
 
 ### 1.1 Existing methods and the work of this project
 
@@ -262,56 +262,38 @@ The left/right balance is applied after spreading. Front and surround channels a
 
 When the feature is turned off or the headphones are unplugged during a song, the 0.1 s already taken in is played first, and the original continues with the next block. Lossy files often end with padding from the encoder; when the channel count changes, the player library drops a piece of that length, a few tens of milliseconds at most. The playback position counts the data taken in, so lyrics stay in time.
 
-### 6.5 iPhone: computed ahead, the audio thread only copies
+### 6.5 iPhone: the sound for two ears is made inside the app
 
-On the iPhone an app can change the sound only inside the audio processing tap of the system player. From iOS 27, that tap can deliver six channels. Two limits were measured:
+On the iPhone an app can change the sound only inside the audio processing tap of the system player. Three limits were measured:
 
-- it receives at most 4096 frames at a time, and asking again within the same callback returns the same frames, so it **cannot read ahead**;
+- when the song itself has two channels, the system **folds six channels from the tap down to left and right**, and front and back are lost (section 7.5);
+- the tap receives at most 4096 frames at a time, and asking again within the same callback returns the same frames, so it **cannot read ahead**;
 - computing inside the tap would therefore be 0.1 s late, and the beginning and end would not fit.
 
-So a separate background thread reads the same song with its own decoder and fills a ring buffer about 3 seconds ahead. The audio thread fetches the frames for the current position. If they are not ready, it uses the original sound, with a 30 ms crossfade. The buffer is refilled only when less than 1.2 s is left, which lets the processor sleep longer. About 5 seconds after a pause, refilling stops until playback continues.
+Because of the first limit, the app no longer hands over six channels. It makes the sound for the two ears itself, with the system's own spatial mixer (`AUSpatialMixer`, 5.1 sound field, headphone output, no reverb). The tone correction of section 5.3 was measured with this mixer, so the two fit together. The system is told not to apply spatial audio to this song again, which would blur it.
+
+$$\begin{bmatrix} e_L \\ e_R \end{bmatrix} = (1-m)\,h \begin{bmatrix} x_L \\ x_R \end{bmatrix} + m \sum_{c=1}^{6} \begin{bmatrix} H_{L,c} * y_c \\ H_{R,c} * y_c \end{bmatrix}$$
+
+$x$ is the original sound, $y_c$ are the six channels after spreading, $H$ are the mixer's filters from each direction to each ear, $h=0.794$ is the room left for peaks (−2 dB), and $m$ moves between 0 and 1 within 30 ms.
+
+Because of the other two limits, a separate background thread reads the same song with its own decoder and fills a ring buffer with about 3 seconds of six channels. The audio thread fetches the frames for the current position. If they are not ready, it uses the original sound. The buffer is refilled only when less than 1.2 s is left, which lets the processor sleep longer. About 5 seconds after a pause, refilling stops until playback continues.
 
 For some files the position reported by the player can be wrong by more than half a second after a seek. After every seek, a short piece of the sound that is really playing is therefore located in the decoder's output. This happens with MP3 and FLAC, which play the original sound until the position is confirmed.
 
+**What counts as headphones.** On a loudspeaker this processing only makes the sound worse, so it is used with headphones only. The system names wired and USB headphones. It does not tell Bluetooth headphones from Bluetooth speakers: a device that reports support for spatial audio is treated as headphones, and for the others the user turns on "These are headphones" in the settings. The answer is stored on the device only.
+
 ### 6.6 Together with the app's own effects
 
-The equaliser, compressor, reverb and so on run in another engine, which handles two channels at a time. Android applies the effects first and spreads afterwards, so nothing special is needed. On the iPhone the six channels are computed ahead, and the effects can only come after spreading, once each for the front pair, the centre and the surround.
+The equaliser, compressor, reverb and so on run in another engine, which handles two channels at a time. Android applies the effects first and spreads afterwards. The iPhone makes the sound for the two ears first and then applies the effects. In both orders the effects engine gets two channels, so nothing special is needed.
 
-The question is whether the results still add up to the original effect.
-
-**Linear effects do.** The equaliser, bass and treble, headphone correction, reverb and stereo width all satisfy $F(x_1+x_2+x_3)=F(x_1)+F(x_2)+F(x_3)$, so processing the parts and adding them is the same as processing the sum.
-
-**Compressors and limiters do not.** Their gain depends on how loud the input is: $y=g(x)\cdot x$. Processed separately,
-
-$$g(x_1)x_1+g(x_2)x_2+g(x_3)x_3 \ne g(x_1+x_2+x_3)\,(x_1+x_2+x_3)$$
-
-For example, a voice is loud enough for 6 dB of reduction while the accompaniment is quiet. Processed together, both are reduced by 6 dB and the balance stays. Processed separately, only the centre is reduced, and the voice suddenly has half its level compared with the accompaniment.
-
-The solution is one more, leading engine. It processes the two channels before spreading; its sound is not used, only the gain at each moment is recorded. The other three multiply by the same values:
-
-$$y_i=g(x_1+x_2+x_3)\cdot x_i \quad\Rightarrow\quad \sum y_i = g(x)\cdot x$$
-
-Difference between "separately, then added" and "together" for a synthetic song; lower is better:
-
-| Method | Difference |
-|---|---:|
-| Every engine measures its own loudness | −2.2 dB |
-| **All follow the leading engine** | **−135 dB** |
-| Following, with virtual bass | −51.6 dB |
-| Following, with the exciter | −65.2 dB |
-| Following, with warmth | −27.9 dB |
-
-−135 dB is floating-point rounding. Virtual bass, the exciter and warmth create new harmonics whose strength depends on the input level, so they become slightly weaker when split, but the difference is small.
-
-Reverb makes the two sides of the centre different, while the centre is one channel. The mean goes back to the centre, and half the difference times $1/\sqrt2$ is returned to the front left and right, which keeps the stereo fold-down exact.
-
-**The original sound still plays** on the iPhone with pitch shifting, karaoke and effect chains from mods. They change the time axis or only accept two channels. The whole processing tap then goes back to two channels.
+**The original sound still plays** on the iPhone with pitch shifting, karaoke and effect chains from mods. The spread sound is decoded and computed ahead of time, so they cannot reach it.
 
 ### 6.7 When it is computed
 
 The placement data comes from the "prepare songs" feature and shares a queue with lyric alignment and mood detection. Songs can be chosen by hand, or "prepare songs while charging" does a part of the library every day, only while charging and on Wi-Fi.
 
-- Spatial audio needs the vocal separation model, which is shared with karaoke.
+- Spatial audio needs a vocal separation model. Android shares it with karaoke and picks the cheapest one that is installed. The iPhone downloads a small model of 26.6 MB for this; the much larger one for karaoke is not needed here (section 7.4).
+- The iPhone splits a song in the middle and works on both parts at once, prepares several items at the same time, and downloads the next song in advance.
 - Background work gives way to the song that is playing. It stops when the phone is hot, in power saving mode, and while karaoke is in use.
 - Neither audio nor vocals are kept. Only the placement data remains.
 
@@ -373,14 +355,29 @@ The target was 0.8, and it was **not reached**. The formula is not the cause: 53
 |---|---:|---|
 | Placement data | about 0.3 MB per song (4 minutes) | measured |
 | Analysis, without vocal separation | about 200 times faster than real time | measured on a Mac |
-| Vocal separation | see [Vocal separation](./vocal-separation_EN.md) | |
+| Vocal separation, small model, neural engine | about 252 times faster than real time | measured on a Mac (M5) |
+| Vocal separation, small model, graphics processor | about 432 times faster than real time | measured on a Mac (M5) |
 | Ring buffer on the iPhone | about 3 seconds of six channels in floating point, about 3 MB | calculated |
 
-Processor load and energy use during playback on a phone have **not been measured yet**.
+The speed of the analysis on a phone, and the processor load and energy use during playback, have **not been measured yet**.
+
+**Is the small model good enough?** For 50 excerpts of MUSDB18-HQ, placement data was made from the true vocals, from the vocals of the small model and from those of the large model. The rendered sound was then compared:
+
+| Compared with data from the true vocals | Small model | Large model |
+|---|---:|---:|
+| Difference at the ears (lower is better) | −31.8 dB | −35.4 dB |
+| Loudness difference per band, median | 0.10 dB | 0.08 dB |
+| Loudness difference per band, worst song | 0.26 dB | 0.15 dB |
+| Songs that pass the checks of section 5 | 50 / 50 | 50 / 50 |
+| Operations per second | 1 | 11 times as many |
+
+The difference is far below the 1 dB that can be heard, so the small model is used.
 
 ### 7.5 Does the system really render spatial audio?
 
 The system state was read, without changing anything, on an OPPO-family phone (Android 17) with Enco X3 headphones. During 5.1 playback the system reported `isSpatialized=true` with the channel mask `0x3f`, and the spatial output thread was running; during stereo playback it was `false`. The phone uses the standard Android interface, so the app does not need any private interface of the manufacturer. The 5.1 sound in this check came from a browser; the app's own six-channel output did not exist yet.
+
+On the iPhone the opposite was found. A sound that moved every 2 seconds, from front left to front right, back right and back left, was played to AirPods Pro through a six-channel processing tap. Only left and right could be heard, not front and back. The system had folded the six channels down to two, which is the reason for the method in section 6.5.
 
 ## 8. Listening
 
@@ -398,14 +395,14 @@ This document therefore **does not claim that the spatial version sounds better*
 
 ## 9. Tests
 
-- **Shared core**: 7 test programs pass, both in a release build with warnings as errors and with memory checking. They cover the stereo fold-down, rejection of damaged and truncated data, complete beginnings and ends, other sample rates, falling back when the recording does not match, the limiter, and effect engines sharing one gain reduction.
+- **Shared core**: 7 test programs pass, both in a release build with warnings as errors and with memory checking. They cover the stereo fold-down, rejection of damaged and truncated data, complete beginnings and ends, other sample rates, falling back when the recording does not match, and the limiter.
 - **Android**: switching in the output stage, unplugging headphones, gapless playback, retrying when the output does not accept data, the conditions, storage and clean-up, and the analysis of a whole song.
-- **iOS**: the voice goes to the centre, effects apply to every direction, balance, sample-exact original sound when not allowed, starting in the middle, rejecting another recording. One more test plays six channels silently through the real system player and checks that data is ready again after a seek and that the tap is removed when the feature is turned off.
+- **iOS**: the voice goes to the centre, front and back sound different, effects and balance, sample-exact original sound when not allowed, starting in the middle, rejecting another recording, and the same result from two parts at once as from one. One more test plays silently through the real system player and checks that data is ready again after a seek and that the tap is removed when the feature is turned off.
 
 ## 10. Limitations
 
 1. **No evidence that it sounds better.** See section 8.
-2. **iPhone with AirPods has not been verified on a real device.** The six-channel tap was tested on macOS 27.3 and in the iOS 27.3 simulator.
+2. **The new method on the iPhone has not been listened to on a real device.** The mixer inside the app was tested in the iOS 27 simulator. The sound does not follow head movements on the iPhone.
 3. Tone correction uses one generic ear shape. With another renderer or other ears, the deviation will be larger than in the tables. How much larger has not been measured.
 4. The change in width is usually below one just noticeable step. A clearly wider sound would require separating and placing single instruments, which costs more energy and can damage the sound more easily.
 5. When a voice and another instrument share a cell, the direction of that instrument becomes blurred (section 4.4).
