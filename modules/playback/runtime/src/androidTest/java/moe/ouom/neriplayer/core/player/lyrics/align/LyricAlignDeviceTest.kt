@@ -187,6 +187,8 @@ class LyricAlignDeviceTest {
         override suspend fun playingAudio(song: SongItem) = PlayingAudio(audio.name, TrackAudio.Local(audio.path))
 
         override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? = null
+
+        override fun recordingOf(song: SongItem, playing: PlayingAudio): String? = null
     }
 
     private companion object {
