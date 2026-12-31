@@ -324,12 +324,12 @@ struct DownloadTests {
         buffer.frameLength = 4_410
         try audio.write(from: buffer)
         audio.close()
-        #expect(Recording.name(of: track, at: file) == track.key)
-        Recording.markReplaced(file)
+        #expect(RecordingID.name(of: track, at: file) == track.key)
+        RecordingID.markReplaced(file)
         _ = try AudioTags.write([.init(name: "TITLE", value: "another")], cover: nil, to: file)
         let moved = scratch.folder.appending(path: "moved.wav")
         try FileManager.default.moveItem(at: file, to: moved)
-        let name = try #require(Recording.name(of: track, at: moved))
+        let name = try #require(RecordingID.name(of: track, at: moved))
         #expect(name != track.key && name == SongSource.file(moved).identity())
     }
 

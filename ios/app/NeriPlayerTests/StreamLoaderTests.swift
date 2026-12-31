@@ -47,6 +47,19 @@ struct StreamLoaderTests {
         #expect(try Data(contentsOf: try #require(cache.completeFile(key: "song"))) == body)
     }
 
+    /// 预处理时没有播放器，也没有人在听，要自己一直往后要到结尾
+    @Test(.timeLimit(.minutes(1))) func aSongNobodyListensToIsDownloaded() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, cache) = loader(server)
+        _ = try await loader.open()
+        while cache.completeFile(key: "song") == nil {
+            _ = loader.keepFilling()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(loader.keepFilling() == Int64(body.count))
+        #expect(server.requests.withLock { $0.count } <= body.count >> 21 + 2)
+        #expect(try Data(contentsOf: try #require(cache.completeFile(key: "song"))) == body)
+    }
+
     /// 播放器和听歌的同时要，同一段只下一次
     @Test @MainActor func sharesTheDownloadWithThePlayer() async throws {
         let body = try song(), server = try await RangeServer(body, pace: 20 << 20), (loader, cache) = loader(server)

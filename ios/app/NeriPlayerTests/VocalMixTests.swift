@@ -134,7 +134,7 @@ struct VocalMixTests {
             var left = (0..<1_024).map { sample(start + $0, 0) }, right = (0..<1_024).map { sample(start + $0, 1) }
             left.withUnsafeMutableBufferPointer { left in
                 right.withUnsafeMutableBufferPointer { right in
-                    feed.process(
+                    _ = feed.process(
                         channels: [left.baseAddress!, right.baseAddress!], count: 2, stride: 1, frames: 1_024,
                         time: CMTimeRange(start: CMTime(value: Int64(start), timescale: Int32(Self.rate)), duration: CMTime(value: 1_024, timescale: Int32(Self.rate)))
                     )

@@ -59,7 +59,8 @@ struct SpatialTests {
         var stage: SpatialStage?
         if spreads {
             let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
-            stage = try #require(made)
+            #expect(made != nil)
+            stage = made
         }
         stage?.set(isAllowed: isAllowed)
         let processor = SoundProcessor(target: target, origin: .other, shiftsPitch: false)

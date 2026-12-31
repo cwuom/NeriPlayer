@@ -600,7 +600,7 @@ final class DownloadManager {
         let job = corrected(given)
         /// 没有记录的文件列表里看不到，留着就再也删不掉了
         func discardFile() { try? FileManager.default.removeItem(at: Self.folder.appending(path: job.fileName)) }
-        if job.isReplaced == true { Recording.markReplaced(Self.folder.appending(path: job.fileName)) }
+        if job.isReplaced == true { RecordingID.markReplaced(Self.folder.appending(path: job.fileName)) }
         guard let song = core.decodeSong(text: job.song), bytes > 0 else {
             discardFile()
             return fail(job.key, .badResponse)

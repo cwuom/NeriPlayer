@@ -122,7 +122,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         case .youtube: .youtube
         default: .other
         }
-        let recording = Recording.name(of: item.song, playing: stream)
+        let recording = RecordingID.name(of: item.song, playing: stream)
         guard !stream.isLocalFile, let url = URL(string: stream.url) else {
             return EngineTrack(token: item.token, songKey: item.song.key, recording: recording, origin: origin, location: .file(URL(filePath: stream.url)))
         }

@@ -31,7 +31,7 @@ final class SongAudio {
     func recording() async -> String? {
         if song.isRemote { return song.key }
         guard let file = await downloads.file(of: song) else { return nil }
-        return Recording.name(of: song, at: file)
+        return RecordingID.name(of: song, at: file)
     }
 
     /// 几项共用同一份，第一次要用时才取。同时来要也只取一次，取不到时一起知道
@@ -61,7 +61,7 @@ final class SongAudio {
     private func fetch() async throws -> SongSource {
         guard canDownload() else { throw Trouble.metered }
         let stream = try await core.resolveForDownload(song: song, quality: .low)
-        guard Recording.name(of: song, playing: stream) != nil, let url = URL(string: stream.url) else { throw Trouble.unreachable }
+        guard RecordingID.name(of: song, playing: stream) != nil, let url = URL(string: stream.url) else { throw Trouble.unreachable }
         if let kept = cache.hold(key: stream.cacheKey) { return keep(kept) }
         // 查地址的工夫网络可能换了
         guard canDownload() else { throw Trouble.metered }
