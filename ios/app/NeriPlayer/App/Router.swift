@@ -39,6 +39,8 @@ enum Route: Hashable {
 struct AddRequest: Identifiable {
     let id = UUID()
     let songs: [Song]
+    /// 真的加进去了才调用，取消和没加成都不算
+    var onAdded: () -> Void = {}
 }
 
 /// 页面跳转的唯一出处。播放页里点歌手，也是先收起播放页再在当前标签里打开

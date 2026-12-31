@@ -160,6 +160,18 @@ class LibrarySyncChangesTest {
         assertEquals(emptyList(), phone.sync.snapshot().use { it.data.recentPlays })
     }
 
+    /** 旧版本留下的删除记录用的是没有整理过的编号，合并时算数，写回来也要算数 */
+    @Test
+    fun aDeletionUnderTheRawNumberStillCounts() = runTest {
+        val phone = device("手机")
+        val video = SyncSong(id = 7, name = "视频", artist = "甲", album = "Bilibili|8", channelId = "bilibili", audioId = BiliVideoIds.toBvid(170_001))
+        val raw = SyncRecentPlayDeletion(video.id, video.album, null, 5_000, "旧手机")
+        assertNotEquals(raw.stableKey(), video.stableKey())
+        phone.write { it.copy(recentPlays = listOf(SyncRecentPlay(video.id, video, 1_000, "平板", 0L))) }
+        phone.write { it.copy(recentPlays = emptyList(), recentPlayDeletions = listOf(raw)) }
+        assertEquals(emptyList(), phone.library.recentlyPlayed(5))
+    }
+
     /** 歌单已经写进去了，后面的统计才出错。下次同步没有东西要写，这次不说的话页面一直是旧的 */
     @Test
     fun pagesHearAboutPlaylistsEvenWhenTheStatisticsFail() = runTest {

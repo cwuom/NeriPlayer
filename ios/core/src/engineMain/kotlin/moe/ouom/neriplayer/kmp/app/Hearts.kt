@@ -11,20 +11,35 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.isSameVideo
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 
-/** 界面上该亮的红心。[cloud] 是网易云账号里的，只收藏到网易云时才有；播客单集的红心只存本机，不看它 */
-data class Hearts(val local: Set<String> = emptySet(), val cloud: Set<String>? = null, private val isEpisode: (Song) -> Boolean = Song::isEpisode) {
-    fun contains(song: Song): Boolean = song.key in local || cloud != null && song.key in cloud && !isEpisode(song)
+/**
+ * 界面上该亮的红心。[cloud] 是网易云账号里的，只收藏到网易云时才有；播客单集的红心只存本机，不看它。
+ * [videos] 是 [local] 里的视频，同一个视频的两种编号都要亮
+ */
+data class Hearts(
+    val local: Set<String> = emptySet(), val cloud: Set<String>? = null, private val isEpisode: (Song) -> Boolean = Song::isEpisode, private val videos: List<Song> = emptyList()
+) {
+    fun contains(song: Song): Boolean = song.key in local || cloud != null && song.key in cloud && !isEpisode(song) ||
+        song.platform == Platform.BILIBILI && videos.any { it.isSameVideo(song) }
 
     /** 点下去马上要显示的样子，这时还没存 */
     internal fun with(song: Song, isLiked: Boolean): Hearts = when {
-        !isLiked -> copy(local = local - song.key, cloud = cloud?.minus(song.key))
+        !isLiked -> videos.partition { it.key == song.key || it.isSameVideo(song) }.let { (gone, left) ->
+            copy(local = local - song.key - gone.mapTo(HashSet()) { it.key }, cloud = cloud?.minus(song.key), videos = left)
+        }
         cloud != null && song.platform == Platform.NETEASE && !isEpisode(song) -> copy(cloud = cloud + song.key)
-        else -> copy(local = local + song.key)
+        else -> copy(local = local + song.key, videos = if (song.platform == Platform.BILIBILI) videos + song else videos)
     }
 }
+
+/** 一次收藏很多首的结果，拿着它可以撤销。[cloudOnly] 只存进了网易云，[failed] 首它没有收，[reason] 是它给的说法 */
+class FavoritesAdded internal constructor(
+    val added: Int, val failed: Int, val reason: String, val cloudOnly: List<Song>,
+    internal val change: Long, internal val songs: List<Song>, internal val account: Long?
+)
 
 /** 点了红心存到哪里、界面上亮哪些。网易云歌曲按 [target] 来，播客单集不管选了什么都存本机 */
 internal class HeartKeeper(
@@ -63,9 +78,10 @@ internal class HeartKeeper(
 
     suspend fun refresh() {
         val local = library.favoriteKeys()
-        val saved = if (!isCloudOnly) Hearts(local, isEpisode = isEpisode) else {
+        val videos = library.favoriteVideos()
+        val saved = if (!isCloudOnly) Hearts(local, isEpisode = isEpisode, videos = videos) else {
             val episodes = library.neteaseFavorites().filterValues { it }.keys.map { "netease:$it" }
-            Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode)
+            Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode, videos)
         }
         shown.value = taps.value.filter(::belongs).fold(saved) { hearts, tap -> hearts.with(tap.song, tap.isLiked) }
     }
@@ -78,6 +94,30 @@ internal class HeartKeeper(
         val tap = Tap(song, isLiked, target, account())
         unsettled.update { it + tap }
         try { settle(tap) } finally { unsettled.update { it - tap } }
+    }
+
+    /** 一次收藏很多首，已经收藏过的不再加一遍。存到哪里和一首首点一样；两边一致时由调用方接着同步 */
+    suspend fun addAll(songs: List<Song>): FavoritesAdded {
+        taps.value.map { it.saved }.joinAll()
+        val owner = account()
+        val (inCloud, local) = songs.distinctBy { it.key }.partition { isCloudOnly && it.fitsNeteasePlaylist && !isEpisode(it) }
+        val cloud = if (inCloud.isEmpty()) CloudHearts() else likes().likeAllCloudOnly(inCloud.mapNotNull { it.id.toLongOrNull() }, owner)
+        val (added, change) = if (local.isEmpty()) 0 to 0L else library.addFavorites(local)
+        refresh()
+        val accepted = cloud.added.toSet()
+        return FavoritesAdded(cloud.added.size + added, cloud.failed, cloud.reason, inCloud.filter { it.id.toLongOrNull() in accepted }, change, local, owner)
+    }
+
+    /** [undo] 撤销歌单里的那一次操作。之后又收藏的、别的设备也收藏了的要留着 */
+    suspend fun takeBack(hearts: FavoritesAdded, undo: suspend (Long) -> Unit) {
+        if (hearts.change != 0L) {
+            undo(hearts.change)
+            val kept = library.neteaseFavorites().keys
+            val gone = hearts.songs.filter { it.fitsNeteasePlaylist && !isEpisode(it) }.mapNotNullTo(HashSet()) { it.id.toLongOrNull() } - kept
+            if (target == FavoriteTarget.BOTH) likes().withdrawLater(gone, hearts.account)
+        }
+        if (hearts.cloudOnly.isNotEmpty()) likes().unlikeAllCloudOnly(hearts.cloudOnly.map { it.id.toLong() }, hearts.account)
+        refresh()
     }
 
     private suspend fun settle(tap: Tap) {

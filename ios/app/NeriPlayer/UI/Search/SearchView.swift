@@ -25,6 +25,8 @@ private struct SearchContent: View {
     @State private var found: SearchKey?
     @State private var isSelecting = false
     @State private var selection: Set<String> = []
+    /// 多选按钮有多高，第一次量到之前先用一行的
+    @State private var barHeight: CGFloat = 66
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Namespace private var zoom
 
@@ -91,12 +93,14 @@ private struct SearchContent: View {
             }
         }
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
-        .contentMargins(.bottom, isSelecting ? 84 : 0, for: .scrollContent)
+        .contentMargins(.bottom, isSelecting ? barHeight + 18 : 0, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
         .toolbar { selectionToolbar }
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
         .overlay(alignment: .bottom) {
-            if isSelecting { BatchBar(songs: foundSongs.filter { selection.contains($0.key) }, onDone: stopSelecting) { EmptyView() } }
+            if isSelecting {
+                BatchBar(songs: foundSongs.filter { selection.contains($0.key) }, height: $barHeight, onDone: { if $0.include(selection) { stopSelecting() } }) { EmptyView() }
+            }
         }
         .onChange(of: foundSongs.isEmpty) { _, isEmpty in if isEmpty { stopSelecting() } }
         .pageTitle(isSelecting ? Text("已选 \(selection.count) 首") : Text("探索"), buttons: 2 + min(2, app.mods.bars[.explore]?.count ?? 0), isOwn: !isSelecting)

@@ -105,6 +105,15 @@ nonisolated enum AudioTags {
 
     /// 应用自己和安卓都会另外存几项歌词：带逐字时间的原文、翻译和音译。给别的播放器看的那一项里没有逐字，译文还夹在中间
     static func lyrics(in url: URL) throws -> (original: String?, translation: String?, romanization: String?) {
+        let texts = try texts(in: url)
+        let translation = ["LYRICS:TRANSLATION", "LYRICS_TRANSLATED", "NERI_LYRICS_TRANSLATED"].lazy.compactMap { texts[$0] }.first
+        return (texts["NERI_LYRICS_ORIGINAL"], translation, texts["NERI_LYRICS_ROMANIZED"])
+    }
+
+    /// 歌词是从哪家来的，下载时记下的
+    static func lyricSource(in url: URL) throws -> String? { try texts(in: url)["NERI_LYRICS_SOURCE"] }
+
+    private static func texts(in url: URL) throws -> [String: String] {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         var texts: [String: String] = [:]
@@ -113,7 +122,7 @@ nonisolated enum AudioTags {
             guard let text = String(data: value, encoding: encoding)?.trimmingCharacters(in: ["\0"]), !text.allSatisfy(\.isWhitespace) else { return }
             texts[name.uppercased()] = text
         }
-        guard let head = try file.read(upToCount: 12), head.count == 12, let container = Container(head) else { return (nil, nil, nil) }
+        guard let head = try file.read(upToCount: 12), head.count == 12, let container = Container(head) else { return [:] }
         switch container {
         case .flac:
             for block in try flacBlocks(file).blocks where block.type == 4 {
@@ -136,8 +145,7 @@ nonisolated enum AudioTags {
                 if let value = children(item.body)?.first(where: { $0.type == "data" }) { add(freeformName(item.body), value.body.dropFirst(8)) }
             }
         }
-        let translation = ["LYRICS:TRANSLATION", "LYRICS_TRANSLATED", "NERI_LYRICS_TRANSLATED"].lazy.compactMap { texts[$0] }.first
-        return (texts["NERI_LYRICS_ORIGINAL"], translation, texts["NERI_LYRICS_ROMANIZED"])
+        return texts
     }
 
     /// 只算原文，译文和音译单独一项的不算有歌词

@@ -295,9 +295,11 @@ internal class BiliApi(private val http: HttpTransport) {
         )
     }
 
+    suspend fun isSignedIn(): Boolean = lock.withLock { !loginCookies["SESSDATA"].isNullOrBlank() }
+
     /** CC 字幕清单的原文；没登录时平台不给，直接返回空 */
     suspend fun subtitles(song: Song): String? {
-        if (lock.withLock { loginCookies["SESSDATA"].isNullOrBlank() }) return null
+        if (!isSignedIn()) return null
         val (bvid, page) = BiliVideoId.legacy(song.id) ?: (song.id to 1)
         val aid = BiliVideoId.toAid(bvid) ?: return null
         val cid = song.partId.takeIf { it > 0 } ?: partId(bvid, page)

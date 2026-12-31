@@ -27,6 +27,8 @@ struct EditLyricsPage: View {
     @State private var failure: ErrorKind?
     @State private var attempt = 0
     @State private var hasFile = false
+    /// 打开时那份文件，保存时位置上换成了别的就不写
+    @State private var stamp: String?
     @State private var asksWhere = false
     @State private var isSaving = false
     @FocusState private var isTyping: Bool
@@ -90,6 +92,7 @@ struct EditLyricsPage: View {
         .task(id: attempt) {
             guard original == nil else { return }
             failure = nil
+            stamp = await writer.stamp(of: song)
             do {
                 let found = try await app.local.withLyrics(of: song) { $0.lyric.isEmpty } load: { try await app.core.lyrics.texts(song: song, embedded: $0) }
                 opened = found
@@ -112,7 +115,7 @@ struct EditLyricsPage: View {
         finish("已保存") {
             let saved = try await app.core.lyrics.save(song: song, texts: edited, opened: opened)
             guard let place else { return nil }
-            let isWritten = (try? await writer.write(saved, opened: opened, as: place, of: song)) ?? false
+            let isWritten = (try? await writer.write(saved, opened: opened, as: place, of: song, since: stamp)) ?? false
             return isWritten ? "已保存，也写进了文件" : "已保存。这个文件写不进去，只在应用里改了"
         }
     }
