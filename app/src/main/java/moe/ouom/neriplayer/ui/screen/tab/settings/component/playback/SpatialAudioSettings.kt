@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 空间音频的开关；手机没有系统空间音频时不显示 */
@@ -27,12 +28,23 @@ internal fun SpatialAudioSettings() {
     val enabled by remember(repository) { repository.flow(setting) }.collectAsState(setting.defaultValue)
     val playable by SpatialAudio.playable.collectAsState(true)
     val scope = rememberStorageSafeScope()
-    val change: (Boolean) -> Unit = { scope.launch { repository.set(setting, it) } }
+    SpatialAudioRow(enabled, playable) { scope.launch { repository.set(setting, it) } }
+}
+
+/** 音效页里单独成一张卡片，不跟着音效的总开关变灰 */
+@Composable
+internal fun SpatialAudioCard() {
+    if (!remember { SpatialAudio.supported() }) return
+    MiuixSettingsSectionCard { SpatialAudioSettings() }
+}
+
+@Composable
+internal fun SpatialAudioRow(enabled: Boolean, playable: Boolean, onChange: (Boolean) -> Unit) {
     AutoSettingSpecListItem(
-        setting = setting,
+        setting = AutoSettingsSchema.playback.spatialAudioEnabled,
         supportingContent = { SpatialAudioStatus(unavailable = enabled && !playable) },
-        trailingContent = { MiuixSettingsSwitch(checked = enabled, onCheckedChange = change) },
-        onClick = { change(!enabled) }
+        trailingContent = { MiuixSettingsSwitch(checked = enabled, onCheckedChange = onChange) },
+        onClick = { onChange(!enabled) }
     )
 }
 
