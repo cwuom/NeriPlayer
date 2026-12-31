@@ -92,7 +92,7 @@ class NowPlayingLocalArtistPageTest {
         render(stranger)
         tapArtist("陌生人")
         val message = ApplicationProvider.getApplicationContext<Application>().getString(CoreCommonR.string.local_artist_not_available)
-        until("the notice shows") { rule.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty() }
+        until("the notice shows") { rule.onAllNodes(hasText(message), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue("the player stays open", entered.isEmpty() && closed == 0)
     }
 
