@@ -55,6 +55,24 @@ import Testing
         #expect(skips == 2 && controller.current.song?.id == "3")
     }
 
+    /// 先按播放再按暂停，播放那一下等得久也要先做完，不然停下以后又会响起来
+    @Test func commandsFromOutsideAreCarriedOutInTheirOrder() async {
+        let player = PlayerModel(controller: controller())
+        var order: [Int] = []
+        let slow = Task {
+            _ = await player.recallQueue { try? await Task.sleep(for: .milliseconds(80)) }
+            order.append(1)
+        }
+        await Task.yield()
+        let quick = Task {
+            _ = await player.recallQueue {}
+            order.append(2)
+        }
+        await slow.value
+        await quick.value
+        #expect(order == [1, 2])
+    }
+
     private func song(_ id: String) -> Song {
         Song(
             platform: .local, id: id, title: "歌 \(id)", artist: "歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,

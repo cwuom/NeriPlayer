@@ -1525,9 +1525,10 @@ class PlayerController internal constructor(
         }
         val position = if (options.keepsPosition && !song.isStation) savedMs.coerceAtLeast(0) else 0L
         if (director != null) return
+        // 读取期间用户可能已经点了别的歌，点完又清空的也算
+        val isOutdated = !hasUnreadSession || current.song != null
         hasUnreadSession = false
-        // 读取期间用户可能已经点了别的歌
-        if (current.song != null) return
+        if (isOutdated) return
         if (!isUnsaved && spot != null) savedQueue = stored
         // 粘贴链接来的歌不知道有多长，不能当成 0 秒
         resumeMs = if (song.durationMs > 0) position.coerceAtMost(song.durationMs) else position
@@ -1577,8 +1578,10 @@ class PlayerController internal constructor(
     }
 
     private fun persistQueue(waitMs: Long = SAVE_DEBOUNCE_MS) {
+        // 自己放了别的，上次没读出来的那份就不要了，之后清空也要存下去
+        if ((own?.queue ?: current.queue).songs.isNotEmpty()) hasUnreadSession = false
         // 上次的列表没读出来时手上是空的，存下去会把它盖掉
-        if (hasUnreadSession && (own?.queue ?: current.queue).songs.isEmpty()) return
+        if (hasUnreadSession) return
         isUnsaved = true
         saveJob?.cancel()
         saveJob = scope.launch {
@@ -1596,7 +1599,6 @@ class PlayerController internal constructor(
                     savedQueue = queue
                 }
                 isUnsaved = false
-                hasUnreadSession = false
             }
         }
     }

@@ -131,11 +131,19 @@ final class PlayerModel {
     /// 从应用外面按下的，执行时一共让 `latestChoice` 变了多少
     @ObservationIgnored private var obeyed: Int32 = 0
 
-    /// 等启动完，上次的列表当时没读出来的话再读一次。等的时候点了别的、按了暂停或者拔了耳机，返回 false
-    func recallQueue(after start: () async -> Void) async -> Bool {
-        let choice = latestChoice - obeyed
-        await start()
-        if controller.hasUnreadSession { try? await controller.restoreSession() }
+    @ObservationIgnored private var recalling: Task<Void, Never>?
+
+    /// 等启动完，上次的列表当时没读出来的话再读一次。等的时候点了别的、按了暂停或者拔了耳机，返回 false。
+    /// 连按几下时排着队等，不然先按播放再按暂停，可能暂停先做完，过一会儿又响起来
+    func recallQueue(after start: @escaping () async -> Void) async -> Bool {
+        let choice = latestChoice - obeyed, earlier = recalling, controller = controller
+        let wait = Task {
+            await earlier?.value
+            await start()
+            if controller.hasUnreadSession { try? await controller.restoreSession() }
+        }
+        recalling = wait
+        await wait.value
         return choice == latestChoice - obeyed
     }
 

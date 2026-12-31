@@ -1554,6 +1554,33 @@ class PlayerControllerTest {
         second.player.close()
     }
 
+    /** 上次的列表读不出来，用户另放了几首又清空：哪怕中间那次没存成，再打开时也不该冒出更早的列表 */
+    @Test
+    fun clearingAChosenQueueAlsoDropsTheOneThatCouldNotBeRead() = runTest {
+        val first = Rig(this)
+        playing(first)
+        advanceTimeBy(1_000)
+        first.player.close()
+
+        first.journal.isBroken = true
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        assertTrue(second.player.hasUnreadSession)
+        first.journal.refusesTogether = true
+        playing(second)
+        advanceTimeBy(1_000)
+        first.journal.isBroken = false
+        first.journal.refusesTogether = false
+        second.player.clear()
+        second.player.persistNow()
+        second.player.close()
+
+        val third = Rig(this, first.journal)
+        third.player.restoreSession()
+        assertNull(third.state.song)
+        third.player.close()
+    }
+
     @Test
     fun aQueueThatCannotBeReadIsNotTakenForAnEmptyOne() = runTest {
         val first = Rig(this)
