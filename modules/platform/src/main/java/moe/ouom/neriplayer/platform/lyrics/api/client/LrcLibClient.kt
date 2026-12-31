@@ -41,7 +41,7 @@ class LrcLibClient(private val okHttpClient: OkHttpClient) {
         return okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 NPLogger.d(TAG, "LRCLIB request returned ${response.code} for ${request.url.encodedPath}")
-                if (LoadFailure.isUnanswered(response.code)) LoadFailure.note(instead = null) else null
+                if (LoadFailure.isUnanswered(response.code)) LoadFailure.note<String?>(instead = null) else null
             } else {
                 response.body.string()
             }

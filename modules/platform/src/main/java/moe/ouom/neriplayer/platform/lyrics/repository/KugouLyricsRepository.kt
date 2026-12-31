@@ -41,7 +41,7 @@ class KugouLyricsRepository(private val client: KugouLyricsClient) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "Kugou lyric lookup failed: song=${song.id}", error)
-            LoadFailure.note(instead = null)
+            LoadFailure.note<KugouLyricsPayload?>(instead = null)
         }
     }
 

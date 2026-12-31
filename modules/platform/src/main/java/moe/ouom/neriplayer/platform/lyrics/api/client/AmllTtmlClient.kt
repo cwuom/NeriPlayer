@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.lyrics.api.client
 
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,16 +71,14 @@ class AmllTtmlClient(
 
     private suspend fun executeString(request: Request): String? {
         return try {
-            var isUnanswered = false
-            val body = okHttpClient.newCall(request).awaitResponse { response ->
+            okHttpClient.newCall(request).awaitResponse { response ->
+                if (LoadFailure.isUnanswered(response.code)) throw IOException("AMLL request returned ${response.code}")
                 if (!response.isSuccessful) {
-                    isUnanswered = LoadFailure.isUnanswered(response.code)
                     NPLogger.d(TAG, "AMLL request returned ${response.code} for ${request.url.redactedForLog()}")
                     return@awaitResponse null
                 }
                 response.body.string().takeIf { it.isNotBlank() }
             }
-            if (isUnanswered) LoadFailure.note(instead = null) else body
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

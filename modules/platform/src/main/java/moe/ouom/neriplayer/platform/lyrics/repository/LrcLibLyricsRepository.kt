@@ -36,7 +36,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "LRCLIB getLyrics failed: track=$trackName, durationSeconds=$durationSeconds", error)
-            LoadFailure.note(instead = null)
+            LoadFailure.note<LrcLibResult?>(instead = null)
         }
     }
 
@@ -61,7 +61,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "LRCLIB searchLyrics failed: track=$trackName, durationSeconds=$durationSeconds", error)
-            LoadFailure.note(instead = null)
+            LoadFailure.note<LrcLibResult?>(instead = null)
         }
     }
 
