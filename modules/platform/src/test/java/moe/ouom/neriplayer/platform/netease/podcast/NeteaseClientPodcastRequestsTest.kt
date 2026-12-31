@@ -53,11 +53,11 @@ class NeteaseClientPodcastRequestsTest {
     @Test
     fun `podcasts and episodes are searched in different places`() = runBlocking {
         requests.searchRadios("night", limit = 30)
-        requests.searchPrograms("night", limit = 30)
+        requests.searchPrograms("night", limit = 20, offset = 40)
         assertEquals(
             listOf(
                 "searchSongsCancellable night 30 0 1009",
-                "https://music.163.com/api/search/voice/get {keyword=night, limit=30, offset=0, scene=normal}"
+                "https://music.163.com/api/search/voice/get {keyword=night, limit=20, offset=40, scene=normal}"
             ),
             sent
         )

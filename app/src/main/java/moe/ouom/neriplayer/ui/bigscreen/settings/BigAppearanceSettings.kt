@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.region.contentRegionLabel
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
 import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
+import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.labelRes
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.lyricSourcePreferenceDescription
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.lyricSourcePreferenceLabel
@@ -130,7 +131,7 @@ internal fun BigHomeRows() {
         BigEntrySwitch(homeCardRadar, repo.homeCardRadarFlow, repo::setHomeCardRadar)
         BigEntrySwitch(homeCardRecommended, repo.homeCardRecommendedFlow, repo::setHomeCardRecommended)
         BigEntrySwitch(homeCardBilibili, repo.homeCardBilibiliFlow, repo::setHomeCardBilibili)
-        BigEntrySwitch(homeCardPodcast, repo.homeCardPodcastFlow, repo::setHomeCardPodcast)
+        if (rememberPodcastSetting() == true) BigEntrySwitch(homeCardPodcast, repo.homeCardPodcastFlow, repo::setHomeCardPodcast)
     }
 }
 
@@ -169,7 +170,9 @@ internal fun BigInterfaceRows() {
         onSelect = changeLanguage
     )
     BigRegionRow()
-    BigSpecSwitch(AutoSettingsSchema.general.youtubeEnabled, enabled = !rememberLocalOnlySetting())
+    val online = !rememberLocalOnlySetting()
+    BigSpecSwitch(AutoSettingsSchema.general.youtubeEnabled, enabled = online)
+    BigSpecSwitch(AutoSettingsSchema.general.neteasePodcastEnabled, enabled = online)
     BigSpecSwitch(AutoSettingsSchema.general.exploreSearchHistoryEnabled)
 }
 
