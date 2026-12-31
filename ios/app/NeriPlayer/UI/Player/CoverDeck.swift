@@ -247,15 +247,15 @@ struct CoverPager: View {
             deck.canStep = { [app] forward in app.player.controller.canStep && app.player.controller.songBeside(distance: forward ? 1 : -1) != nil }
             deck.step = { [app] forward in
                 if app.mods.core.gestures.perform(area: TouchArea.cover.rawValue, kind: TouchKind.drag, direction: forward ? "next" : "previous") { return }
-                let count = app.player.queue.count
-                if count > 0 { app.core.player.jumpTo(index: Int32((app.player.queueIndex + (forward ? 1 : -1) + count) % count)) }
+                app.core.player.slide(distance: forward ? 1 : -1)
             }
         }
         .modifier(CoverMargin(width: overhang))
     }
 
-    /// 前后各两首，队列一变就重新看
+    /// 前后各两首，队列或者要跳过的歌一变就重新看
     private var near: [Int: Song] {
+        _ = app.player.filterChanges
         guard app.player.queue.indices.contains(app.player.queueIndex) else { return [:] }
         return [-2, -1, 1, 2].reduce(into: [:]) { $0[$1] = app.player.controller.songBeside(distance: Int32($1)) }
     }

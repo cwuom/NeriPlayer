@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.insight.LocalClipLoader
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportClientSources
 import moe.ouom.neriplayer.platform.playlistimport.enrich.PlaylistImportEnricher
 import moe.ouom.neriplayer.platform.recognition.RecognitionOutcome
@@ -45,16 +44,7 @@ internal class AppSongRecognitionPorts(application: Application) : SongRecogniti
                 AppContainer.listenTogetherSessionManager.sessionState.value.roomId != null
         override val wanted: Boolean get() = PlayerManager.playbackControlPlayingFlow.value
         override val sounding: StateFlow<Boolean> get() = PlayerManager.playWhenReadyFlow
-        override val standing: Any
-            get() = Triple(
-                PlayerManager.localControlVersion.value,
-                PlayerManager.currentAudioDeviceFlow.value,
-                // 听的时候把这首从队列里删掉了，就不能接着放起另一首来
-                PlayerManager.currentSongFlow.value?.stableKey()
-            )
 
         override fun pause() = PlayerManager.pause()
-
-        override fun resume() = PlayerManager.play()
     }
 }

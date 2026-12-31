@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.align.engine
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.core.player.inference.InferenceThreadPoolGate
@@ -73,20 +74,18 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
         if (!KaraokeNativeRuntime.ensureLoaded(assets.runtimeDirectory, assets.abi)) {
             throw IOException("Inference runtime is unavailable")
         }
-        val job = currentCoroutineContext()
         val models = listOfNotNull(assets.model, assets.second)
         var opened: HeardSong? = null
         var complete = false
         try {
-            val song = decoder.decode(audio, { rate -> HeardSong(rate, models.size).also { opened = it } }) {
-                job.ensureActive()
-                true
-            } ?: return null
-            models.forEachIndexed { listener, file ->
-                listen(song, listener, file, assets.scores) { onProgress((listener + it) / models.size) }
-            }
-            complete = true
-            return song
+            return listenWhileDecoding(
+                decoding = Dispatchers.IO,
+                decode = { started, mayContinue ->
+                    val open = { rate: Int -> HeardSong(rate, models.size).also { opened = it }.also(started) }
+                    decoder.decode(audio, open, mayContinue)
+                },
+                listen = { song -> listen(song, models, assets.scores, onProgress) }
+            ).also { complete = it != null }
         } finally {
             if (!complete) opened?.close()
         }
@@ -95,23 +94,39 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
     /** 人声分离要换线程数时，算完手上的窗口就把模型让出来，等它载入后再接着算 */
     private suspend fun listen(
         song: HeardSong,
-        listener: Int,
-        file: File,
+        files: List<File>,
         layout: ScoreLayout,
         onProgress: suspend (Float) -> Unit
     ) {
         val job = currentCoroutineContext()
-        var next = 0
-        while (next < song.windows) {
-            val model = ExecuTorchPhonemeModel.load(file, layout, threads) { job.ensureActive() }
+        var heard = 0
+        while (true) {
+            val first = song.nextTurn() ?: return
+            val models = PhonemeModels.load(files, layout, threads) { job.ensureActive() }
                 ?: throw IOException("Lyric alignment model could not be loaded")
-            model.use {
-                do {
-                    job.ensureActive()
-                    it.listen(song, listener, next++)
-                    onProgress(next.toFloat() / song.windows)
-                } while (next < song.windows && !InferenceThreadPoolGate.shared.backgroundShouldYield)
+            models.use {
+                it.listenFrom(first, song) {
+                    heard++
+                    // 声音送完之前还不知道一共要听多少；有窗口重听时总数会变多一点
+                    if (song.windows > 0) onProgress(minOf(heard.toFloat() / song.windows, 1f))
+                }
             }
+        }
+    }
+
+    /** 都听完了，或者人声分离正等着载入模型时返回 */
+    private suspend fun PhonemeModels.listenFrom(
+        first: ListeningTurn,
+        song: HeardSong,
+        onHeard: suspend () -> Unit
+    ) {
+        val gate = InferenceThreadPoolGate.shared
+        var turn: ListeningTurn? = first
+        while (turn != null) {
+            currentCoroutineContext().ensureActive()
+            listen(song, turn)
+            onHeard()
+            turn = if (gate.backgroundShouldYield) null else song.nextTurn { gate.backgroundShouldYield }
         }
     }
 }

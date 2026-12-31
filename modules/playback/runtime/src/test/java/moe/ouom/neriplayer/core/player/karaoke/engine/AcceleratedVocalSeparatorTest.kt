@@ -1,8 +1,9 @@
 package moe.ouom.neriplayer.core.player.karaoke.engine
 
-import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
-import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorGuard
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,18 +12,18 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-class NpuVocalSeparatorTest {
+class AcceleratedVocalSeparatorTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val npu = KaraokeNpuSpec(File("m.gguf"), File("npu"), "v81")
+    private val npu = KaraokeAcceleratorSpec(File("m.gguf"), File("npu"), checkNotNull(KaraokeNpuCatalog.runtime("v81")))
     private val layout = KaraokeStftLayout(fftSize = 2048, hop = 441, bins = 1025, frames = 8)
 
     @Test
     fun `running out of memory is reported as a failed load before the npu is opened`() {
         val attempts = File(folder.root, "npu-attempts")
 
-        val separator = NpuVocalSeparator.load(npu, layout, KaraokeNpuGuard(attempts)) { throw OutOfMemoryError("test") }
+        val separator = AcceleratedVocalSeparator.load(npu, layout, KaraokeAcceleratorGuard(attempts)) { throw OutOfMemoryError("test") }
 
         assertNull(separator)
         assertFalse(attempts.exists())
@@ -33,7 +34,7 @@ class NpuVocalSeparatorTest {
         val attempts = File(folder.root, "npu-attempts")
         var recorded = ""
 
-        val separator = NpuVocalSeparator.load(npu, layout, KaraokeNpuGuard(attempts), prepare = {
+        val separator = AcceleratedVocalSeparator.load(npu, layout, KaraokeAcceleratorGuard(attempts), prepare = {
             recorded = attempts.readText()
             false
         })

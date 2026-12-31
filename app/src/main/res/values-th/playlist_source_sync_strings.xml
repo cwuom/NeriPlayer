@@ -47,4 +47,7 @@
     <plurals name="playlist_source_sync_removed_songs">
         <item quantity="other">ลบ %1$d เพลงที่ซิงก์จากแหล่งนี้แล้ว</item>
     </plurals>
+    <string name="playlist_source_link_title">เพิ่มเพลงใหม่ไปยัง NetEase</string>
+    <string name="playlist_source_link_description">ส่งเฉพาะเพลง NetEase ที่เพิ่มใหม่บนอุปกรณ์นี้ เมื่อนำเพลงที่มีอยู่ในทั้งสองรายการออกจาก NetEase เพลงจะถูกนำออกจากที่นี่ด้วย เว้นแต่ยังมีในแหล่งอื่น การนำเพลงออกที่นี่ไม่มีผลต่อ NetEase</string>
+    <string name="playlist_source_link_unavailable">ยืนยันเจ้าของรายการไม่ได้ โปรดตรวจสอบเครือข่ายและบัญชี NetEase</string>
 </resources>

@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">タップして聴き取る</string>
     <string name="song_recognition_start_system">タップしてから他のアプリで再生</string>
     <string name="song_recognition_start_file">音声または動画ファイルを選ぶ</string>
-    <string name="song_recognition_hint_microphone">スマートフォンを音源に近づけてください。NeriPlayer で再生中の曲は、聴き取りの間だけ一時停止します。</string>
+    <string name="song_recognition_hint_microphone">スマートフォンを音源に近づけてください。NeriPlayer で再生中の曲は、先に一時停止します。</string>
     <string name="song_recognition_hint_system">画面の共有を確認されますが、使うのは音だけです。録音を許可していないアプリもあります。</string>
     <string name="song_recognition_hint_file">最初の 1 分だけを使います。</string>
     <string name="song_recognition_stop">停止</string>

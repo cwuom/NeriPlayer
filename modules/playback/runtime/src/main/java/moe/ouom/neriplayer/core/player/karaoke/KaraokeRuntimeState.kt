@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorRuntime
+import moe.ouom.neriplayer.core.player.karaoke.assets.hasCompiledNetwork
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
@@ -64,13 +66,21 @@ internal data class KaraokeStftLayout(
     }
 }
 
-/** 同一个模型的 NPU 版：权重、已安装的 NPU 运行库和它的架构 */
-internal data class KaraokeNpuSpec(
+/** 同一个模型用加速处理器算时：权重、已安装的运行库和它所在的目录 */
+internal data class KaraokeAcceleratorSpec(
     val file: File,
     val directory: File,
-    val architecture: String,
-    val memoryMb: Int = 0
-)
+    val runtime: KaraokeAcceleratorRuntime,
+    val memoryMb: Int = 0,
+    /** 要在手机上编译时，编译好的网络放在哪里 */
+    val networks: File? = null
+) {
+    /** 还没在这台手机上编译过；要读盘，载入以后不用再问 */
+    val needsSetup: Boolean get() = networks != null && !hasCompiledNetwork(networks)
+
+    /** 编译要多占的内存 */
+    val setupMemoryMb: Int get() = runtime.setup?.takeIf { needsSetup }?.memoryMb ?: 0
+}
 
 /** 已安装并可以载入的模型 */
 internal data class KaraokeModelSpec(
@@ -80,13 +90,16 @@ internal data class KaraokeModelSpec(
     val runtimeDirectory: File,
     /** 在 CPU 上运行时额外占用的内存，0 表示未知 */
     val memoryMb: Int = 0,
-    /** 不为空时用 NPU 计算 */
-    val npu: KaraokeNpuSpec? = null
+    /** 不为空时用加速处理器计算 */
+    val accelerated: KaraokeAcceleratorSpec? = null
 ) {
-    val workingMemoryMb: Int get() = npu?.memoryMb ?: memoryMb
+    val workingMemoryMb: Int get() = accelerated?.memoryMb ?: memoryMb
+
+    /** 载入时最多要占多少；在手机上现场编译网络时比平时多得多 */
+    val loadingMemoryMb: Int get() = maxOf(workingMemoryMb, accelerated?.setupMemoryMb ?: 0)
 
     /** 换处理器不换权重，已经算好的人声可以接着用，不必从头再算 */
-    val weights: KaraokeModelSpec get() = if (npu == null) this else copy(npu = null)
+    val weights: KaraokeModelSpec get() = if (accelerated == null) this else copy(accelerated = null)
 }
 
 /** 设置侧发布、播放线程和推理线程只读的快照 */
@@ -104,8 +117,8 @@ internal class KaraokeRuntimeSnapshot(
     val separates: Boolean
         get() = enabled && model != null && blocker == null && !gains.isUniform
 
-    /** 推理线程数；用 NPU 时 CPU 只做前后处理，一个线程就够 */
-    val threads: Int get() = if (model?.npu != null) 1 else tuning.threads
+    /** 推理线程数；用加速处理器时 CPU 只做前后处理，一个线程就够 */
+    val threads: Int get() = if (model?.accelerated != null) 1 else tuning.threads
 
     // 两路等响时不依赖模型，推理受限时也要保留用户选择的整体音量
     val mixGains: MixGains
@@ -117,6 +130,9 @@ internal class KaraokeRuntimeSnapshot(
         }
 
     val mixEnabled: Boolean get() = !mixGains.isUnity
+
+    /** 要不要解码后的声音；两路调成一样响时没有模型也要，音量是在那里改的 */
+    val needsPcm: Boolean get() = enabled && (model != null || mixEnabled)
 }
 
 /** 最慢的情况：载入模型，再用单线程算完极致档 7.7 秒的窗口 */

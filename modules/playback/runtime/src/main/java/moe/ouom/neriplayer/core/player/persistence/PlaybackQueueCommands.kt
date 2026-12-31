@@ -3,7 +3,9 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -11,6 +13,7 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
 import moe.ouom.neriplayer.core.player.ltw.toListenTogetherTrackOrNull
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
@@ -195,20 +198,24 @@ internal class PlaybackQueueCommands(
     private fun applyQueueRemoval(indices: Set<Int>) {
         var removedCurrent = false
         var removedCount = 0
+        // 原来排在正在放的那首后面的歌，删完从这里开始
+        var following = 0
         val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
             val planned = queueEdits.remove(snapshot, indices) ?: return@updateCurrentQueue null
             removedCurrent = snapshot.currentIndex >= 0 && snapshot.currentIndex in indices
             removedCount = snapshot.playlist.size - planned.playlist.size
-            planned
+            following = snapshot.currentIndex - indices.count { it in 0 until snapshot.currentIndex }
+            if (removedCurrent) PlayerQueueNavigationOwner.afterRemoval(planned, queueSkipsIn(planned.playlist)) else planned
         } ?: return
-        applyCommittedQueueRemoval(updatedQueue, removedCurrent, removedCount)
+        val action = applyCommittedQueueRemoval(updatedQueue, removedCurrent, removedCount)
+        if (action == RemovedQueuePlaybackAction.PLAY_NEXT) PlaybackDislikes.installed?.onRemoved(updatedQueue, following)
     }
 
     private fun applyCommittedQueueRemoval(
         queue: PlayerQueueSnapshot,
         removedCurrent: Boolean,
         removedCount: Int,
-    ) {
+    ): RemovedQueuePlaybackAction {
         val playbackAction = queueEdits.removalPlaybackAction(
             queue,
             removedCurrent,
@@ -221,6 +228,7 @@ internal class PlaybackQueueCommands(
         )
 
         applyRemovalPlaybackAction(playbackAction)
+        return playbackAction
     }
 
     private fun applyRemovalPlaybackAction(action: RemovedQueuePlaybackAction) {

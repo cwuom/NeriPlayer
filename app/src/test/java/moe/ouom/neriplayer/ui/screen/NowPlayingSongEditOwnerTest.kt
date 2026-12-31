@@ -11,6 +11,8 @@ import kotlinx.coroutines.awaitCancellation
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
+import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricsEditorSeed
@@ -38,6 +40,10 @@ import org.mockito.Mockito
 
 class NowPlayingSongEditOwnerTest {
     private val song = SongItem(8L, "Current", "Current artist", "Album", 2L, 60_000L, null)
+    private val online = song.copy(album = "Netease", channelId = "netease", audioId = "8")
+    private val download = online.copy(
+        mediaUri = "/music/8.flac", localFilePath = "/music/8.flac", localFileName = "8.flac", sourceStableKey = online.stableKey()
+    )
     private val baseline =
         EditSongBaseline("Baseline", "Baseline artist", "base-cover", "base lyric", null, null)
 
@@ -632,6 +638,40 @@ class NowPlayingSongEditOwnerTest {
         assertEquals(refreshed, latestMatchingEditSong(refreshed, song))
         assertEquals(song, latestMatchingEditSong(song.copy(id = 99L), song))
         assertEquals(song, latestMatchingEditSong(null, song))
+    }
+
+    @Test
+    fun `latest song lookup never takes the other copy of the song`() {
+        assertEquals("both are the same song", online.identity(), download.identity())
+        assertEquals(download, latestMatchingEditSong(online, download))
+        assertEquals(online, latestMatchingEditSong(download, online))
+
+        val renamed = download.copy(customName = "Renamed")
+        assertEquals("the queue has newer details", renamed, latestMatchingEditSong(online, download, listOf(online, renamed)))
+        assertEquals("the playing song goes first", renamed, latestMatchingEditSong(renamed, download, listOf(online, download)))
+        assertEquals("only the other copy is queued", download, latestMatchingEditSong(online, download, listOf(online)))
+    }
+
+    @Test
+    fun `a draft is saved to the copy it was written for while the other copy plays`() {
+        for ((edited, playing) in listOf(download to online, online to download)) {
+            val saved = mutableListOf<SongItem>()
+            val viewModel = Mockito.mock(NowPlayingViewModel::class.java) { invocation ->
+                if (invocation.method.name == "updateSongInfo") saved.add(invocation.getArgument(0))
+                else Mockito.RETURNS_DEFAULTS.answer(invocation)
+            }
+            val playback = RecordingPlaybackPort().apply { current = playing }
+            val owner = owner(playback, initialSong = edited)
+            owner.pendingLyricsDraftState.value = EditSongLyricsDraft("edited", "", "", false)
+
+            owner.saveEditedSongInfo(
+                edited, viewModel, false, SnackbarHostState(), Mockito.mock(Resources::class.java), onSaved = {}
+            )
+
+            assertEquals(listOf(edited), playback.writes.map { it.song })
+            assertEquals(listOf(edited), saved)
+            owner.dispose()
+        }
     }
 
     @Test

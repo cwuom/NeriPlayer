@@ -287,20 +287,20 @@ class SongRecognitionSessionTest {
         assertEquals(RecognitionProblem.NO_MATCH, session.state.value.problem)
     }
 
-    /** 只剩等答复了，音乐不用再停着；答复回来时不能再恢复一次 */
+    /** 只剩等答复了，这时也不能自己放起歌来 */
     @Test
-    fun `music goes on as soon as the microphone is closed`() = runTest {
+    fun `music stays paused once the microphone is closed`() = runTest {
         ports.player.playing()
         ports.answerAfterMs = 8_000
         val session = session()
         session.listenToMicrophone(FakeAudio())
         advanceTimeBy(14_000)
-        assertEquals(0, ports.player.resumed)
+        assertFalse(ports.player.wanted)
         advanceTimeBy(1_500)
         assertEquals(RecognitionPhase.MATCHING, session.state.value.phase)
-        assertEquals(1, ports.player.resumed)
+        assertFalse(ports.player.wanted)
         advanceUntilIdle()
-        assertEquals(1, ports.player.resumed)
+        assertFalse(ports.player.wanted)
     }
 
     @Test
@@ -330,11 +330,11 @@ class SongRecognitionSessionTest {
         runCurrent()
         assertTrue(audio.released)
         assertEquals(RecognitionPhase.MATCHING, session.state.value.phase)
-        assertEquals("录音停了，音乐不用再等", 1, ports.player.resumed)
+        assertFalse("走开了也不能自己放起歌来", ports.player.wanted)
         advanceUntilIdle()
         assertEquals(65, session.state.value.songs.single().confidence)
         assertEquals(listOf(6), ports.heardSeconds)
-        assertEquals(1, ports.player.resumed)
+        assertFalse(ports.player.wanted)
     }
 
     /** 只听了几秒就走开，没认出来很正常，回来不用看到提示 */
@@ -405,7 +405,7 @@ class SongRecognitionSessionTest {
     }
 
     @Test
-    fun `the player is silent while the microphone listens and goes on afterwards`() = runTest {
+    fun `the player is silent while the microphone listens and stays paused afterwards`() = runTest {
         ports.player.playing()
         ports.answers += found(confidence = 95)
         val session = session()
@@ -413,7 +413,22 @@ class SongRecognitionSessionTest {
         advanceTimeBy(1_000)
         assertFalse(ports.player.wanted)
         advanceUntilIdle()
-        assertEquals(1, ports.player.resumed)
+        assertEquals(1, session.state.value.songs.size)
+        assertFalse(ports.player.wanted)
+    }
+
+    /** 听的时候用户自己又点了播放，识别完不能把它停掉 */
+    @Test
+    fun `music the user starts meanwhile is left alone`() = runTest {
+        ports.player.playing()
+        val session = session()
+        session.listenToMicrophone(FakeAudio())
+        advanceTimeBy(1_000)
+        ports.player.playing()
+        advanceUntilIdle()
+        assertFalse(session.state.value.running)
+        assertTrue(ports.player.wanted)
+        assertEquals(1, ports.player.pauses)
     }
 
     @Test
@@ -437,7 +452,7 @@ class SongRecognitionSessionTest {
         session.listenToMicrophone(FakeAudio(onOpen = { openedAt = testScheduler.currentTime }))
         advanceUntilIdle()
         assertEquals(1_500, openedAt)
-        assertEquals(0, ports.player.resumed)
+        assertFalse(ports.player.wanted)
     }
 
     @Test
@@ -452,26 +467,15 @@ class SongRecognitionSessionTest {
     }
 
     @Test
-    fun `stopping during the fade out still brings the music back`() = runTest {
+    fun `stopping during the fade out leaves the music paused`() = runTest {
         ports.player.playing()
         ports.player.fadeMs = 800
         val session = session()
         session.listenToMicrophone(FakeAudio())
         advanceTimeBy(50)
         session.stop()
-        assertEquals(1, ports.player.resumed)
-    }
-
-    @Test
-    fun `music is not brought back when somebody else touched the player`() = runTest {
-        ports.player.playing()
-        val session = session()
-        session.listenToMicrophone(FakeAudio())
-        advanceTimeBy(1_000)
-        // 用户按了播放又按暂停、睡眠定时器到点、耳机被拔掉，都会让处境变样
-        ports.player.standing++
         advanceUntilIdle()
-        assertEquals(0, ports.player.resumed)
+        assertFalse(ports.player.wanted)
     }
 
     @Test
@@ -479,15 +483,14 @@ class SongRecognitionSessionTest {
         val session = session()
         session.listenToMicrophone(FakeAudio())
         advanceUntilIdle()
-        assertEquals(0, ports.player.resumed)
+        assertEquals(0, ports.player.pauses)
 
         ports.player.playing()
         ports.player.shared = true
         session.listenToMicrophone(FakeAudio())
-        advanceTimeBy(1_000)
-        assertTrue(ports.player.wanted)
         advanceUntilIdle()
-        assertEquals(0, ports.player.resumed)
+        assertTrue(ports.player.wanted)
+        assertEquals(0, ports.player.pauses)
     }
 
     @Test
@@ -497,8 +500,10 @@ class SongRecognitionSessionTest {
         session.listenToMicrophone(FakeAudio())
         advanceTimeBy(1_000)
         ports.player.shared = true
+        ports.player.playing()
         advanceUntilIdle()
-        assertEquals(0, ports.player.resumed)
+        assertTrue(ports.player.wanted)
+        assertEquals(1, ports.player.pauses)
     }
 
     @Test
@@ -573,9 +578,8 @@ class SongRecognitionSessionTest {
         override var shared = false
         override var wanted = false
         override val sounding = MutableStateFlow(false)
-        override var standing = 0
         var fadeMs: Long? = 0
-        var resumed = 0
+        var pauses = 0
 
         fun playing() {
             wanted = true
@@ -584,17 +588,12 @@ class SongRecognitionSessionTest {
 
         override fun pause() {
             wanted = false
-            standing++
+            pauses++
             val fade = fadeMs ?: return
             scope.launch {
                 delay(fade)
                 sounding.value = false
             }
-        }
-
-        override fun resume() {
-            resumed++
-            playing()
         }
     }
 

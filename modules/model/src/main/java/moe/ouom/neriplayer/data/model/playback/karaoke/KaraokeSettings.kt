@@ -21,9 +21,15 @@ private const val MAX_MODEL_ID_LENGTH = 64
 @Serializable
 enum class KaraokePerformanceMode { AUTO, EFFICIENT, BALANCED, QUALITY, CUSTOM }
 
-/** 用哪个处理器做分离；自动档在装好 NPU 版之后使用 NPU，用不了时改用 CPU */
+/**
+ * 用哪个处理器做分离；自动档在装好 NPU 版之后使用 NPU，用不了时改用 CPU
+ * GPU 还没有在足够多的手机上核对过，只在用户自己选了之后才用
+ */
 @Serializable
-enum class KaraokeCompute { AUTO, NPU, CPU }
+enum class KaraokeCompute { AUTO, NPU, GPU, CPU }
+
+/** 处理器以外能算人声分离的芯片，两种用同一份权重 */
+enum class KaraokeAccelerator { NPU, GPU }
 
 /** 可调的资源占用参数；每一项都直接对应一种开销 */
 @Serializable

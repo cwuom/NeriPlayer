@@ -3,9 +3,11 @@ package moe.ouom.neriplayer.ui.screen.playlist
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.app.Application
+import android.view.View
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -36,6 +38,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.testing.startTestContainer
+import moe.ouom.neriplayer.ui.pictures.PagePictures
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
 import org.junit.Assert.assertEquals
@@ -215,6 +218,7 @@ class LocalPlaylistDetailSelectionPolicyTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalPlaylistDetailSelectionScreenTest {
     @get:Rule val compose = createComposeRule()
+    private lateinit var window: View
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private val first = SongItem(1L, "Alpha", "Artist", "Album", 1L, 100_000L, null)
     private val second = first.copy(id = 2L, name = "Beta")
@@ -250,9 +254,21 @@ class LocalPlaylistDetailSelectionScreenTest {
             initializer { LocalPlaylistDetailViewModel(application) { repository } }
         }
         compose.setContent {
+            window = LocalView.current.rootView
             viewModel<LocalPlaylistDetailViewModel>(factory = factory)
             MaterialTheme { LocalPlaylistDetailScreen(playlist.id, onBack = {}, offlineMode = true) }
         }
+    }
+
+    @Test
+    fun `a local playlist of online songs offers completion for all or selected songs`() {
+        compose.runOnIdle { PagePictures.save("playlist-local", window) }
+        compose.onNodeWithContentDescription(application.getString(AppR.string.song_completion_title)).assertIsEnabled()
+
+        select(first)
+        count(1).assertExists()
+        compose.onNodeWithContentDescription(application.getString(CoreCommonR.string.cd_more_actions)).performClick()
+        compose.onNodeWithText(application.getString(AppR.string.song_completion_choose_title)).assertIsEnabled()
     }
 
     @Test

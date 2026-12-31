@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.playback.start
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -47,12 +48,14 @@ internal class ModPlaybackGate(
     /**
      * 跳过 [song]，[advance] 换到下一首并返回新的请求。只在主线程用
      *
-     * 随机播放会重新洗牌，所以记的是歌而不是次数：队列里每一首都被拒绝过，再往下只会没完没了地转圈
+     * 随机播放会重新洗牌，所以记的是歌而不是次数：队列里每一首都被拒绝过，再往下只会没完没了地转圈。
+     * 「不喜欢」名单里的歌切歌时本来就到不了，不用等它们
      */
     fun skip(song: SongItem, queue: List<SongItem>, requestToken: Long, advance: (wholeQueue: Boolean) -> Long) {
         if (requestToken != roundToken) refused.clear()
         refused += song.stableKey()
-        val wholeQueue = queue.all { it.stableKey() in refused }
+        val skips = queueSkipsIn(queue)
+        val wholeQueue = queue.indices.all { skips(it) || queue[it].stableKey() in refused }
         if (wholeQueue) refused.clear()
         roundToken = advance(wholeQueue)
     }

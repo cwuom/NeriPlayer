@@ -5,6 +5,7 @@ package moe.ouom.neriplayer.core.player.playback.start
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
 import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
@@ -63,7 +64,8 @@ internal class PlaybackStartCommands(
         continueFromMs: Long? = null,
         keepOrder: Boolean = continueFromMs != null,
         onStarting: () -> Unit = {},
-        onStarted: () -> Unit = {}
+        onStarted: () -> Unit = {},
+        opening: PlaybackDislikes.Opening? = PlaybackDislikes.installed?.takeOpening()
     ): Boolean {
         eventChannels.noteControl(commandSource)
         lifecycle.ensureInitialized()
@@ -92,7 +94,8 @@ internal class PlaybackStartCommands(
                         continueFromMs = continueFromMs,
                         keepOrder = keepOrder,
                         onStarting = onStarting,
-                        onStarted = onStarted
+                        onStarted = onStarted,
+                        opening = opening
                     )
                 }
             )
@@ -111,6 +114,7 @@ internal class PlaybackStartCommands(
         })
         // 必须在换队列之前：要拿旧队列判断是不是换了歌单，换了就退出心动模式
         heartbeat.onQueueReplacing(songs, commandSource)
+        PlaybackDislikes.installed?.onStarting(targetSong, opening)
         queueNavigation.publishShuffledCurrentSong(
             queueSessionBindings.startPlaylist(songs, startIndex, commandSource, keepOrder = keepOrder)
         )

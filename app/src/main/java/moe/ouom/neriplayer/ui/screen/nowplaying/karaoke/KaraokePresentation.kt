@@ -4,6 +4,9 @@ import androidx.annotation.StringRes
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_MAX
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_MIN
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_UNITY
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAcceleratorIssue
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAcceleratorState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
@@ -12,8 +15,6 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
-import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
-import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 import java.util.Locale
@@ -104,64 +105,138 @@ internal fun karaokeModeDescription(mode: KaraokePerformanceMode): Int = when (m
 @StringRes
 internal fun karaokeComputeLabel(compute: KaraokeCompute): Int = when (compute) {
     KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_mode_auto
-    KaraokeCompute.NPU -> CoreCommonR.string.karaoke_compute_npu
+    KaraokeCompute.NPU -> KaraokeAccelerator.NPU.texts.label
+    KaraokeCompute.GPU -> KaraokeAccelerator.GPU.texts.label
     KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu
 }
 
 /** 选中的芯片是什么、好在哪里；还没下载模型时靠它做决定 */
 @StringRes
-internal fun karaokeComputeDescription(compute: KaraokeCompute): Int = when (compute) {
-    KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_compute_auto_desc
-    KaraokeCompute.NPU -> CoreCommonR.string.karaoke_compute_npu_desc
-    KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu_desc
+internal fun karaokeComputeDescription(state: KaraokeUiState): Int {
+    // 只有 GPU 可选的手机上，自动档用的是 CPU，也不能拿 AI 芯片来作比较
+    val hasNpu = KaraokeCompute.NPU in state.computeChoices
+    return when (state.settings.compute) {
+        KaraokeCompute.GPU -> KaraokeAccelerator.GPU.texts.description
+        KaraokeCompute.CPU -> if (hasNpu) CoreCommonR.string.karaoke_compute_cpu_desc else CoreCommonR.string.karaoke_compute_cpu_plain_desc
+        KaraokeCompute.AUTO, KaraokeCompute.NPU -> when {
+            !hasNpu -> CoreCommonR.string.karaoke_compute_auto_cpu_desc
+            state.settings.compute == KaraokeCompute.AUTO ->
+                if (state.hasTrialNpu) CoreCommonR.string.karaoke_compute_auto_trial_npu_desc else CoreCommonR.string.karaoke_compute_auto_desc
+            else -> if (state.hasTrialNpu) CoreCommonR.string.karaoke_compute_trial_npu_desc else KaraokeAccelerator.NPU.texts.description
+        }
+    }
 }
 
 /** 选中的计算方式现在实际会怎样 */
 @StringRes
 internal fun karaokeComputeNote(state: KaraokeUiState): Int {
-    val compute = state.settings.compute
-    val npu = state.npu
+    val chosen = state.accelerated
+    val texts = chosen.accelerator.texts
     return when {
-        compute == KaraokeCompute.CPU && npu.active -> CoreCommonR.string.karaoke_compute_cpu_missing
-        compute == KaraokeCompute.CPU -> karaokeComputeDescription(compute)
-        npu.issue == KaraokeNpuIssue.FAILED -> CoreCommonR.string.karaoke_compute_npu_failed
-        npu.issue == KaraokeNpuIssue.LOW_MEMORY -> CoreCommonR.string.karaoke_compute_npu_memory
-        npu.waitsForDownload() -> CoreCommonR.string.karaoke_compute_npu_missing
-        npu.offered -> karaokeComputeDescription(compute)
-        else -> CoreCommonR.string.karaoke_compute_npu_not_offered
+        !state.wantsAccelerator -> if (chosen.active) CoreCommonR.string.karaoke_compute_cpu_missing else karaokeComputeDescription(state)
+        chosen.issue == KaraokeAcceleratorIssue.FAILED -> texts.failed
+        chosen.issue == KaraokeAcceleratorIssue.LOW_MEMORY -> texts.lowMemory
+        chosen.waitsForDownload() -> texts.missing
+        chosen.offered -> karaokeComputeDescription(state)
+        else -> texts.notOffered
     }
 }
 
-// 发布页换了 NPU 权重时旧的仍在用，只是可以下载新的，不算没下载
-private fun KaraokeNpuState.waitsForDownload(): Boolean = offered && install != KaraokeInstallState.Installed && !active
+/** 选中的计算方式是不是要用加速处理器；只有 GPU 可选的手机上，自动档用的是 CPU */
+private val KaraokeUiState.wantsAccelerator: Boolean
+    get() = when (settings.compute) {
+        KaraokeCompute.CPU -> false
+        KaraokeCompute.GPU -> accelerated.accelerator == KaraokeAccelerator.GPU
+        KaraokeCompute.NPU -> accelerated.accelerator == KaraokeAccelerator.NPU
+        KaraokeCompute.AUTO -> accelerated.accelerator == KaraokeAccelerator.NPU && !accelerated.trial
+    }
 
-internal fun karaokeNpuIssueShown(state: KaraokeUiState): Boolean =
-    state.settings.compute != KaraokeCompute.CPU && state.npu.issue != null
+/** 这台手机的 NPU 还在试验阶段 */
+private val KaraokeUiState.hasTrialNpu: Boolean
+    get() = accelerated.accelerator == KaraokeAccelerator.NPU && accelerated.trial
+
+/** 同一句话对两种加速处理器的说法 */
+internal class KaraokeAcceleratorTexts(
+    @StringRes val label: Int,
+    @StringRes val description: Int,
+    @StringRes val missing: Int,
+    @StringRes val notOffered: Int,
+    @StringRes val failed: Int,
+    @StringRes val lowMemory: Int,
+    @StringRes val download: Int,
+    @StringRes val retry: Int,
+    @StringRes val setupFailed: Int,
+    @StringRes val tuningSummary: Int,
+    @StringRes val build: Int
+)
+
+internal val KaraokeAccelerator.texts: KaraokeAcceleratorTexts
+    get() = when (this) {
+        KaraokeAccelerator.NPU -> NpuTexts
+        KaraokeAccelerator.GPU -> GpuTexts
+    }
+
+private val NpuTexts = KaraokeAcceleratorTexts(
+    label = CoreCommonR.string.karaoke_compute_npu,
+    description = CoreCommonR.string.karaoke_compute_npu_desc,
+    missing = CoreCommonR.string.karaoke_compute_npu_missing,
+    notOffered = CoreCommonR.string.karaoke_compute_npu_not_offered,
+    failed = CoreCommonR.string.karaoke_compute_npu_failed,
+    lowMemory = CoreCommonR.string.karaoke_compute_npu_memory,
+    download = CoreCommonR.string.karaoke_compute_npu_download,
+    retry = CoreCommonR.string.karaoke_compute_npu_retry,
+    setupFailed = CoreCommonR.string.karaoke_setup_npu_failed,
+    tuningSummary = CoreCommonR.string.karaoke_tuning_summary_npu,
+    build = CoreCommonR.string.karaoke_model_npu_build
+)
+
+private val GpuTexts = KaraokeAcceleratorTexts(
+    label = CoreCommonR.string.karaoke_compute_gpu,
+    description = CoreCommonR.string.karaoke_compute_gpu_desc,
+    missing = CoreCommonR.string.karaoke_compute_gpu_missing,
+    notOffered = CoreCommonR.string.karaoke_compute_gpu_not_offered,
+    failed = CoreCommonR.string.karaoke_compute_gpu_failed,
+    lowMemory = CoreCommonR.string.karaoke_compute_gpu_memory,
+    download = CoreCommonR.string.karaoke_compute_gpu_download,
+    retry = CoreCommonR.string.karaoke_compute_gpu_retry,
+    setupFailed = CoreCommonR.string.karaoke_setup_gpu_failed,
+    tuningSummary = CoreCommonR.string.karaoke_tuning_summary_gpu,
+    build = CoreCommonR.string.karaoke_model_gpu_build
+)
+
+// 发布页换了权重时旧的仍在用，只是可以下载新的，不算没下载
+private fun KaraokeAcceleratorState.waitsForDownload(): Boolean = offered && install != KaraokeInstallState.Installed && !active
+
+internal fun karaokeAcceleratorIssueShown(state: KaraokeUiState): Boolean =
+    state.wantsAccelerator && state.accelerated.issue != null
 
 /**
- * 没有可用模型时给不给重试 NPU
- * 选了 CPU 而本机只有 NPU 版时用的也是 NPU，它出错后同样要能重试，否则只能先去下载 CPU 版
+ * 没有可用模型时给不给重试加速处理器
+ * 选了 CPU 而本机没有 CPU 版时用的也是它，它出错后同样要能重试，否则只能先去下载 CPU 版
  */
-internal fun karaokeSetupOffersNpuRetry(state: KaraokeUiState): Boolean =
-    karaokeNpuIssueShown(state) || (state.npu.issue != null && state.models.any { it.installed })
+internal fun karaokeSetupOffersRetry(state: KaraokeUiState): Boolean =
+    karaokeAcceleratorIssueShown(state) || (state.accelerated.issue != null && state.models.any { it.installed })
 
 /**
- * 还没有可用模型时能不能选处理器：默认只下载 NPU 版，它装不上时要能改为下载 CPU 版
- * NPU 已经出过错时下载的就是 CPU 版，只需要重试按钮
+ * 还没有可用模型时能不能选处理器：默认只下载加速处理器用的那一版，它装不上时要能改为下载 CPU 版
+ * 它已经出过错时下载的就是 CPU 版，只需要重试按钮；有两种加速处理器时，还要能换到另一种
  */
 internal fun karaokeSetupOffersCompute(state: KaraokeUiState): Boolean =
-    state.npu.offered && state.npu.issue == null && !state.install.busy
+    state.accelerated.offered && !state.install.busy && (state.accelerated.issue == null || state.hasTwoAccelerators)
 
-/** 选中的模型还没装时，“模型”里的下载按钮下载的就是 NPU 版，这里不再放第二个 */
-internal fun karaokeOffersNpuDownload(state: KaraokeUiState): Boolean =
-    state.settings.compute != KaraokeCompute.CPU && state.npu.offered &&
-        state.install == KaraokeInstallState.Installed && state.npu.install != KaraokeInstallState.Installed
+private val KaraokeUiState.hasTwoAccelerators: Boolean
+    get() = KaraokeCompute.NPU in computeChoices && KaraokeCompute.GPU in computeChoices
+
+/** 选中的模型还没装时，“模型”里的下载按钮下载的就是加速处理器用的那一版，这里不再放第二个 */
+internal fun karaokeOffersAcceleratorDownload(state: KaraokeUiState): Boolean =
+    state.wantsAccelerator && state.accelerated.offered &&
+        state.install == KaraokeInstallState.Installed && state.accelerated.install != KaraokeInstallState.Installed
 
 /** 还没有可用模型时的说明 */
 @StringRes
 internal fun karaokeSetupText(state: KaraokeUiState): Int = when {
     state.advice?.supported == false -> CoreCommonR.string.karaoke_blocked_device
-    karaokeSetupOffersNpuRetry(state) -> CoreCommonR.string.karaoke_setup_npu_failed
+    karaokeSetupOffersRetry(state) -> state.accelerated.accelerator.texts.setupFailed
     else -> CoreCommonR.string.karaoke_setup_description
 }
 

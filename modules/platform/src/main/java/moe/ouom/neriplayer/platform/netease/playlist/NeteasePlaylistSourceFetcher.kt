@@ -47,6 +47,7 @@ internal const val NETEASE_UNRESOLVED_RETRY_MS = 6L * 60L * 60L * 1000L
 
 internal interface NeteasePlaylistSourceGateway {
     fun hasLogin(): Boolean
+    fun sourceWriter(): NeteaseSourceWriter? = null
 
     /** 把保存的登录信息交给客户端，后台刚启动时客户端里还没有 */
     fun syncCookiesAndHasLogin(): Boolean
@@ -74,6 +75,7 @@ private class ClientNeteasePlaylistSourceGateway(
     private val cacheRepo: NeteasePlaylistCacheRepository?
 ) : NeteasePlaylistSourceGateway {
     override fun hasLogin(): Boolean = cookieRepo.getCookiesOnce().hasNeteaseLogin()
+    override fun sourceWriter(): NeteaseSourceWriter = NeteaseSourceWriter(client, cookieRepo)
 
     override fun syncCookiesAndHasLogin(): Boolean = cookieRepo.withCurrentCookies { cookies ->
         applyNeteaseCookiesAndHasLogin(client, cookies)
@@ -109,6 +111,7 @@ class NeteasePlaylistSourceFetcher internal constructor(
     ) : this(ClientNeteasePlaylistSourceGateway(client, cookieRepo, cacheRepo), clock)
 
     fun hasLogin(): Boolean = gateway.hasLogin()
+    fun sourceWriter(): NeteaseSourceWriter? = gateway.sourceWriter()
 
     suspend fun fetchPlaylist(
         playlistId: Long,

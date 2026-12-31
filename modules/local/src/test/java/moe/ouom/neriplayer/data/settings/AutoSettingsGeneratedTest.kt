@@ -312,6 +312,10 @@ class AutoSettingsGeneratedTest {
             "compatible playback should be exportable",
             "compatible_playback_enabled" in booleanKeyNames
         )
+        assertTrue(
+            "skipping disliked songs should be exportable",
+            "dislike_list_in_playback_enabled" in booleanKeyNames
+        )
         listOf(
             "playback_loudness_max_boost_db",
             "playback_loudness_offset_netease_db",
@@ -616,8 +620,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(59, settings.size)
-        assertEquals(59, settings.map { it.keyName }.toSet().size)
+        assertEquals(60, settings.size)
+        assertEquals(60, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui

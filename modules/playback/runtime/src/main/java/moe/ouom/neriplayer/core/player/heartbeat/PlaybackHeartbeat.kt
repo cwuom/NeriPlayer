@@ -94,6 +94,10 @@ internal class PlaybackHeartbeat(
      */
     private val heartbeatInsertedKeys = LinkedHashSet<String>()
 
+    /** 冷启动恢复后还没开始播放，此时不补歌，见 [applyHeartbeatMode]。名单正好在这时读出来 */
+    @Volatile
+    private var awaitingFirstPlay = false
+
     /** 同一时间只补一批，期间收到的请求合并为一次补货 */
     private val heartbeatFillLock = Any()
     private var heartbeatFillInFlight = false
@@ -269,6 +273,7 @@ internal class PlaybackHeartbeat(
             heartbeatInsertedKeys.clear()
             heartbeatInsertedKeys.addAll(insertedKeys)
         }
+        awaitingFirstPlay = true
         applyHeartbeatMode(mode, PlaybackCommandSource.LOCAL, userInitiated = false, restoring = true)
     }
 
@@ -313,7 +318,13 @@ internal class PlaybackHeartbeat(
     /** 当前歌变化后检查一次：后面的心动歌快播完了就再补一批。由 [PlayerManager.publishCurrentSong] 调用。 */
     internal fun heartbeatOnCurrentSongChanged(song: SongItem?) {
         if (song == null) return
+        awaitingFirstPlay = false
         fillHeartbeatQueueAsync("songChanged")
+    }
+
+    /** 「不喜欢」多拦了歌，后面能放的可能不够了。等到换歌再补就晚了：后面没有别的歌时会直接停下 */
+    internal fun heartbeatOnMoreBlocked() {
+        if (!awaitingFirstPlay) fillHeartbeatQueueAsync("moreBlocked")
     }
 
     private fun heartbeatKeyOf(song: SongItem): String = HeartbeatSongIdentity.identityKey(song)
@@ -327,9 +338,12 @@ internal class PlaybackHeartbeat(
         if (!isHeartbeatSourceSupported() || listenTogetherGate.isActive()) return false
         // 开着心动时退出登录：不再请求，也就不会弹「拿不到推荐」
         if (!isHeartbeatOfficialLoggedIn()) return false
-        if (queueStore.snapshot().currentIndex !in queueStore.snapshot().playlist.indices) return false
-        return HeartbeatQueuePlan.upcomingCount(queueStore.snapshot().playlist, queueStore.snapshot().currentIndex, heartbeatInsertedSnapshot()) <=
-            HEARTBEAT_REFILL_THRESHOLD
+        val queue = queueStore.snapshot()
+        if (queue.currentIndex !in queue.playlist.indices) return false
+        val playable = HeartbeatQueuePlan.playableCount(
+            queue.playlist, queue.currentIndex, heartbeatInsertedSnapshot(), queueSkipsIn(queue.playlist)
+        )
+        return playable <= HEARTBEAT_REFILL_THRESHOLD
     }
 
     /**

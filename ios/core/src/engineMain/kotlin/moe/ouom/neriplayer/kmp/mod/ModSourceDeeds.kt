@@ -175,6 +175,10 @@ internal val ModQualityPlace.use: ModQualityUse get() = ModQualityUse.entries[or
 internal fun InstalledMod.syncChoices(): List<ModSyncChoice> =
     ModSync.entries.filter { it.offeredBy(this) }.map { ModSyncChoice(ModSyncKind.entries[it.ordinal], it.chosenIn(this)) }
 
-/** 电台停了是因为平台一首也没给，还是真的出了错 */
+/** 电台停了是因为平台一首也没给、给的都在「不喜欢」名单里，还是真的出了错 */
 internal val NeriException.stationNotice: ModNoticeKind
-    get() = if (kind == ErrorKind.UNAVAILABLE) ModNoticeKind.RADIO_EMPTY else ModNoticeKind.FAILED
+    get() = when (kind) {
+        ErrorKind.UNAVAILABLE -> ModNoticeKind.RADIO_EMPTY
+        ErrorKind.DISLIKED -> ModNoticeKind.RADIO_DISLIKED
+        else -> ModNoticeKind.FAILED
+    }

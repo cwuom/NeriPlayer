@@ -33,6 +33,16 @@ class HeartbeatQueuePlanTest {
     }
 
     @Test
+    fun `heartbeat songs that will be skipped do not count as still to play`() {
+        val queue = listOf(a, h1, h2, h3, c)
+        val inserted = keys(h1, h2, h3)
+
+        assertEquals(3, HeartbeatQueuePlan.playableCount(queue, 0, inserted) { false })
+        assertEquals("the song after them is not a heartbeat song", 1, HeartbeatQueuePlan.playableCount(queue, 0, inserted) { it != 2 && it != 4 })
+        assertEquals(0, HeartbeatQueuePlan.playableCount(queue, 3, inserted) { false })
+    }
+
+    @Test
     fun `songs already in the queue are not inserted twice`() {
         val plan = HeartbeatQueuePlan.insertion(listOf(a, b, c), 0, emptySet(), listOf(c, h1, h1))
 

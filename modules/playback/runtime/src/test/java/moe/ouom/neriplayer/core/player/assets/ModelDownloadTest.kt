@@ -1,11 +1,13 @@
 package moe.ouom.neriplayer.core.player.assets
 
+import androidx.work.workDataOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
@@ -76,12 +78,16 @@ class ModelDownloadTest {
     fun `a request survives being stored with the work`() {
         val requests = listOf(
             ModelDownloadRequest(),
-            ModelDownloadRequest(npuOnly = true),
+            ModelDownloadRequest(accelerator = KaraokeAccelerator.NPU),
+            ModelDownloadRequest(accelerator = KaraokeAccelerator.GPU),
             ModelDownloadRequest(thenEnable = true),
             ModelDownloadRequest(unmeteredOnly = true)
         )
 
         assertEquals(requests, requests.map { it.toData(ModelDownload.VOCAL_SEPARATION).toRequest() })
+        // 旧版应用留下的任务
+        assertEquals(ModelDownloadRequest(accelerator = KaraokeAccelerator.NPU), workDataOf("npu_only" to true).toRequest())
+        assertEquals(ModelDownloadRequest(), workDataOf("npu_only" to false).toRequest())
     }
 
     @Test

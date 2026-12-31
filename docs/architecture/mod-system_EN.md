@@ -4,6 +4,8 @@
 
 This page is for maintainers. It covers the parts of the mod system, why they are split this way, which rules a change must not break, and what the system costs in measurements. To write a mod, see [docs/mod](../mod/README_EN.md). For the directory layout, see the [README of `:mod`](../../modules/mod/README.md).
 
+The [technical article](../research/mod-system_EN.md#4-requests-after-a-skip-and-retries-after-process-exit) follows cancellation after a skip and retries when the isolated process exits.
+
 ## 1. Goals and trade-offs
 
 A mod can add audio sources, rewrite lyrics, and change backgrounds and icons, and the app cannot review every one of them. Three principles follow from that, and the rest of the design follows from the principles:
@@ -57,7 +59,7 @@ Main process                                       Isolated process (no system p
 
 When a script calls `neri.http.fetch()`, the isolated process only tells the main process "mod A wants `http.fetch` with these arguments". `ModBroker` finds the installation record of the sender, reads the grants **as they are now**, and then acts or refuses. The isolated process makes no permission decision, because one made there would be worthless: whoever can rewrite the engine's memory can rewrite the decision too.
 
-Not caching grants has two benefits. A permission that the user turns off is refused on the very next request. And there is a single table of "operation → required permission", so a new operation cannot be added without naming its permission.
+Revoking a permission cancels outstanding requests in the affected sessions. The host checks the operation table and current grants on each new request. After a user grants permission at a prompt, the host reads the state again in case the mod was disabled while it waited.
 
 The main process keeps track of who is asking. Each session is bound to one mod ID when it is created, so a script cannot claim to be another mod.
 
@@ -87,13 +89,13 @@ Which call caused a request is told by the call number the script sends. Without
 
 | Limit | Value | How |
 |---|---|---|
-| Memory | 48 MB per mod | A counting allocator makes allocations fail past the limit |
-| Stack | 512 KB | The thread has 1 MB and the engine may use half, so overflow throws an exception instead of crashing |
-| Start | 8 seconds | The engine's interrupt callback checks the time |
-| Handling one message | 4 seconds | Same |
+| Memory | 48 MiB per mod | A counting allocator makes allocations fail past the limit |
+| Stack | 512 KiB | The thread has 1 MiB and the engine may use half, so overflow throws an exception instead of crashing |
+| Each script evaluation at startup and the `started` dispatch | 8 seconds each | The engine's interrupt callback checks the time |
+| Each regular message | 4 seconds | Same |
 | Stuck inside one built-in function | 12 seconds | The interrupt callback only fires between bytecodes, and a few built-ins can run for a long time without returning. `TurnWatchdog` then ends the whole isolated process |
 
-The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. A mod that fails three times within ten minutes is switched off. A dialog says so, and its page shows why.
+The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. Three faults such as timeouts or memory exhaustion in ten minutes disable a mod. Ordinary script exceptions do not count. A dialog says so, and its page shows why.
 
 When the isolated process itself crashes, because of a bug in the engine or a script that exploits one, it cannot say who did it. So the two processes share a small piece of memory with one byte per mod: 1 while it runs code, 0 when it stops (`TurnBoard`). The main process can still read it after the other one is gone, and records the failure when exactly one mod was running; with several, nobody is blamed this time. When the process is ended on purpose because a mod got stuck, that mod has already been reported, so the memory is cleared first. This costs two extra bytes written per turn.
 
@@ -244,7 +246,7 @@ Example: a NetEase song cannot be played and an LX script supplies the address.
 1. The player ends up without an address and calls `ModAudio.replace`. If there is no usable script and no mod has registered `playback.resolve`, it stops here. This step only reads memory.
 2. `LxAudio` lists every way to ask (script × platform × quality), with the song's own platform and the wanted quality first. When the first one is silent for 1.5 seconds, the next one is asked as well. Once there is an answer, the rest are cancelled. A second request for a song that is already being looked up waits for the same result.
 3. `ModRuntime` looks for a running session of the script. If there is none, it reads the script, verifies its SHA-256, binds the isolated process and sends the start message.
-4. The isolated process creates an engine and runs `core.js`, `web.js`, `lx.js` and the user's script in that order. Ordinary mods run `core.js`, `pages.js` and `neri.js` instead.
+4. The isolated process creates an engine and runs `core.js`, `web.js`, `lx.js` and the user's script in that order. For regular mods the engine loads `core.js`, `web.js`, `pages.js`, `surfaces.js`, `source.js` and `neri.js` before running the user’s script.
 5. The main process sends `lx.request` with the song. When the script needs the network, the request goes back to the main process, passes `ModBroker` and is sent by `ModHttp`.
 6. The script returns an address. The main process checks that its host is within the granted range and passes it to the player.
 7. When the script has not been used for a while, its session closes: normally after 2 minutes, and after 10 minutes when LX sources are preferred, so that it does not restart between songs. When no session is left, the isolated process ends as well.

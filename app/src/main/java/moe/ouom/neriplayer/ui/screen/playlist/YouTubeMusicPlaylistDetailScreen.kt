@@ -80,7 +80,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlin.random.Random
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -118,7 +117,7 @@ import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -306,11 +305,7 @@ fun YouTubeMusicPlaylistDetailScreen(
         )
     ).distinct().joinToString(" · ")
     fun playYouTubeMusicPlaylist(shuffle: Boolean) {
-        val startIndex = resolvePlaylistPlaybackStartIndex(
-            songCount = visibleTracks.size,
-            shuffleEnabled = shuffle,
-            randomIndex = if (visibleTracks.isEmpty()) 0 else Random.nextInt(visibleTracks.size)
-        )
+        val startIndex = resolvePlaylistPlaybackStartIndex(visibleTracks, shuffle)
         if (startIndex < 0) return
         PlayerManager.setShuffle(shuffle)
         onSongClick(visibleTracks, startIndex)
@@ -428,7 +423,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 tint = chrome.topBarContentColor
                             )
                         }
-                        PlaylistToolActions(visibleTracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                        PlaylistDownloadAction(chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                         ModSubjectActions(resolvedPlaylist.modSubject())
                     },
                     windowInsets = WindowInsets.statusBars,

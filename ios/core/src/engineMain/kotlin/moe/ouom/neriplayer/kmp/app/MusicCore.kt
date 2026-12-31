@@ -305,9 +305,10 @@ class MusicCore internal constructor(
 
     val details: SongDetails = SongDetails(NeteaseEncyclopedia(neteaseTransport, netease), statistics, edits, player, mainDispatcher)
 
-    val roaming: RoamingStation = RoamingStation(scope, player) { withContext(Dispatchers.Default) { neteaseLibrary.roaming(it) } }
-
     val dislikes: Dislikes = Dislikes(libraryContext, scope)
+    private val playbackDislikes = PlaybackDislikes(dislikes, player, scope, libraryContext.now)
+
+    val roaming: RoamingStation = RoamingStation(scope, player, playbackDislikes) { withContext(Dispatchers.Default) { neteaseLibrary.roaming(it) } }
 
     /** 让电脑上的 AI 工具查听歌统计 */
     val listeningData: ListeningDataServer = ListeningDataServer(scope, statistics)
@@ -388,7 +389,7 @@ class MusicCore internal constructor(
 
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
-        config.mods, vault, scope, mainDispatcher, player, library, statistics, collections, insights, netease,
+        config.mods, vault, scope, mainDispatcher, player, playbackDislikes, library, statistics, collections, insights, netease,
         lyricTexts = { lyricsRepository.timedTexts(it) },
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = hearts.target == FavoriteTarget.BOTH

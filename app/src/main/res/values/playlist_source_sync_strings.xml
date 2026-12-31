@@ -48,4 +48,7 @@
         <item quantity="one">Removed %1$d song synced from this source</item>
         <item quantity="other">Removed %1$d songs synced from this source</item>
     </plurals>
+    <string name="playlist_source_link_title">Sync new songs to NetEase</string>
+    <string name="playlist_source_link_description">Only NetEase songs newly added on this device are sent. If you remove a shared song on NetEase, it stays here only if another source still has it. Local removals stay local.</string>
+    <string name="playlist_source_link_unavailable">Could not verify that you own this playlist. Check your connection and NetEase account.</string>
 </resources>

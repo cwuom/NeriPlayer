@@ -11,8 +11,8 @@ import org.junit.Test
  * 「不喜欢」记录与播放中和候选歌曲的匹配判定。
  *
  * 判定放在 `playback/logic` 而不是 `playback/runtime`：这里不依赖平台与网络，
- * 可以直接单测；runtime 只负责取数据快照、映射成 [DislikeBlockingRule] 后调用，
- * 口径不会分裂。
+ * 可以直接单测；runtime 只负责取数据快照、映射成 [DislikeBlockingRule] 建好 [DislikeRuleIndex]，
+ * 心动补歌、电台补歌和切歌都问它，口径不会分裂。
  */
 class DislikeMatchPolicyTest {
 
@@ -99,7 +99,7 @@ class DislikeMatchPolicyTest {
 
         assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 9_999L))
         assertNull(matchBlockingEntry(listOf(entry), target, nowMs = 10_000L))
-        assertEquals(true, entry.matchesIdentity(target))
+        assertEquals("the rule still says which song it is about", listOf(entry), DislikeRuleIndex(listOf(entry)).matching(target))
     }
 
     @Test
@@ -154,6 +154,53 @@ class DislikeMatchPolicyTest {
         assertSame(permanent, matchBlockingEntry(listOf(permanent), target, nowMs = 10_000L))
     }
 
+    @Test
+    fun `an index lists every rule about a song in the given order and nothing else`() {
+        val target = song(id = 1L, name = "海鸥", artist = "逃跑计划 / 周杰伦")
+        val spent = rule(identityKeyOf(target), DislikeTarget.SONG, suppressCount = 1, suppressUsed = 1)
+        val first = rule("artist:周杰伦", DislikeTarget.ARTIST)
+        val second = rule("artist:逃跑计划", DislikeTarget.ARTIST)
+        // 歌曲键和歌手键各查各的，同样的文本换一种身份就不算命中
+        val otherKind = rule(identityKeyOf(target), DislikeTarget.ARTIST)
+        val index = DislikeRuleIndex(listOf(spent, first, otherKind, second))
+
+        assertEquals(listOf(spent, first, second), index.matching(target))
+        assertSame("a spent rule does not hide the next one", first, index.blocking(target, nowMs = 0L))
+        assertEquals(emptyList<TestRule>(), index.matching(song(id = 2L, name = "海鸥", artist = "别人")))
+        assertEquals(listOf(false, true), listOf(index.isEmpty, DislikeRuleIndex(emptyList<TestRule>()).isEmpty))
+    }
+
+    private fun matchBlockingEntry(rules: List<TestRule>, song: SongItem, nowMs: Long): TestRule? =
+        DislikeRuleIndex(rules).blocking(song, nowMs)
+
+    @Test
+    fun `the next deadline is the earliest one still ahead`() {
+        val rules = listOf(rule("a", DislikeTarget.SONG, blockUntilMs = 3_000L), rule("b", DislikeTarget.ARTIST, blockUntilMs = 1_000L))
+        assertEquals(1_000L, DislikeRuleIndex(rules).nextDeadline(999L))
+        assertEquals(3_000L, DislikeRuleIndex(rules).nextDeadline(1_000L))
+        assertEquals(Long.MAX_VALUE, DislikeRuleIndex(rules).nextDeadline(3_000L))
+        assertEquals(Long.MAX_VALUE, DislikeRuleIndex(emptyList<TestRule>()).nextDeadline(0L))
+    }
+
+    @Test
+    fun `an artist marked by number is found by name in songs that lost the number`() {
+        val entry = rule("netease-artist:11", DislikeTarget.ARTIST, permanent = true).copy(artistNameKey = "artist:first")
+        val nameless = rule("netease-artist:12", DislikeTarget.ARTIST, permanent = true)
+        val rules = listOf(nameless, entry)
+        val restored = song(1L, "Song", "Second / first").copy(channelId = "netease")
+
+        assertSame(entry, matchBlockingEntry(rules, restored, 0L))
+        assertNull(matchBlockingEntry(rules, restored.copy(artist = "Second"), 0L))
+        val slashed = rule("netease-artist:13", DislikeTarget.ARTIST, permanent = true).copy(artistNameKey = "artist:ac/dc")
+        assertSame(slashed, matchBlockingEntry(listOf(slashed), restored.copy(artist = "Queen / AC/DC"), 0L))
+        val partOfIt = rule("netease-artist:14", DislikeTarget.ARTIST, permanent = true).copy(artistNameKey = "artist:dc")
+        assertNull("DC is somebody else", matchBlockingEntry(listOf(partOfIt), restored.copy(artist = "AC/DC"), 0L))
+        assertSame(partOfIt, matchBlockingEntry(listOf(partOfIt), restored.copy(artist = "Queen / DC"), 0L))
+        val namesake = restored.copy(neteaseArtists = listOf(NeteaseArtistSummary(id = 99L, name = "First")))
+        assertNull("another artist with the same name", matchBlockingEntry(rules, namesake, 0L))
+        assertNull("the number says nothing about other sources", matchBlockingEntry(rules, restored.copy(channelId = "local"), 0L))
+    }
+
     /** 测试替身：只承载判定需要的字段，与运行时的映射结构等价。 */
     private data class TestRule(
         override val key: String,
@@ -162,6 +209,7 @@ class DislikeMatchPolicyTest {
         override val suppressUsed: Int = 0,
         override val blockUntilMs: Long? = null,
         override val permanent: Boolean = false,
+        override val artistNameKey: String? = null,
     ) : DislikeBlockingRule
 
     private fun rule(

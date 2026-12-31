@@ -2,19 +2,20 @@
 
 # NeriPlayer 研究文档
 
-> 文档版本 1.0，2026-12-21，对应 master `24621b0b3`；各文档开头注明其核对时所依据的代码与模型版本。文中只描述已合并的代码、已发布的模型和已完成的实验；曲库管理一篇增补于 2026-12-22，所述迁移代码在 [#1072](https://github.com/cwuom/NeriPlayer/pull/1072) 中；测试可信度一篇增补于 2026-12-28。
+> 文档版本 1.2，2026-12-31。初版（2026-12-21）对应 master `24621b0b3`。曲库管理一篇增补于 2026-12-22，所述迁移代码见 [#1072](https://github.com/cwuom/NeriPlayer/pull/1072)。测试可信度一篇增补于 2026-12-28。质量门禁与 NeriGuard 合篇依据 `43d20f5af4`，Android 模组系统的架构与实验增补依据 `8a9c2a5f35`。文中依据已合并的代码与已发布的模型，待做的实验另行标明。各篇单独注明实验所用的代码与模型版本。
 
 本组文档面向需要了解、核对或引用 NeriPlayer 技术工作的研究人员和开发者。每篇文档说明对应功能所解决的问题、所沿用的已有方法、本项目自行设计的部分、测量方法与结果，以及未能成功的尝试。使用说明见[使用手册](../user-guide.md)，模块与代码结构见[架构速查](../architecture/README.md)。
 
 ## 文档
 
-按实际价值排列：先是有独立公开代码、可以脱离本应用使用和核对的三篇，再是其他项目可以直接借鉴的做法，最后是主要服务于本应用的功能。
+前三篇介绍有独立公开代码的项目，包括歌词对齐、人声分离和 NeriGuard。接着从 Android 模组系统看应用怎样接入扩展，再按数据管理、同步播放和音频处理等主题阅读。
 
-| 主题 | 内容 | 首次实现 | 已有的测量 |
+| 主题 | 内容 | 首次实现 | 验证依据与局限 |
 |---|---|---|---|
 | [歌词对齐](./lyrics-alignment.md) | 已知歌词与音频的逐字（逐词）对齐；普通话、粤语、英语、日语 | 2026-12-19 | 公开数据集、留出集；一部手机的耗时和内存 |
-| [人声分离](./vocal-separation.md) | 播放过程中的人声与伴奏分离，CPU 与 NPU 推理 | 2026-12-17 | MUSDB18-HQ；两部手机的速度、内存和能耗；一次单人盲听 |
-| [测试可信度](./test-integrity.md) | 检查一次改动有没有让测试变弱、修复有没有证据：比较两个版本的测试，再把新旧测试和代码交叉运行 | 2026-12-29 | 重放主线上合并过的 669 个 PR，核对了需要处理的 248 条发现；262 个修复里 160 个（61%）有测试在旧代码上显示出标题里的问题；在没调过规则的桌面版项目上约三成发现说错；未测其他维护者的项目和不同模型的差别 |
+| [人声分离](./vocal-separation.md) | 播放过程中的人声与伴奏分离，CPU、NPU 与 GPU 推理 | 2026-12-17 | MUSDB18-HQ；两部手机的速度、内存和能耗；一次单人盲听 |
+| [质量门禁与 NeriGuard](./test-integrity.md) | 检查代码结构、依赖和测试覆盖，比较门禁与断言是否放宽，用新旧代码和测试交叉验证修复 | 2026-09-28（CRAP 与行数） / 2026-12-27（测试可信度） | NeriGuard 重放 669 个 PR，核对了 1.1 版规则首次冻结时的 248 条发现。262 个修复中，160 个（61%）的测试在旧代码上复现了标题所述问题。桌面版项目上约三成待判断的发现有误，未测其他维护者的项目和不同模型的差别 |
+| [Android 模组系统（MOD）](./mod-system.md) · [案例](./mod-case-studies.md) | 用批量下载、暂停按钮和逐字歌词追踪运行时 Hook、跨进程调用、权限复查与功耗优化 | 2026-12-22 | 模拟器冷启动、主机引擎和轨迹开销，另附 973 项测试的复查方法与真机能耗实验设计 |
 | [数据同步](./data-sync.md) | 经由 GitHub 或 WebDAV 合并多设备数据 | 2026-01-08 | 规模测试；V4 在本机部署的三种 WebDAV 服务上通过 9 项测试（#495），V5 未在真实服务器上测试 |
 | [曲库管理：下载、添加歌曲、扫描与目录迁移](./saf-download-storage.md) | 在 Android 存储访问框架上怎样下载、添加和扫描歌曲，以及可恢复的目录迁移 | 2026-03-24 | 一部手机的内部存储：操作开销、1,000 首歌扫描和迁移的耗时、强制停止后的恢复；下载没有前后对比，未测 SD 卡和其他机型 |
 | [同步播放](./synchronized-playback.md) | 局域网定时起播与在线“一起听” | 2026-03-27 / 2026-10-29 | 与上游算法对照、回环网络测试；未测声学误差 |
@@ -45,6 +46,7 @@
 | 2026-03-27 | 在线一起听、WebDAV 同步（TheSmallHanCat，[#85](https://github.com/cwuom/NeriPlayer/pull/85)） |
 | 2026-07-10 至 07-20 | USB 独占输出：UAC1、UAC2、显式反馈 |
 | 2026-07-14 | 逐曲响度均衡；歌单同步改用因果标记 |
+| 2026-09-28 | 引入 CRAP 和代码行数门禁（[#450](https://github.com/cwuom/NeriPlayer/pull/450)） |
 | 2026-10-03 | 归档格式的同步协议（[#475](https://github.com/cwuom/NeriPlayer/pull/475)） |
 | 2026-10-08 | 原生 DSP 引擎（[#502](https://github.com/cwuom/NeriPlayer/pull/502)） |
 | 2026-11-21 | 局域网一起听（Lollipop2233，[#632](https://github.com/cwuom/NeriPlayer/pull/632)） |
@@ -58,9 +60,12 @@
 | 2026-12-21 | 不支持 LSE 的 ARM64 设备改用兼容的 ExecuTorch 运行库，卡拉 OK 与歌词对齐共用（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） |
 | 2026-12-22 | 极致模型 `nvs-p-v5` 公开，压低和发颤的乐器长音减少（[`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)） |
 | 2026-12-22 | 人声分离的训练、评测、导出和运行库代码公开（[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，GPL-3.0），版本 5.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
+| 2026-12-22 | Android 模组引擎和内置模组首次提交（[`2575584d92`](https://github.com/cwuom/NeriPlayer/commit/2575584d92c01a187f8a7ba994740ccb24a35b07)） |
+| 2026-12-23 | Android 模组系统合并（[#1087](https://github.com/cwuom/NeriPlayer/pull/1087)） |
 | 2026-12-27 | 检查测试是否变弱、修复是否有证据的门禁合并（[#1224](https://github.com/cwuom/NeriPlayer/pull/1224)、[#1227](https://github.com/cwuom/NeriPlayer/pull/1227)） |
 | 2026-12-28 | 其中通用的部分独立为 [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0，GPL-3.0；本仓库的 CI 改用它（[#1280](https://github.com/cwuom/NeriPlayer/pull/1280)） |
 | 2026-12-29 | NeriGuard 1.1.0：找出从一开始就没用的测试和迎合测试的代码，让代码故意答错来考新测试；全部带单元测试的修复做完交叉运行，并在桌面版项目上核对误报 |
+| 2026-12-30 | 本仓库的 CI 升级到 NeriGuard 1.1.0（[#1355](https://github.com/cwuom/NeriPlayer/pull/1355)） |
 
 ## 作者与贡献
 
@@ -77,7 +82,7 @@
 
 ## 使用 AI 工具的说明
 
-本项目使用 AI 编程助手编写代码、设计和运行实验、整理记录，并撰写和翻译本组文档。自 2026-11-29 起，PR 模板要求注明是否使用 AI 及所用模型（[#768](https://github.com/cwuom/NeriPlayer/pull/768)）；相关 PR 中列出的模型有 Claude Opus 5.5、Claude Opus 5.6、Claude Fable 5.2 和 GPT-6 系列。部分盲听判断和标注由 GPT-6.3 Astra 完成，并非人类听众的结果，正文逐处注明。歌词对齐的公开代码存档另行说明：其大部分代码、实验脚本、结果分析和文档由 Claude（Anthropic）经 Claude Code 编写，研究目标、数据选择、真机试用和发布决定由维护者负责。测试可信度一篇中，检查工具和文档由 Claude 编写，历史发现由 Claude Opus 5.6 和 GPT-6.3 Astra 各标注一次，没有独立的人参与标注。AI 工具不列为作者，内容由维护者负责。
+本项目使用 AI 编程助手编写代码、设计和运行实验、整理记录，并撰写和翻译本组文档。自 2026-11-29 起，PR 模板要求注明是否使用 AI 及所用模型（[#768](https://github.com/cwuom/NeriPlayer/pull/768)）；相关 PR 中列出的模型有 Claude Opus 5.5、Claude Opus 5.6、Claude Fable 5.2 和 GPT-6 系列。部分盲听判断和标注由 GPT-6.3 Astra 完成，并非人类听众的结果，正文逐处注明。歌词对齐的公开代码存档另行说明：其大部分代码、实验脚本、结果分析和文档由 Claude（Anthropic）经 Claude Code 编写，研究目标、数据选择、真机试用和发布决定由维护者负责。Claude 编写了测试可信度检查工具与原始研究文档。Claude Opus 5.6 和 GPT-6.3 Astra 各自标注了历史发现，没有独立的人参与标注。2026-12-31 的质量门禁增补和 Android 模组系统一篇由 GPT-6 辅助撰写和翻译。AI 工具不列为作者，内容由维护者负责。
 
 ## 引用方式
 

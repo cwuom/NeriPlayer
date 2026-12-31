@@ -1,8 +1,9 @@
-# 安卓自己的局域网测试, 在苹果平台原样再跑一遍; 以 ! 开头的行表示不跑, 是只测安卓唤醒锁和 NSD 扫描的
+# 安卓自己的局域网测试, 在苹果平台原样再跑一遍; 以 ! 开头的行表示不跑, 是只测安卓唤醒锁和 NSD 扫描的, 或要用 Robolectric 造安卓环境的
 modules/common/src/test/java/moe/ouom/neriplayer/common/concurrent/RequestGenerationTest.kt
 modules/model/src/test/java/moe/ouom/neriplayer/data/model/lan/*.kt
 modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/**/*.kt
 !modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/session/LanKeepAliveTest.kt
+!modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/session/LanReturnAfterCallTest.kt
 !modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/discovery/LanDiscoveryTest.kt
 modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/lan/queue/LanQueuePendingMovesTest.kt
 modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/lan/artwork/LanQueueArtworkProxyTest.kt

@@ -649,6 +649,15 @@ abstract class PlaybackSettingsSection protected constructor() {
         descriptionRes = CoreCommonR.string.settings_preempt_audio_focus_desc
     )
 
+    @AutoSetting(order = 181)
+    val dislikeListInPlaybackEnabled = autoSwitchSetting(
+        key = "dislike_list_in_playback_enabled",
+        defaultValue = true,
+        titleRes = CoreCommonR.string.settings_dislike_in_playback,
+        descriptionRes = CoreCommonR.string.settings_dislike_in_playback_desc,
+        icon = AutoSettingIcon.PlaylistPlay
+    )
+
     // 会把收听行为发给第三方平台，必须由用户在账号页主动开启
     @AutoSetting(order = 190, ui = SettingUiType.Custom)
     val neteasePlayHistorySyncEnabled = autoSwitchSetting(

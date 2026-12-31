@@ -102,33 +102,33 @@ class SongRecognitionTest {
     }
 
     @Test
-    fun musicPausesForListeningAndComesBackOnceTheMicrophoneIsClosed() = hearing {
+    fun musicPausesForListeningAndStaysPaused() = hearing {
         player.play(songs(2), 0, shuffle = false)
         playing()
         recognition.listen()
         withTimeout(5_000) { device.opened.first { it } }
         assertEquals(PlaybackStatus.PAUSED, player.current.status)
-        finished()
-        withTimeout(5_000) { player.state.first { it.wantsToPlay } }
+        assertEquals("晴空", finished().songs.first().song.title)
         assertTrue(device.isClosed)
+        delay(200)
+        assertFalse(player.current.wantsToPlay)
     }
 
-    /** 录满十五秒麦克风就关了，网络再慢也不能让歌一直停着 */
+    /** 录满十五秒麦克风就关了。这时只是在等答复，也不能自己放起歌来 */
     @Test
-    fun musicComesBackWhileTheAnswerIsStillOnItsWay() = hearing {
+    fun musicStaysPausedWhileTheAnswerIsStillOnItsWay() = hearing {
         player.play(songs(2), 0, shuffle = false)
         playing()
         val answered = CompletableDeferred<Unit>().also { gate = it }
         recognition.listen()
         withTimeout(5_000) { device.opened.first { it } }
         delay(200)
-        assertFalse(player.current.wantsToPlay, "麦克风还没关")
-        device.sink.microphoneClosed()
-        withTimeout(5_000) { player.state.first { it.wantsToPlay } }
         assertTrue(recognition.current.isRunning)
+        assertFalse(player.current.wantsToPlay)
         answered.complete(Unit)
         assertEquals("晴空", finished().songs.first().song.title)
-        assertTrue(player.current.wantsToPlay)
+        delay(200)
+        assertFalse(player.current.wantsToPlay)
     }
 
     @Test

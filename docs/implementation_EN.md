@@ -102,11 +102,9 @@ Resource ownership:
 
 ### Quality gates
 
-`./gradlew verifyModularization` checks, in order:
+`./gradlew verifyModularization` covers module structure, budgets, maintainability scores, JVM tests, combined CRAP, domain dependencies, lint and build logic tests.
 
-- Structure and JVM tests.
-- Combined CRAP coverage.
-- Domain dependencies and lint.
+PR checks also look for weaker gates or tests and run tests against both versions when suitable unit tests are available. See [Quality gates and NeriGuard](./research/test-integrity_EN.md#2-structure) for triggers, worked examples and reports.
 
 `:native` participates in registration, structural checks and lint. This pure-native module produces no JaCoCo data. Native host tests and the four-ABI build run through the independent CI and module tasks described in the [:native README](../modules/native/README.md).
 
@@ -340,6 +338,10 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - The manifest, model, and inference runtime are downloaded from a GitHub Release or imported from files. The runtime's SHA-256 is pinned in the app, and it is loaded only after it passes the check.
 - Once the user turns on the GitHub proxy, `ReleaseRoutes` sends the downloads of both features through the proxy first and falls back to a direct connection; switching routes continues with the part already downloaded. A manifest that came through a proxy must match the SHA-256 in the app, and the other files are checked against the manifest. When publishing new models, update `KARAOKE_MANIFEST_SHA256` and `LYRIC_ALIGN_MANIFEST_SHA256` together with the addresses.
 - Karaoke and lyric alignment share one runtime. If ARM64 CPU features are unavailable, lack `atomics`, or list `sme2` without `sme`, both use the separate `arm64-v8a-baseline` package from `vocal-separation-v4` and reuse the same models. If every core has `atomics` and `sme` and none has `sme2`, the `arm64-v8a-sme` package is preferred; an installed original package keeps working and is replaced with the next model download or import. If the accelerated package cannot be downloaded or fails verification, the installed original stays in use, or the original is installed instead. If its files are changed later, they are deleted before loading and the original is used. If intact files cannot be loaded, the device stops choosing that accelerated build; after an app restart it uses the original, which is downloaded if it is not installed. For offline import on those devices, select the [compatible runtime](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) alongside the karaoke files or the lyric timing offline pack.
+- The Ultra model also has an NPU runtime and a GPU runtime. Both compute with ggml and share one set of 16-bit weights. The GPU runtime goes through the OpenCL driver of the phone, which needs Android 12 and the `libOpenCL.so` declaration in the manifest. Section 5.8 of [vocal separation](./research/vocal-separation_EN.md) lists the changes to the backend. `KaraokeGpuCatalog` lists the supported chips and pins the size and hash of the runtime.
+- Before the NPU or GPU is opened, an unfinished attempt is noted, and it is cleared after the first window. If the driver takes the app down, the CPU is used next time. Each processor has its own record. Auto never picks the GPU.
+- The first time the GPU runtime is used with a driver, it computes a built-in sound and compares the result with an answer that comes with the library. If they differ too much, the GPU is not used and the CPU takes over. The runtime catches OpenCL errors itself and reports a failure, so they do not take the app down.
+- On the Dimensity 9300, 9400 and 9500, the runtime `nvs-mtk-1` calls the Neuron Adapter that comes with the phone. It contains no file from MediaTek and uses the same 16-bit weights. At first use the network is compiled on the phone and compared with the result of the CPU; if it differs or is too slow, it is not used, and after two setups that did not finish there is no further attempt. `KaraokeDimensityCatalog` holds the supported chips and the checksums. Auto does not pick it.
 - The performance mode is recommended from the processor and memory, then adjusted during playback from measured speed, temperature, and battery saver.
 
 ### USB exclusive playback

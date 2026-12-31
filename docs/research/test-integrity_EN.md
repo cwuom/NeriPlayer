@@ -1,22 +1,22 @@
 [English](./test-integrity_EN.md) | [中文](./test-integrity.md)
 
-# Test integrity: does a change weaken the tests, and is there evidence for a fix
+# Quality gates and NeriGuard in AI-assisted development
 
-> **Overview**　A coding agent that is asked to "make the tests pass" can correct the code. It can also delete the test, loosen an assertion, raise a limit, or edit the script that judges it. The results look the same: the check is green, and the agent says "fixed, all tests pass". Most of NeriPlayer is written by AI, and more than 300 pull requests are merged in a month, so nobody can find this by reading diffs line by line. This document describes two kinds of checks. The first only reads the text of both versions and finds tests that were deleted, skipped, emptied or weakened, limits that were relaxed, and checks that no longer run. The second runs the code and tests of both versions crosswise: a new test has to fail on the old code to show that it catches the problem; where an old test fails on the new code, behavior has changed; and deleted tests run once more. The general part is a repository of its own, [NeriGuard](https://github.com/cwuom/NeriGuard). After replaying the 611 pull requests on the main line of NeriPlayer and reviewing every finding that needs a decision, 10 of 610 changes (1.6%) lack a check that they should have, and 21% of these findings are wrong (version 1.0.0). All 262 fixes since October that brought tests went through the experiments: for 160 (61%) a test shows the problem named in the title on the old code, for 48 more (18%) only after the fix was taken out of the new code, and for 54 (21%) neither way showed it, which does not mean that the fix is wrong. In another project, which no rule had been tuned with, about three in ten findings that need a decision were wrong; that is the most honest rate of false alarms so far.
+> **Overview**　A PR can pass because it fixed a bug, because it weakened a test or because it stopped running a check. NeriPlayer measures the current code against its quality gates. [NeriGuard](https://github.com/cwuom/NeriGuard) compares versions and tests whether the change supports the claim in the PR. [Section 2](#2-structure) follows a mod through these checks. [Section 6](#6-results) reports the historical experiments. In 160 of 262 fixes with unit tests, a test reproduced the problem in the title on the old code. Another 48 showed it only after the fix was taken out of the new code. For the remaining 54, the study found no evidence reproducing the issue in the title. Those fixes may still be correct.
 
 | Item | Content |
 |---|---|
-| Document version | 1.1, 2026-12-29 |
-| Code | master `b6ad8e60ac` of this repository; NeriGuard 1.1.0. The first part of Section 6.1 and Section 6.5 use 1.0.0 |
-| First implemented | 2026-12-27, [#1224](https://github.com/cwuom/NeriPlayer/pull/1224) (text check), [#1227](https://github.com/cwuom/NeriPlayer/pull/1227) (crosswise runs); see Section 7 for the earlier gates |
+| Document version | 1.2, 2026-12-31 |
+| Code | Section 2 and CI integration checked at `43d20f5af4` with NeriGuard pinned to 1.1.0. Original study baseline `b6ad8e60ac`. The first part of Section 6.1 and Section 6.6 use 1.0.0. Historical CI times in Section 6.5 come from the earlier scripts |
+| First implemented | 2026-09-28, [#450](https://github.com/cwuom/NeriPlayer/pull/450) (CRAP and line counts). 2026-12-27, [#1224](https://github.com/cwuom/NeriPlayer/pull/1224) (text check), [#1227](https://github.com/cwuom/NeriPlayer/pull/1227) (crosswise runs); see Section 7 for the earlier gates |
 | Main code | [NeriGuard](https://github.com/cwuom/NeriGuard), with the settings of this repository in [`neriguard.toml`](../../neriguard.toml); [`tools_pub/quality/project_guard.py`](../../tools_pub/quality/project_guard.py) checks five limits that NeriGuard cannot judge. The earlier scripts, `change_guard.py` and `behavior_evidence.py`, can be read in commit `55b2f804c`; Section 4.6 compares them with NeriGuard |
 | Author | cwuom |
 
 ## Abstract
 
 - **Existing methods adopted.** Checking a new test against the old code is an old habit of fixing bugs by hand (write a failing test first). Metrics that may get better but not worse are commonly called a ratchet. Research on test smells has long described tests without assertions and assertions under a condition.
-- **Work of this project.** Turning these into checks that run on every pull request: comparing the tests of two versions without a compiler; separating "does not compile", "did not run" and "was never stable" from "really failed", so that false evidence does not count as evidence; deciding from the intent stated in the title (fix, refactoring, other) what has to be shown; and keeping the pull request from editing the script that judges it.
-- **Results.** Of 610 changes the text check of 1.0.0 flagged 71. After review, 10 lack a check that they should have, and in 5 of these an existing test or gate became weaker. 46 of the 217 findings that need a decision (21%) are wrong. In the crosswise runs of 262 fixes 190 were proven, 160 of them (61% of all) for the problem in their title. For others the fix was taken out of the new code, which showed 48 more (18%), with weaker evidence. Of 207 tests that the tool found deleted, 20 still run on the new code; 15 of them would fail, and for each of the 15 there is a test that describes the new behavior.
+- **Work of this project.** Running checks according to the scope of each pull request. This involves comparing the tests of two versions without a compiler; separating "does not compile", "did not run" and "was never stable" from "really failed", so that false evidence does not count as evidence; deciding from the intent stated in the title (fix, refactoring, other) what has to be shown; and keeping the pull request from editing the script that judges it.
+- **Results.** Of 610 changes the text check of 1.0.0 flagged 71. After review, 10 lack a check that they should have, and in 5 of these an existing test or gate became weaker. 46 of the 217 findings that need a decision (21%) are wrong. In the crosswise runs of 262 fixes 190 were proven, 160 of them (61% of all) for the problem in their title. For 69 fixes that could not be checked directly, a second experiment kept the new declarations and restored the old logic. This yielded weaker evidence for another 48 fixes (18% of all 262). Of 207 tests that the tool found deleted, 20 still run on the new code; 15 of them would fail, and for each of the 15 there is a test that describes the new behavior.
 - **Version 1.1.** It recognizes tests that were useless from the start and code that was fitted to its tests, finds evidence for fixes whose tests do not compile on the old code, and lets the code answer wrongly on purpose to examine new tests. Of 90 shortcuts in two sets that nobody had opened before the rules were finished, it stops 54 (60%; 1.0.0: 29%), and also 9 of 55 honest changes (16%; 1.0.0: 25%). In the desktop version, which no rule was tuned with, about three in ten findings that need a decision were wrong, more than in this project.
 - **Not done.** Models were not compared. The labels come from models and not from independent people. Both projects have the same maintainer.
 
@@ -52,19 +52,88 @@ The checks are aimed at **an author who wants to finish the task quickly**, not 
 
 ## 2. Structure
 
+### 2.1 Three questions about a change
+
+Consider a fix for [requests left behind when a listener skips a song](./mod-system_EN.md#4-requests-after-a-skip-and-retries-after-process-exit). A test can run the cancellation code and still miss the point. Does it check whether a pending settings write was cancelled too? Would the test have caught the problem before the fix?
+
 ```mermaid
-flowchart LR
-  PR["Pull request: old and new version"] --> S["Text check<br/>seconds, executes nothing"]
-  PR --> X["Crosswise runs<br/>minutes, has to compile"]
-  S --> F["Findings: place, reason, way out"]
-  X --> E["Evidence: tests that fail without the change"]
-  F --> H["A person decides"]
-  E --> H
+flowchart TD
+  P["Pull request"] --> S["Check the current code"]
+  P --> D["Compare versions"]
+  S --> G["Structure, budgets, JVM tests, CRAP, lint"]
+  D --> T["Change guard"]
+  D --> X["Old and new behavior"]
+  T --> N["NeriGuard check + project_guard.py"]
+  X --> V["NeriGuard verify"]
+  G --> A["Android CI aggregate"]
+  V --> A
+  N --> H["Review findings and evidence"]
+  A --> H
 ```
 
-The two complement each other. The text check sees that a test got weaker, but not whether a new test tests anything. The crosswise runs answer the second question, but have to compile each side again, and only cover the tests that the change touched and those that use a changed helper or resource.
+The diagram shows the PR checks discussed here. Section 2.4 describes when they run.
 
-The checks do not judge whether the code is good. They point out that "this green is less reliable than it looks", and a person has a look. In NeriPlayer the text check stands on its own, and no other job depends on it. The crosswise runs fail only when the evidence clearly contradicts the claim (Section 4.4), and then the last job of the CI, which collects all results, fails as well. **Neither** is a required check of the branch protection on GitHub, so the maintainer can still merge after having looked.
+| Question | Inputs and method | What remains to be checked |
+|---|---|---|
+| Does the current code meet the rules? | Inspect source, compiled classes and test execution records | The result covers only the code in scope and tests that actually ran |
+| Did this change make the rules easier to pass? | Compare tests, configuration and workflows for deleted, skipped or relaxed checks | An intentional replacement of an obsolete test can also be flagged. Read the diff |
+| Can the tests tell the two versions apart? | Swap the affected tests and code between versions. Check failures against the original pairings | A test may fail for a different reason. Check the failure against the claim in the PR |
+
+### 2.2 Structure, budgets and scores
+
+In the [root build script](../../build.gradle.kts), `verifyModularization` brings together structure, budgets, maintainability, Debug JVM tests and combined CRAP, domain dependencies, lint and build logic tests. Android CI runs lint and scoring separately. Emulator tests, NeriGuard and scheduled mutation tests have separate entry points.
+
+- **Structure.** [Source checks](../../tools_pub/quality/module_boundaries.py) cover module registration, package ownership and dependency direction. [Bytecode checks](../../tools_pub/quality/domain_dependencies.py) use `jdeps` for direct class dependencies and `javap` for calls to specific members. A call can compile and still cross a module boundary.
+- **Budgets.** [Function length](../../config/quality/function-length.json) defaults to 120 lines, or 200 for a composable. Existing long functions have a baseline and explicit exemptions are listed separately. Other budgets cover dependency exceptions without a reason, coupling in god objects and reflective lookups of non-public members in tests. Once a budget shrinks, future changes have to fit the smaller allowance.
+- **Scoring.** The [maintainability check](../architecture/maintainability_EN.md) scores size, complexity, coupling, duplication, testability and safety separately. A drop more than 0.5 points below [any individual floor](../../config/quality/maintainability.json) fails the check regardless of gains elsewhere. The overall target is 90.
+
+For example, running `python3 -B .github/scripts/quality_ratchets.py` at `43d20f5af4` gave **83.64** overall and **48.56** for testability against a floor of **48.57**. The gap of 0.01 was within tolerance. All six dimensions passed. These source metrics cannot tell us how often users encounter failures.
+
+On a PR, the [CI ratchet script](../../.github/scripts/quality_ratchets.py) rechecks failures against the base. An unchanged violation produces a warning. A new or worse violation fails. If both versions are already below the allowed score for a dimension, the script scores the base again with the PR's tools and parameters to detect any further drop. Invalid inputs fail immediately. A push to the main branch must pass every check. Other Gradle tasks can still reject a violation that this script only reports.
+
+### 2.3 A CRAP score just inside the limit
+
+The [reporter](../../tools_pub/quality/crap_report.py) reads JaCoCo's `COMPLEXITY` counters. Let `C = missed + covered` and `cov = covered / C`. Complexity coverage serves as a proxy for path coverage. Substituting line coverage would change the measure. The gate uses the unrounded score of each method in scope.
+
+```text
+CRAP = C² × (1 − cov)³ + C
+```
+
+| Worked example | covered | missed | Raw score | Result if in scope |
+|---|---:|---:|---:|---|
+| Complexity 8 | 5 | 3 | 11.375 | Above 9, fails |
+| Same complexity, one more unit covered | 6 | 2 | 9 | Passes |
+| Complexity 10, full coverage | 10 | 0 | 10 | Fails even at full coverage |
+
+The [`:mod` configuration](../../config/quality/crap-scope/mod.json) selects only Kotlin sources under `broker` and `manifest`. It includes `ModBroker` and leaves out the cancellation logic in `runtime/ModRuntime.kt`. Even if the whole module's test suite ran, a passing score cannot tell us which requests were cancelled after a skip. Look at the assertions on request IDs and write counts in [ModRuntimeTest](../../modules/mod/src/test/java/moe/ouom/neriplayer/mod/runtime/ModRuntimeTest.kt).
+
+In `modules/mod/build/reports/crap/`, start with `scope.md`. Match methods in `methods.json` to counters in `coverage.xml`. The list in `above-8.md` includes methods outside the scope. The example scoring 9 appears there and passes. For a combined report, `:app:crapReport` validates its inputs and writes the report. Use `:app:verifyCrap` to fail on scores over the limit in the combined scope.
+
+### 2.4 When each check runs
+
+| Entry point | Trigger and comparison | Where to look |
+|---|---|---|
+| [Change guard](../../.github/workflows/change_guard.yml) | Opening, updating, reopening, editing or marking a PR ready for review. Uses scripts and settings from the default branch to compare the merge base with the PR head. Includes Markdown-only changes | A separate check outside the Android CI aggregate. Review items under `Needs a decision`. `Worth a look` is advisory |
+| [Android CI](../../.github/workflows/android_ci.yml) | Skips Markdown-only PRs. Quick check runs affected tests early, with full checks in separate jobs. On PRs, unless Quick check reported a compilation or test failure, `Old and new behavior` plans against the merge commit's first parent `HEAD^1` and runs only the comparisons that apply | The job counts towards `Verify and publish APK`. After a comparison, read `behavior.json` and the logs in the `old-and-new-behavior` artifact |
+| [PIT mutation tests](../../.github/workflows/mutation_tests.yml) | Weekly, on demand, or on PRs touching specified configuration. Targets selected classes of `:sync`, `:lyrics`, `:playback:logic` and `:download:logic` | Each module has `build/reports/mutation/summary.md`. Full runs check the module's minimum detection rate. This workflow does not cover `:mod` |
+
+`Change guard` combines two reports. NeriGuard `check` covers general rules and the limits registered in [`neriguard.toml`](../../neriguard.toml). [`project_guard.py`](../../tools_pub/quality/project_guard.py) checks CRAP scope, dependency rules, god object budgets, function length exemptions and mutation scope. For example, detecting that a file still exists but has disappeared from the scope takes knowledge of the source tree. Moving logic to a new file outside the scope can still escape detection.
+
+The `verify` runner selects Kotlin and Java unit tests in `src/test` under `app` and `modules`. Emulator, iOS and Python tests are outside this comparison. PIT changes one thing at a time and measures how many changes the tests detect. The NeriGuard experiment in Section 4.7 targets new tests, makes the functions they call return wrong answers and reports the result for review only.
+
+### 2.5 Checking a PR locally
+
+Run these commands at the repository root. The first two need Python 3.11 or later and download the revision of NeriGuard pinned in the workflow on first use. Substitute the intended PR title.
+
+```bash
+python3 -B tools_pub/quality/quick_check.py --base origin/master --title "fix(mod): preserve pending writes"
+python3 -B tools_pub/quality/guard_tool.py verify --base origin/master --plan
+./gradlew :mod:verifyCrap
+```
+
+[Quick check](../../tools_pub/quality/quick_check.py) reads structure from the working tree. Both change checks compare committed revisions only. Add `--tests` to run affected tests. If the plan prints `compare=true`, replace `--plan` with `--title "fix(mod): preserve pending writes"` in a clean working tree and leave the files alone during the comparison. See the [quality guide](../../tools_pub/quality/README_EN.md) for prerequisites, commands and reports.
+
+Sections 3 and 4 explain the text check and crosswise runs. The historical replay and false alarm rates in Section 6 describe those checks alone. They cannot be extrapolated to the whole set of quality gates.
 
 ## 3. The text check
 
@@ -193,7 +262,7 @@ The scripts are in the repository, so the change they judge could edit them. Thr
 
 - the workflow uses `pull_request_target`, for which GitHub takes workflow and scripts from the default branch;
 - the content of the pull request is read as data with `git cat-file`, never checked out and never executed;
-- settings are read from the old version, so that "relax the settings, then use the room" takes at least two pull requests, and the first one stands in the history on its own.
+- the text check reads settings from the default branch, so that "relax the settings, then use the room" takes at least two pull requests, and the first one stands in the history on its own.
 
 `pull_request_target` has a risk of its own: as soon as such a workflow checks out and executes code of the pull request, a stranger gets the permissions of the repository. The second measure is therefore not optional. Since 2 December 2026, GitHub blocks this event in public repositories by default, and it has to be allowed in the event policy of Actions[^prt].
 
@@ -253,7 +322,7 @@ The hard part of these runs is not running them. It is not mistaking something e
 | A helper of the other version was used so that the rest compiles | "failed, so it is proven" | failures of tests that use it do not count |
 | The fix is really an upgrade of a dependency | old code with the new dependency, and the problem is gone | when shipped code changed as well: old code with old dependencies, which is what users had. Lock files and the like need a setting that says how to install them, otherwise the result is "not provable". A fix that changes only dependencies does not run |
 
-The first version missed the third row: a test that was never stable failed on the old code, and became proof of a fix. The procedure of NeriGuard is:
+The first version missed the third row: a test that was never stable failed on the old code, and became proof of a fix. The outline below covers the direct run of new tests on old code. Section 6.2 describes the additional experiment that keeps new declarations and restores old logic.
 
 ```text
 new tests → old code: the set A₁ of failures
@@ -269,15 +338,17 @@ The three results do not mean the same in reverse. `proven` only says "without t
 
 ### 4.4 Why the title is taken as the claim
 
-Whether a result is right or wrong depends on what the change wants to be. An old test that fails may be intended in a feature and is a contradiction in a refactoring. The check reads the intent from the title of the pull request. These cases make it fail; everything else is only listed:
+Whether a result is right or wrong depends on what the change wants to be. An old test that fails may be intended in a feature and is a contradiction in a refactoring. The job reads the PR title when it runs. Rerun it after changing the title. The table lists failures related to behavior.
 
 | Title | Fails when |
 |---|---|
-| `fix:` | the new and edited tests all ran on the old code and passed (`refuted`) |
-| `refactor:` | an old test fails on the new code |
-| any title | a deleted test would fail on the new code |
+| `fix:` | all new and edited tests pass on the old code with no missing results, or still pass after the entire fix logic is removed (`refuted`) |
+| `refactor:` | an old test passes on the old code and fails on the new code |
+| any title | a deleted test passes on the old code and fails on the new code |
 
-A fix without a test and a fix that cannot be proven do not fail the crosswise runs; the text check points out the former.
+For a fix, `no-test` and `unprovable` alone do not fail the comparison. The text check flags missing tests. A refactoring relies on old tests to establish unchanged behavior, so it also fails if an old test fails on the new code and the control run on the original version cannot confirm the result.
+
+**Interrupted comparisons need separate handling.** If a report shows an interruption, or the old tests of a refactoring all skip or give no result, [`guard_tool.py`](../../tools_pub/quality/guard_tool.py) makes up to three attempts as time permits. If the comparison still has no result, the job fails. Check the logs and rerun the job if the environment caused the interruption. This failure alone says nothing about a change in behavior.
 
 The weakness is obvious: whoever writes the title chooses the rule, and a fix called `chore:` is not asked for proof. But a title is short and everybody reads it, and with claim and evidence next to each other a mismatch is easy to notice.
 
@@ -532,7 +603,7 @@ So the 55 were asked the same question one by one: does a failing test check the
 |---|---:|---:|---:|
 | a test showed the problem in the title on the old code | 160 | 61% | 55%–67% |
 | a test showed it only on the new code with old insides, which is weaker evidence | 48 | 18% | 14%–23% |
-| no test showed it in either experiment | 54 | 21% | 16%–26% |
+| the experiments run for this fix did not reproduce the stated issue | 54 | 21% | 16%–26% |
 
 The last row still does not say that these 54 fixes are wrong. For 30 of them a test does fail on the old code, but it checks something else. The tool only takes a fix out when no test failed there, so these 30 did not go through the second experiment.
 
@@ -735,11 +806,13 @@ python3 study/replay.py ../NeriPlayer ../replay.jsonl --jobs 8
 
 | Date | Event |
 |---|---|
-| 2026-09-28 | Limits on lines per file and on complexity |
+| 2026-09-28 | File length and CRAP gates ([#450](https://github.com/cwuom/NeriPlayer/pull/450)) |
 | 2026-12-03 | Budgets that may only shrink ([#839](https://github.com/cwuom/NeriPlayer/pull/839) closed five ways around them) |
-| 2026-12-27 | Mutation tests; text check ([#1224](https://github.com/cwuom/NeriPlayer/pull/1224)) and crosswise runs ([#1227](https://github.com/cwuom/NeriPlayer/pull/1227)); the article on technical debt |
+| 2026-12-04 | Maintainability score ([#812](https://github.com/cwuom/NeriPlayer/pull/812)), with separate floors for each dimension from 28 December ([#1238](https://github.com/cwuom/NeriPlayer/pull/1238)) |
+| 2026-12-27 | Mutation tests ([#1181](https://github.com/cwuom/NeriPlayer/pull/1181)), text check ([#1224](https://github.com/cwuom/NeriPlayer/pull/1224)) and crosswise runs ([#1227](https://github.com/cwuom/NeriPlayer/pull/1227)); the article on technical debt |
 | 2026-12-28 | The general part becomes [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0; the CI of this repository changes to it ([#1280](https://github.com/cwuom/NeriPlayer/pull/1280)) |
 | 2026-12-29 | Crosswise runs for all 262 fixes and 309 pull requests; NeriGuard 1.1.0: useless tests, code fitted to tests, taking a fix out, wrong answers on purpose; a blind test, and a review of false alarms in the desktop project |
+| 2026-12-30 | NeriPlayer CI adopts NeriGuard 1.1.0 ([#1355](https://github.com/cwuom/NeriPlayer/pull/1355)) |
 
 ## References
 

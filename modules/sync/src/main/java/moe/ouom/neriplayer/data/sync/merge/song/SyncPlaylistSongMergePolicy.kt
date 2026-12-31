@@ -39,7 +39,7 @@ object SyncPlaylistSongMergePolicy {
         }
     }
 
-    private fun mergeDeterministically(local: List<SyncSong>, remote: List<SyncSong>): Result {
+    internal fun mergeDeterministically(local: List<SyncSong>, remote: List<SyncSong>): Result {
         val uniqueLocal = deduplicateSongs(local)
         val uniqueRemote = deduplicateSongs(remote)
         val merged = mergeSongsWithDeterministicPayload(uniqueLocal, uniqueRemote)

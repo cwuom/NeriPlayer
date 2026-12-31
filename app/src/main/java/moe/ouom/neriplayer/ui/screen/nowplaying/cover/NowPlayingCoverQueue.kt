@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.gesture.COVERS_AHEAD
 import moe.ouom.neriplayer.ui.playback.gesture.CoverSpot
+import moe.ouom.neriplayer.ui.playback.visual.rememberSkippedSongs
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 
 /** 摆封面时从播放队列里问的 */
@@ -34,7 +35,7 @@ internal val LocalCoverQueue = staticCompositionLocalOf<CoverQueue> { PlayerCove
 /** 摆出来的一首歌。[key] 认封面，同一首歌排了几次都用同一张；[spot] 认它在队列里的哪个位置 */
 internal data class SongOnStage(val song: SongItem, val key: String, val spot: CoverSpot)
 
-/** 键是隔着几首，0 是正在放的这首。队列、播放方式或者放到第几首变了才重新找 */
+/** 键是隔着几首，0 是正在放的这首。队列、播放方式、要跳过的歌或者放到第几首变了才重新找 */
 @Composable
 internal fun rememberSongsAround(song: SongItem?, key: String?): Map<Int, SongOnStage> {
     val source = LocalNowPlayingPlaybackSource.current
@@ -45,7 +46,7 @@ internal fun rememberSongsAround(song: SongItem?, key: String?): Map<Int, SongOn
     val shuffled by source.shuffleModeFlow.collectAsStateWithLifecycle()
     val index by order.index.collectAsStateWithLifecycle()
     val edits = remember { QueueEdits() }
-    return remember(song, key, order, queue, revision, repeat, shuffled, index) {
+    return remember(song, key, order, queue, revision, repeat, shuffled, index, rememberSkippedSongs()) {
         if (song == null || key == null) emptyMap() else songsAround(song, key, order, edits.count(queue))
     }
 }

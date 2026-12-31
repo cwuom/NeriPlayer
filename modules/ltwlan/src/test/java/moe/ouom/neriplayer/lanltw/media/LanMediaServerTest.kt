@@ -249,7 +249,7 @@ class LanMediaServerTest {
             client.connectionPool.evictAll()
             client.dispatcher.executorService.shutdown()
         }
-        assertFalse(file.exists())
+        assertDeletedSoon(file)
     }
 
     @Test fun completeAudioSupportsExactRangesForInterruptedDownloads() {
@@ -331,8 +331,15 @@ class LanMediaServerTest {
             val renewed = server.grant("member")
             server.retire(id)
             request(renewed).use { assertEquals(404, it.code) }
-            assertFalse(file.exists())
+            assertDeletedSoon(file)
         } finally { server.stop(); client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
+    }
+
+    /** 有一份正由服务线程关闭时，停服务和撤下文件都不等它，文件由那个线程随后删掉 */
+    private fun assertDeletedSoon(file: java.io.File) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (file.exists() && System.nanoTime() < deadline) Thread.sleep(5)
+        assertFalse(file.exists())
     }
 
     @Test fun busyAudioTransfersStillAllowMetadataAndBackpressureForEveryMember() = runBlocking {

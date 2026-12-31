@@ -102,6 +102,15 @@ class AudioDownloadPlaybackDiagnosticsTest {
     }
 
     @Test
+    fun `tags of an imported song go to the imported copy and not to the file it came from`() = runBlocking {
+        check(importedAudio.parentFile!!.mkdirs())
+        importedAudio.writeBytes(byteArrayOf(1, 2, 3))
+        val source = temporaryFolder.newFile("Imported.flac").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+
+        assertEquals(importedAudio.canonicalPath, coordinator.resolveLocalWriteUri(context, localSong(), source.path))
+    }
+
+    @Test
     fun `closed directory mutation gate reports timeout before inspecting the provider`() = runBlocking {
         val lease = ManagedDownloadDirectoryMutationFence.closeAndDrain()
         try {

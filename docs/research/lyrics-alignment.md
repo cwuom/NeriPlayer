@@ -6,7 +6,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | 1.0，2026-12-21 |
+| 文档版本 | 1.1，2026-12-29 |
 | 首次实现 | 2026-12-19 提交 `912dc4023`（C++ 对齐器），随 [#1038](https://github.com/cwuom/NeriPlayer/pull/1038) 于 2026-12-20 合并；[#1051](https://github.com/cwuom/NeriPlayer/pull/1051) 于 2026-12-21 合并，将应用的下载地址切换至第 3 版 |
 | 公开发布 | [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3)：第一个模型 `nla-t-v3`、第二个模型 `nla-c-v3`、读音表 `nla-pron-v3`（普通话、粤语、英语、日语）。旧发布页 [`lyric-alignment-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) 保留，供旧版应用下载，其中的模型为 `nla-t-v2` |
 | 训练与评测代码 | [cwuom/neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，GPL-3.0，包含数据准备、训练、评测、导出以及应用所用的 C++ 对齐器。版本 3.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)（全部版本：[doi:10.5281/zenodo.25461415](https://doi.org/10.5281/zenodo.25461415)）[22] |
@@ -84,7 +84,7 @@
 
 ```mermaid
 flowchart LR
-  A[解码后的整首音频] --> B[重采样至 16 kHz<br/>log-mel，每秒 100 帧]
+  A[逐段解码的音频] --> B[重采样至 16 kHz<br/>log-mel，每秒 100 帧]
   B --> C1[模型 1<br/>20 s 窗口，保留中间 16 s]
   B --> C2[模型 2<br/>相同窗口]
   C1 --> D[逐帧后验取平均<br/>每秒 50 帧 × 127]
@@ -100,6 +100,8 @@ flowchart LR
   H --> I[逐字显示或整行显示]
 ```
 
+解码与模型推理同时进行（第 5.3 节），整曲对齐在两者都结束后开始。
+
 歌词无行时间或无法估计出整体偏移时，不执行第二遍对齐，第一遍的结果直接进入可信度判定。仅安装第 2 版的设备只有一个模型，图中的平均与核对两步不存在，其余步骤相同。
 
 以 240 s 歌曲、单个模型为例，各数组的大小如下（按常数计算，非测量）：
@@ -107,7 +109,7 @@ flowchart LR
 | 数据 | 形状与类型 | 大小 |
 |---|---|---|
 | 16 kHz 单声道 | 3,840,000 个采样，边计算边丢弃，不保存整首 | 不适用 |
-| 梅尔谱 | 24,000 × 80，`uint16` | 3.84 MB，按 1,024 帧分块，每块用完即释放 |
+| 梅尔谱 | 24,000 × 80，`uint16` | 3.84 MB，按 1,024 帧分块；解码结束前全部保留，之后每块用完即释放 |
 | 网络输入，一个窗口 | `[1, 80, 2000]`，`float32` | 0.64 MB |
 | 逐帧后验 | 12,000 × 127，`uint16` | 3.05 MB；两个模型时另加平均值，共三份 |
 | 发声对数几率 $v_t$ | 12,000，`float32` | 0.05 MB |
@@ -155,7 +157,7 @@ $$E_{k,b}=\sum_i P_k[i]\cdot\max\left(0,\ 1-\frac{|m(31.25\thinspace i)-m_b|}{\D
 
 #### 整首响度归一化
 
-不同歌曲的响度差异很大。训练时每个样本归一化到均方根（RMS）0.1，手机端需对整首歌做相同处理。增益 $g=0.1/(\mathrm{rms}+10^{-6})$ 须处理完整首音频后才能确定，而此时频谱已经计算完毕。由于功率谱乘以 $g^2$ 等价于对数谱加 $2\ln g$，系统先保存未归一化的 $\ln E$，在读取窗口时再加上该常数，无需重新计算频谱：
+不同歌曲的响度差异很大。训练时每个样本归一化到均方根（RMS）0.1，手机端需对整首歌做相同处理。增益 $g=0.1/(\mathrm{rms}+10^{-6})$ 须处理完整首音频后才能确定，而此时频谱已经计算完毕。由于功率谱乘以 $g^2$ 等价于对数谱加 $2\ln g$，系统先保存未归一化的 $\ln E$，在读取窗口时再加上该常数，无需重新计算频谱。解码尚未结束时先听的窗口使用当时已知的响度，见第 5.3 节“边解码边听”：
 
 $$x_{k,b} = \frac{\max\left(\ln E_{k,b} + 2\ln g,\ \ln 10^{-6}\right) + 4}{4}$$
 
@@ -233,18 +235,48 @@ function compute_posteriors(audio, models):
     resample and accumulate the mel spectrogram until the audio ends   # any block size gives the same result
     frames = samples × 50 / 16000
     windows = max(ceil(frames / 800), 1)        # a remainder shorter than one frame gets no window of its own
-    for each model:                              # one full pass of this model before the next model starts
+    for each model:
         for j = 0 … windows-1:
             read the mel spectrogram of window j with the whole-song gain
             run the network and keep the middle 800 frames
             store the posteriors of this model; store v as well when column 128 exists
-            release mel blocks that are no longer needed      # only blocks the last model has already processed
+            release mel blocks that every model has already processed
     discard the mel spectrogram once every model has finished
 ```
 
-该过程不是流式算法。增益须处理完整首音频后才能确定，对齐也需要整首歌的后验，因此它只处理本地文件、已完整缓存的歌曲或另行获取的临时副本，无法在仅收到开头时给出结果。
+上面是一首歌已经全部解码时的计算内容。应用中，解码与推理重叠执行，见下。
 
-测试以人为构造的后验概率检查以下行为：37 s 的音频得到 3 个窗口，拼接错位一帧即判为失败；窗口必须按顺序存入，乱序、越界或中途改变符号数均被拒绝；仅含 1 个样本的音频也有一个窗口，而不足一帧的剩余样本不增加窗口；`v` 列与后验列分开保存；第二个模型读取的梅尔谱与第一个模型完全相同。真实网络输出的正确性不在原生测试的覆盖范围内。
+#### 边解码边听
+
+最初的实现先解码整首歌，再逐个模型推理，两段时间相加。现在由一个线程解码并累积梅尔谱，推理在其他线程上同时进行；解码需要等待文件或系统解码器时，处理器可以用来推理。
+
+障碍在于响度归一化：增益取决于整首歌的 RMS，而先听的窗口只能使用当时已知的 RMS。处理规则如下。
+
+1. 解码满 45 s 之前不开始推理，因为许多歌的开头很轻，过早的 RMS 没有参考价值。
+2. 窗口第一次被读取时，记下当时的 RMS $r_j$ 并据此计算增益。所有模型读取同一窗口时使用同一个 $r_j$。
+3. 解码结束后得到整首歌的 RMS $r$。若 $|20\lg(r_j/r)|>3$ dB，该窗口的结果作废，由所有模型用 $r$ 重新计算。
+4. 解码结束时正在计算的窗口若已作废，其结果会被丢弃；更早的窗口作废不影响它。
+
+```text
+function next_window(model):
+    j = first window this model has not heard
+    if audio is complete:       return j if j < windows else HEARD_EVERYTHING
+    if decoded time < 45 s or window j (including its 2 s of right context) is incomplete: return WAIT_FOR_AUDIO
+    return j
+
+on end of audio:
+    for each window j that was read: if |20·log10(r_j / r)| > 3 dB: mark j as unheard for every model
+```
+
+例子：某首歌解码到 45 s 时 RMS 为 0.080，整首歌为 0.120，差 3.5 dB，第一批窗口须重听；若整首歌为 0.110，差 2.8 dB，则保留。在 240 首歌的模拟中，需要重算的窗口占 6.4%。
+
+3 dB 的界限依据一项误差实验：对 20 首有人工逐词时间的歌，人为使响度偏差 4 dB，起点移动超过 0.05 s 的词不到 0.6%，准确率不变。因此先听的结果与整首解码后再听的结果并不逐位相同，差别在上述范围之内。
+
+Android 上两个模型轮流推理，共用一个线程池；iOS 上每个模型使用一个线程。解码、推理任一方出错或被取消时，先等另一方停下，再释放这首歌的数据。代价是解码结束前梅尔谱不能释放，内存峰值因此增加至多约一首歌的梅尔谱大小（4 分钟的歌为 3.84 MB）。
+
+该过程仍不能在歌曲未下载完时给出结果。对齐需要整首歌的后验，因此它只处理本地文件、已完整缓存的歌曲或另行获取的临时副本，无法在仅收到开头时给出结果。
+
+测试以人为构造的后验概率检查以下行为：37 s 的音频得到 3 个窗口，拼接错位一帧即判为失败；每个模型必须按取得的顺序存入窗口，乱序、越界或中途改变符号数均被拒绝；边解码边听与整首解码后再听得到相同的结果；响度相差过大的窗口被重新给出，计算途中作废的结果不被采用；仅含 1 个样本的音频也有一个窗口，而不足一帧的剩余样本不增加窗口；`v` 列与后验列分开保存；第二个模型读取的梅尔谱与第一个模型完全相同。真实网络输出的正确性不在原生测试的覆盖范围内。
 
 ### 5.4 从文本到音标符号
 
@@ -919,7 +951,7 @@ loop while a consumer is visible:
         if no copy can be obtained: wait until the cache is complete
     wait for a turn; if another consumer has just finished the same song, reuse that result
     build the alignment plan; no readable line -> "Only Chinese, English and Japanese lyrics are supported"
-    decode and run inference (one pass per model), reporting progress; if the decoder is busy, retry after 10 s
+    decode while running inference (Section 5.3), reporting progress; if the decoder is busy, retry after 10 s
     align, store and publish the result
     keep the posteriors in memory for 120 s so that other lyrics can be aligned without new inference
 if the audio cannot be read: record the failure and do not retry until the record is released
@@ -1295,6 +1327,33 @@ GPT-6.3 Astra 在四个环节中使用：对算法、训练和性能提出建议
 
 此前曾在同一部手机上用随机权重的浮点 T 模型单独测过推理速度。该结果已被上述测量取代，但仍可说明受限设置屏蔽 SME 的理由：在大核上单线程处理 12 个窗口，启用 SME 时用时 0.241 s，关闭后为 0.698 s，不具备这组指令的芯片会明显更慢。
 
+#### 边解码边听的效果
+
+2026-12-29 比较了改动前后的应用代码，模型、读音表和对齐规则不变。
+
+Android 部分在模拟器上测量，因此只能说明相对变化，不能换算成某一部手机的用时。主机为 i7-14700KF，模拟器固定在 4 个能效核心上运行，以接近较弱的处理器；推理用 2 个线程。材料为 JamendoLyrics 的 3 首英文歌，每首运行 3 次，用时从开始解码到对齐结束。
+
+| 歌曲 | 改动前，ms | 改动后，ms | 中位数变化 |
+|---|---|---|---|
+| a | 2,763 / 2,588 / 2,658 | 2,028 / 2,230 / 1,991 | −24% |
+| b | 2,384 / 2,288 / 2,324 | 1,684 / 1,876 / 1,651 | −28% |
+| c | 2,911 / 2,619 / 2,761 | 2,092 / 2,081 / 1,972 | −25% |
+
+两个版本的准确率相同：逐词起点误差的中位数分别为 0.033、0.032 和 0.040 s，0.3 s 以内的词为 96%、99% 和 99%；把歌词整体移动 700 ms 后测得的偏移，以及换上另一首歌的歌词后的拒绝结果，也都一致。
+
+iOS 与 Android 使用同一个会话实现。改动前后，概率最高的符号在 99.7% 的帧上相同。除重叠执行外，iOS 端还把这项工作的调度优先级由后台级（utility）提高到用户等待级（userInitiated），因为用户通常正看着歌词等待结果。iOS 的听歌代码在 Mac（M5）上单独编译后测量，因此同样只能说明相对变化。一首 284 s 的歌存成四种文件，改动前后的程序交替运行，每格 15 次。当时 Mac 上还有别的任务，所以同时给出中位数和最小值。
+
+| 文件 | 改动前，s（中位数 / 最小） | 改动后，s（中位数 / 最小） | 变化 |
+|---|---|---|---|
+| MP3 | 0.620 / 0.431 | 0.340 / 0.321 | −45% / −26% |
+| M4A（AAC） | 0.352 / 0.295 | 0.207 / 0.185 | −41% / −37% |
+| FLAC，16 位 | 0.598 / 0.462 | 0.421 / 0.362 | −30% / −22% |
+| FLAC，24 位 | 0.794 / 0.626 | 0.583 / 0.511 | −27% / −18% |
+
+两个版本执行的指令数相同（相差不到 1%），所以省下的是等待时间，不是计算量。进程的内存峰值从约 33 MB 升至约 40 MB。
+
+没有在低端实体手机或 iPhone 上计时。解码在较慢的手机上占用时的比例更高，与推理重叠的收益取决于空闲核心数；只有一个可用核心时，用时不会缩短。
+
 ### 8.10 应用内端到端检验
 
 检验在 x86-64 Android 模拟器上进行，使用 JamendoLyrics 的 3 首英文歌，模型与读音表文件与发布页相同。这 3 首歌参与过调参，因此本节只证明整条处理链路可以工作，不作为准确率的证据。表中格式为“逐字显示的行数，0.3 s 内的词”。
@@ -1434,6 +1493,7 @@ ctest --test-dir build/lyricalign-tests -R neri_lyricalign_test --output-on-fail
 | 2026-12-21 | 02:24，[#1052](https://github.com/cwuom/NeriPlayer/pull/1052) 合并，为 ARM64 增加 ExecuTorch 兼容运行时（由 1.5.1 加上游修复构建，关闭 SME/SME2），与卡拉 OK 共用；在无法读取 CPU 特性、任一核心缺少 `atomics`，或报告 SME2 而不报告 SME 时选用 |
 | 2026-12-21 | 公开的第 2 版和第 3 版在 OnePlus 15 上测量用时、内存和输出（E87） |
 | 2026-12-21 | 训练、评测和导出代码以 GPL-3.0 公开为 [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，版本 3.0.0 存档于 Zenodo（[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)，记录上的日期为 2026-12-20） |
+| 2026-12-29 | 改为边解码边推理，规则与模型不变（[#1318](https://github.com/cwuom/NeriPlayer/pull/1318)） |
 
 ## 13. 参考文献
 

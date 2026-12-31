@@ -64,9 +64,6 @@ class SongRecognitionSession(
     /** 录音设备和前台服务一次只能给一次识别用，上一次放开了下一次才能打开，不然会被一起停掉 */
     private val recorder = Mutex()
 
-    /** 由这里暂停了播放器时才有值，记着暂停之后播放器的处境 */
-    private var pausedAt: Any? = null
-
     /** 正在进行的那一次录音识别 */
     private var live: LiveRun? = null
 
@@ -100,7 +97,6 @@ class SongRecognitionSession(
         run.left = true
         run.listening?.cancel()
         state.update { it.copy(phase = RecognitionPhase.MATCHING) }
-        resumePlayer()
     }
 
     private fun stopWith(result: SongRecognitionState) {
@@ -131,25 +127,15 @@ class SongRecognitionSession(
         live = null
         soundprint.value = Soundprint.Empty
         state.value = result
-        resumePlayer()
     }
 
+    /** 只管停，不管接着放：听完时用户在看结果，或者外面那首还响着，突然放起歌来只会吓人一跳 */
     private suspend fun silencePlayer() {
         val player = ports.player
         if (player.shared) return
-        if (player.wanted) {
-            player.pause()
-            pausedAt = player.standing
-        }
+        if (player.wanted) player.pause()
         // 淡出期间就开始听，开头几秒听到的是自己；用户自己刚按的暂停也一样要等
         withTimeoutOrNull(fadeTimeout) { player.sounding.first { !it } }
-    }
-
-    private fun resumePlayer() {
-        val before = pausedAt ?: return
-        pausedAt = null
-        val player = ports.player
-        if (!player.shared && player.standing == before) player.resume()
     }
 
     private suspend fun recognizeLive(
@@ -214,8 +200,6 @@ class SongRecognitionSession(
         val filling = launch {
             recording.awaitSeconds(CLIP_SECONDS)
             state.update { it.copy(phase = RecognitionPhase.MATCHING) }
-            // 麦克风已经关了，剩下的只是等答复，音乐不用再停着
-            resumePlayer()
         }
         var asked = 0.0
         val answer = askUntilSure(attemptSeconds.size, run.answers) { attempt ->

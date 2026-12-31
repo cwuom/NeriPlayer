@@ -264,6 +264,7 @@ extension ErrorKind {
         case .loginRequired: "需要先登录，或登录已失效"
         case .purchaseRequired: "需要会员或单独购买才能播放完整版"
         case .unavailable: "暂时没有版权，或内容已下架"
+        case .disliked: "这次取到的歌都在不喜欢名单里，换个模式试试"
         case .rateLimited: "请求太频繁，请稍后再试"
         case .badCredentials: "服务器地址、用户名或密码不正确"
         case .badResponse: "服务返回了无法识别的内容"
@@ -299,6 +300,7 @@ extension ErrorKind {
         case .insecure: "lock.open"
         case .purchaseRequired: "lock"
         case .unavailable: "music.note.slash"
+        case .disliked: "hand.thumbsdown"
         default: "exclamationmark.triangle"
         }
     }

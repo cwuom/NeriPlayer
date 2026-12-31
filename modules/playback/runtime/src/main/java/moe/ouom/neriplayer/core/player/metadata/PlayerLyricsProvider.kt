@@ -1125,7 +1125,7 @@ object PlayerLyricsProvider {
     ): List<LyricEntry> {
         val isBiliSong = isBiliSubtitleSource(song, biliSourceTag)
         val cacheGeneration = currentLyricsCacheGeneration()
-        var biliCcLyricsLoaded = false
+        var biliSubtitles: BiliSubtitleLyrics? = null
         val lyrics = withContext(Dispatchers.IO) {
             parseConfirmedUserLyricEntries(song, song.matchedLyric)?.let { return@withContext it }
             tryGetPreferredLyricSourceResult(
@@ -1245,7 +1245,7 @@ object PlayerLyricsProvider {
                             biliClient = biliClient,
                             options = biliSubtitleOptions
                         )
-                        biliCcLyricsLoaded = subtitleLyrics.lyrics.isNotEmpty()
+                        biliSubtitles = subtitleLyrics
                         subtitleLyrics.lyrics
                     } else {
                         emptyList()
@@ -1258,7 +1258,7 @@ object PlayerLyricsProvider {
                 else -> getNeteaseLyrics(song.id, neteaseClient, neteaseLyricsCache)
             }
 
-            if (biliCcLyricsLoaded ||
+            if (biliSubtitles?.lyrics?.isNotEmpty() == true ||
                 !preferWordTimedLyrics ||
                 platformLyrics.hasWordTimedEntries() ||
                 !amllLyricsEnabled
@@ -1273,20 +1273,33 @@ object PlayerLyricsProvider {
                 ).ifEmpty { platformLyrics }
             }
         }
-        // 新原文确认后才切换来源, 并发读取仍使用已经发布的原文来源
-        if (isBiliSong) {
-            withLyricsCacheWriteLock {
-                // 清缓存之前发起的请求不能覆盖之后已经发布的来源
-                if (lyricsCacheGeneration.get() == cacheGeneration) {
-                    markBiliCcOriginal(song, fromCc = biliCcLyricsLoaded)
-                }
-            }
-        }
+        if (isBiliSong) publishBiliOriginalSource(song, cacheGeneration, biliSubtitles, lyrics)
         return lyrics
     }
 
     /**
-     * 用 B 站 CC 字幕充当歌词，读不到字幕时返回空结果，保持原有的无歌词表现。
+     * 新原文确认后才切换来源, 并发读取仍使用已经发布的原文来源。
+     * [subtitles] 为 null 表示这次没有读 CC 字幕, 原文由别的来源决定
+     */
+    internal fun publishBiliOriginalSource(
+        song: SongItem,
+        cacheGeneration: Long,
+        subtitles: BiliSubtitleLyrics?,
+        lyrics: List<LyricEntry>
+    ) {
+        if (subtitles?.reusedAfterFailure == true) return
+        // 字幕没读到、也没有别的歌词顶上, 其他界面正在显示的 CC 歌词仍然有效
+        if (subtitles != null && lyrics.isEmpty() && !subtitles.confirmedAbsent) return
+        withLyricsCacheWriteLock {
+            // 清缓存之前发起的请求不能覆盖之后已经发布的来源
+            if (lyricsCacheGeneration.get() == cacheGeneration) {
+                markBiliCcOriginal(song, fromCc = subtitles?.lyrics?.isNotEmpty() == true)
+            }
+        }
+    }
+
+    /**
+     * 用 B 站 CC 字幕充当歌词。读取失败时沿用其他界面刚发布的字幕，都没有时返回空结果，保持原有的无歌词表现。
      */
     internal suspend fun loadBiliSubtitleLyrics(
         song: SongItem,
@@ -1295,11 +1308,10 @@ object PlayerLyricsProvider {
     ): BiliSubtitleLyrics {
         if (!options.enabled) return BiliSubtitleLyrics()
         val cacheGeneration = currentLyricsCacheGeneration()
-        val cacheKeyBase = biliSubtitleLyricsCacheKey(song, cid = null)
-        val cacheKey = cacheKeyBase?.let {
-            "$it|${options.preferredLanguage}|${options.aiSubtitleAllowed}"
+        val cacheKey = { cid: Long? ->
+            biliSubtitleLyricsCacheKey(song, cid)?.let { "$it|${options.preferredLanguage}|${options.aiSubtitleAllowed}" }
         }
-        cacheKey?.let { key ->
+        cacheKey(null)?.let { key ->
             biliSubtitleLyricsCache.get(key)?.let { return it }
         }
         // 等待请求时模组可能又改了名，查到的分 P 只能记在查它用的歌名下
@@ -1330,12 +1342,12 @@ object PlayerLyricsProvider {
                 loaded.translationComplete &&
                 (loaded.lyrics.isNotEmpty() || loaded.translatedLyrics.isNotEmpty())
             ) {
-                val resolvedKey = biliSubtitleLyricsCacheKey(song, cid = loaded.cid)
-                    ?.let { "$it|${options.preferredLanguage}|${options.aiSubtitleAllowed}" }
-                resolvedKey?.let { key -> biliSubtitleLyricsCache.put(key, loaded) }
+                cacheKey(loaded.cid)?.let { key -> biliSubtitleLyricsCache.put(key, loaded) }
             }
         }
-        return loaded
+        if (loaded.lyrics.isNotEmpty() || loaded.confirmedAbsent || !isBiliCcOriginal(song)) return loaded
+        // 等待期间其他界面可能已经读到同一份字幕; 原文已被别的来源接管时不能再把它找回来
+        return cacheKey(null)?.let(biliSubtitleLyricsCache::get)?.copy(reusedAfterFailure = true) ?: loaded
     }
 
     /** 正在放的那个分 P 有哪些字幕可选 */

@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">เน้นเพลงที่ยังไม่เคยฟัง</string>
     <string name="roaming_failed_login">เข้าสู่ระบบ NetEase Cloud Music เพื่อใช้วิทยุส่วนตัว</string>
     <string name="roaming_failed_empty">ตอนนี้ไม่มีเพลงที่เล่นได้ในโหมดนี้</string>
+    <string name="roaming_failed_disliked">เพลงที่พบอยู่ในรายการที่ไม่ชอบทั้งหมด ลองโหมดอื่น</string>
     <string name="roaming_failed_not_played">วิทยุส่วนตัวไม่เริ่ม ลองอีกครั้ง</string>
     <string name="roaming_failed_generic">เริ่มวิทยุส่วนตัวไม่ได้: %1$s</string>
     <string name="roaming_mode_default">ค่าเริ่มต้น</string>

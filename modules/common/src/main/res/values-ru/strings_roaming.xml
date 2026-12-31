@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">Больше незнакомого</string>
     <string name="roaming_failed_login">Для «Личного радио» войдите в NetEase Cloud Music</string>
     <string name="roaming_failed_empty">В этом режиме сейчас нет треков</string>
+    <string name="roaming_failed_disliked">Все найденные треки в списке «Не нравится». Попробуйте другой режим.</string>
     <string name="roaming_failed_not_played">«Личное радио» не запустилось. Повторите.</string>
     <string name="roaming_failed_generic">Не удалось запустить «Личное радио»: %1$s</string>
     <string name="roaming_mode_default">Обычный</string>

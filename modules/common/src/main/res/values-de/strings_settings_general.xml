@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Herzschlag-Modus</string>
     <string name="settings_heartbeat_section_desc">NetEase-Vorschläge nach deinen Liked Songs. NetEase-Anmeldung nötig.</string>
     <string name="settings_heartbeat_dislike_title">Sperrliste</string>
-    <string name="settings_heartbeat_dislike_desc">Songs und Künstler, die Herzschlag überspringt</string>
+    <string name="settings_heartbeat_dislike_desc">Songs und Künstler, die du nicht hören willst</string>
+    <string name="settings_dislike_in_playback">Gesperrte Songs überspringen</string>
+    <string name="settings_dislike_in_playback_desc">Für Privatradio und Playlists. Angetippte Songs spielen trotzdem.</string>
     <string name="settings_playback_volume_normalization">Lautheitsangleichung</string>
     <string name="settings_playback_volume_normalization_desc">Alle Songs ähnlich laut abspielen. Aus bei USB-Exklusivausgabe.</string>
     <string name="settings_playback_loudness_max_boost">Maximale Anhebung</string>

@@ -13,6 +13,8 @@ enum class ErrorKind {
     PURCHASE_REQUIRED,
     /** 没有版权或内容已下架 */
     UNAVAILABLE,
+    /** 有歌，但都在用户的「不喜欢」名单里 */
+    DISLIKED,
     /** 平台判定请求过于频繁 */
     RATE_LIMITED,
     /** 服务器地址、用户名或密码不对 */

@@ -19,7 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.random.Random
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -163,9 +162,7 @@ fun MusicServerScreen(
         selectedKeys = if (selectedSongs.size == songs.size) emptySet() else songs.map { it.stableKey() }.toSet()
     }
     fun playSongs(shuffled: Boolean) {
-        val index = resolvePlaylistPlaybackStartIndex(
-            songs.size, shuffled, if (songs.isEmpty()) 0 else Random.nextInt(songs.size)
-        )
+        val index = resolvePlaylistPlaybackStartIndex(songs, shuffled)
         if (index >= 0) {
             PlayerManager.setShuffle(shuffled)
             PlayerManager.playPlaylist(songs, index)

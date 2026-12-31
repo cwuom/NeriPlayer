@@ -4,11 +4,9 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.kmp.library.DislikeRelease
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
@@ -22,9 +20,7 @@ import moe.ouom.neriplayer.kmp.playback.Subscription
 data class HeartbeatState(
     val isStarting: Boolean = false,
     /** 每次拿不到推荐、只好按原队列继续时加一 */
-    val shortages: Int = 0,
-    /** 屏蔽次数用完、刚放回来的歌，界面提示后调用 [HeartbeatStation.consumeReleases] */
-    val releases: List<DislikeRelease> = emptyList()
+    val shortages: Int = 0
 )
 
 /**
@@ -44,9 +40,10 @@ class HeartbeatStation internal constructor(
 
     init {
         scope.launch {
-            player.state.map { Triple(it.queue.heartbeat, it.song?.key, it.wantsToPlay) }.distinctUntilChanged().collect { (isOn, _, plays) ->
+            // 把补进来的歌标成不喜欢，能放的可能就不够了，所以名单变了也要看
+            player.state.distinctUntilChangedBy { listOf(it.queue.heartbeat, it.song?.key, it.wantsToPlay, it.filterChanges) }.collect {
                 // 重新打开应用时先不联网，等真的开始放再补
-                if (!isOn) stopFilling() else if (plays) fillIfNeeded()
+                if (!it.queue.heartbeat) stopFilling() else fillIfNeeded()
             }
         }
     }
@@ -65,6 +62,7 @@ class HeartbeatStation internal constructor(
             stopFilling()
             state.value = state.value.copy(isStarting = true)
             player.startHeartbeat()
+            val changes = player.current.filterChanges
             try {
                 if (fill() == 0) throw NeriException(ErrorKind.UNAVAILABLE, "no heartbeat suggestions")
             } catch (error: Throwable) {
@@ -73,16 +71,13 @@ class HeartbeatStation internal constructor(
             } finally {
                 state.value = state.value.copy(isStarting = false)
             }
+            if (player.current.filterChanges != changes) fillIfNeeded()
         }
     }
 
     fun stop() {
         stopFilling()
         player.stopHeartbeat()
-    }
-
-    fun consumeReleases() {
-        state.value = state.value.copy(releases = emptyList())
     }
 
     private fun stopFilling() {
@@ -92,9 +87,10 @@ class HeartbeatStation internal constructor(
 
     private fun fillIfNeeded() {
         val queue = player.current.queue
-        if (filling?.isActive == true || state.value.isStarting || !queue.needsMore) return
+        if (filling?.isActive == true || state.value.isStarting || !player.current.wantsToPlay || !queue.needsMore) return
         if (!canStartFrom(queue.current)) return
         filling = scope.launch {
+            val changes = player.current.filterChanges
             val added = try {
                 fill()
             } catch (cancelled: CancellationException) {
@@ -102,8 +98,13 @@ class HeartbeatStation internal constructor(
             } catch (_: Throwable) {
                 0
             }
+            // 等结果的时候名单又变了，刚补进来的可能也放不了
+            if (player.current.filterChanges != changes) {
+                filling = null
+                return@launch fillIfNeeded()
+            }
             // 换到下一首时会再试；队列里还有推荐就不用打扰用户
-            if (added == 0 && player.current.queue.let { it.heartbeat && it.recommendedAhead == 0 }) {
+            if (added == 0 && player.current.queue.let { it.heartbeat && player.recommendedIn(it) == 0 }) {
                 state.value = state.value.copy(shortages = state.value.shortages + 1)
             }
         }
@@ -117,8 +118,7 @@ class HeartbeatStation internal constructor(
         val now = player.current
         if (songs.isEmpty() || !now.queue.heartbeat || now.song?.key != seed.key) return 0
         player.addRecommendations(songs)
-        val releases = screening.accept(songs)
-        if (releases.isNotEmpty()) state.value = state.value.copy(releases = state.value.releases + releases)
+        screening.accept(songs)
         return songs.size
     }
 
@@ -146,7 +146,7 @@ class HeartbeatStation internal constructor(
         return picked.values.toList()
     }
 
-    private val PlayQueue.needsMore: Boolean get() = heartbeat && recommendedAhead <= REFILL_AT
+    private val PlayQueue.needsMore: Boolean get() = heartbeat && player.recommendedIn(this) <= REFILL_AT
 
     private companion object {
         const val BATCH = 30

@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">ออกจากการเลือก</string>
     <string name="heartbeat_dislike_batch_edit">เปลี่ยนกฎ</string>
     <string name="heartbeat_dislike_remove">นำออก</string>
-    <string name="heartbeat_dislike_confirm_remove_message">โหมดฮาร์ทบีตอาจแนะนำรายการเหล่านี้อีก</string>
+    <string name="heartbeat_dislike_confirm_remove_message">รายการเหล่านี้อาจถูกเล่นหรือแนะนำอีก</string>
     <string name="heartbeat_dislike_confirm_remove_action">นำออก</string>
     <string name="heartbeat_dislike_cancel">ยกเลิก</string>
     <string name="heartbeat_dislike_empty_title">ยังไม่มีรายการ</string>
-    <string name="heartbeat_dislike_empty_hint">ขณะเล่นเพลง เปิดเมนูเพิ่มเติมแล้วแตะ \"ไม่ชอบเพลงนี้\" หรือ \"ไม่ชอบศิลปินคนนี้\" โหมดฮาร์ทบีตจะข้ามให้</string>
+    <string name="heartbeat_dislike_empty_hint">ขณะเล่นเพลง เปิดเมนูเพิ่มเติมแล้วแตะ \"ไม่ชอบเพลงนี้\" หรือ \"ไม่ชอบศิลปินคนนี้\" แล้วระบบจะข้ามให้</string>
     <string name="heartbeat_dislike_empty_filtered">ไม่มีรายการตรงกับตัวกรองนี้</string>
     <string name="heartbeat_dislike_empty_query">ไม่พบผลลัพธ์สำหรับ \"%1$s\"</string>
-    <string name="heartbeat_dislike_footer">ใช้กับโหมดฮาร์ทบีตเท่านั้น รายการที่หมดอายุจะถูกลบหลัง 2 วัน</string>
+    <string name="heartbeat_dislike_footer">ใช้กับโหมดฮาร์ทบีตเสมอ ส่วนวิทยุส่วนตัวและเพลย์ลิสต์เป็นไปตามสวิตช์ในการตั้งค่าการเล่น รายการที่หมดอายุจะถูกลบหลัง 2 วัน</string>
     <string name="heartbeat_dislike_artist_subtitle">ศิลปิน · ทุกเพลงของศิลปิน</string>
     <string name="heartbeat_dislike_song_subtitle">เพลง</string>
     <string name="heartbeat_dislike_unknown_song">เพลง %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">ใช้กับรายการที่คุณทำเครื่องหมายต่อจากนี้</string>
     <string name="heartbeat_dislike_batch_sheet_desc">จะเริ่มนับการข้ามใหม่</string>
     <string name="heartbeat_dislike_hero_permanent_title">บล็อกถาวรแล้ว</string>
-    <string name="heartbeat_dislike_hero_permanent_body">โหมดฮาร์ทบีตจะไม่แนะนำอีก</string>
+    <string name="heartbeat_dislike_hero_permanent_body">จะข้ามไปจนกว่าคุณจะนำออก</string>
     <string name="heartbeat_dislike_hero_count_title">ข้ามแล้ว %1$d จาก %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">ข้ามครบแล้ว ครั้งหน้าจะเล่นและแจ้งให้คุณทราบ</string>
     <string name="heartbeat_dislike_hero_date_body">กลับมาแนะนำหลัง %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">ทำเครื่องหมายเมื่อ %1$s</string>
     <string name="heartbeat_dislike_marked_early">ทำเครื่องหมายในเวอร์ชันก่อน</string>
     <string name="heartbeat_dislike_artist_picker_title">ศิลปินคนไหน</string>
-    <string name="heartbeat_dislike_artist_picker_desc">โหมดฮาร์ทบีตจะข้ามทุกเพลงของศิลปินเหล่านี้</string>
+    <string name="heartbeat_dislike_artist_picker_desc">จะข้ามทุกเพลงของศิลปินเหล่านี้</string>
     <string name="heartbeat_dislike_artist_picker_done">เสร็จสิ้น</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="other">ข้าม %d ครั้ง</item>
@@ -75,7 +75,7 @@
         <item quantity="other">บล็อก %d วัน</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="other">ข้ามเมื่อถูกแนะนำ %d ครั้ง</item>
+        <item quantity="other">ข้ามเมื่อถึงคิว %d ครั้ง</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="other">บล็อก %d วัน แล้วกลับมาแนะนำ</item>
@@ -105,7 +105,7 @@
         <item quantity="other">กลับมาแนะนำหลังข้ามอีก %d ครั้ง</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="other">โหมดฮาร์ทบีตถือเป็นเพลงปกติแล้ว จะลบออกใน %d วัน</item>
+        <item quantity="other">ไม่ข้ามแล้ว จะลบออกใน %d วัน</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="other">%d รายการ</item>

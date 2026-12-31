@@ -433,7 +433,7 @@ internal class PlaybackUrlRefresher(
     /** 本地文件打不开和网络没有关系，不能提示成网络错误 */
     private fun refreshFailureMessage(song: SongItem): String = events.getLocalizedString(
         if (isLocalSong(song)) {
-            CoreCommonR.string.player_playback_local_file_unavailable
+            CoreCommonR.string.player_playback_local_file_retry
         } else {
             CoreCommonR.string.player_playback_network_error
         }
