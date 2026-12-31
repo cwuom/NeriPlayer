@@ -133,15 +133,9 @@ class DetailPredictiveBackTest {
         val forward = bounds("detail").top
         drag(0.2f)
         rule.mainClock.advanceTimeBy(64)
-        assertTrue(assertFrame(full, coherent = true) < forward)
-        rule.runOnIdle {
-            if (commit) dispatcher.onBackPressed() else dispatcher.dispatchOnBackCancelled()
-        }
-        repeat(20) {
-            rule.mainClock.advanceTimeByFrame()
-            val top = rule.onAllNodesWithTag("detail").fetchSemanticsNodes().singleOrNull()?.boundsInRoot?.top
-            if (top != null && top > full.top && top < full.bottom) assertFrame(full, coherent = true)
-        }
+        val releaseTop = assertFrame(full, coherent = true)
+        assertTrue(releaseTop < forward)
+        assertRelease(full, releaseTop, commit)
         rule.mainClock.autoAdvance = true
         assertEquals(full, bounds(if (commit) "tab" else "detail"))
         val expected = if (commit) Destinations.Explore.route else Destinations.SongRecognition.route
@@ -155,24 +149,44 @@ class DetailPredictiveBackTest {
         val full = bounds("detail")
         rule.runOnIdle { dispatcher.dispatchOnBackStarted(event(0f)) }
         drag(0.25f)
-        var previous = assertFrame(full, coherent = true)
+        val releaseTop = assertFrame(full, coherent = true)
         rule.mainClock.autoAdvance = false
-        rule.runOnIdle { dispatcher.onBackPressed() }
-        var movingFrames = 0
-        repeat(20) {
-            rule.mainClock.advanceTimeByFrame()
-            val detail = rule.onAllNodesWithTag("detail").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
-            if (detail != null && detail.top < full.bottom) {
-                val top = assertFrame(full, coherent = true)
-                assertTrue("detail jumped back from $previous to $top", top >= previous)
-                if (top > previous) movingFrames++
-                previous = top
-            } else {
-                assertEquals(full, bounds("tab"))
-            }
+        assertRelease(full, releaseTop, commit = true)
+    }
+
+    private fun assertRelease(full: Rect, releaseTop: Float, commit: Boolean) {
+        rule.runOnIdle {
+            if (commit) dispatcher.onBackPressed() else dispatcher.dispatchOnBackCancelled()
         }
-        assertTrue(movingFrames > 1)
-        rule.onNodeWithTag("detail").assertDoesNotExist()
+        var previous = releaseTop
+        var movingFrames = 0
+        // 打断开场时，详情页滑出屏幕后还要等原转场结束才会移除
+        repeat(32) {
+            rule.mainClock.advanceTimeByFrame()
+            val pages = rule.onAllNodesWithTag("detail").fetchSemanticsNodes()
+            assertTrue("duplicate detail pages", pages.size <= 1)
+            val detail = pages.singleOrNull()?.boundsInRoot
+            val top = if (commit && (detail == null || detail.top >= full.bottom)) {
+                assertEquals(full, bounds("tab"))
+                full.bottom
+            } else if (!commit && detail == full) {
+                assertTrue("tab still visible after cancel", bounds("tab").bottom <= full.top + 1f)
+                full.top
+            } else {
+                val current = assertFrame(full, coherent = true)
+                if (current != previous) movingFrames++
+                current
+            }
+            val correctDirection = if (commit) top >= previous else top <= previous
+            assertTrue("unexpected movement from $previous to $top (commit=$commit)", correctDirection)
+            previous = top
+        }
+        assertTrue("expected intermediate movement after release, got $movingFrames frames", movingFrames > 1)
+        if (commit) {
+            rule.onNodeWithTag("detail").assertDoesNotExist()
+        } else {
+            assertEquals(full, bounds("detail"))
+        }
     }
 
     private fun checkReturn(route: String, coherent: Boolean) {
