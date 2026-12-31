@@ -12,7 +12,8 @@
 ### 结构
 
 - 源码：`src/main/java/moe/ouom/neriplayer/network`
-- 分包：`http`、`range`、`proxy`、`security`、`weblogin`
+- 分包：`http`、`range`、`proxy`、`security`、`server`、`weblogin`
+- `server` 是带连接数和大小限制的小型 HTTP 服务端，供局域网 MCP、手机填写页和模组的本机端口使用
 - 项目依赖：仅 `:common`
 - `Call.awaitResponse` 传递取消并关闭响应
 - `nonReplayable` 阻止写请求自动重放
@@ -33,7 +34,8 @@
 ### Layout
 
 - Sources: `src/main/java/moe/ouom/neriplayer/network`
-- Packages: `http`, `range`, `proxy`, `security`, `weblogin`
+- Packages: `http`, `range`, `proxy`, `security`, `server`, `weblogin`
+- `server` is a small HTTP server with connection and size limits, used by local network MCP, the phone entry page, and the local port of mods
 - Project dependencies: `:common` only
 - `Call.awaitResponse` forwards cancellation and closes responses
 - `nonReplayable` prevents automatic replay of write requests
