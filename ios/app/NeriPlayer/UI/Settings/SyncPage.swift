@@ -38,7 +38,7 @@ struct SyncPage: View {
             if target == .github { GitHubForm() } else { WebDavForm() }
         }
         .publicRepositoryAlert(isPresented: .init(get: { asksPublic != nil }, set: { if !$0 { asksPublic = nil } })) { [asksPublic] in
-            guard let asksPublic else { return }
+            guard let asksPublic, !app.refusesSync() else { return }
             app.perform { try await app.core.sync.usePublicRepository(title: asksPublic.title) }
         }
     }
@@ -54,7 +54,7 @@ struct SyncPage: View {
                     }
                 }
                 if item.trouble == .publicRepository { Button("仍然连接", role: .destructive) { asksPublic = item } }
-                Button { app.perform { try await app.core.sync.run(target: target) } } label: {
+                Button { if !app.refusesSync() { app.perform { try await app.core.sync.run(target: target) } } } label: {
                     HStack {
                         Text("立即同步")
                         Spacer()
