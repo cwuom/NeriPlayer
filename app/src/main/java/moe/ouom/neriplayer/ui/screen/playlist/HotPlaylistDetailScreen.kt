@@ -52,7 +52,7 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationEntry
+import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalFilesCurationEntry
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberSongsAsSaved
 import moe.ouom.neriplayer.ui.screen.playlist.completion.showing
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
@@ -104,7 +104,7 @@ fun HotPlaylistDetailScreen(
                     }
                 },
                 actions = {
-                    PlaylistCurationEntry(songs)
+                    LocalFilesCurationEntry(songs)
                     HapticIconButton(
                         enabled = songs.isNotEmpty(),
                         onClick = { onSongClick(songs, playAllStartIndex(songs, shuffled = false)) }
