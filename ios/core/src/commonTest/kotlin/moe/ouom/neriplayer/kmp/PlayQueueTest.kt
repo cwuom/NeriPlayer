@@ -119,6 +119,15 @@ class PlayQueueTest {
         assertEquals("1", queue.upcoming()?.id)
     }
 
+    /** 正在放的留在原处，已经排着的挪到最后，没有第二份 */
+    @Test
+    fun enqueueMovesExistingSongsToTheEnd() {
+        val queue = five.jumpTo(1)!!.enqueue(listOf(song("3"), song("8"), song("2"), song("1"), song("8")))
+        assertEquals(listOf("2", "4", "5", "3", "8", "1"), queue.ids())
+        assertEquals("2", queue.current?.id)
+        assertEquals("1", PlayQueue().enqueue(songs(2)).current?.id)
+    }
+
     @Test
     fun insertIntoEmptyQueueSelectsTheFirst() {
         assertEquals("1", PlayQueue().insertNext(songs(2)).current?.id)

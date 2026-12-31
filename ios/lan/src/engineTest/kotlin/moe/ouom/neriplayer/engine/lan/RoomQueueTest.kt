@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.lan.LanQueueEditResult
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.lanltw.core.LanRoomPolicy
 
 class RoomQueueTest {
     private val sent = mutableListOf<LanQueueEdit>()
@@ -81,6 +82,21 @@ class RoomQueueTest {
         queue.finish(LanQueueEditResult(checkNotNull(sent[1].requestId), 2, "DENIED"))
         queue.finish(LanQueueEditResult(checkNotNull(sent[2].requestId), 2, null))
         assertEquals(9, sent.size, "被拒绝以后剩下的不再发")
+    }
+
+    @Test
+    fun aHostThatTakesManyGetsThemInOneMessage() {
+        // 队列里只剩两个空位，已经排着的只是挪动
+        val ids = (0 until LanRoomPolicy.MAX_QUEUE_SONGS - 2).map { it.toString(36) }.toTypedArray()
+        queue.accept(state(1, *ids).copy(acceptsBatch = true))
+        val refused = queue.insert(listOf(0, 9_001, 3, 9_002, 9_001, 9_003).map(::track), isNext = true)
+        val edit = sent.single()
+        assertEquals(Triple("INSERT", "next", 1L), Triple(edit.type, edit.placement, edit.baseRevision))
+        assertEquals(listOf("9001", "3", "9002"), edit.tracks.map { it.audioId }, "先后不变，正在放的不交")
+        assertEquals(1, refused)
+        queue.accept(state(2, *ids, "x", "y").copy(acceptsBatch = true))
+        assertEquals(1, queue.insert(listOf(track(9_004)), isNext = false))
+        assertEquals(1, sent.size, "一首都放不下就不发")
     }
 
     @Test

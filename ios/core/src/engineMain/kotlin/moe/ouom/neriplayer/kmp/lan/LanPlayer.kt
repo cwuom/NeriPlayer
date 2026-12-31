@@ -574,10 +574,10 @@ internal class LanPlayer(
         override fun append(songs: List<Song>) = insert(songs, isNext = false)
         override fun canAppend(songs: List<Song>) = songs.all { song -> this@LanPlayer.songs.track(song)?.let(::canAdd) == true }
 
-        private fun insert(songs: List<Song>, isNext: Boolean) {
+        private fun insert(songs: List<Song>, isNext: Boolean): Int {
             val tracks = songs.mapNotNull(::offer)
-            if (tracks.size < songs.size) session.reportError("QUEUE_SOURCE")
-            queue?.insert(tracks, isNext)
+            if (tracks.isEmpty() && songs.isNotEmpty()) session.reportError("QUEUE_SOURCE")
+            return songs.size - tracks.size + (queue?.insert(tracks, isNext) ?: tracks.size)
         }
 
         override fun move(from: Int, to: Int) {

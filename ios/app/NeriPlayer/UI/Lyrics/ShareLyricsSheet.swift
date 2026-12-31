@@ -13,6 +13,9 @@ struct ShareLyricsSheet: View {
     @State private var selection: Set<Int> = []
     /// 打开时就留一份：选到一半换了歌，歌词不能变成下一首的
     @State private var rows: [LyricRow] = []
+    /// 有逐字时间才有，内容是整首歌的逐字 LRC
+    @State private var lrc: String?
+    @State private var exported: URL?
 
     var body: some View {
         @Bindable var settings = app.settings
@@ -28,6 +31,7 @@ struct ShareLyricsSheet: View {
                 .task {
                     guard rows.isEmpty, app.player.song?.key == song.key else { return }
                     rows = app.lyrics.rows.filter { !$0.isInterlude }
+                    lrc = app.lyrics.state.value.flatMap { app.core.lyrics.lrcFile(lyrics: $0, offsetMs: app.lyrics.offsetMs) }
                     let first = firstLine ?? app.lyrics.row(at: app.lyrics.positionMs)
                     guard let first, rows.contains(where: { $0.id == first }) else { return }
                     selection = [first]
@@ -40,8 +44,15 @@ struct ShareLyricsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                if let lrc { ToolbarItem(placement: .primaryAction) { Button("导出为 LRC", systemImage: "square.and.arrow.down") { export(lrc) } } }
                 if rows.contains(where: { $0.translation != nil }) {
                     ToolbarItem(placement: .primaryAction) { Toggle("带翻译", systemImage: "character.bubble", isOn: $settings.lyricCard.showsTranslation) }
+                }
+            }
+            .fileMover(isPresented: .init(get: { exported != nil }, set: { if !$0 { exported = nil } }), file: exported) { result in
+                switch result {
+                case .success: app.show("LRC 导出成功")
+                case .failure: app.show("LRC 导出失败", symbol: "exclamationmark.triangle")
                 }
             }
             .safeAreaInset(edge: .bottom) { actions }
@@ -83,6 +94,15 @@ struct ShareLyricsSheet: View {
         withAnimation(Motion.snappy) { selection.formUnion(rows.map(\.id).filter(range.contains)) }
     }
 
+    private func export(_ lrc: String) {
+        let folder = URL.temporaryDirectory.appending(path: "lrc", directoryHint: .isDirectory), file = folder.appending(path: song.lrcFileName)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(lrc.utf8).write(to: file, options: .atomic)
+            exported = file
+        } catch { app.show("LRC 导出失败", symbol: "exclamationmark.triangle") }
+    }
+
     private var chosen: [LyricRow] { rows.filter { selection.contains($0.id) } }
 
     private var text: String { chosen.lyricText(withTranslation: app.settings.lyricCard.showsTranslation) }
@@ -108,6 +128,15 @@ struct ShareLyricsSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.bar)
+    }
+}
+
+extension Song {
+    /// 本机的歌和音频文件同名，放在一起时别的播放器才认得
+    var lrcFileName: String {
+        let name = relativePath.map { URL(filePath: $0).deletingPathExtension().lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 } ?? title
+        let safe = name.replacing(/[\\\/:*?"<>|\p{Cc}]/, with: "-").trimmingCharacters(in: CharacterSet(charactersIn: " .-"))
+        return "\(safe.isEmpty ? "lyrics" : safe).lrc"
     }
 }
 

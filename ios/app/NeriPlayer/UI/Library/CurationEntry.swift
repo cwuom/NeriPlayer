@@ -10,10 +10,11 @@ struct CurableSongs {
 
     init(files: [Song] = []) { self.files = files }
 
-    init(_ songs: [Song]) {
+    /// 在线歌曲的信息只在本地歌单里一次补全，和安卓一样
+    init(_ songs: [Song], inPlaylist: Bool) {
         for song in songs {
             switch song.platform {
-            case .netease, .bilibili, .youtube: online.append(song)
+            case .netease, .bilibili, .youtube: if inPlaylist { online.append(song) }
             // 从别的设备同步来的本地歌曲，文件不在这里；音乐服务器上的歌由服务器管
             case .local: if !song.id.hasPrefix("sync-") { files.append(song) }
             default: break

@@ -363,7 +363,22 @@ class CloudSync internal constructor(
     }
 
     /** 自动同步没有人接异常，存储满了、数据库读不出来也只能变成一条提示 */
-    private suspend fun attempt(target: SyncTarget, isRequested: Boolean): Result<SyncResult> = try {
+    private suspend fun attempt(target: SyncTarget, isRequested: Boolean): Result<SyncResult> {
+        val before = context.revision.value
+        val result = syncUntilCaughtUp(target, isRequested)
+        // 歌单写好以后才出的错，后面的统计没写成，内存里的名单照样要跟上
+        if (result.isFailure && context.revision.value == before) return result
+        return try {
+            onApplied()
+            result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (result.isFailure) result else Result.failure(error)
+        }
+    }
+
+    private suspend fun syncUntilCaughtUp(target: SyncTarget, isRequested: Boolean): Result<SyncResult> = try {
         var result = sync(target, isRequested)
         // 同步期间用户又改了歌单，这次的结果没有写回来，马上再来一次。用户自己点的，里面已经补过几轮，再来一次还不行就把原因说出来
         var retries = if (isRequested) 1 else MAX_RETRIES
@@ -372,7 +387,6 @@ class CloudSync internal constructor(
             if (!isRequested && !switches.withLock { store(target).isAutoSyncEnabled() }) break
             result = sync(target, isRequested)
         }
-        if (result.isSuccess) onApplied()
         result
     } catch (cancelled: CancellationException) {
         throw cancelled
