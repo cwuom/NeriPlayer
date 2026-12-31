@@ -561,7 +561,7 @@ private fun NavGraphBuilder.registerLibrarySecondaryRoutes(
 
 }
 
-private fun NavGraphBuilder.registerLocalArtistDetailRoute(
+internal fun NavGraphBuilder.registerLocalArtistDetailRoute(
     navController: NavHostController,
     coherentFeedbackEnabled: Boolean,
     offlineMode: Boolean,
@@ -584,7 +584,7 @@ private fun NavGraphBuilder.registerLocalArtistDetailRoute(
             transparentDetailPopExitTransition(coherentFeedbackEnabled)
         }
     ) { backStackEntry ->
-        val artistName = backStackEntry.arguments?.getString("artistName").orEmpty()
+        val artistName = localArtistRouteName(backStackEntry)
         renderScene(
             Destinations.LocalArtistDetail.route
         ) {
@@ -603,6 +603,9 @@ private fun NavGraphBuilder.registerLocalArtistDetailRoute(
         }
     }
 }
+
+internal fun localArtistRouteName(entry: NavBackStackEntry): String =
+    entry.arguments?.getString("artistName").orEmpty()
 
 private fun biliPlaylistRouteJson(entry: NavBackStackEntry): String? =
     entry.arguments?.getString("playlistJson")

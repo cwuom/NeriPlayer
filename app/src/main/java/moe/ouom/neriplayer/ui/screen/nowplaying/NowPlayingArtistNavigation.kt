@@ -227,6 +227,39 @@ internal class LocalArtistNavigationState(
     }
 }
 
+private data class LocalArtistNavigationDeps(
+    val currentSongState: State<SongItem?>,
+    val repo: LocalPlaylistRepository,
+    val onEnterLocalArtist: ((String) -> Unit)?,
+    val onNavigateUp: () -> Unit,
+    val snackbarHostState: SnackbarHostState,
+    val scope: CoroutineScope,
+    val unknownArtist: String,
+    val unavailableMessage: String
+)
+
+private fun createLocalArtistNavigationState(
+    deps: LocalArtistNavigationDeps
+): LocalArtistNavigationState = LocalArtistNavigationState(
+    currentSong = { deps.currentSongState.value },
+    onEnterLocalArtist = deps.onEnterLocalArtist,
+    onNavigateUp = deps.onNavigateUp,
+    resolveCandidates = { song ->
+        resolveLocalArtistCandidates(
+            song = song,
+            playlistsFlow = deps.repo.playlists,
+            readyFlow = deps.repo.initializationReadyFlow,
+            unknownArtist = deps.unknownArtist
+        )
+    },
+    showUnavailable = {
+        deps.scope.launch {
+            deps.snackbarHostState.showNeriSnackbar(deps.unavailableMessage)
+        }
+    },
+    scope = deps.scope
+)
+
 @Composable
 internal fun rememberLocalArtistNavigationState(
     currentSongState: State<SongItem?>,
@@ -237,31 +270,18 @@ internal fun rememberLocalArtistNavigationState(
 ): LocalArtistNavigationState {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val onEnterLocalArtist = LocalLocalArtistNavigator.current
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
-    val state = remember(currentSongState, repo, onEnterLocalArtist, onNavigateUp, snackbarHostState, scope, resources) {
-        LocalArtistNavigationState(
-            currentSong = { currentSongState.value },
-            onEnterLocalArtist = onEnterLocalArtist,
-            onNavigateUp = onNavigateUp,
-            resolveCandidates = { song ->
-                resolveLocalArtistCandidates(
-                    song = song,
-                    playlistsFlow = repo.playlists,
-                    readyFlow = repo.initializationReadyFlow,
-                    unknownArtist = resources.getString(CoreCommonR.string.music_unknown_artist)
-                )
-            },
-            showUnavailable = {
-                scope.launch {
-                    snackbarHostState.showNeriSnackbar(
-                        resources.getString(CoreCommonR.string.local_artist_not_available)
-                    )
-                }
-            },
-            scope = scope
-        )
-    }
+    val deps = LocalArtistNavigationDeps(
+        currentSongState = currentSongState,
+        repo = repo,
+        onEnterLocalArtist = LocalLocalArtistNavigator.current,
+        onNavigateUp = onNavigateUp,
+        snackbarHostState = snackbarHostState,
+        scope = scope,
+        unknownArtist = resources.getString(CoreCommonR.string.music_unknown_artist),
+        unavailableMessage = resources.getString(CoreCommonR.string.local_artist_not_available)
+    )
+    val state = remember(deps) { createLocalArtistNavigationState(deps) }
     LaunchedEffect(currentSongKey) {
         state.dismiss()
     }
