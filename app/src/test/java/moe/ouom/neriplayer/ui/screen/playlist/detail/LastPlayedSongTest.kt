@@ -345,7 +345,9 @@ class LastPlayedSongTest {
         var time = 0L
         fun play(song: SongItem, name: String, expected: SongItem?) {
             history.record(song, now = ++time * 1_000L)
-            rule.waitUntil(name, WAIT_MS) { history.historyFlow.value.first().playedAt == time * 1_000L && target?.stableKey == expected?.stableKey() }
+            rule.waitUntil(name, WAIT_MS) {
+                history.historyFlow.value.firstOrNull()?.playedAt == time * 1_000L && target?.stableKey == expected?.stableKey()
+            }
         }
         play(rows[9], "a loaded video", expected = rows[9])
         play(video(170099L), "another video of the uploader may come later", expected = null)
