@@ -49,9 +49,10 @@ class LyricsCacheTest {
     private var tracks = """{"id":1,"lan":"ja","lan_doc":"日本語","subtitle_url":"//aisubtitle.hdslb.com/ja.json"},{"id":2,"lan":"zh-Hans","lan_doc":"中文","subtitle_url":"//aisubtitle.hdslb.com/zh.json"}"""
 
     /** 网易云以外的各家：[down] 里有 others 时连不上，否则都说没有 */
-    private val others = OkHttpClient.Builder().addInterceptor { chain ->
-        if ("others" in down) throw IOException("no network")
-        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(404).message("").body("".toResponseBody()).build()
+    private val others = OkHttpClient.Builder().dns { throw IOException("no network") }.addInterceptor { chain ->
+        // 真断网时是查地址那一步出错，在这里就抛的话，数有几个没答复的那一层看不到
+        if ("others" in down) chain.proceed(chain.request())
+        else Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(404).message("").body("".toResponseBody()).build()
     }.build()
     private val device = Device("手机") { 1_790_000_000_000L }
     private val netease = NeteaseApi(NeteaseTransport(site))
