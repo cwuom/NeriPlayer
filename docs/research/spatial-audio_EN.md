@@ -2,16 +2,16 @@
 
 # Spreading stereo songs into spatial audio for headphones: preparation, placement data and rendering
 
-> **Summary**　This document describes how NeriPlayer turns an ordinary stereo song into 5.1 and hands it to the phone's own spatial audio renderer for headphones. There are two steps. First, a background job separates the vocals once, works out where each frequency band should go and how much its tone has to be corrected, and stores about 0.3 MB of "placement data" per song. Then, during playback, the original song plus this data gives six channels in real time. No copy of the song is stored. Both apps share one C++ core. The app's own sound effects (equaliser, compressor, reverb and so on) can be used at the same time.
+> **Summary**　This document describes how NeriPlayer turns an ordinary stereo song into 5.1 and then into sound for headphones, with the spatial renderer that comes with the phone's system. There are two steps. First, a background job separates the vocals once, works out where each frequency band should go and how much its tone has to be corrected, and stores about 0.3 MB of "placement data" per song. Then, during playback, the original song plus this data gives six channels in real time. No copy of the song is stored. Both apps share one C++ core. The app's own sound effects (equaliser, compressor, reverb and so on) can be used at the same time.
 >
 > **The listening result first**: three rounds of blind listening by one person during development did not show that the spatial version sounds better, nor that it is clearly worse. When the same songs were heard a second time, the result went from 8 better, 3 equal, 1 worse to 4 better, 3 equal, 5 worse. The feature is therefore off by default and labelled experimental. The new method on the iPhone, a mixer inside the app, has not been listened to on a real device.
 
 | Item | Content |
 |---|---|
-| Document version | 1.0, 2026-12-31 |
+| Document version | 1.1, 2027-01-01 (the iPhone app makes the sound for the two ears itself and uses a smaller voice model) |
 | First implementation | 2026-12-31 |
 | Data format | `NSP1`, algorithm revision 1 |
-| Shared core | `native/spatial` in NeriPlayer-Core (analysis, data format, rendering) and `native/dsp` (several effect engines sharing one gain reduction) |
+| Shared core | `native/spatial` in NeriPlayer-Core (analysis, data format, rendering) |
 | Android code | [`core/player/spatial`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/spatial), [`core/player/prepare`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/prepare) |
 | iOS code | [`Audio/Spatial`](../../ios/app/NeriPlayer/Audio/Spatial), [`Audio/Prepare`](../../ios/app/NeriPlayer/Audio/Prepare), [`Audio/Native`](../../ios/app/NeriPlayer/Audio/Native) |
 | Requirements | Android 12L (API 32) or later on a phone and headphones that support the system's spatial audio; iOS 18 or later with any headphones |
@@ -59,7 +59,7 @@ flowchart TB
         G[The song in any quality] --> H[Is it the same recording?]
         E --> H
         H --> I[Renderer: two channels to six]
-        I --> J[System spatial audio]
+        I --> J[Android: system spatial audio<br/>iPhone: system mixer inside the app]
         J --> K[Headphones]
     end
 ```

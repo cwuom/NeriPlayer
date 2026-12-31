@@ -2,16 +2,16 @@
 
 # 把立体声歌曲铺成耳机空间音频：预处理、摆位数据与播放渲染
 
-> **概要**　本文描述 NeriPlayer 怎样把普通立体声歌曲变成 5.1，交给手机系统渲染成耳机里的空间音频。做法分两步：先在后台分离一次人声，算出每个频段该放在哪里、要补多少音色，存成每首约 0.3 MB 的“摆位数据”；播放时用原来的歌加上这份数据实时算出六个声道，不存歌曲副本。两端共用同一份 C++ 核心。应用自己的音效（均衡器、压缩、混响等）可以和它一起开。
+> **概要**　本文描述 NeriPlayer 怎样把普通立体声歌曲变成 5.1，再用手机系统自带的空间渲染变成耳机里的声音。做法分两步：先在后台分离一次人声，算出每个频段该放在哪里、要补多少音色，存成每首约 0.3 MB 的“摆位数据”；播放时用原来的歌加上这份数据实时算出六个声道，不存歌曲副本。两端共用同一份 C++ 核心。应用自己的音效（均衡器、压缩、混响等）可以和它一起开。
 >
 > **听感结论先说清楚**：开发时的三轮单人盲听没有证明空间版更好听，也没有证明它明显更差。同一批歌重听一遍，结果从 8 好 3 平 1 差变成 4 好 3 平 5 差。所以这个功能默认关闭，标为“实验”。iPhone 上改用应用内混音器的新做法，还没有在真机上听过。
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | 1.0，2026-12-31 |
+| 文档版本 | 1.1，2027-01-01（iPhone 改为在应用里算成两只耳朵的声音，换用小的人声模型） |
 | 首次实现 | 2026-12-31 |
 | 数据格式 | `NSP1`，算法修订号 1 |
-| 共用核心 | NeriPlayer-Core 的 `native/spatial`（分析、数据格式、渲染）和 `native/dsp`（几份音效引擎共用一次压缩量） |
+| 共用核心 | NeriPlayer-Core 的 `native/spatial`（分析、数据格式、渲染） |
 | Android 代码 | [`core/player/spatial`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/spatial)、[`core/player/prepare`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/prepare) |
 | iOS 代码 | [`Audio/Spatial`](../../ios/app/NeriPlayer/Audio/Spatial)、[`Audio/Prepare`](../../ios/app/NeriPlayer/Audio/Prepare)、[`Audio/Native`](../../ios/app/NeriPlayer/Audio/Native) |
 | 系统要求 | Android 12L（API 32）起，且手机和耳机支持系统的空间音频；iOS 18 起，任何耳机 |
