@@ -405,6 +405,16 @@ struct DownloadTests {
         #expect(try Data(contentsOf: ours) == body)
     }
 
+    /// 只给了一段又没写明一共有多长，说不准是不是整首
+    @Test func aPieceOfUnknownLengthIsNotASong() async throws {
+        let server = try await RangeServer(Data(repeating: 7, count: 4096), type: "audio/mpeg"), name = "test-\(UUID().uuidString).mp3"
+        server.manner.withLock { $0 = .unknownTotal }
+        defer { try? FileManager.default.removeItem(at: DownloadManager.folder.appending(path: name)) }
+        let result = try await outcome(from: server, bytes: 1024, fileName: name)
+        guard case .failed(_, .badResponse) = result else { Issue.record("\(result)"); return }
+        #expect(!FileManager.default.fileExists(atPath: DownloadManager.folder.appending(path: name).path))
+    }
+
     /// “用移动网络继续下载”只管这时排着的，重启也还算数，设置里的偏好和以后再加的不受影响
     @Test func continuingOverCellularCountsForTheseSongsOnly() async throws {
         let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))

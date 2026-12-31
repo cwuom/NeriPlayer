@@ -820,10 +820,10 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         } catch { send(.failed(job, .storage)) }
     }
 
-    /// 只发来一段时，断点续传会自己拼好；拼完还是没有写明的那么长，就是缺了
+    /// 只发来一段时，断点续传会自己拼好；拼完还是没有写明的那么长，就是缺了。没写明有多长的说不准，也不能当成整首
     private func isWhole(_ file: URL, _ response: URLResponse?) -> Bool {
-        guard let response = response as? HTTPURLResponse, response.statusCode == 206,
-              let total = response.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap({ Int($0) }) else { return true }
+        guard let response = response as? HTTPURLResponse, response.statusCode == 206 else { return true }
+        guard let total = response.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap({ Int($0) }) else { return false }
         return (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == total
     }
 
