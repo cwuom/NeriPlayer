@@ -325,11 +325,11 @@ fragment 的解析与认证：
 
 同步与跨设备：
 
-- 同步使用 `coverUrl` / `customCoverUrl` / `originalCoverUrl` 字段及 JSON、Protobuf 和 V4 归档结构。
+- 同步使用 `coverUrl` / `customCoverUrl` / `originalCoverUrl` 字段及 JSON、Protobuf 和 V5 归档结构。
 - 收藏歌单、历史和播放统计封面遵循同一投影规则。
-- 认证凭据不随同步迁移，另一台 Android 设备需自行添加相同的服务器地址与用户名。
+- 认证凭据不随同步迁移，另一台设备或电脑需自行添加相同的服务器地址与用户名。
 - 服务器歌曲的 `audioId` / `mediaUri` 绑定原配置的 profile UUID，跨设备播放、歌词和下载不会自动重绑账号。
-- 桌面端只保留无凭据的封面 URL，不支持服务器封面加载。
+- 桌面端添加相同的服务器地址与用户名后也能加载服务器封面，封面 URL 本身不含凭据。
 
 缓存身份：
 
