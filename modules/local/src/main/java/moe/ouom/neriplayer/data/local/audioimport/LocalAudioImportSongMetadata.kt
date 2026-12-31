@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.local.media.isMediaStoreSidecarReference
 import moe.ouom.neriplayer.data.local.media.isNeteaseManagedSourceStableKey
 import moe.ouom.neriplayer.data.local.media.isUsableCoverReference
 import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.localMediaReadUri
 import moe.ouom.neriplayer.data.local.media.normalizeLocalAlbumIdentity
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
@@ -221,7 +222,7 @@ internal fun hydrateLocalSongDurationMetadata(
     if (!LocalSongSupport.isLocalSong(song, context) || song.durationMs > 0L) {
         return song
     }
-    val durationMs = song.localMediaUri()?.let { uri ->
+    val durationMs = song.localMediaReadUri(context)?.let { uri ->
         runCatching { resolveDurationFastImpl(context, uri) }
             .onFailure {
                 NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "local duration probe unavailable for ${song.name}: ${it.message}")
@@ -277,7 +278,7 @@ internal fun hydrateLocalSongTextMetadataWithKnownSidecars(
         runCatching {
             inspectQuickImpl(
                 context = context,
-                uri = song.localMediaUri() ?: return@runCatching 0L,
+                uri = song.localMediaReadUri(context) ?: return@runCatching 0L,
                 includeAudioTrackInfo = true
             ).durationMs.takeIf { it > 0L } ?: 0L
         }.onFailure {
@@ -473,7 +474,7 @@ internal fun hydrateScannedSongRawIdentity(
 
 /** 只读歌名、歌手和专辑，不碰封面、歌词和音频参数，批量导入时也够快 */
 private fun readTagLibIdentity(context: Context, song: SongItem): ContainerMetadata? {
-    val uri = song.localMediaUri() ?: return null
+    val uri = song.localMediaReadUri(context) ?: return null
     val file = song.localFilePath?.takeUnless { it.startsWith("content://", ignoreCase = true) }?.let(::File)
     val tags = inspectTagLibMetadata(
         context = context,

@@ -54,12 +54,23 @@ class ResolvedLocalMediaSource private constructor(
             context: Context,
             song: SongItem,
             itemReadable: Boolean
+        ): ResolvedLocalMediaSource? = resolveMediaStoreSource(context, song) { itemReadable }
+
+        internal fun resolveMediaStoreRead(context: Context, song: SongItem): ResolvedLocalMediaSource? =
+            resolveMediaStoreSource(context, song) { item -> canReadDocument(context, item) }
+
+        private fun resolveMediaStoreSource(
+            context: Context,
+            song: SongItem,
+            itemReadable: (String) -> Boolean
         ): ResolvedLocalMediaSource? {
             val item = song.mediaStoreAudioUri() ?: return null
             val reference = song.localFilePath ?: return null
             val file = absoluteLocalFile(reference) ?: return null
-            val row = readRow(context, item) ?: return null
-            if (row.file == null && itemReadable) return null
+            // 有些提供方不返回单条记录的路径，仍可按原路径核对集合中的唯一新编号
+            val row = readRow(context, item)
+                ?: return verifiedReplacement(context, song, item, file, reference)
+            if (row.file == null && itemReadable(item)) return null
             if (row.file == file) return null
             return resolveChangedRow(context, song, item, file, reference, row.file)
         }
@@ -69,13 +80,18 @@ class ResolvedLocalMediaSource private constructor(
         ): ResolvedLocalMediaSource? {
             val readable = isReadableLocalFile(file)
             if (current == null && readable) return ResolvedLocalMediaSource(reference, item, song, Access.PLAYBACK_ONLY)
-            val replacement = querySafely { replacementRow(context, item, file) }
-            if (replacement != null) {
-                return ResolvedLocalMediaSource(if (readable) reference else replacement, item, song, Access.PLAYBACK_ONLY)
-            }
+            verifiedReplacement(context, song, item, file, reference, readable)?.let { return it }
             // 原文件仍能打开时不能把另一个文件当作改名后的它；同一文件的路径别名除外
             if (!readable || !pointsElsewhere(current, file)) return null
             return ResolvedLocalMediaSource(item, item, song, Access.CONFLICT)
+        }
+
+        private fun verifiedReplacement(
+            context: Context, song: SongItem, item: String, file: File, reference: String, readable: Boolean? = null
+        ): ResolvedLocalMediaSource? {
+            val replacement = querySafely { replacementRow(context, item, file) } ?: return null
+            val source = if (readable ?: isReadableLocalFile(file)) reference else replacement
+            return ResolvedLocalMediaSource(source, item, song, Access.PLAYBACK_ONLY)
         }
 
         private fun pointsElsewhere(current: File?, file: File): Boolean {
@@ -83,7 +99,8 @@ class ResolvedLocalMediaSource private constructor(
             return runCatching { current.canonicalFile != file.canonicalFile }.getOrDefault(true)
         }
 
-        private fun absoluteLocalFile(reference: String): File? {
+        internal fun absoluteLocalFile(reference: String?): File? {
+            if (reference == null) return null
             if (!reference.startsWith('/') && !reference.toUri().authority.isNullOrEmpty()) return null
             return directFile(reference)?.takeIf { it.isAbsolute }
         }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.LocalPlaybackReferenceResolution
+import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
@@ -56,14 +57,34 @@ class LocalMediaStorePlaybackReferenceTest {
 
     @Test
     fun aReadableIdOwnedByAnotherFileDoesNotOverrideTheOriginal() = runBlocking {
-        withMediaStoreAudio { original, name ->
-            withMediaStoreAudio { reused, _ ->
+        withMediaStoreAudio(seconds = 117) { original, name ->
+            withMediaStoreAudio(seconds = 9) { reused, _ ->
                 val path = mediaPath(original)
                 val song = localSong(reused, name).copy(localFilePath = path, explicitLocalSourceReference = reused.toString())
                 val source = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, itemReadable = true))
                 assertEquals(path, source.reference)
                 assertNull(AudioDownloadManager.resolveLocalWriteUri(context, song, path, source))
                 assertDecodable(Uri.fromFile(File(source.reference)))
+
+                val title = name.substringBeforeLast('.')
+                val full = requireNotNull(LocalMediaSupport.inspect(context, song))
+                val metadata = requireNotNull(LocalMediaSupport.inspectMetadataOnly(context, song))
+                for (details in listOf(full, metadata)) {
+                    assertEquals(path, details.filePath)
+                    assertEquals(name, details.displayName)
+                    assertEquals(title, details.title)
+                }
+                assertTrue(full.durationMs in 116_000L..118_000L)
+
+                val hydrated = LocalAudioImportManager.hydrateLocalSongMetadata(context, song)
+                assertEquals(title, hydrated.name)
+                assertEquals(full.durationMs, hydrated.durationMs)
+                assertEquals(song.id, hydrated.id)
+                assertEquals(song.audioId, hydrated.audioId)
+                assertEquals(song.mediaUri, hydrated.mediaUri)
+                assertEquals(path, hydrated.localFilePath)
+                assertEquals(song.explicitLocalSourceReference, hydrated.explicitLocalSourceReference)
+                assertNull(AudioDownloadManager.resolveLocalWriteUri(context, hydrated, path, source))
             }
         }
     }
@@ -131,8 +152,8 @@ class LocalMediaStorePlaybackReferenceTest {
         }
     }
 
-    private suspend fun withMediaStoreAudio(block: suspend (Uri, String) -> Unit) {
-        val displayName = "neriplayer-playback-${UUID.randomUUID()}.wav"
+    private suspend fun withMediaStoreAudio(seconds: Int = 1, block: suspend (Uri, String) -> Unit) {
+        val displayName = "NeriPlayback${seconds}s${UUID.randomUUID().toString().take(8)}.wav"
         val resolver = context.contentResolver
         val uri = requireNotNull(
             resolver.insert(
@@ -146,7 +167,7 @@ class LocalMediaStorePlaybackReferenceTest {
             )
         )
         try {
-            requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(silentWav()) }
+            requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(silentWav(seconds)) }
             assertEquals(
                 1,
                 resolver.update(
@@ -179,9 +200,9 @@ class LocalMediaStorePlaybackReferenceTest {
         )
     }
 
-    private fun silentWav(): ByteArray {
+    private fun silentWav(seconds: Int): ByteArray {
         val sampleRate = 8_000
-        val pcm = ByteArray(sampleRate * 2)
+        val pcm = ByteArray(sampleRate * 2 * seconds)
         return ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray(Charsets.US_ASCII))
             putInt(36 + pcm.size)
