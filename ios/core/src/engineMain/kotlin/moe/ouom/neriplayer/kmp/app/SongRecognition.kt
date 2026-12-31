@@ -162,9 +162,11 @@ class SongRecognition internal constructor(
 
     private inner class OwnPlayer : RecognitionPlayer {
         override val shared: Boolean get() = player.isShared
-        override val wanted: Boolean get() = player.current.wantsToPlay
+
+        /** 停着的时候也可能马上要响：歌还在取，断网等着接上，或者挂断后要接着放。所以每次都要说一声 */
+        override val wanted: Boolean get() = true
         override val sounding: StateFlow<Boolean> get() = player.sounding
-        override fun pause() = player.pause()
+        override fun pause() = player.keepSilent()
     }
 
     private companion object {
