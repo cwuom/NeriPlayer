@@ -49,6 +49,25 @@ class ThemePreferenceSnapshotCacheTest {
     }
 
     @Test
+    fun `custom font path survives startup cache and clears cleanly`() {
+        persistThemePreferenceSnapshot(
+            context,
+            ThemePreferenceSnapshot(customFontPath = "/data/user/0/app/files/custom_font/font_1.ttf")
+        )
+
+        assertEquals(
+            ThemePreferenceSnapshot(customFontPath = "/data/user/0/app/files/custom_font/font_1.ttf"),
+            readThemePreferenceSnapshotSync(context)
+        )
+
+        persistThemeCustomFontPath(context, null)
+        assertEquals(
+            ThemePreferenceSnapshot(customFontPath = null),
+            readThemePreferenceSnapshotSync(context)
+        )
+    }
+
+    @Test
     fun `partial cache on the main thread returns defaults and warms the cache`() = runTest {
         IsolatedSettingsDataStore.withEmptySettings(
             context,

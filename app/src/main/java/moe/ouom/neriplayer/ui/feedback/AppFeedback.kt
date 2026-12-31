@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import moe.ouom.neriplayer.ui.theme.AppFontLoader
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -373,7 +374,7 @@ object AppFeedback {
             text = message
             setTextColor(StyledToastTextColor)
             textSize = 14f
-            typeface = Typeface.DEFAULT
+            typeface = AppFontLoader.currentTypefaceOrNull() ?: Typeface.DEFAULT
             maxLines = 4
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false

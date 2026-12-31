@@ -177,6 +177,9 @@ import moe.ouom.neriplayer.ui.dialog.StoragePermissionPromptState
 import moe.ouom.neriplayer.ui.dialog.StoragePermissionStartupAudit
 import moe.ouom.neriplayer.ui.dialog.offerFromEvent
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.theme.LocalAppCustomFont
+import moe.ouom.neriplayer.ui.theme.rememberAppCustomFontState
+import moe.ouom.neriplayer.ui.theme.withFontFamily
 import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.ProvideLaidOutWindowInfo
@@ -503,6 +506,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 val followSystemDark by settingsRepository.followSystemDarkFlow.collectAsStateWithLifecycle(
                     initialValue = startupThemeSnapshot.followSystemDark
                 )
+                val customFontPath by settingsRepository.customFontPathFlow.collectAsStateWithLifecycle(
+                    initialValue = startupThemeSnapshot.customFontPath
+                )
+                val customFontState = rememberAppCustomFontState(customFontPath)
                 val startupDisclaimerFlow = remember(settingsRepository) {
                     settingsRepository.disclaimerAcceptedFlow.afterNowPlayingStyle(settingsRepository).catch { error ->
                         NPLogger.w("MainActivity", "启动免责声明状态读取失败，回退到未同意", error)
@@ -560,21 +567,23 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     }
                 }
 
-                NeriTheme(useDark = useDark, useDynamic = dynamicColor) {
-                    FocusRingRoot {
-                        StartupStageHost(
-                            startup = startup,
-                            startupLoadingStartedAtMs = startupLoadingStartedAtMs,
-                            startupContentReady = startupContentReady,
-                            disclaimerAccepted = disclaimerAccepted,
-                            startupOnboardingCompleted = startupOnboardingCompleted,
-                            startupSettingsReadTimedOut = startupSettingsReadTimedOut,
-                            pendingDisclaimerAccepted = pendingDisclaimerAccepted,
-                            onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
-                            useDark = useDark,
-                            nowPlayingVisibleState = nowPlayingVisibleState,
-                            onLanguageChanged = { selectedAppLanguage = it }
-                        )
+                CompositionLocalProvider(LocalAppCustomFont provides customFontState) {
+                    NeriTheme(useDark = useDark, useDynamic = dynamicColor) {
+                        FocusRingRoot {
+                            StartupStageHost(
+                                startup = startup,
+                                startupLoadingStartedAtMs = startupLoadingStartedAtMs,
+                                startupContentReady = startupContentReady,
+                                disclaimerAccepted = disclaimerAccepted,
+                                startupOnboardingCompleted = startupOnboardingCompleted,
+                                startupSettingsReadTimedOut = startupSettingsReadTimedOut,
+                                pendingDisclaimerAccepted = pendingDisclaimerAccepted,
+                                onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
+                                useDark = useDark,
+                                nowPlayingVisibleState = nowPlayingVisibleState,
+                                onLanguageChanged = { selectedAppLanguage = it }
+                            )
+                        }
                     }
                 }
             }
@@ -1793,7 +1802,7 @@ fun NeriTheme(
     }
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography(),
+        typography = Typography().withFontFamily(LocalAppCustomFont.current.fontFamily),
         content = content
     )
 }

@@ -88,4 +88,15 @@
     <string name="settings_nowplaying_dynamic_background_desc">Enable animated background in Now Playing</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Turn off Cover Blur first</string>
     <string name="settings_nowplaying_dynamic_background_required">Turn on Now Playing dynamic background first</string>
+    <string name="settings_custom_font">Custom app font</string>
+    <string name="settings_custom_font_desc">Choose a local TTF or OTF font file for the app UI</string>
+    <string name="settings_custom_font_default">System default</string>
+    <string name="settings_custom_font_reset">Reset to system default</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · The quick brown fox jumps over the lazy dog</string>
+    <string name="settings_custom_font_applied">Applied font: %1$s</string>
+    <string name="settings_custom_font_reset_done">Restored system default font</string>
+    <string name="settings_custom_font_error_format">Only TTF and OTF font files are supported</string>
+    <string name="settings_custom_font_error_too_large">Font file is too large (max 50 MB)</string>
+    <string name="settings_custom_font_error_invalid">Font file is invalid or corrupted</string>
+    <string name="settings_custom_font_error_io">Failed to read the font file. Please try again.</string>
 </resources>

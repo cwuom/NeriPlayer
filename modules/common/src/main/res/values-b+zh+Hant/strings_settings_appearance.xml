@@ -87,4 +87,15 @@
     <string name="settings_nowplaying_dynamic_background_desc">控制正在播放頁面的動態背景效果</string>
     <string name="settings_nowplaying_disable_cover_blur_required">需關閉模糊封面背景</string>
     <string name="settings_nowplaying_dynamic_background_required">需先開啟正在播放動態背景</string>
+    <string name="settings_custom_font">自訂應用程式字型</string>
+    <string name="settings_custom_font_desc">選擇本機 TTF 或 OTF 字型檔案套用於介面顯示</string>
+    <string name="settings_custom_font_default">系統預設</string>
+    <string name="settings_custom_font_reset">恢復系統預設字型</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · 音樂與文字，皆可自訂</string>
+    <string name="settings_custom_font_applied">已套用字型：%1$s</string>
+    <string name="settings_custom_font_reset_done">已恢復系統預設字型</string>
+    <string name="settings_custom_font_error_format">僅支援 TTF 或 OTF 字型檔案</string>
+    <string name="settings_custom_font_error_too_large">字型檔案過大，請選擇 50 MB 以內的檔案</string>
+    <string name="settings_custom_font_error_invalid">字型檔案無法解析或已損毀</string>
+    <string name="settings_custom_font_error_io">讀取字型檔案失敗，請重試</string>
 </resources>

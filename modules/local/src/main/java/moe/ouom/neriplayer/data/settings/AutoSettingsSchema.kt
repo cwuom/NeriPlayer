@@ -375,6 +375,32 @@ object AutoSettingsSchema {
             descriptionRes = CoreCommonR.string.settings_ui_style_desc,
             icon = AutoSettingIcon.Palette
         )
+
+        @AutoSetting(
+            key = "custom_font_path",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 50,
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.KeyOnly,
+            exportable = false
+        )
+        val customFontPath = autoSetting(
+            titleRes = CoreCommonR.string.settings_custom_font,
+            descriptionRes = CoreCommonR.string.settings_custom_font_desc,
+            icon = AutoSettingIcon.FormatSize
+        )
+
+        @AutoSetting(
+            key = "custom_font_name",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 51,
+            ui = SettingUiType.None,
+            access = SettingAccessMode.KeyOnly,
+            exportable = false
+        )
+        val customFontName = Unit
     }
 
     /*

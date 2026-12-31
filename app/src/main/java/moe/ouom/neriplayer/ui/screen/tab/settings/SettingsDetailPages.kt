@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.settings.background.BackgroundImageStorage
+import moe.ouom.neriplayer.data.settings.font.AppFontStorage
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -25,8 +26,10 @@ import moe.ouom.neriplayer.ui.screen.mod.rememberModsPageState
 import moe.ouom.neriplayer.ui.screen.server.MusicServerSettingsContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.about.settingsAboutPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.BackgroundImagePickerPort
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.CustomFontPickerPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsBackgroundImageDraft
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsBackgroundImagePicker
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsCustomFontPicker
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthController
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsLoginExpandedContent
@@ -39,6 +42,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.backup.rememberSettingsBackupT
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.settingsBackupPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.cards.SettingsBackgroundImageControls
 import moe.ouom.neriplayer.ui.screen.tab.settings.cards.SettingsCardContext
+import moe.ouom.neriplayer.ui.screen.tab.settings.cards.SettingsCustomFontControls
 import moe.ouom.neriplayer.ui.screen.tab.settings.cards.SettingsDialogState
 import moe.ouom.neriplayer.ui.screen.tab.settings.cards.UsbExclusivePlaybackSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.cards.rememberSettingsDialogState
@@ -122,6 +126,7 @@ internal fun rememberSettingsDetailPages(
             dialogs = rememberSettingsDialogState(),
             homeStart = rememberHomeStart(bindings),
             background = rememberBackgroundImageControls(bindings, scope),
+            customFont = rememberCustomFontControls(bindings, scope, message.show),
             downloadDirectory = downloadDirectory,
             storage = storage,
             onOpenDownloadManager = onOpenDownloadManager
@@ -174,6 +179,33 @@ private fun rememberBackgroundImageControls(
             scope.launch {
                 BackgroundImageStorage.deleteManagedBackground(context, background.backgroundImageUri)
                 onImageChange(null)
+            }
+        }
+    )
+}
+
+@Composable
+private fun rememberCustomFontControls(
+    bindings: AppSettingsHostBindings,
+    scope: CoroutineScope,
+    onShowMessage: (String) -> Unit
+): SettingsCustomFontControls {
+    val context = LocalContext.current
+    val visual = bindings.state.appearance.visualBackground
+    val onCustomFontChange = bindings.appearanceActions.onCustomFontChange
+    return SettingsCustomFontControls(
+        onPick = rememberSettingsCustomFontPicker(
+            CustomFontPickerPort(
+                previousPath = visual.customFontPath,
+                onCustomFontChange = onCustomFontChange,
+                onShowMessage = onShowMessage
+            )
+        ),
+        onClear = {
+            scope.launch {
+                AppFontStorage.deleteManagedFont(context, visual.customFontPath)
+                onCustomFontChange(null, null)
+                onShowMessage(context.getString(moe.ouom.neriplayer.common.R.string.settings_custom_font_reset_done))
             }
         }
     )

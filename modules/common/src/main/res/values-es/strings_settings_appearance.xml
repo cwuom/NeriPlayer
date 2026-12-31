@@ -87,4 +87,15 @@
     <string name="settings_nowplaying_dynamic_background_desc">Fondo animado en la reproducción</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Desactiva antes la portada desenfocada</string>
     <string name="settings_nowplaying_dynamic_background_required">Activa antes el fondo dinámico</string>
+    <string name="settings_custom_font">Fuente personalizada de la app</string>
+    <string name="settings_custom_font_desc">Elige un archivo TTF u OTF local para la interfaz de la app</string>
+    <string name="settings_custom_font_default">Predeterminada del sistema</string>
+    <string name="settings_custom_font_reset">Restablecer fuente del sistema</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · El veloz murciélago hindú comía feliz cardillo y kiwi</string>
+    <string name="settings_custom_font_applied">Fuente aplicada: %1$s</string>
+    <string name="settings_custom_font_reset_done">Fuente predeterminada del sistema restablecida</string>
+    <string name="settings_custom_font_error_format">Solo se admiten archivos de fuente TTF y OTF</string>
+    <string name="settings_custom_font_error_too_large">El archivo de fuente es demasiado grande (máx. 50 MB)</string>
+    <string name="settings_custom_font_error_invalid">El archivo de fuente no es válido o está dañado</string>
+    <string name="settings_custom_font_error_io">No se pudo leer el archivo de fuente. Inténtalo de nuevo.</string>
 </resources>

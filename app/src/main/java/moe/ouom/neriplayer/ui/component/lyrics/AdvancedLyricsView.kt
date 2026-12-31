@@ -194,25 +194,28 @@ private fun AdvancedLyricsList(
     onSeekTo: (Long) -> Unit
 ) {
     val lineSpacingScale = LocalLyricLineSpacingScale.current
+    val baseTranslationTextStyle = LocalTextStyle.current
+    val lyricFontFamily = baseTranslationTextStyle.fontFamily
     val normalFontSize = scaledLyricFontSize(baseFontSizeSp, lyricFontScale).sp
     val accompanimentFontSize = scaledLyricFontSize(baseFontSizeSp * 0.62f, lyricFontScale).sp
-    val normalTextStyle = remember(normalFontSize) {
+    val normalTextStyle = remember(normalFontSize, lyricFontFamily) {
         TextStyle(
             fontSize = normalFontSize,
             fontWeight = FontWeight.Bold,
+            fontFamily = lyricFontFamily,
             textMotion = TextMotion.Animated,
             lineHeight = (normalFontSize.value * 1.18f).sp
         )
     }
-    val accompanimentTextStyle = remember(accompanimentFontSize) {
+    val accompanimentTextStyle = remember(accompanimentFontSize, lyricFontFamily) {
         TextStyle(
             fontSize = accompanimentFontSize,
             fontWeight = FontWeight.SemiBold,
+            fontFamily = lyricFontFamily,
             textMotion = TextMotion.Animated,
             lineHeight = (accompanimentFontSize.value * 1.12f).sp
         )
     }
-    val baseTranslationTextStyle = LocalTextStyle.current
     val translationTextStyle = remember(
         baseTranslationTextStyle,
         baseFontSizeSp,

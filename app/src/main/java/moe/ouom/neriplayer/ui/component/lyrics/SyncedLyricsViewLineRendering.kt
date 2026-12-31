@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.lyrics.parser.calculateLineProgress
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import moe.ouom.neriplayer.ui.theme.LocalAppCustomFont
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -335,7 +336,13 @@ private fun measureLyricInkMetrics(
     )
 }
 
-private fun resolveLyricFontTypeface(fontWeight: FontWeight): Typeface {
+private fun resolveLyricFontTypeface(
+    fontWeight: FontWeight,
+    customTypeface: Typeface? = null
+): Typeface {
+    if (customTypeface != null) {
+        return Typeface.create(customTypeface, fontWeight.weight, false)
+    }
     return if (fontWeight >= FontWeight.Medium) {
         Typeface.create("sans-serif-medium", Typeface.NORMAL)
     } else {
@@ -432,23 +439,25 @@ private fun LyricTranslationText(
     isLyricsPage: Boolean
 ) {
     val density = LocalDensity.current
+    val customTypeface = LocalAppCustomFont.current.typeface
     val translationGap = remember(
         lyricText,
         text,
         lyricFontSize,
         fontSize,
         isLyricsPage,
-        density.fontScale
+        density.fontScale,
+        customTypeface
     ) {
         val lyricMetrics = measureLyricInkMetrics(
             text = lyricText,
             fontSize = lyricFontSize,
-            typeface = resolveLyricFontTypeface(FontWeight.Medium)
+            typeface = resolveLyricFontTypeface(FontWeight.Medium, customTypeface)
         )
         val translationMetrics = measureLyricInkMetrics(
             text = text,
             fontSize = fontSize,
-            typeface = resolveLyricFontTypeface(FontWeight.Normal)
+            typeface = resolveLyricFontTypeface(FontWeight.Normal, customTypeface)
         )
         resolveLyricTranslationGap(
             lyricFontSize = lyricFontSize,

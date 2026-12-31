@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.settings.bootstrap.synchronizeBootstrapSettingsSnapshot
 import moe.ouom.neriplayer.data.settings.playback.persistPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.appearance.persistThemePreferenceSnapshot
+import moe.ouom.neriplayer.data.settings.font.AppFontStorage
 import moe.ouom.neriplayer.data.settings.navigation.synchronizeStartDestinationSnapshot
 import moe.ouom.neriplayer.mod.disableAllModsOffline
 
@@ -43,6 +44,7 @@ internal class SafeModeResetActions(
                 }
             }
             persistThemePreferenceSnapshot(appContext, ThemePreferenceSnapshot())
+            AppFontStorage.clearAllManagedFonts(appContext)
             synchronizeBootstrapSettingsSnapshot(appContext)
             persistPlaybackPreferenceSnapshot(appContext, PlaybackPreferenceSnapshot())
         }

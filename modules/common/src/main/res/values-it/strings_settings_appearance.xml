@@ -87,4 +87,15 @@
     <string name="settings_nowplaying_dynamic_background_desc">Sfondo animato in In riproduzione</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Disattiva prima la copertina sfocata</string>
     <string name="settings_nowplaying_dynamic_background_required">Attiva prima lo sfondo dinamico</string>
+    <string name="settings_custom_font">Font personalizzato dell\'app</string>
+    <string name="settings_custom_font_desc">Scegli un file di font TTF o OTF locale per l\'interfaccia dell\'app</string>
+    <string name="settings_custom_font_default">Predefinito di sistema</string>
+    <string name="settings_custom_font_reset">Ripristina font di sistema</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · Ma la volpe col suo balzo ha raggiunto il quieto Fido</string>
+    <string name="settings_custom_font_applied">Font applicato: %1$s</string>
+    <string name="settings_custom_font_reset_done">Font predefinito di sistema ripristinato</string>
+    <string name="settings_custom_font_error_format">Sono supportati solo file di font TTF e OTF</string>
+    <string name="settings_custom_font_error_too_large">Il file di font è troppo grande (max 50 MB)</string>
+    <string name="settings_custom_font_error_invalid">Il file di font non è valido o è danneggiato</string>
+    <string name="settings_custom_font_error_io">Impossibile leggere il file di font. Riprova.</string>
 </resources>

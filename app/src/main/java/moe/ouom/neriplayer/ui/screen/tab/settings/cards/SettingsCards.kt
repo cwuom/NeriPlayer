@@ -32,6 +32,7 @@ internal class SettingsCardContext(
     val dialogs: SettingsDialogState,
     val homeStart: SettingsHomeStartPresentation,
     val background: SettingsBackgroundImageControls,
+    val customFont: SettingsCustomFontControls,
     val downloadDirectory: DownloadDirectoryStoragePort,
     val storage: SettingsStorageControls,
     val onOpenDownloadManager: () -> Unit
@@ -39,6 +40,11 @@ internal class SettingsCardContext(
 
 internal class SettingsBackgroundImageControls(
     val draft: SettingsBackgroundImageDraft,
+    val onPick: () -> Unit,
+    val onClear: () -> Unit
+)
+
+internal class SettingsCustomFontControls(
     val onPick: () -> Unit,
     val onClear: () -> Unit
 )
