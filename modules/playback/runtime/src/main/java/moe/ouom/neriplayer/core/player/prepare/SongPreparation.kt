@@ -6,6 +6,7 @@ import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -45,12 +46,12 @@ class SongPreparationController internal constructor(
         scope.launch { queue.load() }
     }
 
-    fun start(songs: List<SongItem>, items: Set<PrepareItem>) {
-        if (songs.isEmpty() || items.isEmpty()) return
-        scope.launch {
-            queue.add(songs.map { PrepareTask(it, items) })
-            schedule.start()
-        }
+    /** 排好以后告诉调用方排上了几首；等的那一边不在了也会排完 */
+    suspend fun start(songs: List<SongItem>, items: Set<PrepareItem>): PrepareAdmission {
+        if (songs.isEmpty() || items.isEmpty()) return PrepareAdmission(accepted = 0, refused = 0)
+        return scope.async {
+            queue.add(songs.map { PrepareTask(it, items) }).also { schedule.start() }
+        }.await()
     }
 
     fun resume() {

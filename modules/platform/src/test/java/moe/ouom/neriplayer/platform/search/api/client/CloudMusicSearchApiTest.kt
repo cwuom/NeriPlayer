@@ -5,6 +5,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
 import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseAbroadCipherTest
@@ -17,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
@@ -73,7 +75,9 @@ class CloudMusicSearchApiTest {
     fun `lyric failure preserves song details`() = runTest {
         `when`(netease.getCookies()).thenReturn(emptyMap())
         lyricStatus = 503
-        val result = CloudMusicSearchApi(netease, client).getSongInfo("12")
+        val attempt = LyricLoadFailure.attempt { CloudMusicSearchApi(netease, client).getSongInfo("12") }
+        val result = attempt.result
+        assertTrue("whoever wants the lyrics can tell", attempt.hasFailed)
         assertEquals("Signal", result.songName)
         assertNull(result.lyric)
         assertNull(result.translatedLyric)

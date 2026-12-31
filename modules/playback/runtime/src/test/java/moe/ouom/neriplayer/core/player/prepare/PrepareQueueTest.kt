@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.TypeAdapter
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,9 +140,29 @@ class PrepareQueueTest {
     fun `the list stops at its limit`() {
         val queue = PrepareQueue(PrepareQueueFiles(directory, Gson()), limit = 2)
 
-        queue.add(tasks(1, 2, 3))
-
+        assertEquals(PrepareAdmission(accepted = 2, refused = 1), queue.add(tasks(1, 2, 3)))
         assertEquals(2, queue.progress.value.total)
+
+        assertEquals("they are in the list already", PrepareAdmission(accepted = 2, refused = 0), queue.add(tasks(1, 2, 2)))
+        assertEquals(PrepareAdmission(accepted = 0, refused = 2), queue.add(tasks(3, 4)))
+        assertEquals(PrepareAdmission(accepted = 1, refused = 1), queue.add(tasks(4, 1)))
+    }
+
+    @Test
+    fun `whoever starts songs hears how many got in, and the work is scheduled`() = runTest {
+        var starts = 0
+        val schedule = object : PrepareSchedule {
+            override fun start() { starts++ }
+            override fun cancel() = Unit
+        }
+        val controller = SongPreparationController(PrepareQueue(PrepareQueueFiles(directory, Gson()), limit = 2), schedule, backgroundScope)
+        val songs = tasks(1, 2, 3).map { it.song }
+
+        assertEquals(PrepareAdmission(accepted = 0, refused = 0), controller.start(songs, emptySet()))
+        assertEquals("nothing was asked for", 0, starts)
+
+        assertEquals(PrepareAdmission(accepted = 2, refused = 1), controller.start(songs, setOf(PrepareItem.MOOD)))
+        assertEquals(1 to 2, starts to controller.progress.value.total)
     }
 
     @Test

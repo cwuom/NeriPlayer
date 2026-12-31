@@ -13,14 +13,17 @@ import java.io.IOException
  * 自动预处理看过哪些歌。没有它，每次都要重新取一遍几千首歌的歌词，才知道哪些已经算好
  *
  * 一首一行，同一首后写的算数。写到一半断掉的那行读不出来，最多多看一次。
- * 每一项后面跟着算它的版本，模型或算法换了以后会重做
+ * 每一项后面跟着算它的版本，模型或算法换了以后会重做。不是和这一行同一天算好的，再跟着它自己的日子
  */
 internal class AutoPrepareLog(
     private val file: File,
     /** 这一项的结果存满以后删到了哪一天，那天和更早做的可能已经不在了；没有删过时为空 */
     private val evictedUntilDay: (PrepareItem) -> Long? = { null }
 ) {
-    private class Entry(val items: Map<PrepareItem, String>, val day: Long, val failed: Boolean)
+    private class Result(val version: String, val day: Long)
+
+    /** [day] 是最近一次做这首歌的日子，前面算好的几项可能更早 */
+    private class Entry(val items: Map<PrepareItem, Result>, val day: Long, val failed: Boolean)
 
     private val entries: LinkedHashMap<String, Entry> by lazy(LazyThreadSafetyMode.NONE) { read() }
 
@@ -29,16 +32,17 @@ internal class AutoPrepareLog(
     fun missing(song: String, wanted: Map<PrepareItem, String>, today: Long): Map<PrepareItem, String> {
         val entry = entries[song] ?: return wanted
         if (entry.failed && today - entry.day !in 0 until RETRY_DAYS) return wanted
-        // 今天刚看过的不再看，删到今天时等明天
         return wanted.filter { (item, version) ->
-            entry.items[item] != version || entry.day < today && entry.day <= (evictedUntilDay(item) ?: Long.MIN_VALUE)
+            val result = entry.items[item]
+            // 今天刚算好的不再算，删到今天时等明天
+            result?.version != version || result.day < today && result.day <= (evictedUntilDay(item) ?: Long.MIN_VALUE)
         }
     }
 
     @Synchronized
     fun remember(song: String, items: Map<PrepareItem, String>, today: Long, failed: Boolean) {
         val before = entries.remove(song)?.takeUnless { it.failed }?.items.orEmpty()
-        val entry = Entry(before + items, today, failed)
+        val entry = Entry(before + items.mapValues { Result(it.value, today) }, today, failed)
         entries[song] = entry
         saving {
             file.parentFile?.mkdirs()
@@ -72,7 +76,7 @@ internal class AutoPrepareLog(
             val day = parts.getOrNull(1)?.toLongOrNull()
             if (parts.size == COLUMNS && day != null) {
                 found.remove(parts[0])
-                found[parts[0]] = Entry(parts[3].items(), day, failed = parts[2] == FAILED)
+                found[parts[0]] = Entry(parts[3].items(day), day, failed = parts[2] == FAILED)
             }
         }
         if (lines.size > found.size + SPARE_LINES || found.size > MAX_ENTRIES) compact(found)
@@ -84,11 +88,17 @@ internal class AutoPrepareLog(
         saving { file.writeTextAtomically(found.entries.joinToString("\n") { (song, entry) -> entry.encoded(song) }) }
     }
 
-    private fun Entry.encoded(song: String) = listOf(song, day, if (failed) FAILED else DONE, items.entries.joinToString(",") { (item, version) -> "$item$VERSION_MARK$version" }).joinToString(" ")
+    private fun Entry.encoded(song: String): String {
+        val results = items.entries.joinToString(",") { (item, result) ->
+            listOfNotNull(item, result.version, result.day.takeIf { it != day }).joinToString(MARK)
+        }
+        return listOf(song, day, if (failed) FAILED else DONE, results).joinToString(" ")
+    }
 
-    private fun String.items(): Map<PrepareItem, String> = split(',').mapNotNull { stored ->
-        val item = PrepareItem.entries.firstOrNull { it.name == stored.substringBefore(VERSION_MARK) }
-        item?.let { it to stored.substringAfter(VERSION_MARK, "") }
+    private fun String.items(day: Long): Map<PrepareItem, Result> = split(',').mapNotNull { stored ->
+        val parts = stored.split(MARK)
+        val item = PrepareItem.entries.firstOrNull { it.name == parts[0] }
+        item?.let { it to Result(parts.getOrElse(1) { "" }, parts.getOrNull(2)?.toLongOrNull() ?: day) }
     }.toMap()
 
     /** 存不下时只是下次再看一遍 */
@@ -103,7 +113,7 @@ internal class AutoPrepareLog(
         const val DONE = "done"
         const val FAILED = "failed"
         const val COLUMNS = 4
-        const val VERSION_MARK = "@"
+        const val MARK = "@"
         const val RETRY_DAYS = 7L
         const val MAX_ENTRIES = 10_000
         const val SPARE_LINES = 1_000

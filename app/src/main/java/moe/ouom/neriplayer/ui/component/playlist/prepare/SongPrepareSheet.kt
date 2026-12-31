@@ -36,9 +36,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
+import moe.ouom.neriplayer.core.player.prepare.PrepareAdmission
 import moe.ouom.neriplayer.core.player.prepare.PrepareHold
 import moe.ouom.neriplayer.core.player.prepare.PrepareItem
 import moe.ouom.neriplayer.core.player.prepare.PrepareProgress
@@ -66,6 +68,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.curation.localCurationMaxHeight
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.R as AppR
 
 /** 选好要提前算哪几项，排进后台；已经有名单在做时，上面显示做到哪了 */
@@ -110,17 +113,17 @@ private fun rememberSpatialPrepareSetup(): SpatialPrepareSetup? {
 
 @Immutable
 internal class SongPrepareActions(
-    val onStart: (Set<PrepareItem>) -> Unit,
+    val onStart: suspend (Set<PrepareItem>) -> PrepareAdmission,
+    /** 选中的歌全排上了 */
+    val onStarted: () -> Unit,
     val onPause: () -> Unit,
     val onResume: () -> Unit,
     val onClear: () -> Unit
 )
 
 private fun SongPreparationController.actions(songs: List<SongItem>, onStarted: () -> Unit) = SongPrepareActions(
-    onStart = {
-        start(songs, it)
-        onStarted()
-    },
+    onStart = { start(songs, it) },
+    onStarted = onStarted,
     onPause = ::pause,
     onResume = ::resume,
     onClear = ::clear
@@ -135,6 +138,9 @@ internal fun SongPrepareContent(
     actions: SongPrepareActions,
     onModelAction: (WordAlignmentAction) -> Unit
 ) {
+    val scope = rememberStorageSafeScope()
+    // 没全排上时留在这里说明，选中的歌也都留着
+    var admission by remember(songs) { mutableStateOf<PrepareAdmission?>(null) }
     var lyrics by rememberSaveable { mutableStateOf(true) }
     var mood by rememberSaveable { mutableStateOf(true) }
     // 没碰过时跟着设置走：没开的话，算了也听不到
@@ -168,13 +174,28 @@ internal fun SongPrepareContent(
                 }
             }
             Note(stringResource(CoreCommonR.string.song_prepare_intro))
-            if (songs > progress.room) Note(stringResource(CoreCommonR.string.song_prepare_limit, progress.room))
+            roomNote(songs, progress, admission.takeIf { progress.active })?.let { Note(it) }
         }
         // 名单满了也能按：已经在排队的歌还可以补上新选的项目
-        HapticButton(onClick = { actions.onStart(chosen) }, enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+        val start: () -> Unit = {
+            scope.launch {
+                val result = actions.onStart(chosen)
+                if (result.refused > 0) admission = result else actions.onStarted()
+            }
+        }
+        HapticButton(onClick = start, enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(CoreCommonR.string.song_prepare_start))
         }
     }
+}
+
+/** 名单装不下选中的歌时说什么 */
+@Composable
+private fun roomNote(songs: Int, progress: PrepareProgress, admission: PrepareAdmission?): String? = when {
+    admission != null && admission.accepted > 0 -> stringResource(CoreCommonR.string.song_prepare_partly_added, admission.accepted)
+    admission != null || songs > 0 && progress.room == 0 -> stringResource(CoreCommonR.string.song_prepare_full)
+    songs > progress.room -> stringResource(CoreCommonR.string.song_prepare_limit, progress.room)
+    else -> null
 }
 
 private val LyricAlignSetup.installed: Boolean get() = install == KaraokeInstallState.Installed

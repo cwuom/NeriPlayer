@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
+import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.lyrics.matching.isAmllDurationCompatible
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllResolvedLyrics
 import moe.ouom.neriplayer.data.model.SongItem
@@ -40,7 +41,7 @@ object AmllLyricsResolver {
             amllTtmlClient.searchLyrics(trackName, artistName)
         }.onFailure { error ->
             NPLogger.fallback("NERI-PlayerManager", "AMLL lyrics search failed: song='$trackName', artist='$artistName'", error)
-        }.getOrDefault(emptyList())
+        }.getOrElse { LyricLoadFailure.note(instead = emptyList()) }
             .take(MAX_SEARCH_CANDIDATES)
         if (results.isEmpty()) {
             NPLogger.d(
@@ -79,7 +80,7 @@ object AmllLyricsResolver {
             amllTtmlClient.getLyrics(result)
         }.onFailure { error ->
             NPLogger.fallback("NERI-PlayerManager", "AMLL raw lyric request failed: song='$trackName', source=search:${result.file}", error)
-        }.getOrNull()
+        }.getOrElse { LyricLoadFailure.note(instead = null) }
         if (lyrics == null) {
             NPLogger.d(
                 "NERI-PlayerManager",

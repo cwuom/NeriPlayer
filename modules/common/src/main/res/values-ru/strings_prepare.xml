@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">Ждут Wi-Fi: %1$d</string>
     <string name="song_prepare_failed">Не удалось прочитать: %1$d</string>
     <string name="song_prepare_limit">Добавляются только первые песни, не больше %1$d</string>
+    <string name="song_prepare_partly_added">Список заполнен. Добавлено песен: %1$d</string>
+    <string name="song_prepare_full">Список заполнен. Повторите, когда часть песен будет готова</string>
     <string name="song_prepare_alignment_off">Пословный текст отключён в настройках. Включите его, чтобы увидеть результат.</string>
     <string name="settings_auto_prepare">Готовить песни во время зарядки</string>
     <string name="settings_auto_prepare_desc">При зарядке и подключении к Wi-Fi готовит недавно прослушанные песни, избранное и песни из плейлистов. Каждый день понемногу, а не всё сразу.</string>

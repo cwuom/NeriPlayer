@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.prepare
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.analysis.TrackFeatures
 import moe.ouom.neriplayer.core.player.audio.analysis.TrackInsightAnalyzer
@@ -20,6 +21,7 @@ import moe.ouom.neriplayer.data.model.insight.InsightParts
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** 要听哪一份 */
 internal class PrepareSource(
@@ -33,8 +35,8 @@ internal interface SongPreparePort {
     /** 认不出是哪份录音时为空 */
     suspend fun source(song: SongItem): PrepareSource?
 
-    /** 取一份最低音质，用完必须关闭 */
-    suspend fun fetch(song: SongItem): FetchedAudio?
+    /** 取一份最低音质，用完必须关闭。途中会一直问 [permitted]，不允许了就停下 */
+    suspend fun fetch(song: SongItem, permitted: () -> Boolean): FetchedAudio?
 
     /** 现在用的不是移动网络，也不按流量计费 */
     fun canDownload(): Boolean
@@ -59,14 +61,24 @@ internal class SongPreparer(
 
         suspend fun get(): TrackAudio? {
             (source.audio ?: fetched?.audio)?.let { return it }
-            if (port.canDownload()) fetched = port.fetch(song)
-            if (fetched == null) missed()
+            reading { permitted ->
+                if (permitted()) fetched = port.fetch(song, permitted)
+                fetched
+            }
             return fetched?.audio
         }
 
-        /** 有东西没取到。下载途中断了 Wi-Fi 的也要等网络，不能当作这首歌取不到 */
-        fun missed() {
-            if (!port.canDownload()) waitsForNetwork = true
+        /** 要用网络读的一样东西，没读到时返回空。途中 Wi-Fi 断过一下的也要等网络，不能当作这首歌取不到 */
+        suspend fun <T : Any> reading(read: suspend (permitted: () -> Boolean) -> T?): T? {
+            val interrupted = AtomicBoolean()
+            val permitted = { port.canDownload().also { if (!it) interrupted.set(true) } }
+            permitted()
+            val found = read(permitted)
+            if (found == null) {
+                permitted()
+                if (interrupted.get()) waitsForNetwork = true
+            }
+            return found
         }
 
         override fun close() {
@@ -118,8 +130,7 @@ internal class SongPreparer(
         alongside: ((Int) -> PcmConsumer<*>)?,
         audio: SharedAudio
     ): Boolean {
-        val lines = port.lyrics(song)
-        if (lines == null) audio.missed()
+        val lines = audio.reading { runCatchingNonCancellation { port.lyrics(song) }.onFailure(::failed).getOrNull() }
         return lines != null && lyrics.prepare(source.identity, lines, alongside, audio::get) != LyricPreparation.UNAVAILABLE
     }
 
