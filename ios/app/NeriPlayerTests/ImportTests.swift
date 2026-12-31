@@ -375,7 +375,7 @@ struct ImportTests {
     /// 平台上没有歌词，或者断着网根本问不到，都用下载时写进文件的那份
     @MainActor
     @Test func downloadedSongsShowTheirOwnLyricsOffline() async throws {
-        let local = LocalLibrary(core: makeCore(), root: library)
+        let core = makeCore(), local = LocalLibrary(core: core, root: library)
         let folder = try album("downloads", ["1.mp3": "A", "1.lrc": "[00:01.00]文件里的词"])
         let song = Song(
             platform: .netease, id: "1", title: "A", artist: "", album: "", durationMs: 60_000, coverUrl: nil, artists: [], albumId: nil,
@@ -394,6 +394,14 @@ struct ImportTests {
         #expect(try await words(online: "平台的词") == "平台的词")
         #expect(try await words(online: "") == "[00:01.00]文件里的词")
         #expect(try await words(online: nil) == "[00:01.00]文件里的词")
+        #expect(await local.downloadedLyrics(for: song)?.source == .netease, "以前下载的没有写是哪家的")
+
+        let tagged = folder.appending(path: "2.mp3"), frame = Data([0xff, 0xfb, 0x90, 0x64]) + Data(count: 413)
+        try (0..<200).reduce(into: Data()) { data, _ in data += frame }.write(to: tagged)
+        let tags = try await core.files.lyricTags(texts: LyricTexts(lyric: "[00:01.00]词", translation: "", romanization: "", source: .qq), opened: nil, isMp4: false)
+        #expect(try AudioTags.write(tags.map { .init(name: $0.name, value: $0.value) }, cover: nil, to: tagged))
+        local.downloaded = { _ in tagged }
+        #expect(await local.downloadedLyrics(for: song)?.source == .qq)
     }
 
     /// 扫描之后、动手之前，同一个位置换成了别的歌

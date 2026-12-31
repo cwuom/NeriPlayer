@@ -148,8 +148,10 @@ final class LocalLibrary {
 
     /// 下载的歌文件里也带着歌词。平台上的更全，没找到时才用它，断着网、清过缓存也还看得到
     func downloadedLyrics(for song: Song) async -> LyricTexts? {
-        guard song.isRemote, let url = await downloaded?(song) else { return nil }
-        return await LocalScanner.lyrics(at: url)
+        guard song.isRemote, let url = await downloaded?(song), let kept = await LocalScanner.lyrics(at: url) else { return nil }
+        // 以前下载的没有写是哪家的，网易云的歌大多就是它自己的
+        let source = (try? AudioTags.lyricSource(in: url)).flatMap { name in LyricSource.entries.first { $0.name == name } } ?? (song.platform == .netease ? .netease : nil)
+        return LyricTexts(lyric: kept.lyric, translation: kept.translation, romanization: kept.romanization, source: source)
     }
 
     /// 先按平时的办法取，平台上没有、或者连不上时，改用下载的文件里带的那份
