@@ -99,6 +99,23 @@ class LocalPlaylistBulkDurationTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `a verified MediaStore URI can supply missing duration without filesystem access`() = runTest {
+        val saved = indexed(1)
+        val format = MediaFormat.createAudioFormat("audio/raw", 8_000, 1).apply {
+            setLong(MediaFormat.KEY_DURATION, 117_000_000L)
+        }
+        ShadowMediaExtractor.addTrack(DataSource.toDataSource(saved.mediaUri), format, byteArrayOf())
+        doAnswer {
+            MatrixCursor(arrayOf("_id", "duration", "_data")).apply {
+                addRow(arrayOf<Any?>(1, null, saved.localFilePath))
+            }
+        }.`when`(resolver).query(any(), any(), any(), any(), any())
+
+        assertEquals(listOf(saved.copy(durationMs = 117_000L)), refresh(listOf(saved)))
+        verify(resolver).query(any(), any(), any(), any(), any())
+    }
+
+    @Test
     fun `only a verified file URI with missing duration gets a track probe`() = runTest {
         val original = tempFolder.newFile("original song.wav")
         val first = indexed(1).copy(localFilePath = Uri.fromFile(original).toString())

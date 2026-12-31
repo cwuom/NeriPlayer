@@ -209,8 +209,10 @@ internal class LocalPlaylistMetadata(
             return hydrateLocalSongDurationMetadata(context, this)
         }
         if (duration > 0L) return copy(durationMs = duration)
-        val track = expected?.let { Uri.fromFile(File(it)) } ?: uri
-        val measured = inspectAudioTrackInfo(context, track)?.durationMs ?: return this
+        // 路径匹配只能确认歌曲身份，分区存储下可能只有媒体库地址能打开
+        val measured = inspectAudioTrackInfo(context, uri)?.durationMs
+            ?: expected?.let { inspectAudioTrackInfo(context, Uri.fromFile(File(it)))?.durationMs }
+            ?: return this
         return copy(durationMs = measured)
     }
 
