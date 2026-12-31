@@ -36,7 +36,7 @@ enum DeepLink {
         case "open":
             guard let link = query.first(where: { $0.name == "link" })?.value else { return }
             router.arrivals += 1
-            let arrival = router.arrivals, place = router.place
+            let arrival = router.arrivals, place = router.rememberPlace()
             // 又点了别的链接，或者自己去了别的页面，都不再跳了
             let isWanted = { turn == self.turn && arrival == router.arrivals && router.isStill(at: place) }
             app.perform {

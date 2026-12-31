@@ -77,6 +77,12 @@ final class Router {
     /// 屏幕变窄时自动挪了位置，挪之前和之后其实是同一页
     @ObservationIgnored private var carried: (from: [AnyHashable], to: [AnyHashable])?
 
+    /// 开始等网络之前记下现在在哪里。之前自动挪过的不算，不然等的时候自己走了同样的路，也会当成没动
+    func rememberPlace() -> [AnyHashable] {
+        carried = nil
+        return place
+    }
+
     /// 用户还停在 [earlier] 那里，没有自己去别处
     func isStill(at earlier: [AnyHashable]) -> Bool {
         let place = place
