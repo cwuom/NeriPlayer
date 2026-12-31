@@ -135,10 +135,10 @@ Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde, katlanabilir cihazlard
 | Cihazınız | Dosya adında arayacağınız |
 | :--- | :--- |
 | Son yılların telefon ve tabletleri | `arm64-v8a` |
-| Çok eski 32-bit telefonlar | `armeabi-v7a` |
+| Çok eski 32-bit telefonlar, birçok TV ve TV kutusu | `armeabi-v7a` |
 | Bilgisayardaki Android emülatörleri, Intel işlemcili Chromebook'lar | `x86_64`, olmazsa `x86` |
 
-Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkında → Uygulama güncellemeleri** bölümünü açın. Yeni özellikleri erken denemek için [diğer sürümlere](./docs/user-guide_TR.md#kurulum-ve-diğer-sürümler) bakın.
+Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkında → Uygulama güncellemeleri** bölümünü açın. GitHub'a ulaşılamıyorsa aynı sayfada üçüncü taraf bir proxy açabilirsiniz. Yeni özellikleri erken denemek için [diğer sürümlere](./docs/user-guide_TR.md#kurulum-ve-diğer-sürümler) bakın.
 
 **Bilgisayarda da çalışır.** Windows, macOS ve Linux sürümleri [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) sayfasındadır.
 
@@ -240,7 +240,7 @@ Oynatıcıdaki şarkı sözü düğmesine dokunun, bütün ekran sözlere kalsı
 - **Bir satıra dokunun, oradan çalsın**, basılı tutarsanız paylaşabilirsiniz
 - **Yazı boyutu ve satır aralığı size kalmış**: sözler ve çevirinin boyutu ayrı ayrı ayarlanır, satırları birbirinden uzaklaştırabilir veya yaklaştırabilirsiniz
 - **Sözler kendiliğinden bulunur**: tercihinize göre NetEase Cloud Music, Kugou, QQ Music, LRCLIB ve AMLL arasından seçilir. Yanlışsa başkasını seçebilir veya kendiniz düzenleyebilirsiniz
-- **Zamanlama kaymışsa**: elle kaydırın veya **Calibrate** düğmesine dokunun, telefon şarkıyı dinleyip hizalasın
+- **Zamanlama kaymışsa**: elle kaydırın veya **Kalibre et** düğmesine dokunun, telefon şarkıyı dinleyip hizalasın
 
 Yatay tutulan tablette kapak solda, sözlerin tamamı sağda durur. Sözler yüzen pencerede, durum çubuğunda ve araç ekranında da görünebilir.
 
