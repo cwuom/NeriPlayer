@@ -9,16 +9,13 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
@@ -29,6 +26,8 @@ import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
+import moe.ouom.neriplayer.core.download.manager.batch.BATCH_HOST_CLASS
+import moe.ouom.neriplayer.core.download.manager.batch.BatchHostShadow
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -62,7 +61,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], manifest = Config.NONE)
+// 真的宿主在这里没有后台任务可用，会一直在自己的协程里重试，用例结束后还去读已经换掉的数据库
+@Config(sdk = [28], manifest = Config.NONE, shadows = [BatchHostShadow::class], instrumentedPackages = [BATCH_HOST_CLASS])
 class DownloadQualityQuestionsTest {
     @get:Rule
     val directory = TemporaryFolder()
@@ -72,8 +72,7 @@ class DownloadQualityQuestionsTest {
     private val questions = DownloadQualityQuestions
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousManagerJobs = emptySet<Job>()
-    private var previousSnapshotJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
     private lateinit var context: Context
     private val connectivity = mock(ConnectivityManager::class.java)
     private val capabilities = mock(NetworkCapabilities::class.java)
@@ -82,8 +81,7 @@ class DownloadQualityQuestionsTest {
 
     @Before
     fun prepareFixture() {
-        previousManagerJobs = managerJobs()
-        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
+        backgroundWork = TestBackgroundWork()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val network = mock(Network::class.java)
         `when`(connectivity.activeNetwork).thenReturn(network)
@@ -126,19 +124,14 @@ class DownloadQualityQuestionsTest {
             setAsking(false)
             // 关着的时候问一次，上次选的音质就忘掉了，不带进下一个用例
             questions.ask(context, listOf(testSong(1L)), isBatch = false, DownloadQualityChoice.Ask)
-            withTimeout(5_000L) {
-                managerJobs().filterNot { it in previousManagerJobs }.forEach { it.cancelAndJoin() }
-                ManagedDownloadStorage.snapshotJobsForTest()
-                    .filterNot { it in previousSnapshotJobs }.toList().forEach { it.cancelAndJoin() }
-            }
-            // 这里没有能接活的后台任务，下载会一直等着再试，不清掉就会写进下一个用例的数据库
-            DownloadExecutionHosts.default.cancelAll(context, fixture.operationDao.findAll().map { it.operationId })
+            backgroundWork.cancelNew()
             val tasks = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
             manager.taskStore.removeDownloadTasks(tasks)
             tasks.keys.forEach(manager.executionState::dropArtifactLeaseForTest)
             AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(tasks.keys)
             manager.clearBatchDownloadPresentation()
         } finally {
+            BatchHostShadow.reset()
             DownloadHosts.replaceForTest(previousHosts)
             NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
@@ -439,8 +432,6 @@ class DownloadQualityQuestionsTest {
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(!mobile)
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(mobile)
     }
-
-    private fun managerJobs(): Set<Job> = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
 
     private companion object {
         const val TIMEOUT_MS = 15_000L
