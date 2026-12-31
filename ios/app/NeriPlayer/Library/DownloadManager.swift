@@ -19,6 +19,8 @@ final class DownloadManager {
         var state: State
         /// 自动下载的收藏，用户没点过，不能花流量
         var wifiOnly = false
+        /// 排着队时用户点过“用移动网络继续下载”。只管这一首，下完就没了，设置里的偏好不变
+        var overCellular = false
         var id: String { song.key }
     }
 
@@ -79,10 +81,10 @@ final class DownloadManager {
     private var isOnline = true
     private var isOnCellular = false
     var hold: Hold? { !isOnline ? .offline : isOnCellular && !settings.download.overCellular ? .wifiOnly : nil }
-    func hold(for entry: Entry) -> Hold? { hold ?? (isOnCellular && entry.wifiOnly ? .wifiOnly : nil) }
+    func hold(for entry: Entry) -> Hold? { !isOnline ? .offline : isOnCellular && !allowsCellular(entry) ? .wifiOnly : nil }
     /// 有歌只等着 Wi-Fi。收藏时自动下的那些有自己的限制，设置里放开了流量也不走
     var isWaitingForWifi: Bool { isOnline && pending.contains { !$0.state.isFailed && hold(for: $0) == .wifiOnly } }
-    private func allowsCellular(_ entry: Entry) -> Bool { settings.download.overCellular && !entry.wifiOnly }
+    private func allowsCellular(_ entry: Entry) -> Bool { entry.overCellular || settings.download.overCellular && !entry.wifiOnly }
 
     /// 在“文件”应用里看得到，方便拷出去
     nonisolated static let folderName = "Downloads"
@@ -129,7 +131,7 @@ final class DownloadManager {
             // 要会员、没版权这类原因重启也不会变，留在列表里等用户自己重试
             let failure = item.failure.flatMap { name in ErrorKind.entries.first { $0.name == name } }
             let state: State = running.contains(song.key) ? .running(0) : failure.map { .failed($0) } ?? .waiting
-            return Entry(song: song, encodedSong: item.song, state: state, wifiOnly: item.wifiOnly)
+            return Entry(song: song, encodedSong: item.song, state: state, wifiOnly: item.wifiOnly, overCellular: item.overCellular ?? false)
         } + pending
         let known = Set(pending.map(\.id))
         for (job, overCellular) in jobs where known.contains(job.key) {
@@ -154,6 +156,8 @@ final class DownloadManager {
     private struct SavedEntry: Codable {
         var song: String
         var wifiOnly: Bool
+        /// 旧版本存的没有
+        var overCellular: Bool?
         var failure: String?
     }
 
@@ -320,11 +324,10 @@ final class DownloadManager {
         cellularAllowanceChanged()
     }
 
-    /// 用户看着列表点了“用移动网络继续下载”，列表里排着的都放行
+    /// 用户看着列表点了“用移动网络继续下载”，列表里排着的都放行。以后再加的还照设置里的来
     func continueOverCellular() {
-        settings.download.overCellular = true
-        for index in pending.indices where pending[index].wifiOnly && !pending[index].state.isFailed {
-            pending[index].wifiOnly = false
+        for index in pending.indices where !pending[index].overCellular && !pending[index].state.isFailed {
+            pending[index].overCellular = true
             checkAllowance(pending[index], woken: true)
         }
         save()
@@ -389,7 +392,7 @@ final class DownloadManager {
     func startNext() {
         endRoundIfDone()
         // 不能下的时候留在队里：地址几分钟到几小时就过期，先解析好也没有用
-        guard isRestored, hold == nil else { return }
+        guard isRestored, isOnline else { return }
         while active.count < settings.download.parallel, let entry = pending.first(where: { $0.state == .waiting && active[$0.id] == nil && hold(for: $0) == nil }) {
             let turn = UUID()
             active[entry.id] = Attempt(id: turn)
@@ -642,7 +645,7 @@ final class DownloadManager {
         let entries = pending.map { entry in
             var failure: String?
             if case .failed(let kind) = entry.state, ![.offline, .timeout, .rateLimited, .unknown].contains(kind) { failure = kind.name }
-            return SavedEntry(song: entry.encodedSong, wifiOnly: entry.wifiOnly, failure: failure)
+            return SavedEntry(song: entry.encodedSong, wifiOnly: entry.wifiOnly, overCellular: entry.overCellular, failure: failure)
         }
         try? JSONEncoder().encode(entries).write(to: pendingFile, options: .atomic)
     }
