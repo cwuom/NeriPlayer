@@ -337,11 +337,51 @@ class DownloadQualityQuestionsTest {
     @Test
     fun `a platform that is not shown keeps its stored quality`() {
         val stored = DownloadAudioQualitySelection("exhigh", "high", "hires")
-        val last = DownloadAudioQualitySelection("standard", "low", "low", mapOf("com.example.demo" to "standard"))
-        assertEquals(stored.copy(neteaseQuality = "standard"), stored.withLast(last, listOf(DownloadQualityPlatform.Netease)))
+        val last = LastQualityPicks(DownloadQualityPlatform.entries.associateWith { "low" }, mapOf("com.example.demo" to "standard"))
+        fun suggested(last: LastQualityPicks, vararg shown: DownloadQualityPlatform) =
+            DownloadQualityRequest(1L, listOf(testSong(1L)), false, shown.toList(), emptyList(), stored).suggesting(last).suggested
+
+        assertEquals(stored.copy(neteaseQuality = "low"), suggested(last, DownloadQualityPlatform.Netease))
         assertEquals(stored.copy(youtubeQuality = "low", biliQuality = "low"),
-            stored.withLast(last, listOf(DownloadQualityPlatform.YouTube, DownloadQualityPlatform.Bilibili)))
-        assertEquals(stored, stored.withLast(null, DownloadQualityPlatform.entries))
+            suggested(last, DownloadQualityPlatform.YouTube, DownloadQualityPlatform.Bilibili))
+        assertEquals(stored, suggested(LastQualityPicks(), *DownloadQualityPlatform.entries.toTypedArray()))
+    }
+
+    @Test
+    fun `an answer for one source leaves the last answers for the others alone`() = runBlocking {
+        val stored = resolveDownloadAudioQualitySelection(context)
+        val netease = testSong(93_037L)
+        val bili = testSong(93_038L).copy(album = "bilibili")
+        suspend fun ask(vararg songs: SongItem): DownloadQualityRequest {
+            assertTrue(questions.ask(context, songs.toList(), isBatch = songs.size > 1, DownloadQualityChoice.Ask))
+            return questions.requests.value.last()
+        }
+
+        ask(netease).let { questions.answer(context, it, it.suggested.copy(neteaseQuality = "lossless")) }
+        val waiting = listOf(ask(bili), ask(netease, bili))
+        assertEquals(stored, waiting[0].suggested)
+        questions.answer(context, waiting[0], waiting[0].suggested.copy(biliQuality = "low"))
+
+        val both = stored.copy(neteaseQuality = "lossless", biliQuality = "low")
+        assertEquals("a question that was already waiting", listOf(both), questions.requests.value.map { it.suggested })
+        questions.dismiss(waiting[1])
+        assertEquals(stored.copy(neteaseQuality = "lossless"), ask(netease).suggested)
+        assertEquals(both, ask(netease, bili).suggested)
+    }
+
+    @Test
+    fun `an answer for one mod leaves the last answer for another mod alone`() {
+        val levels = listOf("one", "two").map { ModSourceLevels(it, it, listOf(ModLevelOption("low"), ModLevelOption("high")), "low") }
+        fun asking(vararg mods: ModSourceLevels) = DownloadQualityRequest(1L, emptyList(), true, emptyList(), mods.toList(), lossless)
+
+        val last = LastQualityPicks()
+            .with(asking(levels[0]), lossless.copy(modQualities = mapOf("one" to "high")))
+            .with(asking(levels[1]), lossless.copy(modQualities = mapOf("two" to "high")))
+
+        assertEquals(listOf("high", "high"), asking(*levels.toTypedArray()).suggesting(last).mods.map { it.current })
+        assertEquals("nothing is remembered for platforms that were not shown", lossless.copy(neteaseQuality = "exhigh"),
+            DownloadQualityRequest(2L, emptyList(), true, DownloadQualityPlatform.entries, emptyList(), lossless.copy(neteaseQuality = "exhigh"))
+                .suggesting(last).suggested)
     }
 
     @Test
@@ -421,7 +461,7 @@ class DownloadQualityQuestionsTest {
         questions.answer(context, nextQuestion(), lossless)
 
         assertEquals(
-            listOf(stored.copy(neteaseQuality = "lossless"), stored.copy(biliQuality = "hires")),
+            listOf(stored.copy(neteaseQuality = "lossless"), stored),
             questions.requests.value.map { it.suggested }
         )
     }
@@ -459,10 +499,10 @@ class DownloadQualityQuestionsTest {
         val levels = modLevelsOf(songs + testSong(2L), "exhigh", ModQualityUse.Stream) { mods }
         val asking = DownloadQualityRequest(1L, songs, true, emptyList(), levels, lossless)
 
-        assertEquals(levels, asking.suggesting(null).mods)
+        assertEquals(levels, asking.suggesting(LastQualityPicks()).mods)
         assertEquals(
             listOf("com.example.one" to "mod:master", "com.example.two" to "standard"),
-            asking.suggesting(lossless.copy(modQualities = last)).mods.map { it.modId to it.current }
+            asking.suggesting(LastQualityPicks(mods = last)).mods.map { it.modId to it.current }
         )
         assertEquals(listOf("com.example.one", "com.example.two", "com.example.plain").map { it to ModQualityUse.Stream }, asked)
         assertTrue(modLevelsOf(songs, "exhigh", ModQualityUse.Stream) { null }.isEmpty())
