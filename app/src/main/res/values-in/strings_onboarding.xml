@@ -246,5 +246,5 @@
     <string name="onboarding_prepare_desc">Diunduh dan dihitung sebelum diputar</string>
     <string name="onboarding_prepare_space_ample">Tersisa %1$s. Disarankan aktif.</string>
     <string name="onboarding_prepare_space_low">Tersisa %1$s. Unduhan otomatis butuh minimal %2$d GB.</string>
-    <string name="onboarding_prepare_auto_desc">Menghitung lirik dan suasana saat mengisi daya dan terhubung ke Wi-Fi. Hampir tidak memakan ruang.</string>
+    <string name="onboarding_prepare_auto_desc">Menganalisis suasana lagu saat mengisi daya dengan Wi-Fi, serta lirik kata per kata dan audio spasial jika aktif. Hampir tidak memakan ruang.</string>
 </resources>
