@@ -43,18 +43,27 @@ class SyncSnapshotBoundaryTest {
             assertEquals(null, sanitizeCoverUrlForSync(value))
         }
         for (value in listOf("C:", "c:song", "1:/a", "ab:/c", "ytmusic://video/a", "subsonic:1/a", "localhost/a")) assertFalse(value, isLocalMediaUri(value))
-        assertTrue(describesLocalFile("0|Album|local:D:\\a.flac", null))
-        assertTrue(describesLocalFile("0|Album|", "C:\\a.flac"))
-        assertFalse(describesLocalFile("7|netease|", "https://audio"))
-        for (key in listOf("0|A|B|local:D:\\a.flac", "0|Album|local:/home/me/a|b.flac")) assertTrue(key, describesLocalFile(key, null))
+        assertTrue(describesLocalFile("0|Album|", 0, "Album", "C:\\a.flac"))
+        assertFalse(describesLocalFile("7|netease|", 7, "netease", "https://audio"))
+        val leaked = mapOf(
+            "0|Album|local:D:\\a.flac" to "Album", "0|A|B|local:D:\\a.flac" to "A|B", "0|Album|local:/home/me/a|b.flac" to "Album",
+            "0|A|B|local:/home/me/a|b.flac" to "A|B", "0|Album|local:/home/me/a|" to "Album"
+        )
+        for ((key, album) in leaked) assertTrue(key, describesLocalFile(key, 0, album, null))
+        for (key in listOf("0|Album|local:D:\\a.flac", "0|Album|local:/home/me/a|b.flac")) assertTrue(key, describesLocalFile(key, 0, "renamed", null))
     }
 
     @Test
     fun `online songs of an album called local are not files`() {
-        for (key in listOf("42|local: Album|https://example.test/audio", "42|local: Album|", "42|A|local: B|https://example.test/audio", "42|AC|/DC|")) {
-            assertFalse(key, describesLocalFile(key, "https://example.test/audio"))
-            assertFalse(key, describesLocalFile(key, null))
+        val online = mapOf(
+            "42|local: Album|https://example.test/audio" to "local: Album", "42|local: Album|" to "local: Album",
+            "42|A|local: B|https://example.test/audio" to "A|local: B", "42|A|local: B|" to "A|local: B", "42|AC|/DC|" to "AC|/DC"
+        )
+        for ((key, album) in online) {
+            assertFalse(key, describesLocalFile(key, 42, album, "https://example.test/audio"))
+            assertFalse(key, describesLocalFile(key, 42, album, null))
         }
+        for (key in listOf("42|local: Album|https://example.test/audio", "42|local: Album|")) assertFalse(key, describesLocalFile(key, 42, "renamed", null))
     }
 
     @Test

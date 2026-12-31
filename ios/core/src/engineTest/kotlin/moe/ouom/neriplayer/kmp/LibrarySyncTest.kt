@@ -142,7 +142,9 @@ class LibrarySyncTest {
     fun pathsFromAnOldDesktopStayOnThisDevice() = runTest {
         val phone = Device("手机", clock).also { it.fill() }
         val paths = listOf("local:D:\\音乐\\甲.flac", "E:/music/b.mp3", "\\\\nas\\c.mp3")
-        val files = paths.mapIndexed { index, path -> SyncSong(id = 900L + index, name = "文件$index", artist = "甲", album = "专辑", mediaUri = path, addedAt = 9L + index) }
+        // 最后一首带着网易云的编号，在手机上认作网易云的歌，地址却是电脑上的
+        val files = paths.mapIndexed { index, path -> SyncSong(id = 900L + index, name = "文件$index", artist = "甲", album = "专辑", mediaUri = path, addedAt = 9L + index) } +
+            SyncSong(id = 950, name = "文件3", artist = "甲", album = "Netease", channelId = "netease", audioId = "950", mediaUri = "D:\\d.mp3", addedAt = 20)
         val first = files.first()
         val own = phone.sync.snapshot()
         val leaked = own.data.copy(
@@ -159,12 +161,12 @@ class LibrarySyncTest {
             listOf(SyncPlaybackStatBucket(identityKey = identity, dayStartAt = 0, name = "文件", totalListenMs = 9, playCount = 1, lastPlayedAt = time)), 0
         )
         val kept = phone.songsOf("跑步")
-        assertEquals(6, kept.size)
+        assertEquals(7, kept.size)
 
         repeat(2) {
             phone.sync.snapshot().use { sent ->
                 val text = sent.data.toString()
-                assertFalse(listOf("甲.flac", "b.mp3", "c.mp3").any { it in text }, text)
+                assertFalse(listOf("甲.flac", "b.mp3", "c.mp3", "d.mp3").any { it in text }, text)
                 assertEquals(1, sent.playback.openTracks().count())
                 assertEquals(1, sent.playback.openBuckets().count())
                 assertTrue(phone.sync.apply(sent, true, phone.sync.mutationVersion()))

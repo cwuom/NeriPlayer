@@ -18,13 +18,13 @@ import moe.ouom.neriplayer.data.sync.policy.sanitizeCoverUrlForSync
 object SyncPlaybackStatMapping {
     fun shouldSync(stat: TrackStat, host: SyncSanitizationHost): Boolean {
         return stat.localFilePath.isNullOrBlank() &&
-            !describesLocalFile(stat.identityKey, stat.mediaUri) &&
+            !describesLocalFile(stat.identityKey, stat.id, stat.album, stat.mediaUri) &&
             !host.isLocalSong(stat.album, stat.mediaUri, stat.albumId)
     }
 
     fun shouldSync(bucket: PlaybackStatBucket, host: SyncSanitizationHost): Boolean {
         return bucket.localFilePath.isNullOrBlank() &&
-            !describesLocalFile(bucket.identityKey, bucket.mediaUri) &&
+            !describesLocalFile(bucket.identityKey, bucket.id, bucket.album, bucket.mediaUri) &&
             !host.isLocalSong(bucket.album, bucket.mediaUri, bucket.albumId)
     }
 
@@ -81,11 +81,11 @@ object SyncPlaybackStatMapping {
         )
     }
 
-    private fun staysOnDevice(identityKey: String, mediaUri: String?): Boolean =
-        identityKey.isBlank() || describesLocalFile(identityKey, mediaUri)
+    private fun staysOnDevice(identityKey: String, id: Long, album: String, mediaUri: String?): Boolean =
+        identityKey.isBlank() || describesLocalFile(identityKey, id, album, mediaUri)
 
     fun sanitize(stat: SyncTrackStat, host: SyncSanitizationHost): SyncTrackStat? {
-        if (staysOnDevice(stat.identityKey, stat.mediaUri) || host.isLocalSong(stat.album, stat.mediaUri, stat.albumId)) return null
+        if (staysOnDevice(stat.identityKey, stat.id, stat.album, stat.mediaUri) || host.isLocalSong(stat.album, stat.mediaUri, stat.albumId)) return null
         val lastPlayedAt = stat.lastPlayedAt.coerceAtLeast(0L)
         val firstPlayedAt = stat.firstPlayedAt.coerceAtLeast(0L).let {
             if (lastPlayedAt > 0L && (it == 0L || it > lastPlayedAt)) lastPlayedAt else it
@@ -106,7 +106,7 @@ object SyncPlaybackStatMapping {
     }
 
     fun sanitize(bucket: SyncPlaybackStatBucket, host: SyncSanitizationHost): SyncPlaybackStatBucket? {
-        if (staysOnDevice(bucket.identityKey, bucket.mediaUri) || host.isLocalSong(bucket.album, bucket.mediaUri, bucket.albumId)) return null
+        if (staysOnDevice(bucket.identityKey, bucket.id, bucket.album, bucket.mediaUri) || host.isLocalSong(bucket.album, bucket.mediaUri, bucket.albumId)) return null
         val lastPlayedAt = bucket.lastPlayedAt.coerceAtLeast(0L)
         val firstPlayedAt = bucket.firstPlayedAt.coerceAtLeast(0L).let {
             if (lastPlayedAt > 0L && (it == 0L || it > lastPlayedAt)) lastPlayedAt else it

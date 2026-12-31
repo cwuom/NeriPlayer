@@ -17,11 +17,15 @@ private fun hasDriveLetter(path: String): Boolean =
     path.length > 2 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') && path[0].uppercaseChar() in 'A'..'Z'
 
 /** 桌面端把本地歌曲的路径也写进统计的身份键，光看地址认不全 */
-fun describesLocalFile(identityKey: String, mediaUri: String?): Boolean =
-    isLocalMediaUri(mediaUri) || holdsLocalFile(identityKey)
+fun describesLocalFile(identityKey: String, id: Long, album: String, mediaUri: String?): Boolean =
+    isLocalMediaUri(mediaUri) || holdsLocalFile(identityKey, "$id|$album|")
 
-/** 身份键是“编号|专辑|地址”，专辑名和文件名里都可能有竖线。专辑叫 local: 什么的在线歌曲不能算进来，它末尾是网址或空的 */
-private fun holdsLocalFile(identityKey: String): Boolean {
+/**
+ * 身份键是“编号|专辑|地址”，专辑名和文件名里都可能有竖线，所以先按 [prefix] 找地址从哪里开始。
+ * 专辑后来改过名、对不上时才按竖线分，这时专辑叫 local: 什么的在线歌曲不能算进来，它末尾是网址或空的
+ */
+private fun holdsLocalFile(identityKey: String, prefix: String): Boolean {
+    if (identityKey.startsWith(prefix)) return isLocalMediaUri(identityKey.substring(prefix.length))
     val end = identityKey.substringAfterLast('|')
     if (isLocalMediaUri(end)) return true
     return end.isNotBlank() && "://" !in end && isLocalMediaUri(identityKey.split('|', limit = 3).getOrNull(2))

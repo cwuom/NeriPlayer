@@ -117,7 +117,7 @@ internal class LibrarySync(
     ) {
         /** 旧桌面版传来的电脑文件也算，它不再同步，但用户没删就还留在歌单里 */
         val isLocalOnly: Boolean by lazy(LazyThreadSafetyMode.NONE) {
-            isLocal && (payload == null || isLocalMediaUri(SyncSong.serializer().unpack(payload)?.mediaUri))
+            if (payload == null) isLocal else isLocalMediaUri(SyncSong.serializer().unpack(payload)?.mediaUri)
         }
 
         fun sameAs(other: Item): Boolean = key == other.key && addedAt == other.addedAt && tokens == other.tokens &&
@@ -155,7 +155,7 @@ internal class LibrarySync(
                 })
             }
             if (page.isEmpty()) break
-            sink.appendTracks(page.filterNot { describesLocalFile(it.identityKey, it.mediaUri) })
+            sink.appendTracks(page.filterNot { describesLocalFile(it.identityKey, it.id, it.album, it.mediaUri) })
             identity = page.last().identityKey
         }
         var day = Long.MIN_VALUE
@@ -167,7 +167,7 @@ internal class LibrarySync(
                 }
             }
             if (page.isEmpty()) break
-            sink.appendBuckets(page.filterNot { describesLocalFile(it.identityKey, it.mediaUri) })
+            sink.appendBuckets(page.filterNot { describesLocalFile(it.identityKey, it.id, it.album, it.mediaUri) })
             day = page.last().dayStartAt
             identity = page.last().identityKey
         }
@@ -355,7 +355,11 @@ internal class LibrarySync(
     }
 
     /** 歌单里的本地文件不同步，合并后放回它原来跟着的那首歌后面 */
-    private fun keepLocalOnly(merged: List<Item>, current: List<Item>): List<Item> = merged.keepingFollowers(current, Item::isLocalOnly, Item::key)
+    private fun keepLocalOnly(merged: List<Item>, current: List<Item>): List<Item> {
+        val keys = merged.mapTo(HashSet()) { it.key }
+        // 先看合并结果里有没有，绝大多数歌都有，不用把几千首的记录解开来看
+        return merged.keepingFollowers(current, { it.key !in keys && it.isLocalOnly }, Item::key)
+    }
 
     /** 同一个视频有两种编号时会来两份，留下的是时间新的那份，只拿它来比 */
     private fun Database.Session.changedPlays(plays: List<Pair<SyncRecentPlay, Song>>): Set<String> = plays.groupBy { it.second.key }.values.map { copies ->
