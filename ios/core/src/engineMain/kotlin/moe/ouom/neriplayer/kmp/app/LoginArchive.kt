@@ -37,6 +37,9 @@ internal fun encodeServers(servers: List<ServerAccount>): String? = if (servers.
 
 private val SERVERS = ListSerializer(ServerAccount.serializer())
 
+/** 导入以后正在用的登录里，哪些来自那个文件：平台在 [PlatformLogins] 里的名字、服务器的编号、同步目标的名字 */
+data class RestoredLogins(val platforms: Set<String>, val servers: Set<String>, val targets: Set<String>)
+
 /** 平台账号、音乐服务器和同步连接的导出与恢复。内容全是凭据，调用方必须加密后才能写进文件 */
 class LoginArchive internal constructor(
     private val vault: CredentialVault,
@@ -56,9 +59,9 @@ class LoginArchive internal constructor(
         LenientJson.encodeToString(SavedLogins.serializer(), saved)
     }
 
-    /** 文件里没有的账号保持现状 */
+    /** 文件里没有的账号保持现状。返回现在用着的哪些是文件里的那份 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun restore(text: String) = guarded {
+    suspend fun restore(text: String): RestoredLogins = guarded {
         val saved = decode(text)
         try {
             // 可能要等正在跑的同步，所以先换它
@@ -70,6 +73,15 @@ class LoginArchive internal constructor(
         } finally {
             onRestored()
         }
+        val now = sync.savedTargets()
+        RestoredLogins(
+            platforms = PlatformLogins.names.filterTo(HashSet()) { it in saved.secrets },
+            servers = decodeServers(saved.secrets[MusicCore.KEY_SERVERS]).mapTo(HashSet()) { it.id },
+            targets = buildSet {
+                if (saved.sync.github.isNotEmpty() && saved.sync.github == now.github) add(SyncTarget.GITHUB.name)
+                if (saved.sync.webDav.isNotEmpty() && saved.sync.webDav == now.webDav) add(SyncTarget.WEBDAV.name)
+            }
+        )
     }
 
     /** 导入 [imported] 以后又不要了，回到 [text] 导出时的样子。导入没有碰过的、导入以后又换过的都不动 */

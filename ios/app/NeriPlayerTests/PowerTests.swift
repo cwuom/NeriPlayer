@@ -127,6 +127,28 @@ import Testing
         try await app.local.delete([song], seen: app.core.localFileStamps())
     }
 
+    /// 联网以后重读歌词：和手上的一样就不动画面，补全了才换上
+    @Test func lyricsAreReplacedAfterAReconnectOnlyWhenTheyGrew() async throws {
+        let app = AppModel.shared
+        await app.start()
+        let song = try await songWithLyrics()
+        app.player.play([song], at: 0)
+        try await wait("放起来") { app.player.isAdvancing && app.player.song?.key == song.key }
+        app.lyrics.need()
+        try await wait("读到歌词") { app.lyrics.hasCurrent }
+        let version = app.lyrics.version, count = app.lyrics.rows.count
+        app.lyrics.networkReturned()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(app.lyrics.version == version)
+        let url = try #require(try await app.local.registeredFile(for: song)).deletingPathExtension().appendingPathExtension("lrc")
+        try (String(contentsOf: url, encoding: .utf8) + "\n[00:59.90]后来补上的一句").write(to: url, atomically: true, encoding: .utf8)
+        app.lyrics.networkReturned()
+        try await wait("换上补全的") { app.lyrics.version != version }
+        #expect(app.lyrics.rows.count == count + 1)
+        app.player.controller.clear()
+        try await app.local.delete([song], seen: app.core.localFileStamps())
+    }
+
     /// 停在流量统计页锁屏，不用一直刷新，回来时数字是新的
     @Test func trafficIsNotRefreshedWhileLocked() async throws {
         let stage = Stage(), window = try show(NavigationStack { TrafficPage() }, on: stage)
@@ -204,6 +226,29 @@ import Testing
         try await waiting.value
         try await wakeup.untilCalm(isAsked: false) { waits += 1 }
         #expect(waits == 1)
+    }
+
+    /// 等歌下完的时候手机开始省电，下完了也先不听；缓过来以后要用的东西再确认一遍
+    @Test func heavyWorkLooksAtThePhoneAfterItsSoundIsReady() async throws {
+        var isStrained = false, isReady = false, steps: [String] = []
+        let wakeup = Wakeup { isStrained }
+        let waiting = Task {
+            try await wakeup.untilCalm(isAsked: false) {
+                try await wakeup.until { isReady }
+                steps.append("ready")
+            } onWait: { steps.append("rest") }
+            steps.append("work")
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        isStrained = true
+        isReady = true
+        wakeup.ring()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(steps == ["ready", "rest"])
+        isStrained = false
+        wakeup.ring()
+        try await waiting.value
+        #expect(steps == ["ready", "rest", "ready", "work"])
     }
 
     /// 一首在线播放的歌收全时说一声，等着分析的不用隔一会儿来看

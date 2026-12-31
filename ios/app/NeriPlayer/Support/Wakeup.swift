@@ -41,11 +41,15 @@ final class Wakeup {
         while !isMet() { try await next() }
     }
 
-    /// 省电或者发热时等它过去。用户自己点的马上做
-    func untilCalm(isAsked: Bool, onWait: () -> Void) async throws {
-        guard !isAsked, isStrained else { return }
-        onWait()
-        try await until { !isStrained }
+    /// `prepare` 好了以后，省电或者发热时再等它过去，用户自己点的不用等。准备可能要很久，所以电量和温度放在后面看
+    func untilCalm(isAsked: Bool, after prepare: () async throws -> Void = {}, onWait: () -> Void) async throws {
+        try await prepare()
+        while !isAsked, isStrained {
+            onWait()
+            try await until { !isStrained }
+            // 等的时候可能换了网络，准备好的又用不了了
+            try await prepare()
+        }
     }
 }
 

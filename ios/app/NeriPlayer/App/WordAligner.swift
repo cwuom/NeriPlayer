@@ -235,9 +235,10 @@ final class WordAligner {
         while !player.isAdvancing || player.positionMs < 1_000 {
             if player.isAdvancing { try await Task.sleep(for: .milliseconds(400)) } else { try await wakeup.next() }
         }
-        try await wakeup.untilCalm(isAsked: job.isAsked) { report(.resting) }
-        if case .stream = playing.source, isOnCellular { report(.loading) }
-        try await untilFree(job.song, &playing)
+        try await wakeup.untilCalm(isAsked: job.isAsked) {
+            if case .stream = playing.source, isOnCellular { report(.loading) }
+            try await untilFree(job.song, &playing)
+        } onWait: { report(.resting) }
         report(.listening(0))
         let heard: HeardAudio
         do {

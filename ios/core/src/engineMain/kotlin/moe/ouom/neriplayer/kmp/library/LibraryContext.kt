@@ -56,11 +56,14 @@ internal class LibraryContext(
 
     /** 会和同步结果冲突的改动。计数在数据库队列里加，和写回时的检查不会交错 */
     suspend fun <T> edit(block: Database.Session.() -> T): T =
-        change { block().also { mutationVersion++ } }.also { edits.update { it + 1 } }
+        change { block().also { countEdit() } }.also { edits.update { it + 1 } }
+
+    /** 和别的一起写在一个事务里的改动，只能在事务里调，提交以后再 [noteChange] */
+    fun countEdit() { mutationVersion++ }
 
     /** 一次改很多首时用。改动照样算数，界面等全部改完再由 [notifyChanged] 刷新 */
     suspend fun <T> editQuietly(block: Database.Session.() -> T): T =
-        database.transaction { block().also { mutationVersion++ } }.also { noteChange() }
+        database.transaction { block().also { countEdit() } }.also { noteChange() }
 
     /** 有东西要同步，但界面不用刷新 */
     fun noteChange() = edits.update { it + 1 }

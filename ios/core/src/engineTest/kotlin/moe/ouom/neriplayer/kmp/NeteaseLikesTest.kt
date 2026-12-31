@@ -58,7 +58,9 @@ class NeteaseLikesTest {
     private val transport = NeteaseTransport(http)
     private var login: NeteaseLogin? = runBlocking { signIn(7) }
     private var target = FavoriteTarget.BOTH
-    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, target = { target }) {}
+    private val likes = open()
+
+    private fun open() = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, target = { target }) {}
 
     private suspend fun signIn(user: Long): NeteaseLogin {
         transport.setCookies(mapOf("MUSIC_U" to "account-$user", "__csrf" to "0"))
@@ -522,6 +524,171 @@ class NeteaseLikesTest {
         liked = listOf(2, 1)
         assertEquals(1, likes.sync(retrySkipped = false).removed)
         assertEquals(setOf(1), local())
+    }
+
+    /** 断着网在本机取消过，之后又直接在网易云点亮：单首、整批、同步到“我喜欢的音乐”都算又要了，不能再去取消 */
+    @Test
+    fun aHeartLitInNeteaseOverridesAnOldRemoval() = runTest {
+        store.ensureFavorites()
+        known = 1..2
+        val lightings = listOf<suspend () -> Unit>(
+            { likes.setCloudOnly(2, true) }, { likes.likeAllCloudOnly(listOf(2L), null) }, { likes.addSongs(listOf(song("2")), "") }
+        )
+        for ((index, light) in lightings.withIndex()) {
+            liked = listOf(1, 2)
+            likes.sync(retrySkipped = false)
+            store.setFavorite(song("2"), false)
+            likeCode = 500
+            assertFailsWith<NeriException> { likes.setLiked(2, false) }
+            likeCode = 200
+            light()
+            assertEquals(0, likes.sync(retrySkipped = false).removed, "$index")
+            assertEquals(setOf(1, 2), local(), "$index")
+        }
+    }
+
+    /** 想再点亮却没点成的，以前的取消还作数，下次同步要接着去取消，不能又拉回本机 */
+    @Test
+    fun aFailedCopyLeavesAnOldRemovalInPlace() = runTest {
+        store.ensureFavorites()
+        like(1)
+        known = 3..3
+        val failures = listOf<suspend () -> Unit>(
+            {
+                onRequest = { if ("/playlist/detail" in it) throw NeriException(ErrorKind.OFFLINE, "no network") }
+                assertFailsWith<NeriException> { likes.addSongs(listOf(song("3")), "") }
+                onRequest = {}
+            },
+            { assertEquals(1, likes.addSongs(listOf(song("3")), "").failed) },
+            { likes.likeAllCloudOnly(listOf(3), 7) }
+        )
+        for ((index, fail) in failures.withIndex()) {
+            addCode = 200
+            liked = listOf(1, 3)
+            likes.sync(retrySkipped = true)
+            assertEquals(setOf(1, 3), local(), "$index")
+            store.setFavorite(song("3"), false)
+            likeCode = 500
+            assertFailsWith<NeriException> { likes.setLiked(3, false) }
+            likeCode = 200
+            addCode = 502
+            liked = listOf(1)
+            fail()
+            liked = listOf(1, 3)
+            assertEquals(1, likes.sync(retrySkipped = false).removed, "$index")
+            assertEquals(setOf(1), local(), "$index")
+            // 网易云那边真的没有了
+            liked = listOf(1)
+            likes.sync(retrySkipped = false)
+        }
+    }
+
+    /** 批量收藏传到一半被打断，已经收下的那一批撤销时也要取消，不能等同步又加回本机 */
+    @Test
+    fun whatAnInterruptedUploadSentIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 121..121
+        liked = listOf(121)
+        likes.sync(retrySkipped = false)
+        val batch = (1L..120L).toSet()
+        likes.prepareBatch(batch, 7)
+        like(*(1..120).toList().toIntArray())
+        onRequest = { if ("/manipulate/tracks" in it) target = FavoriteTarget.LOCAL }
+        assertFailsWith<CancellationException> { likes.sync(retrySkipped = false) }
+        onRequest = {}
+        target = FavoriteTarget.BOTH
+        for (id in batch) store.setFavorite(song("$id"), false)
+        likes.withdrawLater(batch, 7)
+        liked = (1..121).toList()
+        // 没传到的那些本来就不在网易云，读不到信息，不会加回来
+        known = IntRange.EMPTY
+        assertEquals(50, likes.sync(retrySkipped = false).removed, "只传成了第一批的五十首")
+    }
+
+    /** 那边其实收下了，只是回答说忙或者没等到。撤销时也要取消，不能当成别处点亮的又加回本机 */
+    @Test
+    fun anUploadWithoutAClearAnswerIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 3..3
+        liked = listOf(3)
+        likes.sync(retrySkipped = false)
+        likes.prepareBatch(setOf(1L), 7)
+        like(1)
+        addCode = 503
+        onRequest = { if ("/manipulate/tracks" in it) liked = listOf(1, 3) }
+        likes.sync(retrySkipped = false)
+        onRequest = {}
+        known = 1..1
+        store.setFavorite(song("1"), false)
+        likes.withdrawLater(setOf(1L), 7)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(3), local())
+    }
+
+    /** 名单更新之前应用重开过，本机取消了的一样要接着去网易云取消 */
+    @Test
+    fun aLikeListedAfterARestartIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 1..2
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        like(2)
+        likes.setLiked(2, true)
+        store.setFavorite(song("2"), false)
+        liked = listOf(2, 1)
+        val reopened = open()
+        assertEquals(1, reopened.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1), local())
+        // 记号用完就清掉，以后在网易云重新点亮的照常拉回本机
+        liked = listOf(1)
+        reopened.sync(retrySkipped = false)
+        liked = listOf(2, 1)
+        reopened.sync(retrySkipped = false)
+        assertEquals(setOf(1, 2), local())
+    }
+
+    /** 传别的歌时它才出现在名单里，这时还没去取消，记号要留到下次 */
+    @Test
+    fun aLikeListedDuringAnUploadIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 1..3
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        like(2)
+        likes.setLiked(2, true)
+        store.setFavorite(song("2"), false)
+        like(3)
+        afterUpload = listOf(3, 2, 1)
+        likes.sync(retrySkipped = false)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1, 3), local())
+    }
+
+    /** 改成只收藏到网易云以后取消过、又点亮了的，换回两边一致时不能照以前的记号去取消 */
+    @Test
+    fun anOldLikeDoesNotCancelANewOne() = runTest {
+        store.ensureFavorites()
+        known = 1..2
+        val relight = listOf<suspend () -> Unit>(
+            { likes.setCloudOnly(2, true) }, { likes.likeAllCloudOnly(listOf(2), 7) },
+            // 先补上没取消成的，再在别的设备上点亮
+            { likes.withdraw(2); liked = listOf(1, 2); likes.loadCloud() }
+        )
+        for ((index, act) in relight.withIndex()) {
+            target = FavoriteTarget.BOTH
+            liked = listOf(1)
+            likes.sync(retrySkipped = false)
+            like(2)
+            likes.setLiked(2, true)
+            store.setFavorite(song("2"), false)
+            target = FavoriteTarget.NETEASE
+            afterUpload = listOf(2, 1)
+            act()
+            liked = listOf(2, 1)
+            target = FavoriteTarget.BOTH
+            likes.sync(retrySkipped = false)
+            assertEquals(setOf(1, 2), local(), "$index")
+        }
     }
 
     /** 传到一半改成了只收藏到本机：剩下的几批、重试和单首补救都不能再发 */

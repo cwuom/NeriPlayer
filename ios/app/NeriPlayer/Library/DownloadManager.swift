@@ -129,7 +129,7 @@ final class DownloadManager {
     /// 下载记录里它的键。单 P 视频有带分 P 和不带的两种编号，认法和播放时找文件的一样
     private func downloadedKey(of song: Song) -> String? {
         if downloadedKeys.contains(song.key) { return song.key }
-        guard song.platform == .bilibili, let same = videos[song.id]?.filter({ $0.isSameVideo(other: song) }), same.count == 1 else { return nil }
+        guard song.platform == .bilibili, let same = videos[song.id]?.filter({ core.isSameVideo(one: $0, other: song) }), same.count == 1 else { return nil }
         return same[0].key
     }
 

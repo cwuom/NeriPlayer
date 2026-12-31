@@ -446,6 +446,28 @@ class LibraryStoreTest {
         }
     }
 
+    /** 同步来的那种编号没有专辑和 UP 主，只能认歌名。改过歌名的要按原来的认 */
+    @Test
+    fun aRenamedVideoIsStillFoundUnderItsOtherNumber() = runTest {
+        val video = song("BV1GJ411x7h7", platform = Platform.BILIBILI).copy(durationMs = 213_000, title = "视频的名字")
+        val part = video.copy(partId = 11, durationMs = 212_000, album = "", artists = emptyList())
+        for ((renamed, other) in listOf(part to video, video to part)) {
+            val context = LibraryContext(open()) { clock++ }
+            val store = LibraryStore(context)
+            val edits = SongEditStore(context)
+            store.ensureFavorites()
+            store.saveDownload(DownloadRecord(video, "video.m4a", 99, "audio/mp4", null))
+            store.setFavorite(other, true)
+            val shown = edits.save(renamed, SongEdit(title = "我起的名字"))
+            assertEquals("video.m4a", store.download(if (renamed == part) shown else part)?.fileName)
+            assertEquals(1, store.downloadsOf(listOf(if (renamed == part) shown else part)).size)
+            assertTrue(edits.isSameVideo(shown, other) && edits.isSameVideo(other, shown))
+            assertEquals(0, store.addFavorites(listOf(shown)).first)
+            store.setFavorite(shown, false)
+            assertTrue(store.favoriteKeys().isEmpty())
+        }
+    }
+
     @Test
     fun searchHistoryIsRecentFirstAndUnique() = runTest {
         val store = store()

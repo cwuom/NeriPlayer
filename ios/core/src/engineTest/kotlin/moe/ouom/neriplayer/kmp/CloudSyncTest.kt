@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.app.decodeServers
 import moe.ouom.neriplayer.kmp.app.encodeServers
 import moe.ouom.neriplayer.kmp.app.LoginArchive
+import moe.ouom.neriplayer.kmp.app.RestoredLogins
 import moe.ouom.neriplayer.kmp.app.MusicCore
 import moe.ouom.neriplayer.kmp.app.SavedTargets
 import moe.ouom.neriplayer.kmp.app.SyncConnection
@@ -630,7 +631,7 @@ class CloudSyncTest {
         val before = new.logins().export()
         var restored = 0
         val imported = old.logins().export()
-        new.logins { restored++ }.restore(imported)
+        assertEquals(RestoredLogins(setOf(MusicCore.KEY_NETEASE), setOf("a"), setOf("WEBDAV")), new.logins { restored++ }.restore(imported), "本来就连着的不是文件里的")
         assertEquals(listOf("WEBDAV"), new.sync.savedTargets().manual, "新连上的照原来的开关，已经连着的不动")
 
         assertEquals("{\"MUSIC_U\":\"old\"}", new.vault.read(MusicCore.KEY_NETEASE))
@@ -715,11 +716,14 @@ class CloudSyncTest {
         phone.sync.restoreTargets(SavedTargets(github = listOf("me", "mine", "lost"), webDav = listOf("https://example.test", "sync", "user", "lost")))
         phone.vault.write("sync_github_token", null)
         phone.vault.write("sync_webdav_password", null)
+        phone.sync.refresh()
+        assertEquals(listOf(false, false), phone.sync.currentConnections.map { it.hasLogin })
         val before = phone.logins().export()
         assertEquals(mapOf("GITHUB" to listOf("me", "mine"), "WEBDAV" to listOf("https://example.test", "sync", "user")), phone.sync.savedTargets().addresses)
         assertTrue(phone.sync.savedTargets().github.isEmpty() && phone.sync.savedTargets().webDav.isEmpty())
         phone.logins().restore(imported)
         assertEquals("neri-sync", phone.sync.savedTargets().github[1])
+        assertEquals(mapOf("WEBDAV" to false, "GITHUB" to true), phone.sync.currentConnections.associate { it.target.name to it.hasLogin }, "文件里只有 GitHub 的")
         assertEquals(listOf("GITHUB"), phone.sync.savedTargets().manual)
         phone.logins().rewind(before, imported)
         assertEquals(before, phone.logins().export())

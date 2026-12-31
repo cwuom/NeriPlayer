@@ -236,6 +236,26 @@ struct FragmentedAudioTests {
         player.replaceCurrentItem(with: nil)
     }
 
+    /// 最后一帧说自己伸到了文件外面。要当成坏文件停下来，不能一直读下去
+    @Test @MainActor func aLastFrameBeyondTheFileEndsInAnError() async throws {
+        var body = try song(repeating: 4)
+        let run = try #require(body.range(of: Data("trun".utf8), options: .backwards)).lowerBound - 4
+        let end = run + body[run..<run + 4].reduce(0) { $0 << 8 | Int($1) }
+        // 每帧最后写的是有多大。这一帧只有 77 字节
+        body.replaceSubrange(end - 4..<end, with: [0, 0, 2, 0])
+        let server = try await RangeServer(body, type: "audio/mp4", pace: nil)
+        let cache = StreamCache(directory: scratch.folder.appending(path: "cache-\(UUID())"), limitBytes: 1 << 30)
+        let loader = StreamLoader(source: StreamSource(key: "song", url: server.url, fileExtension: "m4a"), cache: cache, network: StreamNetwork(queue: cache.queue, isLocal: true))
+        let player = AVPlayer(playerItem: AVPlayerItem(asset: loader.makeAsset()))
+        player.isMuted = true
+        await player.seek(to: CMTime(seconds: 5.8, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.play()
+        // 播放器自己不说，看门狗看的是这两样
+        for _ in 0..<400 where !loader.supply.isAbandoned { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(loader.supply.isAbandoned && loader.failureReason == StreamError.damaged.description)
+        player.replaceCurrentItem(with: nil)
+    }
+
     /// 目录说最后一段有七帧，其实只有五帧，也要能放到头
     @Test @MainActor func survivesAMapThatPromisesTooMuch() async throws {
         let (_, _, player, _) = try await play(song(repeating: 4, wrongLast: true), pace: nil)
