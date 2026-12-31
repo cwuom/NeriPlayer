@@ -76,6 +76,25 @@ struct SongListTests {
         #expect(try await settles(at: [1, Self.songs.count + 3]))
     }
 
+    /// 等结果时又多选了一首、或者已经重新选过，都不能替用户收起来
+    @Test func selectingEndsOnlyWhenEverythingChosenIsDone() {
+        let songs = Array(Self.songs.prefix(3)), keys = songs.map(\.key)
+        #expect(songs.include(Set(keys)) && songs.include([keys[0]]))
+        #expect(!Array(songs.prefix(2)).include(Set(keys)))
+        #expect(!songs.include([]))
+    }
+
+    /// 最窄的手机上八个按钮排成两行，平板上还是一行
+    @Test func manyButtonsBreakIntoTwoEvenRows() {
+        #expect(BatchLayout.columns(5, width: 323) == 5 && BatchLayout.columns(6, width: 323) == 3)
+        #expect(BatchLayout.columns(7, width: 323) == 4 && BatchLayout.columns(8, width: 488) == 8)
+        func height(_ count: Int) -> CGFloat {
+            let bar = BatchLayout { ForEach(0..<count, id: \.self) { _ in Color.clear.frame(height: 40) } }
+            return UIHostingController(rootView: bar).sizeThatFits(in: CGSize(width: 323, height: 1_000)).height
+        }
+        #expect(height(5) == 40 && height(8) == 90)
+    }
+
     /// 字很大时时长写在第二行，放不了的歌也要看得到
     @Test func aLockedSongStillShowsItsLength() {
         let locked = Song(platform: .netease, id: "1", title: "歌", artist: "歌手", album: "专辑", durationMs: 200_000, coverUrl: nil, artists: [], albumId: "1",

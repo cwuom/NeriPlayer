@@ -521,15 +521,20 @@ class PlayerController internal constructor(
         else -> director?.positionMs() ?: if (loadedToken == NO_TOKEN) resumeMs else engine?.positionMs() ?: lastPositionMs
     }
 
-    /** 返回局域网房间没收的有几首，[append] 也一样 */
+    /** 返回局域网房间没收的有几首，[append] 和 [enqueue] 也一样 */
     fun playNext(songs: List<Song>): Int = songs.map(dress).let { list -> director?.insertNext(list) ?: queued { it.insertNext(list) } }
 
     fun append(songs: List<Song>): Int = songs.map(dress).let { list -> director?.append(list) ?: queued { it.append(list) } }
+
+    fun enqueue(songs: List<Song>): Int = songs.map(dress).let { list -> director?.append(list) ?: queued { it.enqueue(list) } }
 
     private fun queued(add: (PlayQueue) -> PlayQueue): Int {
         change(block = add)
         return 0
     }
+
+    /** 现在能不能往队列里加歌，云端房间的房主可以不让 */
+    val canQueue: Boolean get() = activeRoom?.acceptsControl != false
 
     /**
      * 整个队列换成 [wanted]，正在放的不断，漏掉了就放回最前面。[expected] 是打乱之前的顺序，

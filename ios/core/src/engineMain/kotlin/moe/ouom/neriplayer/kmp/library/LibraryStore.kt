@@ -273,6 +273,13 @@ internal class LibraryStore(private val context: LibraryContext) {
         }
     }
 
+    /** 还没收藏的才加，先后不变。返回加了几首和这一次的操作记录，撤销时只收回这一次加的 */
+    suspend fun addFavorites(songs: List<Song>): Pair<Int, Long> = context.edit {
+        insertFavorites()
+        val added = recording(listOf(FAVORITES_ID), now()) { insertOnTop(FAVORITES_ID, songs, now()) }
+        added to if (added == 0) 0L else queryOne("SELECT MAX(id) FROM playlist_changes") { it.getLong(0) } ?: 0L
+    }
+
     // endregion
 
     // region 播放历史

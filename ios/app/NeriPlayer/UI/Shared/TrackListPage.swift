@@ -64,6 +64,12 @@ struct SongsTitle {
     var all: Route?
 }
 
+/// 要从列表里移走的歌。移走了才调用 `done`，取消确认时选好的还在
+struct Removal {
+    let songs: [Song]
+    var done: () -> Void = {}
+}
+
 /// 歌单、专辑、歌手、本地列表共用的详情页：封面、标题、三个数字、一排操作，下面是歌
 struct TrackListPage<Actions: View, Extra: View>: View {
     struct Header {
@@ -86,7 +92,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         var move: (([String]) -> Void)?
         var insert: (([String], Int) -> Void)?
         var removeTitle: LocalizedStringKey = "移出歌单"
-        var remove: ([Song]) -> Void
+        var remove: (Removal) -> Void
     }
 
     /// 本地歌单自己记着排序方式，点排序时打开它的面板，不用页面里临时的排法
@@ -177,6 +183,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var isSelecting = false
     @State private var inserting: Set<String>?
     @State private var selection: Set<String> = []
+    /// 多选按钮有多高，第一次量到之前先用一行的
+    @State private var barHeight: CGFloat = 66
     /// 正在放的歌在这张列表里，而且滑到看不见的地方去了
     @State private var isPlayingHidden = false
     @State private var visible = VisibleRows()
@@ -261,7 +269,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .listStyle(.plain)
         .buildsRowMenusAtRest()
-        .contentMargins(.bottom, isSelecting ? 84 : 24, for: .scrollContent)
+        .contentMargins(.bottom, isSelecting ? barHeight + 18 : 24, for: .scrollContent)
         .background(alignment: .top) { glow }
         .scrollContentBackground(.hidden)
         .navigationTitle(isSelecting ? String(localized: "已选 \(selection.count) 首") : (showsTitle || isFiltering ? header.title : ""))
@@ -561,7 +569,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .listRowBackground(Rectangle().fill(isSelecting && selection.contains(line.id) ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.clear)))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             // 不标成 destructive：那样系统会先把行抹掉，删文件还要确认一次，取消后行会跳回来
-            if let editing { Button(editing.removeTitle, systemImage: "minus.circle") { editing.remove([line.song]) }.tint(.red) }
+            if let editing { Button(editing.removeTitle, systemImage: "minus.circle") { editing.remove(Removal(songs: [line.song])) }.tint(.red) }
         }
     }
 
@@ -612,6 +620,9 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         selection = []
     }
 
+    /// 等结果的时候又多选了别的，就接着选
+    private func finishSelecting(_ songs: [Song]) { if songs.include(selection) { stopSelecting() } }
+
     @ToolbarContentBuilder
     private var selectionToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -625,14 +636,13 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 
     private var selectionBar: some View {
         let picked = listing.lines.filter { selection.contains($0.id) }.map(\.song)
-        return BatchBar(songs: picked, onDone: stopSelecting) {
+        return BatchBar(songs: picked, canFavorite: playlist != LocalPlaylist.favoritesId, height: $barHeight, onDone: finishSelecting) {
             if editing?.insert != nil, arranging == 0, sorting?.label == nil, picked.count < songs.count {
                 BatchButton("插入到…", symbol: "arrow.up.and.down.text.horizontal") { inserting = selection }
             }
             if let editing {
                 BatchButton(editing.removeTitle, symbol: "minus.circle", role: .destructive) {
-                    editing.remove(picked)
-                    stopSelecting()
+                    editing.remove(Removal(songs: picked) { finishSelecting(picked) })
                 }
             }
         }
@@ -793,19 +803,33 @@ private struct CircleGlyph: View {
     }
 }
 
-/// 多选时底下的一排操作，前三样哪里都有，其余的由页面自己加
+extension [Song] {
+    /// 选中的都在这些歌里。已经退出过多选时什么都没选着，不算
+    func include(_ selection: Set<String>) -> Bool { !selection.isEmpty && selection.isSubset(of: map(\.key)) }
+}
+
+/// 多选时底下的操作，前几样哪里都有，其余的由页面自己加
 struct BatchBar<Extra: View>: View {
     let songs: [Song]
-    let onDone: () -> Void
+    var canFavorite = true
+    /// 按钮多时排成两行，列表底下要让出这么高
+    @Binding var height: CGFloat
+    /// 做成了才调用，带着做完的那些歌
+    let onDone: ([Song]) -> Void
     @ViewBuilder let extra: Extra
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
 
     var body: some View {
-        HStack(spacing: 0) {
-            BatchButton("接着放", symbol: "text.line.first.and.arrowtriangle.forward") { finish { app.playNext(songs) } }
-            BatchButton("加到歌单", symbol: "text.badge.plus") { finish { router.addingToPlaylist = AddRequest(songs: songs) } }
-            BatchButton("下载歌曲", symbol: "arrow.down.circle") { finish { app.download(songs) } }
+        BatchLayout {
+            BatchButton("接着放", symbol: "text.line.first.and.arrowtriangle.forward") { if app.playNext(songs) { onDone(songs) } }
+            BatchButton("加入队列", symbol: "text.append") { if app.enqueue(songs) { onDone(songs) } }
+            if canFavorite { BatchButton("加入收藏", symbol: "heart") { app.favorite(songs) { onDone(songs) } } }
+            BatchButton("加到歌单", symbol: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) { onDone(songs) } }
+            BatchButton("下载歌曲", symbol: "arrow.down.circle") {
+                app.download(songs)
+                onDone(songs)
+            }
             extra
             // 有几千首时只拿前两首看看有没有对得上的操作
             if app.mods.hasMenu, !songs.isEmpty, !app.mods.core.menu(about: app.mods.core.about(songs: Array(songs.prefix(2)))).isEmpty {
@@ -816,17 +840,13 @@ struct BatchBar<Extra: View>: View {
         .animation(.snappy, value: songs.isEmpty)
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
-        .frame(maxWidth: 440)
+        .frame(maxWidth: 500)
         .glassSurface(in: .rect(cornerRadius: 24, style: .continuous))
         .padding(.horizontal, 20)
         .padding(.bottom, 10)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .disabled(songs.isEmpty)
         .transition(.move(edge: .bottom).combined(with: .opacity))
-    }
-
-    private func finish(_ action: () -> Void) {
-        action()
-        onDone()
     }
 }
 

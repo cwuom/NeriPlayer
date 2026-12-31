@@ -42,9 +42,10 @@ struct PlaylistPage: View {
                     }
                 },
                 remove: { removed in
-                    let keys = Set(removed.map(\.key))
+                    let keys = Set(removed.songs.map(\.key))
                     withAnimation(Motion.gentle) { songs = songs.map { $0.filter { !keys.contains($0.key) } } }
                     app.perform { try await app.core.removeFromPlaylist(id: id, keys: Array(keys)) }
+                    removed.done()
                 }
             ),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { panel = .sort }
@@ -88,11 +89,11 @@ struct LocalSongsPage: View {
     @State private var hidden = 0
     @State private var isSorting = false
     @State private var isImporting = false
-    @State private var deleting: [Song] = []
+    @State private var deleting: Removal?
     @State private var attempt = 0
 
     var body: some View {
-        let playlist = app.playlists.first(where: \.isLocalFiles)
+        let playlist = app.playlists.first(where: \.isLocalFiles), asking = deleting?.songs ?? []
         TrackListPage(
             header: .init(title: String(localized: "本地文件"), subtitle: status, covers: playlist?.covers ?? [], symbol: "folder", playCount: playlist?.playCount),
             content: songs, playlist: playlist?.id ?? 0, emptyText: "从“文件”里选音乐，或者把歌拷到 NeriPlayer 文件夹",
@@ -127,9 +128,14 @@ struct LocalSongsPage: View {
             case .failure(let error): app.report(error)
             }
         }
-        .alert(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), presenting: deleting) { list in
-            Button("只从列表里移除") { app.removeFromLibrary(list) }
-            Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
+        .alert(asking.count > 1 ? "怎么处理这 \(asking.count) 首？" : "怎么处理《\(asking.first?.title ?? "")》？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { removal in
+            Button("只从列表里移除") { app.removeFromLibrary(removal.songs, done: removal.done) }
+            Button("删除文件", role: .destructive) {
+                app.perform {
+                    try await app.local.delete(removal.songs)
+                    removal.done()
+                }
+            }
             Button("取消", role: .cancel) {}
         } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
         .task(id: "\(app.revision(for: order))-\(attempt)") {
@@ -342,7 +348,12 @@ struct HistoryPage: View {
             header: .init(title: String(localized: "最近播放"), covers: distinctCovers(songs.value ?? []), symbol: "clock"),
             content: songs, choice: .init(title: "排序", first: "最近播放", second: "播放最多", isSecond: $byCount), emptyText: "听满十秒的歌会记在这里",
             emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: byCount ? counts : [:], retry: { Task { await load() } },
-            editing: .init(removeTitle: "移除记录", remove: { removed in app.perform { try await app.core.removeFromHistory(keys: removed.map(\.key)) } })
+            editing: .init(removeTitle: "移除记录", remove: { removed in
+                app.perform {
+                    try await app.core.removeFromHistory(keys: removed.songs.map(\.key))
+                    removed.done()
+                }
+            })
         ) {
             Button("清空播放记录", systemImage: "trash", role: .destructive) { confirmsClear = true }
         } extra: { EmptyView() }
@@ -366,6 +377,7 @@ struct HistoryPage: View {
 /// 选一个歌单把歌放进去，也能当场新建
 struct AddToPlaylistSheet: View {
     let songs: [Song]
+    var onAdded: () -> Void = {}
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var isNaming = false
@@ -401,22 +413,22 @@ struct AddToPlaylistSheet: View {
                 case .local: local
                 case .netease:
                     NeteaseTargets(songs: songs, playlists: remote, retry: { attempt += 1 }) { target in
-                        app.copyToNetease(songs, target: target)
+                        app.copyToNetease(songs, target: target, done: onAdded)
                         dismiss()
                     }
                 case .server(let id):
                     let own = songs.filter { $0.serverId == id && !$0.isStation }
                     ServerPlaylistTargets(playlists: remote, skipped: songs.count - own.count, retry: { attempt += 1 }) { name in
-                        app.servers.create(name, with: own, on: id)
+                        app.servers.create(name, with: own, on: id, done: onAdded)
                         dismiss()
                     } choose: { target in
-                        app.servers.add(own, to: target)
+                        app.servers.add(own, to: target, done: onAdded)
                         dismiss()
                     }
                 case .mod(let id):
                     if let source = app.mods.source(id) {
                         ModPlaylistTargets(source: source, playlists: remote, retry: { attempt += 1 }) { target, name in
-                            app.mods.add(songs, to: target, or: name, in: source)
+                            app.mods.add(songs, to: target, or: name, in: source, done: onAdded)
                             dismiss()
                         }
                     }
@@ -436,6 +448,7 @@ struct AddToPlaylistSheet: View {
                     app.perform {
                         let title = try await app.core.savePlaylist(name: wanted, songs: songs)
                         app.show("已添加到「\(title)」")
+                        onAdded()
                     }
                     dismiss()
                 }
@@ -486,7 +499,7 @@ struct AddToPlaylistSheet: View {
         } label: { Label("新建歌单", systemImage: "plus.circle.fill") }
         ForEach(app.playlists.filter { !$0.isLocalFiles }, id: \.id) { playlist in
             Button {
-                app.add(songs, to: playlist)
+                app.add(songs, to: playlist, done: onAdded)
                 dismiss()
             } label: {
                 HStack(spacing: 14) {

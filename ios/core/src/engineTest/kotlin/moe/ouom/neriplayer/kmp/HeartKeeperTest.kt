@@ -15,11 +15,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.kmp.app.FavoritesAdded
 import moe.ouom.neriplayer.kmp.app.HeartKeeper
 import moe.ouom.neriplayer.kmp.app.NeteaseLikes
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.PlaylistHistory
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
@@ -263,5 +265,54 @@ class HeartKeeperTest {
         likeCode = 500
         assertFailsWith<NeriException> { hearts.set(song("6"), false) }
         assertTrue(isLit(song("6")), "没取消成，红心退回去")
+    }
+
+    private suspend fun undo(added: FavoritesAdded) = hearts.takeBack(added) { PlaylistHistory(context).undo(it, Database.FAVORITES_ID) }
+
+    /** 一次收藏很多首，撤销只收回那一次新加的 */
+    @Test
+    fun manyHeartsAreTakenBackExactly() = runTest {
+        choose(FavoriteTarget.LOCAL)
+        hearts.set(song("2"), true)
+        val added = hearts.addAll(listOf(song("1"), song("2"), song("3"), song("1")))
+        assertEquals(2, added.added)
+        assertEquals(listOf("1", "3", "2"), store.playlistSongs(Database.FAVORITES_ID).map { it.id })
+        assertTrue(isLit(song("1")) && isLit(song("3")))
+        // 提示还在时自己取消又收藏了一次，那是另一次收藏
+        hearts.set(song("3"), false)
+        hearts.set(song("3"), true)
+        undo(added)
+        assertEquals(setOf(song("2").key, song("3").key), store.favoriteKeys())
+        assertFalse(isLit(song("1")))
+        assertEquals(0, hearts.addAll(listOf(song("2"), song("3"))).added)
+    }
+
+    @Test
+    fun manyHeartsGoToTheAccountInOneRequest() = runTest {
+        liked = listOf(1)
+        choose(FavoriteTarget.NETEASE)
+        beforeAnswer = { if (http.requests.any { "/manipulate/tracks" in it.url }) liked = listOf(1, 2) }
+        val added = hearts.addAll(listOf(song("1"), song("2"), song("3"), episode(4)))
+        assertEquals(1, http.requests.count { "/manipulate/tracks" in it.url })
+        assertEquals(2 to 1, added.added to added.failed, "网易云没有收下 3，单集存在本机")
+        assertEquals(setOf(episode(4).key), store.favoriteKeys())
+        assertTrue(isLit(song("2")) && isLit(episode(4)) && !isLit(song("3")))
+        beforeAnswer = {}
+        undo(added)
+        assertEquals(1, likeRequests(), "原来就喜欢的不动")
+        assertTrue(isLit(song("1")))
+        assertFalse(isLit(song("2")) || isLit(episode(4)))
+    }
+
+    /** 收藏刚传到网易云就撤销了，下次同步不能又拉回本机 */
+    @Test
+    fun heartsTakenBackDuringASyncStayAway() = runTest {
+        choose(FavoriteTarget.BOTH)
+        val added = hearts.addAll(listOf(song("1"), song("2")))
+        liked = listOf(1, 2)
+        undo(added)
+        likes.sync(retrySkipped = false)
+        assertEquals(emptySet<String>(), store.favoriteKeys())
+        assertEquals(2, likeRequests(), "网易云那边也取消")
     }
 }

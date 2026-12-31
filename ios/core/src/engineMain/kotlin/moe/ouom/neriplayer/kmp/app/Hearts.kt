@@ -26,6 +26,12 @@ data class Hearts(val local: Set<String> = emptySet(), val cloud: Set<String>? =
     }
 }
 
+/** 一次收藏很多首的结果，拿着它可以撤销。[cloudOnly] 只存进了网易云，[failed] 首它没有收，[reason] 是它给的说法 */
+class FavoritesAdded internal constructor(
+    val added: Int, val failed: Int, val reason: String, val cloudOnly: List<Song>,
+    internal val change: Long, internal val songs: List<Song>, internal val account: Long?
+)
+
 /** 点了红心存到哪里、界面上亮哪些。网易云歌曲按 [target] 来，播客单集不管选了什么都存本机 */
 internal class HeartKeeper(
     private val library: LibraryStore,
@@ -78,6 +84,30 @@ internal class HeartKeeper(
         val tap = Tap(song, isLiked, target, account())
         unsettled.update { it + tap }
         try { settle(tap) } finally { unsettled.update { it - tap } }
+    }
+
+    /** 一次收藏很多首，已经收藏过的不再加一遍。存到哪里和一首首点一样；两边一致时由调用方接着同步 */
+    suspend fun addAll(songs: List<Song>): FavoritesAdded {
+        taps.value.map { it.saved }.joinAll()
+        val owner = account()
+        val (inCloud, local) = songs.distinctBy { it.key }.partition { isCloudOnly && it.fitsNeteasePlaylist && !isEpisode(it) }
+        val cloud = if (inCloud.isEmpty()) CloudHearts() else likes().likeAllCloudOnly(inCloud.mapNotNull { it.id.toLongOrNull() }, owner)
+        val (added, change) = if (local.isEmpty()) 0 to 0L else library.addFavorites(local)
+        refresh()
+        val accepted = cloud.added.toSet()
+        return FavoritesAdded(cloud.added.size + added, cloud.failed, cloud.reason, inCloud.filter { it.id.toLongOrNull() in accepted }, change, local, owner)
+    }
+
+    /** [undo] 撤销歌单里的那一次操作。之后又收藏的、别的设备也收藏了的要留着 */
+    suspend fun takeBack(hearts: FavoritesAdded, undo: suspend (Long) -> Unit) {
+        if (hearts.change != 0L) {
+            undo(hearts.change)
+            val kept = library.neteaseFavorites().keys
+            val gone = hearts.songs.filter { it.fitsNeteasePlaylist && !isEpisode(it) }.mapNotNullTo(HashSet()) { it.id.toLongOrNull() } - kept
+            if (target == FavoriteTarget.BOTH) likes().withdrawLater(gone, hearts.account)
+        }
+        if (hearts.cloudOnly.isNotEmpty()) likes().unlikeAllCloudOnly(hearts.cloudOnly.map { it.id.toLong() }, hearts.account)
+        refresh()
     }
 
     private suspend fun settle(tap: Tap) {

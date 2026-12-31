@@ -156,8 +156,7 @@ struct QueueView: View {
                     isSelecting = false
                 }
                 Button("添加到歌单", systemImage: "text.badge.plus") {
-                    router.addingToPlaylist = AddRequest(songs: picked)
-                    isSelecting = false
+                    router.addingToPlaylist = AddRequest(songs: picked) { if picked.include(selection) { isSelecting = false } }
                 }
                 Button("移除", systemImage: "trash") {
                     app.core.player.removeItems(keys: picked.map(\.key))
