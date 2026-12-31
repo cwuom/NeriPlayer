@@ -84,6 +84,12 @@ nonisolated struct SoundEffects: Codable, Equatable, Sendable {
 
     func isBound(to output: SoundOutput) -> Bool { output.deviceKey.map { deviceProfiles[$0] != nil } ?? false }
 
+    /// 这个输出的音效存在哪一份里，几个输出可能共用一份
+    func slot(for output: SoundOutput) -> String {
+        guard perOutputEnabled else { return "main" }
+        return output.deviceKey.flatMap { deviceProfiles[$0] == nil ? nil : $0 } ?? output.route.rawValue
+    }
+
     mutating func update(for output: SoundOutput, _ change: (inout SoundProfile) -> Void) {
         var profile = profile(for: output)
         change(&profile)
