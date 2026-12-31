@@ -11,12 +11,15 @@ import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
@@ -37,9 +40,16 @@ class AdvancedLyricsRecompositionTest {
 
     private var position by mutableLongStateOf(8_100L)
     private val listCompositions = AtomicInteger()
+    private val writtenMaps = CopyOnWriteArrayList<SnapshotStateMap<*, *>>()
+    private val writes = Snapshot.registerGlobalWriteObserver { state ->
+        if (state is SnapshotStateMap<*, *> && writtenMaps.none { it === state }) writtenMaps += state
+    }
 
     @After
-    fun stopTracing() = Composer.setTracer(null)
+    fun stopTracing() {
+        Composer.setTracer(null)
+        writes.dispose()
+    }
 
     /** 歌词列表和里面各行一共组合了多少次 */
     private fun composedWhile(block: () -> Unit): Int {
@@ -77,6 +87,9 @@ class AdvancedLyricsRecompositionTest {
         composeRule.waitUntil(10_000L) {
             composeRule.onAllNodesWithText("translated 2", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
+        // 逐字的行另外在后台量宽度，量好一行列表就更新一次。机器慢时要等很久，全部量完才能开始数
+        val sungLines = lyrics.count { it.words != null }
+        composeRule.waitUntil(30_000L) { sungLines == 0 || writtenMaps.any { it.size == sungLines } }
         composeRule.mainClock.advanceTimeBy(2_000L)
         composeRule.waitForIdle()
     }
