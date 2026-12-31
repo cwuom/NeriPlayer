@@ -8,7 +8,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -16,12 +18,17 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.settingsPageTransitionSceneTag
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SETTINGS_SPLIT_NAVIGATION_PANE_TAG
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,6 +137,13 @@ class SettingsScreenTest {
         composeRule.onAllNodes(hasText(text(SettingsPage.Theme.titleRes)) and hasClickAction()).onFirst()
             .assertIsDisplayed()
         assertEquals(0, backButtons())
+
+        val pane = composeRule.onAllNodesWithTag(SETTINGS_SPLIT_NAVIGATION_PANE_TAG).onFirst()
+            .getUnclippedBoundsInRoot()
+        val toggle = composeRule.onNodeWithContentDescription(text(CoreCommonR.string.settings_theme_toggle_dark))
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("split home theme action should trail its title: $toggle", toggle.left > pane.left + (pane.right - pane.left) / 2f)
+        assertTrue("split home theme action should stay in its pane: $toggle / $pane", toggle.right <= pane.right)
     }
 
     @Test
@@ -148,11 +162,14 @@ class SettingsScreenTest {
         assertEquals(0, backButtons())
     }
 
-    private fun showSettings() {
+    private fun showSettings(
+        style: UiStyle = UiStyle.Material,
+        onThemeToggleRequest: (Offset, Float) -> Unit = { _, _ -> }
+    ) {
         composeRule.setContent {
             NeriTheme(
                 followSystemDark = false, forceDark = false, dynamicColor = false,
-                seedColorHex = "885522", animateColors = false
+                seedColorHex = "885522", uiStyle = style, animateColors = false
             ) {
                 CompositionLocalProvider(LocalPredictiveBackPreviewEnabled provides true) {
                     SettingsScreen(
@@ -162,7 +179,8 @@ class SettingsScreenTest {
                                 requestedPage = requestedPage,
                                 onPageRequestConsumed = { requestedPage = null },
                                 onReturnFromShortcut = { returns++ },
-                                settingsVisible = { visible }
+                                settingsVisible = { visible },
+                                onThemeToggleRequest = onThemeToggleRequest
                             )
                         ),
                         isActive = true,
@@ -173,6 +191,49 @@ class SettingsScreenTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `theme action sits in the trailing app bar slot in material`() = assertThemeActionTrailing(UiStyle.Material)
+
+    @Test
+    fun `theme action sits in the trailing app bar slot in clean`() = assertThemeActionTrailing(UiStyle.Clean)
+
+    private fun assertThemeActionTrailing(style: UiStyle) {
+        var requests = 0
+        var origin = Offset.Zero
+        var radius = 0f
+        showSettings(style = style) { requestedOrigin, requestedRadius ->
+            requests += 1
+            origin = requestedOrigin
+            radius = requestedRadius
+        }
+
+        val toggle = composeRule.onNodeWithContentDescription(text(CoreCommonR.string.settings_theme_toggle_dark))
+            .assertIsDisplayed()
+        val toggleNode = toggle.fetchSemanticsNode()
+        val toggleBounds = toggle.getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onAllNodes(hasText(text(CoreCommonR.string.settings_title))).onFirst()
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        assertTrue(
+            "theme action should sit to the right of the title: title=$titleBounds toggle=$toggleBounds",
+            toggleBounds.left > titleBounds.right
+        )
+        assertTrue(
+            "theme action should sit at the trailing edge: toggle=$toggleBounds root=$rootBounds",
+            toggleBounds.left > rootBounds.left + (rootBounds.right - rootBounds.left) / 2f
+        )
+
+        toggle.performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, requests)
+            assertTrue(
+                "reveal should anchor at the toggle center: origin=$origin center=${toggleNode.boundsInWindow.center}",
+                (origin - toggleNode.boundsInWindow.center).getDistance() < 1f
+            )
+            assertTrue("reveal should cover the toggle: radius=$radius", radius > 0f)
+        }
     }
 
     private fun linksTo(page: SettingsPage) =

@@ -23,8 +23,6 @@ package moe.ouom.neriplayer.ui.screen.tab.settings
  * Created: 2025/8/8
  */
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,14 +33,13 @@ import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import moe.ouom.neriplayer.ui.screen.mod.ModOverlays
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.EnforceNowPlayingBackgroundExclusion
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingBackgroundExclusionPort
-import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingsThemeAction
 import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.HeartbeatDislikeOverlays
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsHomeShortcutEffect
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsNavigationState
@@ -138,23 +135,15 @@ private fun SettingsHome(navigation: SettingsNavigationState, environment: AppSe
     MiuixSettingsHomeScaffold(
         listState = navigation.homeListState,
         topAppBarState = navigation.homeTopAppBarState,
-        title = { SettingsHomeTitle(environment) },
+        title = { Text(stringResource(CoreCommonR.string.settings_title)) },
+        actions = {
+            SettingsThemeAction(
+                isDarkTheme = environment.isDarkTheme,
+                onToggleRequest = environment.onThemeToggleRequest
+            )
+        },
         content = settingsHomeContent(navigation)
     )
-}
-
-@Composable
-private fun SettingsHomeTitle(environment: AppSettingsHostEnvironment) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(stringResource(CoreCommonR.string.settings_title))
-        ThemeModeActionButton(
-            isDarkTheme = environment.isDarkTheme,
-            onToggleRequest = environment.onThemeToggleRequest
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,8 +167,14 @@ private fun SettingsDetail(
         selectedPage = page,
         homeListState = navigation.homeListState,
         homeTopAppBarState = navigation.homeTopAppBarState,
-        homeTitle = { SettingsHomeTitle(environment) },
+        homeTitle = { Text(stringResource(CoreCommonR.string.settings_title)) },
         homeContent = settingsHomeContent(navigation),
+        homeActions = {
+            SettingsThemeAction(
+                isDarkTheme = environment.isDarkTheme,
+                onToggleRequest = environment.onThemeToggleRequest
+            )
+        },
         detailContent = content,
         detailListStates = navigation.detailListStates,
         detailTopAppBarStates = navigation.detailTopAppBarStates,
