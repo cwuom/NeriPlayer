@@ -19,6 +19,8 @@ final class DownloadManager {
         var state: State
         /// 自动下载的收藏，用户没点过，不能花流量
         var wifiOnly = false
+        /// 应用自己加进来的，空间不宽裕时先不下
+        var sparesRoom = false
         var id: String { song.key }
     }
 
@@ -75,11 +77,14 @@ final class DownloadManager {
     @ObservationIgnored var onFailures: (([(song: Song, kind: ErrorKind)]) -> Void)?
 
     /// 排着队但现在不能下的原因
-    enum Hold { case offline, wifiOnly }
+    enum Hold { case offline, wifiOnly, space }
     private var isOnline = true
     private var isOnCellular = false
     var hold: Hold? { !isOnline ? .offline : isOnCellular && !settings.download.overCellular ? .wifiOnly : nil }
-    func hold(for entry: Entry) -> Hold? { hold ?? (isOnCellular && entry.wifiOnly ? .wifiOnly : nil) }
+    func hold(for entry: Entry) -> Hold? { hold ?? (isOnCellular && entry.wifiOnly ? .wifiOnly : entry.sparesRoom && !hasRoom ? .space : nil) }
+    /// 自动下载还能不能接着下，每次要开始下一首时看一眼
+    private var hasRoom = true
+    @ObservationIgnored private let checkRoom: () -> Bool
     /// 有歌只等着 Wi-Fi。收藏时自动下的那些有自己的限制，设置里放开了流量也不走
     var isWaitingForWifi: Bool { isOnline && pending.contains { !$0.state.isFailed && hold(for: $0) == .wifiOnly } }
     private func allowsCellular(_ entry: Entry) -> Bool { settings.download.overCellular && !entry.wifiOnly }
@@ -94,6 +99,7 @@ final class DownloadManager {
         core: MusicCore, settings: AppSettings, cache: StreamCache, local: LocalLibrary,
         transfer: any DownloadTransport = DownloadTransfer(),
         pendingFile: URL = URL.applicationSupportDirectory.appending(path: "pending-downloads.json"),
+        checkRoom: @escaping () -> Bool = { DownloadSettings.hasSpareRoom },
         encode: ((Song) -> String)? = nil, resolve: (@MainActor (Song, AudioQuality) async throws -> ResolvedStream)? = nil
     ) {
         self.core = core
@@ -102,6 +108,7 @@ final class DownloadManager {
         self.local = local
         self.transfer = transfer
         self.pendingFile = pendingFile
+        self.checkRoom = checkRoom
         self.encode = encode ?? { core.encodeSong(song: $0) }
         self.resolve = resolve ?? { try await core.resolveForDownload(song: $0, quality: $1) }
         untagged = Set(UserDefaults.standard.stringArray(forKey: Self.untaggedKey) ?? [])
@@ -129,7 +136,7 @@ final class DownloadManager {
             // 要会员、没版权这类原因重启也不会变，留在列表里等用户自己重试
             let failure = item.failure.flatMap { name in ErrorKind.entries.first { $0.name == name } }
             let state: State = running.contains(song.key) ? .running(0) : failure.map { .failed($0) } ?? .waiting
-            return Entry(song: song, encodedSong: item.song, state: state, wifiOnly: item.wifiOnly)
+            return Entry(song: song, encodedSong: item.song, state: state, wifiOnly: item.wifiOnly, sparesRoom: item.sparesRoom ?? false)
         } + pending
         let known = Set(pending.map(\.id))
         for (job, overCellular) in jobs where known.contains(job.key) {
@@ -154,6 +161,8 @@ final class DownloadManager {
     private struct SavedEntry: Codable {
         var song: String
         var wifiOnly: Bool
+        /// 旧版本没有这一项
+        var sparesRoom: Bool?
         var failure: String?
     }
 
@@ -170,14 +179,26 @@ final class DownloadManager {
         for record in records where !present.contains(record.fileName) { try? await core.removeDownload(key: record.song.key) }
     }
 
-    func add(_ songs: [Song], wifiOnly: Bool = false) {
+    /// 应用自己决定下的收藏：不花流量，空间不宽裕时先等着
+    func addAutomatically(_ songs: [Song]) {
+        guard checkRoom() else { return }
+        add(songs, wifiOnly: true, sparesRoom: true)
+    }
+
+    func add(_ songs: [Song], wifiOnly: Bool = false, sparesRoom: Bool = false) {
         let known = Set(pending.map(\.id)).union(downloadedKeys)
         var seen = known
         let fresh = core.originals(songs: songs.filter { $0.canDownload && seen.insert($0.key).inserted })
-        if core.mods.downloads.asks, !fresh.isEmpty { Task { await ask(about: fresh, wifiOnly: wifiOnly) } } else { enqueue(fresh, wifiOnly: wifiOnly) }
+        if core.mods.downloads.asks, !fresh.isEmpty { Task { await ask(about: fresh, wifiOnly: wifiOnly, sparesRoom: sparesRoom) } } else { enqueue(fresh, wifiOnly: wifiOnly, sparesRoom: sparesRoom) }
+        if !sparesRoom { promote(Set(songs.map(\.key))) }
         if !wifiOnly { wake(Set(songs.map(\.key))) }
         save()
         startNext()
+    }
+
+    /// 用户自己要的，空间不宽裕也下
+    private func promote(_ keys: Set<String>) {
+        for index in pending.indices where pending[index].sparesRoom && keys.contains(pending[index].id) { pending[index].sparesRoom = false }
     }
 
     /// 再点一次下载等于重试，返回重新排队的有几首
@@ -198,21 +219,21 @@ final class DownloadManager {
         return count
     }
 
-    private func enqueue(_ songs: [Song], wifiOnly: Bool) {
-        pending += songs.map { Entry(song: $0, encodedSong: encode($0), state: .waiting, wifiOnly: wifiOnly) }
+    private func enqueue(_ songs: [Song], wifiOnly: Bool, sparesRoom: Bool) {
+        pending += songs.map { Entry(song: $0, encodedSong: encode($0), state: .waiting, wifiOnly: wifiOnly, sparesRoom: sparesRoom) }
         round.total += songs.count
     }
 
     /// 有模组管下载时先问它，让下的才排进来，返回排进来几首。重试和接着下的不再问
     @discardableResult
-    private func ask(about songs: [Song], wifiOnly: Bool) async -> Int {
+    private func ask(about songs: [Song], wifiOnly: Bool, sparesRoom: Bool) async -> Int {
         let turn = clearances
         let allowed = (try? await core.mods.downloads.allowed(wanted: songs)) ?? songs
         // 等回答的工夫，用户可能已经全部取消，或者又点了一次
         guard turn == clearances else { return 0 }
         let known = Set(pending.map(\.id)).union(downloadedKeys)
         let fresh = allowed.filter { !known.contains($0.key) }
-        enqueue(fresh, wifiOnly: wifiOnly)
+        enqueue(fresh, wifiOnly: wifiOnly, sparesRoom: sparesRoom)
         save()
         startNext()
         return fresh.count
@@ -221,8 +242,10 @@ final class DownloadManager {
     /// 模组请求、用户同意的下载，和用户自己点的一样，返回真的开始下几首
     func start(_ songs: [Song]) async -> Int {
         let wanted = core.originals(songs: songs.filter(\.canDownload))
-        let failed = wake(Set(wanted.map(\.key)))
-        return await failed + ask(about: wanted, wifiOnly: false)
+        let keys = Set(wanted.map(\.key))
+        promote(keys)
+        let failed = wake(keys)
+        return await failed + ask(about: wanted, wifiOnly: false, sparesRoom: false)
     }
 
     /// 返回删掉几首。中间有一首删不掉时接着删后面的
@@ -231,6 +254,7 @@ final class DownloadManager {
         for song in songs where isDownloaded(song) {
             if (try? await delete(song)) != nil { count += 1 }
         }
+        startNext()
         return count
     }
 
@@ -385,11 +409,12 @@ final class DownloadManager {
 
     // MARK: -
 
-    /// 改了同时下载的首数，或者允许了移动网络
+    /// 改了同时下载的首数、允许了移动网络，或者可能腾出了空间
     func startNext() {
         endRoundIfDone()
         // 不能下的时候留在队里：地址几分钟到几小时就过期，先解析好也没有用
         guard isRestored, hold == nil else { return }
+        if pending.contains(where: \.sparesRoom) { hasRoom = checkRoom() }
         while active.count < settings.download.parallel, let entry = pending.first(where: { $0.state == .waiting && active[$0.id] == nil && hold(for: $0) == nil }) {
             let turn = UUID()
             active[entry.id] = Attempt(id: turn)
@@ -414,7 +439,7 @@ final class DownloadManager {
             let job = DownloadJob(
                 key: song.key, song: entry.encodedSong,
                 fileName: fileName(song, extension: stream.fileExtension),
-                mimeType: stream.mimeType, quality: stream.quality?.name, isFromMod: ModMediaProtocol.handles(url), attempt: turn
+                mimeType: stream.mimeType, quality: stream.quality?.name, isFromMod: ModMediaProtocol.handles(url), isReplaced: stream.replacement != nil, attempt: turn
             )
             // 听过一遍的歌已经完整在缓存里，直接拷贝，不再花流量
             if let cached = cache.completeFile(key: stream.cacheKey) {
@@ -530,6 +555,7 @@ final class DownloadManager {
         let job = corrected(given)
         /// 没有记录的文件列表里看不到，留着就再也删不掉了
         func discardFile() { try? FileManager.default.removeItem(at: Self.folder.appending(path: job.fileName)) }
+        if job.isReplaced == true { Recording.markReplaced(Self.folder.appending(path: job.fileName)) }
         guard let song = core.decodeSong(text: job.song), bytes > 0 else {
             discardFile()
             return fail(job.key, .badResponse)
@@ -625,7 +651,7 @@ final class DownloadManager {
         let entries = pending.map { entry in
             var failure: String?
             if case .failed(let kind) = entry.state, ![.offline, .timeout, .rateLimited, .unknown].contains(kind) { failure = kind.name }
-            return SavedEntry(song: entry.encodedSong, wifiOnly: entry.wifiOnly, failure: failure)
+            return SavedEntry(song: entry.encodedSong, wifiOnly: entry.wifiOnly, sparesRoom: entry.sparesRoom ? true : nil, failure: failure)
         }
         try? JSONEncoder().encode(entries).write(to: pendingFile, options: .atomic)
     }
@@ -643,6 +669,8 @@ nonisolated struct DownloadJob: Codable, Sendable {
     var mimeType: String?
     var quality: String?
     var isFromMod: Bool?
+    /// 换了来源，不是这首歌自己的录音
+    var isReplaced: Bool?
     /// 哪一次下载，同一首歌取消了再下就是另一次。旧版本交给系统的没有
     var attempt: UUID?
 }

@@ -214,7 +214,7 @@ private struct PrepareCard: View {
             note.font(.footnote)
             Toggle(isOn: $settings.download.autoFavorites) { row("自动下载喜欢的音乐", "点了喜欢的歌，连着 Wi‑Fi 时自己存下来。") }
             Divider()
-            Toggle(isOn: $settings.preparing.isAutomatic) { row("充电时自动预处理", "充电并连接 Wi-Fi 时，自动算好歌词和情绪，几乎不占空间。") }
+            Toggle(isOn: $settings.preparing.isAutomatic) { row("充电时自动预处理", "充电并连接 Wi-Fi 时自动分析情绪，开着逐字歌词和空间音频时也会提前算好。几乎不占空间。") }
         }
         .task { free = await Task.detached(priority: .utility) { DownloadSettings.freeBytes }.value }
     }

@@ -48,7 +48,7 @@ final class SongPreparer {
 
     init(app: AppModel) {
         self.app = app
-        network = StreamNetwork(queue: app.cache.queue)
+        network = StreamNetwork(queue: app.cache.queue, isWifiOnly: true)
         queue = PrepareQueue(folder: Self.folder)
         log = PrepareLog(file: Self.folder.appending(path: "automatic.json"))
         analyst = SpatialAnalystRoom()
@@ -69,15 +69,16 @@ final class SongPreparer {
 
     // MARK: 用户自己排的
 
-    /// 一次最多排两千首，返回排上了多少
+    /// 返回排上了多少，还有多少因为名单满了没排上
     @discardableResult
-    func start(_ songs: [Song], items: Set<PrepareItem>) -> Int {
+    func start(_ songs: [Song], items: Set<PrepareItem>) -> (added: Int, refused: Int) {
         let items = PrepareItem.allCases.filter { items.contains($0) && isAvailable($0) }
-        let wanted = songs.filter { !$0.isStation }.prefix(PrepareQueue.limit)
-        guard !items.isEmpty, !wanted.isEmpty else { return 0 }
-        queue.add(wanted.map { .init(song: app.core.encodeSong(song: $0), key: $0.key, items: items) })
+        var seen: Set<String> = []
+        let wanted = songs.filter { !$0.isStation && seen.insert($0.key).inserted }
+        guard !items.isEmpty, !wanted.isEmpty else { return (0, 0) }
+        let added = queue.add(wanted.prefix(PrepareQueue.limit).map { .init(song: app.core.encodeSong(song: $0), key: $0.key, items: items) })
         resume()
-        return wanted.count
+        return (added, wanted.count - added)
     }
 
     func resume() {

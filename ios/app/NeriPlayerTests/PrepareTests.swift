@@ -30,8 +30,10 @@ struct PrepareTests {
         #expect(queue.next == task("b", [.mood, .spatial]))
         // 做过一首，剩下 b、c，新来 a、d
         #expect(queue.total == 5 && queue.finished == 1)
-        queue.add((0..<3_000).map { task("\($0)") })
+        #expect(queue.add((0..<3_000).map { task("\($0)") }) == PrepareQueue.limit - 4)
         #expect(queue.total == PrepareQueue.limit + 1)
+        // 满了以后只有本来就在里面的算数
+        #expect(queue.add([task("a"), task("x")]) == 1 && queue.add([task("x")]) == 0)
     }
 
     @Test func songsWithoutANetworkComeBackLater() {
@@ -59,6 +61,13 @@ struct PrepareTests {
         #expect(queue.following?.key == "b")
         queue.finish(.ready)
         #expect(queue.next?.key == "b" && queue.following == nil)
+    }
+
+    /// 查好地址以后才断开 Wi-Fi 的，要由系统拦住
+    @Test func preparingNeverUsesPaidNetworks() {
+        let queue = DispatchQueue(label: "test.network"), careful = StreamNetwork(queue: queue, isWifiOnly: true).makeConfiguration(), player = StreamNetwork(queue: queue).makeConfiguration()
+        #expect(!careful.allowsCellularAccess && !careful.allowsExpensiveNetworkAccess)
+        #expect(player.allowsCellularAccess && player.allowsExpensiveNetworkAccess)
     }
 
     @MainActor @Test func waitingForOthersIsNotCounted() async throws {

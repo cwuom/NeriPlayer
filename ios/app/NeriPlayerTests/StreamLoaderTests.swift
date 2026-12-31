@@ -119,6 +119,26 @@ struct StreamLoaderTests {
         #expect(entry.info.ranges.covers(0..<300))
     }
 
+    /// 有的服务器要整首转完才说有多长。不等了就马上走，还在等的不受影响
+    @Test(.timeLimit(.minutes(1))) func givingUpOnTheHeadDoesNotWaitForTheServer() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        server.manner.withLock { $0 = .silent }
+        let first = Task { try await loader.open() }, second = Task { try await loader.open() }
+        for _ in 0..<200 where server.requests.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(10)) }
+        let began = ContinuousClock.now
+        first.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await first.value }
+        #expect(began.duration(to: .now) < .seconds(2))
+        // 还有一个在等，不该断开重连
+        #expect(server.requests.withLock { $0.count } == 1)
+        second.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await second.value }
+        // 都走了才断开，下次重新要
+        server.manner.withLock { $0 = .ranges }
+        #expect(try await loader.open().length == Int64(body.count))
+        #expect(server.requests.withLock { $0.count } == 2)
+    }
+
     /// 地址过期以后不能一直等下去，也不能一直催。说成功了却没有内容的也一样
     @Test(arguments: [RangeServer.Manner.refuses, .sendsNothing]) func listeningGivesUpOnADeadAddress(_ manner: RangeServer.Manner) async throws {
         let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)

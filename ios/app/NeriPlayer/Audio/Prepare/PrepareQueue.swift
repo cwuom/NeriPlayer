@@ -51,8 +51,9 @@ nonisolated struct PrepareQueue {
     var following: Task? { tasks.indices.contains(at.next + 1) ? tasks[at.next + 1] : nil }
     var isDone: Bool { next == nil && at.deferred.isEmpty }
 
-    /// 接在没做完的后面；已经在排队的歌只补上新选的项目
-    mutating func add(_ added: [Task]) {
+    /// 接在没做完的后面；已经在排队的歌只补上新选的项目。返回 `added` 里有几首排上了，名单满了的不算
+    @discardableResult
+    mutating func add(_ added: [Task]) -> Int {
         let left = tasks.dropFirst(at.next) + at.deferred.map { tasks[$0] }
         var merged: [Task] = [], places: [String: Int] = [:]
         for task in Array(left) + added {
@@ -69,6 +70,7 @@ nonisolated struct PrepareQueue {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         write(Saved(id: id, tasks: tasks), to: list)
         mark()
+        return Set(added.map(\.key)).intersection(tasks.map(\.key)).count
     }
 
     /// 网络可以用了，把跳过去的重新排上

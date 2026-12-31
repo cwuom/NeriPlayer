@@ -92,6 +92,14 @@ nonisolated final class SpatialStage: @unchecked Sendable {
         }
     }
 
+    /// 备到了播放器的第几帧
+    var endForTesting: Int64 {
+        queue.sync {
+            var begin: Int64 = 0
+            return neri_spatial_stage_ready(core, &begin)
+        }
+    }
+
     /// 这首歌换掉了。正在淡出的那一点已经备好，不再等下载
     func retire() { isRetired.store(true, ordering: .relaxed) }
 
@@ -151,7 +159,8 @@ nonisolated final class SpatialStage: @unchecked Sendable {
         matches.store(true, ordering: .relaxed)
         guard abs(found - shift) > Self.tolerance else { return }
         Self.log.notice("player and decoder differ by \(found) frames")
-        (shift, next) = (found, nil)
+        // 已经算到结尾的也要照新的位置重来
+        (shift, next, isFinished) = (found, nil, false)
     }
 
     private func fill(from now: Int64) throws {

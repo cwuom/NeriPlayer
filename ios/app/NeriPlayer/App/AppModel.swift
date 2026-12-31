@@ -453,15 +453,15 @@ final class AppModel {
         guard let keys = try? await core.localFavoriteKeys() else { return }
         let added = knownFavorites.map { keys.subtracting($0) } ?? []
         knownFavorites = keys
-        guard settings.download.autoFavorites, DownloadSettings.hasSpareRoom, !added.isEmpty, let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId) else { return }
-        downloads.add(songs.filter { added.contains($0.key) }, wifiOnly: true)
+        guard settings.download.autoFavorites, !added.isEmpty, let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId) else { return }
+        downloads.addAutomatically(songs.filter { added.contains($0.key) })
     }
 
     private func setFavorite(_ song: Song, _ wanted: Bool) async throws {
         try await core.setFavorite(song: song, favorite: wanted)
         // 只收藏到网易云的不进本机歌单，在这里接着下。播客单集总是存在本机，不归这里管
-        if wanted, settings.download.autoFavorites, DownloadSettings.hasSpareRoom, settings.favoriteTarget == .netease, song.fitsNeteasePlaylist, accounts.netease != nil {
-            downloads.add([song], wifiOnly: true)
+        if wanted, settings.download.autoFavorites, settings.favoriteTarget == .netease, song.fitsNeteasePlaylist, accounts.netease != nil {
+            downloads.addAutomatically([song])
         }
     }
 
@@ -753,7 +753,7 @@ final class AppModel {
             defer { self.isFavoriting = false }
             let result = try await self.core.addFavorites(songs: songs)
             // 只收藏到网易云的不进本机歌单，在这里接着下
-            if self.settings.download.autoFavorites, !result.cloudOnly.isEmpty { self.downloads.add(result.cloudOnly, wifiOnly: true) }
+            if self.settings.download.autoFavorites, !result.cloudOnly.isEmpty { self.downloads.addAutomatically(result.cloudOnly) }
             if result.failed > 0 {
                 self.showRefused(added: result.added, failed: result.failed, reason: result.reason)
             } else {
@@ -788,7 +788,7 @@ final class AppModel {
         switch downloads.hold {
         case .wifiOnly: show("已加入下载，连上 Wi‑Fi 后开始", symbol: "wifi")
         case .offline: show("已加入下载，联网后开始", symbol: "wifi.slash")
-        case nil: show("开始下载 \(remote.count) 首", symbol: "arrow.down")
+        case .space, nil: show("开始下载 \(remote.count) 首", symbol: "arrow.down")
         }
     }
 

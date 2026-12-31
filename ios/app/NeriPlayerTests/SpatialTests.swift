@@ -225,6 +225,33 @@ struct SpatialTests {
         #expect(prepared > 0.8 && prepared < 3.1, "备好了 \(prepared) 秒")
     }
 
+    /// 短歌一开始就备到了结尾，这时才发现播放器和解码差一截，照样要重新备
+    @Test func aShiftFoundAfterTheEndIsPrepared() throws {
+        let scratch = Scratch(), feed = VocalFeed(target: VocalTarget()), shift = 1_500, first = 6 * Self.rate
+        defer { withExtendedLifetime(scratch) {} }
+        let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
+        let stage = try #require(made)
+        feed.watch()
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block)
+        feed.pin(6_000)
+        stage.wake()
+        #expect(abs(stage.settle() - 2) < 0.2, "应该已经备到结尾")
+        let memory = UnsafeMutablePointer<Float>.allocate(capacity: 2 * Self.block)
+        defer { memory.deallocate() }
+        let pointers = [memory, memory + Self.block]
+        for start in stride(from: first, to: first + 16 * Self.block, by: Self.block) {
+            for channel in 0..<2 { for index in 0..<Self.block { pointers[channel][index] = Self.mix(start + shift + index, channel) } }
+            let time = CMTimeRange(start: CMTime(value: Int64(start), timescale: Int32(Self.rate)), duration: CMTime(value: Int64(Self.block), timescale: Int32(Self.rate)))
+            _ = feed.process(channels: pointers, count: 2, stride: 1, frames: Self.block, time: time)
+        }
+        #expect(stage.endForTesting >= Int64(Self.frames))
+        stage.wake()
+        stage.settle()
+        // 播放器快了这么多，结尾就早这么多，凑满最后一块
+        let end = Int64(Self.frames - shift)
+        #expect((end..<end + 2_048).contains(stage.endForTesting), "\(stage.endForTesting)")
+    }
+
     @Test func aMapOfAnotherSongIsRefused() throws {
         let feed = VocalFeed(target: VocalTarget()), source = SongSource.file(URL(filePath: "/nowhere.wav"))
         #expect(SpatialStage(map: Self.map, source: source, rate: Self.rate, seconds: 60, feed: feed, onUnfit: {}) == nil)
@@ -251,6 +278,23 @@ struct SpatialTests {
         engine.apply(placements: nil)
         try await wait("拆下来") { engine.stageForTesting == nil }
         try await wait("接着放") { engine.positionMs > 6_300 }
+    }
+
+    /// 正在接的时候关掉：接上一个用不了的，这首歌会一直低 2 dB
+    @MainActor @Test func turningItOffWhileItIsBeingAttachedLeavesTheSongAlone() async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        try store.write("song", .map(Self.map))
+        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20)), file = try song(in: scratch.folder)
+        engine.setMutedForTesting()
+        for turn in 0..<12 {
+            engine.apply(placements: store)
+            engine.load(EngineTrack(token: Int64(turn + 1), songKey: "song", recording: "song", location: .file(file)), startMs: 0, autoplay: true)
+            try await Task.sleep(for: .milliseconds(turn * 8))
+            engine.apply(placements: nil)
+            try await wait("放起来") { engine.positionMs > 300 }
+            #expect(engine.stageForTesting == nil, "第 \(turn) 次")
+        }
     }
 
     @MainActor private func wait(_ what: Comment, until condition: () -> Bool) async throws {

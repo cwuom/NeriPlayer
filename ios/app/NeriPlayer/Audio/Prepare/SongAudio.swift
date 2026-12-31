@@ -63,19 +63,31 @@ final class SongAudio {
         let stream = try await core.resolveForDownload(song: song, quality: .low)
         guard Recording.name(of: song, playing: stream) != nil, let url = URL(string: stream.url) else { throw Trouble.unreachable }
         if let kept = cache.hold(key: stream.cacheKey) { return keep(kept) }
+        // 查地址的工夫网络可能换了
+        guard canDownload() else { throw Trouble.metered }
         let began = ContinuousClock.now
         defer { downloadTime = began.duration(to: .now) }
-        let loader = StreamLoader(source: StreamSource(stream, url: url), cache: cache, network: network)
-        _ = try await loader.open()
-        // 刚连上就不要了的，没有别人会来删
-        guard !isClosed else {
-            cache.drop(key: stream.cacheKey)
-            throw CancellationError()
-        }
+        // 先记下，半路没下成的也要删
         fetched = stream.cacheKey
+        do {
+            let done = try await download(StreamSource(stream, url: url))
+            guard !isClosed else { throw CancellationError() }
+            return keep(done)
+        } catch {
+            // 已经不要了的，没有别人会来删
+            if isClosed { cache.drop(key: stream.cacheKey) }
+            // 断开 Wi-Fi 才没下成的，等有了再来
+            if !error.isCancellation, !canDownload() { throw Trouble.metered }
+            throw error
+        }
+    }
+
+    private func download(_ source: StreamSource) async throws -> StreamCache.Hold {
+        let loader = StreamLoader(source: source, cache: cache, network: network)
+        _ = try await loader.open()
         var last = (bytes: Int64(0), at: ContinuousClock.now)
         while true {
-            if let done = cache.hold(key: stream.cacheKey) { return keep(done) }
+            if let done = cache.hold(key: source.key) { return done }
             guard canDownload() else { throw Trouble.metered }
             loader.askAgain()
             let bytes = loader.readyBytes

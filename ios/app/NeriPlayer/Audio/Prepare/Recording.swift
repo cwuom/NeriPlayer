@@ -6,9 +6,20 @@ nonisolated enum Recording {
     /// 换了平台或者来自房主的、只有一段试听的，和这首歌自己的录音不是一回事
     static func name(of song: Song, playing stream: ResolvedStream) -> String? {
         guard !stream.isPreview, !stream.isLive, stream.replacement == nil, stream.roomUrl == nil else { return nil }
-        return song.isRemote ? song.key : name(of: song, at: URL(filePath: stream.url))
+        return stream.isLocalFile ? name(of: song, at: URL(filePath: stream.url)) : song.key
     }
 
-    /// 本地的歌按文件本身来认，换了内容就不算同一份
-    static func name(of song: Song, at file: URL) -> String? { song.isRemote ? song.key : SongSource.file(file).identity() }
+    /// 本地的歌按文件本身来认，换了内容就不算同一份。下载时换过来源的也一样
+    static func name(of song: Song, at file: URL) -> String? { song.isRemote && !isReplaced(file) ? song.key : SongSource.file(file).identity() }
+
+    private static let mark = "moe.ouom.neriplayer.replaced"
+
+    /// 下载到的不是这首歌自己的录音。记在文件上，挪了位置、写了标签也跟着走
+    static func markReplaced(_ file: URL) {
+        _ = file.withUnsafeFileSystemRepresentation { path in path.map { setxattr($0, mark, "1", 1, 0, 0) } }
+    }
+
+    static func isReplaced(_ file: URL) -> Bool {
+        file.withUnsafeFileSystemRepresentation { path in path.map { getxattr($0, mark, nil, 0, 0, 0) > 0 } } ?? false
+    }
 }

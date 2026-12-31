@@ -34421,6 +34421,94 @@
         }
       }
     },
+    "充电并连接 Wi-Fi 时自动分析情绪，开着逐字歌词和空间音频时也会提前算好。几乎不占空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works out the mood of your songs while charging on Wi-Fi, plus word-by-word lyrics and spatial audio if they are on. Takes almost no space."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電並連接 Wi-Fi 時自動分析情緒，開著逐字歌詞和空間音訊時也會提前算好。幾乎不佔空間。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電中に Wi-Fi で曲の雰囲気を分析し、単語ごとの歌詞と空間オーディオがオンならそれも先に計算します。容量はほとんど使いません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충전 중 Wi-Fi에서 곡의 분위기를 분석하고, 단어별 가사와 공간 음향이 켜져 있으면 함께 미리 계산합니다. 공간은 거의 차지하지 않습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analiza el ambiente de las canciones mientras carga con Wi-Fi, y también las letras palabra por palabra y el audio espacial si están activados. Casi no ocupa espacio."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analisa o clima das músicas ao carregar com Wi-Fi, e também as letras palavra por palavra e o áudio espacial, se estiverem ativados. Quase não ocupa espaço."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyse l’ambiance des titres pendant la charge en Wi-Fi, ainsi que les paroles mot à mot et l’audio spatial s’ils sont activés. Ne prend presque pas de place."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analysiert beim Laden im WLAN die Stimmung der Songs und berechnet wortgenaue Songtexte und Raumklang, falls eingeschaltet. Braucht kaum Speicher."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizza l’atmosfera dei brani in carica con il Wi-Fi, e anche i testi parola per parola e l’audio spaziale se attivi. Occupa pochissimo spazio."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Анализирует настроение песен при зарядке по Wi-Fi, а также рассчитывает пословный текст и пространственный звук, если они включены. Почти не занимает места."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarj olurken Wi-Fi ile şarkıların ruh halini analiz eder; açıksa kelime kelime sözleri ve uzamsal sesi de önceden hesaplar. Neredeyse yer kaplamaz."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menganalisis suasana lagu saat mengisi daya dengan Wi-Fi, serta lirik kata per kata dan audio spasial jika aktif. Hampir tidak memakan ruang."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phân tích tâm trạng bài hát khi sạc bằng Wi-Fi, kèm lời theo từng từ và âm thanh không gian nếu đang bật. Gần như không tốn dung lượng."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วิเคราะห์อารมณ์เพลงขณะชาร์จผ่าน Wi-Fi รวมถึงเนื้อเพลงแบบทีละคำและเสียงรอบทิศทางหากเปิดไว้ แทบไม่ใช้พื้นที่"
+          }
+        }
+      }
+    },
     "充电并连接 Wi-Fi 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。": {
       "localizations": {
         "en": {
@@ -34505,94 +34593,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ขณะชาร์จและเชื่อมต่อ Wi-Fi จะเตรียมเพลงที่เพิ่งฟัง เพลงโปรด และเพลงในเพลย์ลิสต์ ทำวันละส่วน ไม่ทำทั้งหมดในครั้งเดียว"
-          }
-        }
-      }
-    },
-    "充电并连接 Wi-Fi 时，自动算好歌词和情绪，几乎不占空间。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Works out lyrics and mood while charging on Wi-Fi. Takes almost no space."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "充電並連接 Wi-Fi 時算好歌詞和情緒，幾乎不佔空間"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "充電中に Wi-Fi で歌詞と雰囲気を計算します。容量はほとんど使いません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "충전 중 Wi-Fi에서 가사와 분위기를 계산합니다. 공간은 거의 차지하지 않습니다"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calcula letras y ambiente al cargar con Wi-Fi. Casi no ocupa espacio"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calcula letras e clima ao carregar com Wi-Fi. Quase não ocupa espaço"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calcule paroles et ambiance pendant la charge en Wi-Fi. Ne prend presque pas de place"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Berechnet Songtexte und Stimmung beim Laden im WLAN. Braucht kaum Speicher"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calcola testi e atmosfera in carica con il Wi-Fi. Occupa pochissimo spazio"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Рассчитывает текст и настроение при зарядке по Wi-Fi. Почти не занимает места"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Şarj olurken Wi-Fi ile sözleri ve ruh halini hesaplar. Neredeyse yer kaplamaz"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menghitung lirik dan suasana saat mengisi daya dengan Wi-Fi. Hampir tidak memakan ruang"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tính lời và tâm trạng khi sạc bằng Wi-Fi. Gần như không tốn dung lượng"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "คำนวณเนื้อเพลงและอารมณ์ขณะชาร์จผ่าน Wi-Fi แทบไม่ใช้พื้นที่"
           }
         }
       }
@@ -46305,6 +46305,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เหลือพื้นที่ %@ ระบบจะไม่ดาวน์โหลดอัตโนมัติเมื่อเหลือน้อยกว่า 32 GB"
+          }
+        }
+      }
+    },
+    "剩余空间不到 32 GB，先不自动下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: less than 32 GB free"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩餘空間不到 32 GB，先不自動下載"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空き容量が 32 GB 未満のため待機中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 공간이 32GB 미만이라 대기 중"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa: quedan menos de 32 GB"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em pausa: menos de 32 GB livres"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause : moins de 32 Go libres"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert: weniger als 32 GB frei"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa: meno di 32 GB liberi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза: свободно меньше 32 ГБ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duraklatıldı: 32 GB’tan az boş alan"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dijeda: sisa ruang kurang dari 32 GB"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tạm dừng: còn chưa đến 32 GB trống"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หยุดชั่วคราว: พื้นที่ว่างไม่ถึง 32 GB"
           }
         }
       }
@@ -60361,6 +60449,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "คุณเลือกเองว่าจะซิงค์หรือไม่"
+          }
+        }
+      }
+    },
+    "名单满了，只排上 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list is full. Songs added: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名單滿了，只排上 %lld 首"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リストがいっぱいです。追加できたのは %lld 曲です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록이 가득 차서 %lld곡만 추가했습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista está llena. Canciones añadidas: %lld"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A lista está cheia. Músicas adicionadas: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La liste est pleine. Titres ajoutés : %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste ist voll. Hinzugefügte Songs: %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’elenco è pieno. Brani aggiunti: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список заполнен. Добавлено песен: %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste dolu. Eklenen şarkı: %lld"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daftar penuh. Lagu ditambahkan: %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danh sách đã đầy. Số bài đã thêm: %lld"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รายการเต็มแล้ว เพิ่มได้ %lld เพลง"
+          }
+        }
+      }
+    },
+    "名单满了，等做完一些再来": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list is full. Try again when some songs are done"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名單滿了，等做完一些再來"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リストがいっぱいです。いくつか終わってからもう一度お試しください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록이 가득 찼습니다. 일부가 끝난 뒤 다시 시도하세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista está llena. Inténtalo cuando terminen algunas canciones"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A lista está cheia. Tente de novo quando algumas músicas terminarem"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La liste est pleine. Réessayez quand quelques titres seront terminés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste ist voll. Versuch es erneut, wenn einige Songs fertig sind"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’elenco è pieno. Riprova quando alcuni brani saranno finiti"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список заполнен. Повторите, когда часть песен будет готова"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste dolu. Bazı şarkılar bitince yeniden dene"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daftar penuh. Coba lagi setelah beberapa lagu selesai"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danh sách đã đầy. Hãy thử lại khi xong vài bài"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รายการเต็มแล้ว ลองใหม่เมื่อทำเสร็จบางเพลง"
           }
         }
       }
@@ -242033,7 +242297,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All songs prepared"
+            "value": "Preparation finished"
           }
         },
         "zh-Hant": {
@@ -242057,49 +242321,49 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canciones preparadas"
+            "value": "Preparación terminada"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Músicas preparadas"
+            "value": "Preparação concluída"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titres préparés"
+            "value": "Préparation terminée"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs sind vorbereitet"
+            "value": "Vorbereitung abgeschlossen"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brani preparati"
+            "value": "Preparazione completata"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Песни подготовлены"
+            "value": "Подготовка завершена"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Şarkılar hazır"
+            "value": "Hazırlık tamamlandı"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lagu sudah siap"
+            "value": "Penyiapan selesai"
           }
         },
         "vi": {
@@ -242111,7 +242375,7 @@
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เตรียมเพลงเสร็จแล้ว"
+            "value": "เตรียมเสร็จแล้ว"
           }
         }
       }

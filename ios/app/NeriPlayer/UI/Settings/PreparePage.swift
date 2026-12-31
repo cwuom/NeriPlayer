@@ -217,10 +217,14 @@ struct PrepareSheet: View {
 
     private func start() {
         app.settings.preparing.chosen = PrepareItem.allCases.filter(chosen.contains)
-        let count = app.preparer.start(songs, items: usable)
+        let (added, refused) = app.preparer.start(songs, items: usable)
         dismiss()
-        guard count > 0 else { return }
-        app.show("开始预处理 \(count) 首歌曲", symbol: "clock.badge.checkmark")
+        // 没排上的还选着，等做完一些可以接着排
+        guard refused == 0 else {
+            return added > 0 ? app.show("名单满了，只排上 \(added) 首", symbol: "exclamationmark.triangle") : app.show("名单满了，等做完一些再来", symbol: "exclamationmark.triangle")
+        }
+        guard added > 0 else { return }
+        app.show("开始预处理 \(added) 首歌曲", symbol: "clock.badge.checkmark")
         onStarted()
     }
 }

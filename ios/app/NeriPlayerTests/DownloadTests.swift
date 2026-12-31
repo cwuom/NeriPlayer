@@ -1,4 +1,4 @@
-import Foundation
+import AVFoundation
 import NeriCore
 import Observation
 import Synchronization
@@ -45,10 +45,12 @@ struct DownloadTests {
 
     private let scratch = Scratch()
 
-    private func manager(_ transfers: Transfers, settings: AppSettings) async -> DownloadManager {
+    private final class Room { var isSpare = true }
+
+    private func manager(_ transfers: Transfers, settings: AppSettings, room: Room = Room()) async -> DownloadManager {
         let core = app.core
         let manager = DownloadManager(
-            core: core, settings: settings, cache: app.cache, local: app.local, transfer: transfers, pendingFile: scratch.folder.appending(path: "queue.json"),
+            core: core, settings: settings, cache: app.cache, local: app.local, transfer: transfers, pendingFile: scratch.folder.appending(path: "queue.json"), checkRoom: { room.isSpare },
             encode: { song in
                 transfers.encodings += 1
                 return core.encodeSong(song: song)
@@ -269,6 +271,66 @@ struct DownloadTests {
         #expect(again.pending.map(\.id) == [songs[1].key])
         #expect(again.state(of: songs[1]) == .failed(.unavailable))
         #expect(transfers.encodings == 1000)
+    }
+
+    /// 应用自己加的才等空间，用户点的不管剩多少都下
+    @Test func onlyAutomaticDownloadsWaitForSpace() async throws {
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let transfers = Transfers(), settings = AppSettings(store: store), room = Room()
+        settings.download.parallel = 1
+        let queue = await manager(transfers, settings: settings, room: room)
+        let automatic = (0..<3).map { song(String(9300000000 + $0)) }, all = song("9300000010")
+        queue.networkChanged(online: true, cellular: false)
+        queue.addAutomatically(automatic)
+        await transfers.waitForRequests(1)
+        // 下着第一首时空间不够了，这一首下完，后面的先等着
+        room.isSpare = false
+        queue.handle(.failed(transfers.requests[0].job, .unavailable))
+        for _ in 0..<20 { await Task.yield() }
+        #expect(transfers.requests.count == 1)
+        #expect(queue.pending.dropFirst().allSatisfy { $0.state == .waiting && queue.hold(for: $0) == .space })
+        // “全部下载”也只走 Wi-Fi，但那是用户点的
+        queue.add([all], wifiOnly: true)
+        await transfers.waitForRequests(2)
+        #expect(transfers.requests.last?.job.key == all.key)
+        queue.cancel([all.key])
+        // 等着的那首自己去点一下，就不用再等
+        queue.add([automatic[2]], wifiOnly: true)
+        await transfers.waitForRequests(3)
+        #expect(transfers.requests.last?.job.key == automatic[2].key)
+        queue.cancel([automatic[2].key])
+        // 重启以后照样等，腾出空间就接着下
+        let restored = await manager(transfers, settings: settings, room: room)
+        restored.networkChanged(online: true, cellular: false)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(transfers.requests.count == 3)
+        room.isSpare = true
+        restored.startNext()
+        await transfers.waitForRequests(4)
+        #expect(transfers.requests.last?.job.key == automatic[1].key)
+        room.isSpare = false
+        restored.addAutomatically([song("9300000020")])
+        #expect(!restored.pending.contains { $0.id.hasSuffix("9300000020") }, "空间不宽裕时不该再往里加")
+        restored.cancelAll()
+        queue.cancelAll()
+    }
+
+    /// 换过来源的那一份不是这首歌自己的录音，写完标签也要记得
+    @Test func aReplacedRecordingKeepsItsOwnName() async throws {
+        let track = song("9300000030"), file = scratch.folder.appending(path: "replaced.wav")
+        let audio = try AVAudioFile(forWriting: file, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16])
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 4_410))
+        buffer.frameLength = 4_410
+        try audio.write(from: buffer)
+        audio.close()
+        #expect(Recording.name(of: track, at: file) == track.key)
+        Recording.markReplaced(file)
+        _ = try AudioTags.write([.init(name: "TITLE", value: "another")], cover: nil, to: file)
+        let moved = scratch.folder.appending(path: "moved.wav")
+        try FileManager.default.moveItem(at: file, to: moved)
+        let name = try #require(Recording.name(of: track, at: moved))
+        #expect(name != track.key && name == SongSource.file(moved).identity())
     }
 
     @Test func progressDoesNotInvalidateTheDownloadedList() async throws {

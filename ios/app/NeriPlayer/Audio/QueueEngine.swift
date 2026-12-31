@@ -514,9 +514,11 @@ final class QueueEngine {
             // 等轨道信息期间可能已经关掉音效、换了歌，或者另一次调用已经接好
             guard let self, let item, self.needsSound || self.usesVocals || self.followsMusic || self.placements != nil || replacing else { return }
             if self.usesVocals || self.canSpread { await self.readFormat(of: track, token: token) }
-            let stage: SpatialStage? = if let slot = self.slot(token) { await self.makeStage(for: slot) } else { nil }
+            let made: SpatialStage? = if let slot = self.slot(token) { await self.makeStage(for: slot) } else { nil }
             let withPitch = self.shiftsPitch
             guard let known = self.slot(token), replacing || item.audioMix == nil || withPitch && !known.shiftsPitch else { return }
+            // 准备的工夫可能关掉了空间音频，接上去会白白低 2 dB
+            let stage = self.canSpread && !known.staysStereo ? made : nil
             known.stage?.retire()
             guard stage != nil || self.needsSound || self.usesVocals || self.followsMusic else {
                 self.change(token) { $0.stage = nil }
@@ -534,7 +536,6 @@ final class QueueEngine {
             self.change(token) { ($0.shiftsPitch, $0.stage) = (withPitch, stage) }
             guard let stage else { return }
             feed.watch()
-            stage.set(isAllowed: self.canSpread)
             stage.wake()
         }
     }

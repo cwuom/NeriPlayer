@@ -295,6 +295,15 @@ struct VocalMixTests {
         let whole = (0..<200_000).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return Float(Int32(bitPattern: state)) / 4_294_967_296 }
         #expect(DecoderMatch.offset(of: Array(whole[61_234..<61_234 + VocalFeed.probeFrames]), in: whole) == 61_234)
         #expect(DecoderMatch.offset(of: [Float](repeating: 0, count: 4_096), in: whole) == nil)
+        // 找到歌尾的静音时不能当成对上了
+        let ending = (0..<200_000).map { $0 < 100_000 ? Self.strike(110, $0) : 0 }
+        #expect(DecoderMatch.offset(of: (0..<VocalFeed.probeFrames).map { Self.strike(1_700, $0) }, in: ending) == nil)
+    }
+
+    /// 半秒敲一下，敲完慢慢静下来
+    private static func strike(_ pitch: Double, _ frame: Int) -> Float {
+        let time = Double(frame) / 44_100
+        return Float(0.5 * exp(-12 * time.truncatingRemainder(dividingBy: 0.5)) * sin(2 * .pi * pitch * time))
     }
 
     /// 换了采样率要另起一份，旧的那份可能还在音频线程上读着

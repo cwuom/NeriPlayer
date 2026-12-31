@@ -37,7 +37,8 @@ nonisolated enum DecoderMatch {
         var middle: Float = 0
         for lag in 0..<lags {
             if lag > 0 { running += whole[lag + part.count - 1] * whole[lag + part.count - 1] - whole[lag - 1] * whole[lag - 1] }
-            let score = products[lag] / max(1e-9, (max(0, running) * energy).squareRoot())
+            // 歌尾和停顿处没有声音，除以接近零的数会得出很高的分
+            let score = running > energy * 0.1 ? products[lag] / (running * energy).squareRoot() : 0
             if lag == center { middle = score }
             if score > best.score { best = (score, lag) }
         }
