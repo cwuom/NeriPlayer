@@ -243,6 +243,62 @@ class LibraryStoreTest {
         assertEquals(2, store.localSongs().size)
     }
 
+    /** 刚挪过去的文件一时读不出来。这时把歌清掉，等读出来就是一首新的，歌单、喜欢和历史都没了 */
+    @Test
+    fun aMovedFileThatCannotBeReadYetKeepsWhatWasSaved() = runTest {
+        for (isHidden in listOf(false, true)) {
+            val store = store()
+            store.ensureFavorites()
+            store.syncLocalFiles(listOf(copyOf("晴天.mp3"), copyOf("别的.mp3").copy(sizeBytes = 30)), setOf("晴天.mp3", "别的.mp3"))
+            val saved = store.localSongs().single { it.relativePath == "晴天.mp3" }
+            store.setFavorite(saved, true)
+            store.recordPlay(saved)
+            if (isHidden) store.hideLocalSongs(listOf(saved.key))
+            store.syncLocalFiles(emptyList(), setOf("新/晴天.mp3"), setOf(10L))
+            assertEquals(setOf(saved.key), store.favoriteKeys())
+            assertEquals(listOf(saved.key), store.recentlyPlayed(5).map { it.song.key })
+            assertFalse("别的.mp3" in store.localFileStamps(), "大小对不上的照样清掉")
+            store.syncLocalFiles(listOf(copyOf("新/晴天.mp3")), setOf("新/晴天.mp3"), emptySet())
+            assertEquals("新/晴天.mp3", store.localPath(saved.key))
+            assertEquals(setOf(saved.key), store.favoriteKeys())
+            // 真的删掉了，别的文件读不出来也不留着
+            store.syncLocalFiles(emptyList(), setOf("录音.wav"), setOf(99L))
+            assertTrue(store.favoriteKeys().isEmpty() && store.recentlyPlayed(5).isEmpty())
+        }
+    }
+
+    /** 分段的录音常常一样大、一样长，文件名只差序号。删掉一段不能把它的收藏转给另一段 */
+    @Test
+    fun numberedPartsAreNotCopiesOfEachOther() = runTest {
+        for ((gone, left) in listOf("Track 01" to "Track 02", "第二段 2" to "第二段 3", "Live 09" to "Live")) {
+            val store = store()
+            store.ensureFavorites()
+            val files = listOf(gone, left).map { copyOf("$it.wav") }
+            store.syncLocalFiles(files, files.mapTo(HashSet()) { it.relativePath })
+            store.setFavorite(store.localSongs().single { it.title == gone }, true)
+            store.syncLocalFiles(emptyList(), setOf("$left.wav"))
+            assertEquals(emptySet(), store.favoriteKeys(), gone)
+        }
+    }
+
+    /** 移走的歌还在歌单里。它的位置上换了一首别的，歌单里那首不能变成新来的 */
+    @Test
+    fun aFilePutWhereAHiddenSongWasIsAnotherSong() = runTest {
+        for (isRetagged in listOf(false, true)) {
+            val store = store()
+            store.syncLocalFiles(listOf(copyOf("a.mp3")), setOf("a.mp3"))
+            val hidden = store.localSongs().single()
+            val list = store.createPlaylist("跑步")
+            store.addToPlaylist(list, listOf(hidden))
+            store.hideLocalSongs(listOf(hidden.key))
+            val arrived = copyOf("a.mp3", title = "新来的").let { it.copy(sizeBytes = 11, song = it.song.copy(durationMs = if (isRetagged) 200_000 else 90_000)) }
+            store.syncLocalFiles(listOf(arrived), setOf("a.mp3"))
+            val found = store.localSongs().single()
+            assertEquals(isRetagged, found.key == hidden.key)
+            assertEquals(if (isRetagged) listOf("新来的") else emptyList(), store.playlistSongs(list).map { it.title })
+        }
+    }
+
     /** 用一个文件盖掉另一个：被盖掉的那首没有了，另一首还是原来那首。以前每次扫描都会失败 */
     @Test
     fun aFileMovedOverAnotherOneReplacesIt() = runTest {

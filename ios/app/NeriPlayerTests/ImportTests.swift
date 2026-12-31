@@ -171,12 +171,12 @@ struct ImportTests {
         let core = makeCore()
         let writer = writer(for: core), local = writer.library, downloads = writer.downloads
         let original = file("A.mp3", size: 1), queued = original.song
-        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"], unreadSizes: [])
         _ = try album("library", ["A.mp3": "A", "A.lrc": "A"])
         let before = await writer.target(of: queued)
         #expect(before?.url == library.appending(path: "A.mp3"))
         _ = try album("library", ["A.mp3": "BB", "A.lrc": "B", "moved.mp3": "A", "moved.lrc": "A"])
-        try await core.syncLocalFiles(changed: [scanned("moved.mp3"), scanned("A.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
+        try await core.syncLocalFiles(changed: [scanned("moved.mp3"), scanned("A.mp3")], existingPaths: ["A.mp3", "moved.mp3"], unreadSizes: [])
         let moved = library.appending(path: "moved.mp3")
         #expect(await downloads.file(of: queued) == moved)
         let targets = await downloads.files(of: [queued, file("missing.mp3", size: 1).song])
@@ -203,7 +203,7 @@ struct ImportTests {
         _ = try album("library", ["A.mp3": "A", "A.lrc": "words"])
         let stamp = LocalScanner.stamp(of: library.appending(path: "A.mp3"))
         let original = file("A.mp3", size: stamp.size, modified: stamp.modified)
-        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"], unreadSizes: [])
         _ = try await core.hideLocalSongs(keys: [original.song.key])
         #expect(await local.lyrics(for: original.song)?.lyric == "words")
 
@@ -220,7 +220,7 @@ struct ImportTests {
         let original = file("A.mp3", size: Int64(frame.count))
         let first = try album("library", [:]).appending(path: "A.mp3")
         try frame.write(to: first)
-        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"], unreadSizes: [])
         runner.use(await writer.downloads.files(of: [original.song]))
         let moved = library.appending(path: "moved.mp3")
         try FileManager.default.moveItem(at: first, to: moved)
@@ -228,7 +228,7 @@ struct ImportTests {
         try other.write(to: first)
         try await core.syncLocalFiles(
             changed: [scanned("moved.mp3"), scanned("A.mp3")],
-            existingPaths: ["A.mp3", "moved.mp3"]
+            existingPaths: ["A.mp3", "moved.mp3"], unreadSizes: []
         )
         let applied: Bool = await withCheckedContinuation { continuation in
             runner.write(song: original.song, tags: [FileTag(name: "LYRICS", value: "batch")], cover: nil) { @Sendable result in
@@ -242,14 +242,14 @@ struct ImportTests {
         let seen: Bool = await withCheckedContinuation { continuation in runner.inspect(song: original.song) { @Sendable in continuation.resume(returning: $0 != nil) } }
         #expect(seen)
         try (other + frame).write(to: moved)
-        try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
+        try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"], unreadSizes: [])
         let late: Bool = await withCheckedContinuation { continuation in
             runner.write(song: original.song, tags: [FileTag(name: "LYRICS", value: "late")], cover: nil) { @Sendable in continuation.resume(returning: $0.boolValue) }
         }
         #expect(!late)
         #expect(try Data(contentsOf: moved) == other + frame)
         // 批量写完会扫描一次
-        try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
+        try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"], unreadSizes: [])
         #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song) == .whole)
         // 只差封面的那次不带歌名和歌手，文件里后来改成什么就是什么
         #expect(try await writer.write(title: nil, artist: nil, cover: nil, of: original.song) == .whole)
@@ -299,7 +299,7 @@ struct ImportTests {
     @Test func deletionStopsOnScanOrLookupFailure() async throws {
         let original = file("A.mp3", size: 1)
         let core = makeCore()
-        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"], unreadSizes: [])
         _ = try album("library", ["A.mp3": "B", "A.lrc": "B"])
         let local = LocalLibrary(core: core, root: library)
         let failed = Task<Int, any Error> { throw CocoaError(.fileReadUnknown) }
@@ -314,13 +314,13 @@ struct ImportTests {
     @Test func deletingFromAnOldQueueUsesOnlyRegisteredPaths() async throws {
         let core = makeCore()
         let original = file("A.mp3", size: 1)
-        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"], unreadSizes: [])
         _ = try album("library", ["A.mp3": "BB", "A.lrc": "B", "hidden.mp3": "C", "hidden.lrc": "C"])
         _ = try album("library/sub", ["A.mp3": "A", "A.lrc": "A"])
         let hidden = scanned("hidden.mp3")
         try await core.syncLocalFiles(
             changed: [scanned("sub/A.mp3"), scanned("A.mp3"), hidden],
-            existingPaths: ["A.mp3", "sub/A.mp3", "hidden.mp3"]
+            existingPaths: ["A.mp3", "sub/A.mp3", "hidden.mp3"], unreadSizes: []
         )
         _ = try await core.hideLocalSongs(keys: [hidden.song.key])
         let engine = SilentEngine()
@@ -340,6 +340,30 @@ struct ImportTests {
         #expect(read("sub/A.mp3") == nil && read("sub/A.lrc") == nil)
         #expect(read("A.mp3") == "BB" && read("A.lrc") == "B")
         #expect(read("hidden.mp3") == "C" && read("hidden.lrc") == "C")
+    }
+
+    /// 歌挪了位置，新的那份一时读不出来。记录要等读出来再对，不能先当成删掉了
+    @MainActor
+    @Test func aMovedFileThatCannotBeReadYetIsNotForgotten() async throws {
+        let core = makeCore(), manager = FileManager.default
+        let local = LocalLibrary(core: core, root: library)
+        let first = try album("library", [:]).appending(path: "A.wav")
+        try sound(500).write(to: first)
+        try await local.scan()
+        let song = try #require(try await core.localSongs().first)
+        try await core.setFavorite(song: song, favorite: true)
+        let moved = try album("library/sub", [:]).appending(path: "A.wav")
+        try manager.moveItem(at: first, to: moved)
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: moved.path)
+        try await local.scan()
+        #expect(try await core.localFavoriteKeys() == [song.key])
+        try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: moved.path)
+        try await local.scan()
+        #expect(try await core.localFavoriteKeys() == [song.key])
+        #expect(try await core.localSongs().map(\.key) == [song.key])
+        try manager.removeItem(at: moved)
+        try await local.scan()
+        #expect(try await core.localFavoriteKeys().isEmpty)
     }
 
     /// 平台上没有歌词，或者断着网根本问不到，都用下载时写进文件的那份
@@ -373,7 +397,7 @@ struct ImportTests {
         let writer = writer(for: core), local = writer.library
         _ = try album("library", ["A.mp3": "A", "A.lrc": "A", "B.mp3": "B", "B.lrc": "B", "C.mp3": "C", "C.lrc": "C"])
         let names = ["A.mp3", "B.mp3", "C.mp3"], files = names.map { scanned($0) }
-        try await core.syncLocalFiles(changed: files, existingPaths: Set(names))
+        try await core.syncLocalFiles(changed: files, existingPaths: Set(names), unreadSizes: [])
         let replaced = files[0].song
         let runner = CurationRunner(core: core, local: local) { _, _ in }
         runner.use(await writer.downloads.files(of: [replaced]))
@@ -389,7 +413,7 @@ struct ImportTests {
             }
         }
         #expect(!applied)
-        try await core.syncLocalFiles(changed: [files[2]], existingPaths: Set(names))
+        try await core.syncLocalFiles(changed: [files[2]], existingPaths: Set(names), unreadSizes: [])
         await #expect(throws: CocoaError.self) { try await local.delete(files.map(\.song)) }
         #expect(read("A.mp3") == "another song" && read("A.lrc") == "other words")
         #expect(read("B.mp3") == nil && read("B.lrc") == nil, "没变过的照样删")
@@ -397,7 +421,7 @@ struct ImportTests {
         #expect(try await core.localSongs().map(\.key) == [replaced.key])
 
         // 登记跟上以后，用户再删一次就是删现在这首
-        try await core.syncLocalFiles(changed: [scanned("A.mp3")], existingPaths: ["A.mp3"])
+        try await core.syncLocalFiles(changed: [scanned("A.mp3")], existingPaths: ["A.mp3"], unreadSizes: [])
         try await local.delete([replaced])
         #expect(read("A.mp3") == nil && read("A.lrc") == nil)
     }
@@ -424,7 +448,7 @@ struct ImportTests {
         let core = makeCore()
         _ = try album("library", ["A.mp3": "A"])
         let hidden = scanned("A.mp3")
-        try await core.syncLocalFiles(changed: [hidden], existingPaths: ["A.mp3"])
+        try await core.syncLocalFiles(changed: [hidden], existingPaths: ["A.mp3"], unreadSizes: [])
         _ = try await core.hideLocalSongs(keys: [hidden.song.key])
         let engine = SilentEngine()
         core.player.attach(engine: engine)

@@ -444,27 +444,31 @@ internal class LibraryStore(private val context: LibraryContext) {
         if (files.isEmpty()) return emptyList()
         return query("SELECT payload FROM songs WHERE platform = ? AND song_key NOT IN (SELECT song_key FROM local_songs)", Platform.LOCAL.name) { it.getText(0) }
             .mapNotNull(::decodeSong)
-            .mapNotNull { song -> files[song.relativePath]?.let { LocalRow(song.key, song.relativePath.orEmpty(), it.substringBefore(':').toLongOrNull() ?: 0, now()) } }
+            .mapNotNull { song -> files[song.relativePath]?.let { LocalRow(song.key, song.relativePath.orEmpty(), it.substringBefore(':').toLongOrNull() ?: 0, now(), isHidden = true) } }
     }
 
     /**
      * [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外。从列表里移走的歌也一样，它们可能还在歌单里。
+     * [unreadSizes] 是这次没读出来的文件各有多大，连大小都不知道的算 [UNKNOWN_SIZE]。
      * 返回有没有把改过的歌名、歌词转到另一首歌上
      */
-    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>): Boolean =
+    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>, unreadSizes: Set<Long> = emptySet()): Boolean =
         context.change {
             val arrived = withoutHidden(changed)
             val hidden = hiddenFiles()
+            val taken = arrived.mapTo(HashSet()) { it.relativePath }
             val rows = query("SELECT song_key, relative_path, size_bytes, added_at FROM local_songs") {
                 LocalRow(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3))
-            } + hiddenRows(hidden.filterKeys { it !in existingPaths })
+            } + hiddenRows(hidden.filterKeys { it !in existingPaths || it in taken })
             val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
             val kept = files.mapTo(HashSet()) { it.song.key }
             val arrivedAt = files.mapTo(HashSet()) { it.relativePath }
-            val stillHidden = hidden.filterKeys { it in existingPaths && it !in arrivedAt }
+            // 可能是挪了位置、新的那份还没读出来。这时清掉的话，歌单和历史就再也接不上了，等读出来再说
+            val mayHaveMoved = rows.filter { it.path !in existingPaths && (it.size in unreadSizes || UNKNOWN_SIZE in unreadSizes) }.mapTo(HashSet()) { it.path }
+            val stillHidden = hidden.filterKeys { if (it in existingPaths) it !in arrivedAt else it in mayHaveMoved }
             if (stillHidden.size < hidden.size) setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, stillHidden))
             // 一首歌挪到了另一首的位置上，原来在那里的那首已经没有了
-            val stale = rows.filter { it.key !in kept && (it.path !in existingPaths || it.path in arrivedAt) }
+            val stale = rows.filter { it.key !in kept && it.path !in mayHaveMoved && (it.path !in existingPaths || it.path in arrivedAt) }
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
             executeEach("DELETE FROM local_songs WHERE song_key = ?", stale.map { it.key } + kept) { arrayOf(it) }
             saveSongs(files.map { it.song })
@@ -490,7 +494,7 @@ internal class LibraryStore(private val context: LibraryContext) {
         return visible
     }
 
-    private class LocalRow(val key: String, val path: String, val size: Long, val addedAt: Long)
+    private class LocalRow(val key: String, val path: String, val size: Long, val addedAt: Long, val isHidden: Boolean = false)
 
     /**
      * 标识是按第一次见到的路径算的。文件挪了位置或者改了名还是同一首歌，
@@ -508,9 +512,9 @@ internal class LibraryStore(private val context: LibraryContext) {
             byPath[file.relativePath]?.takeIf { it.size == file.sizeBytes && storedDuration(it.key) == file.song.durationMs }?.key ?: same.removeFirstOrNull()?.key
         }
         val used = matched.values.filterNotNullTo(HashSet())
-        // 内容换了但位置没变，多半是改过标签
+        // 内容换了但位置没变，多半是改过标签。移走的歌看不见它换没换，连时长都变了的就是另一首，不能冒用它在歌单里的位置
         val settled = changed.associateWith { file ->
-            matched[file] ?: byPath[file.relativePath]?.key?.takeIf { used.add(it) }
+            matched[file] ?: byPath[file.relativePath]?.takeIf { !it.isHidden || storedDuration(it.key) == file.song.durationMs }?.key?.takeIf { used.add(it) }
         }
         used += rows.map { it.key }
         return changed.map { file ->
@@ -536,16 +540,26 @@ internal class LibraryStore(private val context: LibraryContext) {
         if (gone.isEmpty()) return false
         val sizes = gone.mapTo(HashSet()) { it.size }
         val left = query("SELECT song_key, size_bytes FROM local_songs ORDER BY added_at DESC") { it.getText(0) to it.getLong(1) }
-            .filter { (_, size) -> size in sizes }.associateBy({ (key, size) -> content(key, size) }, { it.first })
-        return gone.count { row -> left[content(row.key, row.size)]?.let { passOn(row.key, heir = it) } == true } > 0
+            .filter { (_, size) -> size in sizes }.mapNotNull { (key, size) -> content(key, size) }
+        return gone.count { row ->
+            val heir = content(row.key, row.size)?.let { lost -> left.lastOrNull(lost::isCopyOf) }
+            heir != null && passOn(row.key, heir.key)
+        } > 0
     }
 
-    /** 看着是不是同一个文件。歌曲和它的伴奏大小、时长可能一样，还要歌名也对得上 */
-    private fun Database.Session.content(key: String, size: Long): List<Any?> {
-        val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong) ?: return listOf(key)
+    private class Content(val key: String, val size: Long, val durationMs: Long, val title: String, val artist: String) {
+        /**
+         * 看着是不是同一个文件。歌曲和它的伴奏大小、时长可能一样，还要歌名也对得上。
+         * 没有标签的用文件名当歌名，复制出来的后面会多个序号。两边都有序号、又不一样的是分段的录音，不是谁复制了谁
+         */
+        fun isCopyOf(other: Content): Boolean = size == other.size && durationMs == other.durationMs && artist == other.artist &&
+            (title == other.title || title.replace(COPY_NUMBER, "") == other.title || other.title.replace(COPY_NUMBER, "") == title)
+    }
+
+    private fun Database.Session.content(key: String, size: Long): Content? {
+        val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong) ?: return null
         val edited = storedEdit(key)
-        // 没有标签的用文件名当歌名，复制出来的后面会多个序号
-        return listOf(size, song.durationMs, (edited?.title ?: song.title).replace(COPY_NUMBER, ""), edited?.artist ?: song.artist)
+        return Content(key, size, song.durationMs, edited?.title ?: song.title, edited?.artist ?: song.artist)
     }
 
     private fun Database.Session.passOn(gone: String, heir: String): Boolean {
@@ -678,7 +692,8 @@ internal class LibraryStore(private val context: LibraryContext) {
         const val SAME_LENGTH_MS = 2_000L
         const val KEY_HIDDEN = "hidden_files"
         const val LOCAL_PREFIX = "local:"
-        val COPY_NUMBER = Regex("""([\s_-]+[(（]?|[(（])(\d{1,2}|副本|copy)[)）]?$""", RegexOption.IGNORE_CASE)
+        const val UNKNOWN_SIZE = 0L
+        val COPY_NUMBER = Regex("""([\s_-]+[(（]?|[(（])([1-9]\d?|副本|copy)[)）]?$""", RegexOption.IGNORE_CASE)
         val HIDDEN_FILES = MapSerializer(String.serializer(), String.serializer())
         const val LOCAL_SONGS =
             "SELECT s.payload FROM local_songs l JOIN songs s ON s.song_key = l.song_key ORDER BY l.added_at DESC, s.title"

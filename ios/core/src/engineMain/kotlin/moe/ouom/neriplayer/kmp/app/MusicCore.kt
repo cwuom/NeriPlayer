@@ -1235,9 +1235,10 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun localFileStamps(): Map<String, String> = guarded { library.localFileStamps() }
 
+    /** [unreadSizes] 是这次没读出来的文件各有多大，0 是连大小都不知道 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
-        if (library.syncLocalFiles(changed, existingPaths)) edits.loadRenamed()
+    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>, unreadSizes: Set<Long>) = guarded {
+        if (library.syncLocalFiles(changed, existingPaths, unreadSizes)) edits.loadRenamed()
         hearts.refresh()
     }
 
