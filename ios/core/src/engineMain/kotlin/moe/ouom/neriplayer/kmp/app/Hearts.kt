@@ -19,14 +19,15 @@ import moe.ouom.neriplayer.kmp.model.Song
  * [videos] 是 [local] 里的视频，同一个视频的两种编号都要亮
  */
 data class Hearts(
-    val local: Set<String> = emptySet(), val cloud: Set<String>? = null, private val isEpisode: (Song) -> Boolean = Song::isEpisode, private val videos: List<Song> = emptyList()
+    val local: Set<String> = emptySet(), val cloud: Set<String>? = null, private val isEpisode: (Song) -> Boolean = Song::isEpisode, private val videos: List<Song> = emptyList(),
+    private val isSameVideo: (Song, Song) -> Boolean = Song::isSameVideo
 ) {
     fun contains(song: Song): Boolean = song.key in local || cloud != null && song.key in cloud && !isEpisode(song) ||
-        song.platform == Platform.BILIBILI && videos.any { it.isSameVideo(song) }
+        song.platform == Platform.BILIBILI && videos.any { isSameVideo(it, song) }
 
     /** 点下去马上要显示的样子，这时还没存 */
     internal fun with(song: Song, isLiked: Boolean): Hearts = when {
-        !isLiked -> videos.partition { it.key == song.key || it.isSameVideo(song) }.let { (gone, left) ->
+        !isLiked -> videos.partition { it.key == song.key || isSameVideo(it, song) }.let { (gone, left) ->
             copy(local = local - song.key - gone.mapTo(HashSet()) { it.key }, cloud = cloud?.minus(song.key), videos = left)
         }
         cloud != null && song.platform == Platform.NETEASE && !isEpisode(song) -> copy(cloud = cloud + song.key)
@@ -52,8 +53,9 @@ internal class HeartKeeper(
     private val account: () -> Long?
 ) {
     private val isEpisode: (Song) -> Boolean = edits::isEpisode
+    private val isSameVideo: (Song, Song) -> Boolean = edits::isSameVideo
 
-    val shown = MutableStateFlow(Hearts(isEpisode = isEpisode))
+    val shown = MutableStateFlow(Hearts(isEpisode = isEpisode, isSameVideo = isSameVideo))
 
     /** [target] 和 [account] 是点的时候选的地方、登录着的那个人。轮到它时换了人就不能再改网易云，更不能改存到本机去 */
     private class Tap(val song: Song, val isLiked: Boolean, val target: FavoriteTarget, val account: Long?) {
@@ -90,9 +92,9 @@ internal class HeartKeeper(
     suspend fun refresh() {
         val local = library.favoriteKeys()
         val videos = library.favoriteVideos()
-        val saved = if (!isCloudOnly) Hearts(local, isEpisode = isEpisode, videos = videos) else {
+        val saved = if (!isCloudOnly) Hearts(local, null, isEpisode, videos, isSameVideo) else {
             val episodes = library.neteaseFavorites().filterValues { it }.keys.map { "netease:$it" }
-            Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode, videos)
+            Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode, videos, isSameVideo)
         }
         shown.value = taps.value.filter(::belongs).fold(saved) { hearts, tap -> hearts.with(tap.song, tap.isLiked) }
     }

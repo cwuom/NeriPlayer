@@ -369,6 +369,9 @@ class HeartKeeperTest {
         hearts.set(whole, true)
         assertEquals(1, hearts.addAll(listOf(whole.copy(partId = 8), song("1"))).added)
         assertEquals(setOf(whole.key, song("1").key), store.favoriteKeys())
+        val other = song("BV2", platform = Platform.BILIBILI).copy(durationMs = 200_000)
+        assertEquals(1, hearts.addAll(listOf(other, other.copy(partId = 9))).added)
+        assertEquals(setOf(whole.key, song("1").key, other.key), store.favoriteKeys())
     }
 
     /** 收藏传到网易云以后撤销，下次同步不能又拉回本机。原来就在那边的，这一次没有动过它，要留着 */
@@ -424,6 +427,21 @@ class HeartKeeperTest {
         afterUpload = listOf(1, 2, 9)
         likes.sync(retrySkipped = false)
         assertEquals(setOf(song("1").key, song("2").key), store.favoriteKeys())
+    }
+
+    /** 以前读到过、后来在别的设备上取消了的，这一批重新点亮，撤销时也要取消 */
+    @Test
+    fun aHeartRemovedElsewhereCountsAsNewInABatch() = runTest {
+        liked = listOf(1, 9)
+        choose(FavoriteTarget.NETEASE)
+        likes.loadCloud()
+        assertTrue(isLit(song("1")))
+        liked = listOf(9)
+        afterUpload = listOf(1, 9)
+        val added = hearts.addAll(listOf(song("1")))
+        assertEquals(1, added.added)
+        undo(added)
+        assertFalse(isLit(song("1")))
     }
 
     /** 名单更新得慢，刚单独点亮的看着像是这一批新加的 */

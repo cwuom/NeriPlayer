@@ -45,6 +45,8 @@ data class SyncConnection(
     /** 服务器地址或仓库名 */
     val title: String,
     val username: String,
+    /** WebDAV 上放同步文件的目录，同一个账号的两个目录是两份数据 */
+    val folder: String,
     /** 0 表示还没同步过 */
     val lastSyncedAt: Long,
     val isAutomatic: Boolean,
@@ -456,7 +458,7 @@ class CloudSync internal constructor(
     }
 
     private fun connection(target: SyncTarget, title: String, username: String?) =
-        SyncConnection(target, title, username.orEmpty(), store(target).getLastSyncTime(), store(target).isAutoSyncEnabled())
+        SyncConnection(target, title, username.orEmpty(), if (target == SyncTarget.WEBDAV) engine.webDav.getBasePath() else "", store(target).getLastSyncTime(), store(target).isAutoSyncEnabled())
 
     private fun isStored(target: SyncTarget): Boolean =
         !(if (target == SyncTarget.WEBDAV) engine.webDav.getServerUrl() else engine.github.getRepoName()).isNullOrBlank()

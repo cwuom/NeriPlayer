@@ -86,9 +86,6 @@ class NeteaseLikes internal constructor(
 
     private fun noteCloudEdit() = cloudEdits.update { it + 1 }
 
-    /** 点赞的请求已经收下、还没在账号的名单里见到的歌，按账号分开。见到了才算两边都有 */
-    private val accepted = HashMap<Long, Set<Long>>()
-
     /** 这次打开以后由同步传上去、那边原来没有的歌，按账号分开。撤销批量收藏时只取消这些 */
     private val uploaded = MutableStateFlow<Map<Long, Set<Long>>>(emptyMap())
 
@@ -125,6 +122,11 @@ class NeteaseLikes internal constructor(
 
     /** 只收藏到网易云时，红心以网易云账号里的为准。换了账号要重新读 */
     private var cloudOnly: Pair<Long, Set<Long>>? = null
+
+    /** 只收藏到网易云时单独点亮过、还没在名单里见到的歌，后面是当时的账号 */
+    private var justLit: Pair<Long, Set<Long>>? = null
+
+    private fun justLit(user: Long): Set<Long> = justLit?.takeIf { it.first == user }?.second.orEmpty()
 
     /** 网易云账号里喜欢的歌，还没读到时为空 */
     internal fun cloudKeys(): Set<String> = cloudOnly?.takeIf { it.first == login()?.userId }?.second?.mapTo(HashSet()) { "netease:$it" }.orEmpty()
@@ -181,6 +183,7 @@ class NeteaseLikes internal constructor(
             requireSentToNetease()
             netease.setLiked(songId.toString(), liked, login.session)
             cloudOnly = login.userId to if (liked) ids + songId else ids - songId
+            justLit = login.userId to justLit(login.userId).let { if (liked && songId !in ids) it + songId else it - songId }
             if (liked) dropWithdrawals(login.userId, setOf(songId))
             noteCloudEdit()
         }
@@ -192,14 +195,15 @@ class NeteaseLikes internal constructor(
         val hearts = mutex.withLock {
             val login = requireLogin(owner)
             withContext(Dispatchers.Default) {
-                // 名单更新得慢，刚单独点亮的可能还没列出来
-                val known = cloudOnly?.takeIf { it.first == login.userId }?.second.orEmpty()
                 val before = likedIds(login).toHashSet()
                 dropWithdrawals(login.userId, ids.toSet())
                 val missing = ids.filter { it !in before }
                 val result = if (missing.isEmpty()) null else add(login, likedPlaylist(login), missing, isLiked = true) { requireSentToNetease() }
                 val now = if (result == null) before else likedIds(login).toHashSet()
                 cloudOnly = login.userId to now
+                // 名单更新得慢，刚单独点亮的这时才列出来，不算这一批的。以前读到过、别处又取消了的要算
+                val known = justLit(login.userId) - before
+                justLit = login.userId to known - now
                 if (now != before) noteCloudEdit()
                 val refused = result?.rejections.orEmpty().filterValues { it.interruptedBy == null }.keys
                 CloudHearts(missing.filter { it in now && it !in known && it !in refused }, missing.count { it !in now }, result?.rejections?.values?.firstOrNull()?.reason.orEmpty())
@@ -263,7 +267,7 @@ class NeteaseLikes internal constructor(
         // 收下了不等于已经在名单里，这时就算成两边都有的话，下次没读到它会把本机的删掉
         val isListed = liked && isListed(login, songId)
         saveShared(user, if (isListed) shared(user) + songId else shared(user) - songId)
-        accepted[user] = accepted[user].orEmpty().let { if (liked && !isListed) it + songId else it - songId }
+        saveAccepted(user, accepted(user).let { if (liked && !isListed) it + songId else it - songId })
         refused -= songId
     }
 
@@ -313,9 +317,9 @@ class NeteaseLikes internal constructor(
             if (remote.isEmpty() && shared.size > EMPTY_LIMIT) throw NeriException(ErrorKind.BAD_RESPONSE, "liked list came back empty")
         }
         // 见到以前收下的了。这期间本机又取消了的，接着去网易云取消
-        val arrivals = accepted[user].orEmpty() intersect remote.toSet()
+        val arrivals = accepted(user) intersect remote.toSet()
         shared += arrivals
-        accepted[user] = accepted[user].orEmpty() - arrivals
+        if (arrivals.isNotEmpty()) saveAccepted(user, accepted(user) - arrivals)
         val plan = planLikes(local, remote.toSet(), shared + (withdrawn - local), episodes = favorites.filterValues { it }.keys)
         val ignored = if (retrySkipped || refusedBy != user) emptySet() else refused
         val skipped = HashSet<Long>()
@@ -342,14 +346,14 @@ class NeteaseLikes internal constructor(
                 val result = add(login, likedPlaylist(login), uploads, isLiked = true) { requireStillWanted(login) }
                 uploaded.update { it + (user to it[user].orEmpty() + result.addedIds) }
                 // 收下了、名单里还没有的，见到了才算。这期间撤销了的，那时接着取消
-                accepted[user] = accepted[user].orEmpty() + result.addedIds
+                saveAccepted(user, accepted(user) + result.addedIds)
                 // 不是网易云不收这些歌，不能记成被拒的，不然同一个人重新登录以后也不再传
                 if (result.rejections.values.any { it.code in SIGNED_OUT }) throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login expired during the sync")
                 requireStillWanted(login)
                 // 以重新读到的为准：没生效的歌一旦记成两边都有，下次会把本机收藏当成已取消而删掉
                 val now = likedIds(login).toHashSet()
                 confirmed += uploads.filter(now::contains)
-                accepted[user] = accepted[user].orEmpty() - now
+                saveAccepted(user, accepted(user) - now)
                 val missing = uploads.filter { it !in now }
                 val rejected = missing.filter { id -> result.rejections[id]?.interruptedBy == null && id in result.rejections }
                 val unanswered = missing.filter { it in result.failedIds && it !in rejected }
@@ -441,11 +445,17 @@ class NeteaseLikes internal constructor(
 
     private suspend fun saveWithdrawn(user: Long, ids: Set<Long>) = library.setValue("$KEY_WITHDRAWN$user", ids.joinToString(","))
 
+    /** 点赞的请求已经收下、还没在账号的名单里见到的歌。见到了才算两边都有。重开以后也要记得，不然这期间在本机取消的会被拉回来 */
+    private suspend fun accepted(user: Long): Set<Long> = ids("$KEY_ACCEPTED$user")
+
+    private suspend fun saveAccepted(user: Long, ids: Set<Long>) = library.setValue("$KEY_ACCEPTED$user", ids.joinToString(","))
+
     private suspend fun ids(name: String): Set<Long> = library.value(name)?.split(',')?.mapNotNullTo(HashSet()) { it.toLongOrNull() }.orEmpty()
 
     private companion object {
         const val KEY_SHARED = "netease_shared_likes_"
         const val KEY_WITHDRAWN = "netease_withdrawn_likes_"
+        const val KEY_ACCEPTED = "netease_accepted_likes_"
         const val BATCH = 50
         const val DETAIL_BATCH = 500
         const val EMPTY_LIMIT = 20

@@ -41,6 +41,12 @@ data class SongEdit(
     }
 }
 
+/** 能单独恢复原样的几处。歌词有版本号，不在里面 */
+@Serializable
+internal enum class EditedPart(val isIn: (SongEdit) -> Boolean) {
+    TITLE({ it.title != null }), ARTIST({ it.artist != null }), COVER({ it.coverUrl != null }), OFFSET({ it.lyricOffsetMs != 0L })
+}
+
 /** 连同改动前的样子一起存，恢复原样和同步都要用 */
 @Serializable
 internal data class StoredEdit(
@@ -49,7 +55,9 @@ internal data class StoredEdit(
     val artist: String,
     val coverUrl: String? = null,
     /** 歌词每改一次就变大，几台设备都改过时以大的为准 */
-    val lyricRevision: Long = 0
+    val lyricRevision: Long = 0,
+    /** 在这台设备上改过又恢复原样的，和从来没改过的不一样 */
+    val cleared: Set<EditedPart> = emptySet()
 ) {
     /** 没有要存的。恢复原样但改过歌词的不算，版本号要留着，否则别的设备上的旧歌词又会合并回来 */
     val isBlank: Boolean get() = edit == SongEdit() && lyricRevision <= 0L
@@ -172,6 +180,11 @@ internal class SongEditStore(private val context: LibraryContext) {
         return song.isEpisode || renamed.value[song.key]?.let { song.copy(artist = it.artist).isEpisode } == true
     }
 
+    /** 是不是同一个单 P 视频。认的是原来的歌名，用户改过名字的也认得出 */
+    fun isSameVideo(one: Song, other: Song): Boolean = plain(one).isSameVideo(plain(other))
+
+    private fun plain(shown: Song): Song = ShownLabels.original(shown).let { song -> renamed.value[song.key]?.let { song.copy(title = it.title) } ?: song }
+
     suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.edit
 
     /** 歌词改到第几版了，没改过是 0 */
@@ -231,7 +244,8 @@ internal class SongEditStore(private val context: LibraryContext) {
             edit = edit,
             title = before?.title ?: song.title, artist = before?.artist ?: song.artist,
             coverUrl = if (before == null) song.coverUrl else before.coverUrl,
-            lyricRevision = if (changesLyrics) nextLyricSyncRevision(before?.lyricRevision ?: 0L, context.now()) else before?.lyricRevision ?: 0L
+            lyricRevision = if (changesLyrics) nextLyricSyncRevision(before?.lyricRevision ?: 0L, context.now()) else before?.lyricRevision ?: 0L,
+            cleared = EditedPart.entries.filterTo(HashSet()) { part -> !part.isIn(edit) && before != null && (part in before.cleared || part.isIn(before.edit)) }
         )
         putEdit(song.key, stored)
         saveSongUpdates(listOf(stored.applyTo(song)))
@@ -252,7 +266,7 @@ internal class SongEditStore(private val context: LibraryContext) {
         }
     }
 
-    private fun StoredEdit.withoutLyrics() = copy(edit = SongEdit(edit.title, edit.artist, edit.coverUrl), lyricRevision = 0)
+    private fun StoredEdit.withoutLyrics() = copy(edit = SongEdit(edit.title, edit.artist, edit.coverUrl), lyricRevision = 0, cleared = emptySet())
 }
 
 private fun decodeEdit(text: String): StoredEdit? =
@@ -316,7 +330,7 @@ internal fun Database.Session.adoptEdits(
         val kept = current?.edit?.coverUrl?.takeIf { incoming?.edit?.coverUrl == null && !it.startsWith("http") }
         if (incoming == null) {
             // 本机改动还没轮到同步时，写回会因为版本号对不上而放弃，走到这里说明别的设备已经恢复了原样
-            val restored = current?.copy(edit = SongEdit(coverUrl = kept), lyricRevision = 0) ?: continue
+            val restored = current?.copy(edit = SongEdit(coverUrl = kept), lyricRevision = 0, cleared = emptySet()) ?: continue
             if (restored == current) continue
             put(key, restored)
             rewriteSong(key, restored)

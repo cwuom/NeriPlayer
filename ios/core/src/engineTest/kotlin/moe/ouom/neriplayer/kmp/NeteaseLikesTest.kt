@@ -58,7 +58,9 @@ class NeteaseLikesTest {
     private val transport = NeteaseTransport(http)
     private var login: NeteaseLogin? = runBlocking { signIn(7) }
     private var target = FavoriteTarget.BOTH
-    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, target = { target }) {}
+    private val likes = open()
+
+    private fun open() = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, target = { target }) {}
 
     private suspend fun signIn(user: Long): NeteaseLogin {
         transport.setCookies(mapOf("MUSIC_U" to "account-$user", "__csrf" to "0"))
@@ -522,6 +524,28 @@ class NeteaseLikesTest {
         liked = listOf(2, 1)
         assertEquals(1, likes.sync(retrySkipped = false).removed)
         assertEquals(setOf(1), local())
+    }
+
+    /** 名单更新之前应用重开过，本机取消了的一样要接着去网易云取消 */
+    @Test
+    fun aLikeListedAfterARestartIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 1..2
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        like(2)
+        likes.setLiked(2, true)
+        store.setFavorite(song("2"), false)
+        liked = listOf(2, 1)
+        val reopened = open()
+        assertEquals(1, reopened.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1), local())
+        // 记号用完就清掉，以后在网易云重新点亮的照常拉回本机
+        liked = listOf(1)
+        reopened.sync(retrySkipped = false)
+        liked = listOf(2, 1)
+        reopened.sync(retrySkipped = false)
+        assertEquals(setOf(1, 2), local())
     }
 
     /** 传到一半改成了只收藏到本机：剩下的几批、重试和单首补救都不能再发 */

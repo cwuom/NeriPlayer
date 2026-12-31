@@ -88,7 +88,7 @@ extension MusicCore {
         let now = currentAccounts
         let people = [("netease", now.netease), ("bilibili", now.bilibili), ("youtube", now.youtube)].compactMap { name, account in account.map { [name, $0.userId] } }
         let servers = now.servers.map { ["server", $0.id, $0.address, $0.username] }
-        let targets = sync.currentConnections.map { ["sync", $0.target.name, $0.title, $0.username] }
+        let targets = sync.currentConnections.map { ["sync", $0.target.name, $0.title, $0.username, $0.folder] }
         return Set((people + servers + targets).map { parts in
             SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
         })

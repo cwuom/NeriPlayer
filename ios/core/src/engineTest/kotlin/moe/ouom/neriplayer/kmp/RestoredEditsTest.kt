@@ -52,6 +52,27 @@ class RestoredEditsTest {
         }
     }
 
+    /** 自己恢复原样的和没改过的不一样，不能把云端旧的又找回来 */
+    @Test
+    fun whatWasClearedHereStaysCleared() = runTest {
+        val phone = device("手机")
+        phone.library.addToPlaylist(-1001, listOf(song, song("7")))
+        phone.backup().write(path)
+        phone.edit(SongEdit(title = "手机上起的名字", artist = "手机上写的歌手", lyricOffsetMs = 100))
+        val tablet = device("平板")
+        tablet.library.setFavorite(song, true)
+        tablet.edit(SongEdit(title = "平板上起的名字", coverUrl = "https://p1.music.126.net/own.jpg", lyricOffsetMs = 300))
+        tablet.edit(SongEdit(coverUrl = "https://p1.music.126.net/own.jpg"))
+        tablet.backup().restore(path)
+        phone.passHistoryTo(tablet)
+        tablet.passHistoryTo(phone)
+        for (device in listOf(phone, tablet)) {
+            val saved = device.saved()
+            assertEquals(listOf<Any?>(null, "手机上写的歌手", 0L), listOf(saved?.title, saved?.artist, saved?.lyricOffsetMs))
+            assertEquals(listOf(song.title), device.titles())
+        }
+    }
+
     /** 写到一半断了，要么都写好了，要么下次还认得出哪些是自己改的 */
     @Test
     fun aFailedFirstSyncDoesNotForgetWhatWasEditedHere() = runTest {

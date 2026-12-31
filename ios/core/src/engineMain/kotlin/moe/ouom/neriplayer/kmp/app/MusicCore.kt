@@ -1201,6 +1201,9 @@ class MusicCore internal constructor(
     /** 平台列表里给的是原始信息，换成这台设备上改过的歌名、歌手和封面 */
     fun asSaved(songs: List<Song>): List<Song> = edits.decorate(songs)
 
+    /** 是不是同一个单 P 视频，改过歌名的也认得出 */
+    fun isSameVideo(one: Song, other: Song): Boolean = edits.isSameVideo(one, other)
+
     /** 模组改过的歌名、歌手和封面只拿来显示，下载之前换回原来的 */
     fun originals(songs: List<Song>): List<Song> = songs.map(ShownLabels::original)
 

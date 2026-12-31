@@ -275,7 +275,7 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     suspend fun setFavorite(song: Song, favorite: Boolean) = context.edit {
         insertFavorites()
-        val twins = if (song.platform == Platform.BILIBILI) favoriteVideos().filter { it.isSameVideo(song) }.map { it.key } else emptyList()
+        val twins = if (song.platform == Platform.BILIBILI) favoriteVideos().filter { isSameVideo(it, song) }.map { it.key } else emptyList()
         // 已经用另一种编号收藏过了
         if (favorite && twins.isNotEmpty()) return@edit
         recording(listOf(FAVORITES_ID), now()) {
@@ -286,9 +286,13 @@ internal class LibraryStore(private val context: LibraryContext) {
     /** 还没收藏的才加，先后不变。返回加了几首和这一次的操作记录，撤销时只收回这一次加的 */
     suspend fun addFavorites(songs: List<Song>): Pair<Int, Long> = context.edit {
         insertFavorites()
-        val videos = if (songs.any { it.platform == Platform.BILIBILI }) favoriteVideos() else emptyList()
-        // 已经用另一种编号收藏过的不算没收藏
-        val missing = songs.filterNot { song -> videos.any { it.isSameVideo(song) } }
+        val videos = if (songs.any { it.platform == Platform.BILIBILI }) favoriteVideos().toMutableList() else mutableListOf()
+        // 已经用另一种编号收藏过的、这一批里前面有过的，不算没收藏
+        val missing = songs.filter { song ->
+            val isNew = videos.none { isSameVideo(it, song) }
+            if (isNew && song.platform == Platform.BILIBILI) videos += song
+            isNew
+        }
         val added = recording(listOf(FAVORITES_ID), now()) { insertOnTop(FAVORITES_ID, missing, now()) }
         added to if (added == 0) 0L else queryOne("SELECT MAX(id) FROM playlist_changes") { it.getLong(0) } ?: 0L
     }
@@ -627,14 +631,19 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     /** 这首歌下载好的那份。单 P 视频有新旧两种编号，存的是一种、放的是另一种也要找得到 */
     suspend fun download(song: Song): DownloadRecord? = download(song.key) ?: if (song.platform != Platform.BILIBILI) null else
-        database.use { downloadsWhere("d.song_key LIKE ?", "bili:${song.id}%") }.singleOrNull { it.song.isSameVideo(song) }
+        database.use { downloadsWhere("d.song_key LIKE ?", "bili:${song.id}%").singleOrNull { isSameVideo(it.song, song) } }
+
+    /** 认的是原来的歌名，改过名字的也认得出 */
+    private fun Database.Session.isSameVideo(one: Song, other: Song): Boolean = one.id == other.id && plain(one).isSameVideo(plain(other))
+
+    private fun Database.Session.plain(song: Song): Song = storedEdit(song.key)?.let { song.copy(title = it.title) } ?: song
 
     suspend fun downloadsOf(songs: List<Song>): Map<String, DownloadRecord> {
         val records = downloads()
         val byKey = records.associateBy { it.song.key }
         val videos = records.filter { it.song.platform == Platform.BILIBILI }.groupBy { it.song.id }
         return songs.mapNotNull { song ->
-            (byKey[song.key] ?: videos[song.id]?.singleOrNull { it.song.isSameVideo(song) })?.let { song.key to it }
+            (byKey[song.key] ?: videos[song.id]?.let { same -> database.use { same.singleOrNull { isSameVideo(it.song, song) } } })?.let { song.key to it }
         }.toMap()
     }
 
