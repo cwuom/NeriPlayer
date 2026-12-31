@@ -243,4 +243,9 @@
     <string name="onboarding_ai_hint">下载在后台进行，不用在这里等。以后在「设置 - AI 功能」里开关或删除</string>
     <string name="onboarding_ai_downloading_title">模型还在下载</string>
     <string name="onboarding_ai_downloading_desc">进入应用后会继续，下载好就能用</string>
+    <string name="onboarding_prepare_title">提前准备好歌曲</string>
+    <string name="onboarding_prepare_desc">先下载好、算好，播放时不用等</string>
+    <string name="onboarding_prepare_space_ample">还有 %1$s 空间，推荐开启</string>
+    <string name="onboarding_prepare_space_low">剩余 %1$s，不足 %2$d GB 时不会自动下载</string>
+    <string name="onboarding_prepare_auto_desc">充电并连接 WIFI 时，自动算好歌词和情绪。几乎不占空间</string>
 </resources>

@@ -5,6 +5,12 @@ import android.content.ContextWrapper
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Environment
+import androidx.work.ListenableWorker
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.impl.WorkManagerImpl
+import androidx.work.workDataOf
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
@@ -14,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,6 +32,8 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
+import moe.ouom.neriplayer.core.download.execution.worker.DownloadStorageRecoveryWorker
+import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
@@ -34,6 +43,7 @@ import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadBatchPresentation
 import moe.ouom.neriplayer.core.download.manager.batch.recovery.DownloadBatchFinalizationLookup
+import moe.ouom.neriplayer.core.download.resource.AutomaticDownloadSpace
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
@@ -65,6 +75,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.RETURNS_DEEP_STUBS
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
@@ -73,6 +84,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -423,6 +435,55 @@ class AutomaticDownloadQueueTest {
     }
 
     @Test
+    fun `automatic songs wait while the phone is short of space and do not hold up the user's own download`() = runBlocking {
+        connectWifi()
+        reportFreeSpace(gigabytes = 31)
+        val song = testSong(92_060L)
+        withTimeout(10_000L) {
+            assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song)))
+            AutomaticDownloadSpace.heldSongKeys.first { it == setOf(song.stableKey()) }
+        }
+        val automatic = fixture.operationDao.findAll().single().operationId
+        assertEquals("QUEUED", fixture.state(automatic))
+        assertFalse("nothing is fetched", fetching())
+
+        fixture.upsert(request(testSong(92_061L), requiresWifiNetwork = false), "QUEUED", queueOrder = 100)
+        withTimeout(10_000L) {
+            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_manual_download")
+            while (!fetching()) delay(20.milliseconds)
+        }
+        assertEquals("QUEUED", fixture.state(automatic))
+    }
+
+    @Test
+    fun `automatic songs continue once there is enough space again`() = runBlocking {
+        connectWifi()
+        reportFreeSpace(gigabytes = 31)
+        withTimeout(10_000L) {
+            assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_062L))))
+            AutomaticDownloadSpace.heldSongKeys.first { it.isNotEmpty() }
+        }
+
+        reportFreeSpace(gigabytes = 32)
+        withTimeout(10_000L) {
+            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_space_freed")
+            while (!fetching()) delay(20.milliseconds)
+        }
+
+        assertEquals(emptySet<String>(), AutomaticDownloadSpace.heldSongKeys.value)
+    }
+
+    @Test
+    fun `the space check wakes the queue only after space was freed`() = runBlocking {
+        reportFreeSpace(gigabytes = 31)
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_063L)))) }
+
+        assertEquals(ListenableWorker.Result.retry() to 0, checkSpace())
+        reportFreeSpace(gigabytes = 32)
+        assertEquals(ListenableWorker.Result.success() to 1, checkSpace())
+    }
+
+    @Test
     fun `a song that left its batch does not ask again about mobile data the batch already has`() = runBlocking {
         val song = testSong(92_018L)
         val other = testSong(92_019L)
@@ -653,6 +714,40 @@ class AutomaticDownloadQueueTest {
 
     /** 排队前会先问有没有模组要过问，那一次不算开始下载 */
     private fun fetching(): Boolean = mockingDetails(sources).invocations.any { it.method.name != "getModGate" }
+
+    private fun connectWifi() {
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
+    }
+
+    private fun reportFreeSpace(gigabytes: Int) {
+        val blocks = gigabytes * ((1 shl 30) / ShadowStatFs.BLOCK_SIZE)
+        ShadowStatFs.registerStats(Environment.getDataDirectory().path, 2 * blocks, blocks, blocks)
+    }
+
+    /** 跑一次空间检查，返回结果和它登记了几次下载 */
+    private suspend fun checkSpace(): Pair<ListenableWorker.Result, Int> {
+        val coordinator = DownloadStorageRecoveryWorker.scheduleCoordinator
+        coordinator.invalidate()
+        val generation = checkNotNull(coordinator.request())
+        assertTrue(coordinator.markWorkEnqueueStarted(generation))
+        val params = mock(WorkerParameters::class.java)
+        `when`(params.inputData).thenReturn(workDataOf("storage_recovery_generation" to generation))
+        var pumps = 0
+        val work = mock(WorkManagerImpl::class.java) { call ->
+            if (call.method.name == "enqueueUniqueWork" && call.arguments.first() == ForegroundDownloadWorker.PUMP_WORK_NAME) pumps++
+            RETURNS_DEEP_STUBS.answer(call)
+        }
+        val previous = if (WorkManager.isInitialized()) WorkManagerImpl.getInstance(context) else null
+        WorkManagerImpl.setDelegate(work)
+        return try {
+            withTimeout(10_000L) { DownloadStorageRecoveryWorker(context, params).doWork() } to pumps
+        } finally {
+            ForegroundDownloadWorker.cancelAllOwned(context)
+            WorkManagerImpl.setDelegate(previous)
+            coordinator.invalidate()
+        }
+    }
 
     /** 清空开始时只作废旧票据，不等正在进行的提交 */
     private fun clearAllTasks() {

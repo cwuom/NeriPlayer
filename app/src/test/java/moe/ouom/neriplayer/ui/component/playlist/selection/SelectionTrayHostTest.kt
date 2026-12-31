@@ -302,6 +302,7 @@ class SelectionTrayHostTest {
         assertEquals(listOf("playlist" to chosen), handled)
         assertTrue("the page asks before removing", tap(CoreCommonR.string.common_delete_selected))
         assertEquals(listOf("remove" to chosen), handled)
+        assertTrue("what to prepare is chosen first", tap(CoreCommonR.string.song_prepare_title))
         assertEquals(false, tap(CoreCommonR.string.cd_download_selected))
         assertEquals("a local file is here already", listOf("download" to listOf(songs[1], songs[2])), handled)
         assertEquals(emptyList<Any>(), queued)

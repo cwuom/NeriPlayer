@@ -245,4 +245,9 @@
     <string name="onboarding_ai_hint">Загрузка идёт в фоне. Управление: Настройки → Функции ИИ.</string>
     <string name="onboarding_ai_downloading_title">Ещё скачивается</string>
     <string name="onboarding_ai_downloading_desc">Продолжится в фоне</string>
+    <string name="onboarding_prepare_title">Песни наготове</string>
+    <string name="onboarding_prepare_desc">Загружены и рассчитаны до воспроизведения</string>
+    <string name="onboarding_prepare_space_ample">Свободно %1$s. Рекомендуем включить.</string>
+    <string name="onboarding_prepare_space_low">Свободно %1$s. Для автозагрузки нужно не меньше %2$d ГБ.</string>
+    <string name="onboarding_prepare_auto_desc">Рассчитывает текст и настроение при зарядке по Wi-Fi. Почти не занимает места.</string>
 </resources>

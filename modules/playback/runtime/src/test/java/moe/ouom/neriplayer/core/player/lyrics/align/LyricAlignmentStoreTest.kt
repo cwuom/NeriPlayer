@@ -68,6 +68,28 @@ class LyricAlignmentStoreTest {
     }
 
     @Test
+    fun `results from the cache folder move to where the system does not clear them`() {
+        val cached = File(folder.root, "cache/alignments")
+        LyricAlignmentStore(cached).write("song", stored(lyricOffsetMs = 40L))
+        val kept = File(folder.root, "files/alignments")
+
+        assertEquals(40L, checkNotNull(LyricAlignmentStore(keptAlignments(kept, cached)).read("song")).lyricOffsetMs)
+        assertFalse(cached.exists())
+
+        LyricAlignmentStore(cached).write("other", stored())
+        assertNull("an older app version wrote it, newer results are not replaced", LyricAlignmentStore(keptAlignments(kept, cached)).read("other"))
+        assertEquals(40L, checkNotNull(LyricAlignmentStore(kept).read("song")).lyricOffsetMs)
+    }
+
+    @Test
+    fun `nothing is created before there is a result`() {
+        val kept = File(folder.root, "files/alignments")
+
+        assertEquals(kept, keptAlignments(kept, File(folder.root, "none")))
+        assertFalse(kept.exists())
+    }
+
+    @Test
     fun `a damaged file is ignored and removed`() {
         store.write("song", stored())
         val file = directory.listFiles()!!.single()

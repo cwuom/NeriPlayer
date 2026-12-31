@@ -244,6 +244,11 @@
     <string name="onboarding_ai_hint">Downloads continue in the background. Manage them in Settings → AI features.</string>
     <string name="onboarding_ai_downloading_title">Still downloading</string>
     <string name="onboarding_ai_downloading_desc">Continues in the background</string>
+    <string name="onboarding_prepare_title">Get songs ready ahead</string>
+    <string name="onboarding_prepare_desc">Downloaded and worked out before you play</string>
+    <string name="onboarding_prepare_space_ample">%1$s free. Recommended.</string>
+    <string name="onboarding_prepare_space_low">%1$s free. Automatic downloads need at least %2$d GB.</string>
+    <string name="onboarding_prepare_auto_desc">Works out lyrics and mood while charging on Wi-Fi. Takes almost no space.</string>
     <string name="onboarding_style_material" translatable="false">Material You</string>
     <string name="onboarding_lyrics_scale_glyph" translatable="false">Aa</string>
     <string name="disclaimer_section_number" translatable="false">%1$02d</string>

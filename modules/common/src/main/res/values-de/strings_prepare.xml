@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Songs vorbereiten</string>
+    <string name="song_prepare_progress">Songs werden vorbereitet %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">Wartet, bis der Stromsparmodus aus ist</string>
+    <string name="song_prepare_hold_hot">Wartet, bis das Gerät abgekühlt ist</string>
+    <string name="song_prepare_title">Songs vorbereiten</string>
+    <string name="song_prepare_intro">Wird jetzt berechnet und ist beim Abspielen sofort da. Gespeichert werden nur die Ergebnisse, keine Kopien der Songs. Songs, die nicht auf dem Gerät sind, werden in der niedrigsten Qualität gelesen, nie über mobile Daten.</string>
+    <string name="song_prepare_lyrics_desc">Passt jedes Wort an den Gesang an</string>
+    <string name="song_prepare_mood">Stimmung und Refrain</string>
+    <string name="song_prepare_mood_desc">Findet die Stimmung und den Refrain</string>
+    <string name="song_prepare_start">Starten</string>
+    <string name="song_prepare_resume">Fortsetzen</string>
+    <string name="song_prepare_clear">Liste leeren</string>
+    <string name="song_prepare_waiting_wifi">Wartet auf WLAN: %1$d</string>
+    <string name="song_prepare_failed">Nicht lesbar: %1$d</string>
+    <string name="song_prepare_limit">Nur die ersten %1$d Songs werden hinzugefügt</string>
+    <string name="song_prepare_alignment_off">Wortgenaue Songtexte sind in den Einstellungen aus. Schalte sie ein, um das Ergebnis zu sehen.</string>
+    <string name="settings_auto_prepare">Beim Laden automatisch vorbereiten</string>
+    <string name="settings_auto_prepare_desc">Beim Laden und mit WLAN werden zuletzt gehörte Songs, Favoriten und Songs aus Playlists vorbereitet. Jeden Tag ein Teil, nicht alles auf einmal.</string>
+    <string name="settings_auto_prepare_nothing">Schalte zuerst wortgenaue Songtexte, Refrain oder Stimmung ein</string>
+    <string name="settings_auto_prepare_count">Automatisch vorbereitet: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Berechnet Songtexte und Stimmung im Voraus, sofort bereit beim Abspielen</string>
+</resources>

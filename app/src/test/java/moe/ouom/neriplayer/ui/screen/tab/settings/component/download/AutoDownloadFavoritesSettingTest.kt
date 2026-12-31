@@ -2,6 +2,9 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component.download
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -78,6 +81,18 @@ class AutoDownloadFavoritesSettingTest {
         composeRule.waitForIdle()
         assertEquals(1, loads)
         assertEquals(emptyList<List<Long>>(), downloads)
+    }
+
+    @Test
+    fun `it says why nothing is downloaded while the phone is short of space`() {
+        var short by mutableStateOf(false)
+        composeRule.setContent { MaterialTheme { AutoDownloadFavoritesStatus(short) } }
+        val paused = application.getString(CoreCommonR.string.download_automatic_paused_space, 32)
+
+        composeRule.onNodeWithText(text(CoreCommonR.string.settings_auto_download_favorites_desc)).assertExists()
+        composeRule.onNodeWithText(paused).assertDoesNotExist()
+        composeRule.runOnIdle { short = true }
+        composeRule.onNodeWithText(paused).assertExists()
     }
 
     private fun setContent(existing: List<SongItem>, onLoad: () -> Unit = {}) {

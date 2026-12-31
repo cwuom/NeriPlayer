@@ -17,13 +17,17 @@ internal class TrackInsightObserver(
     private val owner: TrackInsightOwner,
     private val nowPlaying: NowPlayingStateOwner,
     private val settings: () -> SettingsRepository,
-    private val scheduleDownloaded: (enabled: Boolean) -> Unit
+    private val scheduleDownloaded: (enabled: Boolean) -> Unit,
+    private val scheduleAutomatic: (enabled: Boolean) -> Unit
 ) {
     fun start(scope: CoroutineScope) {
         val preferences = trackInsightPreferences(settings())
         owner.observe(scope, nowPlaying.currentSong, preferences)
         scope.launch {
             preferences.map { it.parts.any }.distinctUntilChanged().collect { scheduleDownloaded(it) }
+        }
+        scope.launch {
+            settings().settingFlow(AutoSettingsSchema.playback.autoPrepareSongsEnabled).distinctUntilChanged().collect { scheduleAutomatic(it) }
         }
     }
 }

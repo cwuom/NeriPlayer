@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">預覽：%1$s</string>
     <string name="settings_auto_download_favorites">自動下載喜歡的音樂</string>
     <string name="settings_auto_download_favorites_desc">新加入「我喜歡的音樂」的歌曲會在 Wi-Fi 下自動下載</string>
+    <string name="download_automatic_paused_space">剩餘空間不足 %1$d GB，自動下載已暫停。手動下載不受影響</string>
     <string name="settings_auto_download_favorites_existing_title">下載已有的歌曲</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">「我喜歡的音樂」裡還有 %1$d 首歌曲沒有下載，要在 Wi-Fi 下一起下載嗎？</item>

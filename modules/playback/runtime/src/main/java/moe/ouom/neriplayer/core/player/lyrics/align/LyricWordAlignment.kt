@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignInstaller
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.lyricAlignTier
 import moe.ouom.neriplayer.core.player.lyrics.align.engine.OnDeviceLyricAlignEngine
+import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
@@ -53,9 +54,20 @@ object LyricWordAlignment {
     /** 给歌单里没在播放的歌听出逐字时间 */
     fun libraryOrNull(): LibraryLyricAligner? = partsOrNull()?.library
 
+    internal fun preparerOrNull(): LyricPreparer? = partsOrNull()?.preparer
+
+    /** 给没在播放的歌取一份最低音质；放在自己的目录里，和正在播放的歌各取各的 */
+    internal fun libraryFetcherOrNull(): LowestQualityFetcher? = partsOrNull()?.libraryFetcher
+
     private fun partsOrNull(): Parts? = if (PlayerDependencies.isInitialized()) parts else null
 
-    private class Parts(val controller: LyricAlignController, val aligner: LyricAligner, val library: LibraryLyricAligner)
+    private class Parts(
+        val controller: LyricAlignController,
+        val aligner: LyricAligner,
+        val library: LibraryLyricAligner,
+        val preparer: LyricPreparer,
+        val libraryFetcher: LowestQualityFetcher
+    )
 
     private fun create(): Parts {
         val context = PlayerDependencies.applicationContext
@@ -94,6 +106,9 @@ object LyricWordAlignment {
             storedAlwaysCalibrate = repositories.settingsRepo.settingFlow(always),
             saveAlwaysCalibrate = { repositories.settingsRepo.setSetting(always, it) }
         ).also { it.start() }
+        val store = LyricAlignmentStore(
+            keptAlignments(File(context.noBackupFilesDir, RESULTS_DIRECTORY), File(context.cacheDir, RESULTS_DIRECTORY))
+        )
         val aligner = LyricAligner(
             port = PlayerLyricAlignPort(
                 controller = controller,
@@ -101,7 +116,7 @@ object LyricWordAlignment {
             ),
             // 和人声分离用同样的线程数，两边同时开着时不用重建推理线程池
             engine = OnDeviceLyricAlignEngine(context, adviseKaraoke(profile).balanced.threads),
-            store = LyricAlignmentStore(File(context.cacheDir, RESULTS_DIRECTORY)),
+            store = store,
             choices = LyricChoices(
                 recalibrated = MarkedLyrics(File(context.noBackupFilesDir, RECALIBRATED_FILE)),
                 kept = MarkedLyrics(File(context.noBackupFilesDir, KEPT_FILE))
@@ -121,7 +136,8 @@ object LyricWordAlignment {
             },
             lyricOffsetMs = { song -> PlayerManager.lyricDefaultOffsets.current.effectiveFor(song, null, isBiliCcSubtitleLyrics = false) }
         )
-        return Parts(controller, aligner, library)
+        val preparer = LyricPreparer(aligner, store, controller.installedAssets, controller.alwaysCalibrate)
+        return Parts(controller, aligner, library, preparer, libraryFetcher)
     }
 }
 
@@ -147,6 +163,9 @@ private class PlayerLyricAlignPort(
     override val media: Flow<Any?> get() = PlayerManager.currentMediaUrlFlow
 
     override suspend fun playingAudio(song: SongItem): PlayingAudio? = audio.find(song)
+
+    override fun recordingOf(song: SongItem, playing: PlayingAudio): String? =
+        PlaybackMediaItemFactory.ownRecording(song)?.takeIf(playing.identity::startsWith)?.let(::recordingIdentity)
 
     override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? =
         fetcher.fetch(song, playingKey = playing.identity)

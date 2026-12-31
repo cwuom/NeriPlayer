@@ -23,6 +23,10 @@ package moe.ouom.neriplayer.ui.screen.download
  * Updated: 2026/3/23
  */
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import moe.ouom.neriplayer.core.download.resource.AutomaticDownloadSpace
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -605,7 +609,7 @@ private fun DownloadTaskProgressSection(task: DownloadTask) {
         return
     }
     Text(
-        text = task.failureMessage ?: stringResource(statusLabel),
+        text = task.failureMessage ?: heldAutomaticDownloadLabel(task) ?: stringResource(statusLabel),
         style = MaterialTheme.typography.bodySmall,
         color = downloadTaskStatusTint(task.status, MaterialTheme.colorScheme)
     )
@@ -614,6 +618,19 @@ private fun DownloadTaskProgressSection(task: DownloadTask) {
             DownloadTaskRetainedProgress(progress)
         }
     }
+}
+
+/** 自动下载因为空间不足停着时说明原因，否则看起来像一直排不到 */
+@Composable
+private fun heldAutomaticDownloadLabel(task: DownloadTask): String? {
+    val held by AutomaticDownloadSpace.heldSongKeys.collectAsState()
+    return heldAutomaticDownloadLabel(task, held)
+}
+
+@Composable
+internal fun heldAutomaticDownloadLabel(task: DownloadTask, held: Set<String>): String? {
+    if (task.status != DownloadStatus.QUEUED || task.song.stableKey() !in held) return null
+    return stringResource(CoreCommonR.string.download_automatic_paused_space, AutomaticDownloadSpace.MINIMUM_FREE_GB)
 }
 
 private fun Context.isOnMobileData(): Boolean {

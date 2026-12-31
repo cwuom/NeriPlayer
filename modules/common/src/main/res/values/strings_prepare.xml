@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Song preparation</string>
+    <string name="song_prepare_progress">Preparing songs %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">Waiting for battery saver to turn off</string>
+    <string name="song_prepare_hold_hot">Waiting for the phone to cool down</string>
+    <string name="song_prepare_title">Prepare songs</string>
+    <string name="song_prepare_intro">Works these out now, so they\'re ready when you play. Only the results are saved, not copies of the songs. Songs that aren\'t on this device are read in the lowest quality, and never on mobile data.</string>
+    <string name="song_prepare_lyrics_desc">Times every word to the singing</string>
+    <string name="song_prepare_mood">Mood and chorus</string>
+    <string name="song_prepare_mood_desc">Finds the mood and where the chorus is</string>
+    <string name="song_prepare_start">Start</string>
+    <string name="song_prepare_resume">Continue</string>
+    <string name="song_prepare_clear">Clear list</string>
+    <string name="song_prepare_waiting_wifi">Waiting for Wi-Fi: %1$d</string>
+    <string name="song_prepare_failed">Couldn\'t be read: %1$d</string>
+    <string name="song_prepare_limit">Only the first %1$d songs are added</string>
+    <string name="song_prepare_alignment_off">Word-by-word lyrics are off in settings. Turn them on to see the result.</string>
+    <string name="settings_auto_prepare">Prepare songs while charging</string>
+    <string name="settings_auto_prepare_desc">When charging and on Wi-Fi, gets songs ready that you played recently, your favorites and your playlists. Does some every day, not all at once.</string>
+    <string name="settings_auto_prepare_nothing">Turn on word-by-word lyrics, chorus or mood first</string>
+    <string name="settings_auto_prepare_count">Prepared automatically: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Works out lyrics and mood ahead of time, ready when you play</string>
+</resources>

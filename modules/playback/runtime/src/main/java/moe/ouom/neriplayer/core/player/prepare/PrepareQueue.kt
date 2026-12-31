@@ -1,0 +1,103 @@
+package moe.ouom.neriplayer.core.player.prepare
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import moe.ouom.neriplayer.data.identity.stableKey
+
+/** 排队等着预处理的歌；第一次用到时才读盘，所以都要在后台线程上调用 */
+internal class PrepareQueue(private val files: PrepareQueueFiles, private val limit: Int = MAX_SONGS) {
+    private var tasks: List<PrepareTask> = emptyList()
+    private var at = PreparePosition()
+    private var loaded = false
+
+    private val mutableProgress = MutableStateFlow(PrepareProgress())
+    val progress: StateFlow<PrepareProgress> = mutableProgress.asStateFlow()
+
+    @Synchronized
+    fun load() {
+        if (loaded) return
+        loaded = true
+        val (stored, position) = files.read()
+        tasks = stored
+        at = position
+        publish()
+    }
+
+    /** 接在没做完的后面；已经在排队的歌只补上新选的项目。一次最多排 [limit] 首，后面的不要 */
+    @Synchronized
+    fun add(added: List<PrepareTask>) {
+        load()
+        val left = tasks.drop(at.next) + at.deferred.map(tasks::get)
+        val merged = LinkedHashMap<String, PrepareTask>()
+        (left + added).forEach { task ->
+            merged.merge(task.song.stableKey(), task) { queued, again ->
+                if (queued.items.containsAll(again.items)) queued else PrepareTask(again.song, queued.items + again.items)
+            }
+        }
+        at = if (left.isEmpty()) PreparePosition() else PreparePosition(before = finished, failed = at.failed)
+        tasks = merged.values.take(limit)
+        files.write(tasks, at)
+        publish()
+    }
+
+    /** 网络可以用了，把跳过去的重新排上 */
+    @Synchronized
+    fun retryDeferred() {
+        load()
+        if (at.deferred.isNotEmpty()) add(emptyList())
+    }
+
+    @Synchronized
+    fun next(): PrepareTask? {
+        load()
+        return tasks.getOrNull(at.next).also { publish(song = it) }
+    }
+
+    /** 处理途中名单被清掉，或者这首歌又加了别的项目时，不算做完 */
+    @Synchronized
+    fun finish(task: PrepareTask, outcome: PrepareOutcome) {
+        if (tasks.getOrNull(at.next) !== task) return
+        at = at.copy(
+            next = at.next + 1,
+            deferred = if (outcome == PrepareOutcome.NEEDS_NETWORK) at.deferred + at.next else at.deferred,
+            failed = if (outcome == PrepareOutcome.FAILED) at.failed + 1 else at.failed
+        )
+        files.write(at)
+        publish(song = tasks.getOrNull(at.next))
+    }
+
+    @Synchronized
+    fun hold(reason: PrepareHold) = publish(hold = reason)
+
+    /** 停着不做了，名单还留着 */
+    @Synchronized
+    fun rest() = publish()
+
+    @Synchronized
+    fun clear() {
+        loaded = true
+        tasks = emptyList()
+        at = PreparePosition()
+        files.clear()
+        publish()
+    }
+
+    private val finished: Int get() = at.before + at.next - at.deferred.size
+
+    private fun publish(song: PrepareTask? = null, hold: PrepareHold? = null) {
+        mutableProgress.value = PrepareProgress(
+            total = at.before + tasks.size,
+            finished = finished,
+            failed = at.failed,
+            waitingForNetwork = at.deferred.size,
+            song = song?.song,
+            hold = hold
+        )
+    }
+
+    companion object {
+        /** 对齐结果最多存这么多份，再多就会把前面刚算好的挤掉 */
+        const val MAX_SONGS = 2_000
+    }
+}

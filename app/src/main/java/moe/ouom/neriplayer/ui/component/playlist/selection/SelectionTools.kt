@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
+import moe.ouom.neriplayer.ui.component.playlist.prepare.SongPrepareSheet
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
@@ -81,6 +82,7 @@ internal class SelectionToolSheets {
     var choosingPlaylist by mutableStateOf<SongsToAdd?>(null)
     var confirmingFavorite by mutableStateOf<List<SongItem>?>(null)
     var showingDownloads by mutableStateOf(false)
+    var preparing by mutableStateOf<SongsToAdd?>(null)
 
     /** [scope] 要活得比面板久，选好歌单面板就关了，写入和提示还没做完 */
     @Composable
@@ -100,6 +102,7 @@ internal class SelectionToolSheets {
                 onDismiss = { confirmingFavorite = null }
             )
         }
+        preparing?.let { SongPrepareSheet(it.songs, onStarted = it.onAdded, onDismissRequest = { preparing = null }) }
         if (showingDownloads) {
             val tasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
             BatchDownloadManagerSheet(tasks, onDismiss = { showingDownloads = false })

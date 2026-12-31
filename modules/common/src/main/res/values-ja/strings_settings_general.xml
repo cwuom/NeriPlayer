@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">プレビュー：%1$s</string>
     <string name="settings_auto_download_favorites">お気に入りを自動ダウンロード</string>
     <string name="settings_auto_download_favorites_desc">新しく追加したお気に入りをWi-Fiでダウンロード</string>
+    <string name="download_automatic_paused_space">空き容量が %1$d GB 未満のため自動ダウンロードを停止中です。手動のダウンロードは続けられます</string>
     <string name="settings_auto_download_favorites_existing_title">既存の曲をダウンロード</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">お気に入りの%1$d曲がまだダウンロードされていません。Wi-Fiで一緒にダウンロードしますか？</item>

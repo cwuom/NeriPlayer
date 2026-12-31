@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LowPriority
@@ -127,6 +128,7 @@ internal fun SelectionTrayHost(
                                 playlistDownloadCandidates(songs).takeIf { it.isNotEmpty() }?.let { download(it, finishLater(songs)) }
                             }
                         },
+                        onPrepare = { handover.offer { songs -> sheets.preparing = SongsToAdd(songs, finishLater(songs)) } },
                         onPage = { act -> handover.offer { act() } }
                     )
                 },
@@ -214,6 +216,7 @@ private fun trayTools(
     onFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onDownload: () -> Unit,
+    onPrepare: () -> Unit,
     onPage: (() -> Unit) -> Unit
 ): List<SelectionTool> = buildList {
     if (page.canFavorite) add(SelectionTool(Icons.Rounded.FavoriteBorder, CoreCommonR.string.favorite_add, onClick = onFavorite))
@@ -222,6 +225,7 @@ private fun trayTools(
         val downloadable = songs.any { !it.isLocalSong() }
         add(SelectionTool(Icons.Rounded.Download, CoreCommonR.string.cd_download_selected, downloadable, !page.busy, onDownload))
     }
+    add(SelectionTool(Icons.Rounded.AutoFixHigh, CoreCommonR.string.song_prepare_title, onClick = onPrepare))
     page.onSync?.let {
         add(SelectionTool(Icons.Rounded.Sync, CoreCommonR.string.local_playlist_sync_netease_playlist, enabled = it.enabled) { onPage(it.onClick) })
     }

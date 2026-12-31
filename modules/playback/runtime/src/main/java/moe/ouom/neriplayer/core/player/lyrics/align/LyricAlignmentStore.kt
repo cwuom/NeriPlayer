@@ -25,15 +25,25 @@ internal fun alignmentKey(audioIdentity: String, lyricFingerprint: String, model
         .digest(listOf(audioIdentity, lyricFingerprint, modelVersion, ALIGNER_REVISION).joinToString("\u0000").toByteArray())
         .take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 
+/** 预处理的结果不分音质，按录音存；开头不会和播放时的缓存键混淆 */
+internal fun recordingIdentity(ownRecording: String): String = "recording|$ownRecording"
+
 /** 对齐的规则改了就加一，以前存的结果不再使用 */
-private const val ALIGNER_REVISION = 10
+internal const val ALIGNER_REVISION = 10
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
 private const val FORMAT = 2
 private const val MAX_LINES = 20_000
 private const val MAX_UNITS = 4_096
 
-/** 放在缓存目录里，一首歌几 KB；太多时先删最久没用过的 */
+/** 以前放在缓存目录里，系统会清掉；搬过来接着用。搬不动时从头存，只是要重算 */
+internal fun keptAlignments(directory: File, cached: File): File = directory.also {
+    if (it.exists() || !cached.isDirectory) return@also
+    it.parentFile?.mkdirs()
+    if (!cached.renameTo(it)) NPLogger.w("LyricAlign", "stored alignments could not be moved")
+}
+
+/** 听过的音频不留，只留这里的结果，一首歌几 KB；太多时先删最久没用过的 */
 internal class LyricAlignmentStore(private val directory: File, private val limit: Int = DEFAULT_LIMIT) {
     /** 没能写进磁盘的，这次运行里照样要读得到：丢了 [StoredAlignment.lyricOffsetMs]，用户调过的偏移就会被当成刚换上时的 */
     private val unsaved = LinkedHashMap<String, StoredAlignment>()
@@ -57,6 +67,10 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
             null
         }
     }
+
+    /** 记下刚算出来的结果，对不上的也记，省得再听一遍 */
+    fun remember(key: String, alignment: LyricAlignment?): StoredAlignment =
+        if (alignment == null) rememberUnmatched(key) else StoredAlignment(alignment).also { write(key, it) }
 
     /** 不写进磁盘：原生层内存不够时也是这个结果，重启以后值得再试 */
     @Synchronized
@@ -143,7 +157,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
 
     private companion object {
         const val TAG = "LyricAlign"
-        const val DEFAULT_LIMIT = 2_000
+        const val DEFAULT_LIMIT = 10_000
         const val MAX_UNSAVED = 16
         const val MAX_UNMATCHED = 256
         val NOTHING_MATCHED = StoredAlignment(LyricAlignment(emptyList(), offsetMs = null, timed = false))

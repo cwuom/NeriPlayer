@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Пример: %1$s</string>
     <string name="settings_auto_download_favorites">Автозагрузка избранного</string>
     <string name="settings_auto_download_favorites_desc">Скачивать новые избранные треки по Wi-Fi</string>
+    <string name="download_automatic_paused_space">Пауза: свободно меньше %1$d ГБ. Ручные загрузки продолжаются.</string>
     <string name="settings_auto_download_favorites_existing_title">Скачать добавленные ранее</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d избранный трек ещё не скачан. Скачать его тоже по Wi-Fi?</item>

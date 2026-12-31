@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Önizleme: %1$s</string>
     <string name="settings_auto_download_favorites">Favorileri otomatik indir</string>
     <string name="settings_auto_download_favorites_desc">Yeni eklenen favorileri Wi-Fi üzerinden indirir</string>
+    <string name="download_automatic_paused_space">Duraklatıldı: %1$d GB\'tan az boş alan var. Kendi indirmelerin sürer.</string>
     <string name="settings_auto_download_favorites_existing_title">Mevcut şarkıları indir</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d favori şarkı henüz indirilmedi. Wi-Fi üzerinden o da indirilsin mi?</item>

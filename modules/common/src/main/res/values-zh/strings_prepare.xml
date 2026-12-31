@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">歌曲预处理</string>
+    <string name="song_prepare_progress">正在预处理歌曲 %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">省电模式关闭后继续</string>
+    <string name="song_prepare_hold_hot">手机凉下来后继续</string>
+    <string name="song_prepare_title">预处理</string>
+    <string name="song_prepare_intro">现在先算好，播放时直接能用。只保存结果，不会多存一份歌曲。没有下载的歌用最低音质来算，不会使用移动流量。</string>
+    <string name="song_prepare_lyrics_desc">让每个字跟上歌声</string>
+    <string name="song_prepare_mood">情绪和高潮</string>
+    <string name="song_prepare_mood_desc">找出歌曲的情绪和高潮位置</string>
+    <string name="song_prepare_start">开始</string>
+    <string name="song_prepare_resume">继续</string>
+    <string name="song_prepare_clear">清空名单</string>
+    <string name="song_prepare_waiting_wifi">等 WIFI：%1$d 首</string>
+    <string name="song_prepare_failed">读不了：%1$d 首</string>
+    <string name="song_prepare_limit">一次最多添加前 %1$d 首</string>
+    <string name="song_prepare_alignment_off">设置里没有开启逐字歌词，开启后才能看到效果。</string>
+    <string name="settings_auto_prepare">充电时自动预处理</string>
+    <string name="settings_auto_prepare_desc">充电并连接 WIFI 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。</string>
+    <string name="settings_auto_prepare_nothing">先开启自动对齐逐字歌词，或者高潮、情绪识别</string>
+    <string name="settings_auto_prepare_count">已自动算好 %1$d 首</string>
+    <string name="settings_card_ai_prepare_desc">提前算好歌词和情绪，播放时直接能用</string>
+</resources>

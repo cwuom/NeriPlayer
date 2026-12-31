@@ -1,0 +1,162 @@
+package moe.ouom.neriplayer.core.player.prepare
+
+import com.google.gson.Gson
+import moe.ouom.neriplayer.data.model.SongItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class PrepareQueueTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val directory by lazy { File(folder.root, "queue") }
+
+    @Test
+    fun `songs are handed out in order and counted`() {
+        val queue = queue().apply { add(tasks(1, 2, 3)) }
+
+        queue.pass(1, PrepareOutcome.READY)
+        queue.pass(2, PrepareOutcome.FAILED)
+
+        assertEquals(3L, queue.next()?.song?.id)
+        val progress = queue.progress.value
+        assertEquals(listOf(3, 2, 1), listOf(progress.total, progress.finished, progress.failed))
+        assertTrue(progress.active && progress.working)
+        queue.pass(3, PrepareOutcome.READY)
+        assertNull(queue.next())
+        assertFalse(queue.progress.value.active)
+    }
+
+    @Test
+    fun `a new process carries on with the first song that is not done`() {
+        queue().apply {
+            add(tasks(1, 2, 3, 4))
+            pass(1, PrepareOutcome.READY)
+            pass(2, PrepareOutcome.NEEDS_NETWORK)
+            pass(3, PrepareOutcome.FAILED)
+        }
+
+        val queue = queue().apply { load() }
+
+        val progress = queue.progress.value
+        assertEquals(listOf(4, 2, 1, 1), listOf(progress.total, progress.finished, progress.failed, progress.waitingForNetwork))
+        val next = queue.next()
+        assertEquals(4L, next?.song?.id)
+        assertEquals(setOf(PrepareItem.LYRICS), next?.items)
+    }
+
+    @Test
+    fun `everything a song needs for playback survives being stored`() {
+        val song = SongItem(
+            7L, "晴天 \"live\"", "artist", "album", 3L, 60_000L, "https://example.test/cover.jpg",
+            mediaUri = "content://media/7", matchedLyric = "[00:01.00]一\n[00:02.00]二", localFileName = "七.flac"
+        )
+        queue().add(listOf(PrepareTask(song, setOf(PrepareItem.LYRICS, PrepareItem.MOOD))))
+
+        val task = queue().next()
+
+        assertEquals(song, task?.song)
+        assertEquals(setOf(PrepareItem.LYRICS, PrepareItem.MOOD), task?.items)
+    }
+
+    @Test
+    fun `adding more keeps what is left and joins the items of the same song`() {
+        val queue = queue().apply {
+            add(tasks(1, 2, 3))
+            pass(1, PrepareOutcome.READY)
+            add(tasks(3, 4, items = setOf(PrepareItem.MOOD)))
+        }
+
+        assertEquals(listOf(4, 1), queue.progress.value.let { listOf(it.total, it.finished) })
+        val left = generateSequence { queue.next()?.also { queue.finish(it, PrepareOutcome.READY) } }.toList()
+        assertEquals(listOf(2L, 3L, 4L), left.map { it.song.id })
+        assertEquals(setOf(PrepareItem.LYRICS, PrepareItem.MOOD), left[1].items)
+    }
+
+    @Test
+    fun `a finished list does not add up with the next one`() {
+        val queue = queue().apply {
+            add(tasks(1))
+            pass(1, PrepareOutcome.READY)
+            add(tasks(2, 3))
+        }
+
+        assertEquals(listOf(2, 0), queue.progress.value.let { listOf(it.total, it.finished) })
+    }
+
+    @Test
+    fun `a song waiting for wifi comes back when it can be downloaded`() {
+        val queue = queue().apply {
+            add(tasks(1, 2))
+            pass(1, PrepareOutcome.NEEDS_NETWORK)
+            pass(2, PrepareOutcome.READY)
+        }
+        assertNull(queue.next())
+
+        queue.retryDeferred()
+
+        assertEquals(1L, queue.next()?.song?.id)
+        assertEquals(listOf(2, 1, 0), queue.progress.value.let { listOf(it.total, it.finished, it.waitingForNetwork) })
+    }
+
+    @Test
+    fun `a list cleared while a song is being prepared stays empty`() {
+        val queue = queue().apply { add(tasks(1, 2)) }
+        val working = requireNotNull(queue.next())
+
+        queue.clear()
+        queue.finish(working, PrepareOutcome.READY)
+
+        assertEquals(PrepareProgress(), queue.progress.value)
+        assertNull(queue().next())
+    }
+
+    @Test
+    fun `the list stops at its limit`() {
+        val queue = PrepareQueue(PrepareQueueFiles(directory, Gson()), limit = 2)
+
+        queue.add(tasks(1, 2, 3))
+
+        assertEquals(2, queue.progress.value.total)
+    }
+
+    @Test
+    fun `a damaged list is dropped and a damaged position starts over`() {
+        queue().apply {
+            add(tasks(1, 2))
+            pass(1, PrepareOutcome.READY)
+        }
+        File(directory, "position").writeText("9 what")
+        assertEquals(1L, queue().next()?.song?.id)
+
+        File(directory, "songs.json").writeText("[{\"items\":\"LYRICS\",\"song\":{\"id\":1")
+        assertNull(queue().next())
+        assertFalse(File(directory, "songs.json").exists())
+    }
+
+    @Test
+    fun `items from a newer version are left out`() {
+        queue().add(tasks(1))
+        val list = File(directory, "songs.json")
+        list.writeText(list.readText().replace("LYRICS", "LYRICS SPATIAL"))
+
+        assertEquals(setOf(PrepareItem.LYRICS), queue().next()?.items)
+    }
+
+    private fun queue() = PrepareQueue(PrepareQueueFiles(directory, Gson()))
+
+    private fun PrepareQueue.pass(id: Long, outcome: PrepareOutcome) {
+        val task = requireNotNull(next())
+        assertEquals(id, task.song.id)
+        finish(task, outcome)
+    }
+
+    private fun tasks(vararg ids: Long, items: Set<PrepareItem> = setOf(PrepareItem.LYRICS)) =
+        ids.map { PrepareTask(SongItem(it, "song $it", "artist", "album", 1L, 60_000L, null), items) }
+}

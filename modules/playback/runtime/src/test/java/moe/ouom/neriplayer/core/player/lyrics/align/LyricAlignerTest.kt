@@ -95,6 +95,44 @@ class LyricAlignerTest {
     }
 
     @Test
+    fun `a song prepared ahead shows its words without being listened to`() = alignerTest { aligner ->
+        val prepared = recordingIdentity("netease|1")
+        assertEquals(LyricPreparation.READY, preparer(aligner).prepare(prepared, entries) { TrackAudio.Local("/lowest") })
+        port.recording = prepared
+
+        val updates = aligner.align(song, entries) { 0L }.toListUntilDone()
+
+        assertTrue(updates.single() is LyricAlignUpdate.Aligned)
+        assertEquals(listOf("/lowest"), engine.heardAudio.map { it.identity })
+    }
+
+    @Test
+    fun `a result prepared for another recording is not used`() = alignerTest { aligner ->
+        preparer(aligner).prepare(recordingIdentity("netease|2"), entries) { TrackAudio.Local("/lowest") }
+        port.recording = recordingIdentity("netease|1")
+
+        aligner.align(song, entries) { 0L }.toListUntilDone()
+
+        assertEquals(listOf("/lowest", "file:///a"), engine.heardAudio.map { it.identity })
+    }
+
+    @Test
+    fun `preparing gives way to the song that is playing and then starts over`() = alignerTest { aligner ->
+        engine.gate = CompletableDeferred()
+        val preparing = backgroundScope.async { preparer(aligner).prepare("later", entries) { TrackAudio.Local("/later") } }
+        runCurrent()
+        val updates = collect(aligner)
+        runCurrent()
+        engine.gate.complete(Unit)
+        advanceTimeBy(LyricPreparer.RETRY_MS + 1)
+        runCurrent()
+
+        assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+        assertEquals(LyricPreparation.READY, preparing.await())
+        assertEquals(listOf("/later", "file:///a", "/later"), engine.heardAudio.map { it.identity })
+    }
+
+    @Test
     fun `turning the feature off brings the original lyrics back`() = alignerTest { aligner ->
         val updates = collect(aligner)
         runCurrent()
@@ -654,6 +692,9 @@ class LyricAlignerTest {
         body(LyricAligner(port, engine, store, choices, backgroundScope, StandardTestDispatcher(testScheduler)) { refreshes++ })
     }
 
+    private fun preparer(aligner: LyricAligner) =
+        LyricPreparer(aligner, LyricAlignmentStore(File(folder.root, "alignments")), port.installedAssets, port.alwaysCalibrate)
+
     private var refreshes = 0
 
     private fun TestScope.collect(aligner: LyricAligner, lyrics: List<LyricEntry> = entries): List<LyricAlignUpdate> {
@@ -692,6 +733,9 @@ class LyricAlignerTest {
         val copy by lazy { File(folder.root, "copy") }
         var fetchable = true
         var fetches = 0
+        var recording: String? = null
+
+        override fun recordingOf(song: SongItem, playing: PlayingAudio): String? = recording
 
         override suspend fun playingAudio(song: SongItem): PlayingAudio? = playing
 

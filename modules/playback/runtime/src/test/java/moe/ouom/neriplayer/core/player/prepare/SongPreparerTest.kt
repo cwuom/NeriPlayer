@@ -1,0 +1,200 @@
+package moe.ouom.neriplayer.core.player.prepare
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
+import moe.ouom.neriplayer.core.player.audio.analysis.TrackFeatures
+import moe.ouom.neriplayer.core.player.insight.FeatureConsumer
+import moe.ouom.neriplayer.core.player.insight.LocalInsightPort
+import moe.ouom.neriplayer.core.player.insight.PlayingAudio
+import moe.ouom.neriplayer.core.player.insight.TrackAudio
+import moe.ouom.neriplayer.core.player.lyrics.align.FakeEngine
+import moe.ouom.neriplayer.core.player.lyrics.align.FetchedAudio
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignPort
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAligner
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignmentStore
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricChoices
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricPreparer
+import moe.ouom.neriplayer.core.player.lyrics.align.MarkedLyrics
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
+import moe.ouom.neriplayer.core.player.lyrics.align.assetsOf
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SongPreparerTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val engine = FakeEngine()
+    private val port = FakePort()
+    private val insight = FakeInsight()
+    private val song = SongItem(1L, "song", "artist", "album", 1L, 1_000L, null)
+    private val both = setOf(PrepareItem.LYRICS, PrepareItem.MOOD)
+
+    @Test
+    fun `both items share one download and one listen`() = preparerTest { preparer ->
+        assertEquals(PrepareOutcome.READY, preparer.prepare(PrepareTask(song, both)))
+
+        assertEquals(listOf(1, 1, 1), listOf(port.fetches, engine.listened, engine.shared))
+        assertEquals(0, insight.decoded)
+        assertNotNull(insight.records[song.stableKey()]?.mood)
+        assertFalse(port.copy.exists())
+    }
+
+    @Test
+    fun `a song that has its results is not listened to again`() = preparerTest { preparer ->
+        preparer.prepare(PrepareTask(song, both))
+
+        assertEquals(PrepareOutcome.READY, preparer.prepare(PrepareTask(song, both)))
+
+        assertEquals(listOf(1, 1), listOf(port.fetches, engine.listened))
+    }
+
+    @Test
+    fun `a song on the phone is read without a download`() = preparerTest { preparer ->
+        port.source = PrepareSource("local", TrackAudio.Local("/music"))
+        port.online = false
+
+        assertEquals(PrepareOutcome.READY, preparer.prepare(PrepareTask(song, setOf(PrepareItem.MOOD))))
+
+        assertEquals(0, port.fetches)
+        assertEquals(1, insight.decoded)
+    }
+
+    @Test
+    fun `a metered network is not used for a download`() = preparerTest { preparer ->
+        port.online = false
+
+        assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(PrepareTask(song, both)))
+
+        assertEquals(0, port.fetches)
+    }
+
+    @Test
+    fun `lyrics that cannot be timed do not stop the mood`() = preparerTest { preparer ->
+        engine.error = IOException("model")
+
+        assertEquals(PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, both)))
+
+        assertNotNull(insight.records[song.stableKey()]?.mood)
+        assertFalse(port.copy.exists())
+    }
+
+    @Test
+    fun `a song without lyrics needs no download for them`() = preparerTest { preparer ->
+        port.lyrics = emptyList()
+
+        assertEquals(PrepareOutcome.READY, preparer.prepare(PrepareTask(song, setOf(PrepareItem.LYRICS))))
+
+        assertEquals(0, port.fetches)
+    }
+
+    @Test
+    fun `a recording that cannot be told is skipped`() = preparerTest { preparer ->
+        port.source = null
+
+        assertEquals(PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, both)))
+    }
+
+    @Test
+    fun `something far longer than a song is left alone`() = preparerTest { preparer ->
+        val mix = song.copy(durationMs = 3 * 3_600_000L)
+
+        assertEquals(PrepareOutcome.READY, preparer.prepare(PrepareTask(mix, setOf(PrepareItem.MOOD))))
+
+        assertEquals(0, port.fetches)
+        assertNull(insight.records[mix.stableKey()])
+    }
+
+    private fun preparerTest(body: suspend TestScope.(SongPreparer) -> Unit) = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = LyricAlignmentStore(File(folder.root, "alignments"))
+        val choices = LyricChoices(MarkedLyrics(File(folder.root, "recalibrated")), MarkedLyrics(File(folder.root, "kept")))
+        val installed = MutableStateFlow<LyricAlignAssets?>(assetsOf("m1"))
+        val aligner = LyricAligner(NothingPlaying(installed), engine, store, choices, backgroundScope, dispatcher) {}
+        body(SongPreparer(port, LyricPreparer(aligner, store, installed, MutableStateFlow(false)), insight, dispatcher))
+    }
+
+    private inner class FakePort : SongPreparePort {
+        val copy by lazy { File(folder.root, "copy") }
+        var source: PrepareSource? = PrepareSource("recording|1", audio = null)
+        var online = true
+        var lyrics = listOf(LyricEntry("晴天", 100L, 400L), LyricEntry("花海", 500L, 900L))
+        var fetches = 0
+
+        override suspend fun source(song: SongItem): PrepareSource? = source
+
+        override suspend fun fetch(song: SongItem): FetchedAudio {
+            fetches++
+            copy.writeText("audio")
+            return FetchedAudio(TrackAudio.Local("/fetched"), copy)
+        }
+
+        override fun canDownload(): Boolean = online
+
+        override suspend fun lyrics(song: SongItem): List<LyricEntry> = lyrics
+    }
+
+    private class FakeInsight : LocalInsightPort {
+        val records = HashMap<String, TrackInsightRecord>()
+        var decoded = 0
+
+        override suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord? = records[identityKey]
+
+        override suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean) {
+            records[identityKey] = record
+        }
+
+        override suspend fun rematch(identityKey: String, subject: String?) = Unit
+
+        override fun nowMs(): Long = 0L
+
+        override fun playingDurationMs(): Long? = null
+
+        override suspend fun decode(audio: TrackAudio): TrackFeatures {
+            decoded++
+            return FeatureConsumer(SAMPLE_RATE).run {
+                push(FloatArray(SAMPLE_RATE), FloatArray(SAMPLE_RATE), SAMPLE_RATE)
+                finish()
+            }
+        }
+
+        override suspend fun lyrics(song: SongItem, allowNetwork: Boolean): List<TimedLyric> = emptyList()
+
+        override fun shouldDeferAnalysis(): Boolean = false
+    }
+
+    private class NothingPlaying(override val installedAssets: Flow<LyricAlignAssets?>) : LyricAlignPort {
+        override val assets: Flow<LyricAlignAssets?> = installedAssets
+        override val alwaysCalibrate = MutableStateFlow(false)
+        override val media = MutableSharedFlow<Any?>()
+
+        override fun recordingOf(song: SongItem, playing: PlayingAudio): String? = null
+
+        override suspend fun playingAudio(song: SongItem): PlayingAudio? = null
+
+        override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? = null
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 16_000
+    }
+}

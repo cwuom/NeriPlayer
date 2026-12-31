@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Preparación de canciones</string>
+    <string name="song_prepare_progress">Preparando canciones %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">Esperando a que se desactive el ahorro de batería</string>
+    <string name="song_prepare_hold_hot">Esperando a que se enfríe el teléfono</string>
+    <string name="song_prepare_title">Preparar canciones</string>
+    <string name="song_prepare_intro">Se calcula ahora para que esté listo al reproducir. Solo se guardan los resultados, no copias de las canciones. Las que no están en el dispositivo se leen en la calidad más baja y nunca con datos móviles.</string>
+    <string name="song_prepare_lyrics_desc">Ajusta cada palabra a la voz</string>
+    <string name="song_prepare_mood">Ambiente y estribillo</string>
+    <string name="song_prepare_mood_desc">Encuentra el ambiente y el estribillo</string>
+    <string name="song_prepare_start">Empezar</string>
+    <string name="song_prepare_resume">Continuar</string>
+    <string name="song_prepare_clear">Vaciar lista</string>
+    <string name="song_prepare_waiting_wifi">Esperando Wi-Fi: %1$d</string>
+    <string name="song_prepare_failed">No se pudieron leer: %1$d</string>
+    <string name="song_prepare_limit">Solo se añaden las primeras %1$d canciones</string>
+    <string name="song_prepare_alignment_off">Las letras palabra por palabra están desactivadas en los ajustes. Actívalas para ver el resultado.</string>
+    <string name="settings_auto_prepare">Preparar canciones al cargar</string>
+    <string name="settings_auto_prepare_desc">Al cargar y con Wi-Fi, prepara las canciones que escuchaste hace poco, tus favoritas y las de tus listas. Hace una parte cada día, no todo a la vez.</string>
+    <string name="settings_auto_prepare_nothing">Activa antes las letras palabra por palabra, el estribillo o el ambiente</string>
+    <string name="settings_auto_prepare_count">Preparadas automáticamente: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Calcula letras y ambiente por adelantado, listos al reproducir</string>
+</resources>

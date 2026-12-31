@@ -397,6 +397,7 @@ private val SettingSearchAliases = mapOf(
     ),
     "track_chorus_enabled" to listOf("高潮", "副歌", "高潮点", "chorus", "climax", "hook", "highlight"),
     "track_mood_enabled" to listOf("情绪", "心情", "标签", "曲风", "mood", "emotion", "tag"),
+    "auto_prepare_songs_enabled" to listOf("预处理", "提前算", "充电", "自动对齐", "wifi", "charging", "prepare", "yuchuli", "chongdian"),
     "track_insight_source" to listOf("高潮来源", "情绪来源", "本地分析", "chorus source", "mood source"),
     "bili_sponsor_block_enabled" to listOf(
         "哔哩哔哩",

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothDisabled
@@ -229,6 +230,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "karaoke_settings" -> g(Icons.Rounded.Mic, Pink)
     "track_chorus_enabled" -> g(Icons.Rounded.GraphicEq, Orange)
     "track_mood_enabled" -> g(Icons.Rounded.Mood, Pink)
+    "auto_prepare_songs_enabled" -> g(Icons.Rounded.BatteryChargingFull, Green)
     "track_insight_source" -> g(Icons.Rounded.Source, Teal)
     // home & startup
     "default_start_destination" -> g(Icons.Rounded.RocketLaunch, Blue)

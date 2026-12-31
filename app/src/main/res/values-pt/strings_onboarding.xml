@@ -243,4 +243,9 @@
     <string name="onboarding_ai_hint">Os downloads continuam em segundo plano. Gerencie em Configurações → Recursos de IA.</string>
     <string name="onboarding_ai_downloading_title">Ainda baixando</string>
     <string name="onboarding_ai_downloading_desc">Continua em segundo plano</string>
+    <string name="onboarding_prepare_title">Deixar as músicas prontas</string>
+    <string name="onboarding_prepare_desc">Baixadas e calculadas antes de tocar</string>
+    <string name="onboarding_prepare_space_ample">%1$s livres. Recomendado.</string>
+    <string name="onboarding_prepare_space_low">%1$s livres. Os downloads automáticos precisam de pelo menos %2$d GB.</string>
+    <string name="onboarding_prepare_auto_desc">Calcula letras e clima ao carregar com Wi-Fi. Quase não ocupa espaço.</string>
 </resources>
