@@ -75,9 +75,16 @@ data class Song(
     val isEpisode: Boolean
         get() = mayBeEpisode && (album.isNotBlank() && album == artist || album.startsWith(EPISODE_ALBUM))
 
-    /** B 站的单 P 视频，一个写着是哪一 P、一个没写。断网时问不了有几 P，看长度：和整个视频一样长，就是只有这一 P */
+    /**
+     * B 站的单 P 视频，一个写着是哪一 P、一个没写。断网时问不了有几 P，先看长度：和整个视频一样长。
+     * 以后又加的一 P 可能碰巧也这么长，取消收藏、删下载都靠它认，所以写着编号的那个还得真是唯一的一 P
+     */
     fun isSameVideo(other: Song): Boolean = platform == Platform.BILIBILI && platform == other.platform && id == other.id &&
-        (partId == 0L) != (other.partId == 0L) && durationMs > 0 && other.durationMs > 0 && abs(durationMs - other.durationMs) <= SAME_LENGTH_MS
+        (partId == 0L) != (other.partId == 0L) && durationMs > 0 && other.durationMs > 0 && abs(durationMs - other.durationMs) <= SAME_LENGTH_MS &&
+        if (partId > 0) isOnlyPartOf(other) else other.isOnlyPartOf(this)
+
+    /** 多 P 里的一段，专辑写着视频的名字。同步来的没有专辑也没有 UP 主，那就看歌名：多 P 的用的是那一段自己的名字 */
+    private fun isOnlyPartOf(video: Song): Boolean = album.isBlank() && (artists.isNotEmpty() || title == video.title)
 
     /** 能不能放进网易云的歌单。播客的一期不是曲库里的歌 */
     val fitsNeteasePlaylist: Boolean get() = platform == Platform.NETEASE && !isEpisode

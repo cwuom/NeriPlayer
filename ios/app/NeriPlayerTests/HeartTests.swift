@@ -40,12 +40,43 @@ import Testing
     @Test func nothingIsSyncedUntilEveryAccountIsBack() async throws {
         var ends = 0, starts = 0
         let hold = LikesHold(wait: .milliseconds(50)) { starts += 1 } onEnd: { ends += 1 }
-        await #expect(throws: Refused.self) { try await hold.takeBack { throw Refused() } }
+        await #expect(throws: Refused.self) { try await hold.takeBack(["别人"]) { throw Refused() } }
         try await Task.sleep(for: .milliseconds(400))
         #expect(hold.isOn && ends == 0)
-        try await hold.takeBack {}
+        try await hold.takeBack(["别人"]) {}
         for _ in 0..<100 where ends == 0 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(!hold.isOn && ends == 1 && starts == 1)
+    }
+
+    /// 没换回来的账号还登录着，重启也不能照着它去对；把它退出就放开，不能从此再也不同步
+    @Test func anUnfinishedUndoOutlivesARestart() async throws {
+        let name = "test.hold.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        var ends = 0, starts = 0
+        func opened() -> LikesHold { LikesHold(wait: .milliseconds(20), store: store) { starts += 1 } onEnd: { ends += 1 } }
+        func waitForEnd() async throws { for _ in 0..<100 where ends == 0 { try await Task.sleep(for: .milliseconds(20)) } }
+        // 换到一半应用就没了，也已经记下
+        await #expect(throws: Refused.self) {
+            try await opened().takeBack(["甲", "乙"]) {
+                #expect(opened().isStuck)
+                throw Refused()
+            }
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(ends == 0)
+        starts = 0
+        let hold = opened()
+        hold.resume()
+        #expect(hold.isOn && hold.isStuck && starts == 1)
+        hold.settle(with: ["甲", "乙", "自己"])
+        hold.settle(with: ["乙", "自己"])
+        #expect(hold.isStuck && ends == 0, "还有一个没退出")
+        hold.settle(with: ["自己"])
+        try await waitForEnd()
+        #expect(!hold.isOn && ends == 1)
+        // 退出过又自己登录上的，不再算
+        hold.settle(with: ["甲", "乙", "自己"])
+        #expect(!hold.isOn && !opened().isStuck)
     }
 
     /// 自己点的同步不等“撤销”过去，但要等账号换完

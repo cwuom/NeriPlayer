@@ -459,13 +459,23 @@ internal class LibraryStore(private val context: LibraryContext) {
         setValue(KEY_HIDDEN, null)
     }
 
-    /** 移走时只记了路径，标识到歌曲信息里找。已经没有地方用到的歌找不到，也不用管 */
+    /**
+     * 移走时只记了路径，标识到歌曲信息里找。已经没有地方用到的歌找不到，也不用管。
+     * 一个位置上先后有过几首歌时，移走的是后来的那首
+     */
     private fun Database.Session.hiddenRows(files: Map<String, String>): List<LocalRow> {
-        if (files.isEmpty()) return emptyList()
-        return query("SELECT payload FROM songs WHERE platform = ? AND song_key NOT IN (SELECT song_key FROM local_songs)", Platform.LOCAL.name) { it.getText(0) }
-            .mapNotNull(::decodeSong)
-            .mapNotNull { song -> files[song.relativePath]?.let { LocalRow(song.key, song.relativePath.orEmpty(), it.substringBefore(':').toLongOrNull() ?: 0, now(), isHidden = true) } }
+        return unlisted(files.keys).associateBy { it.relativePath.orEmpty() }
+            .map { (path, song) -> LocalRow(song.key, path, files.getValue(path).substringBefore(':').toLongOrNull() ?: 0, now(), isHidden = true) }
     }
+
+    /** 记着这些位置、但不在“本地文件”里的歌，后来的在后面 */
+    private fun Database.Session.unlisted(paths: Set<String>): List<Song> = if (paths.isEmpty()) emptyList() else
+        query("SELECT payload FROM songs WHERE platform = ? AND song_key NOT IN (SELECT song_key FROM local_songs) ORDER BY rowid", Platform.LOCAL.name) { it.getText(0) }
+            .mapNotNull(::decodeSong).filter { it.relativePath in paths }
+
+    /** 位置给了别的歌、自己可能挪到了一个还读不出来的文件里的歌，和它的大小。旧版本不认识这一项，不影响它读别的 */
+    private fun Database.Session.lostFiles(): Map<String, Long> =
+        value(KEY_LOST)?.let { runCatching { LenientJson.decodeFromString(LOST_FILES, it) }.getOrNull() }.orEmpty().filterKeys { registeredPath(it) == null }
 
     /**
      * [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外。从列表里移走的歌也一样，它们可能还在歌单里。
@@ -479,24 +489,30 @@ internal class LibraryStore(private val context: LibraryContext) {
             val taken = arrived.mapTo(HashSet()) { it.relativePath }
             val rows = query("SELECT song_key, relative_path, size_bytes, added_at FROM local_songs") {
                 LocalRow(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3))
-            } + hiddenRows(hidden.filterKeys { it !in existingPaths || it in taken })
+            } + hiddenRows(hidden.filterKeys { it !in existingPaths || it in taken }) +
+                lostFiles().map { (key, size) -> LocalRow(key, NO_PATH, size, now(), isHidden = true) }
             val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
             val kept = files.mapTo(HashSet()) { it.song.key }
             val arrivedAt = files.mapTo(HashSet()) { it.relativePath }
-            // 可能是挪了位置、新的那份还没读出来。这时清掉的话，歌单和历史就再也接不上了，等读出来再说
-            val mayHaveMoved = rows.filter { it.path !in existingPaths && (it.size in unreadSizes || UNKNOWN_SIZE in unreadSizes) }.mapTo(HashSet()) { it.path }
-            val stillHidden = hidden.filterKeys { if (it in existingPaths) it !in arrivedAt else it in mayHaveMoved }
+            // 不在原来的位置了，或者一首歌挪到了另一首的位置上。可能是挪了位置、新的那份还没读出来，
+            // 这时清掉的话，歌单和历史就再也接不上了，等读出来再说
+            val (mayHaveMoved, stale) = rows.filter { it.key !in kept && (it.path !in existingPaths || it.path in arrivedAt) }
+                .partition { it.size in unreadSizes || UNKNOWN_SIZE in unreadSizes }
+            val waiting = mayHaveMoved.mapTo(HashSet()) { it.path }
+            val stillHidden = hidden.filterKeys { if (it in existingPaths) it !in arrivedAt else it in waiting }
             if (stillHidden.size < hidden.size) setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, stillHidden))
-            // 一首歌挪到了另一首的位置上，原来在那里的那首已经没有了
-            val stale = rows.filter { it.key !in kept && it.path !in mayHaveMoved && (it.path !in existingPaths || it.path in arrivedAt) }
+            val lost = mayHaveMoved.filter { it.path == NO_PATH || it.path in arrivedAt }
+            setValue(KEY_LOST, if (lost.isEmpty()) null else LenientJson.encodeToString(LOST_FILES, lost.associate { it.key to it.size }))
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
-            executeEach("DELETE FROM local_songs WHERE song_key = ?", stale.map { it.key } + kept) { arrayOf(it) }
+            executeEach("DELETE FROM local_songs WHERE song_key = ?", (stale + lost).map { it.key } + kept) { arrayOf(it) }
             saveSongs(files.map { it.song })
             val addedAt = rows.associate { it.key to it.addedAt }
             val time = now()
             executeEach("INSERT INTO local_songs(song_key, relative_path, size_bytes, modified_at, added_at, album_artist, year) VALUES (?, ?, ?, ?, ?, ?, ?)", files) {
                 arrayOf(it.song.key, it.relativePath, it.sizeBytes, it.modifiedAt, addedAt[it.song.key] ?: time, it.albumArtist, it.year)
             }
+            // 位置已经是新来的那首的了，以前在这里的再照着它放、照着它找，都会变成别的歌
+            unlisted(arrivedAt).forEach { writeSongRow(it.copy(relativePath = null)) }
             val movesEdits = handOver(stale)
             executeEach("DELETE FROM playlist_items WHERE song_key = ?", stale) { arrayOf(it.key) }
             executeEach("DELETE FROM history WHERE song_key = ?", stale) { arrayOf(it.key) }
@@ -712,6 +728,9 @@ internal class LibraryStore(private val context: LibraryContext) {
         const val UNKNOWN_SIZE = 0L
         val COPY_NUMBER = Regex("""([\s_-]+[(（]?|[(（])([1-9]\d?|副本|copy)[)）]?$""", RegexOption.IGNORE_CASE)
         val HIDDEN_FILES = MapSerializer(String.serializer(), String.serializer())
+        const val KEY_LOST = "lost_files"
+        const val NO_PATH = ""
+        val LOST_FILES = MapSerializer(String.serializer(), Long.serializer())
         const val LOCAL_SONGS =
             "SELECT s.payload FROM local_songs l JOIN songs s ON s.song_key = l.song_key ORDER BY l.added_at DESC, s.title"
     }

@@ -132,6 +132,8 @@ class CloudSync internal constructor(
         scope.launch { syncEdits() }
     }
 
+    val currentConnections: List<SyncConnection> get() = connections.value
+
     fun observe(onChange: (List<SyncConnection>) -> Unit): Subscription = Subscription(scope.launch { connections.collect { onChange(it) } })
 
     /** 启动后先取一次别的设备的改动，再开始盯着曲库：改动停下来半分钟后自动同步 */
