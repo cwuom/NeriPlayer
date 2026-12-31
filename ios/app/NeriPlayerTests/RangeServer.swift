@@ -24,6 +24,8 @@ nonisolated final class RangeServer: Sendable {
     let sent = Mutex(0)
     /// 只给到这里，再往后先不给，请求一直开着。播放器会先看一眼结尾，那一小段照给
     let ceiling = Mutex(Int.max)
+    /// 从这一段里开始要的都不给，别处照常
+    let refused = Mutex<Range<Int>?>(nil)
     private let body: Data
     private let type: String
     /// 每秒给多少字节，空的就是有多快给多快
@@ -74,7 +76,7 @@ nonisolated final class RangeServer: Sendable {
         guard let match = head.firstMatch(of: /(?i)range: bytes=(\d+)-(\d+)/), let from = Int(match.1), let to = Int(match.2) else { return connection.cancel() }
         var range = from..<min(body.count, to + 1)
         requests.withLock { $0.append(range) }
-        switch manner.withLock({ $0 }) {
+        switch refused.withLock({ $0?.contains(from) }) == true ? .refuses : manner.withLock({ $0 }) {
         case .ranges: break
         case .silent: return
         case .refuses:
