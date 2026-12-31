@@ -258,6 +258,36 @@ struct FlacAudioTests {
         #expect(server.sent.withLock { $0 } < data.count * 3 / 4)
     }
 
+    /// 记着有、文件却短了一截：重新下就好。一直读不出来的，试几次就算了，不能一直等
+    @Test @MainActor func aBrokenCacheIsFetchedAgain() async throws {
+        let (data, sound) = try song(), server = try await RangeServer(data, type: "audio/flac"), folder = scratch.folder.appending(path: "cache"), seconds = 30
+        func opened() async throws -> StreamLoader {
+            let cache = StreamCache(directory: folder, limitBytes: 1 << 30)
+            let loader = StreamLoader(source: StreamSource(key: "song", url: server.url, fileExtension: "flac"), cache: cache, network: StreamNetwork(queue: cache.queue, isLocal: true))
+            _ = try await loader.makeAsset().load(.duration)
+            return loader
+        }
+        func listen(_ loader: StreamLoader) async throws -> [Float] {
+            let limit = ContinuousClock.now + .seconds(15), count = Self.rate * seconds
+            return try await Task.detached {
+                var part = [Float](repeating: 0, count: count * 2)
+                _ = try part.withUnsafeMutableBufferPointer { try SongDecoder(.stream(loader), rate: Self.rate) { .now > limit }.read(from: 0, count: count, into: $0.baseAddress!) }
+                return part
+            }.value
+        }
+        let loader = try await opened(), wanted = Array(sound.prefix(Self.rate * seconds * 2))
+        #expect(try await listen(loader) == wanted)
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil), file = try #require(files.first { $0.pathExtension == "flac" })
+        let asked = server.requests.withLock { $0.count }
+        for _ in 0..<3 {
+            #expect(truncate(file.path, 200_000) == 0)
+            #expect(try await listen(loader) == wanted)
+        }
+        #expect(truncate(file.path, 200_000) == 0)
+        await #expect(throws: SongDecoder.Trouble.unsupported) { try await listen(loader) }
+        #expect(server.requests.withLock { $0.count } - asked <= 12)
+    }
+
     /// 封面有两兆，紧跟在第一块说明后面
     private func songWithBigCover() throws -> Data {
         let plain = try song().flac, cover = Data((0..<2 << 20).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 7) })
