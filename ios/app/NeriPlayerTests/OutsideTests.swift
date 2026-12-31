@@ -213,4 +213,46 @@ struct OutsideTests {
 
         var body: some View { NavigationStack { YouTubeHomePage(zoom: zoom, read: read) } }
     }
+
+    // MARK: 耳机校正
+
+    private static func correction(_ gain: Int) -> String { "Preamp: -\(gain) dB\nFilter 1: ON PK Fc 100 Hz Gain \(gain) dB Q 1.0" }
+
+    /// 前一个型号还在下载时又用了别的参数，迟到的那份不能盖上去
+    @Test func aLateCorrectionDoesNotReplaceANewerOne() throws {
+        let sound = app.sound, before = sound.settings
+        defer { sound.settings = before }
+        func arrive(_ request: SoundModel.CorrectionRequest, _ gain: Int) { if sound.isWanted(request) { _ = sound.importCorrection(Self.correction(gain), for: request.output) } }
+        func gain() -> Float? { sound.shape.parametricBands.first?.gainDb }
+
+        // 没有人动过，离开那一页以后到了也照样生效
+        arrive(sound.requestCorrection(), 1)
+        #expect(gain() == 1 && sound.shape.preampDb == -1)
+
+        // 粘贴导入了另一份
+        let pasted = sound.requestCorrection()
+        #expect(sound.importCorrection(Self.correction(2)) != nil)
+        arrive(pasted, 3)
+        #expect(gain() == 2 && sound.shape.preampDb == -2)
+
+        // 又选了一个型号，先选的先到、后到都不算
+        let first = sound.requestCorrection(), second = sound.requestCorrection()
+        arrive(first, 4)
+        #expect(gain() == 2)
+        arrive(second, 5)
+        arrive(first, 4)
+        #expect(gain() == 5)
+
+        // 自己清空了频段
+        let cleared = sound.requestCorrection()
+        sound.shape.parametricBands = []
+        arrive(cleared, 6)
+        #expect(sound.shape.parametricBands.isEmpty)
+
+        // 只动了别的，校正照样要
+        let other = sound.requestCorrection()
+        sound.shape.bassDb = 3
+        arrive(other, 7)
+        #expect(gain() == 7 && sound.shape.bassDb == 3)
+    }
 }

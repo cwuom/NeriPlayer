@@ -141,10 +141,39 @@ final class SoundModel {
 
     // MARK: 耳机校正
 
+    /// 去网上取校正参数要一会儿，记下是给哪个输出取的、那时校正是什么样
+    struct CorrectionRequest {
+        let output: SoundOutput
+        fileprivate let slot: String
+        fileprivate let turn: Int
+        fileprivate let earlier: SoundShape
+    }
+
+    /// 每一份音效最近一次取或者导入校正是第几次
+    @ObservationIgnored private var correctionTurns: [String: Int] = [:]
+
+    func requestCorrection() -> CorrectionRequest {
+        let slot = settings.effects.slot(for: output)
+        return CorrectionRequest(output: output, slot: slot, turn: countCorrection(slot), earlier: settings.effects.profile(for: output).sound)
+    }
+
+    /// 取的这会儿又取了别的型号、导入了别的参数，或者自己改过校正，晚到的就不能盖上去
+    func isWanted(_ request: CorrectionRequest) -> Bool {
+        let shape = settings.effects.profile(for: request.output).sound, earlier = request.earlier
+        return correctionTurns[request.slot] == request.turn && shape.parametricBands == earlier.parametricBands
+            && shape.parametricEnabled == earlier.parametricEnabled && shape.preampDb == earlier.preampDb
+    }
+
+    private func countCorrection(_ slot: String) -> Int {
+        correctionTurns[slot, default: 0] += 1
+        return correctionTurns[slot] ?? 0
+    }
+
     /// 返回导入了几个频段、跳过几个；没有能用的内容返回空
     func importCorrection(_ text: String, for wanted: SoundOutput? = nil) -> (bands: Int, skipped: Int)? {
         let output = wanted ?? output, shape = settings.effects.profile(for: output).sound
         guard let result = core.sound.correction(text: text, sound: shape.json), let next = SoundShape(json: result.sound) else { return nil }
+        _ = countCorrection(settings.effects.slot(for: output))
         settings.effects.update(for: output) { $0.adjust(next) }
         return (Int(result.bands), Int(result.skipped))
     }
