@@ -49,15 +49,7 @@ class ResolvedLocalMediaSource private constructor(
         fun direct(song: SongItem, reference: String): ResolvedLocalMediaSource =
             ResolvedLocalMediaSource(reference, reference, song)
 
-        /** 旧行消失或被另一首歌占用时，只为播放恢复原文件，不授权回写 */
-        fun recoverReindexedMediaStoreItem(
-            context: Context,
-            song: SongItem,
-            itemReadable: Boolean
-        ): ResolvedLocalMediaSource? = resolveMediaStorePlayback(context, song, itemReadable)
-            ?.takeUnless { it.hasSourceConflict }
-
-        /** 需要区分没有换号和已经发现地址冲突，后者不能再退回旧编号 */
+        /** 换号只恢复播放，不授权写入；发现地址冲突时不能再退回旧编号 */
         fun resolveMediaStorePlayback(
             context: Context,
             song: SongItem,

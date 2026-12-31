@@ -59,7 +59,7 @@ class ReindexedMediaStoreItemTest {
     @Test
     fun `only a unique new id for the exact original path proves reuse`() {
         oldRows("/other/song #1.flac")
-        assertNull(recover(readable = true))
+        assertTrue(requireNotNull(recover(readable = true)).hasSourceConflict)
         replacementRows(19L)
         assertEquals(path, recover()?.reference)
         val source = requireNotNull(recover(readable = true))
@@ -67,10 +67,10 @@ class ReindexedMediaStoreItemTest {
         assertTrue(source.isPlaybackOnly)
         for (ids in listOf(emptyList(), listOf(null), listOf(-1L), listOf(17L), listOf(19L, 20L))) {
             replacementRows(*ids.toTypedArray())
-            assertNull(recover(readable = true))
+            assertTrue(requireNotNull(recover(readable = true)).hasSourceConflict)
         }
         replacementRows(19L, returnedPath = "$path.other")
-        assertNull(recover(readable = true))
+        assertTrue(requireNotNull(recover(readable = true)).hasSourceConflict)
     }
 
     @Test
@@ -129,7 +129,7 @@ class ReindexedMediaStoreItemTest {
     }
 
     private fun recover(candidate: SongItem = song, readable: Boolean = false) =
-        ResolvedLocalMediaSource.recoverReindexedMediaStoreItem(context, candidate, readable)
+        ResolvedLocalMediaSource.resolveMediaStorePlayback(context, candidate, readable)
 
     private fun oldRows(vararg paths: String) {
         doAnswer {

@@ -138,7 +138,7 @@ class DirectLocalPlaybackTest {
         openFailure = FileNotFoundException("No such file or directory")
         val path = directory.root.resolve("Song.flac").absolutePath
         val original = song.copy(localFilePath = path)
-        val recovered = requireNotNull(ResolvedLocalMediaSource.recoverReindexedMediaStoreItem(context, original, itemReadable = false))
+        val recovered = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, original, itemReadable = false))
 
         assertEquals(LocalPlaybackReferenceResolution.Playable(path),
             coordinator.resolvePermittedLocalPlayback(context, original, path, recovered))
