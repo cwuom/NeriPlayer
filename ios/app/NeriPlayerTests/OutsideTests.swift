@@ -131,6 +131,33 @@ struct OutsideTests {
         #expect(router.explorePath.count == (moves ? 0 : 1))
     }
 
+    /// 等的时候 iPad 分屏变窄，侧栏里的歌单自动换到了媒体库，用户没动过，链接还要打开
+    @Test func aNarrowerWindowKeepsTheLink() async throws {
+        await app.start()
+        let router = Router(), gate = Gate()
+        router.tab = .playlist(1)
+        router.playlistPath = [.sync]
+        DeepLink.handle(try #require(URL(string: "neriplayer://open?link=short")), app: app, router: router, read: gate.read)
+        for _ in 0..<200 where !gate.isWaiting { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(gate.isWaiting)
+        router.leaveSidebar([])
+        #expect(router.tab == .library)
+        gate.open()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(router.tab == .explore && router.explorePath.count == 1)
+    }
+
+    /// 自动换过位置以后，用户又自己去了别处
+    @Test func aNarrowerWindowDoesNotHideAMove() {
+        let router = Router()
+        router.tab = .playlist(1)
+        let place = router.place
+        router.leaveSidebar([])
+        #expect(router.isStill(at: place))
+        router.open(.sync)
+        #expect(!router.isStill(at: place))
+    }
+
     /// 只打开了播放页也算去了别处
     @Test func aLateLinkDoesNotCloseThePlayer() async throws {
         await app.start()
@@ -248,6 +275,24 @@ struct OutsideTests {
         sound.shape.parametricBands = []
         arrive(cleared, 6)
         #expect(sound.shape.parametricBands.isEmpty)
+
+        // 取的时候打开了“按设备分别保存”，写进的是新的那一份
+        sound.settings.effects.perOutputEnabled = false
+        sound.settings.effects.outputProfiles = [:]
+        let shared = sound.requestCorrection()
+        sound.savesPerOutput = true
+        arrive(shared, 8)
+        #expect(gain() == 8)
+
+        // 又给新的那一份选了别的型号，先选的不能顶掉它
+        sound.savesPerOutput = false
+        sound.settings.effects.outputProfiles = [:]
+        let old = sound.requestCorrection()
+        sound.savesPerOutput = true
+        let latest = sound.requestCorrection()
+        arrive(old, 9)
+        arrive(latest, 10)
+        #expect(gain() == 10)
 
         // 只动了别的，校正照样要
         let other = sound.requestCorrection()
