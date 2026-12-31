@@ -27,7 +27,7 @@ internal class PrepareQueue(private val files: PrepareQueueFiles, private val li
 
     /** 接在没做完的后面；已经在排队的歌只补上新选的项目。一次最多排 [limit] 首，后面的不要 */
     @Synchronized
-    fun add(added: List<PrepareTask>) {
+    fun add(added: List<PrepareTask>): PrepareAdmission {
         load()
         val left = tasks.drop(at.next) + at.deferred.map(tasks::get)
         val merged = LinkedHashMap<String, PrepareTask>()
@@ -41,6 +41,9 @@ internal class PrepareQueue(private val files: PrepareQueueFiles, private val li
         files.write(tasks, at)
         // 正在做的那首还在做，面板上不能变成停着的样子
         publish(mutableProgress.value.song, mutableProgress.value.hold)
+        val asked = added.mapTo(HashSet()) { it.song.stableKey() }
+        val accepted = merged.keys.take(limit).count(asked::contains)
+        return PrepareAdmission(accepted, refused = asked.size - accepted)
     }
 
     /** 网络可以用了，把跳过去的重新排上 */

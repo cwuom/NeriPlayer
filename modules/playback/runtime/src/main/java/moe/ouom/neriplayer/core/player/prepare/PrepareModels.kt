@@ -37,6 +37,9 @@ data class PrepareProgress(
     val room: Int get() = (SongPreparation.MAX_SONGS - (total - finished)).coerceAtLeast(0)
 }
 
+/** 一次想排的歌里有几首在名单上了，几首因为名单满了没排上 */
+data class PrepareAdmission(val accepted: Int, val refused: Int)
+
 internal class PrepareTask(val song: SongItem, val items: Set<PrepareItem>)
 
 internal enum class PrepareOutcome {

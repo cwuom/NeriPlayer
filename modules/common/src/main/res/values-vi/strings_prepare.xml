@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">Đang chờ Wi-Fi: %1$d</string>
     <string name="song_prepare_failed">Không đọc được: %1$d</string>
     <string name="song_prepare_limit">Chỉ thêm %1$d bài đầu tiên</string>
+    <string name="song_prepare_partly_added">Danh sách đã đầy. Số bài đã thêm: %1$d</string>
+    <string name="song_prepare_full">Danh sách đã đầy. Hãy thử lại khi xong vài bài</string>
     <string name="song_prepare_alignment_off">Lời theo từng từ đang tắt trong cài đặt. Hãy bật để xem kết quả.</string>
     <string name="settings_auto_prepare">Tự chuẩn bị bài hát khi sạc</string>
     <string name="settings_auto_prepare_desc">Khi đang sạc và có Wi-Fi, tự chuẩn bị các bài vừa nghe, bài yêu thích và bài trong danh sách phát. Mỗi ngày làm một phần, không làm hết một lần.</string>

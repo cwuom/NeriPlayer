@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.prepare.PrepareAdmission
 import moe.ouom.neriplayer.core.player.prepare.PrepareHold
 import moe.ouom.neriplayer.core.player.prepare.PrepareItem
 import moe.ouom.neriplayer.core.player.prepare.PrepareProgress
@@ -39,6 +40,8 @@ class SongPrepareContentTest {
     private var setup by mutableStateOf(LyricAlignSetup(enabled = true, install = KaraokeInstallState.Installed))
     private var spatial by mutableStateOf<SpatialPrepareSetup?>(null)
     private val started = mutableListOf<Set<PrepareItem>>()
+    private var admission = PrepareAdmission(accepted = 5, refused = 0)
+    private var done = 0
     private val tapped = mutableListOf<String>()
     private val modelActions = mutableListOf<WordAlignmentAction>()
 
@@ -167,8 +170,34 @@ class SongPrepareContentTest {
 
         composeRule.runOnIdle { progress = PrepareProgress(total = SongPreparation.MAX_SONGS) }
         row(CoreCommonR.string.settings_lyric_word_alignment).performClick()
+        note(CoreCommonR.string.song_prepare_full).assertIsDisplayed()
         start().performClick()
-        composeRule.runOnIdle { assertEquals("songs in the queue can still get another item", listOf(setOf(PrepareItem.MOOD)), started) }
+        composeRule.runOnIdle {
+            assertEquals("songs in the queue can still get another item", listOf(setOf(PrepareItem.MOOD)), started)
+            assertEquals(1, done)
+        }
+    }
+
+    @Test
+    fun `songs that did not get in stay chosen, and it says why`() {
+        progress = PrepareProgress(total = SongPreparation.MAX_SONGS, finished = 3)
+        admission = PrepareAdmission(accepted = 3, refused = 2)
+        show(songs = 5)
+        start().performClick()
+        note(CoreCommonR.string.song_prepare_partly_added, 3).assertIsDisplayed()
+
+        admission = PrepareAdmission(accepted = 0, refused = 5)
+        start().performClick()
+        note(CoreCommonR.string.song_prepare_full).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals("the selection is left alone", 0, done)
+            progress = PrepareProgress()
+        }
+        composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_full)).assertDoesNotExist()
+
+        admission = PrepareAdmission(accepted = 5, refused = 0)
+        start().performClick()
+        composeRule.runOnIdle { assertEquals(1, done) }
     }
 
     private fun show(songs: Int = 5) = composeRule.setContent {
@@ -177,12 +206,14 @@ class SongPrepareContentTest {
             progress = progress,
             setup = setup,
             spatial = spatial,
-            actions = SongPrepareActions({ started += it }, { tapped += "pause" }, { tapped += "resume" }, { tapped += "clear" }),
+            actions = SongPrepareActions({ started += it; admission }, { done++ }, { tapped += "pause" }, { tapped += "resume" }, { tapped += "clear" }),
             onModelAction = { modelActions += it }
         )
     }
 
     private fun row(title: Int) = composeRule.onNodeWithText(text(title)).performScrollTo()
+
+    private fun note(id: Int, vararg arguments: Any) = composeRule.onNodeWithText(text(id, *arguments)).performScrollTo()
 
     private fun start() = composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_start))
 

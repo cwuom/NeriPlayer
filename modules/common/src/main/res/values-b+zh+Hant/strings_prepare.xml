@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">等待 Wi-Fi：%1$d 首</string>
     <string name="song_prepare_failed">無法讀取：%1$d 首</string>
     <string name="song_prepare_limit">一次最多加入前 %1$d 首</string>
+    <string name="song_prepare_partly_added">名單滿了，只排上 %1$d 首</string>
+    <string name="song_prepare_full">名單滿了，等做完一些再來</string>
     <string name="song_prepare_alignment_off">設定裡沒有開啟逐字歌詞，開啟後才能看到效果。</string>
     <string name="settings_auto_prepare">充電時自動預處理</string>
     <string name="settings_auto_prepare_desc">充電並連接 Wi-Fi 時，自動算好最近聽過的、收藏的和歌單裡的歌。每天算一部分，不會一次做完。</string>

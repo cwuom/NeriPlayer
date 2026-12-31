@@ -125,6 +125,32 @@ class AutoPrepareLogTest {
     }
 
     @Test
+    fun `working on one item does not make the others look newer`() {
+        var evictedUntil: Long? = null
+        val log = { AutoPrepareLog(file) { item -> evictedUntil.takeIf { item == PrepareItem.LYRICS } } }
+        log().remember("a", lyrics, today = 10, failed = false)
+        log().remember("a", mood, today = 20, failed = false)
+        assertEquals("the song counts for the day it was last worked on", 0 to 1, log().run { handledOn(10) to handledOn(20) })
+
+        evictedUntil = 15
+        assertEquals("the lyrics were gone before the mood was made", lyrics, log().missing("a", both, today = 21))
+
+        log().remember("a", lyrics, today = 21, failed = false)
+        evictedUntil = 20
+        assertEquals(emptyMap<PrepareItem, String>(), log().missing("a", both, today = 22))
+    }
+
+    @Test
+    fun `a log without a day for every item still counts`() {
+        file.parentFile!!.mkdirs()
+        file.writeText("a 5 done LYRICS@l1,MOOD@m1")
+        val log = AutoPrepareLog(file) { item -> 5L.takeIf { item == PrepareItem.LYRICS } }
+
+        assertEquals("they were all made on the day of the line", lyrics, log.missing("a", both, today = 6))
+        assertEquals(emptyMap<PrepareItem, String>(), AutoPrepareLog(file).missing("a", both, today = 6))
+    }
+
+    @Test
     fun `the number of songs changes while it is shown`() = runBlocking {
         val log = AutoPrepareLog(file)
         val seen = async(start = CoroutineStart.UNDISPATCHED) { log.prepared.take(2).toList() }
