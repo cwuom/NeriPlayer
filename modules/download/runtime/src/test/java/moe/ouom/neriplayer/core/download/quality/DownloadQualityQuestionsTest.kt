@@ -135,7 +135,7 @@ class DownloadQualityQuestionsTest {
         } finally {
             BatchHostShadow.reset()
             DownloadHosts.replaceForTest(previousHosts)
-            NeriUserDataDatabase.replaceForTest(previousDatabase)
+            previousDatabase = NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
         }
     }
@@ -256,7 +256,15 @@ class DownloadQualityQuestionsTest {
     }
 
     @Test
-    fun `songs that already belong to a batch use the new choice unless they are running`() = runBlocking {
+    fun `songs that already belong to a batch use the new choice unless they are running`() =
+        chooseAgainForAnOlderBatch(newSongs = emptyList())
+
+    @Test
+    fun `a new song next to songs of an older batch does not keep them in the old quality`() =
+        chooseAgainForAnOlderBatch(newSongs = listOf(testSong(93_031L)))
+
+    /** 选完以后这些歌会真的开始下载，正在下载的不再改，所以一个测试只选一次 */
+    private fun chooseAgainForAnOlderBatch(newSongs: List<SongItem>) = runBlocking {
         val states = listOf("QUEUED", "RETRYABLE", "WAITING_STORAGE_MUTATION", "RUNNING")
         val owned = states.indices.map { testSong(93_027L + it) }
         val old = DownloadAudioQualitySelection("standard", "low", "low")
@@ -265,14 +273,12 @@ class DownloadQualityQuestionsTest {
         requests.zip(states).forEach { (request, state) -> fixture.upsert(request, state) }
         DownloadExecutionRoomStore.attachBatchIdentity(context, batch, requests, database = fixture.database)
 
-        // 第一次全是旧批次里的歌，第二次还带一首新的
-        for ((songs, chosen) in listOf(owned to lossless, owned + testSong(93_031L) to lossless.copy(neteaseQuality = "exhigh"))) {
-            manager.startBatchDownload(context, songs)
-            questions.answer(context, nextQuestion(), chosen)
+        manager.startBatchDownload(context, owned + newSongs)
+        questions.answer(context, nextQuestion(), lossless)
 
-            withTimeout(TIMEOUT_MS) { while ((songs - owned[3]).any { qualities(it) != listOf(chosen) }) delay(20.milliseconds) }
-            assertEquals("a running download is not touched", listOf(old), qualities(owned[3]))
-        }
+        val changed = owned - owned[3] + newSongs
+        withTimeout(TIMEOUT_MS) { while (changed.any { qualities(it) != listOf(lossless) }) delay(20.milliseconds) }
+        assertEquals("a running download is not touched", listOf(old), qualities(owned[3]))
         assertEquals("the same downloads go on", requests.map { it.operationId }, owned.map { operationOf(it) })
     }
 

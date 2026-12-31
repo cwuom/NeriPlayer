@@ -46,7 +46,6 @@ internal class DownloadExecutionRoomWriteStore(
     private val networkPolicyCache: DownloadExecutionNetworkPolicyCache,
     private val batches: DownloadExecutionRoomBatchStore
 ) {
-    /** 返回真正存下来的请求。任务已经在的话，有几项以存着的为准，和传进来的不一定一样 */
     internal suspend fun upsertImpl(
         context: Context,
         request: DownloadExecutionRequest,
@@ -54,8 +53,8 @@ internal class DownloadExecutionRoomWriteStore(
         queueOrder: Int = 0,
         createdAtMs: Long? = null,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): DownloadExecutionRequest {
-        val (stored, storedAtMs) = database.withTransaction {
+    ) {
+        val persistedNetworkPolicy = database.withTransaction {
             val requestedCreatedAtMs = createdAtMs ?: System.currentTimeMillis()
             val song = request.song
             val dao = database.downloadOperationDao()
@@ -147,13 +146,12 @@ internal class DownloadExecutionRoomWriteStore(
                     batchGeneration = persistedRequest.batchGeneration
                 )
             )
-            persistedRequest to payloadUpdatedAtMs
+            DownloadExecutionNetworkPolicyCache.CachedNetworkPolicy(
+                requiresWifiNetwork = persistedRequest.requiresWifiNetwork,
+                updatedAtMs = payloadUpdatedAtMs
+            )
         }
-        networkPolicyCache.putPersisted(
-            request.operationId,
-            DownloadExecutionNetworkPolicyCache.CachedNetworkPolicy(stored.requiresWifiNetwork, storedAtMs)
-        )
-        return stored
+        networkPolicyCache.putPersisted(request.operationId, persistedNetworkPolicy)
     }
 
     /**

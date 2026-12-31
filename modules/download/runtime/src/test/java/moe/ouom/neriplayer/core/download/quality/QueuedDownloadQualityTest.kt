@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download.quality
 
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
@@ -30,9 +29,8 @@ class QueuedDownloadQualityTest {
         assertEquals(chosen, changeQueuedDownloadQuality(fixture.database, read, chosen).downloadAudioQuality)
 
         for (state in listOf("QUEUED", "RUNNING")) {
-            val stored = DownloadExecutionRoomStore.upsert(fixture.context, read, state, database = fixture.database)
-            assertEquals("the caller hears what is stored", chosen, stored.downloadAudioQuality)
-            assertEquals(chosen, fixture.read(read.operationId)?.downloadAudioQuality)
+            fixture.upsert(read, state)
+            assertEquals(state, chosen, fixture.read(read.operationId)?.downloadAudioQuality)
         }
     }
 
