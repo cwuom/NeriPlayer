@@ -624,6 +624,32 @@ class CloudSyncTest {
         phone.close()
     }
 
+    /** 上一版导出的登录信息照样能恢复，那时存的 YouTube 登录也认得，不用重新登录 */
+    @Test
+    fun loginsSavedByTheLastReleaseStillWork() = runBlocking {
+        val cookies = listOf("SID", "SAPISID", "APISID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO").joinToString(",") { "\"$it\":\"old\"" }
+        val youtube = "{\"auth\":{\"cookies\":{$cookies},\"xGoogAuthUser\":\"0\",\"origin\":\"https://music.youtube.com\",\"userAgent\":\"Mozilla/5.0\",\"savedAt\":1}," +
+            "\"visitor\":\"v\",\"session\":\"\"}"
+        fun quoted(text: String) = "\"${text.replace("\"", "\\\"")}\""
+        val saved = "{\"secrets\":{\"netease_cookies\":${quoted("{\"MUSIC_U\":\"old\"}")},\"youtube_login\":${quoted(youtube)}}," +
+            "\"profiles\":{\"netease_cookies\":\"旧昵称\"},\"sync\":{\"github\":[\"neri\",\"backup\",\"token\"]}}"
+        val phone = Phone("新手机")
+        phone.open()
+        val http = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("恢复登录不用联网")
+        }
+        val account = YouTubeAccount(http, YouTubeApi(http), { 1_000_000L }) { phone.vault.write(MusicCore.KEY_YOUTUBE, it) }
+        phone.logins(account::restore) { account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) } }.restore(saved)
+        assertEquals("{\"MUSIC_U\":\"old\"}", phone.vault.read(MusicCore.KEY_NETEASE))
+        assertEquals("旧昵称", phone.library.value("account_netease_cookies"))
+        assertEquals(youtube, phone.vault.read(MusicCore.KEY_YOUTUBE))
+        val login = YouTubeLogin.read(youtube)
+        assertTrue(login?.hasAccount == true)
+        assertEquals(login?.identity, account.identity)
+        assertEquals(listOf("neri", "backup", "token"), phone.sync.savedTargets().github)
+        phone.close()
+    }
+
     /** 旧账号正在续期时换了登录，续期的回答晚到，不能把旧的又写回钥匙串 */
     @Test
     fun aRenewalUnderWayDoesNotBringTheOldLoginBack() = runBlocking {

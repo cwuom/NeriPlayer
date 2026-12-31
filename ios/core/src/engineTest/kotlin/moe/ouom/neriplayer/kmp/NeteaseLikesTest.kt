@@ -472,6 +472,21 @@ class NeteaseLikesTest {
         assertEquals(120, likes.sync(retrySkipped = false).added)
     }
 
+    /** 上一版记下的照样算数：见过的少了是在网易云取消的，没取消成的接着取消 */
+    @Test
+    fun recordsOfTheLastReleaseStillCount() = runTest {
+        store.ensureFavorites()
+        known = 1..4
+        like(1, 2)
+        store.setValue("netease_shared_likes_7", "1,2,4")
+        store.setValue("netease_withdrawn_likes_7", "4")
+        liked = listOf(2, 4)
+        likes.sync(retrySkipped = false)
+        assertEquals(setOf(2), local())
+        assertEquals(1, sent("/radio/like"))
+        assertEquals(0, sent("/manipulate/tracks"))
+    }
+
     /** 点赞的回答先到，名单晚一点才有它。没在名单里见过就记成两边都有的话，下次会当成在网易云取消了 */
     @Test
     fun aLikeThatIsNotListedYetIsKept() = runTest {
