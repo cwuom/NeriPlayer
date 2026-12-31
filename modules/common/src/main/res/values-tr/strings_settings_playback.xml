@@ -171,6 +171,8 @@
     <string name="settings_floating_lyrics_mode_side_island">Yan ada</string>
     <string name="settings_floating_lyrics_side_island_guide">Sözler ekranın kenarında dikey olarak akar. Yukarı, aşağı veya diğer tarafa taşımak için sürükleyin. İnce bir çizgiye katlamak için kenara itin, yeniden açmak için çizgiye dokunun.</string>
     <string name="settings_floating_lyrics_permission_required">Diğer uygulamaların üzerinde gösterme izni gerekir</string>
+    <string name="settings_floating_lyrics_hide_on_pause">Duraklatınca gizle</string>
+    <string name="settings_floating_lyrics_hide_on_pause_desc">Duraklatıldığında yüzen sözleri gizler, devam ettirince yeniden gösterir</string>
     <string name="settings_floating_lyrics_hide_in_app">Uygulama içinde gizle</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Yalnızca NeriPlayer dışında gösterir</string>
     <string name="settings_floating_lyrics_long_press_drag">Uzun basıp sürüklemeye izin ver</string>

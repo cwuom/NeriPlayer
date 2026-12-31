@@ -337,6 +337,10 @@ class AutoSettingsGeneratedTest {
             "floating lyrics long-press drag switch should be exportable",
             "floating_lyrics_long_press_drag_enabled" in booleanKeyNames
         )
+        assertTrue(
+            "floating lyrics hide on pause switch should be exportable",
+            "floating_lyrics_hide_on_pause" in booleanKeyNames
+        )
         listOf(
             "floating_lyrics_landscape_position_x",
             "floating_lyrics_landscape_position_y"

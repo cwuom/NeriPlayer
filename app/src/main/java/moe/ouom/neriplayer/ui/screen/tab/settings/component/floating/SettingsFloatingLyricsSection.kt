@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.TouchApp
@@ -141,6 +142,14 @@ internal fun SettingsFloatingLyricsSection(
                 onClick = { openSettingsPage(SettingsPage.FloatingLyricsPosition) }
             )
         }
+        FloatingLyricsSwitchListItem(
+            title = stringResource(CoreCommonR.string.settings_floating_lyrics_hide_on_pause),
+            description = stringResource(CoreCommonR.string.settings_floating_lyrics_hide_on_pause_desc),
+            icon = Icons.Outlined.Pause,
+            checked = current.hideOnPause,
+            targetId = "setting:floating_lyrics_hide_on_pause",
+            onCheckedChange = { hideOnPause -> editor.update { it.copy(hideOnPause = hideOnPause) } }
+        )
         FloatingLyricsSwitchListItem(
             title = stringResource(CoreCommonR.string.settings_floating_lyrics_hide_in_app),
             description = stringResource(CoreCommonR.string.settings_floating_lyrics_hide_in_app_desc),

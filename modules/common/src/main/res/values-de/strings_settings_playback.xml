@@ -171,6 +171,8 @@
     <string name="settings_floating_lyrics_mode_side_island">Seiteninsel</string>
     <string name="settings_floating_lyrics_side_island_guide">Der Songtext läuft senkrecht am Bildschirmrand. Zieh ihn höher, tiefer oder auf die andere Seite. Schieb ihn gegen den Rand, um ihn zu einer dünnen Linie einzuklappen, und tippe auf die Linie, um ihn wieder zu öffnen.</string>
     <string name="settings_floating_lyrics_permission_required">Braucht „Über anderen Apps einblenden“</string>
+    <string name="settings_floating_lyrics_hide_on_pause">Bei Pause ausblenden</string>
+    <string name="settings_floating_lyrics_hide_on_pause_desc">Schwebenden Songtext bei Pause ausblenden und nach dem Fortsetzen wieder anzeigen</string>
     <string name="settings_floating_lyrics_hide_in_app">In der App ausblenden</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Nur außerhalb von NeriPlayer anzeigen</string>
     <string name="settings_floating_lyrics_long_press_drag">Ziehen nach langem Drücken</string>

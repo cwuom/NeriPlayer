@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
+import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -10,6 +11,8 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.lyrics.floating.LyricClock
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -45,6 +48,22 @@ class LyricClockObserverTest {
         advanceTimeBy(BUFFERED_AUDIO_MS)
         runCurrent()
         assertEquals("other sound settings leave the clock alone", settled, updates)
+    }
+
+    @Test
+    fun `buffering with play requested is not a pause but a real pause is`() {
+        assertFalse(
+            isFloatingLyricsPaused(isPlaying = true, playWhenReady = true, playbackState = Player.STATE_READY)
+        )
+        assertFalse(
+            isFloatingLyricsPaused(isPlaying = false, playWhenReady = true, playbackState = Player.STATE_BUFFERING)
+        )
+        assertTrue(
+            isFloatingLyricsPaused(isPlaying = false, playWhenReady = false, playbackState = Player.STATE_READY)
+        )
+        assertTrue(
+            isFloatingLyricsPaused(isPlaying = false, playWhenReady = false, playbackState = Player.STATE_BUFFERING)
+        )
     }
 
     @Test

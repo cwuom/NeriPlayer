@@ -171,6 +171,8 @@
     <string name="settings_floating_lyrics_mode_side_island">Island samping</string>
     <string name="settings_floating_lyrics_side_island_guide">Lirik tampil vertikal di sisi layar. Seret untuk menaikkan, menurunkan, atau memindahkannya ke sisi lain. Dorong ke tepi layar untuk melipatnya menjadi garis tipis, lalu ketuk garis itu untuk membukanya lagi.</string>
     <string name="settings_floating_lyrics_permission_required">Perlu izin tampil di atas aplikasi lain</string>
+    <string name="settings_floating_lyrics_hide_on_pause">Sembunyikan saat dijeda</string>
+    <string name="settings_floating_lyrics_hide_on_pause_desc">Sembunyikan lirik mengambang saat dijeda dan tampilkan lagi saat dilanjutkan</string>
     <string name="settings_floating_lyrics_hide_in_app">Sembunyikan di aplikasi</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Hanya tampilkan di luar NeriPlayer</string>
     <string name="settings_floating_lyrics_long_press_drag">Izinkan tekan lama untuk seret</string>

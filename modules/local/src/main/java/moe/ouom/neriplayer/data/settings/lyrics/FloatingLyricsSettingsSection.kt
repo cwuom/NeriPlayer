@@ -27,6 +27,20 @@ abstract class FloatingLyricsSettingsSection protected constructor() {
     )
 
     @AutoSetting(
+        key = "floating_lyrics_hide_on_pause",
+        type = SettingValueType.Boolean,
+        defaultBoolean = false,
+        order = 15,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val floatingLyricsHideOnPause = autoSetting(
+        titleRes = CoreCommonR.string.settings_floating_lyrics_hide_on_pause,
+        descriptionRes = CoreCommonR.string.settings_floating_lyrics_hide_on_pause_desc,
+        icon = AutoSettingIcon.Subtitles
+    )
+
+    @AutoSetting(
         key = "floating_lyrics_hide_in_app",
         type = SettingValueType.Boolean,
         defaultBoolean = false,

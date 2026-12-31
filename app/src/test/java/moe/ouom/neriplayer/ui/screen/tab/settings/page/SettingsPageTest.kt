@@ -673,7 +673,9 @@ class SettingsPageTest {
         assertCard(
             SettingsCard.PlaybackTransitions, "setting:playback_fade_in", "setting:playback_crossfade_next"
         )
-        assertCard(SettingsCard.ExternalFloating, "setting:floating_lyrics_enabled")
+        assertCard(
+            SettingsCard.ExternalFloating, "setting:floating_lyrics_enabled", "setting:floating_lyrics_hide_on_pause"
+        )
         assertCard(SettingsCard.ExternalSystem, "setting:status_bar_lyrics_enabled")
         assertCard(SettingsCard.ExternalDevices, "setting:external_bluetooth_lyrics_enabled")
         assertCard(SettingsCard.LyricSourceOffsets, "setting:amll_ttml_lyric_default_offset_ms")

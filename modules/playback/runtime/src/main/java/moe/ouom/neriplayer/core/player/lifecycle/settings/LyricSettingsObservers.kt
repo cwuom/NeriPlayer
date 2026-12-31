@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
+import androidx.media3.common.Player
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -170,8 +171,16 @@ internal class LyricSettingsObservers(
             }
         }
         session.mainScope.launch {
-            status.isPlaying.collect { isPlaying ->
-                FloatingLyricsOverlayManager.updatePlaybackState(isPlaying)
+            combine(
+                status.isPlaying,
+                nowPlaying.playWhenReady,
+                nowPlaying.playerPlaybackState,
+                ::Triple
+            ).collect { (isPlaying, playWhenReady, playbackState) ->
+                FloatingLyricsOverlayManager.updatePlaybackState(
+                    isPlaying = isPlaying,
+                    paused = isFloatingLyricsPaused(isPlaying, playWhenReady, playbackState)
+                )
             }
         }
         session.mainScope.launch {
@@ -303,6 +312,9 @@ internal class LyricSettingsObservers(
         }
     }
 }
+
+internal fun isFloatingLyricsPaused(isPlaying: Boolean, playWhenReady: Boolean, playbackState: Int): Boolean =
+    !isPlaying && !(playWhenReady && playbackState == Player.STATE_BUFFERING)
 
 /** 改倍速时，已经送进音频缓冲的约一秒声音仍按原来的速度放完，提前换速会让字和声音错开 */
 internal const val BUFFERED_AUDIO_MS = 1_000L

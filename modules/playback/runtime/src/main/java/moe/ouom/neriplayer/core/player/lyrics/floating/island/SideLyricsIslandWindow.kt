@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -57,6 +58,9 @@ internal class SideLyricsIslandWindow(
     private val folded: Boolean get() = state.collapsed || line.text.isEmpty()
     private var blurListener: Consumer<Boolean>? = null
 
+    val isAttached: Boolean
+        get() = view != null
+
     fun show(nextLine: SideIslandLine, nextState: FloatingLyricsSideIsland): Boolean {
         if (view == null) {
             line = nextLine
@@ -84,6 +88,25 @@ internal class SideLyricsIslandWindow(
         params = null
         touchListener = null
         runCatching { windowManager.removeView(current) }.logFallback(TAG) { "remove side lyrics island failed" }
+    }
+
+    fun setPausedHidden(hidden: Boolean) {
+        val island = view ?: return
+        val layoutParams = params ?: return
+        val visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        if (island.visibility != visibility) island.visibility = visibility
+        val flags = if (hidden) {
+            layoutParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            layoutParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        if (layoutParams.flags != flags) {
+            layoutParams.flags = flags
+            if (added) {
+                runCatching { windowManager.updateViewLayout(island, layoutParams) }
+                    .logFallback(TAG) { "toggle side lyrics island pause visibility failed" }
+            }
+        }
     }
 
     fun setClock(next: LyricClock) {

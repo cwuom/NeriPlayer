@@ -171,6 +171,8 @@
     <string name="settings_floating_lyrics_mode_side_island">Island ด้านข้าง</string>
     <string name="settings_floating_lyrics_side_island_guide">เนื้อเพลงแสดงในแนวตั้งที่ด้านข้างของจอ ลากเพื่อเลื่อนขึ้นลงหรือย้ายไปอีกด้าน ดันเข้าขอบจอเพื่อพับเป็นเส้นบาง แล้วแตะเส้นเพื่อเปิดอีกครั้ง</string>
     <string name="settings_floating_lyrics_permission_required">ต้องมีสิทธิ์แสดงทับแอปอื่น</string>
+    <string name="settings_floating_lyrics_hide_on_pause">ซ่อนเมื่อหยุดชั่วคราว</string>
+    <string name="settings_floating_lyrics_hide_on_pause_desc">ซ่อนเนื้อเพลงลอยระหว่างหยุดชั่วคราว แล้วแสดงอีกครั้งเมื่อเล่นต่อ</string>
     <string name="settings_floating_lyrics_hide_in_app">ซ่อนในแอป</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">แสดงเฉพาะนอก NeriPlayer</string>
     <string name="settings_floating_lyrics_long_press_drag">อนุญาตให้กดค้างเพื่อลาก</string>

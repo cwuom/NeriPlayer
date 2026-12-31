@@ -171,6 +171,8 @@
     <string name="settings_floating_lyrics_mode_side_island">Đảo cạnh bên</string>
     <string name="settings_floating_lyrics_side_island_guide">Lời chạy dọc cạnh màn hình. Kéo để đưa lên, xuống hoặc sang bên kia. Đẩy vào mép màn hình để thu thành một vạch mảnh, nhấn vào vạch để mở lại.</string>
     <string name="settings_floating_lyrics_permission_required">Cần quyền hiển thị trên ứng dụng khác</string>
+    <string name="settings_floating_lyrics_hide_on_pause">Ẩn khi tạm dừng</string>
+    <string name="settings_floating_lyrics_hide_on_pause_desc">Ẩn lời nổi khi tạm dừng và hiện lại khi tiếp tục phát</string>
     <string name="settings_floating_lyrics_hide_in_app">Ẩn trong ứng dụng</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Chỉ hiện bên ngoài NeriPlayer</string>
     <string name="settings_floating_lyrics_long_press_drag">Cho phép nhấn giữ để kéo</string>

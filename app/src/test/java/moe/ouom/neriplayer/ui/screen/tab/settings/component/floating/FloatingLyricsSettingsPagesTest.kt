@@ -52,6 +52,7 @@ class FloatingLyricsSettingsPagesTest {
         }
 
         composeRule.onNodeWithText(text(CoreCommonR.string.settings_floating_lyrics_enable)).assertExists()
+        composeRule.onNodeWithText(text(CoreCommonR.string.settings_floating_lyrics_hide_on_pause)).assertExists()
         composeRule.onAllNodesWithText(text(CoreCommonR.string.settings_floating_lyrics_font_size))
             .assertCountEquals(0)
         composeRule.onAllNodesWithText(text(CoreCommonR.string.settings_floating_lyrics_position_x))

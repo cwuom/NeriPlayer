@@ -25,7 +25,7 @@ class SettingsRepositorySnapshotWriteThroughTest {
     @Test
     fun `floating lyric layout choices survive repository recreation and enable toggles`() = withIsolatedSettings { context, repository, _ ->
         val expected = FloatingLyricsPreferences(
-            enabled = true, sentenceCount = 3, longLineMode = "wrap", maxWidthDp = 300f,
+            enabled = true, hideOnPause = true, sentenceCount = 3, longLineMode = "wrap", maxWidthDp = 300f,
             landscapeMaxWidthDp = 960f
         ).normalized()
         repository.setFloatingLyricsPreferences(expected)

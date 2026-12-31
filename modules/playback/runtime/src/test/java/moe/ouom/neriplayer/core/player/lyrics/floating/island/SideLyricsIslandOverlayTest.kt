@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -251,6 +252,81 @@ class SideLyricsIslandOverlayTest {
         controller.updateContent(FloatingLyricsContent(songKey = "two"))
         idle()
         assertTrue(views().isEmpty())
+    }
+
+    @Test
+    fun `pause hiding keeps the island window until playback resumes`() {
+        controller.updatePreferences(preferences(FloatingLyricsSideIsland(enabled = true)).copy(hideOnPause = true))
+        controller.updateContent(FloatingLyricsContent(songKey = "song", lyric = "微微笑小时候的梦我知道"))
+        idle()
+        assertTrue(views().isEmpty())
+
+        controller.updatePlaybackState(true)
+        idle()
+        val view = island()
+        assertEquals(View.VISIBLE, view.visibility)
+
+        controller.updatePlaybackState(isPlaying = false, paused = false)
+        idle()
+        assertSame(view, island())
+        assertEquals(View.VISIBLE, view.visibility)
+
+        controller.updatePlaybackState(false)
+        idle()
+        assertSame(view, island())
+        assertEquals(View.INVISIBLE, view.visibility)
+        assertTrue(params().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+
+        controller.updatePlaybackState(true)
+        idle()
+        assertSame(view, island())
+        assertEquals(View.VISIBLE, view.visibility)
+        assertEquals(0, params().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    }
+
+    @Test
+    fun `hide on pause keeps the hidden island across app foreground changes until playback resumes`() {
+        val preferences = preferences(FloatingLyricsSideIsland(enabled = true)).copy(
+            hideOnPause = true,
+            hideInApp = true
+        )
+        controller.updatePreferences(preferences)
+        controller.updateContent(FloatingLyricsContent(songKey = "song", lyric = "微微笑小时候的梦我知道"))
+        idle()
+        controller.updatePlaybackState(true)
+        idle()
+        val view = island()
+
+        controller.updatePlaybackState(false)
+        idle()
+        assertSame(view, island())
+        assertEquals(View.INVISIBLE, view.visibility)
+
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        idle()
+        assertSame(view, island())
+        assertEquals(View.INVISIBLE, view.visibility)
+        assertTrue(params().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+
+        activity.pause().stop()
+        idle()
+        assertSame(view, island())
+        assertEquals(View.INVISIBLE, view.visibility)
+
+        controller.updatePlaybackState(true)
+        idle()
+        assertSame(view, island())
+        assertEquals(View.VISIBLE, view.visibility)
+        assertEquals(0, params().flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+
+        controller.updatePlaybackState(false)
+        idle()
+        ShadowSettings.setCanDrawOverlays(false)
+        controller.updatePreferences(preferences)
+        idle()
+        assertTrue(views().isEmpty())
+        ShadowSettings.setCanDrawOverlays(true)
+        activity.destroy()
     }
 
     @Test

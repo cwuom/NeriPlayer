@@ -172,6 +172,8 @@
     <string name="settings_floating_lyrics_mode_side_island">Side island</string>
     <string name="settings_floating_lyrics_side_island_guide">Lyrics run down the side of the screen. Drag to change the height or switch sides. Push it into the edge to fold it into a thin line, and tap the line to open it again.</string>
     <string name="settings_floating_lyrics_permission_required">Needs permission to display over other apps</string>
+    <string name="settings_floating_lyrics_hide_on_pause">Hide when paused</string>
+    <string name="settings_floating_lyrics_hide_on_pause_desc">Hide floating lyrics while playback is paused and bring them back when you resume</string>
     <string name="settings_floating_lyrics_hide_in_app">Hide inside app</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Only show them outside NeriPlayer</string>
     <string name="settings_floating_lyrics_long_press_drag">Allow long-press drag</string>

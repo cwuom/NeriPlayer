@@ -311,6 +311,7 @@ private val SettingSearchAliases = mapOf(
     "amll_lyrics_enabled" to listOf("amll", "ttml", "word timed"),
     "status_bar_lyrics_enabled" to listOf("status bar", "zhuangtailan", "lyric"),
     "floating_lyrics_enabled" to listOf("floating", "desktop lyrics", "xuanfu"),
+    "floating_lyrics_hide_on_pause" to listOf("pause", "hidden", "zanting", "暂停"),
     "external_bluetooth_lyrics_enabled" to listOf("bluetooth", "car", "lyric", "lanyageci", "bt"),
     "dynamic_island_lyrics_enabled" to listOf(
         "灵动岛",

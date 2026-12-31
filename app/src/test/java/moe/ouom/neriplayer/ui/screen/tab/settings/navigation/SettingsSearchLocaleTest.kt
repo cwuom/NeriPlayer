@@ -66,6 +66,31 @@ class SettingsSearchLocaleTest {
     }
 
     @Test
+    fun floatingHideOnPauseSearchFindsAndOpensItsSwitch() {
+        val targetId = "setting:floating_lyrics_hide_on_pause"
+        for (locale in listOf("en", "zh")) {
+            val resources = resourcesFor(locale)
+            val entries = buildSettingsSearchEntries(resources)
+            val entry = entries.single { it.id == targetId }
+            val label = resources.getString(CoreCommonR.string.settings_floating_lyrics_hide_on_pause)
+            assertEquals(SettingsPage.ExternalLyrics, entry.page)
+            assertEquals(targetId, entry.targetId)
+            assertEquals(entry.targetId, resolveSettingsSearchHighlightTarget(entry, dynamicColor = false))
+            assertEquals(1, settingsSearchScrollAnchor(entry.page, entry.targetId).itemIndex)
+            assertTrue(searchSettingsEntries(entries, label, limit = 8).contains(entry))
+            assertTrue(searchSettingsEntries(entries, "zanting", limit = 8).contains(entry))
+        }
+
+        render(updateHostResources = true)
+        composeRule.runOnIdle { navigation.searchQueryState.value = "zanting" }
+        composeRule.runOnIdle {
+            val result = navigation.searchResults.single { it.targetId == targetId }
+            navigation.selectSearchResult(result)
+            assertEquals(SettingsPage.ExternalLyrics, navigation.activePageState.value)
+        }
+    }
+
+    @Test
     fun languageAndContentSearchFindsEachAvailableControlOnItsCard() {
         val controls = mapOf(
             CoreCommonR.string.language_setting_title to "manual:language",

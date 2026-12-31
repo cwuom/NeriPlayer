@@ -67,6 +67,7 @@ internal class FloatingLyricsOverlayController {
     private var displayedContent = FloatingLyricsContent()
     private var pendingContent = FloatingLyricsContent()
     private var playbackActive = false
+    private var playbackPaused = true
     private var playedSongKey: String? = null
     private var longPressDragController: FloatingLyricsLongPressDragController? = null
     private var longPressDragInProgress = false
@@ -194,6 +195,7 @@ internal class FloatingLyricsOverlayController {
                 removeTextOverlay()
                 return@runOnMain
             }
+            if (isPausedHidden() && rootView == null) return@runOnMain
             val needsInitialText = rootView == null
             ensureOverlay()
             updateOverlayStyle()
@@ -203,6 +205,7 @@ internal class FloatingLyricsOverlayController {
                 updatePreviewRows()
             }
             scheduleLayoutUpdate()
+            applyTextOverlayPauseVisibility()
         }
     }
 
@@ -226,14 +229,17 @@ internal class FloatingLyricsOverlayController {
         }
     }
 
-    fun updatePlaybackState(isPlaying: Boolean) {
+    fun updatePlaybackState(isPlaying: Boolean, paused: Boolean = !isPlaying) {
         runOnMain {
-            if (playbackActive == isPlaying) {
+            if (playbackActive == isPlaying && playbackPaused == paused) {
                 return@runOnMain
             }
+            val activeChanged = playbackActive != isPlaying
             playbackActive = isPlaying
+            playbackPaused = paused
             if (isPlaying) playedSongKey = pendingContent.songKey
-            if (preferences.sideIsland.enabled) syncOverlay()
+            if (preferences.sideIsland.enabled || preferences.hideOnPause) syncOverlay()
+            if (!activeChanged) return@runOnMain
             lyricTextView?.setPlaybackActive(isPlaying)
             translationTextView?.setPlaybackActive(isPlaying)
             nextLyricTextView?.let { it.setPlaybackActive(isPlaying && it.isVisible) }
@@ -260,6 +266,7 @@ internal class FloatingLyricsOverlayController {
             layoutUpdateScheduled = false
             startedActivityCount = 0
             playbackActive = false
+            playbackPaused = true
             playedSongKey = null
             lyricClock = LyricClock()
             positionChangeListener = null
@@ -299,10 +306,12 @@ internal class FloatingLyricsOverlayController {
                 removeTextOverlay()
                 return@runOnMain
             }
+            if (isPausedHidden() && rootView == null) return@runOnMain
             ensureOverlay()
             updateOverlayStyle()
             updateOverlayText()
             scheduleLayoutUpdate()
+            applyTextOverlayPauseVisibility()
         }
     }
 
@@ -313,13 +322,22 @@ internal class FloatingLyricsOverlayController {
             sideIsland?.hide()
             return false
         }
-        val island = sideIsland ?: SideLyricsIslandWindow(app, manager, ::persistSideIsland).also {
+        val hidden = isPausedHidden()
+        val island = sideIsland
+        if (hidden && (island == null || !island.isAttached)) {
+            removeTextOverlay()
+            return true
+        }
+        val window = island ?: SideLyricsIslandWindow(app, manager, ::persistSideIsland).also {
             it.setCoverColor(sideIslandCoverColor)
             it.setClock(lyricClock)
             sideIsland = it
         }
-        val shown = island.show(SideIslandLine.from(displayedContent), preferences.sideIsland)
-        if (shown) removeTextOverlay()
+        val shown = window.show(SideIslandLine.from(displayedContent), preferences.sideIsland)
+        if (shown) {
+            window.setPausedHidden(hidden)
+            removeTextOverlay()
+        }
         return shown
     }
 
@@ -340,7 +358,8 @@ internal class FloatingLyricsOverlayController {
             return false
         }
         missingPermissionLogged = false
-        return !isHiddenWhileAppIsVisible()
+        return !isHiddenWhileAppIsVisible() ||
+            (isPausedHidden() && (rootView != null || sideIsland?.isAttached == true))
     }
 
     /** 小岛在没有歌词时收成细线，但打开应用后还没播放过就不该冒出来 */
@@ -351,6 +370,21 @@ internal class FloatingLyricsOverlayController {
 
     private fun isHiddenWhileAppIsVisible(): Boolean =
         preferences.hideInApp && startedActivityCount > 0
+
+    private fun isPausedHidden(): Boolean = preferences.hideOnPause && playbackPaused
+
+    private fun applyTextOverlayPauseVisibility() {
+        val root = rootView ?: return
+        val params = layoutParams ?: return
+        val hidden = isPausedHidden()
+        val visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        if (root.visibility != visibility) root.visibility = visibility
+        val flags = resolveWindowFlags() or if (hidden) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
+        if (params.flags != flags) {
+            params.flags = flags
+            updateLayout()
+        }
+    }
 
     private fun ensureOverlay() {
         if (rootView != null) {
