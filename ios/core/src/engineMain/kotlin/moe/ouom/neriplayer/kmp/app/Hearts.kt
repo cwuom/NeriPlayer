@@ -11,18 +11,27 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.isSameVideo
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 
-/** 界面上该亮的红心。[cloud] 是网易云账号里的，只收藏到网易云时才有；播客单集的红心只存本机，不看它 */
-data class Hearts(val local: Set<String> = emptySet(), val cloud: Set<String>? = null, private val isEpisode: (Song) -> Boolean = Song::isEpisode) {
-    fun contains(song: Song): Boolean = song.key in local || cloud != null && song.key in cloud && !isEpisode(song)
+/**
+ * 界面上该亮的红心。[cloud] 是网易云账号里的，只收藏到网易云时才有；播客单集的红心只存本机，不看它。
+ * [videos] 是 [local] 里的视频，同一个视频的两种编号都要亮
+ */
+data class Hearts(
+    val local: Set<String> = emptySet(), val cloud: Set<String>? = null, private val isEpisode: (Song) -> Boolean = Song::isEpisode, private val videos: List<Song> = emptyList()
+) {
+    fun contains(song: Song): Boolean = song.key in local || cloud != null && song.key in cloud && !isEpisode(song) ||
+        song.platform == Platform.BILIBILI && videos.any { it.isSameVideo(song) }
 
     /** 点下去马上要显示的样子，这时还没存 */
     internal fun with(song: Song, isLiked: Boolean): Hearts = when {
-        !isLiked -> copy(local = local - song.key, cloud = cloud?.minus(song.key))
+        !isLiked -> videos.partition { it.key == song.key || it.isSameVideo(song) }.let { (gone, left) ->
+            copy(local = local - song.key - gone.mapTo(HashSet()) { it.key }, cloud = cloud?.minus(song.key), videos = left)
+        }
         cloud != null && song.platform == Platform.NETEASE && !isEpisode(song) -> copy(cloud = cloud + song.key)
-        else -> copy(local = local + song.key)
+        else -> copy(local = local + song.key, videos = if (song.platform == Platform.BILIBILI) videos + song else videos)
     }
 }
 
@@ -63,9 +72,10 @@ internal class HeartKeeper(
 
     suspend fun refresh() {
         val local = library.favoriteKeys()
-        val saved = if (!isCloudOnly) Hearts(local, isEpisode = isEpisode) else {
+        val videos = library.favoriteVideos()
+        val saved = if (!isCloudOnly) Hearts(local, isEpisode = isEpisode, videos = videos) else {
             val episodes = library.neteaseFavorites().filterValues { it }.keys.map { "netease:$it" }
-            Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode)
+            Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode, videos)
         }
         shown.value = taps.value.filter(::belongs).fold(saved) { hearts, tap -> hearts.with(tap.song, tap.isLiked) }
     }

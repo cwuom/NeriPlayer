@@ -79,8 +79,8 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
 
     fun close() = scope.cancel()
 
-    suspend fun automatic(scope: CoroutineScope, onRequest: (Boolean) -> Unit = {}, send: suspend SyncEngine.(SyncTarget) -> Result<SyncResult>): CloudSync {
-        val automatic = CloudSync(scope, context, config, vault, syncTarget = { target, isRequested -> onRequest(isRequested); send(target) }) {}
+    suspend fun automatic(scope: CoroutineScope, onRequest: (Boolean) -> Unit = {}, onApplied: suspend () -> Unit = {}, send: suspend SyncEngine.(SyncTarget) -> Result<SyncResult>): CloudSync {
+        val automatic = CloudSync(scope, context, config, vault, syncTarget = { target, isRequested -> onRequest(isRequested); send(target) }, onApplied = onApplied)
         automatic.restoreTargets(SavedTargets(listOf("owner", "repo", "test"), listOf("https://example.test", "sync", "user", "test")))
         return automatic
     }
@@ -711,6 +711,23 @@ class CloudSyncTest {
         phone.logins().rewind(before, imported)
         phone.unreadableSecret = null
         assertEquals(listOf("c", "a", "b"), decodeServers(phone.vault.read(MusicCore.KEY_SERVERS)).map { it.id })
+        phone.close()
+    }
+
+    /** 歌单已经写进来，后面的统计才出错。内存里的红心和名单也要跟上，不然一直是旧的 */
+    @Test
+    fun whatWasWrittenBeforeAFailureIsShown() = runTest {
+        val phone = Phone("手机")
+        phone.open()
+        var refreshes = 0
+        val sync = phone.automatic(this, onApplied = { refreshes++ }) { target ->
+            if (target == SyncTarget.GITHUB) phone.library.createPlaylist("写进来的")
+            Result.failure(IllegalStateException("统计写不进去"))
+        }
+        sync.run(SyncTarget.WEBDAV)
+        assertEquals(0, refreshes, "什么都没写就不用刷新")
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(1, refreshes)
         phone.close()
     }
 }

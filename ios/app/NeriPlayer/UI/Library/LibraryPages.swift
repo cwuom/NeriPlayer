@@ -88,7 +88,10 @@ struct LocalSongsPage: View {
     @State private var hidden = 0
     @State private var isSorting = false
     @State private var isImporting = false
+    /// 列出这些歌时各个位置上的文件。问要不要删的时候可能又扫过一遍，要按用户看到的那份删
+    @State private var stamps: [String: String] = [:]
     @State private var deleting: [Song] = []
+    @State private var deletingStamps: [String: String] = [:]
     @State private var attempt = 0
 
     var body: some View {
@@ -101,7 +104,7 @@ struct LocalSongsPage: View {
                 attempt += 1
                 rescan()
             },
-            editing: .init(removeTitle: "移除", remove: { deleting = $0 }),
+            editing: .init(removeTitle: "移除", remove: { (deleting, deletingStamps) = ($0, stamps) }),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { isSorting = true }
         ) {
             Button("重新扫描", systemImage: "arrow.clockwise") { rescan() }.disabled(app.local.isScanning)
@@ -129,14 +132,17 @@ struct LocalSongsPage: View {
         }
         .alert(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), presenting: deleting) { list in
             Button("只从列表里移除") { app.removeFromLibrary(list) }
-            Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
+            Button("删除文件", role: .destructive) { app.perform { [seen = deletingStamps] in try await app.local.delete(list, seen: seen) } }
             Button("取消", role: .cancel) {}
         } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
         .task(id: "\(app.revision(for: order))-\(attempt)") {
             do {
                 order = try await app.core.organizer.order(playlistId: LocalPlaylist.filesId)
                 hidden = try await app.core.hiddenFileCount().intValue
+                // 先读这个：中间又扫过的话顶多不让删，不会把新文件当成旧的
+                let seen = try await app.core.localFileStamps()
                 let list = try await app.core.playlistSongs(id: LocalPlaylist.filesId)
+                stamps = seen
                 withAnimation(Motion.gentle) { songs = .ready(list) }
             } catch { if !error.isCancellation { songs = .failed(error.kind) } }
         }
