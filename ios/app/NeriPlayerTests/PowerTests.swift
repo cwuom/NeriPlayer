@@ -124,7 +124,7 @@ import Testing
         try await Task.sleep(for: .milliseconds(1_500))
         #expect(try sight() == first)
         app.player.controller.clear()
-        try await app.local.delete([song])
+        try await app.local.delete([song], seen: app.core.localFileStamps())
     }
 
     /// 停在流量统计页锁屏，不用一直刷新，回来时数字是新的

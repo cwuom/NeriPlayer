@@ -93,7 +93,7 @@ nonisolated final class RangeServer: Sendable {
         }
         let total = manner.withLock { $0 == .unknownTotal } ? "*" : "\(body.count)"
         let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: \(type)\r\nContent-Length: \(range.count)\r\nContent-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(total)\r\n\r\n"
-        connection.send(content: Data(head.utf8), completion: .contentProcessed { [weak self] _ in self?.pour(connection, range) })
+        connection.send(content: Data(head.utf8), completion: .contentProcessed { [weak self, range] _ in self?.pour(connection, range) })
     }
 
     private func pour(_ connection: NWConnection, _ range: Range<Int>) {
