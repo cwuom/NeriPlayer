@@ -89,8 +89,9 @@ final class SongAudio {
         while true {
             if let done = cache.hold(key: source.key) { return done }
             guard canDownload() else { throw Trouble.metered }
-            loader.askAgain()
-            let bytes = loader.readyBytes
+            // 下好的读不出来，再等也没有
+            guard !loader.isUnreadable else { throw Trouble.unreachable }
+            let bytes = loader.keepFilling()
             if bytes != last.bytes { last = (bytes, .now) }
             guard last.at.duration(to: .now) < Self.patience else { throw Trouble.unreachable }
             try await Task.sleep(for: .milliseconds(150))

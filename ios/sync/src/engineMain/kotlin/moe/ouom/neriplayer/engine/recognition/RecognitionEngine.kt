@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.engine.imports.ImportCatalog
 import moe.ouom.neriplayer.engine.imports.PlaylistImporter
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.platform.netease.api.request.neteaseAudioMatchParams
 import moe.ouom.neriplayer.platform.playlistimport.enrich.PlaylistImportEnricher
 import moe.ouom.neriplayer.platform.recognition.RecognitionOutcome
@@ -14,7 +16,6 @@ import moe.ouom.neriplayer.platform.recognition.clip.RecognitionClip
 import moe.ouom.neriplayer.platform.recognition.netease.NeteaseRecognitionSource
 import moe.ouom.neriplayer.platform.recognition.search.SearchRecognizedSongFinder
 import moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi
-import okhttp3.OkHttpClient
 
 /**
  * 听歌识曲：指纹、找歌、补全和排序都是安卓那一份。
@@ -24,7 +25,7 @@ import okhttp3.OkHttpClient
  */
 class RecognitionEngine(catalog: ImportCatalog, matchAudio: suspend (params: Map<String, String>) -> String) {
     private val bridge = PlaylistImporter.Bridge(
-        catalog, QQMusicSearchApi(OkHttpClient.Builder().callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build())
+        catalog, QQMusicSearchApi(TrafficCount.client(TrafficSource.CONTENT).callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build())
     )
     private val recognizer = SongRecognizer(
         // 接入新的识别服务时加在这里，安卓那边是 AppContainer 里的同一份名单

@@ -8,8 +8,11 @@ nonisolated struct InsightSettings: Codable, Equatable, Sendable {
     var findsMood = true
     /// 平台标注和本机分析都有结论时以本机为准，也不再向平台查询
     var prefersAnalysis = false
+    /// 充电时顺便分析下载好的歌
+    var analyzesDownloads = true
 
     var isOn: Bool { marksChorus || findsMood }
+    var analyzesWhileCharging: Bool { isOn && analyzesDownloads }
 
     func apply(to insights: SongInsights) {
         insights.showsChorus = marksChorus
@@ -31,7 +34,7 @@ enum InsightSchedule {
 
     static func plan(_ settings: AppSettings) {
         let prepares = settings.preparing.isAutomatic
-        guard settings.insight.isOn || prepares else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
+        guard settings.insight.analyzesWhileCharging || prepares else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
         let request = BGProcessingTaskRequest(identifier: identifier)
         request.requiresExternalPower = true
         // 预处理还没下载的歌要取一份最低音质
@@ -44,7 +47,8 @@ enum InsightSchedule {
         let app = AppModel.shared
         let work = Task {
             await app.start()
-            var isDone = await app.insights.analyzeDownloads()
+            // 可能只为自动预处理排的
+            var isDone = app.settings.insight.analyzesWhileCharging ? await app.insights.analyzeDownloads() : true
             if isDone { isDone = await app.preparer.runAutomatically() }
             // 没做完的下次接着来，做完了也要排下一次，之后还会有新下载的
             plan(app.settings)

@@ -80,6 +80,28 @@ struct SupportTests {
         return (values[1] + 0.05) / (values[0] + 0.05)
     }
 
+    /// 在后台同步时才发现的事，回到前台要说一回；说过了不再说，没看清就被盖掉的再说一次
+    @Test func aNoticeWaitsUntilSomeoneCanSeeIt() {
+        var notice = OnceNotice()
+        // 宏里不能直接调会改自己的方法
+        func take(isSeen: Bool, isTrue: Bool) -> Bool { notice.take(isSeen: isSeen, isTrue: isTrue) }
+        #expect(!take(isSeen: true, isTrue: true), "没有要说的")
+        notice.owe()
+        #expect(!take(isSeen: false, isTrue: true))
+        #expect(take(isSeen: true, isTrue: true))
+        notice.owe()
+        #expect(!take(isSeen: true, isTrue: true), "这次打开已经说过")
+        notice.missed()
+        #expect(take(isSeen: true, isTrue: true))
+        // 回来之前已经处理好了，以后再出现仍然要说
+        notice = OnceNotice()
+        notice.owe()
+        #expect(!take(isSeen: true, isTrue: false))
+        #expect(!take(isSeen: true, isTrue: true))
+        notice.owe()
+        #expect(take(isSeen: true, isTrue: true))
+    }
+
     @Test func clearingTheVaultRemovesOnlyItsOwnItems() {
         let vault = KeychainVault(service: "test-\(UUID())"), other = KeychainVault(service: "test-\(UUID())")
         defer { other.clear() }

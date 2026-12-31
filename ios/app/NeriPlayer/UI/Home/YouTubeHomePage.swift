@@ -4,6 +4,8 @@ import SwiftUI
 /// YouTube Music 首页的全部推荐，往下滑接着取后面几排
 struct YouTubeHomePage: View {
     let zoom: Namespace.ID
+    /// 从哪里取，测试时换掉
+    var read: ((_ cursor: String?) async throws -> FeedPage)?
     @Environment(AppModel.self) private var app
     @State private var feed = Loadable<FeedPage>.loading
     @State private var rows: [Row] = []
@@ -13,6 +15,8 @@ struct YouTubeHomePage: View {
     @State private var batches = 0
     @State private var next: String?
     @State private var isLoadingMore = false
+    /// 连着几批一排能显示的都没有。好几批都这样就停下来等人点，不一直取下去
+    @State private var barren = 0
     @State private var hasFailed = false
     @State private var attempt = 0
     /// 现在这几排是给谁、照什么设置取的
@@ -36,7 +40,8 @@ struct YouTubeHomePage: View {
             switch feed {
             case .loading: ForEach(0..<3, id: \.self) { _ in ShelfPlaceholder(look: .cards).padding(.bottom, 24) }
             case .failed(let kind): FailureView(kind: kind) { attempt += 1 }.padding(.top, 80)
-            case .ready(let first) where rows.isEmpty:
+            // 前几批里一排能显示的都没有、后面还有时，走下面接着取
+            case .ready(let first) where rows.isEmpty && next == nil:
                 ContentUnavailableView {
                     Label("这里还没有内容", systemImage: "music.note.house")
                 } description: {
@@ -53,6 +58,8 @@ struct YouTubeHomePage: View {
                     }
                     if hasFailed {
                         Button("后面的没有载入，点这里重试", action: loadMore).font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                    } else if next != nil, barren > 4 {
+                        if !isLoadingMore { LoadMoreButton(action: loadMore) }
                     } else if next != nil {
                         // 新来的几排全被模组藏起来时，露出来的就是它，接着取
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20).task(id: batches) { loadMore() }
@@ -74,12 +81,16 @@ struct YouTubeHomePage: View {
 
     private var audience: String { "\(app.accounts.youtube?.userId ?? "")-\(app.settings.content.feedKey)" }
 
+    private func page(after cursor: String?) async throws -> FeedPage {
+        if let read { try await read(cursor) } else { try await app.core.catalog.youtubeHome(cursor: cursor) }
+    }
+
     private func load() async {
         let audience = audience
         // 换了账号，前一个人的推荐不能留着
         if let loaded, loaded != audience { (rows, next, feed, self.loaded, isLoadingMore) = ([], nil, .loading, nil, false) }
         do {
-            let first = try await app.core.catalog.youtubeHome(cursor: nil)
+            let first = try await page(after: nil)
             guard !Task.isCancelled, audience == self.audience else { return }
             loaded = audience
             turn += 1
@@ -88,6 +99,7 @@ struct YouTubeHomePage: View {
                 rows = first.sections.map { Row(section: $0) }
                 batches += 1
                 next = first.next
+                barren = first.sections.isEmpty ? 1 : 0
                 hasFailed = false
                 feed = .ready(first)
             }
@@ -120,13 +132,14 @@ struct YouTubeHomePage: View {
         hasFailed = false
         let turn = turn
         Task {
-            let page = try? await app.core.catalog.youtubeHome(cursor: cursor)
+            let page = try? await page(after: cursor)
             // 期间下拉刷新过或者换了账号，这一页就不要了
             guard turn == self.turn, next == cursor else { return }
             isLoadingMore = false
             guard let page else { return hasFailed = true }
             rows += page.sections.map { Row(section: $0) }
             batches += 1
+            barren = page.sections.isEmpty ? barren + 1 : 0
             next = page.next == cursor ? nil : page.next
         }
     }

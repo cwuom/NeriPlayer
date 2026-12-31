@@ -18,8 +18,11 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import platform.posix.AF_INET
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
@@ -53,12 +56,57 @@ class AppleHttpTest {
         assertFailsWith<SocketTimeoutException> { call.execute() }
     }
 
+    /** 流量统计靠它，两条发请求的路都要报 */
+    @Test
+    fun bodySizesAreReported() {
+        for (usesSockets in listOf(false, true)) {
+            var sent = 0L
+            var received = 0L
+            val listener = object : EventListener() {
+                override fun requestBodyEnd(call: Call, byteCount: Long) { sent += byteCount }
+                override fun responseBodyEnd(call: Call, byteCount: Long) { received += byteCount }
+            }
+            val builder = OkHttpClient.Builder().eventListener(listener)
+            if (usesSockets) builder.addNetworkInterceptor { it.proceed(it.request()) }
+            val request = request(DripServer(count = 3)).newBuilder().post("hello".toRequestBody()).build()
+            assertEquals("...", builder.build().newBuilder().build().newCall(request).execute().body.source().readUtf8())
+            assertEquals(5L to 3L, sent to received, "usesSockets=$usesSockets")
+        }
+    }
+
+    /** 收到一半断了，已经收下的也算流量 */
+    @Test
+    fun aBrokenDownloadIsStillCounted() {
+        for (usesSockets in listOf(false, true)) {
+            var received = 0L
+            val listener = object : EventListener() {
+                override fun responseBodyEnd(call: Call, byteCount: Long) { received += byteCount }
+            }
+            val builder = OkHttpClient.Builder().eventListener(listener)
+            if (usesSockets) builder.addNetworkInterceptor { it.proceed(it.request()) }
+            assertFailsWith<java.io.IOException> { builder.build().newCall(request(DripServer(count = 3, promised = 10))).execute().body.source().readUtf8() }
+            assertEquals(3L, received, "usesSockets=$usesSockets")
+        }
+    }
+
+    /** 没连上就没有用掉流量 */
+    @Test
+    fun anUploadThatNeverStartedIsNotCounted() {
+        var sent = 0L
+        val listener = object : EventListener() {
+            override fun requestBodyEnd(call: Call, byteCount: Long) { sent += byteCount }
+        }
+        val request = Request.Builder().url("http://127.0.0.1:1/").post("hello".toRequestBody()).build()
+        assertFailsWith<java.io.IOException> { OkHttpClient.Builder().eventListener(listener).build().newCall(request).execute() }
+        assertEquals(0L, sent)
+    }
+
     private fun request(server: DripServer) = Request.Builder().url("http://127.0.0.1:${server.port}/").build()
 }
 
-/** 只回答一次，每 0.4 秒给一个字节 */
+/** 只回答一次，每 0.4 秒给一个字节。[promised] 比 [count] 大时，说好的没给完就断开 */
 @OptIn(ObsoleteWorkersApi::class, ExperimentalForeignApi::class)
-private class DripServer(count: Int) {
+private class DripServer(count: Int, promised: Int = count) {
     val port: Int
 
     init {
@@ -80,7 +128,7 @@ private class DripServer(count: Int) {
                 setsockopt(peer, SOL_SOCKET, SO_NOSIGPIPE, on.ptr, sizeOf<IntVar>().convert())
             }
             ByteArray(4096).usePinned { read(peer, it.addressOf(0), 4096u) }
-            send(peer, "HTTP/1.1 200 OK\r\nContent-Length: $count\r\nConnection: close\r\n\r\n")
+            send(peer, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: $promised\r\nConnection: close\r\n\r\n")
             repeat(count) {
                 usleep(400_000u)
                 send(peer, ".")

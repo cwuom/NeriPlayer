@@ -3,13 +3,13 @@ package moe.ouom.neriplayer.kmp.net
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** 顺带数一数收到多少字节，给流量统计用 */
+/** 顺带数一数收发多少字节，给流量统计用 */
 @OptIn(ExperimentalAtomicApi::class)
 internal class CountingTransport(private val transport: HttpTransport) : HttpTransport {
-    private val received = AtomicLong(0L)
+    private val total = AtomicLong(0L)
 
     override suspend fun execute(request: HttpRequest): HttpResponse =
-        transport.execute(request).also { received.addAndFetch(it.body.size.toLong()) }
+        transport.execute(request).also { total.addAndFetch(it.body.size.toLong() + (request.body?.size ?: 0)) }
 
-    fun take(): Long = received.exchange(0L)
+    fun take(): Long = total.exchange(0L)
 }

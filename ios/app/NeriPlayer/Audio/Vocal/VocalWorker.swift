@@ -139,7 +139,12 @@ nonisolated final class VocalWorker: @unchecked Sendable {
 
     // MARK: 主线程来的变化
 
-    func set(isOn: Bool, model: Model?, keeps: Bool) { change { ($0.isOn, $0.model, $0.keeps) = (isOn, model, keeps) } }
+    func set(isOn: Bool, model: Model?, keeps: Bool) {
+        change {
+            if isOn, !$0.isOn { $0.songs.forEach { $0.feed.recheck() } }
+            ($0.isOn, $0.model, $0.keeps) = (isOn, model, keeps)
+        }
+    }
     func set(songs: [Song]) { change { $0.songs = songs } }
     func set(isForeground: Bool) { change { $0.isForeground = isForeground } }
 

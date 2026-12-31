@@ -11,6 +11,8 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -52,7 +54,7 @@ data class ServerChange(val serverId: String, val isPlaylists: Boolean, val play
 class ServerLibrary internal constructor(
     private val scope: CoroutineScope,
     private val api: SubsonicApi,
-    client: OkHttpClient = OkHttpClient.Builder().build()
+    client: OkHttpClient = TrafficCount.client(TrafficSource.CONTENT).build()
 ) {
     internal val accounts = SubsonicAccounts()
     internal val repository = SubsonicRepository(accounts, SubsonicClient(client))

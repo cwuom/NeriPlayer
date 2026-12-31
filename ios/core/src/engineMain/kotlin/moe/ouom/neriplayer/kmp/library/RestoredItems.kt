@@ -51,10 +51,14 @@ internal fun Database.Session.takeOwnEdits(data: SyncData): Map<String, StoredEd
     return times.filterValues { it > merged.modifiedAt }.keys.mapNotNull { key -> storedEdit(key)?.let { key to it } }.toMap()
 }
 
-/** 歌词有版本号，合并时分得出谁新，照合并好的来 */
-private fun StoredEdit.onto(merged: StoredEdit?): StoredEdit = merged?.copy(
-    edit = merged.edit.copy(title = edit.title, artist = edit.artist, coverUrl = edit.coverUrl, lyricOffsetMs = edit.lyricOffsetMs)
-) ?: this
+/** 歌词有版本号，合并时分得出谁新，照合并好的来。这里没填的，只有自己恢复原样的才算数，没改过的不能把别处填的清掉 */
+private fun StoredEdit.onto(merged: StoredEdit?): StoredEdit = merged?.copy(edit = merged.edit.let { theirs ->
+    fun source(part: EditedPart) = if (part.isIn(edit) || part in cleared) edit else theirs
+    theirs.copy(
+        title = source(EditedPart.TITLE).title, artist = source(EditedPart.ARTIST).artist,
+        coverUrl = source(EditedPart.COVER).coverUrl, lyricOffsetMs = source(EditedPart.OFFSET).lyricOffsetMs
+    )
+}) ?: this
 
 internal fun Database.Session.losesAny(edits: Map<String, StoredEdit>): Boolean = edits.any { (key, own) -> storedEdit(key).let { own.onto(it) != it } }
 

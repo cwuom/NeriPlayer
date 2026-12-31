@@ -39,6 +39,7 @@ class LyricsCacheTest {
             "pagelist" in request.url -> """{"code":0,"data":[{"cid":7}]}"""
             "ja.json" in request.url -> cues("日本語の字幕")
             "zh.json" in request.url -> cues("中文字幕")
+            "en.json" in request.url -> cues("English subtitles")
             "player/wbi/v2" in request.url -> """{"code":0,"data":{"subtitle":{"subtitles":[$tracks]}}}"""
             "cloudsearch" in request.url -> """{"code":200,"result":{"songCount":1,"songs":[{"id":5,"name":"晴天","ar":[{"id":1,"name":"周杰伦"}],"al":{"id":2,"name":"叶惠美"},"dt":200000}]}}""".also { searches++ }
             else -> """{"code":200,"lrc":{"lyric":"[00:01.00]别家的词\n[00:04.50]第二句"}}"""
@@ -110,6 +111,36 @@ class LyricsCacheTest {
         // 读全了的那份不会被后来缺一截的换掉
         down += "zh.json"
         assertTrue(opened(japanese).read().hasTranslation)
+    }
+
+    /** 顶上来的也分好坏：更合适的读到了就换，读不到时不换回更差的 */
+    @Test
+    fun aBetterStandInReplacesAWorseOne() = runBlocking {
+        signIn()
+        tracks += """,{"id":3,"lan":"en-US","lan_doc":"English","subtitle_url":"//aisubtitle.hdslb.com/en.json"}"""
+        val japanese = LyricPreferences(subtitleLanguage = "ja")
+        for ((missing, shown) in listOf(
+            listOf("ja.json", "zh.json") to "English subtitles", listOf("ja.json") to "中文字幕",
+            listOf("ja.json", "zh.json") to "中文字幕", emptyList<String>() to "日本語の字幕", listOf("ja.json") to "日本語の字幕"
+        )) {
+            down.clear()
+            down += missing
+            assertEquals(shown, opened(japanese).read().first, "$missing")
+        }
+    }
+
+    /** 旧版本存下的就是最该用的那条，这次它没读到、换别的字幕顶上，不能把它换掉 */
+    @Test
+    fun anOldSubtitleIsNotReplacedByAStandIn() = runBlocking {
+        signIn()
+        tracks = """{"id":1,"lan":"zh-Hans","lan_doc":"中文","subtitle_url":"//aisubtitle.hdslb.com/zh.json"},{"id":2,"lan":"zh-Hant","lan_doc":"中文（繁體）","subtitle_url":"//aisubtitle.hdslb.com/ja.json"}"""
+        assertEquals("中文字幕", opened().read().first)
+        forgetWhy()
+        down += "zh.json"
+        assertEquals("中文字幕", opened().read().first)
+        // 后来没有网，看到的也还是它
+        down += listOf("http", "others")
+        assertEquals("中文字幕", opened().read().first)
     }
 
     @Test

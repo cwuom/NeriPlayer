@@ -88,6 +88,21 @@ class SyncPlaybackStatMappingTest {
     }
 
     @Test
+    fun `computer paths in statistics of an old desktop are never uploaded or accepted again`() {
+        val identity = "0|Album|local:D:\\Music\\a.flac"
+        val leakedTracks = listOf(stat.copy(identityKey = identity, mediaUri = null), stat.copy(mediaUri = "D:\\Music\\a.flac"))
+        val leakedBuckets = listOf(bucket.copy(identityKey = identity, mediaUri = null), bucket.copy(mediaUri = "local:/home/me/a.flac"))
+        for (leaked in leakedTracks) {
+            assertFalse(SyncPlaybackStatMapping.shouldSync(leaked, Host))
+            assertNull(SyncPlaybackStatMapping.sanitize(SyncPlaybackStatMapping.fromTrackStat(leaked).copy(mediaUri = leaked.mediaUri), Host))
+        }
+        for (leaked in leakedBuckets) {
+            assertFalse(SyncPlaybackStatMapping.shouldSync(leaked, Host))
+            assertNull(SyncPlaybackStatMapping.sanitize(SyncPlaybackStatMapping.fromPlaybackStatBucket(leaked).copy(mediaUri = leaked.mediaUri), Host))
+        }
+    }
+
+    @Test
     fun `mapping preserves remote metadata and separates legacy totals from device shards`() {
         val shards = listOf(SyncPlaybackCounterShard(deviceId = "device", totalListenMs = 200L, playCount = 2))
         val mapped = SyncPlaybackStatMapping.fromTrackStat(stat, shards)
