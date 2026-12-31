@@ -219,8 +219,10 @@ class Call internal constructor(private val client: ClientSettings, internal val
         val native = request.toNative(client.idleMs) ?: return finish(Result.failure(IOException("invalid url")))
         // 系统的网络栈不报细节，交给它就当发完了
         client.events.requestHeadersEnd(this, request)
-        request.body?.let { client.events.requestBodyEnd(this, it.bytes.size.toLong()) }
-        (if (client.isDirect) Transport.direct else Transport.shared).start(native, onStarted = { started -> attach(started::cancel) }) { result ->
+        var task: NSURLSessionTask? = null
+        (if (client.isDirect) Transport.direct else Transport.shared).start(native, onStarted = { started -> task = started; attach(started::cancel) }) { result ->
+            // 没连上、发到一半断开的，只算真正发出去的
+            if (request.body != null) client.events.requestBodyEnd(this, task?.countOfBytesSent ?: 0L)
             val reply = result.getOrElse { return@start finish(Result.failure(it)) }
             if (!client.isDirect) client.events.responseBodyEnd(this, reply.length)
             val headers = Headers(reply.headers.toList())

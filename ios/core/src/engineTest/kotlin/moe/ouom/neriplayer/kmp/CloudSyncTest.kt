@@ -167,6 +167,25 @@ class CloudSyncTest {
         phone.close()
     }
 
+    /** 只在 Wi-Fi 下同步时，同步到一半离开了 Wi-Fi 也一样停下；用户自己点的照常做完 */
+    @Test
+    fun leavingWifiDuringTheRunStopsTheRetries() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        lateinit var sync: CloudSync
+        sync = phone.automatic(this) { target ->
+            calls += target
+            sync.changePace(SyncPace.PAUSED)
+            Result.success(SyncResult(true, "", messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        assertEquals(1, calls.size)
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(3, calls.size)
+        phone.close()
+    }
+
     @Test
     fun aTargetSwitchedOffDuringTheRunStillGetsTheEditsLater() = runTest {
         val phone = Phone("手机")
@@ -286,6 +305,15 @@ class CloudSyncTest {
         advanceTimeBy(11 * 60_000L)
         sync.syncIfStale()
         assertEquals(both, callsSoFar(), "回到应用")
+        sync.syncHistory()
+        assertEquals(emptyList(), callsSoFar(), "只听歌，没有改动")
+        sync.syncEdits()
+        assertEquals(both, callsSoFar(), "听过的歌切到后台时也要传")
+        sync.syncEdits()
+        assertEquals(emptyList(), callsSoFar(), "传过就不再传")
+        sync.syncHistory()
+        sync.changePace(SyncPace.FULL)
+        assertEquals(both, callsSoFar(), "关掉低电量模式以后补上")
         phone.close()
     }
 

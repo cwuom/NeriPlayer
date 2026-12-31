@@ -74,6 +74,18 @@ class AppleHttpTest {
         }
     }
 
+    /** 没连上就没有用掉流量 */
+    @Test
+    fun anUploadThatNeverStartedIsNotCounted() {
+        var sent = 0L
+        val listener = object : EventListener() {
+            override fun requestBodyEnd(call: Call, byteCount: Long) { sent += byteCount }
+        }
+        val request = Request.Builder().url("http://127.0.0.1:1/").post("hello".toRequestBody()).build()
+        assertFailsWith<java.io.IOException> { OkHttpClient.Builder().eventListener(listener).build().newCall(request).execute() }
+        assertEquals(0L, sent)
+    }
+
     private fun request(server: DripServer) = Request.Builder().url("http://127.0.0.1:${server.port}/").build()
 }
 
