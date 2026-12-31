@@ -101,7 +101,9 @@ internal class SpatialAnalysis(
 
     private fun load(heldFrames: Int) {
         if (decimator != null) {
-            decimator.decimate(held, heldFrames, mix, layout.windowFrames)
+            val valid = (heldFrames + ratio - 1) / ratio
+            decimator.decimate(held, heldFrames, mix, valid)
+            mix.fill(0f, valid * MODEL_CHANNELS)
             return
         }
         codec.decodeStereo(held, 0, heldFrames, mix, 0)

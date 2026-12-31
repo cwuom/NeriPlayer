@@ -71,9 +71,10 @@ class SpatialPlaybackTest {
         val file = folder.newFile("a.flac").apply { writeBytes(ByteArray(10)) }
         store.write(runBlocking { localAudioIdentity(file.path) }, SpatialResult.Map(byteArrayOf(5)))
 
-        assertNotNull(renderer(item(file.path, "local-1")))
+        val item = MediaItem.Builder().setUri(file.path).setTag(PlayingRecording(localUrl = file.path)).build()
+        assertNotNull(renderer(item))
         file.writeBytes(ByteArray(11))
-        assertNull("the file was replaced", renderer(item(file.path, "local-1")))
+        assertNull("the file was replaced", renderer(item))
     }
 
     @Test
