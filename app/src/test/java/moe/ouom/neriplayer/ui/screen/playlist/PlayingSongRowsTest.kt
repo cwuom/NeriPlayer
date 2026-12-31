@@ -84,8 +84,9 @@ class PlayingSongRowsTest {
         assertNotEquals(colors.primary, textColor("Label"))
     }
 
+    /** 勾选时歌名保留播放强调色，底色改为整行选中态，退出时两者都恢复 */
     @Test
-    fun aTickedPlayingRowUsesTheSelectionBackgroundAndKeepsItsTitleAccent() {
+    fun aTickedRowKeepsTheColorOfThePlayingSong() {
         var selecting by mutableStateOf(false)
         var ticked by mutableStateOf(false)
         playing = true
@@ -103,6 +104,7 @@ class PlayingSongRowsTest {
         ticked = true
         val selectedBackground = topEdge()
         assertEquals(playbackTitle, titleColor())
+        assertNotEquals(playbackBackground, selectedBackground)
         assertNotEquals(Color.White, selectedBackground)
         assertEquals(selectedBackground, topEdge(x = 1))
 
@@ -114,7 +116,7 @@ class PlayingSongRowsTest {
         ticked = false
         assertEquals(Color.White, topEdge())
         selecting = false
-        assertEquals(playbackBackground, topEdge())
+        assertEquals(playbackBackground to playbackTitle, topEdge() to titleColor())
     }
 
     @Test
