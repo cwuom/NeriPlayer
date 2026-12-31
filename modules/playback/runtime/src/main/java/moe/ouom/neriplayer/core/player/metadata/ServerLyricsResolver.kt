@@ -5,6 +5,7 @@ import android.util.LruCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -20,7 +21,6 @@ import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 
@@ -124,7 +124,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             throw cancelled
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "online lyrics match failed: id=${song.id}, song=${song.name}", error)
-            return LyricLoadFailure.note(instead = null)
+            return LoadFailure.note(instead = null)
         }
         val accepted = PlayerLyricsProvider.selectFirstUsableAutomaticExternalLyrics(
             expectedDurationMs = song.durationMs,

@@ -83,6 +83,7 @@ modules/network/src/main/java/moe/ouom/neriplayer/network/http/OkHttpCallAwait.k
 !modules/platform/src/main/java/moe/ouom/neriplayer/platform/search/api/client/CloudMusicSearchApi.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricWordTiming.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/EnhancedLrcExport.kt
+modules/common/src/main/java/moe/ouom/neriplayer/common/coroutines/LoadFailure.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/coroutines/RunCatchingNonCancellation.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/json/JsonUtil.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/crypto/NeteaseClientLogCipher.kt

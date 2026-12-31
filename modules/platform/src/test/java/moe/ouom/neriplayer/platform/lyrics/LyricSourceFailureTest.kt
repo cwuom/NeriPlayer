@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.lyrics
 
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouSongSearchResult
 import moe.ouom.neriplayer.platform.lyrics.api.client.AmllTtmlClient
 import moe.ouom.neriplayer.platform.lyrics.api.client.KugouLyricsClient
@@ -80,14 +81,14 @@ class LyricSourceFailureTest {
 
     @Test
     fun `QQ Music says when its lyrics could not be read`() = runTest {
-        assertEquals(true, LyricLoadFailure.attempt { qqMusic.getNativeLyrics("mid") }.hasFailed)
+        assertEquals(true, LoadFailure.attempt { qqMusic.getNativeLyrics("mid") }.hasFailed)
 
         answer = { 200 to """{"req":{"code":0}}""" }
-        assertEquals(false, LyricLoadFailure.attempt { qqMusic.getNativeLyrics("mid") }.hasFailed)
+        assertEquals(false, LoadFailure.attempt { qqMusic.getNativeLyrics("mid") }.hasFailed)
     }
 
     /** 哪几家没读到。结果还是和没有歌词一样 */
     private suspend fun failing(names: Set<String> = lookups.keys): Set<String> = lookups.filterKeys(names::contains).filterValues { lookup ->
-        LyricLoadFailure.attempt(lookup).also { assertEquals(null, it.result) }.hasFailed
+        LoadFailure.attempt(lookup).also { assertEquals(null, it.result) }.hasFailed
     }.keys
 }

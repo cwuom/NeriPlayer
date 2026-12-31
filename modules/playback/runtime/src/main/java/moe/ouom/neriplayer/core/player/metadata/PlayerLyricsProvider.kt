@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.metadata
 
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 import moe.ouom.neriplayer.data.model.server.isServerRadio
@@ -38,7 +39,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsRepository
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidate
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
@@ -789,7 +789,7 @@ object PlayerLyricsProvider {
                     .preferredLyricEntries
             } catch (error: Exception) {
                 logNeteaseLyricLoadFailure("getNeteaseLyrics", error)
-                LyricLoadFailure.note(instead = emptyList())
+                LoadFailure.note(instead = emptyList())
             }
         }
     }
@@ -1329,7 +1329,7 @@ object PlayerLyricsProvider {
             throw cancelled
         } catch (error: Exception) {
             NPLogger.fallback("NERI-PlayerManager", "Bilibili CC 字幕歌词读取失败: id=${song.id}, song=${song.name}", error)
-            LyricLoadFailure.note(instead = BiliSubtitleLyrics())
+            LoadFailure.note(instead = BiliSubtitleLyrics())
         }
         withLyricsCacheWriteLock {
             if (lyricsCacheGeneration.get() != cacheGeneration) return@withLyricsCacheWriteLock
@@ -1487,7 +1487,7 @@ object PlayerLyricsProvider {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback("NERI-PlayerManager", "默认歌词源匹配失败: source=$matchSource, id=${song.id}, song=${song.name}", error)
-            LyricLoadFailure.note(instead = emptyList())
+            LoadFailure.note(instead = emptyList())
         }
         val selected = selectFirstUsableAutomaticExternalLyrics(
             expectedDurationMs = song.durationMs,
@@ -1590,7 +1590,7 @@ object PlayerLyricsProvider {
                     throw error
                 } catch (error: Exception) {
                     NPLogger.fallback("NERI-PlayerManager", "LRCLIB lookup failed: id=${song.id}, song=${song.name}", error)
-                    LyricLoadFailure.note(instead = null)
+                    LoadFailure.note(instead = null)
                 }
 
                 val syncedLyrics = lrcLibResult?.syncedLyrics?.takeIf { it.isNotBlank() }
@@ -1653,7 +1653,7 @@ object PlayerLyricsProvider {
                             "NERI-PlayerManager",
                             "YouTube Music lyric lookup failed: " + error.message
                         )
-                        LyricLoadFailure.note(instead = null)
+                        LoadFailure.note(instead = null)
                     }
                     val lyricsText = youtubeLyrics?.lyrics.orEmpty()
                     if (lyricsText.isNotBlank()) {
@@ -1707,7 +1707,7 @@ object PlayerLyricsProvider {
                 throw error
             } catch (error: Exception) {
                 NPLogger.e("NERI-PlayerManager", "getYouTubeMusicLyrics failed: id=${song.id}, song=${song.name}", error)
-                LyricLoadFailure.note(instead = emptyList())
+                LoadFailure.note(instead = emptyList())
             }
         }
     }

@@ -8,11 +8,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BiliSubtitleCue
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BiliSubtitleTrack
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -187,7 +187,7 @@ class BiliSubtitleLyricsLoaderTest {
         aiSubtitleAllowed: Boolean = true
     ): Boolean {
         BiliSubtitleLyricsLoader.clearCachedTracks()
-        val attempt = LyricLoadFailure.attempt { BiliSubtitleLyricsLoader.load(song, client, aiSubtitleAllowed = aiSubtitleAllowed) }
+        val attempt = LoadFailure.attempt { BiliSubtitleLyricsLoader.load(song, client, aiSubtitleAllowed = aiSubtitleAllowed) }
         val result = attempt.result
         assertTrue(result.lyrics.isEmpty())
         // 没登录时没有去读，不算出错
@@ -198,11 +198,11 @@ class BiliSubtitleLyricsLoaderTest {
     @Test
     fun `a video or a subtitle file that cannot be reached is reported`() = runTest {
         val withoutPart = biliSong().copy(album = "Bilibili", subAudioId = null)
-        assertTrue(LyricLoadFailure.attempt { BiliSubtitleLyricsLoader.load(withoutPart, fakeClient(login = true)) }.hasFailed)
+        assertTrue(LoadFailure.attempt { BiliSubtitleLyricsLoader.load(withoutPart, fakeClient(login = true)) }.hasFailed)
 
         BiliSubtitleLyricsLoader.clearCachedTracks()
         val client = fakeClient(login = true, tracks = listOf(track("zh-CN", ZH_URL)), unreachable = true)
-        val attempt = LyricLoadFailure.attempt { BiliSubtitleLyricsLoader.load(biliSong(), client) }
+        val attempt = LoadFailure.attempt { BiliSubtitleLyricsLoader.load(biliSong(), client) }
         assertTrue(attempt.result.lyrics.isEmpty() && attempt.hasFailed)
     }
 
