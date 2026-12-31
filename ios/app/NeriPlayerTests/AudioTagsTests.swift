@@ -91,7 +91,7 @@ struct AudioTagsTests {
             vault: KeychainVault()
         )
         let found = await LocalScanner.scan(root: folder, covers: covers, known: [:])
-        try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths)
+        try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths, unreadSizes: [])
         let song = try #require(found.changed.first?.song), local = LocalLibrary(core: core, root: folder)
         let stored = try #require(UIImage(contentsOfFile: covers.appending(path: "\(song.id).jpg").path))
         #expect(stored.size.width * stored.scale == 1_080)
