@@ -57,6 +57,8 @@ struct SongListTests {
             ) { EmptyView() } extra: { Marker() }
         )
         defer { close(window) }
+        // iPad 横着时封面和按钮在左边单独一栏，列表里没有最上面那一行
+        let top = if case .split = TrackListLayout(window.bounds.size, isPad: UIDevice.current.userInterfaceIdiom == .pad) { 0 } else { 1 }
         /// 标记排在第几行，一共几行。最上面是按钮，最下面是“继续往后找”
         func place() -> [Int]? {
             let marks = list.visibleCells.filter { !find(Marker.Mark.self, in: $0).isEmpty }
@@ -67,13 +69,13 @@ struct SongListTests {
             for _ in 0..<60 where place() != wanted { try await Task.sleep(for: .milliseconds(50)) }
             return place() == wanted
         }
-        #expect(try await settles(at: [1, Self.songs.count + 3]))
+        #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
         try await search("第 199 首", in: window)
-        #expect(try await settles(at: [3, 4]))
+        #expect(try await settles(at: [2 + top, 3 + top]))
         try await search("没有这首", in: window)
-        #expect(try await settles(at: [1, 3]))
+        #expect(try await settles(at: [top, 2 + top]))
         try await search("", in: window)
-        #expect(try await settles(at: [1, Self.songs.count + 3]))
+        #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
     }
 
     /// 字很大时时长写在第二行，放不了的歌也要看得到
