@@ -21,7 +21,7 @@ import Testing
     @Test func aNewerChoiceWinsWhileTheLastQueueIsRead() async {
         let controller = controller(), player = PlayerModel(controller: controller)
         #expect(controller.hasUnreadSession)
-        let old = Task { await player.recallQueue() }
+        let old = Task { await player.recallQueue {} }
         await Task.yield()
         player.play([Song(
             platform: .local, id: "1", title: "歌", artist: "歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
@@ -30,8 +30,29 @@ import Testing
         player.set(isPlaying: false)
         #expect(await !old.value)
         // 之后再来的命令照常
-        #expect(await player.recallQueue())
+        #expect(await player.recallQueue {})
         #expect(controller.current.song?.id == "1")
+    }
+
+    /// 从小组件冷启动，还没启动完就在锁屏上按了暂停、拔了耳机，那一下“继续播放”就不算了
+    @Test func whatHappensDuringLaunchCallsOffTheCommand() async {
+        let controller = controller(), player = PlayerModel(controller: controller)
+        controller.append(songs: ["1", "2", "3"].map(song))
+        for change in [{ player.set(isPlaying: false) }, { controller.onOutputDisconnected() }, { controller.onInterrupted() }] {
+            #expect(await !player.recallQueue(after: change))
+        }
+        // 启动时连按两下“下一首”，两下都要算
+        let launch = Task { try? await Task.sleep(for: .milliseconds(50)) }
+        var skips = 0
+        let presses = (0..<2).map { _ in
+            Task {
+                guard await player.recallQueue(after: { await launch.value }) else { return }
+                player.obey(player.next)
+                skips += 1
+            }
+        }
+        for press in presses { await press.value }
+        #expect(skips == 2 && controller.current.song?.id == "3")
     }
 
     private func song(_ id: String) -> Song {

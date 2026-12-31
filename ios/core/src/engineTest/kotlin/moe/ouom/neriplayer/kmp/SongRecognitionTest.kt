@@ -143,6 +143,44 @@ class SongRecognitionTest {
         assertFalse(player.current.wantsToPlay)
     }
 
+    /** 断网停在这一首，自己会等着接上。录音时网络回来了，也不能响 */
+    @Test
+    fun aSongWaitingForTheNetworkDoesNotComeBackWhileListening() = hearing {
+        player.play(songs(2), 0, shuffle = false)
+        playing()
+        for (token in 1L..2L) {
+            player.onFailed(token, "timed out", network = true)
+            withTimeout(5_000) { player.state.first { if (token == 1L) it.stream != null else it.status == PlaybackStatus.FAILED } }
+        }
+        recognition.listen()
+        withTimeout(5_000) { device.opened.first { it } }
+        player.onNetworkAvailable()
+        assertEquals(PlaybackStatus.FAILED, player.current.status)
+        finished()
+        player.onNetworkAvailable()
+        delay(200)
+        assertEquals(PlaybackStatus.FAILED, player.current.status)
+        // 自己再点播放，照样能放
+        player.resume()
+        assertTrue(player.current.wantsToPlay)
+    }
+
+    /** 本来就停着，点了一张歌单正在取，或者挂断电话后要接着放：开始听以后都不算了 */
+    @Test
+    fun listeningCallsOffWhateverWasAboutToPlay() = hearing {
+        player.play(songs(2), 0, shuffle = false)
+        playing()
+        player.beginInterruption(wasPlaying = true)
+        player.onPlaybackChanged(1, playing = false, buffering = false)
+        val before = player.choose()
+        recognition.listen()
+        withTimeout(5_000) { device.opened.first { it } }
+        assertTrue(player.intent != before)
+        player.resumeAfterInterruption()
+        finished()
+        assertFalse(player.current.wantsToPlay)
+    }
+
     @Test
     fun limitsAndBrokenMicrophonesAreToldApart() = hearing {
         answer = """{"code":406,"message":"slow down"}"""

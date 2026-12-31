@@ -244,9 +244,15 @@ class PlayerController internal constructor(
     internal val sounding: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
-    /** 来电和拔耳机的次数。本来就停着时 [pauses] 不会变，看这个才知道发生过 */
-    var disturbances = 0
+    /**
+     * 每次用户换了主意，或者这台设备不该再响时加一：选歌、切歌、清空和撤销、暂停、来电、拔耳机、到点、进出房间都算。
+     * 先联网取歌再放的，取回来时和当初对不上就不能放。自己接着放下一首、拖进度和改队列的顺序不算
+     */
+    var intent = 0
         private set
+
+    /** 用户选好了要放什么，歌还要去取。返回的数留着，取回来时和 [intent] 比 */
+    fun choose(): Int = ++intent
 
     fun attach(engine: AudioEngine) {
         this.engine = engine
@@ -276,6 +282,8 @@ class PlayerController internal constructor(
     private fun begin(
         songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long, source: CollectionRef?, isFromMod: Boolean, positionMs: Long = 0
     ) {
+        // 模组多半是先被点到、过一会儿才拿到歌，它晚来的这一下不能顶掉用户后来选的
+        if (!isFromMod) intent++
         val base = if (shuffle) current.queue.copy(shuffled = true) else current.queue
         val shown = songs.map(dress)
         val start = if (startIndex < 0) opening(shown, shuffle) else startIndex
@@ -346,6 +354,11 @@ class PlayerController internal constructor(
     }
 
     fun resume() {
+        if (!current.wantsToPlay) intent++
+        resumeHere()
+    }
+
+    private fun resumeHere() {
         director?.let { return it.resume() }
         if (current.song == null || activeRoom?.resumesFromSafetyPause() == true || !mayControl()) return
         resumeNow()
@@ -354,7 +367,7 @@ class PlayerController internal constructor(
 
     /** 系统可能先停住引擎才通知来电，是否在播放由停住前的状态决定 */
     fun beginInterruption(wasPlaying: Boolean) {
-        disturbances++
+        intent++
         val shouldResume = pausedByInterruption || wasPlaying || director?.recoversWhenIdle == true
         interruptPlayback(wasPlaying)
         // 中断本身也会调用 pause，只有之后的暂停才应该取消恢复
@@ -368,7 +381,7 @@ class PlayerController internal constructor(
     fun resumeAfterInterruption() {
         if (!pausedByInterruption) return
         cancelInterruptionResume()
-        director?.recover() ?: resume()
+        director?.recover() ?: resumeHere()
     }
 
     private fun resumeNow() {
@@ -386,12 +399,8 @@ class PlayerController internal constructor(
         }
     }
 
-    /** 按过几次暂停，来电、拔耳机和到点停的也算。先联网取歌再放的，取回来时要看看是不是已经不该响了 */
-    var pauses = 0
-        private set
-
     fun pause() {
-        pauses++
+        intent++
         cancelInterruptionResume()
         director?.let { return it.pause() }
         if (!mayControl()) return
@@ -403,10 +412,18 @@ class PlayerController internal constructor(
     private fun pauseHere() {
         val room = activeRoom
         if (director == null && (room == null || room.isController)) return pause()
-        pauses++
+        intent++
         director?.let { return it.interrupt() }
         pauseNow()
         room?.onSafetyPause()
+    }
+
+    /** 听歌识曲要开麦克风。正在取歌的、断网等着接上的、挂断后要接着放的都作罢，录到一半才不会响起来 */
+    internal fun keepSilent() {
+        intent++
+        cancelInterruptionResume()
+        stopWaitingForNetwork()
+        if (current.wantsToPlay) pause()
     }
 
     private fun pauseNow() {
@@ -419,6 +436,8 @@ class PlayerController internal constructor(
         stopWaitingForNetwork()
         isHeld = true
         engine?.pause()
+        // 还在加载时，上一首已经让开，这一下就把它停住了，之后也不会再有消息
+        if (loadedToken == NO_TOKEN) sounding.value = false
         if (state.song != null) update { it.copy(status = PlaybackStatus.PAUSED, awaitsRoomStream = false) }
         flushListening()
         persistPosition()
@@ -426,10 +445,11 @@ class PlayerController internal constructor(
     }
 
     fun next() {
-        director?.let { return it.step(1) }
+        director?.let { intent++; return it.step(1) }
         val before = current.queue
         val queue = before.skipForward(skipsIn(before)) ?: return
         if (!mayControl(queue.current)) return
+        intent++
         forgetFailures()
         moveTo(queue, autoplay = true)
         notePassed(queue.passedSince(before))
@@ -441,9 +461,10 @@ class PlayerController internal constructor(
 
     /** 直接去上一首，不管这首放了多久。滑动和模组说的“上一首”是这个意思，和安卓一样 */
     fun stepBack() {
-        director?.let { return it.step(-1) }
+        director?.let { intent++; return it.step(-1) }
         val queue = current.queue.run { skipBackward(skipsIn(this)) } ?: return
         if (!mayControl(queue.current)) return
+        intent++
         forgetFailures()
         moveTo(queue, autoplay = true)
         notePassed(emptyList())
@@ -457,11 +478,16 @@ class PlayerController internal constructor(
     }
 
     fun jumpTo(index: Int) {
-        director?.let { return if (index == current.queue.index) it.resume() else it.select(index) }
+        director?.let {
+            if (index == current.queue.index) return resume()
+            intent++
+            return it.select(index)
+        }
         val queue = current.queue.jumpTo(index) ?: return
         // 刚打开应用时还没加载，点正在放的那首也是从上次的位置接着听
         if (queue.index == current.queue.index) return resume()
         if (!mayControl(queue.current)) return
+        intent++
         forgetFailures()
         moveTo(queue, autoplay = true)
         tell(LocalAction.JUMP)
@@ -472,6 +498,7 @@ class PlayerController internal constructor(
         val queue = current.queue
         if (queue.current == null) return play(listOf(song), 0, shuffle = false)
         if (queue.current?.key == song.key) return resume()
+        intent++
         director?.let { return it.playNow(dress(song)) }
         val placed = queue.insertNext(listOf(dress(song)))
         val target = placed.jumpTo(placed.index + 1) ?: return
@@ -555,10 +582,19 @@ class PlayerController internal constructor(
 
     fun moveItem(from: Int, to: Int) = director?.move(from, to) ?: change { it.move(from, to) }
 
-    /** 撤销清空，[before] 是清空之前的样子 */
-    fun putBack(before: PlayQueue) = before.run { songs.drop(index + 1) }.let { gone -> director?.append(gone) ?: change { it.putBack(before) } }
+    /** 清空后面的以后，还能不能用 [putBack] 全加回来。只有房主放得了的歌，成员清掉就加不回来了 */
+    fun canPutBack(before: PlayQueue): Boolean = director?.canAppend(before.run { songs.drop(index + 1) }) ?: true
 
-    fun clearUpcoming() = director?.remove(current.queue.run { songs.drop(index + 1).mapTo(HashSet()) { it.key } }) ?: change { it.dropUpcoming() }
+    /** 撤销清空，[before] 是清空之前的样子 */
+    fun putBack(before: PlayQueue) {
+        intent++
+        director?.append(before.run { songs.drop(index + 1) }) ?: change { it.putBack(before) }
+    }
+
+    fun clearUpcoming() {
+        intent++
+        director?.remove(current.queue.run { songs.drop(index + 1).mapTo(HashSet()) { it.key } }) ?: change { it.dropUpcoming() }
+    }
 
     fun removeItem(key: String) {
         director?.let { return it.remove(setOf(key)) }
@@ -595,6 +631,7 @@ class PlayerController internal constructor(
     }
 
     fun clear() {
+        intent++
         // 房间里总得有歌在放，清空只能由离开房间来做
         director?.let { return it.remove(current.queue.songs.mapNotNullTo(HashSet()) { song -> song.key.takeIf { it != current.song?.key } }) }
         if (activeRoom != null) return change { it.keepOnlyCurrent() }
@@ -603,7 +640,7 @@ class PlayerController internal constructor(
         leaveCurrent()
         loadJob?.cancel()
         prefetchJob?.cancel()
-        engine?.stop()
+        stopSound()
         loadedToken = NO_TOKEN
         enqueued = null
         resumeMs = 0
@@ -676,6 +713,7 @@ class PlayerController internal constructor(
             delay(waitMs)
             // 到点时已经停着，没有哪一首可以等；电台放不到头，等不来结尾
             if (finishesSong && current.wantsToPlay && current.song?.isStation != true) return@launch sleepAtTrackEnd()
+            intent++
             cancelInterruptionResume()
             cancelSleep()
             director?.sleep() ?: pauseHere()
@@ -734,13 +772,14 @@ class PlayerController internal constructor(
     /** 自己的声音停下，从此队列和播放状态都由 [by] 说了算 */
     internal fun takeOver(by: PlaybackDirector) {
         if (director != null) return
+        intent++
         cancelInterruptionResume()
         val position = positionMs()
         pauseNow()
         leaveCurrent()
         listOf(loadJob, prefetchJob, segmentsJob).forEach { it?.cancel() }
         segments = emptyList()
-        engine?.stop()
+        stopSound()
         enqueued = null
         loadedToken = NO_TOKEN
         resumeMs = position
@@ -754,6 +793,7 @@ class PlayerController internal constructor(
     /** 听众离开后回到自己原来的队列；房主接着用房间里的，停在刚才的位置 */
     internal fun giveBack(restoresQueue: Boolean) {
         val before = own ?: return
+        intent++
         cancelInterruptionResume()
         val position = if (restoresQueue) before.positionMs else positionMs()
         flushListening()
@@ -771,6 +811,8 @@ class PlayerController internal constructor(
         }
         persistQueue()
         persistPosition()
+        // 进房间之前没读出来的，现在接着读
+        if (hasUnreadSession && current.song == null) scope.launch { restoreSession() }
     }
 
     /** 房间的样子变了 */
@@ -842,7 +884,13 @@ class PlayerController internal constructor(
     internal fun onRoomChanged() {
         // 队列成了大家的就不再跳过谁，旁边是哪一首也跟着变
         update { it.copy(filterChanges = it.filterChanges + 1) }
-        if (activeRoom != null) dropEnqueued() else schedulePrefetch()
+        if (activeRoom != null) {
+            // 进房间之前点的歌，取回来时不能再换掉大家的队列
+            intent++
+            dropEnqueued()
+        } else {
+            schedulePrefetch()
+        }
         if (activeRoom == null && current.awaitsRoomStream) pauseNow()
     }
 
@@ -962,7 +1010,7 @@ class PlayerController internal constructor(
         if (!stays || isWholeQueue || (sleeps && current.sleepAtQueueEnd)) noteEnd()
         if (sleeps) finishSleepAtEnd()
         finishSession()
-        engine?.stop()
+        stopSound()
         update { it.copy(status = PlaybackStatus.PAUSED) }
         if (!isWholeQueue) return
         refused.clear()
@@ -999,11 +1047,11 @@ class PlayerController internal constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: AwaitsRoomStreamException) {
-                output.stop()
+                stopSound()
                 update { it.copy(awaitsRoomStream = true) }
                 return@launch
             } catch (stopped: StoppedByGateException) {
-                output.stop()
+                stopSound()
                 stopAsAsked(stopped.cause)
                 return@launch
             } catch (error: Throwable) {
@@ -1024,6 +1072,12 @@ class PlayerController internal constructor(
             output.setRate(current.rate * roomRate)
             loadSegments()
         }
+    }
+
+    /** 引擎停下时不再淡出，也不会再来报一次 */
+    private fun stopSound() {
+        engine?.stop()
+        sounding.value = false
     }
 
     /** 长音频上次听到的位置，不够长或从头听起时是 0 */
@@ -1224,6 +1278,12 @@ class PlayerController internal constructor(
 
     override fun onEnded(token: Long) {
         if (token != loadedToken) return
+        endCurrent()
+        // 放到头停住的，引擎当成换歌时的停顿，不会来报
+        if (isHeld) sounding.value = false
+    }
+
+    private fun endCurrent() {
         activeRoom?.let { return finishInRoom(it) }
         val finishedStream = current.stream
         finishCurrent()
@@ -1326,7 +1386,7 @@ class PlayerController internal constructor(
         update { it.copy(skippedSegments = it.skippedSegments + 1) }
         // 片尾一直到结束的，直接算放完；跳到最末尾播放器不一定会报结束
         if (durationMs > 0 && target >= durationMs - SEGMENT_TAIL_MS) {
-            onEnded(loadedToken)
+            endCurrent()
             return true
         }
         seekNow(target)
@@ -1353,7 +1413,7 @@ class PlayerController internal constructor(
     override fun onInterrupted() = beginInterruption(current.wantsToPlay || director != null)
 
     fun onOutputDisconnected() {
-        disturbances++
+        intent++
         cancelInterruptionResume()
         interruptPlayback()
     }
@@ -1435,7 +1495,7 @@ class PlayerController internal constructor(
         loadedToken = NO_TOKEN
         if (!waitsForNetwork) networkLostAtMs = now()
         waitsForNetwork = autoplay && networkDown
-        engine?.stop()
+        stopSound()
         update { it.copy(status = PlaybackStatus.FAILED, error = kind) }
         if (waitsForNetwork) reconnectJob = scope.launch {
             // 信号弱的时候系统一直说“有网”，等不到恢复的通知，只能自己隔一会儿试一次
@@ -1449,7 +1509,8 @@ class PlayerController internal constructor(
     // region 会话保存
 
     suspend fun restoreSession() {
-        if (current.song != null) return
+        // 房间里的队列不是自己的，等离开了再读
+        if (current.song != null || director != null) return
         hasUnreadSession = true
         val (payload, oldPosition, place) = readSession() ?: return
         val stored = withContext(coder) { runCatching { LenientJson.decodeFromString(PlayQueue.serializer(), payload) }.getOrNull() } ?: return
@@ -1463,6 +1524,7 @@ class PlayerController internal constructor(
             return
         }
         val position = if (options.keepsPosition && !song.isStation) savedMs.coerceAtLeast(0) else 0L
+        if (director != null) return
         hasUnreadSession = false
         // 读取期间用户可能已经点了别的歌
         if (current.song != null) return
@@ -1515,6 +1577,8 @@ class PlayerController internal constructor(
     }
 
     private fun persistQueue(waitMs: Long = SAVE_DEBOUNCE_MS) {
+        // 上次的列表没读出来时手上是空的，存下去会把它盖掉
+        if (hasUnreadSession && (own?.queue ?: current.queue).songs.isEmpty()) return
         isUnsaved = true
         saveJob?.cancel()
         saveJob = scope.launch {
@@ -1532,6 +1596,7 @@ class PlayerController internal constructor(
                     savedQueue = queue
                 }
                 isUnsaved = false
+                hasUnreadSession = false
             }
         }
     }

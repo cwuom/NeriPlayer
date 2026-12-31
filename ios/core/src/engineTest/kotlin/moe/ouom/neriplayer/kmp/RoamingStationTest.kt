@@ -116,6 +116,29 @@ class RoamingStationTest {
         assertEquals(NeteaseRoamingModes.DEFAULT, setup.state.mode)
     }
 
+    /** 等第一批歌的时候切了歌、拔了耳机或者进了房间，取回来就不能再响 */
+    @Test
+    fun aStationDoesNotStartOnceTheUserMovedOn() = station { setup ->
+        setup.player.play(songs(3), 0, shuffle = false)
+        setup.player.pause()
+        val changes = mapOf<String, () -> Unit>(
+            "本来就停着，拔了耳机" to { setup.player.onOutputDisconnected() },
+            "切到队列里的下一首" to { setup.player.next() }
+        )
+        for ((what, change) in changes) {
+            val starting = setup.scope.async { setup.station.start(NeteaseRoamingModes.DEFAULT) }
+            runCurrent()
+            assertTrue(setup.state.isStarting)
+            change()
+            starting.await()
+            runCurrent()
+            assertEquals(songs(3).map { it.key }, setup.queue.map { it.key }, what)
+            assertEquals(null to false, setup.state.mode to setup.state.isStarting, what)
+        }
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        assertEquals(NeteaseRoamingModes.DEFAULT, setup.state.mode)
+    }
+
     /** 登录失效了就停下来；只是断网的，越问越少，换了一首马上再问 */
     @Test
     fun aStationThatCannotGoOnDoesNotKeepAsking() = station { setup ->
