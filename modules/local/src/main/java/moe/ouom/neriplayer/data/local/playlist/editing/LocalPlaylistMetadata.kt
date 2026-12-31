@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.data.local.playlist.editing
 
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,9 +20,12 @@ import moe.ouom.neriplayer.data.local.audioimport.withMatchedLyricsOf
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongTextMetadata
 import moe.ouom.neriplayer.data.local.audioimport.hydrateScannedSongRawIdentity
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
-import moe.ouom.neriplayer.data.local.media.inspection.resolveMediaStoreDurationsFastImpl
+import moe.ouom.neriplayer.data.local.media.inspection.inspectAudioTrackInfo
+import moe.ouom.neriplayer.data.local.media.inspection.queryMediaStoreDurationRows
 import moe.ouom.neriplayer.data.local.media.localMediaUri
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
+import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
+import moe.ouom.neriplayer.data.local.media.source.mediaStoreAudioUri
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
 import moe.ouom.neriplayer.data.local.playlist.SongMetadataUpdate
@@ -159,9 +164,11 @@ internal class LocalPlaylistMetadata(
             val dispatcher = Dispatchers.IO.limitedParallelism(
                 LOCAL_DURATION_REFRESH_PARALLELISM
             )
-            val mediaStoreDurations = resolveMediaStoreDurationsFastImpl(
+            val expectedPaths = mediaStorePaths(candidates)
+            val rows = queryMediaStoreDurationRows(
                 context = context,
-                sources = candidates.mapNotNull { it.localMediaUri() }
+                sources = candidates.mapNotNull { it.localMediaUri() },
+                expectedPaths = expectedPaths
             )
             val updates = ArrayList<Pair<SongItem, SongItem>>(candidates.size)
             var processed = 0
@@ -169,16 +176,7 @@ internal class LocalPlaylistMetadata(
                 updates += coroutineScope {
                     batch.map { originalSong ->
                         async(dispatcher) {
-                            val bulkDuration = originalSong.localMediaUri()
-                                ?.toString()
-                                ?.let(mediaStoreDurations::get)
-                            val hydratedSong = bulkDuration?.let { durationMs ->
-                                originalSong.copy(durationMs = durationMs)
-                            } ?: hydrateLocalSongDurationMetadata(
-                                context,
-                                originalSong
-                            )
-                            originalSong to hydratedSong
+                            originalSong to originalSong.withDurationFrom(rows, expectedPaths)
                         }
                     }.awaitAll()
                 }.filter { (originalSong, hydratedSong) ->
@@ -189,6 +187,31 @@ internal class LocalPlaylistMetadata(
             }
             applySongDurationUpdates(updates)
         }
+    }
+
+    private fun mediaStorePaths(songs: List<SongItem>): Map<String, String> = buildMap {
+        for (song in songs) {
+            val source = song.mediaStoreAudioUri() ?: continue
+            val path = ResolvedLocalMediaSource.absoluteLocalFile(song.localFilePath)?.path ?: continue
+            putIfAbsent(source, path)
+        }
+    }
+
+    private fun SongItem.withDurationFrom(rows: Map<String, Long?>, paths: Map<String, String>): SongItem {
+        val uri = localMediaUri() ?: return this
+        val source = uri.toString()
+        val expected = paths[source]
+        if (expected != null && expected != ResolvedLocalMediaSource.absoluteLocalFile(localFilePath)?.path) return this
+        val duration = rows[source]
+        if (duration == null) {
+            // 冲突或缺少原路径的证据时，逐首重查旧编号会拿到其他文件的时长
+            if (source in rows || expected != null) return this
+            return hydrateLocalSongDurationMetadata(context, this)
+        }
+        if (duration > 0L) return copy(durationMs = duration)
+        val track = expected?.let { Uri.fromFile(File(it)) } ?: uri
+        val measured = inspectAudioTrackInfo(context, track)?.durationMs ?: return this
+        return copy(durationMs = measured)
     }
 
     /** 每一对是改之前和改之后的样子 */
@@ -482,6 +505,14 @@ internal class LocalPlaylistMetadata(
         )
     }
 
+    private fun SongItem.canUseDurationFrom(other: SongItem): Boolean {
+        if (mediaStoreAudioUri() == null && other.mediaStoreAudioUri() == null) return true
+        val path = ResolvedLocalMediaSource.absoluteLocalFile(localFilePath)
+        val otherPath = ResolvedLocalMediaSource.absoluteLocalFile(other.localFilePath)
+        if (path != null || otherPath != null) return path == otherPath
+        return mediaUri == other.mediaUri
+    }
+
     suspend fun applySongDurationUpdates(updates: List<Pair<SongItem, SongItem>>) {
         if (updates.isEmpty()) return
 
@@ -498,8 +529,8 @@ internal class LocalPlaylistMetadata(
             val updated = state.playlists.value.map { playlist ->
                 var playlistChanged = false
                 val refreshedSongs = playlist.songs.map { currentSong ->
-                    val hydratedSong = updateIndex.find(currentSong)?.newSongInfo
-                        ?: return@map currentSong
+                    val hydratedSong = updateIndex.find(currentSong)?.newSongInfo ?: return@map currentSong
+                    if (!currentSong.canUseDurationFrom(hydratedSong)) return@map currentSong
                     val durationMs = hydratedSong.durationMs
                         .takeIf { it > 0L && currentSong.durationMs <= 0L }
                         ?: return@map currentSong

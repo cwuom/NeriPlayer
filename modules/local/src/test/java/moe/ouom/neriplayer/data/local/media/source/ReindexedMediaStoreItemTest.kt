@@ -121,6 +121,16 @@ class ReindexedMediaStoreItemTest {
     }
 
     @Test
+    fun `a provider hiding the occupied item path can still verify the original in the collection`() {
+        doAnswer { throw SecurityException() }.`when`(resolver).query(item, arrayOf("_data"), null, null, null)
+        assertNull(recover(readable = true))
+        replacementRows(19L)
+        val recovered = requireNotNull(recover(readable = true))
+        assertEquals(path, recovered.reference)
+        assertTrue(recovered.isPlaybackOnly)
+    }
+
+    @Test
     fun `provider denial keeps the source unresolved and cancellation propagates`() {
         doAnswer { throw SecurityException() }.`when`(resolver).query(item, arrayOf("_data"), null, null, null)
         assertNull(recover())

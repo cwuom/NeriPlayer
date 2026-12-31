@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.localMediaReadUri
 import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.isModSong
@@ -82,7 +83,9 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
         // A published media ID belongs to the server that registered it.
         active?.takeIf { !refresh && it.server === host && it.source.track.stableKey == track.stableKey }
             ?.let { return it.source }
-        val local = song.localMediaUri()
+        val local = song.localMediaUri()?.let {
+            withContext(Dispatchers.IO) { checkNotNull(song.localMediaReadUri(playerHost.application)) { "SOURCE" } }
+        }
         val mediaId = UUID.randomUUID().toString()
         val invalidate = { reason: String -> onInvalidated(mediaId, reason) }
         // 在后台打开音源时如果房间已退出，仍由本次请求关闭已打开的连接
