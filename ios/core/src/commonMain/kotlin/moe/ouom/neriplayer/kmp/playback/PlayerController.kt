@@ -1261,7 +1261,11 @@ class PlayerController internal constructor(
     /** 会被跳过的片尾不算在内，不然跳过去时下一首还没备好 */
     private fun isNearEnd(positionMs: Long): Boolean {
         val durationMs = current.durationMs
-        val end = segments.filter { it.endMs >= durationMs - SEGMENT_TAIL_MS }.minOfOrNull { it.startMs } ?: durationMs
+        // 首尾相接的几段会一口气跳完，从最早的那段算起
+        var end = durationMs
+        for (part in segments.sortedByDescending { it.endMs }) {
+            if (part.endMs >= if (end == durationMs) durationMs - SEGMENT_TAIL_MS else end) end = minOf(end, part.startMs)
+        }
         return durationMs <= 0 || (end - positionMs) / current.rate <= LATE_PREFETCH_MS
     }
 

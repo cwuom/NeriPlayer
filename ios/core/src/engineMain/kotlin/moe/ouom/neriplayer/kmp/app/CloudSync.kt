@@ -123,6 +123,10 @@ class CloudSync internal constructor(
     @Volatile
     private var pace = SyncPace.FULL
 
+    /** 少同步的这一阵听过歌，还没传。听歌不算改动，要另外记着 */
+    @Volatile
+    private var owesHistory = false
+
     /** 停过或者少同步过以后恢复，把这一阵攒下的补上 */
     fun changePace(value: SyncPace) {
         val before = pace
@@ -156,7 +160,11 @@ class CloudSync internal constructor(
 
     /** 又听了一首。正在同步时不排队，不然网慢时会越攒越多 */
     internal fun syncHistory() {
-        if (pace != SyncPace.FULL || lock.isLocked || context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
+        if (pace != SyncPace.FULL) {
+            owesHistory = true
+            return
+        }
+        if (lock.isLocked || context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
         scope.launch { runAutomatic() }
     }
 
@@ -169,8 +177,10 @@ class CloudSync internal constructor(
     /** 应用进入后台时调用：还没传的改动马上传完，换一台设备打开就能看到 */
     @Throws(CancellationException::class)
     suspend fun syncEdits() {
-        if (hasPendingEdits()) runAutomatic(onlyEdits = true)
+        if (owesUpload()) runAutomatic(onlyOwed = true)
     }
+
+    private fun owesUpload(): Boolean = owesHistory || hasPendingEdits()
 
     private fun hasPendingEdits(): Boolean =
         connections.value.any { it.runsItself && (handledEdits[it.target] ?: 0L) != context.edits.value }
@@ -405,8 +415,8 @@ class CloudSync internal constructor(
         // 同步期间用户又改了歌单，这次的结果没有写回来，马上再来一次。用户自己点的，里面已经补过几轮，再来一次还不行就把原因说出来
         var retries = if (isRequested) 1 else MAX_RETRIES
         while (result.getOrNull()?.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING && retries-- > 0) {
-            // 同步到一半被关掉的，不再把后来的改动传上去
-            if (!isRequested && !switches.withLock { store(target).isAutoSyncEnabled() }) break
+            // 同步到一半被关掉，或者离开了 Wi-Fi 的，不再把后来的改动传上去
+            if (!isRequested && (pace == SyncPace.PAUSED || !switches.withLock { store(target).isAutoSyncEnabled() })) break
             result = sync(target, isRequested)
         }
         result
@@ -420,8 +430,9 @@ class CloudSync internal constructor(
         withContext(Dispatchers.Default) { engine.syncTarget(target, isRequested) }
 
     // 进入后台时等上一轮结束再判断是否还要补传
-    private suspend fun runAutomatic(onlyEdits: Boolean = false) = lock.withLock {
-        if (isHeld || pace == SyncPace.PAUSED || onlyEdits && !hasPendingEdits()) return@withLock
+    private suspend fun runAutomatic(onlyOwed: Boolean = false) = lock.withLock {
+        if (isHeld || pace == SyncPace.PAUSED || onlyOwed && !owesUpload()) return@withLock
+        owesHistory = false
         attemptedEdits = context.edits.value
         for (connection in connections.value.filter { it.runsItself }) {
             // 这一轮里可能刚被关掉，也可能刚离开 Wi-Fi

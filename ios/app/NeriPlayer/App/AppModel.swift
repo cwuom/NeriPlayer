@@ -119,6 +119,7 @@ final class AppModel {
     }
     let podcasts = PodcastSubscriptions()
     private(set) var isOnCellular = false
+    @ObservationIgnored private var isConnected = true
     /// 断网要稳定一会儿才算，切换网络时不闪一下
     private(set) var isOffline = false
     /// 这个网络开着低数据模式
@@ -510,6 +511,7 @@ final class AppModel {
         saveTraffic()
         TrafficMeter.shared.isOnCellular = cellular
         isOnCellular = cellular
+        isConnected = online
         offlineCheck?.cancel()
         if online {
             if isOffline { withAnimation(Motion.gentle) { isOffline = false } }
@@ -544,8 +546,13 @@ final class AppModel {
 
     /// 现在能不能自己去同步
     func syncPaceChanged() {
-        let pace: SyncPace = if settings.syncsOnWifiOnly && isOnCellular { .paused } else if ProcessInfo.processInfo.isLowPowerModeEnabled { .sparing } else { .full }
-        core.sync.changePace(value: pace)
+        let hasWifi = isConnected && !isOnCellular
+        core.sync.changePace(value: Self.syncPace(wifiOnly: settings.syncsOnWifiOnly, hasWifi: hasWifi, savesPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
+    }
+
+    /// 断着网时也算不能同步，不然白试一次，等 Wi-Fi 真的回来就不再补传了
+    nonisolated static func syncPace(wifiOnly: Bool, hasWifi: Bool, savesPower: Bool) -> SyncPace {
+        if wifiOnly && !hasWifi { .paused } else if savesPower { .sparing } else { .full }
     }
 
     /// 从备份里恢复了设置以后，让各处照新的来
