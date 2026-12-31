@@ -223,7 +223,12 @@ class Call internal constructor(private val client: ClientSettings, internal val
         (if (client.isDirect) Transport.direct else Transport.shared).start(native, onStarted = { started -> task = started; attach(started::cancel) }) { result ->
             // 没连上、发到一半断开的，只算真正发出去的
             if (request.body != null) client.events.requestBodyEnd(this, task?.countOfBytesSent ?: 0L)
-            val reply = result.getOrElse { return@start finish(Result.failure(it)) }
+            val reply = result.getOrElse {
+                // 收到一半断了，已经收下的也用掉了流量
+                val received = if (client.isDirect) 0L else task?.countOfBytesReceived ?: 0L
+                if (received > 0L) client.events.responseBodyEnd(this, received)
+                return@start finish(Result.failure(it))
+            }
             if (!client.isDirect) client.events.responseBodyEnd(this, reply.length)
             val headers = Headers(reply.headers.toList())
             val response = Response(request, reply.code, "", headers, ResponseBody(reply.body, reply.length, headers["Content-Type"]))
