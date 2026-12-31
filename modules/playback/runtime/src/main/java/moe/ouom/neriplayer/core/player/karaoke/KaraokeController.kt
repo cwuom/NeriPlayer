@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.karaoke
 
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -245,6 +247,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
      * 给没在播放的歌分离用哪个模型：加速处理器正闲着就用它，否则用装好的 CPU 版里最省的
      * 只装了加速处理器那一版、播放又正用着它时，等它空出来；没有能用的时为空
      */
+    @OptIn(UnstableApi::class)
     internal suspend fun backgroundModel(): KaraokeModelSpec? {
         val state = local.first { it.install != KaraokeInstallState.Unknown }
         val onCpu = state.manifest?.models.orEmpty().filter { it.id in state.installedIds }
