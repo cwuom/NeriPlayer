@@ -123,9 +123,9 @@ class CloudSync internal constructor(
     @Volatile
     private var pace = SyncPace.FULL
 
-    /** 少同步的这一阵听过歌，还没传。听歌不算改动，要另外记着 */
-    @Volatile
-    private var owesHistory = false
+    /** 少同步的这一阵听过几首。听歌不算改动，要另外记着，每个目标带走到第几首也分开记，没传成的还欠着 */
+    private val heldPlays = MutableStateFlow(0L)
+    private var handledPlays = emptyMap<SyncTarget, Long>()
 
     /** 停过或者少同步过以后恢复，把这一阵攒下的补上 */
     fun changePace(value: SyncPace) {
@@ -161,7 +161,7 @@ class CloudSync internal constructor(
     /** 又听了一首。正在同步时不排队，不然网慢时会越攒越多 */
     internal fun syncHistory() {
         if (pace != SyncPace.FULL) {
-            owesHistory = true
+            heldPlays.update { it + 1 }
             return
         }
         if (lock.isLocked || context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
@@ -180,10 +180,9 @@ class CloudSync internal constructor(
         if (owesUpload()) runAutomatic(onlyOwed = true)
     }
 
-    private fun owesUpload(): Boolean = owesHistory || hasPendingEdits()
-
-    private fun hasPendingEdits(): Boolean =
-        connections.value.any { it.runsItself && (handledEdits[it.target] ?: 0L) != context.edits.value }
+    private fun owesUpload(): Boolean = connections.value.any {
+        it.runsItself && ((handledEdits[it.target] ?: 0L) != context.edits.value || (handledPlays[it.target] ?: 0L) != heldPlays.value)
+    }
 
     private val SyncConnection.runsItself: Boolean get() = isAutomatic && target !in rejected
 
@@ -288,6 +287,7 @@ class CloudSync internal constructor(
             try {
                 change(before.addresses[target.name], target.name !in before.manual.orEmpty())
                 handledEdits = handledEdits - target
+                handledPlays = handledPlays - target
             } catch (error: IOException) {
                 failure = failure ?: error
             }
@@ -336,6 +336,7 @@ class CloudSync internal constructor(
             }
             // 下次连上的可能是另一个地方，那里什么都还没有
             handledEdits = handledEdits - target
+            handledPlays = handledPlays - target
             rejected = rejected - target
             unsettled.update { it - target }
         }
@@ -371,6 +372,7 @@ class CloudSync internal constructor(
         lastAttemptAt = context.now()
         // 同步期间的新改动不一定带得走，只认开始之前的
         val edits = context.edits.value
+        val plays = heldPlays.value
         val wasAutomatic = switches.withLock {
             switched = switched - target
             store(target).isAutoSyncEnabled()
@@ -388,7 +390,10 @@ class CloudSync internal constructor(
             val synced = result.getOrNull() ?: return
             when {
                 synced.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING -> if (isRequested) trouble = SyncTrouble.STILL_CHANGING
-                synced.success -> handledEdits = handledEdits + (target to edits)
+                synced.success -> {
+                    handledEdits = handledEdits + (target to edits)
+                    handledPlays = handledPlays + (target to plays)
+                }
             }
         } finally {
             // GitHub 的令牌失效时底下会把自动同步关掉。那不是用户关的，换回来；[rejected] 里有它，这一阵本来就不会自己去试
@@ -439,7 +444,6 @@ class CloudSync internal constructor(
     // 进入后台时等上一轮结束再判断是否还要补传
     private suspend fun runAutomatic(onlyOwed: Boolean = false) = lock.withLock {
         if (isHeld || pace == SyncPace.PAUSED || onlyOwed && !owesUpload()) return@withLock
-        owesHistory = false
         attemptedEdits = context.edits.value
         for (connection in connections.value.filter { it.runsItself }) {
             // 这一轮里可能刚被关掉，也可能刚离开 Wi-Fi

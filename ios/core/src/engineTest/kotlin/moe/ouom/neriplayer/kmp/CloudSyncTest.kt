@@ -318,6 +318,35 @@ class CloudSyncTest {
         phone.close()
     }
 
+    /** 少同步的这一阵只听过歌，切到后台时没传成，恢复以后要补上，不能当成传过了 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun playsThatFailedToUploadAreStillOwed() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        var isOnline = true
+        val sync = phone.automatic(backgroundScope) { target ->
+            calls += target
+            if (isOnline || target == SyncTarget.GITHUB) Result.success(SyncResult(true, "ok")) else Result.failure(SyncFailure(SyncProblem.OFFLINE, "offline"))
+        }
+        val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
+        sync.changePace(SyncPace.SPARING)
+        sync.start()
+        advanceTimeBy(20_000)
+        assertEquals(both, calls)
+        isOnline = false
+        sync.syncHistory()
+        sync.syncEdits()
+        assertEquals(both + both, calls)
+        isOnline = true
+        sync.changePace(SyncPace.FULL)
+        testScheduler.advanceUntilIdle()
+        assertEquals(both + both + both, calls)
+        sync.syncEdits()
+        assertEquals(6, calls.size, "都传到了，不再传")
+        phone.close()
+    }
+
     /** 服务器说账号不对以后，自动同步不能每听一首就拿它再试一次；锁屏时读不到密码的不算 */
     @Test
     fun aRejectedAccountIsNotTriedAgainByItself() = runTest {
