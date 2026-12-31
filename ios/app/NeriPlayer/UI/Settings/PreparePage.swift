@@ -112,11 +112,14 @@ private struct PrepareStatus: View {
 struct PrepareRequest: Identifiable {
     let id = UUID()
     let songs: [Song]
+    /// 真的排进去了才调用，取消时不调用
+    var onStarted: () -> Void = {}
 }
 
 /// 选要提前做哪几项
 struct PrepareSheet: View {
     let songs: [Song]
+    var onStarted: () -> Void = {}
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var chosen: Set<PrepareItem> = []
@@ -184,6 +187,8 @@ struct PrepareSheet: View {
         app.settings.preparing.chosen = PrepareItem.allCases.filter(chosen.contains)
         let count = app.preparer.start(songs, items: usable)
         dismiss()
-        if count > 0 { app.show("开始预处理 \(count) 首歌曲", symbol: "clock.badge.checkmark") }
+        guard count > 0 else { return }
+        app.show("开始预处理 \(count) 首歌曲", symbol: "clock.badge.checkmark")
+        onStarted()
     }
 }

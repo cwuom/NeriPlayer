@@ -33,6 +33,8 @@ final class CoverDeck {
     @ObservationIgnored private var origin = 0.0
     @ObservationIgnored private var start = 0.0
     @ObservationIgnored private var pulled = 0.0
+    /// 手里拖着的时候别的地方换了歌，松手时不能再拿它去换一首
+    @ObservationIgnored private var isOutdated = false
     @ObservationIgnored private var flight = 0
     @ObservationIgnored private var patience: Task<Void, Never>?
 
@@ -66,17 +68,31 @@ final class CoverDeck {
             base += went
             hasTurned = true
             // 换到了别的方向，或者一下子换过了头，不用再等原来那首
-            if (target - base).signum() == -waited.signum() || went.signum() != waited.signum() { target = base }
-        } else if style?.always == true, !isHeld {
+            if (target - base).signum() == -waited.signum() || went.signum() != waited.signum() { giveUpWaiting() }
+        } else if isHeld {
+            isOutdated = true
+            // 换过来的正是手里拖出来的那张，松手以后它接着滑到中间
+            guard let distance, distance.signum() == (pulled > 0 ? 1 : pulled < 0 ? -1 : 0) else { return }
+            base += distance.signum()
+            target = base
+            hasTurned = true
+        } else if style?.always == true {
             base += distance ?? 1
             target = base
             hasTurned = true
         }
     }
 
+    /// 停回正在放的那张。手里还拖着的是照原来那一排算的，松手也不算数了
+    private func giveUpWaiting() {
+        target = base
+        isOutdated = isHeld
+    }
+
     func grab(at x: CGFloat) {
         flight += 1
         isHeld = true
+        isOutdated = false
         isMoving = true
         origin = x
         start = shown
@@ -94,6 +110,11 @@ final class CoverDeck {
         still { scroll = inside + (wanted - inside) * Self.rubber }
     }
 
+    /// 拖起来以后又往下拉走了，是想收起播放页，不是想换歌
+    func end(moved: CGSize, velocity: CGFloat, width: CGFloat) {
+        if abs(moved.width) > abs(moved.height) { release(velocity: velocity, width: width) } else { cancel() }
+    }
+
     /// `velocity` 是每秒走多少点
     func release(velocity: CGFloat, width: CGFloat) {
         isHeld = false
@@ -101,7 +122,7 @@ final class CoverDeck {
         let isThrown = isFling && (velocity < 0) == isForward
         // 往回甩是反悔了
         let isRegretted = isFling && !isThrown
-        if pulled != 0, !isRegretted, abs(pulled) * span >= Self.commit || isThrown, canStep(isForward) {
+        if pulled != 0, !isOutdated, !isRegretted, abs(pulled) * span >= Self.commit || isThrown, canStep(isForward) {
             target += isForward ? 1 : -1
             step(isForward)
             awaitSong()
@@ -124,7 +145,7 @@ final class CoverDeck {
         patience = Task {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, target != base else { return }
-            target = base
+            giveUpWaiting()
             if !isHeld { fly() }
         }
     }
@@ -272,7 +293,7 @@ struct CoverPager: View {
                 }
                 deck.pull(to: value.translation.width, width: size)
             }
-            .onEnded { value in if deck.isHeld { deck.release(velocity: value.velocity.width, width: size) } }
+            .onEnded { value in if deck.isHeld { deck.end(moved: value.translation, velocity: value.velocity.width, width: size) } }
     }
 
     /// 停下来一会儿再取两边的封面，连续切歌时不白下

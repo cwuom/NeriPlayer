@@ -1,4 +1,5 @@
 import AVFoundation
+import NeriCore
 import Testing
 import UIKit
 @testable import NeriPlayer
@@ -76,6 +77,34 @@ struct AudioTagsTests {
     @Test func flac() async throws { try await check(make("a.flac", kAudioFormatFLAC)) }
 
     @Test func m4aWithHeaderLast() async throws { try await check(make("a.m4a", kAudioFormatMPEG4AAC)) }
+
+    /// 列表用的封面缩小过，全屏看时从文件里拿原来那张；自己换过封面的歌照旧看换上的
+    @MainActor
+    @Test func theBigPictureComesFromTheFile() async throws {
+        let big = UIGraphicsImageRenderer(size: .init(width: 1_600, height: 1_600), format: { let format = UIGraphicsImageRendererFormat(); format.scale = 1; return format }())
+            .jpegData(withCompressionQuality: 0.8) { $0.fill(.init(x: 0, y: 0, width: 800, height: 1_600)) }
+        #expect(try AudioTags.write(fields, cover: big, to: make("big.m4a", kAudioFormatMPEG4AAC)))
+        let covers = folder.appending(path: "covers")
+        try FileManager.default.createDirectory(at: covers, withIntermediateDirectories: true)
+        let core = MusicCore(
+            config: CoreConfig(databasePath: folder.appending(path: "library.db").path, documentsPath: folder.path, downloadsPath: folder.path, syncPath: folder.path, syncCachePath: folder.path, deviceName: "test", mods: .app(support: folder)),
+            vault: KeychainVault()
+        )
+        let found = await LocalScanner.scan(root: folder, covers: covers, known: [:])
+        try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths, unreadSizes: [])
+        let song = try #require(found.changed.first?.song), local = LocalLibrary(core: core, root: folder)
+        let stored = try #require(UIImage(contentsOfFile: covers.appending(path: "\(song.id).jpg").path))
+        #expect(stored.size.width * stored.scale == 1_080)
+        let picture = try #require(await local.embeddedCover(of: song))
+        #expect(picture.size.width * picture.scale == 1_600)
+        for other in ["local-cover:edit-\(UUID().uuidString).jpg", "https://example.com/a.jpg"] {
+            let edited = Song(
+                platform: .local, id: song.id, title: song.title, artist: "", album: "", durationMs: 6_000, coverUrl: other, artists: [], albumId: nil,
+                partId: 0, relativePath: song.relativePath, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+            )
+            #expect(await local.embeddedCover(of: edited) == nil)
+        }
+    }
 
     /// 补全歌词和封面之前要先知道文件里已经有什么，写不进去的格式直接说不行
     @Test func embeddedPartsAreCounted() throws {

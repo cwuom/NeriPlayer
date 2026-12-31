@@ -495,6 +495,9 @@ class MusicCore internal constructor(
     fun observeFavorites(onChange: (Hearts) -> Unit): Subscription =
         Subscription(scope.launch { hearts.shown.collect { onChange(it) } })
 
+    /** 网易云账号里的喜欢歌单改过几次 */
+    fun observeCloudLikes(onChange: (Int) -> Unit): Subscription = Subscription(scope.launch { likes.cloudEdits.collect { onChange(it) } })
+
     fun observeLibrary(onChange: (Long) -> Unit): Subscription =
         Subscription(scope.launch { libraryContext.revision.collect { onChange(it) } })
 
@@ -1071,6 +1074,12 @@ class MusicCore internal constructor(
     }
 
     @Throws(NeriException::class, CancellationException::class)
+    suspend fun addFavorites(songs: List<Song>): FavoritesAdded = guarded { hearts.addAll(songs.filterNot { it.isBorrowed }) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun undoFavorites(added: FavoritesAdded) = guarded { hearts.takeBack(added) { history.undo(it, Database.FAVORITES_ID) } }
+
+    @Throws(NeriException::class, CancellationException::class)
     suspend fun playlists(): List<LocalPlaylist> = guarded { library.playlists() }
 
     /** 按这张歌单记住的排序方式排好 */
@@ -1235,9 +1244,10 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun localFileStamps(): Map<String, String> = guarded { library.localFileStamps() }
 
+    /** [unreadSizes] 是这次没读出来的文件各有多大，0 是连大小都不知道 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
-        if (library.syncLocalFiles(changed, existingPaths)) edits.loadRenamed()
+    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>, unreadSizes: Set<Long>) = guarded {
+        if (library.syncLocalFiles(changed, existingPaths, unreadSizes)) edits.loadRenamed()
         hearts.refresh()
     }
 

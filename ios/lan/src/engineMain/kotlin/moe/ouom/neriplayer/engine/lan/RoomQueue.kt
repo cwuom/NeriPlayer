@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.model.lan.LanQueueEditResult
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.lanltw.core.LanQueueCapacity
 
 /**
  * 房间队列在这台设备上的样子。
@@ -20,7 +21,7 @@ class RoomQueue(private val send: (LanQueueEdit) -> Unit) {
         private set
     private val moves = LanQueuePendingMoves()
 
-    /** 一次只能加一首；一口气加很多时排着队发，免得把连接塞满 */
+    /** 旧版房主一次只收一首；一口气加很多时排着队发，免得把连接塞满 */
     private val waiting = ArrayDeque<LanQueueEdit>()
     private val sending = HashSet<String>()
 
@@ -74,12 +75,22 @@ class RoomQueue(private val send: (LanQueueEdit) -> Unit) {
 
     fun playNow(track: ListenTogetherTrack) = request(LanQueueEdit("REPLACE_CURRENT", tracks = listOf(track)))
 
-    fun insert(tracks: List<ListenTogetherTrack>, isNext: Boolean) {
+    /** 返回房间放不下的有几首。正在放的留在原处，不用交 */
+    fun insert(tracks: List<ListenTogetherTrack>, isNext: Boolean): Int {
+        val room = shown ?: return tracks.size
+        val wanted = tracks.distinctBy { it.stableKey }.filter { it.stableKey != current?.track?.stableKey }
+        val fitting = LanQueueCapacity.fitting(room, wanted)
+        val placement = if (isNext) "next" else "end"
+        if (room.acceptsBatch) {
+            if (fitting.isNotEmpty()) request(LanQueueEdit("INSERT", tracks = fitting, placement = placement))
+            return wanted.size - fitting.size
+        }
         // 每一首都插在当前歌后面，倒着来最后的先后才对
-        for (track in if (isNext) tracks.asReversed() else tracks) {
-            waiting += LanQueueEdit("INSERT", tracks = listOf(track), placement = if (isNext) "next" else "end", requestId = UUID.randomUUID().toString())
+        for (track in if (isNext) fitting.asReversed() else fitting) {
+            waiting += LanQueueEdit("INSERT", tracks = listOf(track), placement = placement, requestId = UUID.randomUUID().toString())
         }
         sendWaiting()
+        return wanted.size - fitting.size
     }
 
     private fun sendWaiting() {
