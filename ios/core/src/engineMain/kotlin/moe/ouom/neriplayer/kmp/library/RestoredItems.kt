@@ -31,6 +31,45 @@ internal fun Database.Session.noteRestored(names: Collection<String>, time: Long
     if (names.isNotEmpty()) setValue(KEY_RESTORED, LenientJson.encodeToString(RESTORED, restoredAt() + names.associateWith { time }))
 }
 
+/** 恢复备份会把“我喜欢的音乐”的修改时间退回到备份那时，里面的歌在那之前改过的歌名、歌手、封面和偏移，记下各自原来的时间 */
+private const val KEY_OWN_EDITS = "edits_before_restore"
+
+private fun Database.Session.ownEditTimes(): Map<String, Long> =
+    value(KEY_OWN_EDITS)?.let { runCatching { LenientJson.decodeFromString(RESTORED, it) }.getOrNull() }.orEmpty()
+
+internal fun Database.Session.noteOwnEdits(keys: Collection<String>, time: Long) {
+    if (keys.isEmpty()) return
+    val known = ownEditTimes()
+    setValue(KEY_OWN_EDITS, LenientJson.encodeToString(RESTORED, known + keys.associateWith { maxOf(time, known[it] ?: time) }))
+}
+
+/** 本来比云端新、只因为恢复过备份才会输给它的改动。只在恢复后第一次写回时用，之后哪边改过由同步的记录来分 */
+internal fun Database.Session.takeOwnEdits(data: SyncData): Map<String, StoredEdit> {
+    val times = ownEditTimes().ifEmpty { return emptyMap() }
+    setValue(KEY_OWN_EDITS, null)
+    val merged = data.playlists.firstOrNull { !it.isDeleted && SyncSystemPlaylists.isFavorites(it.id, it.name) } ?: return emptyMap()
+    return times.filterValues { it > merged.modifiedAt }.keys.mapNotNull { key -> storedEdit(key)?.let { key to it } }.toMap()
+}
+
+/** 歌词有版本号，合并时分得出谁新，照合并好的来 */
+private fun StoredEdit.onto(merged: StoredEdit?): StoredEdit = merged?.copy(
+    edit = merged.edit.copy(title = edit.title, artist = edit.artist, coverUrl = edit.coverUrl, lyricOffsetMs = edit.lyricOffsetMs)
+) ?: this
+
+internal fun Database.Session.losesAny(edits: Map<String, StoredEdit>): Boolean = edits.any { (key, own) -> storedEdit(key).let { own.onto(it) != it } }
+
+internal fun Database.Session.putBack(edits: Map<String, StoredEdit>, now: Long) {
+    for ((key, own) in edits) {
+        val merged = storedEdit(key)
+        val kept = own.onto(merged)
+        if (kept == merged) continue
+        putEdit(key, kept)
+        rewriteSong(key, kept)
+        writeEditToRows(key, kept)
+    }
+    touchPlaylist(FAVORITES_ID, now)
+}
+
 /** 把 [times] 里被 [deletions] 删过的挪到删除之后。先后顺序不能变，排在后面的也跟着往后让。返回要挪的和新的时间 */
 internal fun movedPast(deletions: Map<String, Long>, times: Map<String, Long>): List<Pair<String, Long>> {
     var latest = Long.MIN_VALUE

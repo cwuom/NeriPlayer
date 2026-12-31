@@ -151,6 +151,31 @@ class LibraryBackupTest {
         assertTrue(tablet.sync.snapshot().use { it.data.playlists.first().modifiedAt } > before)
     }
 
+    /** 平板上自己改过的歌名比手机上的改动都新。恢复旧备份只是补歌，第一次同步不能把它换回去 */
+    @Test
+    fun labelsEditedBeforeARestoreSurviveTheFirstSync() = runTest {
+        for (isEditedLater in listOf(false, true)) {
+            val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+            phone.library.addToPlaylist(-1001, listOf(song("7"), song("8")))
+            phone.backup().write(path)
+            phone.library.addToPlaylist(-1001, listOf(song("9")))
+            val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+            tablet.library.setFavorite(song("8"), true)
+            SongEditStore(tablet.context).save(song("8"), SongEdit(title = "平板上起的名字", lyricOffsetMs = 300))
+            tablet.backup().restore(path)
+            if (isEditedLater) SongEditStore(phone.context).save(song("8"), SongEdit(title = "手机后来改的"))
+            phone.passHistoryTo(tablet)
+            tablet.passHistoryTo(phone)
+            phone.passHistoryTo(tablet)
+            for (device in listOf(phone, tablet)) {
+                val songs = device.library.playlistSongs(-1001)
+                assertEquals(setOf("7", "8", "9"), songs.mapTo(HashSet()) { it.id })
+                assertEquals(if (isEditedLater) "手机后来改的" else "平板上起的名字", songs.single { it.id == "8" }.title)
+            }
+            if (!isEditedLater) assertEquals(300, SongEditStore(phone.context).edit(song("8").key)?.lyricOffsetMs)
+        }
+    }
+
     /** 反过来云端是很久以前的，备份才是最新的，就要听备份的 */
     @Test
     fun aNewerBackupWinsOverAnOldCloud() = runTest {

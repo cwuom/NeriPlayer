@@ -138,9 +138,15 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             }
             // 每台设备都有“我喜欢的音乐”，还没和云端对过时，里面的几首是刚装好时点的
             val isAsBackedUp = id in adopted || isUntouched(id) || (id == FAVORITES_ID && !hasSynced())
+            val before = version(id)
+            val ownEdits = if (id == FAVORITES_ID && isAsBackedUp) playlistKeys(id).filter(edits::containsKey) else emptyList()
             val added = addSongs(id, playlist.normalizedForDisplayOrder().songs, edits)
             // 恢复不算在这里改过，修改时间还是备份里的。算成刚改的话，第一次同步就会用旧的顺序和歌曲信息盖掉云端更新的
-            if (isAsBackedUp && added > 0) setVersion(id, playlist.modifiedAt)
+            if (isAsBackedUp && added > 0) {
+                setVersion(id, playlist.modifiedAt)
+                // 连本机自己改过的歌名也会跟着输给云端
+                if (before > playlist.modifiedAt) noteOwnEdits(ownEdits, before)
+            }
             if (added > 0) restored += restoredPlaylist(id)
             if (target != null && added > 0) merged++
             songs += added
