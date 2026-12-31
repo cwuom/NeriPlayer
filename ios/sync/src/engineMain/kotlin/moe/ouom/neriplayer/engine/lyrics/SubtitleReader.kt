@@ -15,9 +15,9 @@ data class SubtitleTrack(val language: String, val name: String, val isAiGenerat
 class SubtitleReader(private val loadText: suspend (url: String) -> String?) {
     /**
      * [isWhole] 为 false 是有的轨道没读到，再读一次可能不一样。一条字幕都没有时 [lines] 是空的。
-     * [isSubstitute] 是最该用的那条没读到，拿后面的顶上来的
+     * [rank] 是用了第几合适的那条，0 是最该用的；更大的是前面的没读到，拿后面的顶上来的
      */
-    class Result(val lines: List<LyricEntry>, val translation: List<LyricEntry>, val isWhole: Boolean, val isSubstitute: Boolean = false)
+    class Result(val lines: List<LyricEntry>, val translation: List<LyricEntry>, val isWhole: Boolean, val rank: Int = 0)
 
     /**
      * [subtitle] 是播放接口里 subtitle 那一段的原文。[language] 空着就是自动，中文优先；
@@ -27,13 +27,12 @@ class SubtitleReader(private val loadText: suspend (url: String) -> String?) {
         val list = JSONObject(subtitle)
         val tracks = parseBiliSubtitleTracks(list)
         val candidates = biliSubtitleTrackCandidates(tracks, language, usesAi)
-        for (track in candidates) {
+        for ((rank, track) in candidates.withIndex()) {
             val lines = cues(track.url)
             if (lines.isEmpty()) continue
             val other = selectBiliTranslatedSubtitleTrack(track, tracks, aiSubtitleAllowed = usesAi)
             val translation = other?.let { cues(it.url) }.orEmpty()
-            val isSubstitute = track != candidates.first()
-            return Result(lines, translation, isWhole = !isSubstitute && (other == null || translation.isNotEmpty()), isSubstitute)
+            return Result(lines, translation, isWhole = rank == 0 && (other == null || translation.isNotEmpty()), rank)
         }
         // 平台有时给的清单缺一截，那时说不准到底有没有
         return Result(emptyList(), emptyList(), isWhole = candidates.isEmpty() && list.optJSONArray("subtitles")?.length() == tracks.size)

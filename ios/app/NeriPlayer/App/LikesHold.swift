@@ -53,28 +53,25 @@ final class LikesHold {
         try await work()
     }
 
-    /// 把账号换回去，`added` 是导入时换上来的。没能全换回来就一直停着，再来一次做成了，或者它们都退出了才放开
-    func takeBack(_ added: Set<String> = [], _ rewind: () async throws -> Void) async throws {
-        try await during {
-            // 先记下，换到一半应用就被关掉也一样停着
-            strangers.formUnion(added)
-            try await rewind()
-        }
+    /// 把账号换回去，`added` 是导入时换上来的，`earlier` 是更早一次导入没能换回去、这次会跟着回来的。
+    /// 没能全换回来就一直停着，再来一次做成了，或者它们都退出了才放开
+    func takeBack(_ added: Set<String>, earlier: Set<String> = [], signedIn: () -> Set<String>, _ rewind: () async throws -> Void) async throws {
+        // 先都记下，换到一半应用就被关掉也一样停着
+        strangers.formUnion(added.union(earlier))
+        defer { strangers.formIntersection(signedIn()) }
+        try await during(rewind)
         strangers.subtract(added)
     }
 
     /// 导入成功以后调用，`chosen` 是文件里带着的，用户自己要用它们了。文件里没有的那几个还是别人的，接着停
     func release(_ chosen: Set<String>, signedIn: Set<String>) { strangers = strangers.intersection(signedIn).subtracting(chosen) }
 
-    /// 导入之前还没换回去的那几个。撤销那次导入以后，它们又回来了
-    func keep(_ earlier: Set<String>, signedIn: Set<String>) { strangers.formUnion(earlier.intersection(signedIn)) }
-
     /// 启动时调用，上次没换完的接着停
     func resume() { if isStuck { onStart() } }
 
-    /// 登录、退出以后调用。退出过的再登录，就是用户自己要用它了
+    /// 登录、退出以后调用。退出过的再登录，就是用户自己要用它了。正在换账号时不算，有的马上就会回来，换完了自己会再看一遍
     func settle(with signedIn: Set<String>) {
-        guard isStuck, !strangers.isSubset(of: signedIn) else { return }
+        guard isStuck, works == 0, !strangers.isSubset(of: signedIn) else { return }
         strangers.formIntersection(signedIn)
         if !isOn { Task { await onEnd() } }
     }

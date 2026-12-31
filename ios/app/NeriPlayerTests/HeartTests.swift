@@ -40,10 +40,10 @@ import Testing
     @Test func nothingIsSyncedUntilEveryAccountIsBack() async throws {
         var ends = 0, starts = 0
         let hold = LikesHold(wait: .milliseconds(50)) { starts += 1 } onEnd: { ends += 1 }
-        await #expect(throws: Refused.self) { try await hold.takeBack(["别人"]) { throw Refused() } }
+        await #expect(throws: Refused.self) { try await hold.takeBack(["别人"], signedIn: { ["别人"] }) { throw Refused() } }
         try await Task.sleep(for: .milliseconds(400))
         #expect(hold.isOn && ends == 0)
-        try await hold.takeBack(["别人"]) {}
+        try await hold.takeBack(["别人"], signedIn: { ["自己"] }) {}
         for _ in 0..<100 where ends == 0 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(!hold.isOn && ends == 1 && starts == 1)
     }
@@ -57,7 +57,7 @@ import Testing
         func waitForEnd() async throws { for _ in 0..<100 where ends == 0 { try await Task.sleep(for: .milliseconds(20)) } }
         // 换到一半应用就没了，也已经记下
         await #expect(throws: Refused.self) {
-            try await opened().takeBack(["甲", "乙"]) {
+            try await opened().takeBack(["甲", "乙"], signedIn: { ["甲", "乙", "自己"] }) {
                 #expect(opened().isStuck)
                 throw Refused()
             }
@@ -82,14 +82,37 @@ import Testing
     /// 又导入了一个文件，里面没有的那个还是别人的；撤销这次导入，原先没换回去的也一起回来
     @Test func anotherImportOnlyReleasesWhatItBrings() async throws {
         let hold = LikesHold(wait: .milliseconds(20)) {}
-        await #expect(throws: Refused.self) { try await hold.takeBack(["甲", "乙", "丙"]) { throw Refused() } }
+        await #expect(throws: Refused.self) { try await hold.takeBack(["甲", "乙", "丙"], signedIn: { ["甲", "乙", "丙"] }) { throw Refused() } }
         let earlier = hold.strangers
         hold.release(["乙", "新来的"], signedIn: ["甲", "乙", "新来的"])
         #expect(hold.strangers == ["甲"], "丙已经被换掉了")
         hold.release(["甲"], signedIn: ["甲", "乙"])
         #expect(!hold.isStuck)
-        hold.keep(earlier, signedIn: ["甲", "乙"])
+        try await hold.takeBack(["新来的"], earlier: earlier, signedIn: { ["甲", "乙"] }) {}
         #expect(hold.strangers == ["甲", "乙"])
+    }
+
+    /// 撤销第二次导入时，第一次没换回去的账号会先回来。这时应用被关掉，重启以后也要接着停
+    @Test func anEarlierAccountIsNotedBeforeItComesBack() async throws {
+        let name = "test.hold.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let hold = LikesHold(wait: .milliseconds(20), store: store) {}
+        var signedIn: Set<String> = ["第二个"]
+        try await hold.takeBack(["第二个"], earlier: ["第一个"], signedIn: { signedIn }) {
+            // 换的过程里账号有一阵子不在，登录状态一变就会来问
+            signedIn = []
+            hold.settle(with: signedIn)
+            signedIn = ["第一个"]
+            let reopened = LikesHold(store: store) {}
+            reopened.settle(with: signedIn)
+            #expect(reopened.isStuck, "第一个已经登录着，重启以后也不能照着它去对")
+        }
+        #expect(hold.strangers == ["第一个"])
+        // 没换成、又已经退出了的不用再等
+        await #expect(throws: Refused.self) {
+            try await hold.takeBack(["第三个"], earlier: ["第一个"], signedIn: { ["第三个"] }) { throw Refused() }
+        }
+        #expect(hold.strangers == ["第三个"])
     }
 
     /// 自己点的同步不等“撤销”过去，但要等账号换完

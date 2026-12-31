@@ -202,10 +202,12 @@ class NeteaseLikes internal constructor(
             val login = requireLogin(owner)
             withContext(Dispatchers.Default) {
                 val before = likedIds(login).toHashSet()
-                forgetCancels(login.userId, ids.toSet())
                 val missing = ids.filter { it !in before }
-                val result = if (missing.isEmpty()) null else add(login, likedPlaylist(login), missing, isLiked = true) { requireSentToNetease() }
+                forgetCancels(login.userId, ids.toSet() - missing.toSet())
+                val result = if (missing.isEmpty()) null else add(login, likedPlaylist(login), missing, isLiked = true, onAdded = { forgetCancels(login.userId, it) }) { requireSentToNetease() }
                 val now = if (result == null) before else likedIds(login).toHashSet()
+                // 没等到答复、其实已经点亮了的
+                forgetCancels(login.userId, missing.filterTo(HashSet(), now::contains))
                 cloudOnly = login.userId to now
                 // 名单更新得慢，刚单独点亮的这时才列出来，不算这一批的。以前读到过、别处又取消了的要算
                 val known = justLit(login.userId) - before
@@ -364,10 +366,11 @@ class NeteaseLikes internal constructor(
             var isThrottled = false
             if (uploads.isNotEmpty()) {
                 requireStillWanted(login)
-                val result = add(login, likedPlaylist(login), uploads, isLiked = true) { requireStillWanted(login) }
-                uploaded.update { it + (user to it[user].orEmpty() + result.addedIds) }
-                // 收下了、名单里还没有的，见到了才算。这期间撤销了的，那时接着取消
-                saveAccepted(user, accepted(user) + result.addedIds)
+                val result = add(login, likedPlaylist(login), uploads, isLiked = true, onAdded = { sent ->
+                    uploaded.update { it + (user to it[user].orEmpty() + sent) }
+                    // 收下了、名单里还没有的，见到了才算。这期间撤销了的，那时接着取消
+                    saveAccepted(user, accepted(user) + sent)
+                }) { requireStillWanted(login) }
                 // 不是网易云不收这些歌，不能记成被拒的，不然同一个人重新登录以后也不再传
                 if (result.rejections.values.any { it.code in SIGNED_OUT }) throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login expired during the sync")
                 requireStillWanted(login)
@@ -425,20 +428,32 @@ class NeteaseLikes internal constructor(
             val login = requireLogin()
             val episodes = library.episodesIn(songs)
             val ids = songs.filter { it.fitsNeteasePlaylist && it.key !in episodes }.mapNotNull { it.id.toLongOrNull() }.distinct()
-            val target = playlistId.ifEmpty { likedPlaylist(login) }
-            if (playlistId.isEmpty() && ids.isNotEmpty()) mutex.withLock { forgetCancels(login.userId, ids.toSet()) }
-            val existing = if (ids.isEmpty()) emptySet() else cloud.trackIds(target).toHashSet()
-            val missing = ids.filter { it !in existing }
-            val result = if (missing.isEmpty()) null else add(login, target, missing, isLiked = playlistId.isEmpty())
-            CopyReport(
-                total = songs.size, added = result?.addedIds?.size ?: 0, existing = ids.size - missing.size, unsupported = songs.size - ids.size,
-                failed = result?.failedIds?.size ?: 0, reason = result?.rejections?.values?.firstOrNull()?.reason.orEmpty()
-            )
+            // 和同步错开：点亮了、以前取消的记号还没去掉时，同步会又去取消它
+            if (playlistId.isEmpty()) mutex.withLock { copy(login, songs.size, ids, likedPlaylist(login), isLiked = true) }
+            else copy(login, songs.size, ids, playlistId, isLiked = false)
         }
     }
 
-    /** 每次要发给网易云之前先 [check] 一遍，不该再发时由它抛出 */
-    private suspend fun add(login: NeteaseLogin, playlistId: String, ids: List<Long>, isLiked: Boolean, check: () -> Unit = {}): NeteasePlaylistBatchAddResult {
+    private suspend fun copy(login: NeteaseLogin, total: Int, ids: List<Long>, target: String, isLiked: Boolean): CopyReport {
+        val existing = if (ids.isEmpty()) emptySet() else cloud.trackIds(target).toHashSet()
+        // 确定点亮了的才不再取消。没读到、没加成的，以前取消过的接着取消
+        val onAdded: suspend (Set<Long>) -> Unit = { if (isLiked) forgetCancels(login.userId, it) }
+        onAdded(ids.filterTo(HashSet(), existing::contains))
+        val missing = ids.filter { it !in existing }
+        val result = if (missing.isEmpty()) null else add(login, target, missing, isLiked, onAdded)
+        return CopyReport(
+            total = total, added = result?.addedIds?.size ?: 0, existing = ids.size - missing.size, unsupported = total - ids.size,
+            failed = result?.failedIds?.size ?: 0, reason = result?.rejections?.values?.firstOrNull()?.reason.orEmpty()
+        )
+    }
+
+    /**
+     * 每次要发给网易云之前先 [check] 一遍，不该再发时由它抛出。
+     * 网易云每收下一批就叫一次 [onAdded]：后面的可能被打断，等全部传完再记的话，这几批就没人知道了
+     */
+    private suspend fun add(
+        login: NeteaseLogin, playlistId: String, ids: List<Long>, isLiked: Boolean, onAdded: suspend (Set<Long>) -> Unit, check: () -> Unit = {}
+    ): NeteasePlaylistBatchAddResult {
         var signedOut: NeteasePlaylistAddOutcome.Rejected? = null
         return addNeteasePlaylistSongIdsInBatches(ids, BATCH, pause = {}, stopWhenSongThrottled = true) { batch ->
             // 登录已经失效，剩下的几批问了也一样
@@ -455,6 +470,7 @@ class NeteaseLikes internal constructor(
             // 共用的批量规则里等待是阻塞的，这边在返回前自己等
             if (outcome is NeteasePlaylistAddOutcome.Transient) delay(RETRY_MS)
             signedOut = (outcome as? NeteasePlaylistAddOutcome.Rejected)?.takeIf { it.code in SIGNED_OUT }
+            if (outcome is NeteasePlaylistAddOutcome.Ok) withContext(NonCancellable) { onAdded(batch.toSet()) }
             outcome
         }
     }

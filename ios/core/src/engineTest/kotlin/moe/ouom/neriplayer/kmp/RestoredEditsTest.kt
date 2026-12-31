@@ -93,6 +93,27 @@ class RestoredEditsTest {
         }
     }
 
+    /** 改过歌名又恢复原样，之后歌名在别处更新了。这时只换封面，不能把更早的歌名写回去 */
+    @Test
+    fun aNameUpdatedAfterwardsIsKept() = runTest {
+        val phone = device("手机")
+        val edits = SongEditStore(phone.context)
+        phone.library.addToPlaylist(-1001, listOf(song))
+        phone.edit(SongEdit(title = "我起的名字"))
+        phone.edit(SongEdit())
+        val renamed = song.copy(title = "更新过的名字")
+        phone.library.addToPlaylist(phone.library.createPlaylist("另一张"), listOf(renamed))
+        assertEquals(renamed.title, edits.original(renamed).title)
+        assertEquals(renamed.title, edits.stored(listOf(song.key)).getValue(song.key).title)
+        val tablet = device("平板")
+        phone.passHistoryTo(tablet)
+        edits.save(renamed, SongEdit(coverUrl = "https://p1.music.126.net/own.jpg"))
+        assertEquals(listOf(renamed.title), phone.titles())
+        assertEquals(renamed.title, edits.original(renamed).title)
+        phone.passHistoryTo(tablet)
+        assertEquals(listOf(renamed.title), tablet.titles())
+    }
+
     /** 写到一半断了，要么都写好了，要么下次还认得出哪些是自己改的 */
     @Test
     fun aFailedFirstSyncDoesNotForgetWhatWasEditedHere() = runTest {

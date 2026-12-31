@@ -651,7 +651,8 @@ internal class LibraryStore(private val context: LibraryContext) {
     /** 认的是原来的歌名，改过名字的也认得出 */
     private fun Database.Session.isSameVideo(one: Song, other: Song): Boolean = one.id == other.id && plain(one).isSameVideo(plain(other))
 
-    private fun Database.Session.plain(song: Song): Song = storedEdit(song.key)?.let { song.copy(title = it.title) } ?: song
+    private fun Database.Session.plain(shown: Song): Song =
+        ShownLabels.original(shown).let { song -> storedEdit(song.key)?.let { song.copy(title = it.title) } ?: song }
 
     suspend fun downloadsOf(songs: List<Song>): Map<String, DownloadRecord> {
         val records = downloads()

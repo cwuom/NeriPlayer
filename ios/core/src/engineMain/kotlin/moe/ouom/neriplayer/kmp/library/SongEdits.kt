@@ -194,7 +194,7 @@ internal class SongEditStore(private val context: LibraryContext) {
     suspend fun lyricRevision(key: String): Long = context.database.use { storedEdit(key) }?.lyricRevision ?: 0L
 
     /** 改之前的歌名、歌手和封面；没改过就是它自己 */
-    suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }
+    suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }?.takeUnless { it.isUntouched }
         ?.let { song.copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: ShownLabels.original(song)
 
     /** 这些歌里改过的，连同改之前的样子 */
@@ -243,10 +243,12 @@ internal class SongEditStore(private val context: LibraryContext) {
 
     private fun Database.Session.write(song: Song, edit: SongEdit, before: StoredEdit?): StoredEdit {
         val changesLyrics = !(before?.edit ?: SongEdit()).sameLyrics(edit)
+        // 恢复原样以后，平台或文件里的信息可能又更新过，以现在的为准
+        val plain = before?.takeUnless { it.isUntouched }
         val stored = StoredEdit(
             edit = edit,
-            title = before?.title ?: song.title, artist = before?.artist ?: song.artist,
-            coverUrl = if (before == null) song.coverUrl else before.coverUrl,
+            title = plain?.title ?: song.title, artist = plain?.artist ?: song.artist,
+            coverUrl = if (plain == null) song.coverUrl else plain.coverUrl,
             lyricRevision = if (changesLyrics) nextLyricSyncRevision(before?.lyricRevision ?: 0L, context.now()) else before?.lyricRevision ?: 0L,
             cleared = EditedPart.entries.filterTo(HashSet()) { part -> !part.isIn(edit) && before != null && (part in before.cleared || part.isIn(before.edit)) }
         )
@@ -276,10 +278,18 @@ private fun decodeEdit(text: String): StoredEdit? =
     runCatching { LenientJson.decodeFromString(StoredEdit.serializer(), text) }.getOrNull()
 
 internal fun Database.Session.storedEdit(key: String): StoredEdit? =
-    queryOne("SELECT payload FROM song_edits WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeEdit)
+    queryOne("SELECT payload FROM song_edits WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeEdit)?.let { stored ->
+        if (stored.isUntouched) stored.freshened(queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }) else stored
+    }
+
+/** 已经恢复原样的，曲库里现在的样子就是原来的样子，比恢复那时记下的新 */
+private fun StoredEdit.freshened(row: String?): StoredEdit =
+    row?.let(::decodeSong)?.let { copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: this
 
 internal fun Database.Session.storedEdits(): MutableMap<String, StoredEdit> =
-    query("SELECT song_key, payload FROM song_edits") { row -> decodeEdit(row.getText(1))?.let { row.getText(0) to it } }.filterNotNull().toMap(HashMap())
+    query("SELECT e.song_key, e.payload, s.payload FROM song_edits e LEFT JOIN songs s ON s.song_key = e.song_key") { row ->
+        decodeEdit(row.getText(1))?.let { row.getText(0) to if (it.isUntouched && !row.isNull(2)) it.freshened(row.getText(2)) else it }
+    }.filterNotNull().toMap(HashMap())
 
 /** 改过的歌通常只有几十首，先拿名单，绝大多数歌就不用逐首去查 */
 internal fun Database.Session.editedKeys(): Set<String> = query("SELECT song_key FROM song_edits") { it.getText(0) }.toHashSet()

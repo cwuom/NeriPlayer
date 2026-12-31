@@ -154,8 +154,8 @@ struct BackupPage: View {
 
     /// 把导入之前的账号换回来。有的没能换回来时自动同步先停着，可以接着再换
     private func takeBack(_ rewind: Rewind) async -> Bool {
-        defer { app.likesHold.keep(rewind.strangers, signedIn: app.core.signedIn) }
-        do { try await app.likesHold.takeBack(app.core.signedIn.subtracting(rewind.mine), rewind.run) } catch {
+        let core = app.core
+        do { try await app.likesHold.takeBack(core.signedIn.subtracting(rewind.mine), earlier: rewind.strangers, signedIn: { core.signedIn }, rewind.run) } catch {
             AppLog.app.error("could not undo an import: \(error.localizedDescription, privacy: .public)")
             app.show("有的账号没能换回来，自动同步先停着", symbol: "exclamationmark.triangle", action: .init(title: "重试") {
                 Task { if await takeBack(rewind) { app.show("已换回原来的设置", symbol: "arrow.uturn.backward") } }

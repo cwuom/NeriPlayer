@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.ShownLabels
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.model.ArtistRef
@@ -54,6 +55,20 @@ class VideoPartTest {
             assertNull(store.download(other))
             assertEquals(emptyMap(), store.downloadsOf(listOf(other)))
         }
+    }
+
+    /** 模组改了显示的名字，认的还是原来的 */
+    @Test
+    fun aNameChangedByAModIsStillTheSameVideo() = runTest {
+        val part = old.copy(partId = 8, durationMs = 179_500)
+        val shown = ShownLabels.remember(part, part.copy(title = "Mod title"))
+        val store = store()
+        store.setFavorite(old, true)
+        store.setFavorite(shown, false)
+        assertEquals(emptySet(), store.favoriteKeys())
+        store.saveDownload(DownloadRecord(old, "video.m4a", 99, "audio/mp4", null))
+        assertNotNull(store.download(shown))
+        assertEquals(setOf(shown.key), store.downloadsOf(listOf(shown)).keys)
     }
 
     /** 亮着的红心一定要灭得掉 */

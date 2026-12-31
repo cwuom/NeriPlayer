@@ -547,6 +547,61 @@ class NeteaseLikesTest {
         }
     }
 
+    /** 想再点亮却没点成的，以前的取消还作数，下次同步要接着去取消，不能又拉回本机 */
+    @Test
+    fun aFailedCopyLeavesAnOldRemovalInPlace() = runTest {
+        store.ensureFavorites()
+        known = 1..3
+        val failures = listOf<suspend () -> Unit>(
+            {
+                onRequest = { if ("/playlist/detail" in it) throw NeriException(ErrorKind.OFFLINE, "no network") }
+                assertFailsWith<NeriException> { likes.addSongs(listOf(song("3")), "") }
+                onRequest = {}
+            },
+            { assertEquals(1, likes.addSongs(listOf(song("3")), "").failed) },
+            { likes.likeAllCloudOnly(listOf(3), 7) }
+        )
+        for ((index, fail) in failures.withIndex()) {
+            addCode = 200
+            liked = listOf(1, 3)
+            likes.sync(retrySkipped = true)
+            assertEquals(setOf(1, 3), local(), "$index")
+            store.setFavorite(song("3"), false)
+            likeCode = 500
+            assertFailsWith<NeriException> { likes.setLiked(3, false) }
+            likeCode = 200
+            addCode = 502
+            liked = listOf(1)
+            fail()
+            liked = listOf(1, 3)
+            assertEquals(1, likes.sync(retrySkipped = false).removed, "$index")
+            assertEquals(setOf(1), local(), "$index")
+            // 网易云那边真的没有了
+            liked = listOf(1)
+            likes.sync(retrySkipped = false)
+        }
+    }
+
+    /** 批量收藏传到一半被打断，已经收下的那一批撤销时也要取消，不能等同步又加回本机 */
+    @Test
+    fun whatAnInterruptedUploadSentIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 1..121
+        liked = listOf(121)
+        likes.sync(retrySkipped = false)
+        val batch = (1L..120L).toSet()
+        likes.prepareBatch(batch, 7)
+        like(*(1..120).toList().toIntArray())
+        onRequest = { if ("/manipulate/tracks" in it) target = FavoriteTarget.LOCAL }
+        assertFailsWith<CancellationException> { likes.sync(retrySkipped = false) }
+        onRequest = {}
+        target = FavoriteTarget.BOTH
+        for (id in batch) store.setFavorite(song("$id"), false)
+        likes.withdrawLater(batch, 7)
+        liked = (1..121).toList()
+        assertEquals(50, likes.sync(retrySkipped = false).removed, "只传成了第一批的五十首")
+    }
+
     /** 名单更新之前应用重开过，本机取消了的一样要接着去网易云取消 */
     @Test
     fun aLikeListedAfterARestartIsStillTakenBack() = runTest {
