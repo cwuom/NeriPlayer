@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">Работает CPU. GPU пока экспериментальный и включается только по вашему выбору.</string>
     <string name="karaoke_compute_npu_desc">Чип для ИИ: быстрее и экономнее. Запасной — CPU.</string>
     <string name="karaoke_compute_gpu_desc">Эксперимент: графический чип (GPU). Первый запуск может занять время. Запасной — CPU.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">Работает CPU. ИИ-чип (NPU) на этом телефоне пока экспериментальный и включается только по вашему выбору.</string>
+    <string name="karaoke_compute_trial_npu_desc">На этом телефоне это эксперимент: ИИ-чип (NPU). Первый запуск занимает несколько минут. Запасной — CPU.</string>
     <string name="karaoke_compute_cpu_desc">Медленнее и расходует больше. Выберите при проблемах с ИИ-чипом.</string>
     <string name="karaoke_compute_cpu_plain_desc">Основной процессор телефона. Подходит любому телефону.</string>
     <string name="karaoke_compute_cpu_missing">Версия для CPU не скачана, пока используется ИИ-чип. Скачайте в разделе «Модели».</string>

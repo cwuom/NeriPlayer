@@ -76,6 +76,9 @@ internal interface KaraokeRuntimeEvents {
 
     /** 用不了加速处理器，同一个模型还可以用 CPU 算 */
     fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue)
+
+    /** 在手机上编译好了一个网络，占用的空间变了 */
+    fun onSetupEnded()
 }
 
 /**
@@ -195,13 +198,18 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     }
 
     override fun onMemoryShort(model: KaraokeModelSpec) {
-        NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.workingMemoryMb} MB")
+        NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.loadingMemoryMb} MB")
         if (model.accelerated != null) events?.onAcceleratorUnavailable(model, KaraokeAcceleratorIssue.LOW_MEMORY) else events?.onMemoryShort(model)
     }
 
     override fun onUnloaded() {
         NPLogger.i(TAG, "model unloaded after idling")
         KaraokeRuntimeState.updateStats { it.copy(activeModelId = "", threads = 0, memoryMb = 0) }
+    }
+
+    override fun onSetupEnded() {
+        NPLogger.i(TAG, "setting up a network on this device has ended")
+        events?.onSetupEnded()
     }
 
     private fun refreshStats() {
@@ -232,7 +240,7 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
         }
 
         override fun hasRoomFor(model: KaraokeModelSpec): Boolean =
-            hasRoomForModel(model.workingMemoryMb, host?.freeMemoryMb?.invoke() ?: Int.MAX_VALUE)
+            hasRoomForModel(model.loadingMemoryMb, host?.freeMemoryMb?.invoke() ?: Int.MAX_VALUE)
     }
 }
 

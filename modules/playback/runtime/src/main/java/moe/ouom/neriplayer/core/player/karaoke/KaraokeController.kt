@@ -103,8 +103,9 @@ private data class ControllerState(
     ): ControllerState = copy(accelerators = accelerators + (accelerator to transform(accelerators.getValue(accelerator))))
 
     companion object {
-        fun forDevice(supported: Set<KaraokeAccelerator>) = ControllerState(
-            accelerators = supported.ifEmpty { setOf(KaraokeAccelerator.NPU) }.associateWith { KaraokeAcceleratorStatus(it) }
+        fun forDevice(installer: KaraokeInstaller) = ControllerState(
+            accelerators = installer.supportedAccelerators.associateWith { KaraokeAcceleratorStatus(it, installer.usesAutomatically(it)) }
+                .ifEmpty { mapOf(KaraokeAccelerator.NPU to KaraokeAcceleratorStatus()) }
         )
     }
 }
@@ -118,7 +119,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private val advice = adviseKaraoke(environment.profile)
     private val installer = environment.installer
     private val tuner = KaraokeAutoTuner()
-    private val local = MutableStateFlow(ControllerState.forDevice(installer.supportedAccelerators))
+    private val local = MutableStateFlow(ControllerState.forDevice(installer))
     private var catalogJob: Job? = null
     private var installJob: Job? = null
 
@@ -151,8 +152,9 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         scope.launch { environment.powerCondition.collect(::applyCondition) }
         scope.launch {
             val (manifest, blocked) = withContext(environment.ioDispatcher) {
-                installer.clearLeftoverImports()
-                installer.cachedManifest() to installer.supportedAccelerators.filter { environment.guards[it]?.blocked == true }
+                installer.clearLeftovers()
+                installer.cachedManifest()?.also(installer::deleteUnusedNetworks) to
+                    installer.supportedAccelerators.filter { environment.guards[it]?.blocked == true || installer.isRejected(it) }
             }
             for (accelerator in blocked) markFailed(accelerator, KaraokeAcceleratorIssue.FAILED)
             // 状态一确定，后台任务就会接着下载，那时必须已经知道用户选的是哪个处理器
@@ -209,7 +211,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     // 改用别的处理器以后，正在给原来那个下载的文件不再是用户要的
     private fun stopUnwantedDownload() {
         val downloading = installingFor.takeIf { installJob?.isActive == true } ?: return
-        if (!local.value.compute.wants(downloading)) cancelInstall()
+        if (!local.value.accelerators.getValue(downloading).wantedBy(local.value.compute)) cancelInstall()
     }
 
     /** 加速处理器出过错之后，用户要求再试一次 */
@@ -226,8 +228,11 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun clearAcceleratorIssue(accelerator: KaraokeAccelerator) {
         if (local.value.accelerators.getValue(accelerator).issue == null || acceleratorRetryJobs[accelerator]?.isActive == true) return
         acceleratorRetryJobs[accelerator] = scope.launch {
-            withContext(environment.ioDispatcher) { environment.guards[accelerator]?.passed() }
-            change("${accelerator}_retry") { state -> state.withAccelerator(accelerator) { it.copy(issue = null) } }
+            withContext(environment.ioDispatcher) {
+                environment.guards[accelerator]?.passed()
+                installer.forgetRejection(accelerator)
+            }
+            change("${accelerator}_retry") { state -> state.withAccelerator(accelerator) { it.copy(issue = null, retries = it.retries + 1) } }
         }
     }
 
@@ -425,6 +430,23 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         }
     }
 
+    // 编译期间可能删掉了模型，编译结果就没用了；下载失败的提示要留着，所以只更新占用
+    private suspend fun refreshNetworks() {
+        val manifest = local.value.manifest ?: return
+        val target = selectedModel(local.value)
+        val asked = local.value.accelerators
+        val (sizes, rejected) = withContext(environment.ioDispatcher) {
+            installer.deleteUnusedNetworks(manifest)
+            installer.installedFiles(manifest, target).tierBytes to installer.supportedAccelerators.filter(installer::isRejected)
+        }
+        change(reason = null) { it.copy(tierBytes = sizes) }
+        // 等不及换走以后才核对完的，推理线程不会来报告；读的时候用户重试过，读到的就是旧记录，不算
+        for (accelerator in rejected) {
+            val status = local.value.accelerators.getValue(accelerator)
+            if (status.issue == null && status.retries == asked.getValue(accelerator).retries) markFailed(accelerator, KaraokeAcceleratorIssue.FAILED)
+        }
+    }
+
     // 选中的模型按现在的计算方式是不是已经能用；换处理器或加速处理器出错都会改变结论，所以每次都重新算
     private fun isCovered(state: ControllerState): Boolean =
         selectedModel(state)?.let { state.accelerated.covers(it.id, state.compute, state.installedIds) } == true
@@ -498,6 +520,14 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     private fun ControllerState.withCondition(next: KaraokePowerCondition) = copy(condition = next, heat = heat.next(next))
 
+    private val ControllerState.isShortOfMemory: Boolean
+        get() = shortOfMemoryIds.isNotEmpty() || accelerators.values.any { it.issue == KaraokeAcceleratorIssue.LOW_MEMORY }
+
+    private fun ControllerState.withoutMemoryShortage() = copy(
+        shortOfMemoryIds = emptySet(),
+        accelerators = accelerators.mapValues { (_, status) -> if (status.issue == KaraokeAcceleratorIssue.LOW_MEMORY) status.copy(issue = null) else status }
+    )
+
     private fun ControllerState.withoutLimits() = copy(tooSlowIds = emptySet(), shortOfMemoryIds = emptySet())
 
     // 换了处理器或要求重试之后，需要的可能是另一个版本，上一次下载失败的提示不再适用
@@ -522,10 +552,26 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
         override fun onMemoryShort(model: KaraokeModelSpec) = whileUsing(model) { markShortOfMemory(model.id) }
 
-        override fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue) = whileUsing(model) {
-            // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型
-            if (issue == KaraokeAcceleratorIssue.LOW_MEMORY && model.id !in local.value.installedIds) markShortOfMemory(model.id)
-            else model.accelerated?.let { markFailed(it.runtime.accelerator, issue) }
+        override fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue) {
+            // 要读盘，在推理线程上先问好
+            val compiling = model.accelerated?.needsSetup == true
+            whileUsing(model) {
+                // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型；现场编译要的多得多，不算
+                val cpuNeedsAsMuch = !compiling && model.id !in local.value.installedIds
+                if (issue == KaraokeAcceleratorIssue.LOW_MEMORY && cpuNeedsAsMuch) markShortOfMemory(model.id)
+                else model.accelerated?.let { markFailed(it.runtime.accelerator, issue) }
+            }
+        }
+
+        override fun onSetupEnded() {
+            scope.launch {
+                // 编译占了很多内存，这段时间因为内存不够停用的现在可以再试
+                if (local.value.isShortOfMemory) {
+                    environment.runtime.retryLoading()
+                    change("setup_ended") { it.withoutMemoryShortage() }
+                }
+                refreshNetworks()
+            }
         }
 
         private fun markShortOfMemory(id: String) = change("memory=$id") { it.copy(shortOfMemoryIds = it.shortOfMemoryIds + id) }
@@ -626,6 +672,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     private fun acceleratedStateOf(state: ControllerState) = KaraokeAcceleratorState(
         accelerator = state.accelerated.accelerator,
+        trial = !state.accelerated.automatic,
         offered = selectedModel(state)?.let { installer.offers(state.accelerated.accelerator, it) } == true,
         install = state.accelerated.install,
         pendingBytes = state.accelerated.pendingBytes,

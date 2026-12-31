@@ -341,6 +341,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 - 极致模型另有 NPU 和 GPU 两种运行库，都用 ggml 计算，共用一份 16 位权重。GPU 版经由手机自带的 OpenCL 驱动计算，需要 Android 12 和清单里的 `libOpenCL.so` 声明；对后端的修改见[人声分离](./research/vocal-separation.md)第 5.8 节。`KaraokeGpuCatalog` 列出支持的芯片，并固定运行库的大小和校验值。
 - NPU 和 GPU 打开前先记一次未完成，算完第一段才清掉。驱动让应用退出时，下次就改用 CPU；两种处理器各记各的。自动模式从不选 GPU。
 - GPU 运行库在每种驱动上第一次使用时，先算一段内置的声音，和随库附带的标准答案比较；差得太多就不用 GPU，改用 CPU。运行库内部的 OpenCL 错误都由它自己接住，返回失败，不会让应用退出。
+- 天玑 9300、9400、9500 的 NPU 由 `nvs-mtk-1` 运行库调用手机自带的 Neuron Adapter，不带联发科的文件，同样使用 16 位权重。第一次使用时在手机上编译网络，再和 CPU 的结果核对，对不上或太慢就不用；两次准备都没有完成也不再试。支持的芯片和校验值在 `KaraokeDimensityCatalog`，自动模式不选它。
 - 性能档位依据处理器和内存给出建议，播放中按实测速度、温度和省电模式调整。
 
 ### 自动对齐逐字歌词

@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">Dùng CPU. GPU còn thử nghiệm, chỉ dùng khi bạn chọn.</string>
     <string name="karaoke_compute_npu_desc">Chip chuyên cho AI. Nhanh và đỡ pin. Lỗi thì dùng CPU.</string>
     <string name="karaoke_compute_gpu_desc">Thử nghiệm. Dùng chip đồ họa (GPU). Lần đầu khởi động có thể hơi lâu. Lỗi thì dùng CPU.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">Dùng CPU. Chip AI (NPU) trên điện thoại này còn thử nghiệm, chỉ dùng khi bạn chọn.</string>
+    <string name="karaoke_compute_trial_npu_desc">Còn thử nghiệm trên điện thoại này. Dùng chip AI (NPU). Lần đầu khởi động mất vài phút. Lỗi thì dùng CPU.</string>
     <string name="karaoke_compute_cpu_desc">Chậm và tốn pin hơn. Chọn nếu chip AI gặp lỗi.</string>
     <string name="karaoke_compute_cpu_plain_desc">Bộ xử lý chính của điện thoại. Máy nào cũng dùng được.</string>
     <string name="karaoke_compute_cpu_missing">Chưa tải bản CPU nên vẫn dùng chip AI. Tải ở mục Mô hình.</string>

@@ -98,6 +98,7 @@ internal class KaraokeStream(
     private var chunkFrames = 0
     private var gains = MixGains.Unity
     private var holding = false
+    private var worthHolding = true
     private var holdStartedMs = HOLD_NOT_STARTED
     private var starved = false
     private var resumingFromAttenuation = false
@@ -253,8 +254,10 @@ internal class KaraokeStream(
     }
 
     /** 关闭后不再安排新的推理，已有的人声继续用来把响度淡回原声 */
-    fun setSeparating(enabled: Boolean) {
+    /** [vocalsComing] 为 false 表示几分钟内都不会有人声（网络还在手机上编译），开播和跳转不用等 */
+    fun setSeparating(enabled: Boolean, vocalsComing: Boolean = true) {
         synchronized(lock) {
+            worthHolding = vocalsComing
             if (separating == enabled) return
             separating = enabled
             if (!enabled) {
@@ -364,7 +367,7 @@ internal class KaraokeStream(
 
     private fun releaseHold(target: KaraokeMixTarget, vocalAhead: Int, nowMs: Long): Boolean {
         val missing = target.wet && !target.gains.isUniform && vocalAhead <= 0
-        if (missing) {
+        if (missing && worthHolding) {
             if (holdStartedMs == HOLD_NOT_STARTED) holdStartedMs = nowMs
             if (nowMs - holdStartedMs < target.holdTimeoutMs) return false
         }

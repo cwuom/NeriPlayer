@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">CPU를 사용합니다. GPU는 실험 단계라 직접 선택할 때만 사용합니다.</string>
     <string name="karaoke_compute_npu_desc">AI 전용 칩입니다. 더 빠르고 배터리를 아낍니다. 안 되면 CPU를 사용합니다.</string>
     <string name="karaoke_compute_gpu_desc">실험 기능입니다. 그래픽 칩(GPU)을 사용하며 처음 시작은 오래 걸릴 수 있습니다. 안 되면 CPU를 사용합니다.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">CPU를 사용합니다. 이 휴대폰의 AI 칩(NPU)은 실험 단계라 직접 선택할 때만 사용합니다.</string>
+    <string name="karaoke_compute_trial_npu_desc">이 휴대폰에서는 실험 기능입니다. AI 칩(NPU)을 사용하며 처음 시작은 몇 분 걸립니다. 안 되면 CPU를 사용합니다.</string>
     <string name="karaoke_compute_cpu_desc">더 느리고 배터리를 더 씁니다. AI 칩에 문제가 있으면 선택하세요.</string>
     <string name="karaoke_compute_cpu_plain_desc">휴대전화의 주 프로세서입니다. 모든 기기에서 작동합니다.</string>
     <string name="karaoke_compute_cpu_missing">CPU 버전이 없어 AI 칩을 계속 사용합니다. 모델에서 받으세요.</string>

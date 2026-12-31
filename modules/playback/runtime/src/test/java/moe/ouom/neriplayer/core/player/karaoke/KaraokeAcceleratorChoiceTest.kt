@@ -79,6 +79,19 @@ class KaraokeAcceleratorChoiceTest {
     }
 
     @Test
+    fun `an npu that is still on trial is used only when it was chosen`() {
+        val status = KaraokeAcceleratorStatus(NPU, automatic = false, installedIds = setOf("m"))
+
+        assertTrue(status.runs("m", KaraokeCompute.NPU, cpuIds = setOf("m")))
+        assertTrue(status.isPreferred(KaraokeCompute.NPU, available = true))
+        for (compute in listOf(KaraokeCompute.AUTO, KaraokeCompute.CPU)) {
+            assertFalse(status.runs("m", compute, cpuIds = emptySet()))
+            assertFalse(status.isPreferred(compute, available = true))
+            assertEquals(emptySet<String>(), status.usableIds(compute, cpuIds = emptySet()))
+        }
+    }
+
+    @Test
     fun `the choices and the accelerator they mean follow what the phone has`() {
         val both = setOf(NPU, GPU)
 

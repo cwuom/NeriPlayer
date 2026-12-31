@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorRuntime
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDimensityCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeGpuCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
@@ -209,8 +210,10 @@ class VocalResultCacheTest {
         assertNotEquals(key, vocalResultKey(model.copy(file = File("def-m.pte")), format, work(8), pcm))
         // 同一份权重在两种处理器上算出来的也略有差别
         val onNpu = model.copy(accelerated = accelerated(checkNotNull(KaraokeNpuCatalog.runtime("v81"))))
-        val onGpu = model.copy(accelerated = accelerated(checkNotNull(KaraokeGpuCatalog.runtimeFor(KaraokeDeviceProfile(List(8) { 4_000_000 }, 8, 16_000, "SM8450", "arm64-v8a"), sdk = 31))))
-        assertEquals(3, setOf(key, vocalResultKey(onNpu, format, work(8), pcm), vocalResultKey(onGpu, format, work(8), pcm)).size)
+        fun phone(chip: String) = KaraokeDeviceProfile(List(8) { 4_000_000 }, 8, 16_000, chip, "arm64-v8a")
+        val onGpu = model.copy(accelerated = accelerated(checkNotNull(KaraokeGpuCatalog.runtimeFor(phone("SM8450"), sdk = 31))))
+        val onDimensity = model.copy(accelerated = accelerated(checkNotNull(KaraokeDimensityCatalog.runtimeFor(phone("MT6991"), sdk = 31))))
+        assertEquals(4, (listOf(onNpu, onGpu, onDimensity).map { vocalResultKey(it, format, work(8), pcm) } + key).toSet().size)
         assertNotEquals(key, vocalResultKey(model.copy(layout = model.layout.copy(fftSize = 8_192)), format, work(8), pcm))
         val faster = checkNotNull(KaraokePcmFormat.of(48_000, 2, C.ENCODING_PCM_16BIT))
         assertNotEquals(key, vocalResultKey(model, faster, work(8), pcm))

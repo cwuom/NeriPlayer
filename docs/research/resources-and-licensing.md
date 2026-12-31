@@ -100,6 +100,7 @@
 | `nla-pron-v3.bin` | 同上 | 由现成词典整理 | `nla-pron-v1` 的来源，另加 ToJyutping 和 rime-cantonese 词表 | 各来源许可 |
 | `nvs-npu-2-v*.zip`、`nvs-npu-3-v*.zip` | `vocal-separation-v3`、`vocal-separation-v4` | 由 llama.cpp 源码（提交 `3c7ab9a`）编译并修改，使用高通 Hexagon SDK 6.7 编译器 | — | llama.cpp 部分为 MIT；SDK 工具受高通条款约束 |
 | `nvs-gpu-1-arm64-v8a.zip` | `vocal-separation-v4` | 由同一份 llama.cpp 源码编译，修改了 OpenCL 后端；不含高通的文件 | — | llama.cpp 部分为 MIT |
+| `nvs-mtk-1-arm64-v8a.zip` | `vocal-separation-v4` | 由本项目的代码和 llama.cpp 的 ggml 编译，调用手机自带的 Neuron Adapter；不含联发科的文件 | — | llama.cpp 部分为 MIT |
 
 两类模型使用的 FMA 曲目都有逐首署名表，随发布页提供：`nvs-p-v4-training-data.csv`、`nvs-p-v5-training-data.csv`、`nla-t-v2-training-data.csv` 和 `nla-v3-training-data.csv`，最后一份还列出所用的 MUSDB18 曲目。对齐模型的完整署名见第 3 版的 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)。
 

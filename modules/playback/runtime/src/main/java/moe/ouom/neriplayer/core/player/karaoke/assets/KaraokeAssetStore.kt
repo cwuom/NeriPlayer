@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.karaoke.assets
 
+import android.os.Build
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import java.io.File
@@ -11,6 +12,17 @@ private const val MANIFEST_FILE = "manifest.json"
 private const val PENDING_MANIFEST_FILE = "manifest.pending.json"
 private const val IMPORT_PREFIX = "import-"
 private const val PART_SUFFIX = ".part"
+// 和 neri-vocal-sep/mtk/session.h 里的命名一致
+private const val NETWORKS_PREFIX = "network-"
+private const val COMPILED_SUFFIX = ".bin"
+private const val REJECTED_SUFFIX = ".rejected"
+
+/** 每开始编译一次，原生代码就往里写一个字节，成功后删掉 */
+private const val TRYING_SUFFIX = ".trying"
+private const val MAX_UNFINISHED_SETUPS = 2L
+
+/** 没通过核对的记录，以及开了头还没有结果的记录 */
+private val SETUP_RECORD_SUFFIXES = listOf(REJECTED_SUFFIX, TRYING_SUFFIX)
 private const val RUNTIME_DIRECTORY = "runtime"
 
 /** 刚启动就开始导入时，新副本的修改时间可能和启动时刻几乎一样，留出余量才不会误删 */
@@ -20,6 +32,11 @@ private const val COPY_BUFFER_BYTES = 1 shl 16
 
 /** 卡拉 OK 和歌词对齐共用同一份 CPU 运行库，两边可能同时在装 */
 private val RuntimeInstallLock = Any()
+
+/** 这个文件夹里有没有编译好的网络；核对通过以后才会改成这个后缀 */
+internal fun hasCompiledNetwork(directory: File): Boolean = directory.filesEndingWith(COMPILED_SUFFIX).isNotEmpty()
+
+private fun File.filesEndingWith(suffix: String): List<File> = listFiles { file -> file.name.endsWith(suffix) }.orEmpty().toList()
 
 /** 这台设备上还能选的构建，顺序不变；在这台设备上载入失败过的不再选 */
 internal fun usableBuilds(parent: File, builds: List<KaraokeRuntimeBuild>): List<KaraokeRuntimeBuild> =
@@ -82,7 +99,9 @@ private fun isChanged(directory: File, libraries: List<KaraokeRuntimeLibrary>): 
  */
 internal class KaraokeAssetStore(
     private val root: File,
-    val catalog: KaraokeRuntimeCatalog = KaraokeRuntimeCatalog.device
+    val catalog: KaraokeRuntimeCatalog = KaraokeRuntimeCatalog.device,
+    /** 系统更新后，在手机上编译好的网络要重新编译 */
+    private val systemBuild: String = Build.FINGERPRINT.orEmpty()
 ) {
     private val modelsDirectory = File(root, "models")
     private val downloadsDirectory = File(root, "downloads")
@@ -173,6 +192,40 @@ internal class KaraokeAssetStore(
     fun isAcceleratorInstalled(runtime: KaraokeAcceleratorRuntime): Boolean =
         runtime.libraries.allIn(acceleratorDirectory(runtime))
 
+    /** [weights] 在这个系统版本上编译好的网络放在哪里；不用在手机上编译的运行库为 null */
+    fun networksDirectory(runtime: KaraokeAcceleratorRuntime, weights: KaraokeRemoteFile): File? =
+        runtime.setup?.let { File(acceleratorDirectory(runtime), NETWORKS_PREFIX + sha256Of("$systemBuild ${weights.sha256}".toByteArray()).take(16)) }
+
+    fun isCompiled(runtime: KaraokeAcceleratorRuntime, weights: KaraokeRemoteFile): Boolean =
+        networksDirectory(runtime, weights)?.let(::hasCompiledNetwork) == true
+
+    /** 编译好的网络占多少空间，包括正在写的 */
+    fun networkBytes(runtime: KaraokeAcceleratorRuntime, weights: KaraokeRemoteFile): Long =
+        networksDirectory(runtime, weights)?.listFiles().orEmpty().sumOf(File::length)
+
+    /** 删掉编译好的网络，只留下用 [weights] 编译的；离开权重或者系统更新以后它没有用 */
+    fun deleteNetworksExcept(runtime: KaraokeAcceleratorRuntime, weights: List<KaraokeRemoteFile>) {
+        val current = weights.map { networksDirectory(runtime, it) }
+        (networksOf(runtime) - current.toSet()).forEach { it?.deleteRecursively() }
+    }
+
+    /** 编译或核对到一半时应用被关掉，会留下预先占好空间的文件；正在编译时不能调用 */
+    fun deleteUnfinishedNetworks(runtime: KaraokeAcceleratorRuntime) =
+        networksOf(runtime).flatMap { it.filesEndingWith(PART_SUFFIX) }.forEach(File::delete)
+
+    /** 有没有“这台手机算不对”的记录；开了两次头都没有做完的，原生代码也不会再试 */
+    fun isRejected(runtime: KaraokeAcceleratorRuntime): Boolean = networksOf(runtime).any { directory ->
+        directory.filesEndingWith(REJECTED_SUFFIX).isNotEmpty() || directory.filesEndingWith(TRYING_SUFFIX).any { it.length() >= MAX_UNFINISHED_SETUPS }
+    }
+
+    /** 忘掉这个记录，下次重新编译再核对一遍 */
+    fun forgetRejection(runtime: KaraokeAcceleratorRuntime) = networksOf(runtime).forEach { directory ->
+        SETUP_RECORD_SUFFIXES.flatMap(directory::filesEndingWith).forEach(File::delete)
+    }
+
+    private fun networksOf(runtime: KaraokeAcceleratorRuntime): List<File> =
+        acceleratorDirectory(runtime).listFiles { file -> file.name.startsWith(NETWORKS_PREFIX) }.orEmpty().toList()
+
     private fun List<KaraokeRuntimeLibrary>.allIn(directory: File): Boolean = all { File(directory, it.fileName).isFile }
 
     /** 把校验通过的下载文件放到模型目录 */
@@ -259,7 +312,9 @@ internal class KaraokeAssetStore(
     fun deleteUnreferenced(downloads: List<KaraokeRemoteFile>) {
         val kept = downloads.map { partFile(it).name }.toSet()
         downloadsDirectory.listFiles { file -> file.name.endsWith(PART_SUFFIX) && file.name !in kept }?.forEach(File::delete)
-        val current = setOf(KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID, KaraokeGpuCatalog.RUNTIME_ID)
+        val current = setOf(
+            KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID, KaraokeDimensityCatalog.RUNTIME_ID, KaraokeGpuCatalog.RUNTIME_ID
+        )
         File(root, RUNTIME_DIRECTORY).listFiles { file -> file.isDirectory && file.name !in current }
             ?.forEach { it.deleteRecursively() }
     }

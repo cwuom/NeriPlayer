@@ -6,13 +6,13 @@
 
 | Item | Content |
 |---|---|
-| Document version | 1.2, 2026-12-29: GPU mode and its measurements on a phone added; 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
+| Document version | 1.3, 2026-12-29: Dimensity NPU added; 1.2, 2026-12-29: GPU mode and its measurements on a phone added; 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
 | First implemented | First commit authored 2026-12-17 04:47 (UTC+8), merged as `f1d501204` the same day at 13:38, [#973](https://github.com/cwuom/NeriPlayer/pull/973) |
 | Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | Training and evaluation code | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0; version 5.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) (all versions: [10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)) |
 | Main code | [`vocalsep/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/vocalsep), [`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | Author | cwuom; the network structure and pruning of the Ultra model come from musetric, see Section 5.4 |
-| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` and `nvs-npu-3`, GPU runtime `nvs-gpu-1`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (merged on 2026-12-22) |
+| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` and `nvs-npu-3`, Dimensity NPU runtime `nvs-mtk-1`, GPU runtime `nvs-gpu-1`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (merged on 2026-12-22) |
 
 ## 1. Abstract
 
@@ -79,7 +79,7 @@ flowchart LR
     B -->|take one window| C{Cache hit?}
     C -->|no| D[Reduce to 44.1 or 48 kHz<br/>loudness normalisation]
     D --> E[C++ STFT]
-    E --> F[Network<br/>CPU: ExecuTorch + XNNPACK<br/>NPU: ggml Hexagon<br/>GPU: ggml OpenCL]
+    E --> F[Network<br/>CPU: ExecuTorch + XNNPACK<br/>NPU: ggml Hexagon, Neuron Adapter on Dimensity<br/>GPU: ggml OpenCL]
     F --> G[Complex mask times spectrogram]
     G --> H[C++ iSTFT<br/>restore loudness]
     H --> I[Crossfade and join]
@@ -791,7 +791,7 @@ The final comparison prevents a gap immediately after the switch. Worked example
 
 #### Result cache
 
-Replaying a song requires no recomputation. The cache key is the first 20 bytes of a SHA-256 over the model file name (which contains the first 12 hexadecimal digits of the weight hash), the name of the weights file when the NPU or GPU is used, the identifier of the runtime when the GPU is used, the sample rate, the number of channels, the encoding, the number of valid frames, $N$, $H$, $F$, $T$, and the raw PCM of the window. The key contains no song metadata, and the cache files do not reveal which songs were played. The efficient and balanced settings use the same overlap, so windows keep their positions when switching between them and stored results remain valid. A seek changes the window start positions and therefore the window contents, so there are usually no cache hits after a seek.
+Replaying a song requires no recomputation. The cache key is the first 20 bytes of a SHA-256 over the model file name (which contains the first 12 hexadecimal digits of the weight hash), the name of the weights file when the NPU or GPU is used, the identifier of the runtime when the GPU or the Dimensity NPU is used, the sample rate, the number of channels, the encoding, the number of valid frames, $N$, $H$, $F$, $T$, and the raw PCM of the window. The key contains no song metadata, and the cache files do not reveal which songs were played. The efficient and balanced settings use the same overlap, so windows keep their positions when switching between them and stored results remain valid. A seek changes the window start positions and therefore the window contents, so there are usually no cache hits after a seek.
 
 Vocals are quantised with a step of 1/4096 and then compressed losslessly in the manner of FLAC. The file format is as follows.
 
@@ -1023,11 +1023,56 @@ One window was taken from each of the four songs; the differences were −59.2, 
 
 This mode has run on this one phone only. The drivers of other Adreno models may behave differently, and they are slower. The Snapdragon 8 Gen 1 and 8+ Gen 1, the chips that need this mode most, have not been tested. Auto therefore never uses the GPU; it runs only when the user selects it. A GPU failure is handled by the same rules as an NPU failure, and the two are counted separately.
 
+#### Dimensity NPU: the Neuron Adapter on the phone
+
+The NPU of the Dimensity 9300, 9400 and 9500 cannot use the Hexagon backend, so these phones could run the Ultra model only on the CPU. llama.cpp has no MediaTek backend. The MediaTek backend of ExecuTorch supports only the Dimensity 9300 and 9400 and needs closed-source libraries inside the app, which conflicts with GPL-3.0. The app therefore takes another path: it calls the NPU library that is part of the phone's system, `libneuronusdk_adapter.mtk.so` (Neuron Adapter). Its interface is almost the same as Android's NNAPI, and an ordinary app can open it after declaring it in the manifest. The app only opens this library at run time; it neither links nor distributes any file from MediaTek.
+
+The runtime `nvs-mtk-1-arm64-v8a.zip` has 642,821 bytes, is the same for all chips, and uses the same weights (`nvs-p-v5-f16.gguf`) and the same pre- and post-processing as the NPU and GPU modes. The network is defined in one place only: the runtime builds the same ggml graph and then replaces every operation by Neuron operations, all in 16-bit floating point. Three points of this translation need an explanation:
+
+- **Normalization runs twice.** It divides each row by its root mean square (RMS). The measured RMS of the rows is between 0.078 and 15.7, and single values reach 263, while the largest 16-bit floating-point number is 65,504, so squaring overflows for values above 256. The first pass therefore multiplies by 1/4 before it takes the mean square. The mean square is at least $2^{-14}$, the smallest normal 16-bit number, because some NPUs treat smaller numbers as 0. This floor makes quiet bands wrong, so the result is normalized once more; now every row has an RMS close to 1 and the floor no longer matters. With one pass only, the error against the CPU version was only 31 dB below the sound for a song without high frequencies, which means nearly every MP3, and only 4.6 dB below it for a pure tone.
+- **The angles of the rotary position embedding are computed in advance.** They depend only on the position. Stored as constants, they leave only multiplications and additions.
+- **Masked positions get −10,000** instead of negative infinity, which could produce NaN in the addition. After softmax both are 0.
+
+At first use the network is compiled on the phone and checked at once:
+
+```text
+open(model):
+  folder = system version + hash of the weights
+  a record says "wrong results" -> give up, use the CPU
+  a compiled network exists     -> load it
+  otherwise (on its own thread, while the original song plays):
+    compute one fixed piece of sound on the CPU as the reference
+    any operation is not supported -> record it and give up
+    two earlier attempts started and never finished -> give up
+    record a start, compile, write to a temporary file, load it back from that file
+    compute on the NPU: a piece of silence, the same piece, the same piece again
+    the error is not at least 30 dB below the sound, or not 25 dB below it in some block (1/16 of the frequencies x 1/8 of the time) -> record it and give up
+    the fastest run took more than half of the duration of the piece -> give up
+    give the temporary file its final name, remove the record of the start
+```
+
+The check is necessary. According to public reports, some Dimensity chips return wrong results without any error, for example [LiteRT #12804](https://github.com/google-ai-edge/LiteRT/issues/12804) (matrix multiplication on the MT6989) and [LiteRT-LM #4932](https://github.com/google-ai-edge/LiteRT-LM/issues/4932) (MT6993). The fixed piece has no frequencies above 16 kHz in its second half and is silent in its last eighth, because a loud piece with all frequencies does not reveal the normalization error described above. The silence at the beginning detects drivers that return an earlier result again. In normal use, NaN in the output turns the mode off at once and discards the compiled network. The compiled network is about as large as the weights and is deleted together with the model; after a system update it is compiled again. These records are removed when the user presses "Try again".
+
+**This mode has not run on any Dimensity phone.** The checks so far use two stand-ins, which offer the same functions as MediaTek's library and compute every operation on the CPU. Unless stated otherwise, the sound is the fixed piece described above:
+
+| Stand-in | Purpose | Error relative to the ggml CPU version |
+|---|---|---:|
+| Own implementation, 4 real songs, 7.7 seconds each | Rounds every step to 16-bit floating point | −48.7 to −60.0 dB |
+| The same, numbers below $2^{-14}$ become 0 | Imitates some NPUs | −49.8 to −59.6 dB |
+| Own implementation | Rounds every step to 16-bit floating point | −44.5 dB |
+| Own implementation, numbers below $2^{-14}$ become 0 | Imitates some NPUs | −39.2 dB |
+| Own implementation without the built-in GELU | Uses basic operations instead | −49.5 dB |
+| Own implementation with a deliberately wrong softmax | Tests whether the check catches errors | −0.1 dB, caught |
+| Own implementation that always returns its first result | The same | −13.3 dB, caught |
+| Android's own NNAPI reference | Emulator, Android 16; independent check of the types and meaning of all parameters | complete network; −36.4 to −48.3 dB for the masks of the 60 bands |
+
+The stand-ins show that the translation is correct and that half precision is enough. They do not show that a real chip supports every operation, and they say nothing about compile time, speed, memory or power. Auto therefore never uses this mode; it runs only when the user selects the NPU. One more known risk: on some Android 16 systems, apps are denied access to the NPU device ([LiteRT #7080](https://github.com/google-ai-edge/LiteRT/issues/7080)); the app then uses the CPU.
+
 ### 5.9 Downloads, processor choice and fallback
 
 The Ultra model has a CPU version and an NPU version in separate files: 109.2 MB for the CPU, and 210.4 MB for the NPU plus about 2 MB for the NPU runtime. As of 2026-12-21 the Standard model exists only as a CPU version. Initially the NPU version could be installed only after the CPU version, so phones that use the NPU downloaded about 109 MB that they never used. Since [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) was merged, either version suffices. See [`KaraokeAcceleratorChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeAcceleratorChoice.kt), [`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) and [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt). The ExecuTorch runtime package downloaded with a CPU version is determined by the rule of Section 5.8, and the estimate of the required download includes that package.
 
-The processor can be set to Auto, NPU, GPU or CPU, and only the choices the phone supports are shown. Auto and NPU are decided in the same way; when the GPU is selected, the rules below apply with GPU in place of NPU. There is one difference: files that were installed only for the GPU are never used while the GPU is not selected, and the CPU version has to be downloaded first. The name, size and hash of the GPU runtime are built into the app rather than listed in the manifest, because a change to the manifest requires all files to be released again.
+The processor can be set to Auto, NPU, GPU or CPU, and only the choices the phone supports are shown. Auto and NPU are decided in the same way; when the GPU is selected, the rules below apply with GPU in place of NPU. There are two differences: Auto never uses the GPU or the Dimensity NPU, and while they are not selected, files that were installed only for them are not used either, so the CPU version has to be downloaded first. The names, sizes and hashes of the runtimes for the GPU and the Dimensity NPU are built into the app rather than listed in the manifest, because a change to the manifest requires all files to be released again.
 
 ```text
 when "Download" is pressed:
@@ -1573,6 +1618,7 @@ The limitations concerning devices are as follows.
 
 - Only two flagship phones were measured. For mid-range phones there is only a user report for the standard model on a Dimensity 8100 (see Section 7.1), without measurement data. Each energy value rests on two rounds, and there are no data on heat during prolonged use.
 - The cause of the difference between 463 ms without a wake lock and 572 ms with a wake lock for the NPU on the OnePlus 15 has not been determined (Section 8.4).
+- The Dimensity NPU has not run on any Dimensity phone. Whether a real chip supports every operation, the compile time, the speed, the memory and the power consumption are all unknown (Section 5.8).
 - The GPU mode was measured only on the OnePlus 15 (Snapdragon 8 Elite Gen 5). It has not run on older chips such as the Snapdragon 8 Gen 1 (Section 5.8).
 - The NPU paths for v73 and v79 have not been verified on a phone; the new kernel of `nvs-npu-3` has been verified only on a OnePlus 15 (v81).
 - The SME package has been tested only on a OnePlus 15 and has not been run on a phone with SME2.
@@ -1644,6 +1690,7 @@ All times are UTC+8.
 | 2026-12-22 06:08 | `vocal-separation-v4` released, `nvs-p-v5` replaces `nvs-p-v4`, weights now under CC BY-NC-SA 4.0; `nvs-npu-3` and the SME package released at the same time |
 | 2026-12-22 | Training, evaluation, export and runtime code published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)); version 5.0.0 archived on Zenodo |
 | 2026-12-29 | GPU mode and the runtime `nvs-gpu-1` added, with speed, memory, energy and smoothness of the interface on the OnePlus 15 (#1322) |
+| 2026-12-29 | Dimensity NPU and the runtime `nvs-mtk-1` added (#1327) |
 
 ## 13. References
 

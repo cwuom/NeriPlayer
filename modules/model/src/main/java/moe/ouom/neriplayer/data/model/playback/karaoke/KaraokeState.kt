@@ -137,6 +137,8 @@ enum class KaraokeAcceleratorIssue {
 /** 现在的设置对应的那个加速处理器 */
 data class KaraokeAcceleratorState(
     val accelerator: KaraokeAccelerator = KaraokeAccelerator.NPU,
+    /** 还在试验，自动档不用它，只在选了它时才用 */
+    val trial: Boolean = false,
     /** 选中的模型能用它算 */
     val offered: Boolean = false,
     val install: KaraokeInstallState = KaraokeInstallState.NotInstalled,

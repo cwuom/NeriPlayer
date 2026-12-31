@@ -100,6 +100,7 @@ Models are not included in the APK; the app downloads them on demand or the user
 | `nla-pron-v3.bin` | Same | Compiled from existing dictionaries | The sources of `nla-pron-v1`, plus ToJyutping and the word list of rime-cantonese | The licence of each source |
 | `nvs-npu-2-v*.zip`, `nvs-npu-3-v*.zip` | `vocal-separation-v3`, `vocal-separation-v4` | Built from llama.cpp source (commit `3c7ab9a`) with changes, using the compiler of Qualcomm's Hexagon SDK 6.7 | — | MIT for the llama.cpp part; the SDK tools are subject to Qualcomm's terms |
 | `nvs-gpu-1-arm64-v8a.zip` | `vocal-separation-v4` | Built from the same llama.cpp source with a changed OpenCL backend; contains no files from Qualcomm | — | MIT for the llama.cpp part |
+| `nvs-mtk-1-arm64-v8a.zip` | `vocal-separation-v4` | Built from code of this project and the ggml part of llama.cpp; calls the Neuron Adapter that is part of the phone and contains no files from MediaTek | — | MIT for the llama.cpp part |
 
 The FMA tracks behind both kinds of models are credited one by one in files on the release pages: `nvs-p-v4-training-data.csv`, `nvs-p-v5-training-data.csv`, `nla-t-v2-training-data.csv` and `nla-v3-training-data.csv`. The last one also lists the MUSDB18 tracks used. The full credits of the alignment models are in the [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt) of version 3.
 

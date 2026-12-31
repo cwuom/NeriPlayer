@@ -35,6 +35,21 @@ class KaraokeAcceleratorRuntimeTest {
     }
 
     @Test
+    fun `dimensity 9300 to 9500 phones get one runtime that waits to be chosen`() {
+        val runtime = checkNotNull(KaraokeDimensityCatalog.runtimeFor(profile("MT6991"), ANDROID_12))
+        assertEquals(listOf("libnvsnpu.so"), runtime.libraries.map { it.fileName })
+        assertNotNull(runtime.archive)
+        assertNotNull(runtime.setup)
+        assertFalse(runtime.automatic)
+        // 加强版的型号后面带字母
+        for (chip in listOf("MT6989", "MT6989Z", "MT6993")) assertEquals(runtime, KaraokeDimensityCatalog.runtimeFor(profile(chip), ANDROID_12))
+        for (chip in listOf("MT6985", "MT6897", "SM8850", "")) assertNull(KaraokeDimensityCatalog.runtimeFor(profile(chip), ANDROID_12))
+        assertNull(KaraokeDimensityCatalog.runtimeFor(profile("MT6991"), ANDROID_12 - 1))
+        assertNull(KaraokeDimensityCatalog.runtimeFor(profile("MT6991", abi = null), ANDROID_12))
+        assertTrue(checkNotNull(KaraokeNpuCatalog.runtime("v81")).automatic)
+    }
+
+    @Test
     fun `the gpu runtime is offered to snapdragon 8 phones including those without a supported npu`() {
         val runtime = checkNotNull(KaraokeGpuCatalog.runtimeFor(profile("SM8450"), ANDROID_12))
         assertEquals(listOf("libnvsgpu.so"), runtime.libraries.map { it.fileName })

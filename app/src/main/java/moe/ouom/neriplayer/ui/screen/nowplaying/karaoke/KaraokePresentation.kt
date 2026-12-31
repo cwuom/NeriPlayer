@@ -120,8 +120,9 @@ internal fun karaokeComputeDescription(state: KaraokeUiState): Int {
         KaraokeCompute.CPU -> if (hasNpu) CoreCommonR.string.karaoke_compute_cpu_desc else CoreCommonR.string.karaoke_compute_cpu_plain_desc
         KaraokeCompute.AUTO, KaraokeCompute.NPU -> when {
             !hasNpu -> CoreCommonR.string.karaoke_compute_auto_cpu_desc
-            state.settings.compute == KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_compute_auto_desc
-            else -> KaraokeAccelerator.NPU.texts.description
+            state.settings.compute == KaraokeCompute.AUTO ->
+                if (state.hasTrialNpu) CoreCommonR.string.karaoke_compute_auto_trial_npu_desc else CoreCommonR.string.karaoke_compute_auto_desc
+            else -> if (state.hasTrialNpu) CoreCommonR.string.karaoke_compute_trial_npu_desc else KaraokeAccelerator.NPU.texts.description
         }
     }
 }
@@ -146,8 +147,13 @@ private val KaraokeUiState.wantsAccelerator: Boolean
     get() = when (settings.compute) {
         KaraokeCompute.CPU -> false
         KaraokeCompute.GPU -> accelerated.accelerator == KaraokeAccelerator.GPU
-        KaraokeCompute.AUTO, KaraokeCompute.NPU -> accelerated.accelerator == KaraokeAccelerator.NPU
+        KaraokeCompute.NPU -> accelerated.accelerator == KaraokeAccelerator.NPU
+        KaraokeCompute.AUTO -> accelerated.accelerator == KaraokeAccelerator.NPU && !accelerated.trial
     }
+
+/** 这台手机的 NPU 还在试验阶段 */
+private val KaraokeUiState.hasTrialNpu: Boolean
+    get() = accelerated.accelerator == KaraokeAccelerator.NPU && accelerated.trial
 
 /** 同一句话对两种加速处理器的说法 */
 internal class KaraokeAcceleratorTexts(
