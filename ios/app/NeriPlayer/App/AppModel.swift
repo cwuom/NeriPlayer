@@ -277,7 +277,7 @@ final class AppModel {
         let hasSong = core.player.current.song != nil
         switch command {
         // 等的时候又点了别的，或者按了暂停，这一下就过时了。暂停和收藏照样算
-        case _ where !isLatest && command != .pause && command != .favorite: break
+        case _ where !isLatest && ![.pause, .favorite, .like, .unlike].contains(command): break
         // 上次的列表还是读不出来时什么都不做，换成别的歌会把它盖掉
         case .toggle where !hasSong, .play where !hasSong: if !core.player.hasUnreadSession { await shuffleFavorites() }
         case .toggle: player.obey(player.togglePlay)
@@ -286,6 +286,7 @@ final class AppModel {
         case .next: player.obey(player.next)
         case .previous: player.obey(player.previous)
         case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }
+        case .like, .unlike: if let song = player.song, shown == nil || shown == song.key { try? await settle(song, isLiked: command == .like) }
         case .shuffleFavorites: await shuffleFavorites()
         }
         // 状态经过核心再回来要一小会儿
@@ -478,6 +479,9 @@ final class AppModel {
             downloads.add([song], wifiOnly: true)
         }
     }
+
+    /// 已经是这样就不动，再存一次会把它挪到歌单最前面。刚启动还没收到名单时不知道是不是，照样存
+    private func settle(_ song: Song, isLiked: Bool) async throws { if hearts == nil || isFavorite(song) != isLiked { try await setFavorite(song, isLiked) } }
 
     /// 在锁屏、控制中心或灵动岛上按的。暂停着的时候系统随时会把应用停住，要多留一会儿等它存好
     private func setFavoriteFromOutside(_ song: Song, _ wanted: Bool) {

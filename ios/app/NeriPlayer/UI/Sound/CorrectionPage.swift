@@ -273,13 +273,15 @@ private struct HeadphoneSearchPage: View {
     private func apply(_ item: Headphone) {
         applying = item.path
         // 下载的工夫可能换了耳机，结果还是给点的时候那一副
-        let output = app.sound.output
+        let request = app.sound.requestCorrection()
         Task {
             defer { applying = nil }
-            guard let text = try? await app.core.sound.correctionText(headphone: item) else {
+            let text = try? await app.core.sound.correctionText(headphone: item)
+            guard app.sound.isWanted(request) else { return }
+            guard let text else {
                 return app.show("未能获取有效的校正参数", symbol: "exclamationmark.triangle")
             }
-            if app.announce(app.sound.importCorrection(text, for: output)) { dismiss() }
+            if app.announce(app.sound.importCorrection(text, for: request.output)) { dismiss() }
         }
     }
 }

@@ -69,6 +69,11 @@ final class Router {
     /// 从外面打开过几次。短链接要联网才知道是什么，等的时候又点了别的，就不用再跳过去
     @ObservationIgnored var arrivals = 0
 
+    /// 现在停在哪里、上面盖着什么。等网络的时候用户自己去了别处，前后就不一样
+    var place: [AnyHashable] {
+        [tab, homePath, explorePath, libraryPath, settingsPath, playlistPath, showsPlayer, showsTogether, addingToPlaylist?.id, songSheet?.id, signingIn?.id]
+    }
+
     /// 现在这个标签里一层层打开的页面
     private var path: [Route] {
         get {
@@ -128,12 +133,19 @@ final class Router {
         if !showsPlayer {
             bottom.dismiss(animated: true)
         } else if keepsPlayer {
-            return
+            // 播放页留着，定时、音效这些盖在它上面的收起来，不然翻到了歌词也看不见
+            guard let player = bottom.presentedViewController, player.presentedViewController != nil else { return }
+            player.dismiss(animated: true)
+            return await Self.waitUntilClear(player)
         } else {
             showsPlayer = false
         }
-        // 正常半秒就收完了
-        for _ in 0..<30 where bottom.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+        await Self.waitUntilClear(bottom)
+    }
+
+    /// 正常半秒就收完了
+    private static func waitUntilClear(_ page: UIViewController) async {
+        for _ in 0..<30 where page.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func findSongs() {
