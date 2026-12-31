@@ -6,6 +6,8 @@ struct SyncPage: View {
     @Environment(AppModel.self) private var app
     @State private var connecting: SyncTarget?
     @State private var disconnecting: SyncConnection?
+    /// 从备份恢复来的仓库是公开的，还没问过用户
+    @State private var asksPublic: SyncConnection?
 
     var body: some View {
         Form {
@@ -31,6 +33,10 @@ struct SyncPage: View {
         .sheet(item: $connecting) { target in
             if target == .github { GitHubForm() } else { WebDavForm() }
         }
+        .publicRepositoryAlert(isPresented: .init(get: { asksPublic != nil }, set: { if !$0 { asksPublic = nil } })) { [asksPublic] in
+            guard let asksPublic else { return }
+            app.perform { try await app.core.sync.usePublicRepository(title: asksPublic.title) }
+        }
     }
 
     private func section(_ target: SyncTarget) -> some View {
@@ -43,6 +49,7 @@ struct SyncPage: View {
                         status(item).font(.footnote).foregroundStyle(item.trouble == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                     }
                 }
+                if item.trouble == .publicRepository { Button("仍然连接", role: .destructive) { asksPublic = item } }
                 Button { app.perform { try await app.core.sync.run(target: target) } } label: {
                     HStack {
                         Text("立即同步")
@@ -98,6 +105,16 @@ extension SyncTrouble {
         case .oldFormat: "云端还是旧版格式。请先把安卓或电脑版更新到最新，同步一次后再试"
         default: "同步没有成功，请稍后再试"
         }
+    }
+}
+
+private extension View {
+    /// 新连上的和从备份恢复来的问的是同一句
+    func publicRepositoryAlert(isPresented: Binding<Bool>, agree: @escaping () -> Void) -> some View {
+        alert("这个仓库是公开的", isPresented: isPresented) {
+            Button("取消", role: .cancel) {}
+            Button("仍然连接", role: .destructive, action: agree)
+        } message: { Text("谁都能看到你的歌单、收藏和播放记录。可以换一个仓库名，或者先去 GitHub 把它改成私有的。") }
     }
 }
 
@@ -182,10 +199,7 @@ private struct ConnectForm<Fields: View>: View {
                     if isConnecting { ProgressView() } else { Button("连接") { run() }.disabled(!canConnect) }
                 }
             }
-            .alert("这个仓库是公开的", isPresented: $asksPublic) {
-                Button("取消", role: .cancel) {}
-                Button("仍然连接", role: .destructive) { run(allowsPublic: true) }
-            } message: { Text("谁都能看到你的歌单、收藏和播放记录。可以换一个仓库名，或者先去 GitHub 把它改成私有的。") }
+            .publicRepositoryAlert(isPresented: $asksPublic) { run(allowsPublic: true) }
         }
         .interactiveDismissDisabled(isConnecting || hasInput)
         // 还没连上就关掉，等服务器回答了也不能再算数

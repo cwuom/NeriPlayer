@@ -320,6 +320,13 @@ class CloudSync internal constructor(
         refresh()
     }
 
+    /** 恢复来的仓库是公开的，用户看过提醒仍然要用。[title] 是当时问的那个，中间换过的不算 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun usePublicRepository(title: String) = guarded {
+        withContext(Dispatchers.Default) { engine.github.vet(title.substringBefore('/'), title.substringAfter('/')) }
+        run(SyncTarget.GITHUB)
+    }
+
     /** 立即同步；正在同步时排在后面 */
     @Throws(CancellationException::class)
     suspend fun run(target: SyncTarget) {
