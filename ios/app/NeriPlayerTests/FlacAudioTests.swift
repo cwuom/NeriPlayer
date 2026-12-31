@@ -51,16 +51,16 @@ struct FlacAudioTests {
         }
     }
 
-    /// 像只下载了几段那样去找一帧，返回解出来的声音和一共要了几次
-    private func fetch(_ block: Int, _ audio: FlacAudio, _ data: Data, _ have: inout IndexSet) -> (sound: Data, asks: Int) {
+    /// 像只下载了几段那样去找一帧，返回解出来的声音和一共要了几次。`ahead` 是不用猜的地方一次至少要多少
+    private func fetch(_ block: Int, _ audio: FlacAudio, _ data: Data, _ have: inout IndexSet, ahead: Int = 0) -> (sound: Data, asks: Int) {
         var asks = 0
         while true {
             let known = have
             func ready(_ from: Int64) -> Int64 { known.rangeView.first { $0.contains(Int(from)) }.map { Int64($0.upperBound) } ?? from }
             switch audio.place(of: block, ready: ready, read: { Data(data[Int($0)..<Int($0) + $1]) }) {
-            case .needs(let range, _):
+            case .needs(let range, let isGuess):
                 #expect(!range.isEmpty && ready(range.lowerBound) == range.lowerBound)
-                have.insert(integersIn: Int(range.lowerBound)..<Int(range.upperBound))
+                have.insert(integersIn: Int(range.lowerBound)..<(isGuess ? Int(range.upperBound) : min(data.count, max(Int(range.upperBound), Int(range.lowerBound) + ahead))))
                 asks += 1
             case .found(let range):
                 #expect(ready(range.lowerBound) >= range.lowerBound)
@@ -145,6 +145,19 @@ struct FlacAudioTests {
             #expect(fetch(audio.blockCount - 1, audio, marked, &have).sound == wanted(sound, audio, audio.blockCount - 1))
             let (made, asks) = fetch(middle, audio, marked, &have)
             #expect(made == wanted(sound, audio, middle) && asks <= 2)
+        }
+    }
+
+    /// 没有定位表、最后又跟着很大的封面：估的地方落在封面里，也不能从头下一遍
+    @Test(arguments: [16, 24]) func aBigTailIsNotTakenForSound(bits: Int) throws {
+        let (data, sound) = try song(bits: bits), marked = data + Data((0..<6 << 20).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 7) })
+        for back in [1, 40, 300] {
+            let audio = try reading(marked), block = audio.blockCount - back
+            var have = IndexSet()
+            // `StreamLoader` 也是一次至少要两兆
+            let (made, asks) = fetch(block, audio, marked, &have, ahead: 2 << 20)
+            #expect(made == wanted(sound, audio, block))
+            #expect(asks <= 12 && have.count < marked.count / 2, "\(asks) 次，\(have.count) / \(marked.count)")
         }
     }
 
