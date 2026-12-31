@@ -4,6 +4,7 @@ import SwiftUI
 /// 每天用了多少流量，缓存又省下了多少
 struct TrafficPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var days: [TrafficMeter.Day] = []
     @State private var span = 7
     @State private var asksClear = false
@@ -74,8 +75,9 @@ struct TrafficPage: View {
         .animation(Motion.gentle, value: span)
         .navigationTitle("流量统计")
         .navigationBarTitleDisplayMode(.inline)
-        // 边听边下时数字一直在涨，停在这一页也看得到
-        .task {
+        // 边听边下时数字一直在涨，停在这一页也看得到。锁着屏时不用看，切到后台时另外会存一次
+        .task(id: scenePhase == .background) {
+            guard scenePhase != .background else { return }
             while !Task.isCancelled {
                 app.saveTraffic()
                 let found = TrafficMeter.shared.snapshot()

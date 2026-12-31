@@ -127,6 +127,22 @@ import Testing
         try await app.local.delete([song])
     }
 
+    /// 停在流量统计页锁屏，不用一直刷新，回来时数字是新的
+    @Test func trafficIsNotRefreshedWhileLocked() async throws {
+        let stage = Stage(), window = try show(NavigationStack { TrafficPage() }, on: stage)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(3))
+        stage.phase = .background
+        try await Task.sleep(for: .milliseconds(500))
+        let left = picture(window)
+        TrafficMeter.shared.add(123 << 20, .playback)
+        try await Task.sleep(for: .seconds(3))
+        #expect(picture(window) == left)
+        stage.phase = .active
+        try await Task.sleep(for: .milliseconds(1_500))
+        #expect(picture(window) != left)
+    }
+
     /// 等的人只在有动静时醒，取消了马上走
     @Test func waitingWakesOnlyWhenSomethingChanged() async throws {
         var isStrained = true, checks = 0
