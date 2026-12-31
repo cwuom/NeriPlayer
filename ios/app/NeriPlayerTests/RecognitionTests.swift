@@ -1,6 +1,7 @@
 import AVFoundation
 import NeriCore
 import SwiftUI
+import Synchronization
 import Testing
 @testable import NeriPlayer
 
@@ -127,6 +128,42 @@ struct RecognitionTests {
             await closing.value
             #expect(session.category == .playback && session.categoryOptions.contains(.mixWithOthers) == mixes)
         }
+    }
+
+    /// 只记下有没有真的打开过
+    nonisolated private final class QuietRecording: Recording {
+        let starts = Mutex(0)
+        func start() async { starts.withLock { $0 += 1 } }
+        func abandon() {}
+        func stop() async {}
+    }
+
+    /// 系统换声音设置要一会儿，这时用户已经停了，麦克风就不能再打开
+    @MainActor @Test func stoppingWhileTheSystemIsSlowNeverOpensTheMicrophone() async throws {
+        let scratch = Scratch(), core = core(in: scratch.folder), recording = QuietRecording()
+        var isBeginning = false, ends = 0, gate: CheckedContinuation<Void, Never>?
+        let ear = SongEar(begin: {
+            isBeginning = true
+            await withCheckedContinuation { gate = $0 }
+            return nil
+        }, end: { ends += 1 }) { _, _ in recording }
+        core.recognition.attach(device: ear)
+        core.recognition.listen()
+        for _ in 0..<200 where !isBeginning { try await Task.sleep(for: .milliseconds(10)) }
+        core.recognition.stop()
+        try await Task.sleep(for: .milliseconds(100))
+        try #require(gate).resume()
+        for _ in 0..<200 where ends == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(recording.starts.withLock { $0 } == 0 && ends == 1)
+        // 再点一次照样能听
+        gate = nil
+        core.recognition.listen()
+        for _ in 0..<200 where gate == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(gate).resume()
+        for _ in 0..<200 where recording.starts.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(recording.starts.withLock { $0 } == 1)
+        core.recognition.stop()
+        for _ in 0..<200 where ends == 1 { try await Task.sleep(for: .milliseconds(10)) }
     }
 
     private func core(in folder: URL) -> MusicCore {
