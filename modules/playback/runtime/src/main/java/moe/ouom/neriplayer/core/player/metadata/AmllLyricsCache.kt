@@ -3,12 +3,12 @@ package moe.ouom.neriplayer.core.player.metadata
 import android.os.SystemClock
 import androidx.collection.LruCache
 import java.util.concurrent.TimeUnit
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsRepository
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsResolver
 
@@ -43,9 +43,9 @@ internal class AmllLyricsCache(private val elapsedMs: () -> Long = SystemClock::
             return cached.lyrics
         }
         misses[key]?.takeIf { elapsedMs() - it.atMs < MISS_LIFETIME_MS }?.let { miss ->
-            return if (miss.hasFailed) LyricLoadFailure.note(instead = emptyList()) else emptyList()
+            return if (miss.hasFailed) LoadFailure.note(instead = emptyList()) else emptyList()
         }
-        val lookup = LyricLoadFailure.attempt {
+        val lookup = LoadFailure.attempt {
             AmllLyricsResolver.loadRawByMetadata(
                 trackName = song.name,
                 artistName = song.artist,

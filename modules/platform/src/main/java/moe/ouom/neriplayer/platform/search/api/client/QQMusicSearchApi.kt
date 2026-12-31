@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.platform.search.api.NativeLyricSearchApi
 import moe.ouom.neriplayer.platform.search.api.codec.decodeQQMusicLyricPayload
 import moe.ouom.neriplayer.platform.search.api.codec.stripUntranslatedPlaceholderLines
@@ -218,7 +218,7 @@ class QQMusicSearchApi(
             throw error
         } catch (error: Exception) {
             NPLogger.e(TAG, "获取QQ音乐歌词失败: songMid=$songMid", error)
-            LyricLoadFailure.note(instead = Pair(null, null))
+            LoadFailure.note(instead = Pair(null, null))
         }
     }
 
