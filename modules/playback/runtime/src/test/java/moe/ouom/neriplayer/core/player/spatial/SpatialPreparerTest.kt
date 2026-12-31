@@ -61,7 +61,7 @@ class SpatialPreparerTest {
         assertEquals("the last odd frame counts", 40_001, built.mix.size / 2)
         assertEquals(built.mix.size, built.voice.size)
         // 慢慢升高的那段降采样之后还是一样
-        assertEquals(left(40_000), built.mix[20_000 * 2], 1e-2f)
+        assertEquals(left(40_100), built.mix[20_050 * 2], 1e-2f)
     }
 
     @Test
