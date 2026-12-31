@@ -56,6 +56,7 @@ final class AppModel {
     @ObservationIgnored let mods: ModsModel
     @ObservationIgnored let servers: ServersModel
     @ObservationIgnored let awake: ScreenAwake
+    @ObservationIgnored let wakeup: Wakeup
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
@@ -142,10 +143,12 @@ final class AppModel {
         settings = AppSettings()
         // 任何连接建立之前
         NetworkRoute.apply(settings.network)
+        let wakeup = Wakeup()
+        self.wakeup = wakeup
         cache = StreamCache(
             directory: URL.cachesDirectory.appending(path: "streams", directoryHint: .isDirectory),
             limitBytes: settings.cacheLimitBytes
-        )
+        ) { Task { @MainActor in wakeup.ring() } }
         core = Self.sharedCore
         core.keptAudio.files = CachedAudio(cache)
         // 读歌词和写文件要等同一次扫描登记完路径
@@ -155,15 +158,18 @@ final class AppModel {
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
         awake = ScreenAwake { [player] in player.isAdvancing }
-        player.trackObservers.append { [awake] in awake.update() }
-        insights = InsightRunner(core: core, player: player, cache: cache, local: local)
+        player.trackObservers.append { [awake, wakeup] in
+            awake.update()
+            wakeup.ring()
+        }
+        insights = InsightRunner(core: core, player: player, cache: cache, local: local, wakeup: wakeup)
         lyrics = LyricsModel(core: core, player: player, settings: settings, local: local)
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
         settings.insight.apply(to: core.insights)
         core.comments.useGuard(guard: CommentGuard())
-        aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache) { [bridge] in bridge.sound(of: $0) }
+        aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache, wakeup: wakeup) { [bridge] in bridge.sound(of: $0) }
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
@@ -343,6 +349,7 @@ final class AppModel {
         bridge.onDetails = { [weak self] details in
             guard let self else { return }
             player.details = details
+            wakeup.ring()
             if let song = player.song { core.mods.device.soundRead(song: song, codec: details.codec, sampleRateHz: Int32(details.sampleRate), bitDepth: Int32(details.bits)) }
         }
         bridge.onBlocked = { [weak self] in
@@ -495,6 +502,7 @@ final class AppModel {
         }
         applyPlayback(reload: false)
         aligner.set(isOnCellular: cellular)
+        wakeup.ring()
         downloads.networkChanged(online: online, cellular: cellular)
         if online {
             core.player.onNetworkAvailable()

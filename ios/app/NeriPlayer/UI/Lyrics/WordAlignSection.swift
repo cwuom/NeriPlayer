@@ -55,6 +55,7 @@ struct WordAlignSection: View {
         case .idle: ready
         case .waiting: "等歌曲加载好后开始"
         case .loading: "正在加载歌曲"
+        case .resting: "低电量模式或机身发热，好了再听"
         case .listening(let part): "正在听这首歌 \(Int(part * 100))%"
         case .done(let lines, let total, .added): "\(total) 行里有 \(lines) 行已对上"
         case .done(let lines, let total, .replaced): "已按歌声校准，\(total) 行里换了 \(lines) 行"

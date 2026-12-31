@@ -12,16 +12,18 @@ final class InsightRunner {
     private let local: LocalLibrary
     private let player: PlayerModel
     private let cache: StreamCache
+    private let wakeup: Wakeup
     private var task: Task<Void, Never>?
     private var current: String?
     /// 还没开始放时，已经把存着的结论拿出来过的那一首
     private var shown: String?
 
-    init(core: MusicCore, player: PlayerModel, cache: StreamCache, local: LocalLibrary) {
+    init(core: MusicCore, player: PlayerModel, cache: StreamCache, local: LocalLibrary, wakeup: Wakeup) {
         self.core = core
         self.local = local
         self.player = player
         self.cache = cache
+        self.wakeup = wakeup
         player.trackObservers.append { [weak self] in self?.update() }
     }
 
@@ -99,15 +101,13 @@ final class InsightRunner {
 
     /// 本地和下载的歌直接有文件；在线播放的等缓存收全，收不全就算了，不为分析多花流量
     private func wholeFile(_ stream: ResolvedStream) async -> URL? {
-        while !Task.isCancelled {
-            let process = ProcessInfo.processInfo
-            if !process.isLowPowerModeEnabled, process.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue {
-                if stream.isLocalFile { return URL(filePath: stream.url) }
-                if let file = cache.completeFile(key: stream.cacheKey) { return file }
-            }
-            try? await Task.sleep(for: .seconds(8))
+        var file: URL?
+        try? await wakeup.until {
+            guard !wakeup.isStrained else { return false }
+            file = stream.isLocalFile ? URL(filePath: stream.url) : cache.completeFile(key: stream.cacheKey)
+            return file != nil
         }
-        return nil
+        return file
     }
 
     /// 一边解码一边送进分析器，内存里始终只有一小块
