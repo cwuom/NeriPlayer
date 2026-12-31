@@ -486,6 +486,32 @@ struct DownloadTests {
         queue.cancelAll()
     }
 
+    /// 单 P 视频有带分 P 和不带的两种编号，下过一种就算下过了
+    @Test func aVideoDownloadedUnderItsOtherNumberIsNotDownloadedAgain() async throws {
+        func video(part: Int64, length: Int64) -> Song {
+            Song(
+                platform: .bilibili, id: "BV1test00001", title: "视频", artist: "", album: "", durationMs: length, coverUrl: nil, artists: [], albumId: nil,
+                partId: part, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+            )
+        }
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let saved = video(part: 11, length: 212_000), found = video(part: 0, length: 213_000), longer = video(part: 0, length: 900_000)
+        let file = DownloadManager.folder.appending(path: "test-\(UUID().uuidString).m4a")
+        try Data(repeating: 1, count: 64).write(to: file)
+        try await app.core.saveDownload(record: DownloadRecord(song: saved, fileName: file.lastPathComponent, sizeBytes: 64, mimeType: nil, quality: nil))
+        let queue = await manager(Transfers(), settings: AppSettings(store: store))
+        #expect(queue.isDownloaded(saved) && queue.isDownloaded(found) && !queue.isDownloaded(longer))
+        queue.add([found])
+        #expect(queue.pending.isEmpty)
+        try await queue.delete(found)
+        #expect(!FileManager.default.fileExists(atPath: file.path) && !queue.isDownloaded(saved))
+        #expect(try await app.core.downloads().allSatisfy { $0.song.id != saved.id })
+        queue.add([found])
+        #expect(queue.pending.count == 1)
+        queue.cancelAll()
+    }
+
     /// 编号跟着任务交给系统，重启以后还认得；旧版本交出去的没有编号，也读得出来
     @Test func theAttemptIsKeptWithTheTask() throws {
         let job = DownloadJob(key: "k", song: "s", fileName: "a.mp3", attempt: UUID())

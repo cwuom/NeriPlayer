@@ -42,6 +42,8 @@ final class DownloadManager {
     private(set) var round = Round()
     @ObservationIgnored private var failures: [(song: Song, kind: ErrorKind)] = []
     private(set) var downloadedKeys: Set<String> = []
+    /// 下载好的 B 站视频，键是视频的编号
+    @ObservationIgnored private var videos: [String: [Song]] = [:]
 
     @ObservationIgnored private let core: MusicCore
     @ObservationIgnored private let settings: AppSettings
@@ -117,7 +119,19 @@ final class DownloadManager {
     }
 
     func state(of song: Song) -> State? { pending.first { $0.id == song.key }?.state }
-    func isDownloaded(_ song: Song) -> Bool { downloadedKeys.contains(song.key) }
+    func isDownloaded(_ song: Song) -> Bool { downloadedKey(of: song) != nil }
+
+    /// 下载记录里它的键。单 P 视频有带分 P 和不带的两种编号，认法和播放时找文件的一样
+    private func downloadedKey(of song: Song) -> String? {
+        if downloadedKeys.contains(song.key) { return song.key }
+        guard song.platform == .bilibili, let same = videos[song.id]?.filter({ $0.isSameVideo(other: song) }), same.count == 1 else { return nil }
+        return same[0].key
+    }
+
+    private func setDownloaded(_ songs: [Song]) {
+        videos = Dictionary(grouping: songs.filter { $0.platform == .bilibili }, by: \.id)
+        downloadedKeys = Set(songs.map(\.key))
+    }
 
     /// 启动时调用：接回系统里还在跑的任务，再继续排队的
     func restore() async {
@@ -127,7 +141,7 @@ final class DownloadManager {
         let saved = (try? Data(contentsOf: pendingFile)).flatMap { try? JSONDecoder().decode([SavedEntry].self, from: $0) } ?? []
         let added = Set(pending.map(\.id))
         pending = saved.compactMap { item -> Entry? in
-            guard let song = core.decodeSong(text: item.song), !downloadedKeys.contains(song.key), !added.contains(song.key) else { return nil }
+            guard let song = core.decodeSong(text: item.song), !isDownloaded(song), !added.contains(song.key) else { return nil }
             // 要会员、没版权这类原因重启也不会变，留在列表里等用户自己重试
             let failure = item.failure.flatMap { name in ErrorKind.entries.first { $0.name == name } }
             let state: State = running.contains(song.key) ? .running(0) : failure.map { .failed($0) } ?? .waiting
@@ -165,19 +179,17 @@ final class DownloadManager {
         guard let records = try? await core.downloads() else { return }
         // 下载不进备份，换手机恢复后只剩记录；清掉它们，歌就会照常在线播放
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path) else {
-            downloadedKeys = Set(records.map(\.song.key))
-            return
+            return setDownloaded(records.map(\.song))
         }
         let present = Set(files)
         // 先更新再清记录：清的时候可能又下好了一首
-        downloadedKeys = Set(records.filter { present.contains($0.fileName) }.map(\.song.key))
+        setDownloaded(records.filter { present.contains($0.fileName) }.map(\.song))
         for record in records where !present.contains(record.fileName) { try? await core.removeDownload(key: record.song.key) }
     }
 
     func add(_ songs: [Song], wifiOnly: Bool = false) {
-        let known = Set(pending.map(\.id)).union(downloadedKeys)
-        var seen = known
-        let fresh = core.originals(songs: songs.filter { $0.canDownload && seen.insert($0.key).inserted })
+        var seen = Set(pending.map(\.id))
+        let fresh = core.originals(songs: songs.filter { $0.canDownload && !isDownloaded($0) && seen.insert($0.key).inserted })
         if core.mods.downloads.asks, !fresh.isEmpty { Task { await ask(about: fresh, wifiOnly: wifiOnly) } } else { enqueue(fresh, wifiOnly: wifiOnly) }
         if !wifiOnly { wake(Set(songs.map(\.key))) }
         save()
@@ -214,8 +226,8 @@ final class DownloadManager {
         let allowed = (try? await core.mods.downloads.allowed(wanted: songs)) ?? songs
         // 等回答的工夫，用户可能已经全部取消，或者又点了一次
         guard turn == clearances else { return 0 }
-        let known = Set(pending.map(\.id)).union(downloadedKeys)
-        let fresh = allowed.filter { !known.contains($0.key) }
+        let known = Set(pending.map(\.id))
+        let fresh = allowed.filter { !known.contains($0.key) && !isDownloaded($0) }
         enqueue(fresh, wifiOnly: wifiOnly)
         save()
         startNext()
@@ -298,13 +310,15 @@ final class DownloadManager {
     }
 
     func delete(_ song: Song) async throws {
-        let record = try await core.downloads().first { $0.song.key == song.key }
+        let key = downloadedKey(of: song) ?? song.key
+        let record = try await core.downloads().first { $0.song.key == key }
         if let record {
             try LocalScanner.remove(Self.folder.appending(path: record.fileName))
         }
-        try await core.removeDownload(key: song.key)
-        downloadedKeys.remove(song.key)
-        untagged.remove(song.key)
+        try await core.removeDownload(key: key)
+        videos[song.id]?.removeAll { $0.key == key }
+        downloadedKeys.remove(key)
+        untagged.remove(key)
         if let cover = song.coverUrl, let left = try? await core.downloads(), !left.contains(where: { $0.song.coverUrl == cover }) { OfflineCovers.remove(cover) }
     }
 
@@ -569,6 +583,7 @@ final class DownloadManager {
         names[job.key] = nil
         renewed.remove(job.key)
         Self.log.notice("saved \(bytes) bytes, \(job.quality ?? "-", privacy: .public)")
+        if song.platform == .bilibili { videos[song.id] = (videos[song.id] ?? []).filter { $0.key != song.key } + [song] }
         downloadedKeys.insert(job.key)
         untagged.insert(job.key)
         core.mods.downloads.finished(song: song)
@@ -593,7 +608,7 @@ final class DownloadManager {
             let url = Self.folder.appending(path: fileName)
             do {
                 if let bytes = try await Self.tag(url, fields, cover) {
-                    try? await core.setDownloadSize(key: song.key, bytes: bytes)
+                    try? await core.setDownloadSize(song: song, bytes: bytes)
                     resizes += 1
                 }
             } catch AudioTags.Problem.damaged {

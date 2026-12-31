@@ -1270,7 +1270,7 @@ class MusicCore internal constructor(
 
     /** 写进标签和封面后文件变大了 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun setDownloadSize(key: String, bytes: Long) = guarded { library.setDownloadSize(key, bytes) }
+    suspend fun setDownloadSize(song: Song, bytes: Long) = guarded { library.setDownloadSize(song, bytes) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun removeDownload(key: String) = guarded { library.removeDownload(key) }

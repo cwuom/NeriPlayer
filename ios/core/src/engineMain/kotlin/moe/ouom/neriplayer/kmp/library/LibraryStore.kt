@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.kmp.library
 
 import androidx.sqlite.SQLiteStatement
-import kotlin.math.abs
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -588,10 +587,6 @@ internal class LibraryStore(private val context: LibraryContext) {
         }.toMap()
     }
 
-    /** 一个写着是哪一 P、一个没写。断网时问不了有几 P，看长度：和整个视频一样长，就是只有这一 P */
-    private fun Song.isSameVideo(other: Song): Boolean = platform == other.platform && id == other.id && (partId == 0L) != (other.partId == 0L) &&
-        durationMs > 0 && other.durationMs > 0 && abs(durationMs - other.durationMs) <= SAME_LENGTH_MS
-
     private fun Database.Session.downloadsWhere(condition: String, value: String): List<DownloadRecord> = query(
         "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d JOIN songs s ON s.song_key = d.song_key WHERE $condition",
         value, map = ::readDownload
@@ -608,7 +603,9 @@ internal class LibraryStore(private val context: LibraryContext) {
         }
     }
 
-    suspend fun setDownloadSize(key: String, bytes: Long) {
+    suspend fun setDownloadSize(song: Song, bytes: Long) {
+        // 记录里可能是同一个视频的另一种编号
+        val key = download(song)?.song?.key ?: return
         context.change { execute("UPDATE downloads SET size_bytes = ? WHERE song_key = ?", bytes, key) }
     }
 
@@ -675,7 +672,6 @@ internal class LibraryStore(private val context: LibraryContext) {
         const val COVER_CANDIDATES = 12
         const val MAX_SEARCHES = 20
         const val MAX_ARGUMENTS = 500
-        const val SAME_LENGTH_MS = 2_000L
         const val KEY_HIDDEN = "hidden_files"
         const val LOCAL_PREFIX = "local:"
         val COPY_NUMBER = Regex("""([\s_-]+[(（]?|[(（])(\d{1,2}|副本|copy)[)）]?$""", RegexOption.IGNORE_CASE)
