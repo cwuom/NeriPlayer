@@ -107,6 +107,7 @@ import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberBiliJumpTarget
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
@@ -486,9 +487,8 @@ fun BiliPlaylistDetailScreen(
                         if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
 
-                    // 合集一次只取十几个，上次放的可能还没取到，这时不能跳到更早放过的那个
                     AutoScrollToLastPlayedOnce(
-                        listState, lastPlayed.takeIf { !ui.hasMore }, allSongItems,
+                        listState, rememberBiliJumpTarget(allSongItems, ui.videos.firstOrNull()?.uploader, lastPlayed, ui.hasMore), allSongItems,
                         itemsBefore = 2, scrollKey = playlist.mediaId,
                         searching = searchQuery.isNotBlank(), refreshing = ui.loading || !arranged.settled
                     )

@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.testing.emptyPlayHistory
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.util.format.formatDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -315,13 +316,49 @@ class LastPlayedSongTest {
         assertEquals("a new page of songs does not pull it away", 0, firstShown())
     }
 
+    private fun video(aid: Long, bvid: String? = null, cid: Long? = null, author: String = "Uploader") = SongItem(
+        aid, "Video $aid", author, buildBiliSongAlbum(cid, bvid), 0L, 3_600_000L, null,
+        channelId = "bilibili", audioId = aid.toString(), subAudioId = cid?.toString()
+    )
+
+    @Test
+    fun `only a video of somebody else is certain not to come later`() {
+        assertTrue(video(170099L).mayBeFrom("Uploader"))
+        assertTrue("renamed by the user", video(170099L).copy(artist = "New name", originalArtist = "Uploader").mayBeFrom("Uploader"))
+        assertTrue("a part takes its author from the title", video(170099L, cid = 7L, author = "Singer").mayBeFrom("Uploader"))
+        assertFalse(video(170099L, author = "Somebody else").mayBeFrom("Uploader"))
+        assertFalse("a song from another place", songs[3].copy(artist = "Uploader").mayBeFrom("Uploader"))
+    }
+
+    @Test
+    fun `an unfinished collection opens at the last video only when it is certain`() {
+        val history = emptyPlayHistory()
+        val rows = List(12) { video(170001L + it) }
+        var hasMore by mutableStateOf(true)
+        var target: LastPlayedSong? = null
+        rule.setContent {
+            MaterialTheme {
+                val loaded = rememberLastPlayedSong(rows, playing = null, rowKey = SongItem::biliVideoNumberOrNull)
+                target = rememberBiliJumpTarget(rows, "Uploader", loaded, hasMore)
+            }
+        }
+        var time = 0L
+        fun play(song: SongItem, name: String, expected: SongItem?) {
+            history.record(song, now = ++time * 1_000L)
+            rule.waitUntil(name, WAIT_MS) { history.historyFlow.value.first().playedAt == time * 1_000L && target?.stableKey == expected?.stableKey() }
+        }
+        play(rows[9], "a loaded video", expected = rows[9])
+        play(video(170099L), "another video of the uploader may come later", expected = null)
+        play(rows[7], "a loaded one again", expected = rows[7])
+        play(video(180001L, author = "Somebody else"), "a video of somebody else changes nothing", expected = rows[7])
+        play(video(180002L, cid = 7L, author = "From the title"), "a part does not say whose it is", expected = null)
+        rule.runOnIdle { hasMore = false }
+        rule.waitUntil("everything is loaded", WAIT_MS) { target?.stableKey == rows[7].stableKey() }
+    }
+
     @Test
     fun `a part of a video marks the row of the whole video`() {
         val history = emptyPlayHistory()
-        fun video(aid: Long, bvid: String? = null, cid: Long? = null) = SongItem(
-            aid, "Video $aid", "Uploader", buildBiliSongAlbum(cid, bvid), 0L, 3_600_000L, null,
-            channelId = "bilibili", audioId = aid.toString(), subAudioId = cid?.toString()
-        )
         val rows = listOf(video(170002L), video(170001L, "BV17x411w7KC"), video(170003L))
         var playing by mutableStateOf<SongItem?>(null)
         var mark: LastPlayedSong? = null
