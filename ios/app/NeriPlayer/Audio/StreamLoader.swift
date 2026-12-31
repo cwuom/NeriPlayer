@@ -161,10 +161,13 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// 这里和整个地址，哪个更不行算哪个
     private func failures(_ from: Int64) -> Int { max(setbacks[from]?.count ?? 0, lastSetback.flatMap { setbacks[$0]?.count } ?? 0) }
 
-    private func isStuck(_ from: Int64) -> Bool { failures(from) >= 5 }
+    private func isStuck(_ from: Int64) -> Bool { failures(from) >= 5 && !isOnTheWay(from) }
 
-    /// 要不来的几处，已经从别的路来了的不算
-    private var stuck: [Int64] { setbacks.filter { $1.count >= 5 }.keys.filter { entry?.info.ranges.contiguousEnd(from: $0) == $0 } }
+    /// 正从头收整个文件，已经有新的来了，后面这些早晚会收到。中途断了的话，照以前要不来的次数算
+    private func isOnTheWay(_ from: Int64) -> Bool { head.isWholeFile && head.task != nil && lastSetback == nil && from >= head.offset }
+
+    /// 要不来的几处，已经从别的路来了的、正在路上的不算
+    private var stuck: [Int64] { setbacks.filter { $1.count >= 5 }.keys.filter { entry?.info.ranges.contiguousEnd(from: $0) == $0 && !isOnTheWay($0) } }
 
     /// 存着的读不出来，再等也没有
     var isUnreadable: Bool { cache.queue.sync { isDamaged } }
