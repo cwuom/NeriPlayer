@@ -44,6 +44,7 @@ private const val THEME_FORCE_DARK_KEY = "force_dark"
 private const val THEME_FOLLOW_SYSTEM_DARK_KEY = "follow_system_dark"
 private const val THEME_UI_STYLE_KEY = "ui_style"
 private const val THEME_CUSTOM_FONT_PATH_KEY = "custom_font_path"
+private const val THEME_CUSTOM_FONT_NAME_KEY = "custom_font_name"
 private val themeSnapshotWarmupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 fun readThemePreferenceSnapshotSync(context: Context): ThemePreferenceSnapshot {
@@ -62,7 +63,8 @@ fun readThemePreferenceSnapshotSync(context: Context): ThemePreferenceSnapshot {
                 forceDark = prefs[SettingsKeys.FORCE_DARK] ?: false,
                 followSystemDark = prefs[SettingsKeys.FOLLOW_SYSTEM_DARK] ?: true,
                 uiStyle = UiStyle.fromStorage(prefs[SettingsKeys.UI_STYLE]),
-                customFontPath = prefs[SettingsKeys.CUSTOM_FONT_PATH]?.takeIf { it.isNotBlank() }
+                customFontPath = prefs[SettingsKeys.CUSTOM_FONT_PATH]?.takeIf { it.isNotBlank() },
+                customFontName = prefs[SettingsKeys.CUSTOM_FONT_NAME]?.takeIf { it.isNotBlank() }
             )
         }
     }.logFailure("ThemeSnapshot") { "Failed to load theme settings, caching the default theme" }.getOrElse {
@@ -82,7 +84,8 @@ private fun warmThemePreferenceSnapshot(context: Context) {
                 forceDark = prefs[SettingsKeys.FORCE_DARK] ?: false,
                 followSystemDark = prefs[SettingsKeys.FOLLOW_SYSTEM_DARK] ?: true,
                 uiStyle = UiStyle.fromStorage(prefs[SettingsKeys.UI_STYLE]),
-                customFontPath = prefs[SettingsKeys.CUSTOM_FONT_PATH]?.takeIf { it.isNotBlank() }
+                customFontPath = prefs[SettingsKeys.CUSTOM_FONT_PATH]?.takeIf { it.isNotBlank() },
+                customFontName = prefs[SettingsKeys.CUSTOM_FONT_NAME]?.takeIf { it.isNotBlank() }
             )
         }.logFailure("ThemeSnapshot") { "Failed to warm theme settings, keeping the default theme" }.onSuccess { snapshot ->
             persistThemePreferenceSnapshot(appContext, snapshot)
@@ -101,18 +104,30 @@ fun persistThemePreferenceSnapshot(
         putString(THEME_UI_STYLE_KEY, snapshot.uiStyle.storageValue)
         if (snapshot.customFontPath.isNullOrBlank()) {
             remove(THEME_CUSTOM_FONT_PATH_KEY)
+            remove(THEME_CUSTOM_FONT_NAME_KEY)
         } else {
             putString(THEME_CUSTOM_FONT_PATH_KEY, snapshot.customFontPath)
+            if (snapshot.customFontName.isNullOrBlank()) {
+                remove(THEME_CUSTOM_FONT_NAME_KEY)
+            } else {
+                putString(THEME_CUSTOM_FONT_NAME_KEY, snapshot.customFontName)
+            }
         }
     }
 }
 
-internal fun persistThemeCustomFontPath(context: Context, path: String?) {
+internal fun persistThemeCustomFont(context: Context, path: String?, displayName: String? = null) {
     context.getSharedPreferences(THEME_SNAPSHOT_PREFS, Context.MODE_PRIVATE).edit {
         if (path.isNullOrBlank()) {
             remove(THEME_CUSTOM_FONT_PATH_KEY)
+            remove(THEME_CUSTOM_FONT_NAME_KEY)
         } else {
             putString(THEME_CUSTOM_FONT_PATH_KEY, path)
+            if (displayName.isNullOrBlank()) {
+                remove(THEME_CUSTOM_FONT_NAME_KEY)
+            } else {
+                putString(THEME_CUSTOM_FONT_NAME_KEY, displayName)
+            }
         }
     }
 }
@@ -168,6 +183,7 @@ private fun readCachedThemePreferenceSnapshot(context: Context): ThemePreference
         forceDark = prefs.getBoolean(THEME_FORCE_DARK_KEY, false),
         followSystemDark = prefs.getBoolean(THEME_FOLLOW_SYSTEM_DARK_KEY, true),
         uiStyle = UiStyle.fromStorage(prefs.getString(THEME_UI_STYLE_KEY, null)),
-        customFontPath = prefs.getString(THEME_CUSTOM_FONT_PATH_KEY, null)?.takeIf { it.isNotBlank() }
+        customFontPath = prefs.getString(THEME_CUSTOM_FONT_PATH_KEY, null)?.takeIf { it.isNotBlank() },
+        customFontName = prefs.getString(THEME_CUSTOM_FONT_NAME_KEY, null)?.takeIf { it.isNotBlank() }
     )
 }

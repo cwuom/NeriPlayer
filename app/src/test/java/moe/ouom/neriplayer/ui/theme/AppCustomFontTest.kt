@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.ui.theme
 import android.content.Context
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
+import moe.ouom.neriplayer.ui.settings.settingGlyphFor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -65,5 +67,10 @@ class AppCustomFontTest {
         assertEquals(AppCustomFontState(), AppFontLoader.load(context, null))
         assertEquals(AppCustomFontState(), AppFontLoader.load(context, outsideFile.absolutePath))
         assertEquals(AppCustomFontState(), AppFontLoader.load(context, "${temporaryFolder.root.absolutePath}/custom_font/missing.ttf"))
+    }
+
+    @Test
+    fun `custom font setting key has a registered setting glyph`() {
+        assertNotNull(settingGlyphFor("custom_font_path"))
     }
 }

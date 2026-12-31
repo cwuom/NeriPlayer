@@ -11,14 +11,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontLoadingStrategy
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.settings.font.AppFontInspectResult
+import moe.ouom.neriplayer.data.settings.font.AppFontInspection
 import moe.ouom.neriplayer.data.settings.font.AppFontInspector
 import moe.ouom.neriplayer.data.settings.font.AppFontStorage
 import java.io.File
@@ -34,7 +36,9 @@ private val VariableFontWeights = listOf(
 @Immutable
 internal data class AppCustomFontState(
     val fontFamily: FontFamily? = null,
-    val typeface: Typeface? = null
+    val typeface: Typeface? = null,
+    val normalTypeface: Typeface? = typeface,
+    val mediumTypeface: Typeface? = typeface
 )
 
 internal val LocalAppCustomFont = staticCompositionLocalOf { AppCustomFontState() }
@@ -50,6 +54,39 @@ private data class CachedAppFont(
     val key: AppFontCacheKey,
     val state: AppCustomFontState
 )
+
+/**
+ * 将后台 IO 线程已经解析完成的 [Typeface] 直接交给 Compose，
+ * 避免 Compose 在主线程首次测量文本时再次打开并同步解析大体积字体文件，
+ * 同时保留 Compose 对静态字体的粗斜体合成与系统缺字回退能力。
+ */
+private object PreloadedTypefaceLoader : AndroidFont.TypefaceLoader {
+    override fun loadBlocking(context: Context, font: AndroidFont): Typeface? =
+        (font as? PreloadedAppFont)?.typeface
+
+    override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? =
+        (font as? PreloadedAppFont)?.typeface
+}
+
+private class PreloadedAppFont(
+    val typeface: Typeface,
+    override val weight: FontWeight,
+    override val style: FontStyle = FontStyle.Normal,
+    private val cacheKey: String
+) : AndroidFont(FontLoadingStrategy.Blocking, PreloadedTypefaceLoader) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PreloadedAppFont) return false
+        return cacheKey == other.cacheKey && weight == other.weight && style == other.style
+    }
+
+    override fun hashCode(): Int {
+        var result = cacheKey.hashCode()
+        result = 31 * result + weight.hashCode()
+        result = 31 * result + style.hashCode()
+        return result
+    }
+}
 
 internal object AppFontLoader {
     @Volatile
@@ -69,17 +106,43 @@ internal object AppFontLoader {
         return cached?.takeIf { it.rawPath == path }?.state
     }
 
+    /**
+     * 在导入流程刚完成 `Typeface.Builder` 校验后于后台线程直接预热缓存，
+     * 避免切换到新字体时重复解析同一份大体积字体文件。
+     */
+    fun primeCache(
+        path: String,
+        file: File,
+        inspection: AppFontInspection,
+        baseTypeface: Typeface
+    ): AppCustomFontState {
+        val key = buildCacheKey(file)
+        val state = buildFontState(file, inspection, baseTypeface, key)
+        cached = CachedAppFont(rawPath = path, key = key, state = state)
+        return state
+    }
+
     fun load(context: Context, path: String?): AppCustomFontState {
-        if (path.isNullOrBlank()) return AppCustomFontState()
+        if (path.isNullOrBlank()) {
+            cached = null
+            return AppCustomFontState()
+        }
         val file = AppFontStorage.resolveManagedFontFile(context, path) ?: run {
+            cached = null
             NPLogger.w(TAG, "Custom font file is missing or outside managed storage; using system font")
             return AppCustomFontState()
         }
         val key = buildCacheKey(file)
-        cached?.takeIf { it.key == key }?.let { return it.state }
+        cached?.takeIf { it.key == key }?.let {
+            if (it.rawPath != path) {
+                cached = it.copy(rawPath = path)
+            }
+            return it.state
+        }
         val inspection = when (val result = AppFontInspector.inspectFontFile(file)) {
             is AppFontInspectResult.Valid -> result.inspection
             else -> {
+                cached = null
                 NPLogger.w(TAG, "Custom font header validation failed; using system font")
                 return AppCustomFontState()
             }
@@ -89,15 +152,17 @@ internal object AppFontLoader {
             null
         }
         if (typeface == null) {
+            cached = null
             NPLogger.w(TAG, "System returned null typeface for custom font file; using system font")
             return AppCustomFontState()
         }
-        val state = AppCustomFontState(
-            fontFamily = buildComposeFontFamily(file, inspection.isVariableFont),
-            typeface = typeface
-        )
+        val state = buildFontState(file, inspection, typeface, key)
         cached = CachedAppFont(rawPath = path, key = key, state = state)
         return state
+    }
+
+    fun invalidateCache() {
+        cached = null
     }
 
     @VisibleForTesting
@@ -112,20 +177,58 @@ internal object AppFontLoader {
         length = file.length()
     )
 
-    private fun buildComposeFontFamily(file: File, isVariableFont: Boolean): FontFamily {
-        if (!isVariableFont) {
-            return FontFamily(Font(file = file, weight = FontWeight.Normal))
+    private fun buildFontState(
+        file: File,
+        inspection: AppFontInspection,
+        baseTypeface: Typeface,
+        key: AppFontCacheKey
+    ): AppCustomFontState {
+        val cacheToken = "${key.canonicalPath}:${key.lastModified}:${key.length}"
+        if (!inspection.hasWeightAxis) {
+            val normal = runCatching { Typeface.create(baseTypeface, FontWeight.Normal.weight, false) }
+                .getOrDefault(baseTypeface)
+            val medium = runCatching { Typeface.create(baseTypeface, FontWeight.Medium.weight, false) }
+                .getOrDefault(baseTypeface)
+            return AppCustomFontState(
+                fontFamily = FontFamily(
+                    PreloadedAppFont(
+                        typeface = baseTypeface,
+                        weight = FontWeight.Normal,
+                        cacheKey = cacheToken
+                    )
+                ),
+                typeface = baseTypeface,
+                normalTypeface = normal,
+                mediumTypeface = medium
+            )
         }
-        return FontFamily(
-            VariableFontWeights.map { weight ->
-                Font(
-                    file = file,
-                    weight = weight,
-                    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
-                )
-            }
+        val weightedTypefaces = VariableFontWeights.associateWith { weight ->
+            buildWeightedTypeface(file, weight, baseTypeface)
+        }
+        val fonts = VariableFontWeights.map { weight ->
+            PreloadedAppFont(
+                typeface = weightedTypefaces.getValue(weight),
+                weight = weight,
+                cacheKey = "$cacheToken:w${weight.weight}"
+            )
+        }
+        return AppCustomFontState(
+            fontFamily = FontFamily(fonts),
+            typeface = baseTypeface,
+            normalTypeface = weightedTypefaces[FontWeight.Normal] ?: baseTypeface,
+            mediumTypeface = weightedTypefaces[FontWeight.Medium] ?: baseTypeface
         )
     }
+
+    private fun buildWeightedTypeface(
+        file: File,
+        weight: FontWeight,
+        fallback: Typeface
+    ): Typeface = runCatching {
+        Typeface.Builder(file)
+            .setFontVariationSettings("'wght' ${weight.weight}")
+            .build()
+    }.getOrNull() ?: fallback
 }
 
 @Composable
@@ -133,9 +236,9 @@ internal fun rememberAppCustomFontState(fontPath: String?): AppCustomFontState {
     val context = LocalContext.current
     val initial = AppFontLoader.peekCached(fontPath) ?: AppCustomFontState()
     val fontState by produceState(initialValue = initial, key1 = fontPath) {
-        val hit = AppFontLoader.peekCached(fontPath)
-        if (hit != null) {
-            value = hit
+        if (fontPath.isNullOrBlank()) {
+            AppFontLoader.invalidateCache()
+            value = AppCustomFontState()
         } else {
             value = withContext(Dispatchers.IO) {
                 AppFontLoader.load(context.applicationContext, fontPath)

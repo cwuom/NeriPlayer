@@ -106,8 +106,8 @@ internal class AppAppearanceSettingsActions(
             scope.launch { repo.setUiDensityScale(scale) }
         }
 
-    val onCustomFontChange: (String?, String?) -> Unit = { path, displayName ->
-            scope.launch { repo.setCustomFont(path, displayName) }
+    val onCustomFontChange: suspend (String?, String?) -> Unit = { path, displayName ->
+            repo.setCustomFont(path, displayName)
         }
 
     val onBackgroundImageChange: (Uri?) -> Unit = { uri ->

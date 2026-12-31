@@ -5,7 +5,8 @@ data class ThemePreferenceSnapshot(
     val forceDark: Boolean = false,
     val followSystemDark: Boolean = true,
     val uiStyle: UiStyle = UiStyle.Material,
-    val customFontPath: String? = null
+    val customFontPath: String? = null,
+    val customFontName: String? = null
 ) {
     fun resolveUseDark(systemDark: Boolean): Boolean {
         return when {

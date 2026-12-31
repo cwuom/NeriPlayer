@@ -474,7 +474,7 @@ internal fun initialAppSettingsRouteState(
             backgroundImageUri = null,
             backgroundImageBlur = 0f,
             customFontPath = initialThemeSnapshot.customFontPath,
-            customFontName = null
+            customFontName = initialThemeSnapshot.customFontName
         ),
         nowPlayingVisual = AppNowPlayingVisualSettingsState(
             nowPlayingAudioReactiveEnabled = true,

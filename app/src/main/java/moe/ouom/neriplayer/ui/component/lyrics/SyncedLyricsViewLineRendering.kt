@@ -336,17 +336,25 @@ private fun measureLyricInkMetrics(
     )
 }
 
+private val DefaultLyricMediumTypeface: Typeface by lazy {
+    Typeface.create("sans-serif-medium", Typeface.NORMAL)
+}
+
+private val DefaultLyricNormalTypeface: Typeface by lazy {
+    Typeface.create("sans-serif", Typeface.NORMAL)
+}
+
 private fun resolveLyricFontTypeface(
     fontWeight: FontWeight,
     customTypeface: Typeface? = null
 ): Typeface {
     if (customTypeface != null) {
-        return Typeface.create(customTypeface, fontWeight.weight, false)
+        return customTypeface
     }
     return if (fontWeight >= FontWeight.Medium) {
-        Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        DefaultLyricMediumTypeface
     } else {
-        Typeface.create("sans-serif", Typeface.NORMAL)
+        DefaultLyricNormalTypeface
     }
 }
 
@@ -439,7 +447,9 @@ private fun LyricTranslationText(
     isLyricsPage: Boolean
 ) {
     val density = LocalDensity.current
-    val customTypeface = LocalAppCustomFont.current.typeface
+    val customFont = LocalAppCustomFont.current
+    val lyricTypeface = customFont.mediumTypeface
+    val translationTypeface = customFont.normalTypeface
     val translationGap = remember(
         lyricText,
         text,
@@ -447,17 +457,18 @@ private fun LyricTranslationText(
         fontSize,
         isLyricsPage,
         density.fontScale,
-        customTypeface
+        lyricTypeface,
+        translationTypeface
     ) {
         val lyricMetrics = measureLyricInkMetrics(
             text = lyricText,
             fontSize = lyricFontSize,
-            typeface = resolveLyricFontTypeface(FontWeight.Medium, customTypeface)
+            typeface = resolveLyricFontTypeface(FontWeight.Medium, lyricTypeface)
         )
         val translationMetrics = measureLyricInkMetrics(
             text = text,
             fontSize = fontSize,
-            typeface = resolveLyricFontTypeface(FontWeight.Normal, customTypeface)
+            typeface = resolveLyricFontTypeface(FontWeight.Normal, translationTypeface)
         )
         resolveLyricTranslationGap(
             lyricFontSize = lyricFontSize,

@@ -4,6 +4,7 @@ import android.os.Looper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.config.toThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.IsolatedSettingsDataStore
@@ -49,20 +50,39 @@ class ThemePreferenceSnapshotCacheTest {
     }
 
     @Test
-    fun `custom font path survives startup cache and clears cleanly`() {
-        persistThemePreferenceSnapshot(
-            context,
-            ThemePreferenceSnapshot(customFontPath = "/data/user/0/app/files/custom_font/font_1.ttf")
+    fun `custom font path and name survive startup cache and clear cleanly`() {
+        val snapshot = ThemePreferenceSnapshot(
+            customFontPath = "/data/user/0/app/files/custom_font/font_1.ttf",
+            customFontName = "LXGWWenKai.ttf"
         )
+        persistThemePreferenceSnapshot(context, snapshot)
 
+        assertEquals(snapshot, readThemePreferenceSnapshotSync(context))
+
+        persistThemeCustomFont(context, null, null)
         assertEquals(
-            ThemePreferenceSnapshot(customFontPath = "/data/user/0/app/files/custom_font/font_1.ttf"),
+            ThemePreferenceSnapshot(customFontPath = null, customFontName = null),
             readThemePreferenceSnapshotSync(context)
         )
+    }
 
-        persistThemeCustomFontPath(context, null)
+    @Test
+    fun `config restore snapshot conversion preserves local custom font path and name`() {
+        val prefs = androidx.datastore.preferences.core.preferencesOf(
+            SettingsKeys.DYNAMIC_COLOR to false,
+            SettingsKeys.CUSTOM_FONT_PATH to "/data/user/0/app/files/custom_font/font_1.otf",
+            SettingsKeys.CUSTOM_FONT_NAME to "SourceHanSerif.otf"
+        )
+
+        val snapshot = prefs.toThemePreferenceSnapshot()
+        persistThemePreferenceSnapshot(context, snapshot)
+
         assertEquals(
-            ThemePreferenceSnapshot(customFontPath = null),
+            ThemePreferenceSnapshot(
+                dynamicColor = false,
+                customFontPath = "/data/user/0/app/files/custom_font/font_1.otf",
+                customFontName = "SourceHanSerif.otf"
+            ),
             readThemePreferenceSnapshotSync(context)
         )
     }

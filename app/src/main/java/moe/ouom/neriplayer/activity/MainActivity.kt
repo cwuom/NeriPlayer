@@ -1800,9 +1800,13 @@ fun NeriTheme(
             if (useDark) darkColorScheme() else lightColorScheme()
         }
     }
+    val customFontFamily = LocalAppCustomFont.current.fontFamily
+    val typography = remember(customFontFamily) {
+        Typography().withFontFamily(customFontFamily)
+    }
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography().withFontFamily(LocalAppCustomFont.current.fontFamily),
+        typography = typography,
         content = content
     )
 }

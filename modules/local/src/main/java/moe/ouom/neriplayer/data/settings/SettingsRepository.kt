@@ -42,7 +42,7 @@ import moe.ouom.neriplayer.data.settings.appearance.parseColorPalette
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentBuildDimensity
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentDeviceEntryLevelBlurDevice
-import moe.ouom.neriplayer.data.settings.appearance.persistThemeCustomFontPath
+import moe.ouom.neriplayer.data.settings.appearance.persistThemeCustomFont
 import moe.ouom.neriplayer.data.settings.appearance.persistThemeDynamicColor
 import moe.ouom.neriplayer.data.settings.appearance.persistThemeFollowSystemDark
 import moe.ouom.neriplayer.data.settings.appearance.persistThemeForceDark
@@ -1155,7 +1155,7 @@ class SettingsRepository private constructor(
                 }
             }
         }
-        persistThemeCustomFontPath(context, normalizedPath)
+        persistThemeCustomFont(context, normalizedPath, normalizedName)
     }
 
     suspend fun setDownloadDirectoryUri(uri: String?) {

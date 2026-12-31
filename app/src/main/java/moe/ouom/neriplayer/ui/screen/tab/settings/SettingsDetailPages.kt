@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.settings.background.BackgroundImageStorage
-import moe.ouom.neriplayer.data.settings.font.AppFontStorage
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -29,7 +28,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.BackgroundImagePick
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.CustomFontPickerPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsBackgroundImageDraft
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsBackgroundImagePicker
-import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsCustomFontPicker
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsCustomFontControls
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthController
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsLoginExpandedContent
@@ -126,7 +125,7 @@ internal fun rememberSettingsDetailPages(
             dialogs = rememberSettingsDialogState(),
             homeStart = rememberHomeStart(bindings),
             background = rememberBackgroundImageControls(bindings, scope),
-            customFont = rememberCustomFontControls(bindings, scope, message.show),
+            customFont = rememberCustomFontControls(bindings, message.show),
             downloadDirectory = downloadDirectory,
             storage = storage,
             onOpenDownloadManager = onOpenDownloadManager
@@ -187,28 +186,15 @@ private fun rememberBackgroundImageControls(
 @Composable
 private fun rememberCustomFontControls(
     bindings: AppSettingsHostBindings,
-    scope: CoroutineScope,
     onShowMessage: (String) -> Unit
 ): SettingsCustomFontControls {
-    val context = LocalContext.current
-    val resources = LocalResources.current
     val visual = bindings.state.appearance.visualBackground
-    val onCustomFontChange = bindings.appearanceActions.onCustomFontChange
-    return SettingsCustomFontControls(
-        onPick = rememberSettingsCustomFontPicker(
-            CustomFontPickerPort(
-                previousPath = visual.customFontPath,
-                onCustomFontChange = onCustomFontChange,
-                onShowMessage = onShowMessage
-            )
-        ),
-        onClear = {
-            scope.launch {
-                AppFontStorage.deleteManagedFont(context, visual.customFontPath)
-                onCustomFontChange(null, null)
-                onShowMessage(resources.getString(moe.ouom.neriplayer.common.R.string.settings_custom_font_reset_done))
-            }
-        }
+    return rememberSettingsCustomFontControls(
+        CustomFontPickerPort(
+            previousPath = visual.customFontPath,
+            onCustomFontChange = bindings.appearanceActions.onCustomFontChange,
+            onShowMessage = onShowMessage
+        )
     )
 }
 
