@@ -466,6 +466,43 @@ class NeteaseLikesTest {
         assertEquals(120, local().size)
     }
 
+    /** 点赞的回答先到，名单晚一点才有它。没在名单里见过就记成两边都有的话，下次会当成在网易云取消了 */
+    @Test
+    fun aLikeThatIsNotListedYetIsKept() = runTest {
+        store.ensureFavorites()
+        known = 1..1
+        like(1)
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        for (code in listOf(200, 502)) {
+            likeCode = code
+            like(2)
+            likes.setLiked(2, true)
+            likes.sync(retrySkipped = false)
+            assertEquals(setOf(1, 2), local(), "$code")
+        }
+        liked = listOf(2, 1)
+        likes.sync(retrySkipped = false)
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        assertEquals(setOf(1), local(), "在名单里见过以后，少了就是取消了")
+    }
+
+    /** 名单里还没有它的时候本机又取消了，等它出现了要接着去网易云取消 */
+    @Test
+    fun aLikeListedLateIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 1..2
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        like(2)
+        likes.setLiked(2, true)
+        store.setFavorite(song("2"), false)
+        liked = listOf(2, 1)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1), local())
+    }
+
     /** 只收藏到网易云时，红心看账号里的，本机的收藏不动 */
     @Test
     fun cloudOnlyHeartsLeaveTheDeviceAlone() = runTest {

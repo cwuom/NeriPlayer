@@ -75,6 +75,9 @@ class NeteaseLikes internal constructor(
 ) {
     private val mutex = Mutex()
 
+    /** 点赞的请求已经收下、还没在账号的名单里见到的歌，按账号分开。见到了才算两边都有 */
+    private val accepted = HashMap<Long, Set<Long>>()
+
     /** 网易云明确不收的，只有手动同步时才再试。[refusedBy] 是当时的账号，换了人就不算 */
     private var refused = emptySet<Long>()
     private var refusedBy: Long? = null
@@ -167,8 +170,18 @@ class NeteaseLikes internal constructor(
         // 断网时取消了又点亮，先前留的记号要去掉，不然下次同步会当成网易云那边取消的
         saveShared(user, if (liked) shared(user) - songId else shared(user) + songId)
         netease.setLiked(songId.toString(), liked, login.session)
-        saveShared(user, if (liked) shared(user) + songId else shared(user) - songId)
+        // 收下了不等于已经在名单里，这时就算成两边都有的话，下次没读到它会把本机的删掉
+        val isListed = liked && isListed(login, songId)
+        saveShared(user, if (isListed) shared(user) + songId else shared(user) - songId)
+        accepted[user] = accepted[user].orEmpty().let { if (liked && !isListed) it + songId else it - songId }
         refused -= songId
+    }
+
+    /** 读不到不算没收藏成，留给下次同步确认 */
+    private suspend fun isListed(login: NeteaseLogin, songId: Long): Boolean = try {
+        songId in likedIds(login)
+    } catch (error: NeriException) {
+        false
     }
 
     /**
@@ -208,6 +221,10 @@ class NeteaseLikes internal constructor(
             }
             if (remote.isEmpty() && shared.size > EMPTY_LIMIT) throw NeriException(ErrorKind.BAD_RESPONSE, "liked list came back empty")
         }
+        // 见到以前收下的了。这期间本机又取消了的，接着去网易云取消
+        val arrivals = accepted[user].orEmpty() intersect remote.toSet()
+        shared += arrivals
+        accepted[user] = accepted[user].orEmpty() - arrivals
         val plan = planLikes(local, remote.toSet(), shared + (withdrawn - local), episodes = favorites.filterValues { it }.keys)
         val ignored = if (retrySkipped || refusedBy != user) emptySet() else refused
         val skipped = HashSet<Long>()
