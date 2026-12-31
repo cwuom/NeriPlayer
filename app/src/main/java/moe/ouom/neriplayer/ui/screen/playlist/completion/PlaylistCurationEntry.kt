@@ -38,9 +38,9 @@ import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationSheet
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.R as AppR
 
-/** 每个歌单顶栏共用的入口；没有能处理的歌时不显示 */
+/** 只在本地歌单里提供补全，歌曲本身可以来自在线平台 */
 @Composable
-internal fun PlaylistCurationEntry(songs: List<SongItem>, tint: Color = Color.Unspecified) {
+internal fun LocalPlaylistCurationEntry(songs: List<SongItem>, tint: Color) {
     val sorted = remember(songs) { PlaylistCurationSongs(songs) }
     var open by rememberSaveable { mutableStateOf(false) }
     if (sorted.isEmpty) return

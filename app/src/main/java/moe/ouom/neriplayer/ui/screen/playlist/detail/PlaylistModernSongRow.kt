@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -25,8 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
@@ -45,6 +50,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListTertiaryContentC
 import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayingAccentColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistSongTitleColor
 import moe.ouom.neriplayer.ui.screen.playlist.shouldResolveLocalPlaylistRowArtworkFallback
+import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.util.format.formatDuration
 
 @Composable
@@ -71,11 +77,15 @@ internal fun PlaylistModernSongRow(
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
-    // 正在播放的行已经有底色，再盖一层选中色会发脏，有复选框就够了
-    val rowContainerColor = if (selectionMode && selected && !current) {
+    // 多选时底色只表示勾选状态，当前歌曲仍用歌名强调色区分
+    val rowContainerColor = if (selectionMode && selected) {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
     } else Color.Transparent
-    PlaylistModernListItemSurface(coverUrl, offlineMode, modifier, current, if (compact) 0.dp else PlayingRowInset) {
+    PlaylistModernListItemSurface(
+        coverUrl, offlineMode, modifier,
+        current = current && !selectionMode,
+        highlightInset = if (compact) 0.dp else PlayingRowInset
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().background(rowContainerColor)
                 .combinedClickable(
@@ -99,14 +109,28 @@ internal fun PlaylistModernSongRow(
                     }
                 }
                 val resolveArtworkFallback = shouldResolveLocalPlaylistRowArtworkFallback()
-                LocalPlaylistSongArtwork(
-                    song = song,
-                    offlineMode = offlineMode,
-                    resolveLocalFallback = resolveArtworkFallback,
-                    downloadPresenceVersion = downloadPresenceVersion,
-                    allowEmbeddedCoverFallback = resolveArtworkFallback,
-                    downloaded = downloaded
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    LocalPlaylistSongArtwork(
+                        song = song,
+                        offlineMode = offlineMode,
+                        resolveLocalFallback = resolveArtworkFallback,
+                        downloadPresenceVersion = downloadPresenceVersion,
+                        allowEmbeddedCoverFallback = resolveArtworkFallback,
+                        downloaded = downloaded
+                    )
+                    // 壁纸上歌名统一用正文色，多选时行尾又要留给手柄
+                    if (selectionMode && current && LocalHasCustomBackground.current) {
+                        val label = stringResource(CoreCommonR.string.player_now_playing)
+                        PlayingIndicator(
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                                .padding(7.dp)
+                                .semantics { stateDescription = label },
+                            color = Color.White,
+                            animate = playing
+                        )
+                    }
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f).dimmedWhenDisabled(song)) {
                     SongTitle(

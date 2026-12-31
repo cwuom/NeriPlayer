@@ -23,10 +23,11 @@ internal class NeteasePlaylistAddSession(
     private val pause: (Long) -> Unit,
     private var likedPlaylistIdentity: ParsedNeteasePlaylistId? = null,
     private val once: Boolean = false,
+    beforeWrite: (() -> Unit)? = null,
     private val addSongs: (List<Long>) -> String = { client.addSongsToPlaylist(playlistId, it) }
 ) {
-    private val likeSong = client.createSongLiker(once)
-    private val verifiedAdd = client.createVerifiedPlaylistAdder(playlistId, once)
+    private val likeSong = client.createSongLiker(once, beforeWrite)
+    private val verifiedAdd = client.createVerifiedPlaylistAdder(playlistId, once, beforeWrite)
     private var useVerifiedRequests = false
     private var likeTransientRetries = 0
 

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalAppDragOverlay
+import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListSecondaryContentColor
 
 internal fun Modifier.localPlaylistReorderable(state: LocalPlaylistReorderState): Modifier =
     onGloballyPositioned { state.updateListOrigin(it.positionInRoot()) }
@@ -77,7 +78,8 @@ internal fun LocalPlaylistDragHandle(state: LocalPlaylistReorderState, key: Any,
         Icon(
             Icons.Filled.DragHandle,
             contentDescription = stringResource(CoreCommonR.string.common_drag_handle),
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(24.dp),
+            tint = playlistModernListSecondaryContentColor()
         )
     }
 }

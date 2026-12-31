@@ -213,7 +213,8 @@ class NeteaseClient internal constructor(
         method: String,
         usePersistedCookies: Boolean,
         retryHttp1OnStreamReset: Boolean = false,
-        once: Boolean = false
+        once: Boolean = false,
+        beforeWrite: (() -> Unit)? = null
     ): String {
         ensureWeapiSessionIfNeeded(session, mode, usePersistedCookies)
         val request = buildRequest(
@@ -224,6 +225,7 @@ class NeteaseClient internal constructor(
             usePersistedCookies = usePersistedCookies,
             session = session
         )
+        beforeWrite?.invoke()
         return try {
             executeRequest(if (once) session.onceClient else session.okHttpClient, request)
         } catch (error: IOException) {
@@ -244,7 +246,8 @@ class NeteaseClient internal constructor(
         usePersistedCookies: Boolean = true,
         retryHttp1OnStreamReset: Boolean = false,
         session: NeteaseRequestSession = sessionStore.currentSession(),
-        once: Boolean = false
+        once: Boolean = false,
+        beforeWrite: (() -> Unit)? = null
     ): String {
         if (mode == CryptoMode.WEAPI) {
             withContext(Dispatchers.IO) {
@@ -262,6 +265,7 @@ class NeteaseClient internal constructor(
                 session = session
             )
         }
+        beforeWrite?.invoke()
         return try {
             executeRequestCancellable(if (once) session.onceClient else session.okHttpClient, request)
         } catch (error: IOException) {
@@ -771,7 +775,11 @@ class NeteaseClient internal constructor(
         )
     }
 
-    internal fun createVerifiedPlaylistAdder(playlistId: Long, once: Boolean = false): (suspend (List<Long>) -> String?)? {
+    internal fun createVerifiedPlaylistAdder(
+        playlistId: Long,
+        once: Boolean = false,
+        beforeWrite: (() -> Unit)? = null
+    ): (suspend (List<Long>) -> String?)? {
         val session = sessionStore.currentSession()
         if (!session.hasLogin()) return null
         var verificationRequested = false
@@ -787,7 +795,8 @@ class NeteaseClient internal constructor(
             requestVerifiedPlaylistAdd(
                 session,
                 buildNeteasePlaylistAddTracksParams(playlistId, songIds, checkToken),
-                once
+                once,
+                beforeWrite
             )
         }
     }
@@ -795,13 +804,15 @@ class NeteaseClient internal constructor(
     private suspend fun requestVerifiedPlaylistAdd(
         session: NeteaseRequestSession,
         params: Map<String, Any>,
-        once: Boolean
+        once: Boolean,
+        beforeWrite: (() -> Unit)?
     ): String {
         suspend fun addBatch(): String = requestCancellable(
             url = "https://music.163.com/weapi/playlist/manipulate/tracks",
             params = params,
             session = session,
-            once = once
+            once = once,
+            beforeWrite = beforeWrite
         )
         val response = addBatch()
         if (runCatching { JSONObject(response).optInt("code") }.getOrNull() != 301) return response
@@ -1072,9 +1083,11 @@ class NeteaseClient internal constructor(
             return response
         }
 
-        fun addToPlaylist(playlistId: Long, songIds: List<Long>): String = validate {
+        fun addToPlaylist(playlistId: Long, songIds: List<Long>): String = addToPlaylist(playlistId, songIds, null)
+
+        internal fun addToPlaylist(playlistId: Long, songIds: List<Long>, beforeWrite: (() -> Unit)?): String = validate {
             requestFavoriteEndpoint(
-                session, "/playlist/manipulate/tracks", buildNeteasePlaylistAddTracksParams(playlistId, songIds), once
+                session, "/playlist/manipulate/tracks", buildNeteasePlaylistAddTracksParams(playlistId, songIds), once, beforeWrite
             )
         }
 
@@ -1090,10 +1103,11 @@ class NeteaseClient internal constructor(
         session: NeteaseRequestSession,
         path: String,
         params: Map<String, Any>,
-        once: Boolean = false
+        once: Boolean = false,
+        beforeWrite: (() -> Unit)? = null
     ): String = requestForSession(
         session, "https://music.163.com/weapi$path", params, CryptoMode.WEAPI, "POST",
-        usePersistedCookies = true, once = once
+        usePersistedCookies = true, once = once, beforeWrite = beforeWrite
     )
 
     /**
@@ -1104,7 +1118,7 @@ class NeteaseClient internal constructor(
         (if (once) session.onceClient else session.okHttpClient).newBuilder()
             .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).build()
 
-    internal fun createSongLiker(once: Boolean = false): (Long) -> String {
+    internal fun createSongLiker(once: Boolean = false, beforeWrite: (() -> Unit)? = null): (Long) -> String {
         val session = sessionStore.currentSession()
         // 发出去却没拿到答复的歌曲可能已经写进去了，再试时不能走网页端
         val answered = mutableMapOf<Long, Boolean>()
@@ -1114,7 +1128,7 @@ class NeteaseClient internal constructor(
             } else {
                 val webAllowed = answered[songId] != false
                 answered[songId] = false
-                requestSongLike(session, buildSongLikeParams(songId), once, webAllowed).also {
+                requestSongLike(session, buildSongLikeParams(songId), once, webAllowed, beforeWrite).also {
                     answered[songId] = isNeteaseLikeAnswered(it)
                 }
             }
@@ -1130,7 +1144,8 @@ class NeteaseClient internal constructor(
         session: NeteaseRequestSession,
         params: Map<String, Any>,
         once: Boolean,
-        webAllowed: Boolean = true
+        webAllowed: Boolean = true,
+        beforeWrite: (() -> Unit)? = null
     ): String {
         val identity = NeteaseScrobbleIdentity(
             musicU = session.persistedCookiesSnapshot()["MUSIC_U"].orEmpty(),
@@ -1138,6 +1153,7 @@ class NeteaseClient internal constructor(
             deviceName = deviceName()
         )
         val request = buildNeteaseDesktopLikeRequest(identity, params, System.currentTimeMillis())
+        beforeWrite?.invoke()
         val response = try {
             ownCookieClient(session, once).newCall(request).execute().use { answer ->
                 if (webAllowed && isNeteaseDesktopLikeRefused(answer.code)) null else readResponseString(answer)
@@ -1150,7 +1166,7 @@ class NeteaseClient internal constructor(
         // 等待期间可能换了账号，不能再往原来的账号写一次
         check(sessionStore.currentSession() === session) { "NetEase account changed" }
         NPLogger.i("NERI-NeteaseClient", "Desktop like not accepted, trying the web endpoint")
-        return requestFavoriteEndpoint(session, "/radio/like", params, once)
+        return requestFavoriteEndpoint(session, "/radio/like", params, once, beforeWrite)
     }
 
     private fun buildSongLikeParams(

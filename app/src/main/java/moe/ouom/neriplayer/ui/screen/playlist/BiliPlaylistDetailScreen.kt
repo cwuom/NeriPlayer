@@ -105,7 +105,7 @@ import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -417,7 +417,7 @@ fun BiliPlaylistDetailScreen(
                                 )
                             }
 
-                            PlaylistToolActions(remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                            PlaylistDownloadAction(chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                             ModSubjectActions((ui.header ?: playlist).modSubject())
                         },
                         windowInsets = WindowInsets.statusBars,
