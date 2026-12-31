@@ -605,6 +605,26 @@ class NeteaseLikesTest {
         assertEquals(50, likes.sync(retrySkipped = false).removed, "只传成了第一批的五十首")
     }
 
+    /** 那边其实收下了，只是回答说忙或者没等到。撤销时也要取消，不能当成别处点亮的又加回本机 */
+    @Test
+    fun anUploadWithoutAClearAnswerIsStillTakenBack() = runTest {
+        store.ensureFavorites()
+        known = 3..3
+        liked = listOf(3)
+        likes.sync(retrySkipped = false)
+        likes.prepareBatch(setOf(1L), 7)
+        like(1)
+        addCode = 503
+        onRequest = { if ("/manipulate/tracks" in it) liked = listOf(1, 3) }
+        likes.sync(retrySkipped = false)
+        onRequest = {}
+        known = 1..1
+        store.setFavorite(song("1"), false)
+        likes.withdrawLater(setOf(1L), 7)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(3), local())
+    }
+
     /** 名单更新之前应用重开过，本机取消了的一样要接着去网易云取消 */
     @Test
     fun aLikeListedAfterARestartIsStillTakenBack() = runTest {

@@ -86,7 +86,7 @@ class NeteaseLikes internal constructor(
 
     private fun noteCloudEdit() = cloudEdits.update { it + 1 }
 
-    /** 这次打开以后由同步传上去、那边原来没有的歌，按账号分开。撤销批量收藏时只取消这些 */
+    /** 这次打开以后由同步传过、那边原来没有的歌，按账号分开，没等到回答的也算。撤销批量收藏时只取消这些 */
     private val uploaded = MutableStateFlow<Map<Long, Set<Long>>>(emptyMap())
 
     /** 批量收藏之前本机已经取消、还没告诉网易云的歌。撤销那次收藏以后仍要去取消 */
@@ -366,11 +366,12 @@ class NeteaseLikes internal constructor(
             var isThrottled = false
             if (uploads.isNotEmpty()) {
                 requireStillWanted(login)
-                val result = add(login, likedPlaylist(login), uploads, isLiked = true, onAdded = { sent ->
-                    uploaded.update { it + (user to it[user].orEmpty() + sent) }
-                    // 收下了、名单里还没有的，见到了才算。这期间撤销了的，那时接着取消
-                    saveAccepted(user, accepted(user) + sent)
-                }) { requireStillWanted(login) }
+                // 收下了、名单里还没有的，见到了才算。这期间撤销了的，那时接着取消
+                val result = add(login, likedPlaylist(login), uploads, isLiked = true, onAdded = { saveAccepted(user, accepted(user) + it) }) { batch ->
+                    requireStillWanted(login)
+                    // 发之前就记下：超时或者半路被打断的，那边可能已经收下了，等回答再记就漏了
+                    uploaded.update { it + (user to it[user].orEmpty() + batch) }
+                }
                 // 不是网易云不收这些歌，不能记成被拒的，不然同一个人重新登录以后也不再传
                 if (result.rejections.values.any { it.code in SIGNED_OUT }) throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login expired during the sync")
                 requireStillWanted(login)
@@ -448,22 +449,22 @@ class NeteaseLikes internal constructor(
     }
 
     /**
-     * 每次要发给网易云之前先 [check] 一遍，不该再发时由它抛出。
+     * 每次要发给网易云之前先把那一批交给 [check]，不该再发时由它抛出。
      * 网易云每收下一批就叫一次 [onAdded]：后面的可能被打断，等全部传完再记的话，这几批就没人知道了
      */
     private suspend fun add(
-        login: NeteaseLogin, playlistId: String, ids: List<Long>, isLiked: Boolean, onAdded: suspend (Set<Long>) -> Unit, check: () -> Unit = {}
+        login: NeteaseLogin, playlistId: String, ids: List<Long>, isLiked: Boolean, onAdded: suspend (Set<Long>) -> Unit, check: (List<Long>) -> Unit = {}
     ): NeteasePlaylistBatchAddResult {
         var signedOut: NeteasePlaylistAddOutcome.Rejected? = null
         return addNeteasePlaylistSongIdsInBatches(ids, BATCH, pause = {}, stopWhenSongThrottled = true) { batch ->
             // 登录已经失效，剩下的几批问了也一样
             signedOut?.let { return@addNeteasePlaylistSongIdsInBatches it }
-            check()
+            check(batch)
             var outcome = cloud.addTracks(playlistId, batch, login.session).toOutcome()
             // 单首被拒时换红心接口再试一次，它不要网页校验
             val refusal = outcome as? NeteasePlaylistAddOutcome.Rejected
             if (isLiked && batch.size == 1 && refusal?.code == NEEDS_VERIFICATION) {
-                check()
+                check(batch)
                 val liked = cloud.like(batch.single(), login.session).toOutcome()
                 outcome = if (liked is NeteasePlaylistAddOutcome.Transient) refusal.copy(interruptedBy = liked) else liked
             }
