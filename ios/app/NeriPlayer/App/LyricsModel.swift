@@ -106,6 +106,12 @@ final class LyricsModel {
     /// 局域网里房主的歌词到了或者撤走了，或者改歌词的模组换了，看着歌词的人换成新的
     func contentChanged() { if loadedKey != nil { reload() } }
 
+    /// 断网时没读到的，联网以后再读一次
+    func networkReturned() {
+        core.lyrics.networkReturned()
+        if state.value.map({ $0.lines.isEmpty && !$0.isEdited }) ?? true, loadedKey != nil, loadedKey == player.song?.key { reload() }
+    }
+
     private func tellMods() {
         guard tellsMods, let lyrics = state.value, let song = player.song, song.key == loadedKey else { return }
         core.mods.lines.show(song: song, lyrics: lyrics, offsetMs: offsetMs)

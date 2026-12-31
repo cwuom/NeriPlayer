@@ -13,7 +13,7 @@ struct CollectionPage: View {
     /// 取到的内容是模组的哪一份、哪个账号给的
     @State private var loadedOwner: String?
     /// 等着确认要从模组账号里移走的歌
-    @State private var removing: [Song] = []
+    @State private var removing = Removal(songs: [])
     @State private var confirmsRemoval = false
     /// 服务器上的歌手，简介和热门歌曲比专辑晚到
     @State private var about: ServerArtistAbout?
@@ -60,7 +60,7 @@ struct CollectionPage: View {
             }
             if ref.platform == .subsonic, ref.kind == .album || ref.kind == .artist { ServerHeart(ref: shown) }
         }
-        .alert("从「\(shown.title)」移出 \(removing.count) 首歌？", isPresented: $confirmsRemoval) {
+        .alert("从「\(shown.title)」移出 \(removing.songs.count) 首歌？", isPresented: $confirmsRemoval) {
             Button("移出", role: .destructive) { remove(removing, from: shown) }
             Button("取消", role: .cancel) {}
         } message: { if ref.platform == .subsonic { Text("会直接改动服务器上的歌单") } else { Text("会直接改动你在这个音源的账号") } }
@@ -108,12 +108,14 @@ struct CollectionPage: View {
         withAnimation(Motion.gentle) { if results.refresh(value.songs, edits: edits, of: list) { detail = .ready(value) } }
     }
 
-    private func remove(_ songs: [Song], from playlist: CollectionRef) {
+    private func remove(_ removal: Removal, from playlist: CollectionRef) {
+        let songs = removal.songs
         app.perform {
             if playlist.platform == .subsonic { try await app.servers.remove(songs, from: playlist) } else { try await app.mods.remove(songs, from: playlist) }
             // 服务器的歌单随后会重新取一遍，没取到时至少移走的不再留着
             let gone = Set(songs.map(\.key))
             withAnimation(Motion.gentle) { results.songs.removeAll { gone.contains($0.key) } }
+            removal.done()
         }
     }
 

@@ -31,6 +31,9 @@ data class LikesReport(val added: Int, val removed: Int, val skipped: Int, val p
 /** 把一批歌加进网易云歌单的结果 */
 data class CopyReport(val total: Int, val added: Int, val existing: Int, val unsupported: Int, val failed: Int, val reason: String)
 
+/** [added] 是新点亮的，[failed] 首没点成 */
+internal class CloudHearts(val added: List<Long> = emptyList(), val failed: Int = 0, val reason: String = "")
+
 internal class LikesPlan(val addLocal: Set<Long>, val removeLocal: Set<Long>, val addRemote: Set<Long>, val removeRemote: Set<Long>)
 
 /**
@@ -167,6 +170,47 @@ class NeteaseLikes internal constructor(
             noteCloudEdit()
         }
         onChange()
+    }
+
+    /** 一次点亮很多首，账号里已经有的不算。有没有生效以重新读到的为准 */
+    internal suspend fun likeAllCloudOnly(ids: List<Long>, owner: Long?): CloudHearts {
+        val hearts = mutex.withLock {
+            val login = requireLogin(owner)
+            withContext(Dispatchers.Default) {
+                val before = likedIds(login).toHashSet()
+                val missing = ids.filter { it !in before }
+                val result = if (missing.isEmpty()) null else add(login, likedPlaylist(login), missing, isLiked = true)
+                val now = if (result == null) before else likedIds(login).toHashSet()
+                cloudOnly = login.userId to now
+                if (now != before) noteCloudEdit()
+                CloudHearts(missing.filter(now::contains), missing.count { it !in now }, result?.rejections?.values?.firstOrNull()?.reason.orEmpty())
+            }
+        }
+        onChange()
+        return hearts
+    }
+
+    internal suspend fun unlikeAllCloudOnly(ids: Collection<Long>, owner: Long?) {
+        val isDone = mutex.withLock {
+            val login = requireLogin(owner)
+            withContext(Dispatchers.Default) {
+                val before = likedIds(login).toHashSet()
+                val left = before.toHashSet()
+                unlike(login, ids.filterTo(LinkedHashSet(), left::contains), isDue = { it !in unsettled() }) { left -= it }
+                if (left != before) noteCloudEdit()
+                cloudOnly = login.userId to left
+                ids.none(left::contains)
+            }
+        }
+        onChange()
+        if (!isDone) throw NeriException(ErrorKind.RATE_LIMITED, "some hearts could not be taken back")
+    }
+
+    /** 这几首本机刚取消收藏，下次同步时跟着从网易云取消。只留记号，不联网 */
+    internal suspend fun withdrawLater(ids: Set<Long>, owner: Long?) = mutex.withLock {
+        val user = login()?.userId?.takeIf { it == owner } ?: return@withLock
+        saveWithdrawn(user, withdrawn(user) + ids)
+        saveShared(user, shared(user) - ids)
     }
 
     /** 只改网易云那边。没改成时留下记号，下次同步会补上 */

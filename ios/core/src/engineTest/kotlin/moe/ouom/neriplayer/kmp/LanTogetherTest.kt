@@ -456,6 +456,10 @@ class LanTogetherTest {
         guest.act { guest.player.append(listOf(song("a.mp3", platform = Platform.LOCAL))) }
         guest.waitUntil("加不了本机歌曲") { guest.state.problem == "QUEUE_SOURCE" }
         assertEquals(6, host.queue.size)
+        // 整批里有一首房间不收，其余的照样放进去
+        val mixed = listOf(song("30"), song("a.mp3", platform = Platform.LOCAL)) + (31..60).map { song("$it") }
+        assertEquals(1, guest.act { guest.player.enqueue(mixed) })
+        host.waitUntil("一次加进来") { host.queue.takeLast(31) == (30..60).map { "$it" } }
         guest.act { guest.player.play(listOf(song("20"), song("21")), 1, shuffle = false) }
         host.waitUntil("换了整个队列") { host.queue == listOf("20", "21") && host.song == "21" }
         assertInSync(host, guest)
