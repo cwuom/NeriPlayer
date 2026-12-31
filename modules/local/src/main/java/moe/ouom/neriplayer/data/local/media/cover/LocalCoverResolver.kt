@@ -395,7 +395,7 @@ internal class LocalCoverResolver(
     }
 
     internal fun resolveCoverUri(context: Context, song: SongItem): String? {
-        return song.localMediaUriCandidates()
+        return song.localMediaUriCandidates(context)
             .asSequence()
             .mapNotNull { candidate -> resolveCoverUri(context, candidate) }
             .map(String::trim)
@@ -518,7 +518,7 @@ internal class LocalCoverResolver(
                 ?.takeIf { isUsableCoverReference(context, it, embeddedCoverCache) }
         }.getOrNull()?.let { return it }
 
-        val uri = song.localMediaUri()
+        val uri = song.localMediaUriCandidates(context).firstOrNull()
         val directFile = song.localFilePath
             ?.takeIf(String::isNotBlank)
             ?.takeUnless { it.startsWith("content://", ignoreCase = true) }

@@ -20,7 +20,6 @@ import moe.ouom.neriplayer.data.local.media.inspection.resolveInspectableLocalMe
 import moe.ouom.neriplayer.data.local.media.isLocalLyricsSourceResolved
 import moe.ouom.neriplayer.data.local.media.isMediaStoreSidecarReference
 import moe.ouom.neriplayer.data.local.media.isReadableLocalFile
-import moe.ouom.neriplayer.data.local.media.localMediaUri
 import moe.ouom.neriplayer.data.local.media.localMediaUriCandidates
 import moe.ouom.neriplayer.data.local.media.originalLocalLyricBaseline
 import moe.ouom.neriplayer.data.local.media.sidecar.ContentSidecarLookup
@@ -133,7 +132,7 @@ internal fun inspectEmbeddedLyricsImpl(
     song: SongItem,
     probe: EmbeddedLyricsProbe
 ): LocalLyricsScanMetadata? {
-    song.localMediaUriCandidates().forEach { sourceUri ->
+    song.localMediaUriCandidates(context).forEach { sourceUri ->
         val resolved = try {
             probe.resolve(context, sourceUri)
         } catch (error: CancellationException) {
@@ -482,7 +481,7 @@ internal class LocalLyricsReader(
             LocalLyricsScanMetadata(null, null, null)
         }
 
-        val source = song.localMediaUri()
+        val source = song.localMediaUriCandidates(context).firstOrNull()
         val rawContentSource = song.mediaUri?.startsWith("content://", ignoreCase = true) == true ||
             song.localFilePath?.startsWith("content://", ignoreCase = true) == true
         val contentSource = source?.scheme.equals("content", ignoreCase = true) || rawContentSource

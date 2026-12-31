@@ -17,7 +17,7 @@ object LocalEmbeddedAssetInspector {
     /** 文件不可读或容器不受 TagLib 支持时返回 null，调用方应把它当作"无法嵌入"而不是"缺失" */
     suspend fun inspect(context: Context, song: SongItem): LocalEmbeddedAssetState? =
         withContext(Dispatchers.IO) {
-            song.localMediaUriCandidates().firstNotNullOfOrNull { candidate ->
+            song.localMediaUriCandidates(context).firstNotNullOfOrNull { candidate ->
                 runCatchingNonCancellation { inspectCandidate(context, candidate) }
                     .onFailure { error ->
                         NPLogger.fallback(TAG, "inspect embedded assets failed", error)

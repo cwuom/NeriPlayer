@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.local.media.isNeteaseManagedSourceStableKey
 import moe.ouom.neriplayer.data.local.media.isSupportedLocalMediaUri
 import moe.ouom.neriplayer.data.local.media.isReadableLocalFile
 import moe.ouom.neriplayer.data.local.media.localMediaUriCandidates
+import moe.ouom.neriplayer.data.local.media.source.isMediaStoreAudioReference
 import moe.ouom.neriplayer.data.local.media.lyrics.AndroidEmbeddedLyricsProbe
 import moe.ouom.neriplayer.data.local.media.lyrics.EmbeddedLyricsProbe
 import moe.ouom.neriplayer.data.local.media.lyrics.readNearbyLyricContent
@@ -57,10 +58,12 @@ internal class LocalMediaScanner(
 
     /** 文件删除重建后原来的内容地址会失效，路径还能读时改读路径，否则标题会退回地址末段的编号 */
     private fun inspectionCandidates(context: Context, song: SongItem): List<Uri> {
-        val candidates = song.localMediaUriCandidates()
+        val candidates = song.localMediaUriCandidates(context)
         val hasReadableFile = candidates.any { uri -> directFilePath(uri)?.let { isReadableLocalFile(File(it)) } == true }
-        if (!hasReadableFile) return candidates
-        return candidates.filter { uri -> directFilePath(uri) != null || canOpenContent(context, uri) }
+        if (!hasReadableFile && !isMediaStoreAudioReference(song.mediaUri)) return candidates
+        return candidates.filter { uri ->
+            if (directFilePath(uri) != null) hasReadableFile else canOpenContent(context, uri)
+        }
     }
 
     private fun canOpenContent(context: Context, uri: Uri): Boolean =

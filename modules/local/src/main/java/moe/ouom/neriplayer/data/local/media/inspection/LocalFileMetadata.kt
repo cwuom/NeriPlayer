@@ -237,16 +237,28 @@ internal fun resolveDurationFastImpl(context: Context, uri: Uri): Long {
 internal fun resolveMediaStoreDurationsFastImpl(
     context: Context,
     sources: List<Uri>
-): Map<String, Long> {
+): Map<String, Long> = buildMap {
+    for ((source, duration) in queryMediaStoreDurationRows(context, sources, emptyMap())) {
+        if (duration != null && duration > 0L) put(source, duration)
+    }
+}
+
+/** 冲突的行保留 null，避免再次按旧编号查询；唯一匹配但缺时长的行保留 0，允许探测音轨 */
+internal fun queryMediaStoreDurationRows(
+    context: Context,
+    sources: List<Uri>,
+    expectedPaths: Map<String, String>
+): Map<String, Long?> {
     val sourcesByCollection = groupMediaStoreSourcesByCollection(sources)
     if (sourcesByCollection.isEmpty()) return emptyMap()
 
-    val result = HashMap<String, Long>(sourcesByCollection.values.sumOf { it.size })
+    val result = HashMap<String, Long?>(sourcesByCollection.values.sumOf { it.size })
     sourcesByCollection.forEach { (audioUri, sourceById) ->
         sourceById.keys.chunked(MAX_MEDIASTORE_DURATION_QUERY_IDS).forEach { ids ->
             runCatching {
-                collectMediaStoreDurations(context, audioUri, ids, sourceById, result)
+                collectMediaStoreDurations(context, audioUri, ids, sourceById, expectedPaths, result)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 NPLogger.d(
                     LOCAL_MEDIA_TAG,
                     "bulk MediaStore duration query unavailable for $audioUri: " +
@@ -277,30 +289,37 @@ private fun collectMediaStoreDurations(
     audioUri: Uri,
     ids: List<Long>,
     sourceById: Map<Long, String>,
-    result: MutableMap<String, Long>
+    expectedPaths: Map<String, String>,
+    result: MutableMap<String, Long?>
 ) {
     val placeholders = ids.joinToString(",") { "?" }
+    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DURATION)
+    val verifyPaths = ids.any { sourceById[it] in expectedPaths }
     context.contentResolver.query(
         audioUri,
-        arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DURATION),
+        if (verifyPaths) projection + "_data" else projection,
         "${MediaStore.Audio.Media._ID} IN ($placeholders)",
         ids.map(Long::toString).toTypedArray(),
         null
-    )?.use { cursor -> readPositiveMediaStoreDurations(cursor, sourceById, result) }
+    )?.use { cursor -> result.putAll(readMediaStoreDurationRows(cursor, sourceById, expectedPaths)) }
 }
 
-private fun readPositiveMediaStoreDurations(
+private fun readMediaStoreDurationRows(
     cursor: Cursor,
     sourceById: Map<Long, String>,
-    result: MutableMap<String, Long>
-) {
+    expectedPaths: Map<String, String>
+): Map<String, Long?> = buildMap {
     val idIndex = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
     val durationIndex = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
-    if (idIndex < 0 || durationIndex < 0) return
+    if (idIndex < 0 || durationIndex < 0) return@buildMap
     while (cursor.moveToNext()) {
-        val durationMs = cursor.getLong(durationIndex)
-        if (durationMs <= 0L) continue
-        sourceById[cursor.getLong(idIndex)]?.let { source -> result[source] = durationMs }
+        val source = sourceById[cursor.getLong(idIndex)] ?: continue
+        val path = expectedPaths[source]
+        this[source] = when {
+            source in this -> null
+            path != null && cursor.getOptionalString("_data") != path -> null
+            else -> cursor.getLong(durationIndex).coerceAtLeast(0L)
+        }
     }
 }
 
