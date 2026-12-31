@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
 import moe.ouom.neriplayer.core.player.spatial.sink.SpatialSinkHost
 import moe.ouom.neriplayer.core.player.spatial.sink.SurroundRenderer
+import moe.ouom.neriplayer.core.player.spatial.sink.UnreadablePlacementException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 
@@ -20,7 +21,19 @@ internal class SpatialPlayback(
     private val allowed: () -> Boolean,
     private val createRenderer: (ByteArray, PcmFormat) -> SurroundRenderer?
 ) : SpatialSinkHost {
-    override val wanted: Boolean get() = output.ready && allowed()
+    /** 系统说能放、实际却打不开过；重新接上耳机以前不再试，免得每次恢复播放又失败 */
+    @Volatile
+    private var refused = false
+
+    override val wanted: Boolean
+        get() {
+            if (!output.ready) refused = false
+            return output.ready && !refused && allowed()
+        }
+
+    override fun onRefused() {
+        refused = true
+    }
 
     override fun canPlay(format: PcmFormat): Boolean = output.canPlay(format)
 
@@ -32,14 +45,15 @@ internal class SpatialPlayback(
     private fun open(recording: PlayingRecording, format: PcmFormat): SurroundRenderer? {
         val identity = runBlocking { recording.identity() } ?: return null
         val map = store.read(identity) as? SpatialResult.Map ?: return null
-        val renderer = createRenderer(map.data, format)
-        if (renderer == null) {
-            NPLogger.w(TAG, "placement does not fit this version, sampleRate=${format.sampleRate}")
+        return try {
+            createRenderer(map.data, format).also {
+                NPLogger.i(TAG, "placement ${if (it == null) "not usable now" else "ready"}: ${map.data.size / BYTES_PER_KB} KB, sampleRate=${format.sampleRate}")
+            }
+        } catch (error: UnreadablePlacementException) {
+            NPLogger.w(TAG, "placement has to be made again", error)
             store.forget(identity)
-        } else {
-            NPLogger.i(TAG, "placement ready: ${map.data.size / BYTES_PER_KB} KB, sampleRate=${format.sampleRate}")
+            null
         }
-        return renderer
     }
 
     private companion object {

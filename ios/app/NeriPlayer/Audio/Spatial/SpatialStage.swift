@@ -137,7 +137,10 @@ nonisolated final class SpatialStage: @unchecked Sendable {
 
     /// 拿播放器放出来的一小段核对位置：没有精确时长的文件，跳转以后能差出大半秒
     private func check() throws {
-        turn = feed.turn
+        let now = feed.turn
+        // 核对好以前放原来的声音，不然先放错地方的一小段，再跳回来
+        if now != turn, decoder?.mayMissJumps == true, feed.positionMs > 1000 { matches.store(false, ordering: .relaxed) }
+        turn = now
         guard let decoder, let probe = feed.takeProbe() else { return }
         turn = probe.turn
         let match = try DecoderMatch.find(probe, in: decoder, rate: rate)

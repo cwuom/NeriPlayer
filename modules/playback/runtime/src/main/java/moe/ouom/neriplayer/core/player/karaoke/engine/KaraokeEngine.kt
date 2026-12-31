@@ -88,6 +88,11 @@ internal class KaraokeEngine(
     @Volatile
     private var resting = false
 
+    /** 播放侧正载着或者正要载入模型；停了一阵放掉以后为假，别的地方可以拿去用 */
+    @Volatile
+    var holdsModel = false
+        private set
+
     /** 这一步在用的模型；载入或推理途中可能又换了一个，出错时只能停用真正出错的那个 */
     private var workingModel: KaraokeModelSpec? = null
     private var separator: VocalSeparator? = null
@@ -346,14 +351,17 @@ internal class KaraokeEngine(
             disableForMemory(model)
             return null
         }
+        holdsModel = true
         return adopt(separators.create(model, threads), model, threads)
     }
 
     private fun adopt(created: VocalSeparator?, model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         if (created == null) {
+            holdsModel = false
             markFailed(model, null)
             return null
         }
+        holdsModel = true
         resting = false
         separator = created
         loadedModel = model
@@ -463,6 +471,7 @@ internal class KaraokeEngine(
     }
 
     private fun closeSeparator() {
+        holdsModel = false
         val previous = separator ?: return
         separator = null
         loadedModel = null

@@ -87,5 +87,5 @@ object SpatialAudio {
     }
 
     private fun KaraokeModelSpec.busyWithPlayback(): Boolean =
-        if (accelerated == null) InferenceThreadPoolGate.shared.backgroundShouldYield else KaraokeRuntimeState.current().separates
+        if (accelerated == null) InferenceThreadPoolGate.shared.backgroundShouldYield else KaraokeRuntime.separatesPlayback
 }

@@ -203,6 +203,32 @@ class SpatialAudioSinkTest {
     }
 
     @Test
+    fun `switching in the middle does not trim the start of the song again`() {
+        host.wanted = false
+        sink.configure(config(song("a"), delay = 576))
+        feed(0, 1_000)
+        host.wanted = true
+        feed(1_000, 1_000)
+        host.wanted = false
+        feed(2_000, 1_000)
+        assertEquals(listOf(2, 6, 2), output.channels)
+        assertEquals(listOf(576, 0, 0), output.delays)
+
+        host.wanted = true
+        sink.configure(config(song("b"), delay = 576))
+        feed(3_000, 1_000)
+        assertEquals("a song that starts in six channels is still trimmed once", listOf(576, 576), output.delays.takeLast(2))
+    }
+
+    @Test
+    fun `an output that cannot be opened is reported once and not tried again`() {
+        output.broken = 6
+        play(song("a"))
+        assertThrows(AudioSink.InitializationException::class.java) { feed(0, 5_000) }
+        assertEquals(1, host.refusals)
+    }
+
+    @Test
     fun `reset and release give the renderer back`() {
         play(song("a"))
         feed(0, 500)
@@ -219,9 +245,9 @@ class SpatialAudioSinkTest {
         sink.configure(config(item, channels))
     }
 
-    private fun config(item: MediaItem, channels: Int = 2): AudioSink.AudioSinkConfig {
+    private fun config(item: MediaItem, channels: Int = 2, delay: Int = 0): AudioSink.AudioSinkConfig {
         val timeline = SinglePeriodTimeline(60_000_000L, true, false, false, null, item)
-        return AudioSink.AudioSinkConfig.Builder(pcm(channels)).setTimeline(timeline)
+        return AudioSink.AudioSinkConfig.Builder(pcm(channels).buildUpon().setEncoderDelay(delay).build()).setTimeline(timeline)
             .setMediaPeriodId(MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0))).build()
     }
 
@@ -233,9 +259,6 @@ class SpatialAudioSinkTest {
     }
 
     private fun timeOf(frame: Int): Long = frame * C.MICROS_PER_SECOND / RATE
-
-    private fun pcm(channels: Int): Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
-        .setPcmEncoding(C.ENCODING_PCM_16BIT).setChannelCount(channels).setSampleRate(RATE).build()
 
     /** 左声道是帧号，右声道是负的帧号 */
     private fun buffer(from: Int, count: Int, channels: Int = 2): ByteBuffer {
@@ -252,7 +275,12 @@ class SpatialAudioSinkTest {
         var failure: IOException? = null
         val known = mutableSetOf("a", "b")
         val renderers = mutableListOf<FakeRenderer>()
+        var refusals = 0
         private var waiting: CompletableFuture<SurroundRenderer?>? = null
+
+        override fun onRefused() {
+            refusals++
+        }
 
         override fun canPlay(format: PcmFormat): Boolean = playable
 
@@ -334,7 +362,9 @@ class SpatialAudioSinkTest {
     private class RecordingSink : ForwardingAudioSink(mock(AudioSink::class.java)) {
         var accepting = true
         var refused = 0
+        var broken = 0
         val channels = mutableListOf<Int>()
+        val delays = mutableListOf<Int>()
         val times = mutableListOf<Long>()
         var flushes = 0
         var discontinuities = 0
@@ -347,10 +377,12 @@ class SpatialAudioSinkTest {
             val format = audioSinkConfig.format
             if (format.channelCount == refused) throw AudioSink.ConfigurationException("refused", format)
             channels += format.channelCount
+            delays += format.encoderDelay
         }
 
         override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
             if (!accepting) return false
+            if (channels.last() == broken) throw AudioSink.InitializationException(0, RATE, 0, 0, 0, pcm(broken), false, null)
             times += presentationTimeUs
             while (buffer.hasRemaining()) {
                 heard += buffer.getShort().toInt()
@@ -380,5 +412,8 @@ class SpatialAudioSinkTest {
         /** 播放链最低只认这个采样率，一帧 125 微秒 */
         const val RATE = 8_000
         const val HELD = 100
+
+        fun pcm(channels: Int): Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
+            .setPcmEncoding(C.ENCODING_PCM_16BIT).setChannelCount(channels).setSampleRate(RATE).build()
     }
 }

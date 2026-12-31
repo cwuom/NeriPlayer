@@ -164,7 +164,8 @@ Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererC
         env->GetByteArrayRegion(map, 0, static_cast<jsize>(data.size()), reinterpret_cast<jbyte*>(data.data()));
         auto decoded = SpatialMap::decode(data.data(), data.size());
         if (decoded == nullptr) {
-            return 0;
+            // 和 SpatialNativeBridge.UNREADABLE_MAP 一致；只有这种情况才值得把数据删掉重算
+            return -1;
         }
         auto rendering = std::make_unique<Rendering>(std::move(decoded), sampleRate, maxFrames);
         return rendering->core.valid() ? reinterpret_cast<jlong>(rendering.release()) : 0;

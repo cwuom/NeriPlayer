@@ -252,7 +252,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         // 还没在手机上编译好的不在后台编译，那要占很多内存
         val accelerated = acceleratorInUse(state)?.let { inUse -> activeModel(state)?.let { installer.specOf(it, inUse) } }
             ?.takeIf { it.accelerated?.needsSetup == false } ?: return onCpu
-        while (KaraokeRuntimeState.current().separates) {
+        while (KaraokeRuntime.separatesPlayback) {
             if (onCpu != null) return onCpu
             delay(ACCELERATOR_WAIT_MS)
         }

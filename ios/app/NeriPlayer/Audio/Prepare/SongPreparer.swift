@@ -243,7 +243,8 @@ final class SongPreparer {
         var items: [PrepareItem: String] = [:]
         if app.settings.insight.isOn { items[.mood] = "1" }
         if app.settings.lyrics.alignsWords, let model = app.aligner.installer.model { items[.lyrics] = model.revision }
-        if app.settings.preparing.spreadsSound, isAvailable(.spatial), app.spatial.store.hasRoom { items[.spatial] = SpatialStore.version }
+        // 开着卡拉 OK，或者模型只能亮着屏幕算时，先做别的几项，这一项留到以后
+        if app.settings.preparing.spreadsSound, isAvailable(.spatial), app.spatial.store.hasRoom, hold(for: [.spatial]).map({ $0 == .heat || $0 == .power }) ?? true { items[.spatial] = SpatialStore.version }
         return items
     }
 

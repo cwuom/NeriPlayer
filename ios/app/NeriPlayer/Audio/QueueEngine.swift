@@ -378,6 +378,7 @@ final class QueueEngine {
     func apply(placements: SpatialStore?) {
         guard (self.placements == nil) != (placements == nil) else { return }
         self.placements = placements
+        couldSpread = canSpread
         for slot in [current, next].compactMap(\.self) where slot.stage != nil || hasPlacement(slot) {
             attachSound(to: slot, replacing: true)
         }
@@ -386,7 +387,17 @@ final class QueueEngine {
     /// 变调、卡拉 OK 和模组的效果链只认双声道，和它们一起开着时放原来的声音
     private var canSpread: Bool { placements != nil && !shiftsPitch && !usesChain && !usesVocals }
 
-    private func updateStages() { [current, next].forEach { $0?.stage?.set(isAllowed: canSpread) } }
+    /// 六声道里只放左右两个，听起来和立体声不一样，所以长时间用不上时整个换回立体声
+    private func updateStages() {
+        guard couldSpread != canSpread else { return }
+        couldSpread = canSpread
+        for slot in [current, next].compactMap(\.self) where slot.stage != nil || canSpread && !slot.staysStereo && hasPlacement(slot) {
+            slot.stage?.set(isAllowed: canSpread)
+            attachSound(to: slot, replacing: true)
+        }
+    }
+
+    private var couldSpread = false
 
     /// 摆法有零点几兆，解开也要几毫秒，都不在主线程上做
     private func makeStage(for slot: Slot) async -> SpatialStage? {

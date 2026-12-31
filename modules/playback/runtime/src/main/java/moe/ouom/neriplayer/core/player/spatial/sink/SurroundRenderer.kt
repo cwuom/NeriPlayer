@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.spatial.sink
 
 import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
 import moe.ouom.neriplayer.core.player.spatial.SpatialNativeBridge
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -58,10 +59,15 @@ internal class NativeSurroundRenderer private constructor(private var handle: Lo
     companion object {
         private const val BLOCK_FRAMES = 1_024
 
-        /** 摆法数据损坏、不是这一版算法算的，或者内存不够时为空 */
+        /**
+         * 采样率不支持或者内存不够时为空，数据本身没有问题
+         *
+         * @throws UnreadablePlacementException 数据损坏，或者不是这一版算法算的
+         */
         fun create(map: ByteArray, format: PcmFormat): NativeSurroundRenderer? {
             if (!SpatialNativeBridge.available) return null
             val handle = SpatialNativeBridge.nativeRendererCreate(map, format.sampleRate, BLOCK_FRAMES)
+            if (handle == SpatialNativeBridge.UNREADABLE_MAP) throw UnreadablePlacementException()
             if (handle == 0L) return null
             var ready = false
             try {
@@ -74,3 +80,6 @@ internal class NativeSurroundRenderer private constructor(private var handle: Lo
 }
 
 private val PcmFormat.sampleBytes: Int get() = frameBytes / channelCount
+
+/** 摆法数据不能用了，要重新算 */
+internal class UnreadablePlacementException : IOException("The placement is damaged or from another version")
