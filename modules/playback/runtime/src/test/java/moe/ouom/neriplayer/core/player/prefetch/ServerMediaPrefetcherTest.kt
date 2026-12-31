@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.prefetch
 
 import android.content.Context
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -187,6 +188,25 @@ class ServerMediaPrefetcherTest {
 
         `when`(network.context.getSystemService(Context.CONNECTIVITY_SERVICE)).thenReturn(null)
         assertFalse("no connectivity service", prefetcher.canStartServerPrefetch(REF.cacheKey))
+    }
+
+    @Test
+    fun `only a readable cellular network counts as mobile data`() {
+        val capabilities = mock(NetworkCapabilities::class.java)
+        val active = network.connectivity.activeNetwork
+        assertFalse("nothing known about the network", network.context.isOnMobileData())
+
+        `when`(network.connectivity.getNetworkCapabilities(active)).thenReturn(capabilities)
+        assertFalse("not cellular", network.context.isOnMobileData())
+
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(true)
+        assertTrue("cellular, although it is not metered", network.context.isOnMobileData())
+
+        `when`(network.connectivity.getNetworkCapabilities(active)).thenThrow(SecurityException("network state permission revoked"))
+        assertFalse("unreadable network state", network.context.isOnMobileData())
+
+        `when`(network.context.getSystemService(Context.CONNECTIVITY_SERVICE)).thenReturn(null)
+        assertFalse("no connectivity service", network.context.isOnMobileData())
     }
 
     @Test
