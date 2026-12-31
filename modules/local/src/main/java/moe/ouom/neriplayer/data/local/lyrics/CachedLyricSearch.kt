@@ -147,10 +147,15 @@ class CachedLyricSearch(
 
         /** 曲库里的歌也可能在缓存的歌单里，比如只播放过、没收藏的。只补上在哪个歌单，歌词不从那里拿 */
         private suspend fun addCachedPlaces() {
-            val unasked = songIds.values.flatten().distinct().filter { it in owned && it !in cachedPlaces }
+            val unasked = unaskedIds()
             if (unasked.isNotEmpty()) cachedPlaces += placesOf(unasked)
-            hits = hits.map { hit -> hit.alsoIn(songIds[hit.song.shownAs()].orEmpty().flatMap { cachedPlaces[it].orEmpty() }) }
+            hits = hits.map(::withCachedPlaces)
         }
+
+        private fun unaskedIds(): List<Long> = songIds.values.flatten().distinct().filter { it in owned && it !in cachedPlaces }
+
+        private fun withCachedPlaces(hit: LyricHit): LyricHit =
+            hit.alsoIn(songIds[hit.song.shownAs()].orEmpty().flatMap { cachedPlaces[it].orEmpty() })
 
         private suspend fun placesOf(ids: List<Long>): Map<Long, List<LyricPlace>> {
             val found = try {
