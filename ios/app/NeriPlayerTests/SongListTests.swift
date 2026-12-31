@@ -106,6 +106,16 @@ struct SongListTests {
         #expect(height(5) == 40 && height(8) == 90)
     }
 
+    /// 本机的歌要和音频文件同名，文件名里不能有的字符换掉
+    @Test func anLrcFileIsNamedAfterItsSong() {
+        func name(_ title: String, _ path: String? = nil) -> String {
+            Song(platform: path == nil ? .netease : .local, id: "1", title: title, artist: "", album: "", durationMs: 1, coverUrl: nil, artists: [], albumId: nil,
+                 partId: 0, relativePath: path, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil).lrcFileName
+        }
+        #expect(name("晴天") == "晴天.lrc" && name("别的名字", "专辑/01. 晴天.flac") == "01. 晴天.lrc")
+        #expect(name("AC/DC: Live?") == "AC-DC- Live.lrc" && name("...") == "lyrics.lrc")
+    }
+
     /// 字很大时时长写在第二行，放不了的歌也要看得到
     @Test func aLockedSongStillShowsItsLength() {
         let locked = Song(platform: .netease, id: "1", title: "歌", artist: "歌手", album: "专辑", durationMs: 200_000, coverUrl: nil, artists: [], albumId: "1",

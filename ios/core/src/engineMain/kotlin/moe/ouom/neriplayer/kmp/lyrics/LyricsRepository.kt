@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.lyrics.parser.exportedLrcShiftMs
 import moe.ouom.neriplayer.lyrics.parser.hasRealLineTimes
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
+import moe.ouom.neriplayer.lyrics.parser.toEnhancedLrcText
 import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 
@@ -336,12 +337,18 @@ data class LyricTexts(val lyric: String, val translation: String = "", val roman
 /** 还原成带时间的文本；只有原文带逐字时间 */
 private fun textOf(lyrics: Lyrics, part: (LyricLine) -> String?): String {
     if (!lyrics.isSynced) return lyrics.lines.mapNotNull(part).joinToString("\n")
-    return lyrics.lines.mapNotNull { line ->
-        val text = part(line) ?: return@mapNotNull null
-        val words = line.words.takeIf { text == line.text }?.map { WordTiming(it.startMs, it.endMs, it.text.length) }
-        LyricEntry(text = text, startTimeMs = line.startMs, endTimeMs = line.endMs, words = words?.ifEmpty { null })
-    }.toEditableLyricsText()
+    return entriesOf(lyrics, part).toEditableLyricsText()
 }
+
+private fun entriesOf(lyrics: Lyrics, part: (LyricLine) -> String?): List<LyricEntry> = lyrics.lines.mapNotNull { line ->
+    val text = part(line) ?: return@mapNotNull null
+    val words = line.words.takeIf { text == line.text }?.map { WordTiming(it.startMs, it.endMs, it.text.length) }
+    LyricEntry(text = text, startTimeMs = line.startMs, endTimeMs = line.endMs, words = words?.ifEmpty { null })
+}
+
+/** 整首导出成别的播放器也认得的逐字 LRC，没有逐字时间时为空。[offsetMs] 是正在用的提前量，写进时间里 */
+internal fun wordTimedLrc(lyrics: Lyrics, offsetMs: Long): String? =
+    if (lyrics.hasWordTiming) entriesOf(lyrics) { it.text }.toEnhancedLrcText(offsetMs) else null
 
 internal val LyricSource.matchSource: EditableLyricMatchSource?
     get() = when (this) {
