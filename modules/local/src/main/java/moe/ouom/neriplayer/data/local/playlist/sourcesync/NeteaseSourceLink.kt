@@ -78,39 +78,36 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         return songs.filter { it.memberToken() in shared }.mapTo(HashSet()) { it.stableKey() }
     }
 
-    /** 同轮写入可能还没反映在读回结果里，只有更早的写入才能由这轮完整列表确认缺席 */
-    fun previousWrites(id: Long): Set<String> {
-        val accepted = acceptedKeys(id)
-        return if (accepted.isEmpty()) emptySet() else accepted - pending(id).map { it.songKey() }.toSet()
-    }
+    /** 用成员标识区分同一首歌先后两次写入，旧写入过期不能清除重加后的撤销保护 */
+    fun previousWrites(id: Long): Set<String> = prefs.getStringSet("waiting:$id", null).orEmpty()
 
     fun rememberShared(
         id: Long,
         songs: List<SongItem>,
         sourceKey: String,
         plan: PlaylistSourceReconcilePlan,
-        previousWrites: Set<String>
+        writesAtStart: Set<String>
     ) {
         val members = plan.nextTracksBySource[sourceKey].orEmpty().keys
         val shared = songs.mapNotNullTo(HashSet()) { song ->
             val key = song.stableKey()
             if (key in members || key in plan.retainedSharedKeys) song.memberToken() else null
         }
-        val waiting = acceptedKeys(id)
+        val waiting = previousWrites(id)
         if (waiting.isNotEmpty() || shared != prefs.getStringSet("shared:$id", null).orEmpty()) {
             prefs.edit {
                 putStringSet("shared:$id", shared)
-                putStringSet("waiting:$id", waiting - members - previousWrites)
+                val remaining = (waiting - writesAtStart).filterNotTo(HashSet()) { it.waitingSongKey() in members }
+                putStringSet("waiting:$id", remaining)
             }
         }
     }
 
-    private fun acceptedKeys(id: Long) = prefs.getStringSet("waiting:$id", null).orEmpty()
-
     private fun attempts(id: Long) = prefs.getStringSet("attempts:$id", null).orEmpty()
 
     /** 部分读取也可能看到刚上传的歌，在完整核对前不能把它当新歌导回本地 */
-    fun waiting(id: Long): Set<String> = acceptedKeys(id) + attempts(id).map { it.songKey() }
+    fun waiting(id: Long): Set<String> =
+        (previousWrites(id) + attempts(id)).mapTo(HashSet()) { it.waitingSongKey() }
 
     /** 请求前先保留成员标识，响应丢失或协程取消后仍能核对用户已撤销的歌曲 */
     @Synchronized
@@ -128,7 +125,7 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         prefs.edit {
             putStringSet("pending:$id", (pending(id) - pending) + sending)
             putStringSet("attempts:$id", sending)
-            putStringSet("waiting:$id", acceptedKeys(id) + confirmed.map { it.songKey() })
+            putStringSet("waiting:$id", previousWrites(id) + confirmed)
         }
         return wanted
     }
@@ -139,7 +136,7 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         prefs.edit {
             putStringSet("pending:$id", pending(id) - tokens)
             putStringSet("attempts:$id", attempts(id) - tokens)
-            putStringSet("waiting:$id", acceptedKeys(id) + tokens.map { it.songKey() })
+            putStringSet("waiting:$id", previousWrites(id) + tokens)
         }
     }
 
@@ -156,7 +153,11 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
 
 private fun String.songId() = substringBefore(':').toLong()
 
-private fun String.songKey() = SongIdentity(songId(), "netease", null).stableKey()
+private fun String.waitingSongKey(): String {
+    // 旧记录已经是歌曲键，只有新记录才带成员标识
+    val remoteId = substringBefore(':').toLongOrNull() ?: return this
+    return SongIdentity(remoteId, "netease", null).stableKey()
+}
 
 private fun SongItem.memberToken(): String? {
     // 播放兼容层会把来源空白的旧曲目猜成网易云，向账号写入和跟随移除都不能靠猜

@@ -49,6 +49,6 @@
         <item quantity="other">Bu kaynaktan gelen %1$d şarkı kaldırıldı</item>
     </plurals>
     <string name="playlist_source_link_title">Yeni şarkıları NetEase’e ekle</string>
-    <string name="playlist_source_link_description">Yalnızca bu cihazda yeni eklediğiniz NetEase şarkıları gönderilir. NetEase’den kaldırdığınız şarkı başka bir kaynakta yoksa buradan da kaldırılır. Buradan kaldırmak NetEase’i etkilemez.</string>
+    <string name="playlist_source_link_description">Yalnızca bu cihazda yeni eklediğiniz NetEase şarkıları gönderilir. İki listede de olan bir şarkıyı NetEase’den kaldırdığınızda, şarkı yalnızca başka bir kaynakta hâlâ varsa burada kalır. Buradan kaldırmak NetEase’i etkilemez.</string>
     <string name="playlist_source_link_unavailable">Listenin size ait olduğu doğrulanamadı. Bağlantınızı ve NetEase hesabınızı kontrol edin.</string>
 </resources>

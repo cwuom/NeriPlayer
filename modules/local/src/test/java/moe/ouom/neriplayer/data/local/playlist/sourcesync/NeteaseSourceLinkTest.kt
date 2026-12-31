@@ -48,12 +48,14 @@ class NeteaseSourceLinkTest {
     private var loseResponse = false
     @Volatile private var offline = false
     private val offlineAttempt = CompletableDeferred<Unit>()
+    private var beforeRead: suspend (PlaylistSyncSource) -> Unit = {}
     private var onWrite: suspend () -> Unit = {}
     private val sent = mutableListOf<Long>()
     private val gateway = object : PlaylistSourceRemoteGateway {
         override fun hasLogin(type: PlaylistSyncSourceType) = true
         override suspend fun loadCandidates(type: PlaylistSyncSourceType) = listOf(source)
         override suspend fun fetchSource(source: PlaylistSyncSource, forceRefresh: Boolean): PlaylistSourceFetchResult {
+            beforeRead(source)
             if (failRead) return PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.FAILED)
             val songs = if (source.remoteId == other.remoteId) otherSongs else remote.filterNot { delayVisibility && it == 3L }
             return PlaylistSourceFetchResult.Updated(songs.map(::song), songs.joinToString(), complete = complete)
@@ -279,6 +281,52 @@ class NeteaseSourceLinkTest {
         syncSettled(id)
         assertEquals(setOf(1L, 2L), ids())
         assertTrue(records.waiting(id).isEmpty())
+    }
+
+    @Test
+    fun anEarlierWriteCannotExpireProtectionForANewMembershipOfTheSameSong() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        val link = checkNotNull(records.link(id))
+        records.settle(id, link, setOf("3:device:1"))
+        val previousWrites = records.previousWrites(id)
+        assertEquals(1, previousWrites.size)
+        records.settle(id, link, setOf("3:device:2"))
+        val plan = computePlaylistSourceReconcilePlan(emptyList(), emptyList(), emptyMap(), emptyMap())
+        records.rememberShared(id, emptyList(), source.sourceKey, plan, previousWrites)
+        assertEquals(1, records.waiting(id).size)
+        records.rememberShared(id, emptyList(), source.sourceKey, plan, records.previousWrites(id))
+        assertTrue(records.waiting(id).isEmpty())
+    }
+
+    @Test
+    fun aBatchCannotUseAnEarlierConfirmedRemovalAfterAnotherPlaylistUploads() = runBlocking {
+        remote += 9L
+        val first = local.createPlaylistWithSongs("First", listOf(song(1)))
+        manager.saveConfigAndSync(first.id, true, listOf(source, other))
+        val target = bind()
+        assertTrue(manager.setNeteaseTarget(target, 50L, true))
+        remote.remove(9L)
+        var confirmations = 0
+        var uploaded: SongItem? = null
+        fun currentSong() = local.playlists.value.first { it.id == target }.songs.find { it.id == 3L }
+        beforeRead = { reading ->
+            if (reading.playlistId == first.id && reading.remoteId == source.remoteId) confirmations++
+            if (reading.playlistId == first.id && reading.remoteId == other.remoteId) {
+                assertEquals(2, confirmations)
+                local.addSongToPlaylist(target, song(3))
+                withTimeout(10_000L) {
+                    manager.runtimeStates.first { it[target]?.lastResult?.removedCount == 1 }
+                }
+                syncSettled(target)
+                uploaded = checkNotNull(currentSong())
+            }
+        }
+        val results = manager.syncAllAutoEnabled("test", forceRefresh = true)
+        assertEquals(listOf(first.id, target), results.map { it.playlistId })
+        assertEquals(listOf(3L), sent)
+        assertEquals(checkNotNull(uploaded), currentSong())
+        assertEquals(0, results.last().removedCount)
     }
 
     @Test

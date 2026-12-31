@@ -495,9 +495,10 @@ class PlaylistSourceSyncManager internal constructor(
         uploadEnabled: Boolean,
         onWriteFailed: () -> Unit
     ): PlaylistSourceFetchResult {
-        val link = neteaseLink?.takeIf { uploadEnabled && it.records.pending(source.playlistId).isNotEmpty() }
-        val initial = round.read(source, forceRefresh || link != null)
-        if (link == null) return initial
+        val link = neteaseLink?.takeIf { uploadEnabled } ?: return round.read(source, forceRefresh)
+        // 其他歌单读取此来源后，这张歌单可能已独立完成上传，旧列表和移除确认都不能复用
+        val initial = round.refresh(source)
+        if (link.records.pending(source.playlistId).isEmpty()) return initial
         return link.upload(
             source, initial, current = { targetStore.findPlaylist(source.playlistId) },
             onWriteFailed = onWriteFailed
@@ -526,8 +527,7 @@ class PlaylistSourceSyncManager internal constructor(
             // 上次加歌没有做完，来源没变化也要重新对一遍
             val snapshot = readSource(
                 source, round,
-                forceRefresh = forceRefresh || source.sourceKey in interruptedSourceKeys ||
-                    (source == target && previousWrites.isNotEmpty()),
+                forceRefresh = forceRefresh || source.sourceKey in interruptedSourceKeys,
                 uploadEnabled = source == target
             ) { writeFailed = true }
             source.sourceKey to round.confirmRemovals(source, snapshot, previousKeys[source.sourceKey].orEmpty())

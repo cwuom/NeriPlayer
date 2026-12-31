@@ -48,6 +48,6 @@
         <item quantity="other">このソースから同期された %1$d 曲を削除しました</item>
     </plurals>
     <string name="playlist_source_link_title">追加した曲をNetEaseにも同期</string>
-    <string name="playlist_source_link_description">この端末で新たに追加したNetEaseの曲だけを送ります。NetEaseで削除した曲は、他の同期元に残っていればこの端末に残り、なければ削除されます。端末での削除はNetEaseに反映されません。</string>
+    <string name="playlist_source_link_description">この端末で新たに追加したNetEaseの曲だけを送ります。両方のリストにある曲をNetEaseで削除すると、他の同期元に残っていない限り、この端末のリストからも削除されます。端末での削除はNetEaseに反映されません。</string>
     <string name="playlist_source_link_unavailable">作成者を確認できません。接続とNetEaseアカウントをご確認ください。</string>
 </resources>

@@ -49,6 +49,6 @@
         <item quantity="other">Se eliminaron %1$d canciones de este origen</item>
     </plurals>
     <string name="playlist_source_link_title">Añadir canciones nuevas a NetEase</string>
-    <string name="playlist_source_link_description">Solo se envían las canciones de NetEase que añadas en este dispositivo. Si quitas una en NetEase, se quita aquí salvo que siga en otra fuente. Quitarla aquí no afecta a NetEase.</string>
+    <string name="playlist_source_link_description">Solo se envían las canciones de NetEase que añadas en este dispositivo. Si quitas de NetEase una canción que estaba en ambas listas, se quita aquí salvo que siga en otra fuente. Quitarla aquí no afecta a NetEase.</string>
     <string name="playlist_source_link_unavailable">No se pudo verificar si la lista es tuya. Revisa tu conexión y tu cuenta de NetEase.</string>
 </resources>

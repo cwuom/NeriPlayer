@@ -48,6 +48,6 @@
         <item quantity="other">Menghapus %1$d lagu yang disinkronkan dari sumber ini</item>
     </plurals>
     <string name="playlist_source_link_title">Tambahkan lagu baru ke NetEase</string>
-    <string name="playlist_source_link_description">Hanya lagu NetEase yang baru ditambahkan di perangkat ini yang dikirim. Lagu yang dihapus di NetEase juga dihapus di sini kecuali masih ada di sumber lain. Menghapus di sini tidak memengaruhi NetEase.</string>
+    <string name="playlist_source_link_description">Hanya lagu NetEase yang baru ditambahkan di perangkat ini yang dikirim. Jika lagu ada di kedua daftar lalu dihapus di NetEase, lagu itu juga dihapus di sini kecuali masih ada di sumber lain. Menghapus di sini tidak memengaruhi NetEase.</string>
     <string name="playlist_source_link_unavailable">Kepemilikan daftar tidak dapat diverifikasi. Periksa koneksi dan akun NetEase Anda.</string>
 </resources>
