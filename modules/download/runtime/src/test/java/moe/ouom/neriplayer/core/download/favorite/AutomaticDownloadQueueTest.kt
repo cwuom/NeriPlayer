@@ -372,10 +372,7 @@ class AutomaticDownloadQueueTest {
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
 
-        withTimeout(10_000L) {
-            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_wifi_restored")
-            while (!fetching()) delay(20.milliseconds)
-        }
+        wakeUntilFetching(reason = "test_wifi_restored")
     }
 
     @Test
@@ -426,10 +423,7 @@ class AutomaticDownloadQueueTest {
         val own = request(testSong(92_017L), requiresWifiNetwork = false)
         fixture.upsert(own, "QUEUED", queueOrder = 100)
 
-        withTimeout(10_000L) {
-            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_manual_download")
-            while (!fetching()) delay(20.milliseconds)
-        }
+        wakeUntilFetching(reason = "test_manual_download")
 
         assertEquals("QUEUED", fixture.state(automatic))
     }
@@ -448,10 +442,7 @@ class AutomaticDownloadQueueTest {
         assertFalse("nothing is fetched", fetching())
 
         fixture.upsert(request(testSong(92_061L), requiresWifiNetwork = false), "QUEUED", queueOrder = 100)
-        withTimeout(10_000L) {
-            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_manual_download")
-            while (!fetching()) delay(20.milliseconds)
-        }
+        wakeUntilFetching(reason = "test_manual_download")
         assertEquals("QUEUED", fixture.state(automatic))
     }
 
@@ -465,10 +456,7 @@ class AutomaticDownloadQueueTest {
         }
 
         reportFreeSpace(gigabytes = 32)
-        withTimeout(10_000L) {
-            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_space_freed")
-            while (!fetching()) delay(20.milliseconds)
-        }
+        wakeUntilFetching(reason = "test_space_freed")
 
         assertEquals(emptySet<String>(), AutomaticDownloadSpace.heldSongKeys.value)
     }
@@ -714,6 +702,14 @@ class AutomaticDownloadQueueTest {
 
     /** 排队前会先问有没有模组要过问，那一次不算开始下载 */
     private fun fetching(): Boolean = mockingDetails(sources).invocations.any { it.method.name != "getModGate" }
+
+    /** 上一轮调度还没收尾时，漏掉的唤醒由系统的后台任务补上；测试里没有它，所以没开始就再唤醒一次 */
+    private suspend fun wakeUntilFetching(reason: String) = withTimeout(10_000L) {
+        while (!fetching()) {
+            manager.scheduling.wakeDownloadExecutionPump(context, reason = reason)
+            delay(20.milliseconds)
+        }
+    }
 
     private fun connectWifi() {
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)

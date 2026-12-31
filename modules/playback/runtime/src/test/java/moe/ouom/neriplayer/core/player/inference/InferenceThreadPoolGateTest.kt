@@ -58,10 +58,14 @@ class InferenceThreadPoolGateTest {
         val playback = thread { gate.loadForPlayback(threads = 4) { "separator" } }
         waitUntil { gate.backgroundShouldYield }
 
-        // 释放之后马上重新载入，中间不等播放侧
+        // 后台任务先排上队再释放，播放侧还没载入时它一定要等
+        var backgroundThreads = 0
+        val background = thread { gate.loadForBackground(preferredThreads = 2) { backgroundThreads = it } }
+        waitUntil { background.state == Thread.State.WAITING }
         gate.releaseForBackground()
-        assertEquals(4, gate.loadForBackground(preferredThreads = 2) { it })
         playback.join()
+        background.join()
+        assertEquals(4, backgroundThreads)
     }
 
     @Test
