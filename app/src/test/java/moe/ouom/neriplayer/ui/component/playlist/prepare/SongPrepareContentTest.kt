@@ -138,7 +138,9 @@ class SongPrepareContentTest {
         start().assertIsEnabled()
 
         composeRule.runOnIdle { progress = PrepareProgress(total = SongPreparation.MAX_SONGS) }
-        start().assertIsNotEnabled()
+        row(CoreCommonR.string.settings_lyric_word_alignment).performClick()
+        start().performClick()
+        composeRule.runOnIdle { assertEquals("songs in the queue can still get another item", listOf(setOf(PrepareItem.MOOD)), started) }
     }
 
     private fun show(songs: Int = 5) = composeRule.setContent {

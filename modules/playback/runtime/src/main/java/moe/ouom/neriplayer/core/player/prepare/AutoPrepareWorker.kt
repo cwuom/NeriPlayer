@@ -28,11 +28,13 @@ import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 /** 充电并连着 Wi-Fi 时自动预处理；拔掉电源或断开 Wi-Fi 时系统会立即停下它，已经算完的不会丢 */
 class AutoPrepareWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        if (!awaitPreparationReady()) return Result.retry()
         // 有的运营商把移动网络标成不计费，系统的条件拦不住
         if (applicationContext.isOnMobileData()) return Result.retry()
+        val player = PreparationPlayer()
+        if (!player.awaitApp()) return Result.retry()
         // 设置可能是在别处改的，这次任务已经排上了
         if (!PlayerDependencies.repositories.settingsRepo.settingFlow(AutoSettingsSchema.playback.autoPrepareSongsEnabled).first()) return Result.success()
+        if (!player.await()) return Result.retry()
         return if (SongPreparation.runAutomatically(applicationContext) == AutoPrepareEnd.DONE) Result.success() else Result.retry()
     }
 

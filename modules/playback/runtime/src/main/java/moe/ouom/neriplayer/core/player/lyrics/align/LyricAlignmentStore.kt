@@ -35,6 +35,7 @@ internal const val ALIGNER_REVISION = 10
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
 private const val BATCH_FILE = "batch"
+private const val EVICTED_FILE = "evicted"
 private const val FORMAT = 2
 private const val MAX_LINES = 20_000
 private const val MAX_UNITS = 4_096
@@ -53,6 +54,9 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
 
     /** 怎么都对不上的，只在这次运行里记着；音频、歌词或模型变了，键也跟着变 */
     private val unmatched = LinkedHashSet<String>()
+
+    /** 还没读过时为空 */
+    private var evictedUntilMs: Long? = null
 
     @Synchronized
     fun read(key: String): StoredAlignment? {
@@ -107,6 +111,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     fun clear() {
         unsaved.clear()
         unmatched.clear()
+        evictedUntilMs = null
         directory.listFiles()?.forEach(File::delete)
     }
 
@@ -123,14 +128,35 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         }
     }
 
+    /** 存满时删到了哪一刻：在这之前算好、后来没再用过的已经不在了。没有删过时为 0 */
+    @Synchronized
+    fun evictedUntilMs(): Long = evictedUntilMs ?: try {
+        File(directory, EVICTED_FILE).takeIf(File::isFile)?.readText()?.toLongOrNull() ?: 0L
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "eviction time is unreadable", error)
+        0L
+    }.also { evictedUntilMs = it }
+
+    private fun noteEviction(untilMs: Long) {
+        if (untilMs <= evictedUntilMs()) return
+        evictedUntilMs = untilMs
+        try {
+            File(directory, EVICTED_FILE).writeTextAtomically(untilMs.toString())
+        } catch (error: IOException) {
+            NPLogger.w(TAG, "eviction time was not stored", error)
+        }
+    }
+
     private fun fileOf(key: String) = File(directory, key + EXTENSION)
 
     private fun trim() {
-        val (files, unfinished) = (directory.listFiles() ?: return).filter { it.name != BATCH_FILE }.partition { it.name.endsWith(EXTENSION) }
+        val (files, unfinished) = (directory.listFiles() ?: return).filter { it.name != BATCH_FILE && it.name != EVICTED_FILE }.partition { it.name.endsWith(EXTENSION) }
         unfinished.forEach(File::delete)
         if (files.size <= limit) return
         // 多删一成，不用每存一首都来排一次；先取出时间，排序时不再反复读文件信息
-        files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - limit + limit / 10).forEach { it.first.delete() }
+        val oldest = files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - limit + limit / 10)
+        oldest.forEach { it.first.delete() }
+        oldest.lastOrNull()?.let { noteEviction(it.second) }
     }
 
     private fun encode(stored: StoredAlignment, output: DataOutputStream) {

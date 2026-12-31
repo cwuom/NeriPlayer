@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
 
 /** 排队等着预处理的歌；第一次用到时才读盘，所以都要在后台线程上调用 */
 internal class PrepareQueue(private val files: PrepareQueueFiles, private val limit: Int = MAX_SONGS) {
@@ -38,7 +39,8 @@ internal class PrepareQueue(private val files: PrepareQueueFiles, private val li
         at = if (left.isEmpty()) PreparePosition() else PreparePosition(before = finished, failed = at.failed)
         tasks = merged.values.take(limit)
         files.write(tasks, at)
-        publish()
+        // 正在做的那首还在做，面板上不能变成停着的样子
+        publish(mutableProgress.value.song, mutableProgress.value.hold)
     }
 
     /** 网络可以用了，把跳过去的重新排上 */
@@ -51,7 +53,7 @@ internal class PrepareQueue(private val files: PrepareQueueFiles, private val li
     @Synchronized
     fun next(): PrepareTask? {
         load()
-        return tasks.getOrNull(at.next).also { publish(song = it) }
+        return tasks.getOrNull(at.next).also { publish(song = it?.song) }
     }
 
     /** 处理途中名单被清掉，或者这首歌又加了别的项目时，不算做完 */
@@ -64,7 +66,7 @@ internal class PrepareQueue(private val files: PrepareQueueFiles, private val li
             failed = if (outcome == PrepareOutcome.FAILED) at.failed + 1 else at.failed
         )
         files.write(at)
-        publish(song = tasks.getOrNull(at.next))
+        publish(song = tasks.getOrNull(at.next)?.song)
     }
 
     @Synchronized
@@ -85,13 +87,13 @@ internal class PrepareQueue(private val files: PrepareQueueFiles, private val li
 
     private val finished: Int get() = at.before + at.next - at.deferred.size
 
-    private fun publish(song: PrepareTask? = null, hold: PrepareHold? = null) {
+    private fun publish(song: SongItem? = null, hold: PrepareHold? = null) {
         mutableProgress.value = PrepareProgress(
             total = at.before + tasks.size,
             finished = finished,
             failed = at.failed,
             waitingForNetwork = at.deferred.size,
-            song = song?.song,
+            song = song,
             hold = hold
         )
     }

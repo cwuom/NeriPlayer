@@ -789,6 +789,7 @@ object PlayerLyricsProvider {
                     .preferredLyricEntries
             } catch (error: Exception) {
                 logNeteaseLyricLoadFailure("getNeteaseLyrics", error)
+                LyricLoadFailure.note()
                 emptyList()
             }
         }
@@ -1329,6 +1330,7 @@ object PlayerLyricsProvider {
             throw cancelled
         } catch (error: Exception) {
             NPLogger.fallback("NERI-PlayerManager", "Bilibili CC 字幕歌词读取失败: id=${song.id}, song=${song.name}", error)
+            LyricLoadFailure.note()
             BiliSubtitleLyrics()
         }
         withLyricsCacheWriteLock {
@@ -1487,6 +1489,7 @@ object PlayerLyricsProvider {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback("NERI-PlayerManager", "默认歌词源匹配失败: source=$matchSource, id=${song.id}, song=${song.name}", error)
+            LyricLoadFailure.note()
             emptyList()
         }
         val selected = selectFirstUsableAutomaticExternalLyrics(
@@ -1590,6 +1593,7 @@ object PlayerLyricsProvider {
                     throw error
                 } catch (error: Exception) {
                     NPLogger.fallback("NERI-PlayerManager", "LRCLIB lookup failed: id=${song.id}, song=${song.name}", error)
+                    LyricLoadFailure.note()
                     null
                 }
 
@@ -1653,6 +1657,7 @@ object PlayerLyricsProvider {
                             "NERI-PlayerManager",
                             "YouTube Music lyric lookup failed: " + error.message
                         )
+                        LyricLoadFailure.note()
                         null
                     }
                     val lyricsText = youtubeLyrics?.lyrics.orEmpty()
@@ -1707,6 +1712,7 @@ object PlayerLyricsProvider {
                 throw error
             } catch (error: Exception) {
                 NPLogger.e("NERI-PlayerManager", "getYouTubeMusicLyrics failed: id=${song.id}, song=${song.name}", error)
+                LyricLoadFailure.note()
                 emptyList()
             }
         }
