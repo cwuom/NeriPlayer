@@ -9,7 +9,8 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalFilesCurationEntry
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -372,7 +373,8 @@ fun LocalArtistDetailScreen(
                                     contentDescription = stringResource(CoreCommonR.string.cd_search_songs)
                                 )
                             }
-                            PlaylistToolActions(songs, MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
+                            LocalFilesCurationEntry(songs, MaterialTheme.colorScheme.primary)
+                            PlaylistDownloadAction(MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
                             HapticIconButton(
                                 enabled = displayedSongs.isNotEmpty(),
                                 onClick = {

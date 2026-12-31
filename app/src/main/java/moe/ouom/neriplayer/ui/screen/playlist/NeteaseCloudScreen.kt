@@ -117,7 +117,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCloudViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.canQueueNeteaseCloudTracks
@@ -438,7 +438,7 @@ fun NeteaseCloudScreen(
                         CoreCommonR.string.netease_cloud_search_hint
                     ),
                     normalActions = { contentColor ->
-                        PlaylistToolActions(tracks, contentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                        PlaylistDownloadAction(contentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                         HapticIconButton(
                             onClick = { vm.refresh(pageOwner) },
                             enabled = !ui.loading && !ui.refreshing && !ui.loadingMore
