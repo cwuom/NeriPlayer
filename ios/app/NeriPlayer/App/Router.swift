@@ -74,6 +74,15 @@ final class Router {
         [tab, homePath, explorePath, libraryPath, settingsPath, playlistPath, showsPlayer, showsTogether, addingToPlaylist?.id, songSheet?.id, signingIn?.id]
     }
 
+    /// 屏幕变窄时自动挪了位置，挪之前和之后其实是同一页
+    @ObservationIgnored private var carried: (from: [AnyHashable], to: [AnyHashable])?
+
+    /// 用户还停在 [earlier] 那里，没有自己去别处
+    func isStill(at earlier: [AnyHashable]) -> Bool {
+        let place = place
+        return place == earlier || carried.map { $0.from == earlier && $0.to == place } == true
+    }
+
     /// 现在这个标签里一层层打开的页面
     private var path: [Route] {
         get {
@@ -158,6 +167,8 @@ final class Router {
     /// 屏幕合上后没有侧栏了，停在侧栏歌单里的人要换到媒体库的同一张歌单
     func leaveSidebar(_ playlists: [LocalPlaylist]) {
         guard case .playlist(let id) = tab else { return }
+        let earlier = place
+        defer { carried = (earlier, place) }
         let playlist = playlists.first { $0.id == id }
         libraryPath = playlist.map { [$0.isLocalFiles ? .localSongs : .playlist(id: id, name: $0.displayName)] + playlistPath } ?? []
         playlistPath = []
