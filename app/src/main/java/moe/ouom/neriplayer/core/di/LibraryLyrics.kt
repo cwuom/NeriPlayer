@@ -22,7 +22,9 @@ internal fun createLibraryLyrics(
     val cachedSongs: suspend (Collection<Long>, Collection<String>) -> List<LyricLibrarySong> = { ids, titles ->
         playlists.findSongs(ids, titles).map { found ->
             val name = found.playlistTitle.orEmpty()
-            LyricLibrarySong(found.song, LyricPlace(name, LyricPlace.NETEASE.takeIf { found.playlistId != null }, found.playlistId ?: 0L))
+            // 没有名字的在选歌单的菜单里认不出来
+            val source = LyricPlace.NETEASE.takeIf { found.playlistId != null && name.isNotBlank() }
+            LyricLibrarySong(found.song, LyricPlace(name, source, found.playlistId ?: 0L))
         }
     }
     // 输入的歌词不该和账号连在一起，这里用一个从不登录的客户端

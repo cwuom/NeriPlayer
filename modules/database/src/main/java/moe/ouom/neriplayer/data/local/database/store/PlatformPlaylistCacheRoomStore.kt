@@ -111,7 +111,7 @@ class PlatformPlaylistCacheRoomStore(
         }
     }
 
-    /** 按编号或歌名找缓存歌单里的歌，歌单是最近打开过的那个 */
+    /** 按编号或歌名找缓存歌单里的歌，在几个歌单里就有几条，最近打开过的歌单在前 */
     suspend fun findTracks(
         platform: String,
         itemIds: Collection<Long>,

@@ -36,11 +36,15 @@ data class LyricHit(
     val excerpt: LyricExcerpt?,
     val sameSong: Boolean = true
 ) {
-    /** 写在结果里的歌单名，同一首歌在几个歌单里时用先给出的那个 */
-    val playlist: String? get() = places.firstOrNull()?.name
+    /** 写在结果里的歌单名，同一首歌在几个歌单里时用先给出的那个，能打开的优先 */
+    val playlist: String? get() = (places.firstOrNull { it.source != null } ?: places.firstOrNull())?.name
 
     /** 是同一首歌，歌词里也确实有这句话 */
     val isCertain: Boolean get() = sameSong && excerpt != null
+
+    /** 再加上 [more] 这些歌单。同一个歌单在收藏和缓存里的名字可能不同，按平台和编号认 */
+    internal fun alsoIn(more: List<LyricPlace>): LyricHit =
+        copy(places = (places + more).distinctBy { place -> place.source?.let { it to place.id } ?: place.name })
 }
 
 /**
@@ -77,9 +81,12 @@ internal class LyricLibraryEntry(val song: SongItem) {
     fun toHit(excerpt: LyricExcerpt?, sameSong: Boolean = true) = LyricHit(song, places, excerpt, sameSong)
 }
 
-/** 下载过的歌和它的在线版本是两首，搜出来却完全一样，只留先给出的那首 */
+/** 下载过的歌和它的在线版本是两首，搜出来却完全一样，只留先给出的那首，几首各自所在的歌单都记在它上面 */
 fun List<LyricHit>.withoutRepeats(): List<LyricHit> =
-    distinctBy { it.song.stableKey() }.distinctBy { it.song.displayName() to it.song.displayArtist() }
+    onePer { it.song.stableKey() }.onePer { it.song.displayName() to it.song.displayArtist() }
+
+private fun <K> List<LyricHit>.onePer(key: (LyricHit) -> K): List<LyricHit> =
+    groupBy(key).values.map { same -> if (same.size == 1) same.first() else same.first().alsoIn(same.drop(1).flatMap { it.places }) }
 
 /**
  * 歌词在索引里的编号：跟着歌曲存的歌词按内容编号，改过就成了另一条；没存原文的，看按网易云编号缓存的文件
@@ -101,7 +108,7 @@ private fun SongItem.cachedLyricKey(): String? {
 }
 
 /** 这首歌在网易云的编号，从网易云下载的本地文件也认得出来 */
-internal fun SongItem.neteaseLyricId(): Long? = NeteaseTrackInsightSource.subjectOf(this) ?: neteaseSongIdOfLocalCopyOrNull()
+fun SongItem.neteaseLyricId(): Long? = NeteaseTrackInsightSource.subjectOf(this) ?: neteaseSongIdOfLocalCopyOrNull()
 
 private fun SongItem.storedLyric(): String? = matchedLyric ?: originalLyric
 

@@ -123,6 +123,7 @@ class CachedLyricSearch(
         /** 曲库里有的歌按曲库的来：用户换过或清空了歌词的，不能又从缓存的歌单里带着旧歌词回来 */
         private val owned by lazy { library.entries.mapNotNullTo(HashSet()) { it.song.neteaseLyricId() } }
         private var hits = emptyList<LyricHit>()
+        private val placed = HashSet<Long>()
 
         fun shown(): List<LyricHit> = hits
 
@@ -132,12 +133,26 @@ class CachedLyricSearch(
             val wanted = lyricKeys.toHashSet()
             add(library, wanted)
             if (library.onlyThese) return hits.size > before.size
+            addCachedPlaces()
             // 常见的词会对上几千首，分批查，够显示了就停
             for (songIds in wanted.mapNotNull(::neteaseIdOfKey).filterNot(owned::contains).chunked(LOOKUP_SIZE)) {
                 if (hits.size >= MAX_HITS) break
                 add(LyricLibrary(cachedPlaylistSongs(songIds).asSequence()), wanted)
             }
             return hits.size > before.size
+        }
+
+        /** 曲库里的歌也可能在缓存的歌单里，比如只播放过、没收藏的。只补上在哪个歌单，歌词不从那里拿 */
+        private suspend fun addCachedPlaces() {
+            val songIds = hits.mapNotNull { it.song.neteaseLyricId() }.filter { it in owned && placed.add(it) }
+            if (songIds.isEmpty()) return
+            val places = try {
+                cachedPlaylistSongs(songIds).groupBy({ it.song.neteaseLyricId() }, { it.place })
+            } catch (error: SQLiteException) {
+                NPLogger.w(TAG, "Cached playlists could not be searched", error)
+                return
+            }
+            hits = hits.map { hit -> places[hit.song.neteaseLyricId()]?.let { hit.alsoIn(it.filterNotNull()) } ?: hit }
         }
 
         private suspend fun add(songs: LyricLibrary, wanted: Set<String>) {

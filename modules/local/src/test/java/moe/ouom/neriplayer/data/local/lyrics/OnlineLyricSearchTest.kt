@@ -99,6 +99,21 @@ class OnlineLyricSearchTest {
     }
 
     @Test
+    fun `a song that was played and is in cached playlists can be opened there`() {
+        val played = LyricLibrarySong(netease("纸船", "某人", 7L), LyricPlace("最近播放"))
+        val cached = listOf(LyricPlace("云端歌单", LyricPlace.NETEASE, 11L), LyricPlace("通勤路上", LyricPlace.NETEASE, 12L))
+        val search = OnlineLyricSearch(
+            listOf(source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))),
+            { _, _ -> cached.map { LyricLibrarySong(netease("纸船", "某人", 7L), it) } }
+        )
+
+        val hit = search.find(LyricLibrary(sequenceOf(played)), "漂过清晨").hits.single()
+
+        assertEquals(listOf(LyricPlace("最近播放")) + cached, hit.places)
+        assertEquals("漂过清晨", hit.excerpt?.text)
+    }
+
+    @Test
     fun `songs that only share the title are shown when nothing better is there`() {
         val source = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
         val cover = song("纸船", "翻唱的人") to "翻唱"

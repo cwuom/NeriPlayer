@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrary
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrarySong
+import moe.ouom.neriplayer.data.local.lyrics.neteaseLyricId
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
@@ -157,11 +158,13 @@ internal fun <T> ScrollToLocatedLyric(
     }
 }
 
-/** 先认编号，认不出来再看歌名和歌手：下载过的歌和在线的那首编号不同 */
+/** 先认同一首，再认网易云编号，最后看歌名和歌手：下载过的歌和在线的那首是两首，歌名也可能改过 */
 internal fun <T> List<T>.indexOfHit(hit: LyricHit, songOf: (T) -> SongItem): Int {
     val key = hit.song.stableKey()
     val exact = indexOfFirst { songOf(it).stableKey() == key }
     if (exact >= 0) return exact
+    val online = hit.song.neteaseLyricId()?.let { id -> indexOfFirst { songOf(it).neteaseLyricId() == id } } ?: -1
+    if (online >= 0) return online
     val title = hit.song.shownTitle()
     return indexOfFirst { songOf(it).shownTitle() == title }
 }

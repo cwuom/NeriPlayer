@@ -361,7 +361,7 @@ fun NeteaseCloudScreen(
                     hasTracks = tracks.isNotEmpty(),
                     incomplete = ui.incomplete
                 )
-                val songSearch = rememberPlaylistSongSearch(searchQuery, tracks, searchVisible, offlineMode, complete = !ui.incomplete)
+                val songSearch = rememberPlaylistSongSearch(searchQuery, tracks, searchVisible, offlineMode, complete = ui.hasEveryTrack)
                 val displayedTracks = songSearch.items
                 val listState = rememberSaveable(saver = LazyListState.Saver) {
                     LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)

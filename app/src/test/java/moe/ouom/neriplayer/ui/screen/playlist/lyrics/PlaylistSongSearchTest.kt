@@ -62,6 +62,13 @@ class PlaylistSongSearchTest {
     }
 
     @Test
+    fun `a downloaded song with a new name is located as the online version`() {
+        val online = song(7L, "纸船").copy(channelId = "netease", audioId = "7")
+        val download = online.copy(name = "改过的名字", localFilePath = "/music/a.flac", mediaUri = "/music/a.flac")
+        assertEquals(4, (songs + online).indexOfHit(hit(download)) { it })
+    }
+
+    @Test
     fun `opening another playlist forgets the song`() {
         val locator = LyricLocator()
         locator.locate(LyricPlace("常听", LyricPlace.LOCAL, 5L), hit(songs[0]))

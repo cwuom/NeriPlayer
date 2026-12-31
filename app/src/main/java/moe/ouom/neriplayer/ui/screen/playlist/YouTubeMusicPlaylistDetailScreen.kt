@@ -292,7 +292,7 @@ fun YouTubeMusicPlaylistDetailScreen(
     val resolvedTrackCount = resolvedPlaylist.trackCount.takeIf { it > 0 } ?: visibleTracks.size
     val located = rememberLocatedLyric("youtubeMusic", remember(playlist) { playlist.favoriteId() })
     val songSearch = rememberPlaylistSongSearch(
-        searchQuery, visibleTracks, showSearch, offlineMode, located, complete = requestedAllTracksLoaded
+        searchQuery, visibleTracks, showSearch, offlineMode, located, complete = requestedAllTracksLoaded && !ui.loading
     )
     val displayedTracks = songSearch.items
     val fixedItemCount = if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) 3 else 2
