@@ -162,7 +162,7 @@ class LibrarySyncTest {
         repeat(2) {
             phone.sync.snapshot().use { sent ->
                 val text = sent.data.toString()
-                assertFalse(listOf("音乐", "E:/music", "nas").any { it in text }, text)
+                assertFalse(listOf("甲.flac", "b.mp3", "c.mp3").any { it in text }, text)
                 assertEquals(1, sent.playback.openTracks().count())
                 assertEquals(1, sent.playback.openBuckets().count())
                 assertTrue(phone.sync.apply(sent, true, phone.sync.mutationVersion()))
