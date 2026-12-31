@@ -137,6 +137,29 @@ class PlaylistSwitchHeartbeatTest {
     }
 
     @Test
+    fun `a page far from the player hears about its own request only`() = runTest {
+        val fixture = Fixture(this)
+        var starts = 0
+        fun tap() = PlaybackStartWatch.during({ starts++ }) { fixture.commands.playPlaylistImpl(fixture.other, 0) }
+        fixture.blocked = true
+        tap()
+        PlaybackStartWatch.during({ starts++ }) { }
+        fixture.blocked = false
+        assertTrue(fixture.commands.playPlaylistImpl(fixture.original, 0))
+        assertEquals("the room said no, and somebody else started the next list", 0, starts)
+
+        fixture.asksAboutVolume = true
+        tap()
+        assertEquals("the user has not said yes", 0, starts)
+        fixture.confirmed()
+        assertEquals(1, starts)
+
+        fixture.asksAboutVolume = false
+        tap()
+        assertEquals(2, starts)
+    }
+
+    @Test
     fun `skips at the start of a list belong to that request only`() = runTest {
         val fixture = Fixture(this)
         val rule = dislikedSong(fixture.other[0], count = 3)

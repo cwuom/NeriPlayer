@@ -224,7 +224,7 @@ class LastPlayedSongTest {
         shown = songs - songs[12]
         history.record(songs[30], now = 1_000L)
         history.record(songs[12], now = 2_000L)
-        page { rememberLastPlayedSong(shown, playing = current.value) }
+        page { rememberLastPlayedSong(shown, playing = songs[12]) }
         rule.waitUntil("song 30 from the saved list", WAIT_MS) { list.firstVisibleItemIndex == 30 }
 
         val now = System.currentTimeMillis() + 60_000L

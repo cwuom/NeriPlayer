@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.player.playback.start.PlaybackStartWatch
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -69,6 +70,7 @@ class HomeContinueOrderTest {
         val (older, newer) = playlists
         val homeShown = mutableStateOf(true)
         val played = mutableListOf<String>()
+        var admits = false
         compose.setContent {
             val entries by usage.frequentPlaylistsFlow.collectAsStateWithLifecycle()
             val tabs = rememberSaveableStateHolder()
@@ -81,7 +83,11 @@ class HomeContinueOrderTest {
                         showBilibiliCard = false,
                         homeUsageEntries = entries.filter { entry -> playlists.any { it.id == entry.id } },
                         offlineMode = true,
-                        onSongClickWithSourceRoute = { songs, index, _ -> played += songs[index].name }
+                        onSongClickWithSourceRoute = { songs, index, _ ->
+                            played += songs[index].name
+                            val onStarting = PlaybackStartWatch.take()
+                            if (admits) onStarting?.invoke()
+                        }
                     )
                 }
             }
@@ -98,9 +104,13 @@ class HomeContinueOrderTest {
         compose.runOnIdle { homeShown.value = true }
         waitForText(song)
         compose.onNodeWithText(song).performClick()
+        compose.waitUntil(20_000L) { played.size == 1 }
+        compose.runOnIdle { admits = true }
+        assertEquals("the player turned it down", newer.id, cards().first().id)
+        compose.onNodeWithText(song).performClick()
 
         compose.waitUntil("the card moves to the front", 20_000L) { cards().first().id == older.id }
-        assertEquals(listOf(song), compose.runOnIdle { played.toList() })
+        assertEquals(listOf(song, song), compose.runOnIdle { played.toList() })
         assertEquals("playing is not another open", 2, cards().first().openCount)
     }
 

@@ -23,11 +23,7 @@ internal class ShownPlaylist(val source: String, val id: String, val title: Stri
 @Composable
 internal fun modsArrangePlaylists(): Boolean = playlistArranger() != null
 
-/** 让模组整理打开的歌单。先照原样显示，模组答了再换上；没有模组要整理时原样返回 */
-@Composable
-internal fun rememberModPlaylist(playlist: ShownPlaylist, songs: List<SongItem>): List<SongItem> = rememberArrangedPlaylist(playlist, songs).items
-
-/** 和 [rememberModPlaylist] 一样，还能看出模组是不是已经答完了现在这份 */
+/** 让模组整理打开的歌单。先照原样显示，模组答了再换上，看得出是不是已经答完了现在这份；没有模组要整理时原样返回 */
 @Composable
 internal fun rememberArrangedPlaylist(playlist: ShownPlaylist, songs: List<SongItem>): ArrangedList<SongItem> {
     val by = playlistArranger() ?: return ArrangedList(songs, settled = true)

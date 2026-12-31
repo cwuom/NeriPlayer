@@ -175,7 +175,8 @@ internal fun LocalPlaylistDetailModernContent(
             songs = displayedSongs,
             itemsBefore = resolveLocalPlaylistSongListIndex(0, metadataProcessingVisible),
             scrollKey = playlistId,
-            searching = searchQuery.isNotBlank()
+            searching = searchQuery.isNotBlank(),
+            refreshing = !tabSongsReady
         )
         SideEffect {
             reorderState.updatePresentedOrder { key ->

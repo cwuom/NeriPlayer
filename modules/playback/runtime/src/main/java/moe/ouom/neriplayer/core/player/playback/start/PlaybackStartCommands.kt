@@ -53,7 +53,7 @@ internal class PlaybackStartCommands(
     /**
      * 返回有没有真的放起来，放起来了就一定发过 PLAY_PLAYLIST。房间不让换歌、交给了别的设备、要先确认音量时都没有
      *
-     * [onStarting] 在换队列之前调用，[onStarted] 在新队列已经换上、放起来以后调用。要先确认音量时，两个都等用户确认了才调用
+     * [onStarting] 在换队列之前调用，[onStarted] 在新队列已经换上、放起来以后调用。要先确认音量时，两个都等用户确认了才调用。没给 [onStarting] 的，由 [PlaybackStartWatch] 看有没有页面在等
      * [continueFromMs] 表示接着听一份已有的队列：从这个位置开始，并保留给出的顺序
      * [keepOrder] 只保留给出的顺序，开着随机播放也不打乱，从哪里开始照常
      */
@@ -65,7 +65,7 @@ internal class PlaybackStartCommands(
         localPlaylistId: Long? = null,
         continueFromMs: Long? = null,
         keepOrder: Boolean = continueFromMs != null,
-        onStarting: () -> Unit = {},
+        onStarting: () -> Unit = PlaybackStartWatch.take() ?: {},
         onStarted: () -> Unit = {},
         opening: PlaybackDislikes.Opening? = PlaybackDislikes.installed?.takeOpening()
     ): Boolean {
