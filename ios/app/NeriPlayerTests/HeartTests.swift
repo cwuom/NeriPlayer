@@ -36,6 +36,18 @@ import Testing
         #expect(!hold.isOn && ends == 2 && starts == 2)
     }
 
+    /// 账号只换回来一半就去对，会对到不该对的人那里
+    @Test func nothingIsSyncedUntilEveryAccountIsBack() async throws {
+        var ends = 0, starts = 0
+        let hold = LikesHold(wait: .milliseconds(50)) { starts += 1 } onEnd: { ends += 1 }
+        await #expect(throws: Refused.self) { try await hold.takeBack { throw Refused() } }
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(hold.isOn && ends == 0)
+        try await hold.takeBack {}
+        for _ in 0..<100 where ends == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!hold.isOn && ends == 1 && starts == 1)
+    }
+
     /// 自己点的同步不等“撤销”过去，但要等账号换完
     @Test func aSyncTheUserAsksForWaitsUntilTheAccountsAreSettled() async throws {
         let hold = LikesHold(wait: .seconds(60)) {}

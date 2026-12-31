@@ -123,15 +123,36 @@ struct BackupPage: View {
             let settings = (try? JSONSerialization.jsonObject(with: opened.settings) as? [String: Any]) ?? [:]
             guard let logins = opened.logins else { return apply(.init(settings: settings)) }
             let before = try await app.core.logins.export()
-            try await app.likesHold.during {
-                do { try await app.core.logins.restore(text: logins) } catch {
-                    // 只换了一半的账号比没换更糟，全部换回来
-                    try? await app.core.logins.rewind(text: before, imported: logins)
-                    throw error
+            let rewind: () async throws -> Void = { try await app.core.logins.rewind(text: before, imported: logins) }
+            var isTakenBack = true
+            do {
+                try await app.likesHold.during {
+                    do { try await app.core.logins.restore(text: logins) } catch {
+                        // 只换了一半的账号比没换更糟，全部换回来
+                        isTakenBack = await takeBack(rewind)
+                        throw error
+                    }
+                    app.likesHold.release()
                 }
+            } catch {
+                // 没能全换回来的已经说过了，那句更要紧
+                if isTakenBack { throw error }
+                return
             }
-            apply(.init(settings: settings)) { try await app.core.logins.rewind(text: before, imported: logins) }
+            apply(.init(settings: settings), rewind: rewind)
         }
+    }
+
+    /// 把导入之前的账号换回来。有的没能换回来时自动同步先停着，可以接着再换
+    private func takeBack(_ rewind: @escaping () async throws -> Void) async -> Bool {
+        do { try await app.likesHold.takeBack(rewind) } catch {
+            AppLog.app.error("could not undo an import: \(error.localizedDescription, privacy: .public)")
+            app.show("有的账号没能换回来，自动同步先停着", symbol: "exclamationmark.triangle", action: .init(title: "重试") {
+                Task { if await takeBack(rewind) { app.show("已换回原来的设置", symbol: "arrow.uturn.backward") } }
+            })
+            return false
+        }
+        return true
     }
 
     /// 文件里有账号时，`rewind` 把登录信息换回导入之前的
@@ -141,16 +162,12 @@ struct BackupPage: View {
         app.settings.restore(content.settings)
         app.settingsRestored()
         app.show("设置已导入", action: .init(title: "撤销") {
-            app.perform {
-                try await app.likesHold.during {
-                    // 账号没能全换回来时，设置照样要换
-                    defer {
-                        app.settings.take(from: before)
-                        app.settingsRestored()
-                    }
-                    try await rewind?()
-                }
-                app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+            Task {
+                let isTakenBack = await takeBack { try await rewind?() }
+                // 账号没能全换回来时，设置照样要换
+                app.settings.take(from: before)
+                app.settingsRestored()
+                if isTakenBack { app.show("已换回原来的设置", symbol: "arrow.uturn.backward") }
             }
         })
     }

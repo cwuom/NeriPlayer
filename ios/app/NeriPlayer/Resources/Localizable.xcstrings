@@ -142509,6 +142509,94 @@
         }
       }
     },
+    "有的账号没能换回来，自动同步先停着": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some accounts couldn’t be restored, so auto sync is paused"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有的帳號沒能換回來，自動同步先暫停"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元に戻せなかったアカウントがあるため、自動同期を停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리지 못한 계정이 있어 자동 동기화를 멈췄습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron restaurar algunas cuentas; la sincronización automática está en pausa"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível restaurar algumas contas; a sincronização automática está em pausa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains comptes n’ont pas pu être rétablis, la synchronisation automatique est en pause"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Konten konnten nicht wiederhergestellt werden, die automatische Synchronisierung pausiert"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è stato possibile ripristinare alcuni account, la sincronizzazione automatica è in pausa"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не все аккаунты удалось вернуть, автосинхронизация приостановлена"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı hesaplar geri yüklenemedi, otomatik senkronizasyon duraklatıldı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beberapa akun tidak dapat dipulihkan, sinkronisasi otomatis dijeda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể khôi phục một số tài khoản, tự động đồng bộ đã tạm dừng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กู้คืนบางบัญชีไม่ได้ จึงหยุดซิงค์อัตโนมัติไว้ก่อน"
+          }
+        }
+      }
+    },
     "有程序访问了它的端口": {
       "localizations": {
         "en": {
