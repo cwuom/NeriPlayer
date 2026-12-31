@@ -303,15 +303,15 @@ internal fun FavoritePlaylist.matchesFavoriteSearch(query: String, job: Job? = n
 }
 
 private fun List<SongItem>.anySongMatches(term: String, job: Job?): Boolean {
-    val subtitleQuery = SearchTextQuery(term)
+    val titleQuery = SearchTextQuery(term)
     return any { song ->
         // 一个本地歌单可能包含整个曲库，输入变化时也要能在歌单内停止
         job?.ensureActive()
-        song.displayName().contains(term, ignoreCase = true) ||
+        titleQuery.matches(song.displayName()) ||
+            titleQuery.matches(song.subtitle) ||
             song.displayArtist().contains(term, ignoreCase = true) ||
             song.album.contains(term, ignoreCase = true) ||
-            song.localFileName?.contains(term, ignoreCase = true) == true ||
-            subtitleQuery.matches(song.subtitle)
+            song.localFileName?.contains(term, ignoreCase = true) == true
     }
 }
 

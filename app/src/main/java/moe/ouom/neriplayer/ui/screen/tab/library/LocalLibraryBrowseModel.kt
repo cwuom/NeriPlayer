@@ -57,17 +57,18 @@ internal fun filterLocalAlbums(
 ): List<LocalAlbumSummary> {
     val term = query.trim()
     if (term.isEmpty()) return albums
-    val subtitleQuery = SearchTextQuery(term)
+    val songTitleQuery = SearchTextQuery(term)
     return albums.filter { album ->
         titleOf(album).contains(term, ignoreCase = true) ||
             artistOf(album).contains(term, ignoreCase = true) ||
             album.year?.toString() == term ||
-            album.songs.any { it.matchesLocalLibrarySearch(term) || subtitleQuery.matches(it.subtitle) }
+            album.songs.any { it.matchesLocalLibrarySearch(term, songTitleQuery) }
     }
 }
 
-private fun SongItem.matchesLocalLibrarySearch(term: String): Boolean =
-    displayName().contains(term, ignoreCase = true) ||
+private fun SongItem.matchesLocalLibrarySearch(term: String, titleQuery: SearchTextQuery): Boolean =
+    titleQuery.matches(displayName()) ||
+        titleQuery.matches(subtitle) ||
         displayArtist().contains(term, ignoreCase = true) ||
         localFileName?.contains(term, ignoreCase = true) == true
 

@@ -20,7 +20,8 @@ internal object CarLibrarySearch {
         return songs.filter { song ->
             val text = listOfNotNull(song.displayName(), song.displayArtist(), song.album, song.name, song.artist)
                 .joinToString(" ").lowercase(Locale.ROOT)
-            terms.all { (term, subtitleQuery) -> term in text || subtitleQuery.matches(song.subtitle) }
+            val titles = listOf(song.displayName(), song.name, song.subtitle)
+            terms.all { (term, titleQuery) -> term in text || titles.any(titleQuery::matches) }
         }
     }
 }

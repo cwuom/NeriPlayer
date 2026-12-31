@@ -99,7 +99,7 @@ class SearchTextMatcherTest {
         assertTrue(SearchTextQuery("SUNNY").matches("Sunny Day"))
         assertTrue(SearchTextQuery("dianyingztq").matches("电影「ZTQ」主题曲"))
         assertTrue(SearchTextQuery("tvdonghua").matches("TV 动画《未闻花名》片头曲"))
-        assertTrue(SearchTextQuery("whhm").matches("TV 动画《未闻花名》片头曲"))
+        assertTrue(SearchTextQuery("wwhm").matches("TV 动画《未闻花名》片头曲"))
     }
 
     @Test
@@ -108,6 +108,8 @@ class SearchTextMatcherTest {
             assertFalse(query, SearchTextQuery(query).matches("幻昼"))
         }
         assertFalse(SearchTextQuery("huanzhou").matches("Illusionary Daytime"))
+        assertFalse(SearchTextQuery("yd").matches("Sunny Day"))
+        assertFalse(SearchTextQuery("sh").matches("Yes 花"))
         assertFalse(SearchTextQuery("huanzhou").matches(null))
         assertFalse(SearchTextQuery("huanzhou").matches(" "))
     }

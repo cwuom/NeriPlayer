@@ -125,11 +125,7 @@ object SearchTextMatcher {
     }
 }
 
-/**
- * 给按“原样包含”筛选、不排序的列表用：除了原文，也认全拼和拼音首字母
- *
- * 全拼只从某个字的开头算起，否则输一个字母 a 就会命中几乎所有中文
- */
+/** 给按“原样包含”筛选、不排序的列表用：除了原文，也认全拼和拼音首字母 */
 class SearchTextQuery(query: String) {
     private val text = query.trim()
     private val letters = normalizeSearchText(text)
@@ -138,8 +134,7 @@ class SearchTextQuery(query: String) {
 
     fun matches(value: String?): Boolean {
         if (value.isNullOrBlank()) return false
-        if (value.contains(text, ignoreCase = true)) return true
-        return letters != null && normalizeSearchText(value).toPinyinToken()?.contains(letters) == true
+        return value.contains(text, ignoreCase = true) || letters != null && value.containsPinyin(letters)
     }
 }
 
@@ -156,13 +151,8 @@ internal data class SearchCandidate(
 
 private data class PinyinToken(
     val full: String,
-    val initials: String,
-    /** 原文每个字在 [full] 里的起点 */
-    val starts: List<Int>
-) {
-    fun contains(query: String): Boolean =
-        initials.contains(query) || starts.any { full.startsWith(query, it) }
-}
+    val initials: String
+)
 
 private fun Any?.searchCandidates(baseBias: Int = 0): List<SearchCandidate> {
     return when (this) {
@@ -313,7 +303,6 @@ private fun normalizeSearchText(value: String, lowercase: Boolean): String {
 private fun String.toPinyinToken(): PinyinToken? {
     val full = StringBuilder(length * 2)
     val initials = StringBuilder(length)
-    val starts = ArrayList<Int>(length)
     var hasChinese = false
 
     forEach { char ->
@@ -321,7 +310,6 @@ private fun String.toPinyinToken(): PinyinToken? {
             Pinyin.isChinese(char) -> {
                 val token = Pinyin.toPinyin(char).lowercase(Locale.ROOT)
                 if (token.isNotBlank()) {
-                    starts += full.length
                     full.append(token)
                     initials.append(token.first())
                     hasChinese = true
@@ -329,7 +317,6 @@ private fun String.toPinyinToken(): PinyinToken? {
             }
             char.isLetterOrDigit() -> {
                 val normalizedChar = char.lowercaseChar()
-                starts += full.length
                 full.append(normalizedChar)
                 initials.append(normalizedChar)
             }
@@ -337,7 +324,42 @@ private fun String.toPinyinToken(): PinyinToken? {
     }
 
     if (!hasChinese || full.isBlank()) return null
-    return PinyinToken(full = full.toString(), initials = initials.toString(), starts = starts)
+    return PinyinToken(full = full.toString(), initials = initials.toString())
+}
+
+/**
+ * 边输入边筛整个曲库时每首歌都会走到这里，所以逐字比对，不拼出整串拼音
+ *
+ * 只从某个字或单词的开头算起，否则输一个字母 a 就会命中几乎所有中文
+ */
+private fun String.containsPinyin(query: String): Boolean = indices.any { start ->
+    val startsWord = start == 0 || !this[start - 1].isLetterOrDigit()
+    (startsWord || Pinyin.isChinese(this[start])) &&
+        (startsWithPinyin(query, start, initialsOnly = false) || startsWithPinyin(query, start, initialsOnly = true))
+}
+
+private fun String.startsWithPinyin(query: String, start: Int, initialsOnly: Boolean): Boolean {
+    var matched = 0
+    var hasChinese = false
+    for (index in start until length) {
+        val step = this[index].spelledLetters(query, matched, initialsOnly)
+        if (step < 0) return false
+        matched += step
+        hasChinese = hasChinese || Pinyin.isChinese(this[index])
+        if (matched == query.length) return hasChinese
+    }
+    return false
+}
+
+/** 这个字对上了 [query] 从 [from] 起的几个字母；标点算 0，对不上是 -1 */
+private fun Char.spelledLetters(query: String, from: Int, initialsOnly: Boolean): Int {
+    if (!Pinyin.isChinese(this)) {
+        if (!isLetterOrDigit()) return 0
+        return if (lowercaseChar() == query[from]) 1 else -1
+    }
+    val spelling = Pinyin.toPinyin(this)
+    val wanted = if (initialsOnly) 1 else minOf(spelling.length, query.length - from)
+    return if (spelling.regionMatches(0, query, from, wanted, ignoreCase = true)) wanted else -1
 }
 
 private val SearchSeparatorRegex = Regex("[^\\p{L}\\p{Nd}]+")

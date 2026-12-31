@@ -72,16 +72,15 @@ internal fun filterDownloadedSongs(
     searchQuery: String
 ): List<DownloadedSong> {
     if (searchQuery.isBlank()) return downloadedSongs
-    val subtitleQuery = SearchTextQuery(searchQuery)
-    return downloadedSongs.filter { song ->
-        song.matchesDownloadSearch(searchQuery) || subtitleQuery.matches(song.subtitle)
-    }
+    val titleQuery = SearchTextQuery(searchQuery)
+    return downloadedSongs.filter { song -> song.matchesDownloadSearch(searchQuery, titleQuery) }
 }
 
-private fun DownloadedSong.matchesDownloadSearch(query: String): Boolean =
-    displayName().contains(query, ignoreCase = true) ||
+private fun DownloadedSong.matchesDownloadSearch(query: String, titleQuery: SearchTextQuery): Boolean =
+    titleQuery.matches(displayName()) ||
+        titleQuery.matches(name) ||
+        titleQuery.matches(subtitle) ||
         displayArtist().contains(query, ignoreCase = true) ||
-        name.contains(query, ignoreCase = true) ||
         artist.contains(query, ignoreCase = true) ||
         album.contains(query, ignoreCase = true)
 

@@ -208,6 +208,9 @@ class CarMediaLibraryTest {
         assertEquals(songs.first(), library.search("Moonlight Winter").single().song)
         listOf("月光 alice", "yueguang", "Yue Guang Winter", "yg alice")
             .forEach { query -> assertEquals(query, songs.first(), library.search(query).single().song) }
+        val chinese = song(3).copy(name = "晴天", customName = "雨天", artist = "周杰伦")
+        listOf("qingtian", "qt", "yu tian", "yutian 周杰伦")
+            .forEach { query -> assertEquals(query, chinese, library(CarLibrarySnapshot(queue = songs + chinese)).search(query).single().song) }
         assertTrue(library.search("Moonlight Spring").isEmpty())
         assertNull(library.resolveSearch("unknown"))
     }

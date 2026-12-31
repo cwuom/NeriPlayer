@@ -391,6 +391,10 @@ class DownloadManagerContentTest {
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "主题曲"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "zhutiqu"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "dyztq"))
+        val chinese = beta.copy(name = "晴天", customName = "雨天")
+        for (query in listOf("qingtian", "qt", "yutian", "Yu Tian")) {
+            assertEquals(query, listOf(chinese), filterDownloadedSongs(listOf(renamed, chinese, gamma), query))
+        }
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "custom singer"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "alpha"))
         assertEquals(listOf(beta), filterDownloadedSongs(songs, "BASIL"))
