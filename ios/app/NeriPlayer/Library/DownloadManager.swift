@@ -84,6 +84,11 @@ final class DownloadManager {
     private var isOnCellular = false
     var hold: Hold? { !isOnline ? .offline : isOnCellular && !settings.download.overCellular ? .wifiOnly : nil }
     func hold(for entry: Entry) -> Hold? { !isOnline ? .offline : isOnCellular && !allowsCellular(entry) ? .wifiOnly : nil }
+    /// 这几首里有在等的就给出原因。单独放行过的已经在下了，不能再说要等 Wi‑Fi。还没排进来的按设置里的算
+    func hold(for songs: [Song]) -> Hold? {
+        let keys = Set(songs.map(\.key)), entries = pending.filter { keys.contains($0.id) }
+        return entries.isEmpty ? hold : entries.lazy.compactMap { self.hold(for: $0) }.first
+    }
     /// 有歌只等着 Wi-Fi。收藏时自动下的那些有自己的限制，设置里放开了流量也不走
     var isWaitingForWifi: Bool { isOnline && pending.contains { !$0.state.isFailed && hold(for: $0) == .wifiOnly } }
     private func allowsCellular(_ entry: Entry) -> Bool { entry.overCellular || settings.download.overCellular && !entry.wifiOnly }
@@ -436,7 +441,8 @@ final class DownloadManager {
             // 听过一遍的歌已经完整在缓存里，直接拷贝，不再花流量
             if let cached = cache.completeFile(key: stream.cacheKey) {
                 var job = job
-                let target = try Self.put(at: Self.folder.appending(path: job.fileName)) { try FileManager.default.copyItem(at: cached, to: $0) }
+                let isTaken = { name in self.names.contains { $0.key != song.key && $0.value == name } }
+                let target = try Self.put(at: Self.folder.appending(path: job.fileName), isTaken: isTaken) { try FileManager.default.copyItem(at: cached, to: $0) }
                 job.fileName = target.lastPathComponent
                 await finished(job, bytes: Self.size(of: target))
                 return
@@ -481,16 +487,19 @@ final class DownloadManager {
         "\((name as NSString).deletingPathExtension) (\(count)).\((name as NSString).pathExtension)"
     }
 
-    /// 起名以后用户可能从“文件”应用放进来一个同名的，那是他的文件，不能盖掉，自己往后排。返回最后放在哪里
-    nonisolated static func put(at wanted: URL, by place: (URL) throws -> Void) throws -> URL {
+    /// 起名以后用户可能从“文件”应用放进来一个同名的，那是他的文件，不能盖掉，自己往后排。
+    /// 往后排时也不占别的下载定好的名字，不然取消时分不清那个文件是谁的，会留在那里。返回最后放在哪里
+    nonisolated static func put(at wanted: URL, isTaken: (String) -> Bool, by place: (URL) throws -> Void) throws -> URL {
         var target = wanted, count = 1
         while true {
             do {
                 try place(target)
                 return target
             } catch CocoaError.fileWriteFileExists {
-                target = wanted.deletingLastPathComponent().appending(path: numbered(wanted.lastPathComponent, count))
-                count += 1
+                repeat {
+                    target = wanted.deletingLastPathComponent().appending(path: numbered(wanted.lastPathComponent, count))
+                    count += 1
+                } while isTaken(target.lastPathComponent)
             }
         }
     }
@@ -847,7 +856,8 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     func place(_ file: URL, at target: URL, for task: ObjectIdentifier) throws -> URL? {
         try lock.withLock {
             guard !withdrawn.contains(task) else { return nil }
-            return try DownloadManager.put(at: target) { try FileManager.default.moveItem(at: file, to: $0) }
+            let isTaken = { name in self.tasks.values.contains { ObjectIdentifier($0) != task && Self.job($0)?.fileName == name } }
+            return try DownloadManager.put(at: target, isTaken: isTaken) { try FileManager.default.moveItem(at: file, to: $0) }
         }
     }
 

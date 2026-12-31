@@ -13,11 +13,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -738,48 +739,81 @@ class CloudSyncTest {
         phone.close()
     }
 
-    /** 旧账号正在续期时换了登录，续期的回答晚到，不能把旧的又写回钥匙串 */
-    @Test
-    fun aRenewalUnderWayDoesNotBringTheOldLoginBack() = runBlocking {
-        fun login(who: String) = YouTubeLogin(
-            listOf("SID", "SAPISID", "APISID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO").associateWith { who }, "0", "Mozilla/5.0", 1
-        ).save()
+    private fun youtube(who: String) = YouTubeLogin(
+        listOf("SID", "SAPISID", "APISID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO").associateWith { who }, "0", "Mozilla/5.0", 1
+    ).save()
+
+    private suspend fun youtubeBackup(): String {
         val old = Phone("旧手机")
         old.open()
-        old.signIn(MusicCore.KEY_YOUTUBE, login("file"), "2")
-        val imported = old.logins().export()
-        old.close()
+        old.signIn(MusicCore.KEY_YOUTUBE, youtube("file"), "2")
+        return old.logins().export().also { old.close() }
+    }
 
-        val phone = Phone("新手机")
-        phone.open()
-        phone.signIn(MusicCore.KEY_YOUTUBE, login("mine"), "1")
-        var asked = CompletableDeferred<Unit>()
-        var answer = CompletableDeferred<Unit>()
-        val http = object : HttpTransport {
+    /** 续期问出去以后先不回答，等放行 */
+    private class SlowRenewal(phone: Phone) {
+        private var asked = CompletableDeferred<Unit>()
+        private var answer = CompletableDeferred<Unit>()
+        private var now = 1_000_000L
+        private val http = object : HttpTransport {
             override suspend fun execute(request: HttpRequest): HttpResponse {
                 asked.complete(Unit)
                 answer.await()
                 return HttpResponse(200, emptyMap(), mapOf("SIDCC" to "renewed"), "[]".encodeToByteArray())
             }
         }
-        var now = 1_000_000L
         val account = YouTubeAccount(http, YouTubeApi(http), { now }) { phone.vault.write(MusicCore.KEY_YOUTUBE, it) }
+
+        /** 续期还没有回答时依次做 [changes]，都排上队以后才回答 */
+        suspend fun during(vararg changes: suspend () -> Unit) = coroutineScope {
+            now += 60_000
+            asked = CompletableDeferred()
+            answer = CompletableDeferred()
+            launch(Dispatchers.Default) { account.pass(renew = true) }
+            asked.await()
+            for (change in changes) {
+                launch(Dispatchers.Default) { change() }
+                delay(300)
+            }
+            answer.complete(Unit)
+        }
+    }
+
+    /** 旧账号正在续期时换了登录，续期的回答晚到，不能把旧的又写回钥匙串 */
+    @Test
+    fun aRenewalUnderWayDoesNotBringTheOldLoginBack() = runBlocking {
+        val imported = youtubeBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        phone.signIn(MusicCore.KEY_YOUTUBE, youtube("mine"), "1")
+        val renewal = SlowRenewal(phone)
+        val account = renewal.account
         val logins = phone.logins(account::restore) { account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) } }
         account.restore { phone.vault.read(MusicCore.KEY_YOUTUBE) }
         val before = logins.export()
         for ((who, change) in listOf<Pair<String, suspend () -> Unit>>("file" to { logins.restore(imported) }, "mine" to { logins.rewind(before, imported) })) {
-            now += 60_000
-            asked = CompletableDeferred()
-            answer = CompletableDeferred()
-            val renewing = async(Dispatchers.Default) { account.pass(renew = true) }
-            asked.await()
-            val changing = async(Dispatchers.Default) { change() }
-            delay(300)
-            answer.complete(Unit)
-            withTimeout(10_000) { renewing.await(); changing.await() }
-            assertEquals(login(who), phone.vault.read(MusicCore.KEY_YOUTUBE), who)
-            assertEquals(YouTubeLogin.read(login(who))?.identity, account.identity, who)
+            withTimeout(10_000) { renewal.during(change) }
+            assertEquals(youtube(who), phone.vault.read(MusicCore.KEY_YOUTUBE), who)
+            assertEquals(YouTubeLogin.read(youtube(who))?.identity, account.identity, who)
         }
+        phone.close()
+    }
+
+    /** 撤销导入在排队时先退出了登录，轮到它时不能又登录回去 */
+    @Test
+    fun undoingAnImportDoesNotSignInAgainAfterSigningOut() = runBlocking {
+        val imported = youtubeBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        phone.signIn(MusicCore.KEY_YOUTUBE, youtube("mine"), "1")
+        val renewal = SlowRenewal(phone)
+        val account = renewal.account
+        val logins = phone.logins(account::restore)
+        val before = logins.export()
+        logins.restore(imported)
+        withTimeout(10_000) { renewal.during({ account.signOut() }, { logins.rewind(before, imported) }) }
+        assertNull(phone.vault.read(MusicCore.KEY_YOUTUBE))
+        assertNull(account.identity)
         phone.close()
     }
 

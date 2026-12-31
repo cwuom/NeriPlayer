@@ -832,7 +832,7 @@ final class AppModel {
         let remote = songs.filter { $0.canDownload && !downloads.isDownloaded($0) }
         guard !remote.isEmpty else { return show("已经下载过了") }
         downloads.add(remote)
-        switch downloads.hold {
+        switch downloads.hold(for: remote) {
         case .wifiOnly: show("已加入下载，连上 Wi‑Fi 后开始", symbol: "wifi")
         case .offline: show("已加入下载，联网后开始", symbol: "wifi.slash")
         case nil: show("开始下载 \(remote.count) 首", symbol: "arrow.down")

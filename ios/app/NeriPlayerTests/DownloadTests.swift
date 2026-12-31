@@ -373,7 +373,13 @@ struct DownloadTests {
         #expect(placed.lastPathComponent == "A (1).mp3", "名字已经被占了就往后排，不盖掉别人的")
         #expect(try Data(contentsOf: placed) == Data("old".utf8))
         #expect(try Data(contentsOf: target) == Data("new".utf8))
+
+        // 往后排的时候，另一首歌定好、还没下完的名字也要让开
+        try Data("third".utf8).write(to: late)
+        transfer.start(request, job: DownloadJob(key: "other", song: "s", fileName: "A (2).mp3", attempt: UUID()))
+        #expect(try transfer.place(late, at: target, for: current)?.lastPathComponent == "A (3).mp3")
         transfer.cancel("k", preservingProgress: false)
+        transfer.cancel("other", preservingProgress: false)
         queue.isSuspended = false
     }
 
@@ -434,6 +440,8 @@ struct DownloadTests {
 
         queue.add([later])
         #expect(queue.isWaitingForWifi)
+        #expect(queue.hold(for: [first]) == nil, "放行过的已经在下了")
+        #expect(queue.hold(for: [first, later]) == .wifiOnly && queue.hold(for: [song("9300000004")]) == .wifiOnly)
         queue.cancel([first.key])
         await transfers.waitForRequests(2)
         #expect(transfers.requests.last?.job.key == second.key && transfers.requests.last?.overCellular == true)
