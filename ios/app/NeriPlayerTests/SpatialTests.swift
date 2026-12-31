@@ -169,6 +169,25 @@ struct SpatialTests {
         }
     }
 
+    /// 放过一阵再往回跳：早先备好的已经被盖掉，要从跳到的地方重新备
+    @Test func jumpingBackPreparesThatPlaceAgain() throws {
+        let scratch = Scratch(), feed = VocalFeed(target: VocalTarget())
+        defer { withExtendedLifetime(scratch) {} }
+        let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
+        let stage = try #require(made)
+        feed.watch()
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block)
+        for second in 0...5 {
+            feed.pin(Int64(second * 1000))
+            stage.wake()
+            stage.settle()
+        }
+        feed.pin(500)
+        stage.wake()
+        let prepared = stage.settle()
+        #expect(prepared > 0.8 && prepared < 3.1, "备好了 \(prepared) 秒")
+    }
+
     @Test func aMapOfAnotherSongIsRefused() throws {
         let feed = VocalFeed(target: VocalTarget()), source = SongSource.file(URL(filePath: "/nowhere.wav"))
         #expect(SpatialStage(map: Self.map, source: source, rate: Self.rate, seconds: 60, feed: feed, onUnfit: {}) == nil)

@@ -227,7 +227,8 @@ void neri_spatial_stage_finish(NeriSpatialStage *stage) {
 }
 
 int64_t neri_spatial_stage_ready(const NeriSpatialStage *stage, int64_t *from) {
-    *from = stage->from;
+    // 转过一圈以后，最早的那些块已经被后来的盖掉了
+    *from = std::max(stage->from, stage->made - static_cast<int64_t>(kBlocks) * kBlock);
     return stage->made;
 }
 

@@ -17,12 +17,9 @@ struct PreparePage: View {
             } footer: { Text("充电并连接 Wi-Fi 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。") }
             if SpatialModel.isSupported {
                 Section {
-                    Toggle("空间音频（实验）", isOn: $settings.preparing.spreadsSound)
+                    SpatialSwitch()
                     if settings.preparing.spreadsSound {
                         if !app.vocals.installer.isInstalled { SpatialModelDownload() }
-                        if !app.spatial.isPlayable {
-                            Label("现在用不了。要接上支持空间音频的耳机，并在系统设置里开启它。", systemImage: "airpods").font(.footnote).foregroundStyle(.secondary)
-                        }
                         LabeledContent("占用空间", value: bytes.formatted(.byteCount(style: .file, spellsOutZero: false)))
                     }
                 } footer: {
@@ -37,10 +34,23 @@ struct PreparePage: View {
         .animation(Motion.gentle, value: preparer.progress.isEmpty)
         .navigationTitle("预处理")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: settings.preparing.spreadsSound) { app.spatial.apply() }
         .task(id: preparer.progress.finished) {
             let store = app.spatial.store
             bytes = await Task.detached(priority: .utility) { store.usedBytes }.value
+        }
+    }
+}
+
+/// 空间音频的开关，预处理和音效里都有。拨动后正在放的歌立刻跟着变
+struct SpatialSwitch: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        Toggle("空间音频（实验）", isOn: $settings.preparing.spreadsSound)
+            .onChange(of: settings.preparing.spreadsSound) { app.spatial.apply() }
+        if settings.preparing.spreadsSound, !app.spatial.isPlayable {
+            Label("现在用不了。要接上支持空间音频的耳机，并在系统设置里开启它。", systemImage: "airpods").font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
