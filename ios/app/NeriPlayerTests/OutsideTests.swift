@@ -142,4 +142,31 @@ struct OutsideTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(router.showsPlayer && router.explorePath.isEmpty)
     }
+
+    /// 从小组件点歌词时播放页留着，盖在它上面的面板要收起来
+    @Test func thePlayerIsClearedForTheLyrics() async throws {
+        let settings = app.settings, before = (settings.hasOnboarded, settings.acceptedStatement)
+        (settings.hasOnboarded, settings.acceptedStatement) = (true, Statement.version)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), usual = scene.keyWindow
+        let window = UIWindow(windowScene: scene), root = UIViewController(), player = UIViewController()
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            usual?.makeKey()
+            (settings.hasOnboarded, settings.acceptedStatement) = before
+        }
+        player.modalPresentationStyle = .fullScreen
+        await withCheckedContinuation { done in root.present(player, animated: false) { done.resume() } }
+        await withCheckedContinuation { done in player.present(UIHostingController(rootView: SleepTimerSheet().environment(app)), animated: false) { done.resume() } }
+        let router = Router()
+        router.showsPlayer = true
+        await router.closeSheets(keepsPlayer: true)
+        #expect(player.presentedViewController == nil)
+        #expect(root.presentedViewController === player && router.showsPlayer)
+        // 上面没有东西时播放页自己不能被收掉
+        await router.closeSheets(keepsPlayer: true)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(root.presentedViewController === player)
+    }
 }

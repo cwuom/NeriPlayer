@@ -131,12 +131,19 @@ final class Router {
         if !showsPlayer {
             bottom.dismiss(animated: true)
         } else if keepsPlayer {
-            return
+            // 播放页留着，定时、音效这些盖在它上面的收起来，不然翻到了歌词也看不见
+            guard let player = bottom.presentedViewController, player.presentedViewController != nil else { return }
+            player.dismiss(animated: true)
+            return await Self.waitUntilClear(player)
         } else {
             showsPlayer = false
         }
-        // 正常半秒就收完了
-        for _ in 0..<30 where bottom.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+        await Self.waitUntilClear(bottom)
+    }
+
+    /// 正常半秒就收完了
+    private static func waitUntilClear(_ page: UIViewController) async {
+        for _ in 0..<30 where page.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func findSongs() {
