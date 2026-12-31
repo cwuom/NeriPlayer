@@ -25,6 +25,17 @@ class SyncLegacyLyricLedgerCompactionTest {
         assertEquals(listOf(song), storage.getLegacyLyricCandidates())
     }
 
+    @Test fun computerPathsNeverStayInTheLedger() {
+        val path = "D:\\Music\\a.flac"
+        val file = SyncSong(id = 8, album = "专辑", mediaUri = path, matchedLyric = "电脑里的歌")
+        seed(KEY_LEGACY_LYRIC_RECOVERY, listOf(song.copy(mediaUri = path), file))
+        val storage = storage()
+        assertTrue(storage.compactLegacyLyrics())
+        assertEquals(listOf(song), storage.getLegacyLyricCandidates())
+        storage.retainLegacyLyricCandidates(listOf(song.copy(mediaUri = path), file))
+        assertEquals(listOf(song), storage.getLegacyLyricCandidates())
+    }
+
     @Test fun aLedgerWrittenByAnOlderVersionIsTidiedOnceAndThenLeftAlone() {
         val other = song.copy(matchedLyric = "另一份全文")
         seed(KEY_LEGACY_LYRIC_RECOVERY, (1..30).flatMap { listOf(song.copy(name = "歌名$it"), other.copy(artist = "歌手$it")) })
