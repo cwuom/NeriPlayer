@@ -296,7 +296,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .onChange(of: content.value, initial: true) { _, list in
             readContent()
             listing = Listing(arranged)
-            curable = listsFiles ? CurableSongs(files: list ?? []) : CurableSongs(list ?? [])
+            curable = listsFiles ? CurableSongs(files: list ?? []) : CurableSongs(list ?? [], inPlaylist: playlist != 0)
             if songs.isEmpty { stopSelecting() }
         }
         .onChange(of: order) { withAnimation(Motion.gentle) { listing = Listing(arranged) } }

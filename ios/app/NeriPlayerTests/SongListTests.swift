@@ -76,6 +76,17 @@ struct SongListTests {
         #expect(try await settles(at: [1, Self.songs.count + 3]))
     }
 
+    /// 在线歌曲的信息只在本地歌单里一次补全；存在本机的文件在哪张列表里都能补
+    @Test func onlyLocalPlaylistsOfferToCompleteOnlineSongs() {
+        let file = Song(platform: .local, id: "a", title: "A", artist: "", album: "", durationMs: 1, coverUrl: nil, artists: [], albumId: nil,
+                        partId: 0, relativePath: "a.mp3", subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
+        let online = Array(Self.songs.prefix(2))
+        #expect(CurableSongs(online, inPlaylist: false).isEmpty)
+        #expect(CurableSongs(online + [file], inPlaylist: false).onlyKind == .files)
+        let playlist = CurableSongs(online + [file], inPlaylist: true)
+        #expect(playlist.online.count == 2 && playlist.files.count == 1)
+    }
+
     /// 等结果时又多选了一首、或者已经重新选过，都不能替用户收起来
     @Test func selectingEndsOnlyWhenEverythingChosenIsDone() {
         let songs = Array(Self.songs.prefix(3)), keys = songs.map(\.key)
