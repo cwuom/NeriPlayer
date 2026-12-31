@@ -461,9 +461,14 @@ class NeteaseLikesTest {
         store.ensureFavorites()
         like(*(1..120).toList().toIntArray())
         addCode = 302
-        assertEquals(120, likes.sync(retrySkipped = false).skipped)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { likes.sync(retrySkipped = false) }.kind)
         assertEquals(1, sent("/manipulate/tracks"))
         assertEquals(120, local().size)
+
+        // 不是网易云不收这些歌，同一个人重新登录以后要接着传
+        addCode = 200
+        afterUpload = (1..120).toList()
+        assertEquals(120, likes.sync(retrySkipped = false).added)
     }
 
     /** 点赞的回答先到，名单晚一点才有它。没在名单里见过就记成两边都有的话，下次会当成在网易云取消了 */

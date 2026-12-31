@@ -249,6 +249,8 @@ class NeteaseLikes internal constructor(
             if (uploads.isNotEmpty()) {
                 requireStillWanted(login)
                 val result = add(login, likedPlaylist(login), uploads, isLiked = true)
+                // 不是网易云不收这些歌，不能记成被拒的，不然同一个人重新登录以后也不再传
+                if (result.rejections.values.any { it.code in SIGNED_OUT }) throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login expired during the sync")
                 // 以重新读到的为准：没生效的歌一旦记成两边都有，下次会把本机收藏当成已取消而删掉
                 val now = likedIds(login).toHashSet()
                 confirmed += uploads.filter(now::contains)
