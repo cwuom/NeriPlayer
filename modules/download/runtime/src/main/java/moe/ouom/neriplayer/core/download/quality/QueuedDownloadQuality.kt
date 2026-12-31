@@ -38,10 +38,10 @@ internal suspend fun changeQueuedDownloadQuality(
     val dao = database.downloadOperationDao()
     val header = dao.findHeader(request.operationId)?.takeIf { it.state in CHANGEABLE_STATES } ?: return request
     val changed = request.copy(downloadAudioQuality = quality)
-    dao.updateRequestPayload(
+    val stored = dao.updateRequestPayload(
         header.operationId, header.stableKey, requestToJson(changed).toString(), nextPayloadUpdatedAt(header.updatedAtMs)
     )
-    return changed
+    return if (stored > 0) changed else request
 }
 
 private val CHANGEABLE_STATES = REUSABLE_OPERATION_STATES + WAITING_STORAGE_MUTATION_OPERATION_STATE
