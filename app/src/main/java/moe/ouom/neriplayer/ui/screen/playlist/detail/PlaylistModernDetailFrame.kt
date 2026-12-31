@@ -494,7 +494,8 @@ private fun PlaylistModernDetailFrame(
                                 }
                             }
                         }
-                        if (onLocatePlaying != null) {
+                        // 多选时行尾留给拖动手柄，定位按钮即使抬到托盘上方也会挡住它
+                        if (!selectionMode && onLocatePlaying != null) {
                             HapticFloatingActionButton(
                                 onClick = onLocatePlaying,
                                 modifier = Modifier

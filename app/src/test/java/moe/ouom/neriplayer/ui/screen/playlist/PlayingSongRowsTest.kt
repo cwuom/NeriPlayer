@@ -79,16 +79,36 @@ class PlayingSongRowsTest {
     }
 
     @Test
-    fun aTickedRowKeepsTheColorOfThePlayingSong() {
+    fun aTickedPlayingRowUsesTheSelectionBackgroundAndKeepsItsTitleAccent() {
+        var selecting by mutableStateOf(false)
         var ticked by mutableStateOf(false)
         playing = true
         rule.setContent {
-            MaterialTheme(colors) { Box(Modifier.background(Color.White).testTag("row")) { LocalRow(compact = false, ticked = ticked) } }
+            MaterialTheme(colors) {
+                Box(Modifier.background(Color.White).testTag("row")) {
+                    LocalRow(compact = false, selecting = selecting, ticked = ticked)
+                }
+            }
         }
-        val before = topEdge() to titleColor()
+        val playbackBackground = topEdge()
+        val playbackTitle = titleColor()
 
+        selecting = true
         ticked = true
-        assertEquals(before, topEdge() to titleColor())
+        val selectedBackground = topEdge()
+        assertEquals(playbackTitle, titleColor())
+        assertNotEquals(Color.White, selectedBackground)
+        assertEquals(selectedBackground, topEdge(x = 1))
+
+        playing = false
+        assertEquals(selectedBackground, topEdge())
+        assertNotEquals(playbackTitle, titleColor())
+
+        playing = true
+        ticked = false
+        assertEquals(Color.White, topEdge())
+        selecting = false
+        assertEquals(playbackBackground, topEdge())
     }
 
     @Test
@@ -125,8 +145,8 @@ class PlayingSongRowsTest {
     fun radioStation() = highlights { ServerStationRow(song, playing, playing = false) {} }
 
     @Composable
-    private fun LocalRow(compact: Boolean, ticked: Boolean = false) = PlaylistModernSongRow(
-        song, 0, null, false, ticked, ticked, playing, false, false, 0, {}, {}, {}, compact = compact
+    private fun LocalRow(compact: Boolean, selecting: Boolean = false, ticked: Boolean = false) = PlaylistModernSongRow(
+        song, 0, null, false, selecting, ticked, playing, false, false, 0, {}, {}, {}, compact = compact
     ) {}
 
     private fun highlights(row: @Composable () -> Unit) {
@@ -147,8 +167,11 @@ class PlayingSongRowsTest {
         assertEquals(title, titleColor())
     }
 
-    /** 正中间靠上，那里没有文字和封面 */
-    private fun topEdge(): Color = rule.onNodeWithTag("row").captureToImage().toPixelMap().let { it[it.width / 2, 6] }
+    /** 靠上避开封面和文字，左边缘能看出选中底色有没有被播放圆角截断 */
+    private fun topEdge(x: Int? = null): Color {
+        val pixels = rule.onNodeWithTag("row").captureToImage().toPixelMap()
+        return pixels[x ?: (pixels.width / 2), 6]
+    }
 
     private fun titleColor(): Color = textColor("Track")
 

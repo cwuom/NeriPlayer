@@ -71,11 +71,15 @@ internal fun PlaylistModernSongRow(
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
-    // 正在播放的行已经有底色，再盖一层选中色会发脏，有复选框就够了
-    val rowContainerColor = if (selectionMode && selected && !current) {
+    // 多选时底色只表示勾选状态，当前歌曲仍用歌名强调色区分
+    val rowContainerColor = if (selectionMode && selected) {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
     } else Color.Transparent
-    PlaylistModernListItemSurface(coverUrl, offlineMode, modifier, current, if (compact) 0.dp else PlayingRowInset) {
+    PlaylistModernListItemSurface(
+        coverUrl, offlineMode, modifier,
+        current = current && !selectionMode,
+        highlightInset = if (compact) 0.dp else PlayingRowInset
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().background(rowContainerColor)
                 .combinedClickable(
