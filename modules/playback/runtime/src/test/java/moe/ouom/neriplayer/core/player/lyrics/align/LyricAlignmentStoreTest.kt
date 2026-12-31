@@ -168,6 +168,16 @@ class LyricAlignmentStoreTest {
     }
 
     @Test
+    fun `the batch lasts until the results are cleared`() {
+        val batch = store.batch()
+        repeat(5) { store.write("song$it", stored()) }
+
+        assertEquals("trimming keeps it", batch, LyricAlignmentStore(directory, limit = 2).batch())
+        store.clear()
+        assertNotEquals(batch, store.batch())
+    }
+
+    @Test
     fun `only the latest lyrics that never match are remembered`() {
         repeat(257) { store.rememberUnmatched("song$it") }
 

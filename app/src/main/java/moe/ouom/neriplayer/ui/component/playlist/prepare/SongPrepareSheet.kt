@@ -140,9 +140,9 @@ internal fun SongPrepareContent(
                 }
             }
             Note(stringResource(CoreCommonR.string.song_prepare_intro))
-            if (songs > SongPreparation.MAX_SONGS) Note(stringResource(CoreCommonR.string.song_prepare_limit, SongPreparation.MAX_SONGS))
+            if (songs > progress.room) Note(stringResource(CoreCommonR.string.song_prepare_limit, progress.room))
         }
-        HapticButton(onClick = { actions.onStart(chosen) }, enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+        HapticButton(onClick = { actions.onStart(chosen) }, enabled = chosen.isNotEmpty() && progress.room > 0, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(CoreCommonR.string.song_prepare_start))
         }
     }

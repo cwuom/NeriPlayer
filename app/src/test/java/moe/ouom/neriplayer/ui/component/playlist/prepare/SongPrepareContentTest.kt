@@ -130,6 +130,17 @@ class SongPrepareContentTest {
         start().assertIsEnabled()
     }
 
+    @Test
+    fun `songs that are still queued take up room`() {
+        progress = PrepareProgress(total = SongPreparation.MAX_SONGS, finished = 3)
+        show(songs = 5)
+        composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_limit, 3)).performScrollTo().assertIsDisplayed()
+        start().assertIsEnabled()
+
+        composeRule.runOnIdle { progress = PrepareProgress(total = SongPreparation.MAX_SONGS) }
+        start().assertIsNotEnabled()
+    }
+
     private fun show(songs: Int = 5) = composeRule.setContent {
         SongPrepareContent(
             songs = songs,

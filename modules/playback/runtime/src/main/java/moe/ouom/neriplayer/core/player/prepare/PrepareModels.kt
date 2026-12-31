@@ -29,6 +29,9 @@ data class PrepareProgress(
 ) {
     val active: Boolean get() = finished < total
     val working: Boolean get() = song != null || hold != null
+
+    /** 名单里还能再加多少首 */
+    val room: Int get() = (SongPreparation.MAX_SONGS - (total - finished)).coerceAtLeast(0)
 }
 
 internal class PrepareTask(val song: SongItem, val items: Set<PrepareItem>)

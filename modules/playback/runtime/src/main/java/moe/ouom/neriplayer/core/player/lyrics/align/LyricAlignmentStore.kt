@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lyrics.align
 
+import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
 import moe.ouom.neriplayer.lyrics.align.LyricAlignment
@@ -10,6 +11,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * 一次对齐的结果
@@ -32,6 +34,7 @@ internal fun recordingIdentity(ownRecording: String): String = "recording|$ownRe
 internal const val ALIGNER_REVISION = 10
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
+private const val BATCH_FILE = "batch"
 private const val FORMAT = 2
 private const val MAX_LINES = 20_000
 private const val MAX_UNITS = 4_096
@@ -107,10 +110,23 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         directory.listFiles()?.forEach(File::delete)
     }
 
+    /** 这一批结果的编号，清空以后会换；靠它才知道记录里“做过”的那些还在不在 */
+    @Synchronized
+    fun batch(): String {
+        val file = File(directory, BATCH_FILE)
+        return try {
+            if (!file.isFile) file.writeTextAtomically(UUID.randomUUID().toString())
+            file.readText()
+        } catch (error: IOException) {
+            NPLogger.w(TAG, "alignment batch is unreadable", error)
+            ""
+        }
+    }
+
     private fun fileOf(key: String) = File(directory, key + EXTENSION)
 
     private fun trim() {
-        val (files, unfinished) = (directory.listFiles() ?: return).partition { it.name.endsWith(EXTENSION) }
+        val (files, unfinished) = (directory.listFiles() ?: return).filter { it.name != BATCH_FILE }.partition { it.name.endsWith(EXTENSION) }
         unfinished.forEach(File::delete)
         if (files.size <= limit) return
         // 多删一成，不用每存一首都来排一次；先取出时间，排序时不再反复读文件信息

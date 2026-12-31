@@ -61,6 +61,9 @@ internal class LyricPreparer(
         return listen(ready, installed, plan, key, alongside)?.preparation ?: LyricPreparation.UNAVAILABLE
     }
 
+    /** 除了模型和算法，还有什么变了就要重新看一遍：结果被清空过，或者自带逐字时间的歌词也要对了 */
+    suspend fun revision(): String = "${store.batch()} ${alwaysCalibrate.first()}"
+
     /** 自带逐字时间的歌词，只有打开了始终校准才会换掉 */
     private suspend fun usesAlignment(entries: List<LyricEntry>): Boolean =
         entries.all { it.words.isNullOrEmpty() } || alwaysCalibrate.first()
@@ -75,7 +78,8 @@ internal class LyricPreparer(
         repeat(ATTEMPTS) {
             try {
                 val found = aligner.borrow { engine ->
-                    engine.hear(audio, installed, alongside) { giveWay() }?.use { store.remember(key, it.align(plan)) }
+                    // 等的时候播放页可能已经算好，还记下了当时的偏移，不能盖掉
+                    store.read(key) ?: engine.hear(audio, installed, alongside) { giveWay() }?.use { store.remember(key, it.align(plan)) }
                 }
                 if (found != null) return found
             } catch (_: GivenWay) {

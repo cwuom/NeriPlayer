@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -114,6 +115,30 @@ class LyricAlignerTest {
         aligner.align(song, entries) { 0L }.toListUntilDone()
 
         assertEquals(listOf("/lowest", "file:///a"), engine.heardAudio.map { it.identity })
+    }
+
+    @Test
+    fun `preparing keeps the offset that playback stored in the meantime`() = alignerTest { aligner ->
+        val prepared = preparer(aligner).prepare("a", entries) {
+            aligner.align(song, entries) { 250L }.toListUntilDone()
+            TrackAudio.Local("/lowest")
+        }
+
+        assertEquals(LyricPreparation.READY, prepared)
+        val stored = LyricAlignmentStore(File(folder.root, "alignments")).read(alignmentKey("a", lyricFingerprint(entries), "m1"))
+        assertEquals(250L, stored?.lyricOffsetMs)
+    }
+
+    @Test
+    fun `lyrics have to be looked at again after results are cleared or calibration changes`() = alignerTest { aligner ->
+        val before = preparer(aligner).revision()
+        assertEquals(before, preparer(aligner).revision())
+
+        port.alwaysCalibrate.value = true
+        val calibrated = preparer(aligner).revision()
+        LyricAlignmentStore(File(folder.root, "alignments")).clear()
+
+        assertEquals(3, setOf(before, calibrated, preparer(aligner).revision()).size)
     }
 
     @Test

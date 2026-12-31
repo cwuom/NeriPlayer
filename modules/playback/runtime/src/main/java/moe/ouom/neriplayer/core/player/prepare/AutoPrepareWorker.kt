@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.player.insight.LocalInsightAnalysis
 import moe.ouom.neriplayer.core.player.insight.trackInsightPreferences
 import moe.ouom.neriplayer.core.player.lyrics.align.ALIGNER_REVISION
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.core.player.prefetch.isOnMobileData
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.history.toSongItem
@@ -28,6 +29,8 @@ import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 class AutoPrepareWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         if (!awaitPreparationReady()) return Result.retry()
+        // 有的运营商把移动网络标成不计费，系统的条件拦不住
+        if (applicationContext.isOnMobileData()) return Result.retry()
         // 设置可能是在别处改的，这次任务已经排上了
         if (!PlayerDependencies.repositories.settingsRepo.settingFlow(AutoSettingsSchema.playback.autoPrepareSongsEnabled).first()) return Result.success()
         return if (SongPreparation.runAutomatically(applicationContext) == AutoPrepareEnd.DONE) Result.success() else Result.retry()
@@ -80,7 +83,8 @@ internal class AutoPrepareSongs(private val context: Context) {
             val controller = LyricWordAlignment.controllerOrNull()
             val setup = withTimeoutOrNull(SETUP_WAIT_MS) { controller?.state?.first { it.install != KaraokeInstallState.Unknown } }
             val model = if (setup?.ready == true) controller?.installedAssets?.first()?.version else null
-            if (model != null) put(PrepareItem.LYRICS, versionOf(model, ALIGNER_REVISION))
+            val revision = LyricWordAlignment.preparerOrNull()?.revision()
+            if (model != null && revision != null) put(PrepareItem.LYRICS, versionOf(model, ALIGNER_REVISION, revision))
             if (trackInsightPreferences(PlayerDependencies.repositories.settingsRepo).first().parts.any) {
                 put(PrepareItem.MOOD, versionOf(LocalInsightAnalysis.REVISION))
             }

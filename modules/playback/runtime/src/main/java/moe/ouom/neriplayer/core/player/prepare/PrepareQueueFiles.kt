@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.prepare
 
 import com.google.gson.Gson
+import com.google.gson.JsonIOException
 import com.google.gson.JsonParseException
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
@@ -29,7 +30,7 @@ internal class PrepareQueueFiles(private val directory: File, private val gson: 
     private val list get() = File(directory, "songs.json")
     private val position get() = File(directory, "position")
 
-    fun write(tasks: List<PrepareTask>, at: PreparePosition) = saving {
+    fun write(tasks: List<PrepareTask>, at: PreparePosition) = saving(orElse = ::clear) {
         // 先作废旧进度：写到一半退出时，宁可新名单从头检查一遍，也不能拿旧进度跳过新加的歌
         position.delete()
         list.writeUtf8Atomically { output ->
@@ -48,7 +49,10 @@ internal class PrepareQueueFiles(private val directory: File, private val gson: 
         position.writeTextAtomically(at.encoded())
     }
 
-    fun write(at: PreparePosition) = saving { position.writeTextAtomically(at.encoded()) }
+    fun write(at: PreparePosition) {
+        // 名单没存下时，单独留一份进度没有意义
+        if (list.isFile) saving { position.writeTextAtomically(at.encoded()) }
+    }
 
     fun clear() {
         position.delete()
@@ -97,10 +101,15 @@ internal class PrepareQueueFiles(private val directory: File, private val gson: 
     }
 
     /** 存不下只影响重启以后能不能接着做 */
-    private inline fun saving(write: () -> Unit) = try {
+    private inline fun saving(orElse: () -> Unit = {}, write: () -> Unit) = try {
         write()
     } catch (error: IOException) {
         NPLogger.w(TAG, "prepare queue was not stored", error)
+        orElse()
+    } catch (error: JsonIOException) {
+        // Gson 会把写不进去的错误换成自己的
+        NPLogger.w(TAG, "prepare queue was not stored", error)
+        orElse()
     }
 
     private fun PreparePosition.encoded() = listOf(next, before, failed, deferred.joinToString(",")).joinToString(" ")

@@ -854,6 +854,14 @@ class GlobalDownloadManagerStartupPolicyGroup2Test : GlobalDownloadManagerStartu
                 hasActiveBatchJobs = false
             )
         )
+        // 因为空间不足停着的歌不拦着换下载目录，别的还在排队就照旧
+        val held = setOf(queuedTask.song.stableKey())
+        val other = queuedTask.copy(song = queuedTask.song.copy(id = 8L))
+        assertFalse(hasActiveDownloadOperations(listOf(queuedTask), isSingleDownloading = false, hasActiveBatchJobs = false, held))
+        assertTrue(hasActiveDownloadOperations(listOf(queuedTask, other), isSingleDownloading = false, hasActiveBatchJobs = false, held))
+        assertFalse(buildDownloadTaskSummary(listOf(queuedTask), held).hasActiveOperations)
+        assertEquals(1, buildDownloadTaskSummary(listOf(queuedTask), held).queuedTaskCount)
+        assertTrue(buildDownloadTaskSummary(listOf(queuedTask.copy(status = DownloadStatus.DOWNLOADING)), held).hasActiveOperations)
     }
 
     @Test

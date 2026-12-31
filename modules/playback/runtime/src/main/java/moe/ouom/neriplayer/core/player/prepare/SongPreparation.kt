@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.insight.AppLocalInsightPort
 import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.core.player.prefetch.isOnMobileData
 import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
@@ -101,7 +102,9 @@ object SongPreparation {
         val runner = AutoPrepareRunner(
             log = parts.log,
             today = { LocalDate.now().toEpochDay() },
-            mayStart = { SystemClock.elapsedRealtime() - began < AutoPrepareRunner.START_WITHIN_MS && !turn.isLocked && hold() == null },
+            mayStart = {
+                SystemClock.elapsedRealtime() - began < AutoPrepareRunner.START_WITHIN_MS && !turn.isLocked && hold() == null && !context.isOnMobileData()
+            },
             prepare = { task -> turn.withLock { preparer.prepare(task) } }
         )
         return runner.run(AutoPrepareSongs(context).all(), AutoPrepareSongs.items())

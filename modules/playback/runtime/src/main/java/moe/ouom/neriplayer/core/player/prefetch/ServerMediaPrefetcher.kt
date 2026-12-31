@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.prefetch
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.StatFs
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -235,6 +236,14 @@ internal class ServerMediaPrefetcher(
 internal fun Context.isOnUnmeteredNetwork(): Boolean {
     val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     return runCatching { connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered }.getOrDefault(false)
+}
+
+/** 走的是不是移动网络，不管按不按流量计费；开着 VPN 时看它底下的网络 */
+internal fun Context.isOnMobileData(): Boolean {
+    val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    return runCatching {
+        connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+    }.getOrDefault(false)
 }
 
 /** 预取 worker 独占数据源关闭和线程中断，取消同时传递到本次 HTTP 调用 */

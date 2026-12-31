@@ -1,6 +1,10 @@
 package moe.ouom.neriplayer.core.player.prepare
 
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.TypeAdapter
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonWriter
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class PrepareQueueTest {
     @get:Rule
@@ -141,12 +146,34 @@ class PrepareQueueTest {
     }
 
     @Test
+    fun `a list that could not be stored does not bring back the one before it`() {
+        queue().add(tasks(1, 2))
+        val broken = GsonBuilder().registerTypeAdapter(SongItem::class.java, FullDisk()).create()
+        val queue = PrepareQueue(PrepareQueueFiles(directory, broken)).apply { load() }
+
+        queue.add(tasks(3))
+        queue.pass(3, PrepareOutcome.READY)
+
+        assertNull("the old list would not match the new position", queue().next())
+    }
+
+    @Test
     fun `items from a newer version are left out`() {
         queue().add(tasks(1))
         val list = File(directory, "songs.json")
         list.writeText(list.readText().replace("LYRICS", "LYRICS SPATIAL"))
 
         assertEquals(setOf(PrepareItem.LYRICS), queue().next()?.items)
+    }
+
+    /** 读得出来但不返回内容，写的时候没有空间 */
+    private class FullDisk : TypeAdapter<SongItem>() {
+        override fun write(out: JsonWriter, value: SongItem?) = throw IOException("No space left on device")
+
+        override fun read(input: JsonReader): SongItem {
+            input.skipValue()
+            return SongItem(3L, "song 3", "artist", "album", 1L, 60_000L, null)
+        }
     }
 
     private fun queue() = PrepareQueue(PrepareQueueFiles(directory, Gson()))
