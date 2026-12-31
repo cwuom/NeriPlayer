@@ -4,7 +4,7 @@ import Foundation
 nonisolated final class TrafficMeter: @unchecked Sendable {
     static let shared = TrafficMeter()
 
-    enum Purpose: String, CaseIterable, Codable, Sendable { case playback, download, cover, content }
+    enum Purpose: String, CaseIterable, Codable, Sendable { case playback, download, cover, content, sync, mods, rooms }
 
     struct Day: Codable, Equatable, Sendable, Identifiable {
         /// 当地时间的 2026-12-23

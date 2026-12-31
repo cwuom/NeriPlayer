@@ -19,6 +19,7 @@ struct LyricsView: View {
     /// 正在选句子时才有
     @State private var pick: LyricPick?
     @State private var places = LyricPlaces()
+    @State private var waking = LyricWaking()
     /// 已经搭好了几行，从当前句往外数；空的表示都能搭了
     @State private var built: Int? = 0
     /// 会一次选几句了就不再提示
@@ -54,21 +55,29 @@ struct LyricsView: View {
         }
         .task(id: app.player.song?.key) { model.need() }
         .task(id: BuildKey(song: app.player.song?.key, isReady: model.hasCurrent)) { await build() }
-        .task(id: FollowKey(model: AnyHashable(model.followKey), browsing: isBrowsing, asleep: !isShown && scenePhase == .background)) {
-            // 藏在底下又锁了屏，就不用跟着歌走了，回来时再对上
-            guard isShown || scenePhase != .background else { return }
+        .task(id: FollowKey(model: AnyHashable(model.followKey), browsing: isBrowsing, asleep: scenePhase == .background)) {
+            // 锁着屏看不见，不用跟着歌走
+            guard scenePhase != .background else { return }
             // 滚动动画需要时间，提前一点切，唱到时正好就位；歌词本来就提前显示时不用再加
             await model.follow(lead: lead) { if $0 != active { active = $0 } }
         }
-        .transaction { if !isShown { $0.disablesAnimations = true } }
+        .onChange(of: scenePhase) { was, _ in
+            // 回来的第一眼就该是正在唱的那句，不能看着它滚过去
+            guard was == .background, model.state.value?.isSynced == true else { return }
+            waking.isOn = true
+            active = model.row(at: model.positionMs + lead)
+            Task {
+                try? await Task.sleep(for: .milliseconds(50))
+                waking.isOn = false
+            }
+        }
+        .transaction { if !isShown || waking.isOn { $0.disablesAnimations = true } }
         .onChange(of: isShown, initial: true) { was, isShown in
             if isShown {
-                keepAwake(app.settings.keepScreenOn)
                 // 刚关掉又马上打开时还没来得及收，这里收掉，不然会一直停在选句的样子
                 resumeTask?.cancel()
                 (pick, isBrowsing) = (nil, false)
             } else if was {
-                keepAwake(false)
                 // 下次打开从正在唱的那句看起，不停在刚才翻到的地方。等淡出去了再动，不然会看见它跳
                 resumeTask?.cancel()
                 resumeTask = Task {
@@ -77,11 +86,7 @@ struct LyricsView: View {
                 }
             }
         }
-        .onDisappear { if isShown { keepAwake(false) } }
-    }
-
-    private func keepAwake(_ isReading: Bool) {
-        UIApplication.shared.isIdleTimerDisabled = isReading || router.showsPlayer && app.settings.look.keepsPlayerAwake
+        .keepsScreenAwake(isShown && app.settings.keepScreenOn)
     }
 
     private struct FollowKey: Equatable { var model: AnyHashable; var browsing: Bool; var asleep: Bool }
@@ -145,7 +150,7 @@ struct LyricsView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting || phase == .tracking { startBrowsing() } else if phase == .idle, isBrowsing { scheduleResume() }
             }
-            .onChange(of: active) { if synced { align(scroller, isShown ? Motion.lyric : nil) } }
+            .onChange(of: active) { if synced { align(scroller, isShown && !waking.isOn ? Motion.lyric : nil) } }
             // 上面几行刚从占位换成真的，高度会变，重新对准一次
             .onChange(of: built) { if synced, active != nil { align(scroller) } }
             .onChange(of: isBrowsing) { if synced { align(scroller, isShown ? Motion.lyric : nil) } }
@@ -316,10 +321,15 @@ struct LyricsView: View {
     }
 }
 
+/// 刚从后台回来，正在一步到位地对准。只给动画看，改了不用重画
+private final class LyricWaking { var isOn = false }
+
 /// 封面页上正在唱的这一句。高度固定，有没有歌词都不会让封面上下跳
 struct CoverLyricLine: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var text: String?
+    @State private var waking = LyricWaking()
     let open: () -> Void
 
     var body: some View {
@@ -342,12 +352,27 @@ struct CoverLyricLine: View {
             text = nil
             model.need()
         }
-        .task(id: AnyHashable(model.followKey)) {
-            await model.follow(lead: 120) { index in
-                let line = index.flatMap { model.rows[$0].isInterlude ? nil : model.rows[$0].text }
-                if line != text { withAnimation(Motion.gentle) { text = line } }
+        .task(id: FollowKey(model: AnyHashable(model.followKey), asleep: scenePhase == .background)) {
+            // 锁着屏看不见，不用跟着歌走
+            guard scenePhase != .background else { return waking.isOn = true }
+            await model.follow(lead: Self.lead) { index in
+                let line = line(index)
+                if line != text { withAnimation(waking.isOn ? nil : Motion.gentle) { text = line } }
+                waking.isOn = false
             }
         }
+        .onChange(of: scenePhase) { was, _ in
+            // 回来的第一眼就该是正在唱的那句
+            if was == .background, model.state.value?.isSynced == true { text = line(model.row(at: model.positionMs + Self.lead)) }
+        }
+    }
+
+    private static let lead: Int64 = 120
+
+    private struct FollowKey: Equatable { var model: AnyHashable; var asleep: Bool }
+
+    private func line(_ index: Int?) -> String? {
+        index.flatMap { app.lyrics.rows[$0].isInterlude ? nil : app.lyrics.rows[$0].text }
     }
 }
 

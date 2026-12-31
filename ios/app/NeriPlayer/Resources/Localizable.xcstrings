@@ -26445,6 +26445,94 @@
         }
       }
     },
+    "低电量模式下只在离开和回到应用时自动同步。手动同步不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Low Power Mode, auto sync only runs when you leave or return to the app. Manual sync always works."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低耗電模式下只在離開和回到 App 時自動同步。手動同步不受影響。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低電力モードでは、アプリを離れたときと戻ったときだけ自動同期します。手動の同期はいつでもできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저전력 모드에서는 앱을 나가거나 돌아올 때만 자동 동기화합니다. 수동 동기화는 언제든 할 수 있습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el modo de bajo consumo, solo se sincroniza sola al salir de la app o volver a ella. La sincronización manual siempre funciona."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Modo Pouca Energia, a sincronização automática só ocorre ao sair do app ou voltar a ele. A manual sempre funciona."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En mode Économie d’énergie, la synchro auto n’a lieu qu’en quittant l’app ou en y revenant. La synchro manuelle marche toujours."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Stromsparmodus läuft Auto-Sync nur beim Verlassen der App und bei der Rückkehr. Manuell geht es immer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con Risparmio energetico, la sync automatica avviene solo quando esci dall’app o ci torni. Quella manuale funziona sempre."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В режиме энергосбережения автосинхронизация идёт только при выходе из приложения и возврате. Вручную можно всегда."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düşük Güç Modu’nda otomatik senkronizasyon yalnızca uygulamadan çıkınca ve dönünce yapılır. Elle senkronizasyon her zaman çalışır."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dalam Mode Daya Rendah, sinkron otomatis hanya berjalan saat Anda keluar atau kembali ke aplikasi. Sinkron manual selalu bisa."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ở Chế độ nguồn điện thấp, ứng dụng chỉ tự đồng bộ khi bạn rời đi hoặc quay lại. Đồng bộ thủ công luôn dùng được."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ในโหมดประหยัดพลังงาน จะซิงค์อัตโนมัติเฉพาะตอนออกจากแอปและกลับเข้ามา ซิงค์เองได้ตลอด"
+          }
+        }
+      }
+    },
     "低电量模式和“减弱动态效果”打开时，流体会停下来。": {
       "localizations": {
         "en": {
@@ -26529,6 +26617,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "พื้นหลังของไหลจะหยุดเมื่อเปิดโหมดประหยัดพลังงานหรือลดการเคลื่อนไหว"
+          }
+        }
+      }
+    },
+    "低电量模式或机身发热，好了再听": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused in Low Power Mode or while the device is hot"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低耗電模式或機身發熱，好了再聽"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低電力モード中か本体が熱いため、待機中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저전력 모드이거나 기기가 뜨거워 대기 중"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa por el modo de bajo consumo o el calor"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em pausa por Pouca Energia ou aparelho quente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause : économie d’énergie ou appareil chaud"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert: Stromsparmodus oder Gerät zu warm"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa: Risparmio energetico o dispositivo caldo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пауза: энергосбережение или нагрев устройства"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düşük Güç Modu ya da ısınma nedeniyle bekliyor"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dijeda karena Mode Daya Rendah atau perangkat panas"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tạm dừng do nguồn điện thấp hoặc máy nóng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พักไว้เพราะโหมดประหยัดพลังงานหรือเครื่องร้อน"
           }
         }
       }
@@ -34241,6 +34417,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "อนุญาตให้ดาวน์โหลดผ่านเน็ตมือถือ"
+          }
+        }
+      }
+    },
+    "充电时分析下载的歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze downloads while charging"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電時分析下載的歌"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "充電中にダウンロードした曲を分析"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충전 중 다운로드한 곡 분석"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizar descargas al cargar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analisar downloads ao recarregar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser les téléchargements en charge"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads beim Laden analysieren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizza i download in carica"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Анализ скачанного при зарядке"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarjda indirilenleri analiz et"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analisis unduhan saat mengisi daya"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phân tích bài đã tải khi sạc"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วิเคราะห์เพลงที่ดาวน์โหลดตอนชาร์จ"
           }
         }
       }
@@ -52697,6 +52961,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เสียงร้องอย่างเดียว"
+          }
+        }
+      }
+    },
+    "只在 Wi‑Fi 下自动同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto sync on Wi‑Fi only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在 Wi‑Fi 下自動同步"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi接続時のみ自動同期"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi‑Fi에서만 자동 동기화"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar solo con Wi‑Fi"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar só no Wi‑Fi"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchro auto en Wi‑Fi uniquement"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Sync nur im WLAN"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync automatica solo su Wi‑Fi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автосинхронизация только по Wi‑Fi"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca Wi‑Fi’da otomatik senkronizasyon"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinkron otomatis hanya di Wi‑Fi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ tự đồng bộ qua Wi‑Fi"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ซิงค์อัตโนมัติเมื่อใช้ Wi‑Fi เท่านั้น"
           }
         }
       }
@@ -98177,90 +98529,90 @@
         }
       }
     },
-    "平时先用网易云音乐的标注，没有的歌由这台设备自己听一遍来判断；选本机分析时不再向平台查询。下载好的歌会在充电时提前分析好。全程不出声，也不上传。": {
+    "平时先用网易云音乐的标注，没有的歌由这台设备自己听一遍来判断；选本机分析时不再向平台查询。全程不出声，也不上传。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NetEase tags are used first, and this device listens to songs that have none. With on-device analysis the platform isn't asked. Downloaded songs are analyzed ahead of time while charging. It's silent and nothing is uploaded."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les tags NetEase sont utilisés d’abord ; cet appareil écoute les titres sans tag. En analyse locale, la plateforme n’est pas consultée. Les téléchargements sont analysés pendant la charge. En silence, sans rien envoyer."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuerst zählen NetEase-Tags, Songs ohne Tag hört dieses Gerät selbst an. Bei lokaler Analyse wird die Plattform nicht gefragt. Downloads werden beim Laden des Akkus analysiert. Stumm, nichts wird hochgeladen."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сначала берутся метки NetEase, а треки без них устройство прослушивает само. При анализе на устройстве платформа не запрашивается. Скачанные треки анализируются заранее во время зарядки. Всё беззвучно и без отправки данных."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Önce NetEase etiketleri kullanılır, etiketi olmayanları cihaz dinleyip belirler; cihazda analiz seçiliyse platforma sorulmaz. İndirilen şarkılar şarj sırasında önceden analiz edilir. Sessizce yapılır, hiçbir şey yüklenmez."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primero se usan las etiquetas de NetEase y este dispositivo escucha las canciones que no las tienen. Con el análisis local no se consulta a la plataforma. Las descargas se analizan mientras se carga el teléfono. Sin sonido y sin subir nada."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primeiro valem as classificações da NetEase; este dispositivo ouve as músicas sem classificação. Na análise local, a plataforma não é consultada. Downloads são analisados durante a recarga. Sem som e sem envio."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prima si usano le etichette di NetEase; il dispositivo ascolta i brani che non ne hanno. Con l'analisi locale la piattaforma non viene interrogata. I download vengono analizzati durante la ricarica. Senza suono e senza caricare nulla."
+            "value": "NetEase tags are used first, and this device listens to songs that have none. With on-device analysis the platform isn't asked. It's silent and nothing is uploaded."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "平時先用網易雲音樂的標註，沒有的歌由這台裝置自己聽一遍來判斷；選本機分析時不再向平台查詢。下載好的歌會在充電時提前分析好。全程不出聲，也不上傳。"
+            "value": "平時先用網易雲音樂的標註，沒有的歌由這台裝置自己聽一遍來判斷；選本機分析時不再向平台查詢。全程不出聲，也不上傳。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "通常はNetEase Cloud Musicのタグを使い、ない曲は端末が聴いて判定します。端末内分析を選ぶとサービスには問い合わせません。ダウンロード済みの曲は充電中に先に分析します。音は出ず、アップロードもしません。"
+            "value": "通常はNetEase Cloud Musicのタグを使い、ない曲は端末が聴いて判定します。端末内分析を選ぶとサービスには問い合わせません。音は出ず、アップロードもしません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "평소에는 NetEase Cloud Music의 태그를 먼저 사용하고, 태그가 없는 곡은 이 기기가 듣고 판정합니다. 기기 분석을 선택하면 플랫폼에 조회하지 않습니다. 다운로드한 곡은 충전 중에 미리 분석합니다. 소리가 나지 않고 업로드되지 않습니다."
+            "value": "평소에는 NetEase Cloud Music의 태그를 먼저 사용하고, 태그가 없는 곡은 이 기기가 듣고 판정합니다. 기기 분석을 선택하면 플랫폼에 조회하지 않습니다. 소리가 나지 않고 업로드되지 않습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero se usan las etiquetas de NetEase y este dispositivo escucha las canciones que no las tienen. Con el análisis local no se consulta a la plataforma. Sin sonido y sin subir nada."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeiro valem as classificações da NetEase; este dispositivo ouve as músicas sem classificação. Na análise local, a plataforma não é consultada. Sem som e sem envio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les tags NetEase sont utilisés d’abord ; cet appareil écoute les titres sans tag. En analyse locale, la plateforme n’est pas consultée. En silence, sans rien envoyer."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuerst zählen NetEase-Tags, Songs ohne Tag hört dieses Gerät selbst an. Bei lokaler Analyse wird die Plattform nicht gefragt. Stumm, nichts wird hochgeladen."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prima si usano le etichette di NetEase; il dispositivo ascolta i brani che non ne hanno. Con l'analisi locale la piattaforma non viene interrogata. Senza suono e senza caricare nulla."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала берутся метки NetEase, а треки без них устройство прослушивает само. При анализе на устройстве платформа не запрашивается. Всё беззвучно и без отправки данных."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce NetEase etiketleri kullanılır, etiketi olmayanları cihaz dinleyip belirler; cihazda analiz seçiliyse platforma sorulmaz. Sessizce yapılır, hiçbir şey yüklenmez."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Label NetEase dipakai dulu; lagu tanpa label disimak sendiri oleh perangkat ini. Jika memilih analisis di perangkat, platform tidak ditanya. Lagu unduhan dianalisis lebih dulu saat mengisi daya. Semuanya tanpa suara dan tanpa unggahan."
+            "value": "Label NetEase dipakai dulu; lagu tanpa label disimak sendiri oleh perangkat ini. Jika memilih analisis di perangkat, platform tidak ditanya. Semuanya tanpa suara dan tanpa unggahan."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trước hết dùng nhãn của NetEase, bài chưa có nhãn thì thiết bị tự nghe để đoán. Nếu chọn phân tích trên máy thì không hỏi nền tảng. Bài đã tải được phân tích sẵn trong lúc sạc. Không phát tiếng, không tải lên."
+            "value": "Trước hết dùng nhãn của NetEase, bài chưa có nhãn thì thiết bị tự nghe để đoán. Nếu chọn phân tích trên máy thì không hỏi nền tảng. Không phát tiếng, không tải lên."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ใช้ป้ายจาก NetEase ก่อน เพลงที่ไม่มีป้าย อุปกรณ์จะฟังเองแล้วประเมิน หากเลือกวิเคราะห์ในเครื่องจะไม่ถามแพลตฟอร์ม เพลงที่ดาวน์โหลดจะวิเคราะห์ล่วงหน้าตอนชาร์จ ไม่ออกเสียงและไม่อัปโหลด"
+            "value": "ใช้ป้ายจาก NetEase ก่อน เพลงที่ไม่มีป้าย อุปกรณ์จะฟังเองแล้วประเมิน หากเลือกวิเคราะห์ในเครื่องจะไม่ถามแพลตฟอร์ม ไม่ออกเสียงและไม่อัปโหลด"
           }
         }
       }

@@ -21,6 +21,10 @@ struct SyncPage: View {
                     }
                     .onChange(of: settings.historySyncMinutes) { _, minutes in app.core.sync.historyIntervalMinutes = Int32(minutes) }
                 } footer: { Text("只影响听歌记录。改了歌单和收藏以后，总是过一会儿就自动同步。") }
+                Section {
+                    Toggle("只在 Wi‑Fi 下自动同步", isOn: $settings.syncsOnWifiOnly)
+                        .onChange(of: settings.syncsOnWifiOnly) { app.syncPaceChanged() }
+                } footer: { Text("低电量模式下只在离开和回到应用时自动同步。手动同步不受影响。") }
             }
             Section {} footer: {
                 Text("会同步本地歌单、收藏、播放历史、听歌统计和歌曲的情绪。音乐文件和下载留在各自的设备上。安卓和电脑版要先更新到最新版。")
