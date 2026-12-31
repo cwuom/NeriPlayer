@@ -291,8 +291,11 @@ final class ModPictureView: UIView {
         if !brush.isBusy.load(ordering: .acquiring) { sound?.advance(to: now) }
         level += (moment.level - level) * 0.12
         beat = max(moment.beat, beat * 0.88)
-        judge(guardian.next(gap: gap, expected: link.targetTimestamp - link.timestamp, gpu: ModPictureEngine.shared?.lastCost(of: ObjectIdentifier(self)) ?? 0))
         skips = isHalfRate && !skips
+        judge(guardian.next(
+            gap: gap, expected: link.targetTimestamp - link.timestamp, gpu: ModPictureEngine.shared?.lastCost(of: ObjectIdentifier(self)) ?? 0,
+            isLate: skips ? nil : brush.isBusy.load(ordering: .acquiring)
+        ))
         if !skips, draw() { needsDraw = false }
     }
 
@@ -414,14 +417,19 @@ struct ModFrameGuard {
     private var spent = 0.0
     private var slow = 0.0
     private var slowWindows = 0
+    private var isBehind = false
 
     init(patience: Int) { self.patience = patience }
 
-    mutating func next(gap: Double, expected: Double, gpu: Double) -> Verdict {
+    /// [isLate] 是轮到画的时候上一帧还没画完，空的表示降了帧率、这一下本来就不画
+    mutating func next(gap: Double, expected: Double, gpu: Double, isLate: Bool?) -> Verdict {
         // 一帧就占住显卡这么久，不必等它拖满一段时间
         if gpu > 0.25 { return .stop }
         spent += gap
-        if gap > max(0.028, expected * 1.7) || gpu > 0.014 { slow += gap }
+        // 从该画却没画成到下一帧真的画出去，看到的都是旧的那张
+        if isLate == true { isBehind = true }
+        if isBehind || gap > max(0.028, expected * 1.7) || gpu > 0.014 { slow += gap }
+        if isLate == false { isBehind = false }
         guard spent >= 1.5 else { return .running }
         let isSlow = slow * 2 > spent
         (spent, slow) = (0, 0)

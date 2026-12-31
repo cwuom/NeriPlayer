@@ -143,6 +143,30 @@ import Testing
         #expect(picture(window) != left)
     }
 
+    /// 显卡每帧要画 [cost] 秒，60 Hz 下照实际的样子一下一下地走
+    private func judge(cost: Double, isHalfRate: Bool = false) -> [ModFrameGuard.Verdict] {
+        var guardian = ModFrameGuard(patience: 2), verdicts: [ModFrameGuard.Verdict] = []
+        var doneAt = 0.0, isPending = false, skips = false
+        for tick in 0..<400 {
+            let now = Double(tick) / 60, isBusy = isPending && now < doneAt
+            let gpu = isPending && !isBusy ? cost : 0
+            if !isBusy { isPending = false }
+            skips = isHalfRate && !skips
+            verdicts.append(guardian.next(gap: tick == 0 ? 0 : 1 / 60, expected: 1 / 60, gpu: gpu, isLate: skips ? nil : isBusy))
+            if !skips, !isBusy { (doneAt, isPending) = (now + cost, true) }
+        }
+        return verdicts.filter { $0 != .running }
+    }
+
+    /// 刷新回调准时来，不代表画面跟得上：显卡忙不过来时跳过的帧也算慢
+    @Test func framesTheGraphicsChipMissesCountAsSlow() {
+        #expect(judge(cost: 0.04).first == .slowDown && judge(cost: 0.04).contains(.stop))
+        #expect(judge(cost: 0.04, isHalfRate: true).first == .slowDown)
+        #expect(Set(judge(cost: 0.006)) == [.smooth])
+        // 降到一半帧率以后跟得上，主动不画的那几下不算
+        #expect(Set(judge(cost: 0.012, isHalfRate: true)) == [.smooth])
+    }
+
     /// 等的人只在有动静时醒，取消了马上走
     @Test func waitingWakesOnlyWhenSomethingChanged() async throws {
         var isStrained = true, checks = 0
