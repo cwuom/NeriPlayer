@@ -193,4 +193,14 @@ class SyncLyricMappingTest {
         assertEquals(listOf(2L, 1L, 9L), sent.copy(songs = sent.songs.reversed()).toFavoritePlaylist(existing).songs.map { it.id })
         assertEquals(emptyList<Long>(), sent.copy(songs = emptyList(), isDeleted = true).toFavoritePlaylist(existing).songs.map { it.id })
     }
+    /** 旧桌面版给在线歌曲也写过电脑上的缓存文件，收到去掉路径的那一份以后不能变成两首 */
+    @Test
+    fun `an online song with a computer cache path is replaced by the clean one`() {
+        val online = song().copy(channelId = "netease", mediaUri = null)
+        val stale = online.copy(mediaUri = "D:\\cache\\1.flac")
+        val existing = FavoritePlaylist(1L, "favorite", null, 1, "netease", songs = listOf(stale))
+        val incoming = SyncFavoritePlaylist(id = 1L, songs = listOf(SyncSong.fromSongItem(online)))
+        assertEquals(listOf<String?>(null), incoming.toFavoritePlaylist(existing).songs.map { it.mediaUri })
+        assertEquals(listOf(stale.mediaUri), incoming.copy(songs = emptyList()).toFavoritePlaylist(existing).songs.map { it.mediaUri })
+    }
 }

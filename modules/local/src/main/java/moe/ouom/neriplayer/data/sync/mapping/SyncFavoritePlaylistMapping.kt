@@ -6,6 +6,7 @@ import android.content.Context
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.data.sync.identity.identity
+import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.sync.CoverUrlMapper
@@ -69,8 +70,11 @@ fun SyncFavoritePlaylist.toFavoritePlaylist(
 private fun List<SongItem>.keepingLocalFiles(existing: FavoritePlaylist?): List<SongItem> {
     val current = existing?.songs ?: return this
     val keys = mapTo(HashSet()) { it.identity() }
-    return keepingFollowers(current, { !it.isSyncableRemoteSong() && it.identity() !in keys }) { it.identity() }
+    return keepingFollowers(current, { !it.isSyncableRemoteSong() && !it.isListedIn(keys) }) { it.identity() }
 }
+
+/** 在线歌曲也可能带着电脑上的缓存路径，去掉路径以后认得出的就是同一首 */
+private fun SongItem.isListedIn(keys: Set<SongIdentity>): Boolean = identity() in keys || copy(mediaUri = null).identity() in keys
 
 private fun deletedFavoritePlaylist(playlist: FavoritePlaylist, mapper: CoverUrlMapper?): SyncFavoritePlaylist {
     return SyncFavoritePlaylist(
