@@ -488,6 +488,25 @@ class PlaylistSourceSyncManager internal constructor(
         }
     }
 
+    private suspend fun readSource(
+        source: PlaylistSyncSource,
+        round: PlaylistSourceSyncRound,
+        forceRefresh: Boolean,
+        uploadEnabled: Boolean,
+        onWriteFailed: () -> Unit
+    ): PlaylistSourceFetchResult {
+        val link = neteaseLink?.takeIf { uploadEnabled && it.records.pending(source.playlistId).isNotEmpty() }
+        val initial = round.read(source, forceRefresh || link != null)
+        if (link == null) return initial
+        return link.upload(
+            source, initial, current = { targetStore.findPlaylist(source.playlistId) },
+            onWriteFailed = onWriteFailed
+        ) { round.refresh(source) }
+    }
+
+    private fun unchanged(playlistId: Long) =
+        PlaylistSourceSyncResult(playlistId = playlistId, unchanged = true, completedAt = clock())
+
     private suspend fun executePlaylistSync(
         playlist: LocalPlaylist,
         enabledSources: List<PlaylistSyncSource>,
@@ -504,14 +523,11 @@ class PlaylistSourceSyncManager internal constructor(
         var writeFailed = false
         val snapshots = enabledSources.sortedBy { it.waitingSinceMs() }.associate { source ->
             // 上次加歌没有做完，来源没变化也要重新对一遍
-            val pending = source == target && !neteaseLink?.records?.pending(playlist.id).isNullOrEmpty()
-            val initial = round.read(source, forceRefresh || pending || source.sourceKey in interruptedSourceKeys)
-            val snapshot = if (pending) {
-                neteaseLink.upload(
-                    source, initial, current = { targetStore.findPlaylist(playlist.id) },
-                    onWriteFailed = { writeFailed = true }
-                ) { round.refresh(source) }
-            } else initial
+            val snapshot = readSource(
+                source, round,
+                forceRefresh = forceRefresh || source.sourceKey in interruptedSourceKeys,
+                uploadEnabled = source == target
+            ) { writeFailed = true }
             source.sourceKey to round.confirmRemovals(source, snapshot, previousKeys[source.sourceKey].orEmpty())
         }
 
@@ -530,28 +546,16 @@ class PlaylistSourceSyncManager internal constructor(
                 }
                 stateMutex.withLock {
                     val latestConfig = syncRepo.getConfig(playlist.id)
-                        ?: return@withLock PlaylistSourceSyncResult(
-                            playlistId = playlist.id,
-                            unchanged = true,
-                            completedAt = clock()
-                        )
+                        ?: return@withLock unchanged(playlist.id)
                     if (requireAutoSyncEnabled && !latestConfig.autoSyncEnabled) {
-                        return@withLock PlaylistSourceSyncResult(
-                            playlistId = playlist.id,
-                            unchanged = true,
-                            completedAt = clock()
-                        )
+                        return@withLock unchanged(playlist.id)
                     }
                     // 拉取期间解绑又重新绑定的来源从头算起，不能用旧绑定的结果
                     val activeSources = latestConfig.enabledSources.filter {
                         it.sourceKey in snapshots && it.lastSnapshotSignature == requestedSignatures[it.sourceKey]
                     }
                     if (activeSources.isEmpty()) {
-                        return@withLock PlaylistSourceSyncResult(
-                            playlistId = playlist.id,
-                            unchanged = true,
-                            completedAt = clock()
-                        )
+                        return@withLock unchanged(playlist.id)
                     }
                     val activeSourceKeys = activeSources.map { it.sourceKey }
                     val activeSnapshots = snapshots.filterKeys { it in activeSourceKeys }
