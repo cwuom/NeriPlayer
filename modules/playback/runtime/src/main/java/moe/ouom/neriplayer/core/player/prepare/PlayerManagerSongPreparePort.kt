@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.prepare
 
 import android.content.Context
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.insight.completeAudio
@@ -15,7 +16,6 @@ import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 
 /** 按省流量的顺序找音频：本机文件、整首缓存好的，都没有才另取最低音质 */
 internal class PlayerManagerSongPreparePort(private val context: Context) : SongPreparePort {
@@ -33,5 +33,5 @@ internal class PlayerManagerSongPreparePort(private val context: Context) : Song
 
     override fun canDownload(): Boolean = context.isOnFreeNetwork()
 
-    override suspend fun lyrics(song: SongItem): List<LyricEntry>? = LyricLoadFailure.watch { PlayerManager.getLyrics(song) }
+    override suspend fun lyrics(song: SongItem): List<LyricEntry>? = LoadFailure.watch { PlayerManager.getLyrics(song) }
 }

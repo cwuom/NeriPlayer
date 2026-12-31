@@ -4,7 +4,7 @@ import java.text.Normalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.platform.lyrics.api.client.LrcLibClient
 import moe.ouom.neriplayer.data.model.lyrics.lrclib.LrcLibRecord
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -36,7 +36,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "LRCLIB getLyrics failed: track=$trackName, durationSeconds=$durationSeconds", error)
-            LyricLoadFailure.note(instead = null)
+            LoadFailure.note(instead = null)
         }
     }
 
@@ -61,7 +61,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "LRCLIB searchLyrics failed: track=$trackName, durationSeconds=$durationSeconds", error)
-            LyricLoadFailure.note(instead = null)
+            LoadFailure.note(instead = null)
         }
     }
 
@@ -73,7 +73,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "LRCLIB searchLyricsCandidates failed: keyword=$keyword", error)
-            LyricLoadFailure.note(instead = emptyList())
+            LoadFailure.note(instead = emptyList())
         }
     }
 

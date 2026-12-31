@@ -23,12 +23,12 @@ package moe.ouom.neriplayer.platform.bilibili.playback.resolver
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.bilibili.playback.ResolvedBiliSong
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliVideoIdCodec
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoPage
 import moe.ouom.neriplayer.data.model.SongItem
@@ -349,5 +349,5 @@ private suspend fun fetchBiliVideoOrNull(
     throw cancelled
 } catch (error: Exception) {
     NPLogger.w(TAG, "读取视频信息失败", error)
-    LyricLoadFailure.note(instead = null)
+    LoadFailure.note(instead = null)
 }

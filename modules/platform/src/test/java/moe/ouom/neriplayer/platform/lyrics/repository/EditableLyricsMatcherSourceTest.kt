@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.lyrics.repository
 
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlLyrics
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouLyricsPayload
@@ -21,7 +22,6 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResultType
 import moe.ouom.neriplayer.lyrics.parser.convertPlainLyricsToEntries
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.search.api.NativeLyricSearchApi
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
@@ -144,7 +144,7 @@ class EditableLyricsMatcherSourceTest {
             override suspend fun search(keyword: String, page: Int): List<SongSearchInfo> = songs ?: throw IOException("offline")
             override suspend fun getSongInfo(id: String): SongDetails = songDetails(id, lyric = lyric ?: throw IOException("offline"))
         }
-        suspend fun hasFailed(api: SearchApi): Boolean = LyricLoadFailure.attempt {
+        suspend fun hasFailed(api: SearchApi): Boolean = LoadFailure.attempt {
             matcher(cloud = api).matchHighConfidenceLyricsForSource(request, EditableLyricMatchSource.CLOUD_MUSIC)
         }.also { assertTrue(it.result.isEmpty()) }.hasFailed
 
@@ -160,7 +160,7 @@ class EditableLyricsMatcherSourceTest {
         `when`(youtube.search(anyString(), eq(5), eqValue(YouTubeMusicSearchFilter.Song))).thenReturn(listOf(video))
         `when`(youtube.getLyrics("yt1")).thenAnswer { throw IOException("offline") }
 
-        val attempt = LyricLoadFailure.attempt { matcher().matchHighConfidenceLyricsForSource(everySource, EditableLyricMatchSource.YOUTUBE_MUSIC) }
+        val attempt = LoadFailure.attempt { matcher().matchHighConfidenceLyricsForSource(everySource, EditableLyricMatchSource.YOUTUBE_MUSIC) }
 
         assertTrue(attempt.result.isEmpty() && attempt.hasFailed)
     }

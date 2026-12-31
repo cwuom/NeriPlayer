@@ -3,11 +3,11 @@ package moe.ouom.neriplayer.platform.lyrics.api.client
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlLyrics
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -42,7 +42,7 @@ class AmllTtmlClient(
             parseSearchResults(body)
         } catch (error: JSONException) {
             NPLogger.fallback(TAG, "AMLL search response parse failed, chars=${body.length}", error)
-            LyricLoadFailure.note(instead = emptyList())
+            LoadFailure.note(instead = emptyList())
         }
     }
 
@@ -73,18 +73,18 @@ class AmllTtmlClient(
             var isUnanswered = false
             val body = okHttpClient.newCall(request).awaitResponse { response ->
                 if (!response.isSuccessful) {
-                    isUnanswered = LyricLoadFailure.isUnanswered(response.code)
+                    isUnanswered = LoadFailure.isUnanswered(response.code)
                     NPLogger.d(TAG, "AMLL request returned ${response.code} for ${request.url.redactedForLog()}")
                     return@awaitResponse null
                 }
                 response.body.string().takeIf { it.isNotBlank() }
             }
-            if (isUnanswered) LyricLoadFailure.note(instead = null) else body
+            if (isUnanswered) LoadFailure.note(instead = null) else body
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "AMLL request failed: ${request.url.redactedForLog()}", error)
-            LyricLoadFailure.note(instead = null)
+            LoadFailure.note(instead = null)
         }
     }
 

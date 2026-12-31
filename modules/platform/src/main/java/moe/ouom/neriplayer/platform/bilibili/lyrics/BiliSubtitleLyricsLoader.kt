@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.bilibili.lyrics
 
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BiliSubtitleCue
@@ -11,7 +12,6 @@ import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliAvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliCidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.resolveBiliSong
-import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 
 /** B 站 CC 字幕转换出的歌词结果 */
 data class BiliSubtitleLyrics(
@@ -118,7 +118,7 @@ object BiliSubtitleLyricsLoader {
             // 旧版编码没解析出来时，查的可能是另一个视频
             val rightVideo = resolved != null || !legacyEncoded
             val confirmedAbsent = rightVideo && candidates.isEmpty() && listed.complete
-            if (!confirmedAbsent) LyricLoadFailure.note(Unit)
+            if (!confirmedAbsent) LoadFailure.note(Unit)
             return BiliSubtitleLyrics(cid = cid, confirmedAbsent = confirmedAbsent)
         }
         val translatedTrack = selectBiliTranslatedSubtitleTrack(
@@ -223,7 +223,7 @@ object BiliSubtitleLyricsLoader {
     } catch (error: Exception) {
         // 单条轨道读取失败时继续尝试后备轨道
         NPLogger.w(TAG, "CC 字幕轨道读取失败: lan=${track.lan}, ${error.message}", error)
-        LyricLoadFailure.note(instead = null)
+        LoadFailure.note(instead = null)
     }
 
     private suspend fun loadTranslatedCues(
