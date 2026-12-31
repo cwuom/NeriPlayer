@@ -35,7 +35,7 @@ nonisolated enum Mp4Header {
     /// 写在 `elst` 里的，要同时带着 `sbgp` 才认；没有 `elst` 时认 `iTunSMPB`，分段的文件除外。
     /// 不认的时候按惯例裁 2112 个采样，`elst` 写的那段还会另外再裁一次
     static func honorsDelay(read: (_ offset: Int64, _ count: Int) -> Data?) -> Bool? {
-        var offset: Int64 = 0
+        var offset: Int64 = 0, sound: Data?
         // 每个盒子开头是长度和名字，`moov` 可能在文件最后，挨个跳过去。正常的文件没几个，坏文件里可能多得数不完
         for _ in 0..<64 {
             guard let mark = read(offset, 16), mark.count == 16 else { return nil }
@@ -48,13 +48,19 @@ nonisolated enum Mp4Header {
             let name = String(decoding: mark[mark.startIndex + 4..<mark.startIndex + 8], as: UTF8.self)
             if name == "moov" || name == "moof" {
                 guard size <= 32 << 20, let body = read(offset + Int64(start), size - start), body.count == size - start else { return nil }
-                // 分段的文件把 `sbgp` 写在每一段里，看第一段就够
-                if name == "moof" { return body.range(of: Data("sbgp".utf8)) != nil }
+                if name == "moof" {
+                    // 分段的文件把 `sbgp` 写在每一段里，看有声音的第一段就够。画面那一轨的不算，它也可能自己占一段
+                    guard let sound else { return nil }
+                    if let piece = self.piece(of: sound, in: body) { return child("sbgp", in: body, from: piece) != nil }
+                    offset += Int64(size)
+                    continue
+                }
                 guard let track = soundTrack(in: body) else { return nil }
                 let isFragmented = child("mvex", in: body, from: 0..<body.count) != nil
                 guard box("edts/elst", in: body, from: track) != nil else { return !isFragmented && body.range(of: Data("iTunSMPB".utf8)) != nil }
                 if box("mdia/minf/stbl/sbgp", in: body, from: track) != nil { return true }
-                if !isFragmented { return false }
+                guard isFragmented, let number = trackNumber(in: body, track) else { return false }
+                sound = number
             }
             offset += Int64(size)
         }
@@ -68,6 +74,24 @@ nonisolated enum Mp4Header {
             guard found == nil, type == "trak", let hdlr = box("mdia/hdlr", in: movie, from: body), hdlr.count >= 12 else { return }
             let start = movie.startIndex + hdlr.lowerBound + 8
             if movie[start..<start + 4] == Data("soun".utf8) { found = body }
+        }
+        return found
+    }
+
+    /// 这一轨的编号，每一段里靠它认
+    private static func trackNumber(in movie: Data, _ track: Range<Int>) -> Data? {
+        guard let header = box("tkhd", in: movie, from: track), !header.isEmpty else { return nil }
+        // 版本 1 用 64 位时间：版本与标志 4 字节，两个时间戳，然后才是编号
+        let start = header.lowerBound + (movie[movie.startIndex + header.lowerBound] == 1 ? 20 : 12)
+        return start + 4 <= header.upperBound ? movie[movie.startIndex + start..<movie.startIndex + start + 4] : nil
+    }
+
+    private static func piece(of track: Data, in fragment: Data) -> Range<Int>? {
+        var found: Range<Int>?
+        forEachBox(in: fragment, 0..<fragment.count) { type, body in
+            guard found == nil, type == "traf", let header = box("tfhd", in: fragment, from: body), header.count >= 8 else { return }
+            let start = fragment.startIndex + header.lowerBound + 4
+            if fragment[start..<start + 4] == track { found = body }
         }
         return found
     }

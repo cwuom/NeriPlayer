@@ -51,16 +51,16 @@ struct FlacAudioTests {
         }
     }
 
-    /// 像只下载了几段那样去找一帧，返回解出来的声音和一共要了几次
-    private func fetch(_ block: Int, _ audio: FlacAudio, _ data: Data, _ have: inout IndexSet) -> (sound: Data, asks: Int) {
+    /// 像只下载了几段那样去找一帧，返回解出来的声音和一共要了几次。`ahead` 是不用猜的地方一次至少要多少
+    private func fetch(_ block: Int, _ audio: FlacAudio, _ data: Data, _ have: inout IndexSet, ahead: Int = 0) -> (sound: Data, asks: Int) {
         var asks = 0
         while true {
             let known = have
             func ready(_ from: Int64) -> Int64 { known.rangeView.first { $0.contains(Int(from)) }.map { Int64($0.upperBound) } ?? from }
             switch audio.place(of: block, ready: ready, read: { Data(data[Int($0)..<Int($0) + $1]) }) {
-            case .needs(let range, _):
+            case .needs(let range, let isGuess):
                 #expect(!range.isEmpty && ready(range.lowerBound) == range.lowerBound)
-                have.insert(integersIn: Int(range.lowerBound)..<Int(range.upperBound))
+                have.insert(integersIn: Int(range.lowerBound)..<(isGuess ? Int(range.upperBound) : min(data.count, max(Int(range.upperBound), Int(range.lowerBound) + ahead))))
                 asks += 1
             case .found(let range):
                 #expect(ready(range.lowerBound) >= range.lowerBound)
@@ -145,6 +145,19 @@ struct FlacAudioTests {
             #expect(fetch(audio.blockCount - 1, audio, marked, &have).sound == wanted(sound, audio, audio.blockCount - 1))
             let (made, asks) = fetch(middle, audio, marked, &have)
             #expect(made == wanted(sound, audio, middle) && asks <= 2)
+        }
+    }
+
+    /// 没有定位表、最后又跟着很大的封面：估的地方落在封面里，也不能从头下一遍
+    @Test(arguments: [16, 24]) func aBigTailIsNotTakenForSound(bits: Int) throws {
+        let (data, sound) = try song(bits: bits), marked = data + Data((0..<6 << 20).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 7) })
+        for back in [1, 40, 300] {
+            let audio = try reading(marked), block = audio.blockCount - back
+            var have = IndexSet()
+            // `StreamLoader` 也是一次至少要两兆
+            let (made, asks) = fetch(block, audio, marked, &have, ahead: 2 << 20)
+            #expect(made == wanted(sound, audio, block))
+            #expect(asks <= 12 && have.count < marked.count / 2, "\(asks) 次，\(have.count) / \(marked.count)")
         }
     }
 
@@ -256,6 +269,36 @@ struct FlacAudioTests {
         }.value
         #expect(part == Array(sound[start * 2..<(start + count) * 2]))
         #expect(server.sent.withLock { $0 } < data.count * 3 / 4)
+    }
+
+    /// 记着有、文件却短了一截：重新下就好。一直读不出来的，试几次就算了，不能一直等
+    @Test @MainActor func aBrokenCacheIsFetchedAgain() async throws {
+        let (data, sound) = try song(), server = try await RangeServer(data, type: "audio/flac"), folder = scratch.folder.appending(path: "cache"), seconds = 30
+        func opened() async throws -> StreamLoader {
+            let cache = StreamCache(directory: folder, limitBytes: 1 << 30)
+            let loader = StreamLoader(source: StreamSource(key: "song", url: server.url, fileExtension: "flac"), cache: cache, network: StreamNetwork(queue: cache.queue, isLocal: true))
+            _ = try await loader.makeAsset().load(.duration)
+            return loader
+        }
+        func listen(_ loader: StreamLoader) async throws -> [Float] {
+            let limit = ContinuousClock.now + .seconds(15), count = Self.rate * seconds
+            return try await Task.detached {
+                var part = [Float](repeating: 0, count: count * 2)
+                _ = try part.withUnsafeMutableBufferPointer { try SongDecoder(.stream(loader), rate: Self.rate) { .now > limit }.read(from: 0, count: count, into: $0.baseAddress!) }
+                return part
+            }.value
+        }
+        let loader = try await opened(), wanted = Array(sound.prefix(Self.rate * seconds * 2))
+        #expect(try await listen(loader) == wanted)
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil), file = try #require(files.first { $0.pathExtension == "flac" })
+        let asked = server.requests.withLock { $0.count }
+        for _ in 0..<3 {
+            #expect(truncate(file.path, 200_000) == 0)
+            #expect(try await listen(loader) == wanted)
+        }
+        #expect(truncate(file.path, 200_000) == 0)
+        await #expect(throws: SongDecoder.Trouble.unsupported) { try await listen(loader) }
+        #expect(server.requests.withLock { $0.count } - asked <= 12)
     }
 
     /// 封面有两兆，紧跟在第一块说明后面

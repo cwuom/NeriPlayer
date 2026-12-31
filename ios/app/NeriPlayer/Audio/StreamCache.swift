@@ -44,6 +44,9 @@ nonisolated final class CacheEntry {
         var isHeadReady = false
     }
 
+    /// 文件头统一先取这么多
+    static let headBytes: Int64 = 64 << 10
+
     private(set) var info: Info
     let fileURL: URL
     private let infoURL: URL
@@ -104,6 +107,15 @@ nonisolated final class CacheEntry {
         let file = try openHandle()
         try file.seek(toOffset: UInt64(offset))
         return try file.read(upToCount: count)
+    }
+
+    /// 记着有、文件里却读不出来的，不再算有。文件短了一截的话，后面的都没有了。
+    /// 坏到文件头时，头也要重新取、重新修正
+    func forget(_ range: Range<Int64>) {
+        let size = Int64((try? openHandle().seekToEnd()) ?? 0)
+        info.ranges.remove(min(range.lowerBound, size)..<(size <= range.lowerBound ? .max : range.upperBound))
+        if !info.ranges.covers(0..<min(Self.headBytes, info.contentLength ?? 0)) { info.isHeadReady = false }
+        isInfoSaved = false
     }
 
     /// 文件头到齐后调用一次，把会误导系统的字段改掉

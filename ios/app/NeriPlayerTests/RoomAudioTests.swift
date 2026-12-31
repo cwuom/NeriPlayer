@@ -71,16 +71,20 @@ struct GuessedTrimTests {
         let marks = Set(marks.split(separator: " ").compactMap { Mark(rawValue: String($0)) })
         let edits = box("edts", box("elst", Data(count: 20))), group = box("sbgp", Data(count: 20))
         func track(_ kind: String, _ marks: Set<Mark>) -> Data {
-            box("trak", (marks.contains(.edits) ? edits : Data()) + media(kind, marks.contains(.group) ? group : Data()))
+            box("trak", header(kind) + (marks.contains(.edits) ? edits : Data()) + media(kind, marks.contains(.group) ? group : Data()))
         }
         let rest = (marks.contains(.smpb) ? box("udta", Data("iTunSMPB".utf8)) : Data()) + (marks.contains(.mvex) ? box("mvex", Data(count: 8)) : Data())
         let start = box("ftyp", Data(count: 12)), movie = track("soun", marks) + rest, sound = box("mdat", Data(count: 5_000))
-        let pieces = box("sidx", Data(count: 40)) + box("moof", marks.contains(.groupInPieces) ? group : Data(count: 20)) + sound
+        let pieces = box("sidx", Data(count: 40)) + box("moof", piece("soun", marks.contains(.groupInPieces) ? group : Data())) + sound
         #expect(Self.honors(start + box("moov", movie) + pieces) == isHonored)
         // 长度也可以用 8 字节写
         #expect(Self.honors(start + big(1, 4) + Data("moov".utf8) + big(movie.count + 16, 8) + movie + pieces) == isHonored)
         // 画面那一轨写了什么都不算
         #expect(Self.honors(start + box("moov", track("vide", [.edits, .group]) + movie) + pieces) == isHonored)
+        // 分段的文件里，画面那一轨写在同一段或者自己的一段里，也都不算
+        for shared in [box("moof", piece("vide", group) + piece("soun", marks.contains(.groupInPieces) ? group : Data())), box("moof", piece("vide", group)) + sound + pieces] {
+            #expect(Self.honors(start + box("moov", track("vide", [.edits]) + movie) + shared + sound) == isHonored)
+        }
         // 目录也可以在最后，分段的除外
         if !marks.contains(.mvex) { #expect(Self.honors(start + sound + box("moov", movie)) == isHonored) }
     }
@@ -103,6 +107,10 @@ struct GuessedTrimTests {
         #expect(reads < 100)
     }
 
+    /// 画面是第一轨，声音是第二轨
+    private func number(_ kind: String) -> Data { big(kind == "vide" ? 1 : 2, 4) }
+    private func header(_ kind: String) -> Data { box("tkhd", Data(count: 12) + number(kind) + Data(count: 68)) }
+    private func piece(_ kind: String, _ group: Data) -> Data { box("traf", box("tfhd", Data(count: 4) + number(kind)) + group) }
     private func big(_ value: Int, _ bytes: Int) -> Data { withUnsafeBytes(of: Int64(value).bigEndian) { Data($0.suffix(bytes)) } }
     private func box(_ name: String, _ body: Data) -> Data { big(body.count + 8, 4) + Data(name.utf8) + body }
     private func media(_ kind: String, _ table: Data = Data()) -> Data {
