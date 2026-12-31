@@ -44,7 +44,7 @@ class LocalPlaylistLastPlayedTest {
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val songs = List(60) { SongItem(8_820_000L + it, "第 $it 首", "歌手", "专辑", 1L, 200_000L, null) }
-    private val playlist = LocalPlaylist(id = 8_820L, name = "要整理的歌单", songs = songs)
+    private val playlist = LocalPlaylist(id = 8_820L, name = "要整理的歌单", songs = songs.toMutableList())
 
     /** JVM 上没有 AndroidKeyStore，真实的歌单仓库写不进去，页面的数据从这里给 */
     private val page = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
