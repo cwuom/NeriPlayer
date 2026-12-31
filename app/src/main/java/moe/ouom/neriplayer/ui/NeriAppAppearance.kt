@@ -20,6 +20,8 @@ import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.core.download.quality.DownloadQualityQuestions
 import moe.ouom.neriplayer.core.download.quality.DownloadQualityRequest
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
@@ -261,8 +263,12 @@ internal fun rememberTrafficRiskDownloadRequestState(): MutableState<TrafficRisk
 
 /** 等用户选音质的下载，一个一个来 */
 @Composable
-internal fun rememberDownloadQualityRequest(): DownloadQualityRequest? =
-    DownloadQualityQuestions.requests.collectAsStateWithLifecycle().value.firstOrNull()
+internal fun rememberDownloadQualityRequest(repo: SettingsRepository): DownloadQualityRequest? {
+    LaunchedEffect(repo) {
+        DownloadQualityQuestions.followSetting(repo.settingFlow(AutoSettingsSchema.download.downloadAskAudioQuality))
+    }
+    return DownloadQualityQuestions.requests.collectAsStateWithLifecycle().value.firstOrNull()
+}
 
 /** 拖动透明度滑块时先用预览值，写入落盘前不回跳 */
 internal fun resolveEffectiveBackgroundImageAlpha(pendingAlpha: Float?, storedAlpha: Float): Float =

@@ -19,10 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,12 +83,20 @@ internal fun pickedDownloadQuality(request: DownloadQualityRequest, picked: Map<
 
 @Composable
 internal fun DownloadQualityDialogHost(request: DownloadQualityRequest?, context: Context) {
+    // 流量提醒会让弹窗先收起来，选到一半的内容要留着
+    val unfinished = rememberSaveableStateHolder()
     if (request == null) return
-    key(request.id) {
+    unfinished.SaveableStateProvider(request.id) {
         DownloadQualityDialog(
             request,
-            onConfirm = { DownloadQualityQuestions.answer(context, request, it) },
-            onDismiss = { DownloadQualityQuestions.dismiss(request) }
+            onConfirm = {
+                unfinished.removeState(request.id)
+                DownloadQualityQuestions.answer(context, request, it)
+            },
+            onDismiss = {
+                unfinished.removeState(request.id)
+                DownloadQualityQuestions.dismiss(request)
+            }
         )
     }
 }

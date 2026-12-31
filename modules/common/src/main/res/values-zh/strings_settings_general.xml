@@ -351,7 +351,7 @@
     <string name="settings_standardized_lyric_embedding">标准化歌词嵌入</string>
     <string name="settings_standardized_lyric_embedding_desc">开启后写入音频标签的歌词会转成通用 LRC，应用内部分场景保留逐字体验</string>
     <string name="settings_download_ask_audio_quality">下载前询问音质</string>
-    <string name="settings_download_ask_audio_quality_desc">每次下载前先选音质；自动下载的歌曲仍按原来的设置</string>
+    <string name="settings_download_ask_audio_quality_desc">有音质可选时先问再下载；自动下载的歌曲仍按原来的设置</string>
     <string name="download_quality_title">选择下载音质</string>
     <string name="download_quality_confirm">下载</string>
     <string name="settings_download_follow_playback_audio_quality">遵循播放音质设置</string>

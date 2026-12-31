@@ -77,9 +77,7 @@ internal class DownloadExecutionScheduleTickets(
             ?: return request
         val requestedAttempt = request.attemptId?.takeIf { it > 0L } ?: 0L
         val persistedAttempt = persisted.attemptId?.takeIf { it > 0L } ?: 0L
-        if (persistedAttempt > requestedAttempt) return persisted
-        // 排队等槽位时用户可能重新选过音质，存下来的才是最新的
-        return persisted.downloadAudioQuality?.let { request.copy(downloadAudioQuality = it) } ?: request
+        return if (persistedAttempt > requestedAttempt) persisted else request
     }
 
     internal fun bindPersistedScheduleTicket(

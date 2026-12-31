@@ -52,7 +52,6 @@ import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.core.player.download.network.resolveDownloadDispatchWindow
 import moe.ouom.neriplayer.core.download.observability.DownloadPumpSelectionTrace
-import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1261,33 +1260,6 @@ class DownloadExecutionHostGroup2Test : DownloadExecutionHostTestSupport() {
         assertTrue(result is DownloadExecutionSchedule.Deferred)
         assertEquals(32L, store.read(context, request.operationId)?.attemptId)
         assertFalse(store.currentState(context, request.operationId) == "CANCEL_REQUESTED")
-        host.cancel(context, request.operationId)
-    }
-
-    @Test
-    fun `scheduling an older copy of a download keeps the quality chosen since`() {
-        val context = mockContext()
-        val journal = InMemoryDownloadExecutionOperationJournal().apply {
-            hostAdmissionAllowed = false
-        }
-        val store = DownloadExecutionOperationStore { journal }
-        val request = DownloadExecutionRequest(
-            operationId = "operation-quality",
-            song = sampleSong(),
-            attemptId = 41L,
-            downloadAudioQuality = DownloadAudioQualitySelection("standard", "low", "low")
-        )
-        val chosen = DownloadAudioQualitySelection("lossless", "very_high", "hires")
-        val host = DefaultDownloadExecutionHost(
-            operationStore = store,
-            sdkInt = 28
-        )
-        host.schedule(context, request)
-        journal.forceRequest(checkNotNull(store.read(context, request.operationId)).copy(downloadAudioQuality = chosen))
-
-        host.schedule(context, request)
-
-        assertEquals(chosen, store.read(context, request.operationId)?.downloadAudioQuality)
         host.cancel(context, request.operationId)
     }
 }

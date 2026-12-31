@@ -316,7 +316,7 @@ internal class DownloadExecution(
             status = DownloadStatus.QUEUED,
             durableAttemptIds = durableAttemptIds
         )[songKey] ?: return DownloadOperationAdmission.Rejected(DownloadExecutionResult.Retry)
-        DownloadExecutionRoomStore.upsert(
+        val storedRequest = DownloadExecutionRoomStore.upsert(
             context = appContext,
             request = persistedRequest.copy(attemptId = effectiveAttemptId),
             state = "RUNNING"
@@ -352,8 +352,9 @@ internal class DownloadExecution(
             song = song,
             attemptId = effectiveAttemptId
         )
+        // 音质要用刚存下来的那份，读出请求以后用户还可能改选
         return DownloadOperationAdmission.Accepted(
-            persistedRequest, effectiveAttemptId, admittedPreserveStaging, admittedRequestGeneration
+            persistedRequest.copy(downloadAudioQuality = storedRequest.downloadAudioQuality), effectiveAttemptId, admittedPreserveStaging, admittedRequestGeneration
         )
     }
 

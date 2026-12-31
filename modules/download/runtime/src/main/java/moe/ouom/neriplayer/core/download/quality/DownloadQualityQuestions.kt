@@ -2,10 +2,11 @@ package moe.ouom.neriplayer.core.download.quality
 
 import android.content.Context
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
@@ -36,41 +37,45 @@ import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
  */
 object DownloadQualityQuestions {
     private val waiting = MutableStateFlow<List<DownloadQualityRequest>>(emptyList())
-    private val ids = AtomicLong()
 
-    /** 上次选的音质，下次弹出时先选中它。不写回设置，自动下载收藏还是按设置来 */
-    @Volatile
+    /** 从当前时间数起，进程重启后也不会和以前的重号。弹窗按编号恢复没选完的内容 */
+    private val ids = AtomicLong(System.currentTimeMillis())
+
+    /** 上次选的音质，下次弹出时先选中它。不写回设置，自动下载收藏还是按设置来。和 [waiting] 一起改，所以都要加锁 */
     private var last: DownloadAudioQualitySelection? = null
 
     val requests: StateFlow<List<DownloadQualityRequest>> = waiting.asStateFlow()
 
     fun answer(context: Context, request: DownloadQualityRequest, quality: DownloadAudioQualitySelection) {
-        if (!close(request)) return
-        last = quality
+        synchronized(this) {
+            if (waiting.value.none { it.id == request.id }) return
+            last = quality
+            // 排在后面的还没弹出来，也要先选中刚选的这一档
+            waiting.update { all -> all.filterNot { it.id == request.id }.map { it.suggesting(quality) } }
+        }
         GlobalDownloadManager.startWithQuality(context, request, quality)
     }
 
-    fun dismiss(request: DownloadQualityRequest) {
-        close(request)
+    fun dismiss(request: DownloadQualityRequest) = synchronized(this) {
+        waiting.update { all -> all.filterNot { it.id == request.id } }
     }
+
+    /** 跟着「下载前询问音质」的开关走。一关掉就忘记上次选的，再打开时从设置里的音质选起 */
+    suspend fun followSetting(asking: Flow<Boolean>) = asking.filterNot { it }.collect { synchronized(this) { last = null } }
 
     /** 真的问了就返回 true，这次下载先放下，回答以后重新开始 */
     internal suspend fun ask(
         context: Context, songs: List<SongItem>, isBatch: Boolean, choice: DownloadQualityChoice, onStarted: () -> Unit = {}
     ): Boolean {
         if (choice != DownloadQualityChoice.Ask || songs.isEmpty()) return false
-        if (!asksDownloadAudioQuality(context)) {
-            last = null
-            return false
-        }
+        if (!asksDownloadAudioQuality(context)) return false
         val stored = resolveDownloadAudioQualitySelection(context)
         val use = if (readDownloadFollowPlaybackAudioQualityStartupValue(context)) ModQualityUse.Stream else ModQualityUse.Download
         val platforms = platformsOf(songs)
-        val modLevels = modLevelsOf(songs, stored.neteaseQuality, last?.modQualities.orEmpty(), use) { DownloadHosts.sources.modAudio }
+        val modLevels = modLevelsOf(songs, stored.neteaseQuality, use) { DownloadHosts.sources.modAudio }
         if (platforms.isEmpty() && modLevels.isEmpty()) return false
-        val suggested = stored.withLast(last, platforms)
-        val request = DownloadQualityRequest(ids.incrementAndGet(), songs, isBatch, platforms, modLevels, suggested, onStarted)
-        waiting.update { it + request }
+        val request = DownloadQualityRequest(ids.incrementAndGet(), songs, isBatch, platforms, modLevels, stored, onStarted)
+        synchronized(this) { waiting.update { it + request.suggesting(last) } }
         NPLogger.d(TAG, "下载前询问音质: songs=${songs.size}, platforms=$platforms, mods=${modLevels.size}")
         return true
     }
@@ -81,14 +86,20 @@ object DownloadQualityQuestions {
         val previous = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(context, listOf(songKey), RETRIED_STATES)[songKey]
         return previous?.downloadAudioQuality?.let(DownloadQualityChoice::Chosen) ?: DownloadQualityChoice.FromSettings
     }
-
-    private fun close(request: DownloadQualityRequest): Boolean =
-        waiting.getAndUpdate { all -> all.filterNot { it.id == request.id } }.any { it.id == request.id }
 }
 
 /** 重试次数用完的下载已经作废，但选过的音质还在里面 */
 private val RETRIED_STATES = REUSABLE_OPERATION_STATES + IN_FLIGHT_OPERATION_STATES +
     listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE, "STOPPED", "INVALID")
+
+/** 先选中 [last] 里的档位，模组已经没有那一档时保持原样 */
+internal fun DownloadQualityRequest.suggesting(last: DownloadAudioQualitySelection?): DownloadQualityRequest = copy(
+    suggested = suggested.withLast(last, platforms),
+    mods = mods.map { mod ->
+        val picked = last?.modQualities?.get(mod.modId)
+        if (picked != null && mod.options.any { it.key == picked }) mod.copy(current = picked) else mod
+    }
+)
 
 /** 只带上这次会显示出来的平台。换源时可能用到没显示的平台，那里要按设置来，不能悄悄沿用上次的 */
 internal fun DownloadAudioQualitySelection.withLast(
@@ -110,11 +121,8 @@ private fun platformOf(song: SongItem): DownloadQualityPlatform? = when {
     else -> DownloadQualityPlatform.Netease
 }
 
-/** 每个模组问一次。[last] 是上次给各个模组选的档位，还在的话就先选中它 */
+/** 每个模组问一次 */
 internal suspend fun modLevelsOf(
-    songs: List<SongItem>, general: String, last: Map<String, String>, use: ModQualityUse, mods: () -> ModAudioProvider?
-): List<ModSourceLevels> = songs.filter(SongItem::isModSong).distinctBy { ModSongRef.from(it)?.modId }.mapNotNull { song ->
-    val levels = mods()?.levelsFor(song, general, use) ?: return@mapNotNull null
-    val picked = last[levels.modId]
-    if (levels.options.any { it.key == picked }) levels.copy(current = picked.orEmpty()) else levels
-}
+    songs: List<SongItem>, general: String, use: ModQualityUse, mods: () -> ModAudioProvider?
+): List<ModSourceLevels> = songs.filter(SongItem::isModSong).distinctBy { ModSongRef.from(it)?.modId }
+    .mapNotNull { song -> mods()?.levelsFor(song, general, use) }

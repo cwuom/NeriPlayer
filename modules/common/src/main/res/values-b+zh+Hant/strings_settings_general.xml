@@ -350,7 +350,7 @@
     <string name="settings_standardized_lyric_embedding">標準化歌詞嵌入</string>
     <string name="settings_standardized_lyric_embedding_desc">嵌入其他播放器也能讀取的一般 LRC 歌詞</string>
     <string name="settings_download_ask_audio_quality">下載前詢問音質</string>
-    <string name="settings_download_ask_audio_quality_desc">每次下載前先選音質；自動下載的歌曲仍依原本的設定</string>
+    <string name="settings_download_ask_audio_quality_desc">有音質可選時先問再下載；自動下載的歌曲仍依原本的設定</string>
     <string name="download_quality_title">選擇下載音質</string>
     <string name="download_quality_confirm">下載</string>
     <string name="settings_download_follow_playback_audio_quality">遵循播放音質設定</string>

@@ -263,7 +263,7 @@ private fun NeriAppContent(
     // 全局弹窗门控
     val scope = rememberStorageSafeScope()
     var pendingTrafficRiskDownloadRequest by rememberTrafficRiskDownloadRequestState()
-    val downloadQualityRequest = rememberDownloadQualityRequest()
+    val downloadQualityRequest = rememberDownloadQualityRequest(repo)
     // 在组合期读取待确认状态，让父级门控随弹窗请求更新
     val globalDialogVisible = usbBackgroundPrompt.blocksGlobalDialogs(
         prefs = prefs,

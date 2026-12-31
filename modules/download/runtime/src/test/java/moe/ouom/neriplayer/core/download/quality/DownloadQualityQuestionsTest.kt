@@ -12,10 +12,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.TestBackgroundWork
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
@@ -122,8 +124,8 @@ class DownloadQualityQuestionsTest {
         try {
             questions.requests.value.forEach(questions::dismiss)
             setAsking(false)
-            // 关着的时候问一次，上次选的音质就忘掉了，不带进下一个用例
-            questions.ask(context, listOf(testSong(1L)), isBatch = false, DownloadQualityChoice.Ask)
+            // 上次选的音质不带进下一个用例
+            questions.followSetting(flowOf(false))
             backgroundWork.cancelNew()
             val tasks = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
             manager.taskStore.removeDownloadTasks(tasks)
@@ -251,6 +253,27 @@ class DownloadQualityQuestionsTest {
             while (songs.any { fixture.read("op-${it.id}")?.downloadAudioQuality != lossless }) delay(20.milliseconds)
         }
         assertEquals("the same downloads go on", songs.map { "op-${it.id} ${it.stableKey()}" }, fixture.operationDao.findAll().map { "${it.operationId} ${it.stableKey}" }.sorted())
+    }
+
+    @Test
+    fun `songs that already belong to a batch use the new choice unless they are running`() = runBlocking {
+        val states = listOf("QUEUED", "RETRYABLE", "WAITING_STORAGE_MUTATION", "RUNNING")
+        val owned = states.indices.map { testSong(93_027L + it) }
+        val old = DownloadAudioQualitySelection("standard", "low", "low")
+        val batch = fixture.createBatch(owned)
+        val requests = owned.map { request(it, batch = batch).copy(downloadAudioQuality = old) }
+        requests.zip(states).forEach { (request, state) -> fixture.upsert(request, state) }
+        DownloadExecutionRoomStore.attachBatchIdentity(context, batch, requests, database = fixture.database)
+
+        // 第一次全是旧批次里的歌，第二次还带一首新的
+        for ((songs, chosen) in listOf(owned to lossless, owned + testSong(93_031L) to lossless.copy(neteaseQuality = "exhigh"))) {
+            manager.startBatchDownload(context, songs)
+            questions.answer(context, nextQuestion(), chosen)
+
+            withTimeout(TIMEOUT_MS) { while ((songs - owned[3]).any { qualities(it) != listOf(chosen) }) delay(20.milliseconds) }
+            assertEquals("a running download is not touched", listOf(old), qualities(owned[3]))
+        }
+        assertEquals("the same downloads go on", requests.map { it.operationId }, owned.map { operationOf(it) })
     }
 
     @Test
@@ -384,6 +407,36 @@ class DownloadQualityQuestionsTest {
     }
 
     @Test
+    fun `a question that was waiting suggests the answer given just before it`() = runBlocking {
+        val stored = resolveDownloadAudioQualitySelection(context)
+        val songs = listOf(testSong(93_032L), testSong(93_033L), testSong(93_034L).copy(album = "bilibili"))
+        songs.forEach { assertTrue(questions.ask(context, listOf(it), isBatch = false, DownloadQualityChoice.Ask)) }
+
+        questions.answer(context, nextQuestion(), lossless)
+
+        assertEquals(
+            listOf(stored.copy(neteaseQuality = "lossless"), stored.copy(biliQuality = "hires")),
+            questions.requests.value.map { it.suggested }
+        )
+    }
+
+    @Test
+    fun `turning the setting off forgets the last answer`() = runBlocking {
+        val stored = resolveDownloadAudioQualitySelection(context)
+        manager.startDownload(context, testSong(93_035L))
+        questions.answer(context, nextQuestion(), lossless)
+
+        questions.followSetting(flowOf(true))
+        assertTrue(questions.ask(context, listOf(testSong(93_036L)), isBatch = false, DownloadQualityChoice.Ask))
+        assertEquals("lossless", nextQuestion().suggested.neteaseQuality)
+        questions.dismiss(nextQuestion())
+
+        questions.followSetting(flowOf(true, false, true))
+        assertTrue(questions.ask(context, listOf(testSong(93_036L)), isBatch = false, DownloadQualityChoice.Ask))
+        assertEquals(stored, nextQuestion().suggested)
+    }
+
+    @Test
     fun `each mod is asked about once with the level chosen last time`() = runBlocking {
         val asked = mutableListOf<Pair<String, ModQualityUse>>()
         val mods = mock(ModAudioProvider::class.java) { call ->
@@ -397,11 +450,16 @@ class DownloadQualityQuestionsTest {
             .map { (mod, id) -> testSong(1L).copy(mediaUri = ModSongRef(mod, id).mediaUri) }
         val last = mapOf("com.example.one" to "mod:master", "com.example.two" to "mod:gone")
 
-        val levels = modLevelsOf(songs + testSong(2L), "exhigh", last, ModQualityUse.Stream) { mods }
+        val levels = modLevelsOf(songs + testSong(2L), "exhigh", ModQualityUse.Stream) { mods }
+        val asking = DownloadQualityRequest(1L, songs, true, emptyList(), levels, lossless)
 
-        assertEquals(listOf("com.example.one" to "mod:master", "com.example.two" to "standard"), levels.map { it.modId to it.current })
+        assertEquals(levels, asking.suggesting(null).mods)
+        assertEquals(
+            listOf("com.example.one" to "mod:master", "com.example.two" to "standard"),
+            asking.suggesting(lossless.copy(modQualities = last)).mods.map { it.modId to it.current }
+        )
         assertEquals(listOf("com.example.one", "com.example.two", "com.example.plain").map { it to ModQualityUse.Stream }, asked)
-        assertTrue(modLevelsOf(songs, "exhigh", last, ModQualityUse.Stream) { null }.isEmpty())
+        assertTrue(modLevelsOf(songs, "exhigh", ModQualityUse.Stream) { null }.isEmpty())
         assertTrue(platformsOf(songs).isEmpty())
         assertNull(DownloadQualityChoice.Ask.chosen)
     }

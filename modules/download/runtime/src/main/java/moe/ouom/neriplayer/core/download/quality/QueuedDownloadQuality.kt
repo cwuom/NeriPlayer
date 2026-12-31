@@ -27,10 +27,21 @@ internal suspend fun changeReusedDownloadQuality(
 
     val queued = reused(songKeys, REUSABLE_OPERATION_STATES)
     val waiting = reused(songKeys - queued.keys, listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE))
-    val dao = database.downloadOperationDao()
-    (queued.values + waiting.values).filter { it.downloadAudioQuality != quality }.forEach { request ->
-        val header = dao.findHeader(request.operationId) ?: return@forEach
-        val payload = requestToJson(request.copy(downloadAudioQuality = quality)).toString()
-        dao.updateRequestPayload(header.operationId, header.stableKey, payload, nextPayloadUpdatedAt(header.updatedAtMs))
-    }
+    (queued.values + waiting.values).forEach { changeQueuedDownloadQuality(database, it, quality) }
 }
+
+/** 任务还没开始传输才改，返回之后要用的请求。和 [changeReusedDownloadQuality] 一样，要在决定复用的事务里调用 */
+internal suspend fun changeQueuedDownloadQuality(
+    database: NeriUserDataDatabase, request: DownloadExecutionRequest, quality: DownloadAudioQualitySelection
+): DownloadExecutionRequest {
+    if (request.downloadAudioQuality == quality) return request
+    val dao = database.downloadOperationDao()
+    val header = dao.findHeader(request.operationId)?.takeIf { it.state in CHANGEABLE_STATES } ?: return request
+    val changed = request.copy(downloadAudioQuality = quality)
+    dao.updateRequestPayload(
+        header.operationId, header.stableKey, requestToJson(changed).toString(), nextPayloadUpdatedAt(header.updatedAtMs)
+    )
+    return changed
+}
+
+private val CHANGEABLE_STATES = REUSABLE_OPERATION_STATES + WAITING_STORAGE_MUTATION_OPERATION_STATE

@@ -2,6 +2,12 @@ package moe.ouom.neriplayer.ui.dialog
 
 import android.app.Application
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -92,6 +98,35 @@ class DownloadQualityDialogTest {
         rule.onNodeWithText(text(CoreCommonR.string.download_quality_confirm)).performClick()
 
         assertEquals(listOf(stored.copy(modQualities = stored.modQualities + ("com.example.demo" to "mod:master"))), chosen)
+    }
+
+    @Test
+    fun `a dialog that was put aside comes back with what was picked`() {
+        val requests = List(2) {
+            DownloadQualityRequest(it + 1L, listOf(song(it + 1L)), false, listOf(DownloadQualityPlatform.Netease), emptyList(), stored)
+        }
+        var shown by mutableStateOf<DownloadQualityRequest?>(requests[0])
+        rule.setContent {
+            NeriTheme(
+                followSystemDark = false, forceDark = false, dynamicColor = false,
+                seedColorHex = "885522", uiStyle = UiStyle.Clean, animateColors = false
+            ) { DownloadQualityDialogHost(shown, context) }
+        }
+        fun level(name: Int) = rule.onNode(isSelectable() and hasText(text(name)))
+        level(CoreCommonR.string.quality_lossless).performClick()
+
+        rule.runOnIdle { shown = null }
+        rule.onNodeWithText("Song 1").assertDoesNotExist()
+        rule.runOnIdle { shown = requests[0] }
+        level(CoreCommonR.string.quality_lossless).assertIsSelected()
+
+        rule.onNodeWithText(text(CoreCommonR.string.download_quality_confirm)).performClick()
+        rule.runOnIdle { shown = requests[1] }
+        rule.onNodeWithText("Song 2").assertExists()
+        level(CoreCommonR.string.quality_very_high).assertIsSelected()
+
+        rule.runOnIdle { shown = requests[0] }
+        level(CoreCommonR.string.quality_very_high).assertIsSelected()
     }
 
     @Test

@@ -383,7 +383,8 @@ internal class DownloadBatchStartup(
             initiallyCompletedSongKeys = preflight.initiallyCompletedSongKeys,
             excludedOperationIds = selection.requestedSongKeys.flatMap { key ->
                 downloadCancellation.operationIdsOrEmpty(key)
-            }.toSet()
+            }.toSet(),
+            chosenAudioQuality = selection.quality.chosen
         )
         val prepared = preflight.preparedSnapshot ?: return
         preflight.durableBatchIdentity = prepared.identity
