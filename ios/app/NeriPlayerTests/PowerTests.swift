@@ -139,8 +139,7 @@ import Testing
         try await Task.sleep(for: .seconds(3))
         #expect(picture(window) == left)
         stage.phase = .active
-        try await Task.sleep(for: .milliseconds(1_500))
-        #expect(picture(window) != left)
+        try await wait("回来以后换成新的数字") { picture(window) != left }
     }
 
     /// 显卡每帧要画 [cost] 秒，60 Hz 下照实际的样子一下一下地走

@@ -239,7 +239,11 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
             }
             if (count > 0) received += count
             if (reader.isDone) end()
-            return if (count < 0 && !reader.isDone) throw java.io.EOFException("unexpected end of stream") else count
+            if (count < 0 && !reader.isDone) {
+                close()
+                throw java.io.EOFException("unexpected end of stream")
+            }
+            return count
         }
 
         private fun end() {
