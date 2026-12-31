@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.sync.merge.stats.SyncCounterShardPolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
 import moe.ouom.neriplayer.data.sync.sanitize.SyncSanitizationHost
+import moe.ouom.neriplayer.data.sync.policy.describesLocalFile
 import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatBucket
 import moe.ouom.neriplayer.data.model.stats.TrackStat
@@ -17,11 +18,13 @@ import moe.ouom.neriplayer.data.sync.policy.sanitizeCoverUrlForSync
 object SyncPlaybackStatMapping {
     fun shouldSync(stat: TrackStat, host: SyncSanitizationHost): Boolean {
         return stat.localFilePath.isNullOrBlank() &&
+            !describesLocalFile(stat.identityKey, stat.mediaUri) &&
             !host.isLocalSong(stat.album, stat.mediaUri, stat.albumId)
     }
 
     fun shouldSync(bucket: PlaybackStatBucket, host: SyncSanitizationHost): Boolean {
         return bucket.localFilePath.isNullOrBlank() &&
+            !describesLocalFile(bucket.identityKey, bucket.mediaUri) &&
             !host.isLocalSong(bucket.album, bucket.mediaUri, bucket.albumId)
     }
 
@@ -79,7 +82,7 @@ object SyncPlaybackStatMapping {
     }
 
     fun sanitize(stat: SyncTrackStat, host: SyncSanitizationHost): SyncTrackStat? {
-        if (stat.identityKey.isBlank()) return null
+        if (stat.identityKey.isBlank() || describesLocalFile(stat.identityKey, stat.mediaUri)) return null
         if (host.isLocalSong(stat.album, stat.mediaUri, stat.albumId)) {
             return null
         }
@@ -103,7 +106,7 @@ object SyncPlaybackStatMapping {
     }
 
     fun sanitize(bucket: SyncPlaybackStatBucket, host: SyncSanitizationHost): SyncPlaybackStatBucket? {
-        if (bucket.identityKey.isBlank()) return null
+        if (bucket.identityKey.isBlank() || describesLocalFile(bucket.identityKey, bucket.mediaUri)) return null
         if (host.isLocalSong(bucket.album, bucket.mediaUri, bucket.albumId)) {
             return null
         }

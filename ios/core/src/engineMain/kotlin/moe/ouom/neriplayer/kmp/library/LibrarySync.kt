@@ -26,6 +26,8 @@ import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackStatsMergePolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaylistUsageStatsMergePolicy
 import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
+import moe.ouom.neriplayer.data.sync.policy.describesLocalFile
+import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackCursor
@@ -57,7 +59,7 @@ internal class LibrarySync(
         val sink = datasets.newOrderedSink()
         try {
             copyStatistics(sink)
-            return SyncDataset(SyncSongLyricMergePolicy.prepareLegacy(data), sink.seal())
+            return SyncDataset(SyncSongLyricMergePolicy.prepareLegacy(data.withoutLocalFiles()), sink.seal())
         } finally {
             sink.close()
         }
@@ -113,7 +115,10 @@ internal class LibrarySync(
     private class Item(
         val key: String, val isLocal: Boolean, val position: Long, val addedAt: Long, val tokens: String, val payload: ByteArray?, val song: Song?
     ) {
-        val isLocalOnly: Boolean get() = isLocal && payload == null
+        /** 旧桌面版传来的电脑文件也算，它不再同步，但用户没删就还留在歌单里 */
+        val isLocalOnly: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+            isLocal && (payload == null || isLocalMediaUri(SyncSong.serializer().unpack(payload)?.mediaUri))
+        }
 
         fun sameAs(other: Item): Boolean = key == other.key && addedAt == other.addedAt && tokens == other.tokens &&
             (payload === other.payload || (payload != null && other.payload != null && payload.contentEquals(other.payload)))
@@ -150,7 +155,7 @@ internal class LibrarySync(
                 })
             }
             if (page.isEmpty()) break
-            sink.appendTracks(page)
+            sink.appendTracks(page.filterNot { describesLocalFile(it.identityKey, it.mediaUri) })
             identity = page.last().identityKey
         }
         var day = Long.MIN_VALUE
@@ -162,7 +167,7 @@ internal class LibrarySync(
                 }
             }
             if (page.isEmpty()) break
-            sink.appendBuckets(page)
+            sink.appendBuckets(page.filterNot { describesLocalFile(it.identityKey, it.mediaUri) })
             day = page.last().dayStartAt
             identity = page.last().identityKey
         }
@@ -466,6 +471,18 @@ internal class LibrarySync(
         const val PAGE = 256
     }
 }
+
+/** 旧桌面版上传过的电脑文件路径可能还存在本机。云端那份读进来时已经去掉，这边不去掉就会每次都当成有改动 */
+private fun SyncData.withoutLocalFiles(): SyncData = copy(
+    playlists = playlists.map { it.copy(songs = it.songs.withoutLocalFiles()) },
+    favoritePlaylists = favoritePlaylists.map { it.copy(songs = it.songs.withoutLocalFiles()) },
+    recentPlays = recentPlays.filterNot { isLocalMediaUri(it.song.mediaUri) },
+    recentPlayDeletions = recentPlayDeletions.filterNot { isLocalMediaUri(it.mediaUri) },
+    playlistSongDeletions = playlistSongDeletions.filterNot { isLocalMediaUri(it.mediaUri) },
+    lyricOverrides = lyricOverrides.withoutLocalFiles()
+)
+
+private fun List<SyncSong>.withoutLocalFiles(): List<SyncSong> = if (none { isLocalMediaUri(it.mediaUri) }) this else filterNot { isLocalMediaUri(it.mediaUri) }
 
 /** 没有单独建表的同步内容，整份存着、原样带着走 */
 internal fun Database.Session.carriedSync(): SyncData = packedCarriedSync()?.let { SyncData.serializer().unpack(it) } ?: SyncData(lastModified = 0L)

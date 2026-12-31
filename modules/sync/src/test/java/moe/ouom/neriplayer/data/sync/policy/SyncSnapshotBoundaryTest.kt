@@ -37,6 +37,18 @@ class SyncSnapshotBoundaryTest {
     }
 
     @Test
+    fun `computer paths written by an old desktop are local files`() {
+        for (value in listOf("local:D:\\Music\\a.flac", "LOCAL:/home/me/a.mp3", "C:\\a.mp3", "d:/music/a.mp3", "\\\\nas\\share\\a.mp3")) {
+            assertTrue(value, isLocalMediaUri(value))
+            assertEquals(null, sanitizeCoverUrlForSync(value))
+        }
+        for (value in listOf("C:", "c:song", "1:/a", "ab:/c", "ytmusic://video/a", "subsonic:1/a", "localhost/a")) assertFalse(value, isLocalMediaUri(value))
+        assertTrue(describesLocalFile("0|Album|local:D:\\a.flac", null))
+        assertTrue(describesLocalFile("0|Album|", "C:\\a.flac"))
+        assertFalse(describesLocalFile("7|netease|", "https://audio"))
+    }
+
+    @Test
     fun `legacy order migration uses snapshot time and preserves deletion timestamps`() {
         val songs = listOf(SyncSong(id = 1, addedAt = 0, legacyAddedAt = 7), SyncSong(id = 2, addedAt = 0))
         val playlist = SyncPlaylist(id = 7, songs = songs, modifiedAt = 0, songOrderVersion = 0)

@@ -3,13 +3,22 @@ package moe.ouom.neriplayer.data.sync.policy
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 
-private val localUriPrefixes = listOf("content:", "file:", "android.resource:")
+// 桌面端本地歌曲的编号是 local: 加文件路径，旧桌面版会把它和 Windows 路径写进云端
+private val localUriPrefixes = listOf("content:", "file:", "android.resource:", "local:")
 
 fun isLocalMediaUri(mediaUri: String?): Boolean {
     if (mediaUri.isNullOrBlank()) return false
     // 每次同步要检查上万个封面地址，直接看协议前缀，不解析整个地址
-    return mediaUri.startsWith("/") || localUriPrefixes.any { mediaUri.startsWith(it, ignoreCase = true) }
+    return mediaUri[0] == '/' || mediaUri[0] == '\\' || hasDriveLetter(mediaUri) ||
+        localUriPrefixes.any { mediaUri.startsWith(it, ignoreCase = true) }
 }
+
+private fun hasDriveLetter(path: String): Boolean =
+    path.length > 2 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') && path[0].uppercaseChar() in 'A'..'Z'
+
+/** 桌面端把本地歌曲的路径也写进统计的身份键，光看地址认不全 */
+fun describesLocalFile(identityKey: String, mediaUri: String?): Boolean =
+    isLocalMediaUri(mediaUri) || identityKey.contains("|local:")
 
 fun sanitizeCoverUrlForSync(coverUrl: String?): String? {
     val remoteUrl = normalizedRemoteCoverUrl(coverUrl) ?: return null
