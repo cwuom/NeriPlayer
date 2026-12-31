@@ -246,5 +246,5 @@
     <string name="onboarding_prepare_desc">ดาวน์โหลดและคำนวณไว้ก่อนเล่น ไม่ต้องรอ</string>
     <string name="onboarding_prepare_space_ample">เหลือพื้นที่ %1$s แนะนำให้เปิด</string>
     <string name="onboarding_prepare_space_low">เหลือพื้นที่ %1$s ระบบจะไม่ดาวน์โหลดอัตโนมัติเมื่อเหลือน้อยกว่า %2$d GB</string>
-    <string name="onboarding_prepare_auto_desc">คำนวณเนื้อเพลงและอารมณ์ขณะชาร์จและเชื่อมต่อ Wi-Fi แทบไม่ใช้พื้นที่</string>
+    <string name="onboarding_prepare_auto_desc">วิเคราะห์อารมณ์เพลงขณะชาร์จผ่าน Wi-Fi รวมถึงเนื้อเพลงแบบทีละคำและเสียงรอบทิศทางหากเปิดไว้ แทบไม่ใช้พื้นที่</string>
 </resources>

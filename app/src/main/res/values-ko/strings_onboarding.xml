@@ -246,5 +246,5 @@
     <string name="onboarding_prepare_desc">미리 내려받고 계산해 두어 기다리지 않고 재생합니다</string>
     <string name="onboarding_prepare_space_ample">남은 공간 %1$s, 켜는 것을 권장합니다</string>
     <string name="onboarding_prepare_space_low">남은 공간 %1$s. %2$d GB 미만이면 자동으로 내려받지 않습니다</string>
-    <string name="onboarding_prepare_auto_desc">충전 중 Wi-Fi에서 가사와 분위기를 계산합니다. 공간은 거의 차지하지 않습니다</string>
+    <string name="onboarding_prepare_auto_desc">충전 중 Wi-Fi에서 곡의 분위기를 분석하고, 단어별 가사와 공간 음향이 켜져 있으면 함께 미리 계산합니다. 공간은 거의 차지하지 않습니다</string>
 </resources>
