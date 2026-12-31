@@ -512,6 +512,31 @@ struct DownloadTests {
         queue.cancelAll()
     }
 
+    /// 后来加的第二段碰巧和旧收藏里的第一段一样长。删它、下它，都不能动第一段的文件
+    @Test func anotherPartOfAVideoHasItsOwnFile() async throws {
+        func video(_ title: String, album: String, part: Int64, length: Int64) -> Song {
+            Song(
+                platform: .bilibili, id: "BV1test00002", title: title, artist: "某人", album: album, durationMs: length, coverUrl: nil, artists: [ArtistRef(id: "1", name: "某人")],
+                albumId: nil, partId: part, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+            )
+        }
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let first = video("视频", album: "", part: 0, length: 180_000), second = video("第二段", album: "视频", part: 12, length: 181_000)
+        let file = DownloadManager.folder.appending(path: "test-\(UUID().uuidString).m4a")
+        try Data(repeating: 1, count: 64).write(to: file)
+        try await app.core.saveDownload(record: DownloadRecord(song: first, fileName: file.lastPathComponent, sizeBytes: 64, mimeType: nil, quality: nil))
+        let queue = await manager(Transfers(), settings: AppSettings(store: store))
+        #expect(queue.isDownloaded(first) && !queue.isDownloaded(second))
+        queue.add([second])
+        #expect(queue.pending.count == 1)
+        queue.cancelAll()
+        try? await queue.delete(second)
+        #expect(FileManager.default.fileExists(atPath: file.path) && queue.isDownloaded(first))
+        try await queue.delete(first)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
     /// 编号跟着任务交给系统，重启以后还认得；旧版本交出去的没有编号，也读得出来
     @Test func theAttemptIsKeptWithTheTask() throws {
         let job = DownloadJob(key: "k", song: "s", fileName: "a.mp3", attempt: UUID())
