@@ -118,7 +118,7 @@ The mods that come with the app are written with the same API, and [their source
 
 | Goal | Use | Permission |
 |---|---|---|
-| Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
+| Add a platform that appears in Explore, Library, search and "Accounts" | `neri.source` | `source`, plus `account` if it needs sign-in |
 | Search for songs, albums, artists and playlists, browse by tag, open artist and album pages | `searchKinds`, `suggest`, `tags`, `explore`, `artist` and `album` of `neri.source` | `source` |
 | Put recommendations of that platform on Home, where users can move and hide them | `home` of `neri.source` | `source` |
 | Let users sign in to that platform with a form, a web page or a QR code, and renew it when due | `login` of `neri.source`, `neri.account` | `account` |

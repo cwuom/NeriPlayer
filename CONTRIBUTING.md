@@ -257,6 +257,9 @@ python3 -B tools_pub/quality/device_risks.py
   - 协议只使用模型、序列化与标准库。
   - 业务通过宿主接口接入播放器、资源和 Android 服务。
 - **局域网一起听**：`:ltwlan` 维护房间发现、音源共享和 BeatSync 同步调度。
+- **模组**：`:mod` 维护清单与权限、隔离进程里的脚本引擎、联网与数据代理、洛雪音源兼容和自带模组。
+  - 权限只在 `broker` 里判断。
+  - 不依赖任何平台模块。
 - **应用与工具**：`:app` 维护 Android 入口、Compose 页面和依赖组装。
   - KSP 工具、上游歌词子模块、`build-logic` 和一起听服务端不计入 16 个库。
   - Miuix 的上游源码与文档树不参与主应用构建。
@@ -357,8 +360,8 @@ python3 -B tools_pub/quality/device_risks.py
   - `SongCompletionCoordinator` 持有进程级会话，通过 `SongCompletionPorts` 访问网络、逐词分析和保存；用户确认前不写入任何内容。
   - `SongCompletionPolicy` 提供可单测的范围、缺失项与自动勾选规则。
   - 视频标题解析与候选查找位于 `:platform` 的 `platform/completion/`。
-  - 平台歌单没有本地副本，换上的歌名和封面由 `:local` 的 `OnlineSongInfoStore` 保存在本机。
-  - `PlaylistCurationEntry` 是各歌单页共用的入口：本地文件进入 `curation/`，在线歌曲进入 `completion/`，两种都有时先选择。
+  - 平台歌单页不提供补全。`:local` 的 `OnlineSongInfoStore` 在本机保存给平台歌曲换过的歌名、歌手和封面，平台歌单页通过 `SavedSongInfoProjection.kt` 显示它们。
+  - `LocalPlaylistCurationEntry` 只在本地歌单里出现：本地文件进入 `curation/`，在线歌曲进入 `completion/`，两种都有时先选择。歌手页和热播榜用 `LocalFilesCurationEntry`，只处理本地文件。
 - 文件侧的嵌入资产检查、封面压缩、文件夹封面定位与媒体写入授权位于 `modules/local` 的 `data/local/media/curation/`。
 - 时间轴、现场版与 LRC 标签加权位于 `:platform` 的 `LyricMatchSupplementalSignals.kt`。
 
@@ -464,7 +467,7 @@ python3 -B tools_pub/quality/device_risks.py
 - 写回、完成和取消使用任务的 `RefreshRequestHandle` 身份，旧任务不影响参数相同的新任务。
 - 看门狗直接读取控制器，不另存“正在刷新”标记。
 - 任务完成清理覆盖 lazy 协程尚未执行就被取消的情况。
-- 播放意图通过 `updateResumePlaybackRequested` 修改，并撤销冲突刷新。
+- 播放意图通过 `PlaybackResumeOwner.updateResumeRequested` 修改，并撤销冲突刷新。
 - 音质刷新在主线程内同步采集当前状态并创建请求，避免跨线程读取新代次。
 
 **播放启动、兜底与兼容**
@@ -642,13 +645,13 @@ python3 -B tools_pub/quality/device_risks.py
 - 同步快照可能来自旧版 JSON / ProtoBuf 或异常远端文件，读取时使用安全默认值。
 - 同步读取过滤缺少可解析歌曲身份、无有效删除时间或歌单 ID 无效的记录。
 - 缺失 `addedAt` 的歌曲排在有时间的歌曲之后。
-- V4 格式：
-  - 写入 Protobuf 记录流、ZSTD 内容分块和根清单。
+- V5 格式：
+  - 写入 Protobuf 记录流、ZSTD 内容分块和根清单，每份歌词正文只存一次，上传时只发有变化的部分。
   - 每个压缩对象不超过 2 MiB。
   - 清单不存在时，读取旧 `backup.json`、`backup-raw.bin` GZIP 与 `backup.bin` Base64。
   - 8 / 12 / 16 MiB 安全限制仅用于旧格式读取。
-  - V3 仅用于读取迁移，未知未来版本明确拒绝。
-  - 所有同步设备须支持 V4，传统数据或 V3 迁移须先确认升级。
+  - V3 和 V4 仅用于读取迁移，未知未来版本明确拒绝。
+  - 所有同步设备须支持 V5，传统数据、V3 或 V4 迁移须先确认升级。
 - GitHub 快速路径：
   - 满足条件的提交通过 GraphQL `createCommitOnBranch` 与 `expectedHeadOid`，同时发布对象、清单和清理。
   - 其他提交通过 Git Data API 的 blob / tree / commit 写入，再以 GraphQL `updateRefs` 的 `beforeOid` 和 `force=false` 原子发布。
@@ -770,7 +773,7 @@ python3 -B tools_pub/quality/device_risks.py
    - `SettingsNavigationSearch.kt`：设置页切换和搜索入口。
    - `SettingsThemeControls.kt`：主题模式和调色选项，含切换请求与动画起点的决策。
    - `SettingsPlaybackControlLayout.kt`：播放控件位置和尺寸的对话框状态与偏好变更决策。
-   - `SettingsPersonalizationContent.kt`：个性化和歌词外观卡片，按卡片独立订阅设置流。
+   - `appearance/SettingsPersonalizationContentHome.kt` 和 `SettingsPersonalizationLibraryCard.kt`：首页、媒体库和探索页的卡片，按卡片独立订阅设置流。歌词外观在 `appearance/LyricAppearanceSettings.kt`。
 7. 新增或改名设置时，同步补齐：
    - 全部 15 种语言的字符串。`values/` 是英文，简体中文在 `values-zh/`，缺任何一种语言 lint 都不会通过。只在调试版出现的文字放进文件名带 `debug` 的资源文件，只写中英文
    - `SettingsSearchIndex.kt` 搜索关键词
@@ -819,8 +822,8 @@ python3 -B tools_pub/quality/device_risks.py
 1. 先理解 `data/model/sync/SyncDataModels.kt` 与 `:sync` 中 `data/sync/codec/SyncDataSerializer.kt` 的兼容策略。共享载荷模型放在 `:model`，不放在 GitHub provider 包。
 2. 同步对象包括歌单、收藏歌单、最近播放、删除记录、播放统计和独立歌词修改记录。
 3. 格式约定：
-   - V4 使用 Protobuf 记录流、ZSTD 内容分块与根清单，发布点沿用 `neriplayer-sync-v3.manifest` 文件名。
-   - V3 仅用于读取迁移。
+   - V5 使用 Protobuf 记录流、ZSTD 内容分块与根清单，发布点沿用 `neriplayer-sync-v3.manifest` 文件名。
+   - V3 和 V4 仅用于读取迁移。
    - 仅在清单不存在时读取旧 JSON、原始 GZIP 与 Base64。
    - GitHub 二进制上传使用 Base64 传输封装，仓库内保存原始正文。
    - 歌词迁移完整保留旧数据，不提供有损选择，详见 `modules/sync/LYRIC_SYNC.md`。
@@ -879,7 +882,7 @@ python3 -B tools_pub/quality/device_risks.py
 
 #### 10. 修改存储占用与缓存清理
 
-1. 入口在 `data/local/storage/StorageUsageAnalyzer.kt` 和 `SettingsStorageCacheSection.kt`。
+1. 入口在 `data/local/storage/StorageUsageAnalyzer.kt` 和 `ui/screen/tab/settings/component/storage/StorageCacheSettings.kt`。
 2. 新增缓存目录时，先判定它属于可清理缓存、下载内容、诊断文件还是应用数据。
 3. 清理只覆盖可再生成内容，下载歌曲、下载歌词、下载索引和授权数据不被普通清缓存删除。
 4. 下载暂存包含工作文件、续传凭据和 HLS 检查点，普通缓存清理保留它们。相关文件由下载恢复流程处理，不根据 UI 的任务状态快照整目录删除。

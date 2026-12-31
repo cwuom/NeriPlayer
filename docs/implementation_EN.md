@@ -344,6 +344,25 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - On the Dimensity 9300, 9400 and 9500, the runtime `nvs-mtk-1` calls the Neuron Adapter that comes with the phone. It contains no file from MediaTek and uses the same 16-bit weights. At first use the network is compiled on the phone and compared with the result of the CPU; if it differs or is too slow, it is not used, and after two setups that did not finish there is no further attempt. `KaraokeDimensityCatalog` holds the supported chips and the checksums. Auto does not pick it.
 - The performance mode is recommended from the processor and memory, then adjusted during playback from measured speed, temperature, and battery saver.
 
+### Word-by-word lyric alignment
+
+- It adds timing and does not recognize lyrics. The input is the audio being played and the lyrics already there; the output is the time each word is sung. Lyrics without timestamps can be aligned too.
+- `LyricAligner` works only while the player page, floating lyrics, or system lyrics are using the result, and it is cancelled when nobody is looking. Side-screen lyrics cannot be seen with the screen off, so it waits until the screen is on. Only one song is processed at a time. Audio comes from the local file or a fully cached online song. If the cache is not complete, `LowestQualityFetcher` fetches a separate copy in the lowest quality into a temporary file, which is deleted after listening and never enters the playback cache. Nothing is fetched on metered networks, and a download stops when the device moves to one; it then waits for the playing copy to be fully cached. After a song change it waits one second before fetching, so songs that are skipped quickly use no data. `SongUrlResolver.lowestQualityUrls` picks the address from the cache key being played, so a song switched to Bilibili uses the same video. Songs from music servers, audio relayed by a listen-together room, and preview clips are not fetched separately and wait for the full cache.
+- The model, reading tables, and runtime are downloaded from a GitHub Release or imported from files, either as the offline pack or as separate files selected together. On devices that need the compatible runtime, also select the [compatible package](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip). The model and reading tables are checked against the manifest, and the runtime against the SHA-256 built into the app.
+- The whole song is first decoded by the system or the built-in decoder. The native `lyricalign/` layer resamples it to 16 kHz and computes the mel spectrogram. The model listens in 20-second windows that move 16 seconds at a time and gives the most likely sound every 20 milliseconds. The lyrics are then looked up in the reading tables, and dynamic programming places the readings on the timeline.
+- A song that has been heard stays in memory for two minutes, so changing the lyric source does not need another pass. Results are stored in the cache directory, keyed by audio, lyrics, and model version, up to 2000 songs.
+- The whole song is first aligned without looking at the times in the lyrics, and the majority of lines gives the overall offset. The corrected line times then serve as hints for a second alignment. Lines lose more points the further they are from the hint, up to a limit, so a wrong time cannot outweigh a clearly audible voice.
+- In Japanese lyrics, kana in brackets after kanji are treated as readings, as in `宙(そら)`: they are used as the reading of the kanji and the brackets are not sung again. Digits followed by kanji or kana are read in Japanese, so `2人` is looked up as `二人`.
+- Once a line has its place, every word is placed again within the time span of that line. The probabilities of all ways to sing it are added up and the most concentrated place is taken, without crossing the lines before and after. With loud accompaniment, following only the single most likely path would push a run of words off together.
+- When the manifest has a second model, both models listen and the average of the two is used. A line without a timestamp is shown word by word only when both models place it in the same spot. In lyrics with timestamps the same applies to lines far from the written time; lines close to it only need both models to agree, even when the singing is less clear.
+- Lines that are not in the audio (shortened versions, credits mixed into the lyrics) are skipped as a whole and do not take sound from their neighbors.
+- When the lyrics have no timestamps, the same lyrics are aligned once more in reverse order as a control. If the real lyrics do not fit clearly better, they are taken as not belonging to this song and everything stays as it was.
+- Each line is judged separately. Lines that cannot be trusted stay line-synced. Without timestamps a line appears at the aligned position, so the judgment is looser; with timestamps it falls back to the written time, so the judgment is stricter. Translation and transliteration move with their original line.
+- Lyrics that already have word times are left alone by default. With “Always calibrate word timing” on they are checked too: if the whole song is off by one fixed amount, the lyrics are only shifted and keep their word times; otherwise the newly computed times replace them. When all times would be replaced and fewer than half the lines can be trusted, nothing changes. For a plain shift, a few trusted lines are enough if they span more than half of the song and agree on the same amount. After the user switches back to the original times, those lyrics are not calibrated automatically again.
+- The lyric offset keeps working: the result stores the offset used during alignment, and later adjustments still move everything as a whole from there.
+- Editing song info always uses the original lyrics. The computed times are not written to files.
+- The inference runtime is the one karaoke uses, so whichever feature installs it first saves the other the download. Its thread pool is shared by the whole process, and changing the thread count invalidates loaded models, so `InferenceThreadPoolGate` coordinates the two: vocal separation during playback goes first, and alignment gives way after finishing its current window.
+
 ### USB exclusive playback
 
 Supported devices and options:
@@ -386,7 +405,7 @@ USB attach handling is controlled by a setting. When it is off, both the Activit
 - Link recognition accepts direct links and share text containing short links.
 - Bilibili video links keep the `p` / `cid` part target.
 - Bilibili collection shares prefer the UGC season from video details and fall back to the linked `season_id`.
-- Search history is stored locally. Display and recording can be turned off independently under Settings > General.
+- Search history is stored locally. Display and recording can be turned off independently under Settings > Home and library.
 
 ### Metadata and encyclopedia
 
@@ -411,7 +430,7 @@ The Match entry in the lyrics editor:
 - Title, credit and production-info lines are stripped automatically.
 - Candidates are ranked by title, artist, album, duration and lyric type, with word-timed lyrics first and regular candidates retained.
 
-Source preference (`Settings > Lyrics Settings > Source Preference`):
+Source preference (Settings > Lyrics > Source preference):
 
 - The default source can be `Automatic` / `NetEase` / `Kugou` / `QQ Music` / `LRCLIB` / `AMLL TTML`.
 - `Prefer Word-Timed Lyrics` can be toggled.
@@ -475,7 +494,7 @@ Mods are JavaScript scripts that users install themselves, either one `.js` file
 - **Looks**: `ModAppearance` merges backgrounds, effects, icons, theme colors and texts into immutable data that the interface draws. No script runs while drawing.
 - **Sources**: mod sources appear in Explore, Library and search like the built-in platforms. `SourceOrderSettings` stores their order.
 - **Record**: `ModTraces` notes the object, permission, duration and result of every call and shows them under Activity on the page of the mod. It does not record contents.
-- **Failures**: a mod is turned off after three errors. When a mod crashes the app, `ModCrashRecovery` turns it off at the next launch and gives the reason. If it cannot tell which mod it was, the app opens in safe mode and the user decides which ones to turn off.
+- **Failures**: a mod that stops answering, uses up its memory, or crashes the script process three times within ten minutes is turned off. Ordinary script errors are only logged. When a mod crashes the app, `ModCrashRecovery` turns it off at the next launch and gives the reason. If it cannot tell which mod it was, the app opens in safe mode and the user decides which ones to turn off.
 
 ## Local data and security
 
