@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.kmp.app.LoginArchive
 import moe.ouom.neriplayer.kmp.app.MusicCore
 import moe.ouom.neriplayer.kmp.app.SavedTargets
 import moe.ouom.neriplayer.kmp.app.SyncConnection
+import moe.ouom.neriplayer.kmp.app.SyncPace
 import moe.ouom.neriplayer.kmp.app.SyncTarget
 import moe.ouom.neriplayer.kmp.app.SyncTrouble
 import moe.ouom.neriplayer.kmp.library.Database
@@ -218,6 +219,65 @@ class CloudSyncTest {
         assertEquals(both + both, calls)
         sync.syncEdits()
         assertEquals(4, calls.size)
+        phone.close()
+    }
+
+    /** 只让用 Wi-Fi 时，在移动网络上自己不去同步，自己点的照样同步，回到 Wi-Fi 马上补上 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun automaticSyncWaitsForWifiWhenAskedTo() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(backgroundScope) { target -> calls += target; Result.success(SyncResult(true, "ok")) }
+        sync.changePace(SyncPace.PAUSED)
+        sync.start()
+        runCurrent()
+        phone.library.createPlaylist("路上改的")
+        advanceTimeBy(60_000)
+        sync.syncHistory()
+        sync.syncIfStale()
+        sync.syncEdits()
+        runCurrent()
+        assertEquals(emptyList(), calls)
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(listOf(SyncTarget.GITHUB), calls)
+        sync.changePace(SyncPace.FULL)
+        testScheduler.advanceUntilIdle()
+        sync.syncEdits()
+        assertEquals(1, calls.count { it == SyncTarget.WEBDAV }, "攒下的改动只补一次")
+        phone.close()
+    }
+
+    /** 低电量模式里一首接一首地听、慢慢改歌单都不去同步，切到后台和回来时才同步 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun savingPowerOnlySyncsWhenLeavingAndComingBack() = runTest {
+        val phone = Phone("手机") { testScheduler.currentTime + 3_600_000L }
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(backgroundScope) { target -> calls += target; Result.success(SyncResult(true, "ok")) }
+        val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
+        // 自己点的排在前面的后面，等它做完就知道之前都同步过什么
+        suspend fun callsSoFar(): List<SyncTarget> {
+            runCurrent()
+            sync.run(SyncTarget.GITHUB)
+            return calls.dropLast(1).also { calls.clear() }
+        }
+        sync.changePace(SyncPace.SPARING)
+        sync.start()
+        advanceTimeBy(20_000)
+        assertEquals(both, callsSoFar(), "打开应用时")
+        phone.library.createPlaylist("听歌时改的")
+        runCurrent()
+        advanceTimeBy(60_000)
+        assertEquals(emptyList(), callsSoFar(), "改动停下来以后")
+        advanceTimeBy(11 * 60_000L)
+        sync.syncHistory()
+        assertEquals(emptyList(), callsSoFar(), "又听了一首")
+        sync.syncEdits()
+        assertEquals(both, callsSoFar(), "切到后台")
+        advanceTimeBy(11 * 60_000L)
+        sync.syncIfStale()
+        assertEquals(both, callsSoFar(), "回到应用")
         phone.close()
     }
 

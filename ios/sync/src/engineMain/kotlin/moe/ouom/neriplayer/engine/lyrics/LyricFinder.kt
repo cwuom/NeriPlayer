@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfiden
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.platform.completion.PlatformSongCompletionSources
 import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.lyrics.api.client.AmllTtmlClient
@@ -26,7 +28,7 @@ import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import okhttp3.OkHttpClient
 
 /** 按歌名、歌手和时长到各家找歌词，挑选规则就是安卓那一份 */
-class LyricFinder(netease: SearchApi, client: OkHttpClient = OkHttpClient()) {
+class LyricFinder(netease: SearchApi, client: OkHttpClient = TrafficCount.client(TrafficSource.CONTENT).build()) {
     private val failed = AtomicInteger()
 
     /** 到现在为止有几个请求没有答复。匹配器把失败也当成没找到，前后数一次才知道这一趟找全了没有 */
