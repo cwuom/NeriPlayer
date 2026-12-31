@@ -37,6 +37,53 @@ class SyncSnapshotBoundaryTest {
     }
 
     @Test
+    fun `computer paths written by an old desktop are local files`() {
+        for (value in listOf("local:D:\\Music\\a.flac", "LOCAL:/home/me/a.mp3", "C:\\a.mp3", "d:/music/a.mp3", "\\\\nas\\share\\a.mp3")) {
+            assertTrue(value, isLocalMediaUri(value))
+            assertEquals(null, sanitizeCoverUrlForSync(value))
+        }
+        for (value in listOf("C:", "c:song", "1:/a", "ab:/c", "ytmusic://video/a", "subsonic:1/a", "localhost/a")) assertFalse(value, isLocalMediaUri(value))
+        assertTrue(describesLocalFile("0|Album|", 0, "Album", "C:\\a.flac"))
+        assertFalse(describesLocalFile("7|netease|", 7, "netease", "https://audio"))
+        val leaked = mapOf(
+            "0|Album|local:D:\\a.flac" to "Album", "0|A|B|local:D:\\a.flac" to "A|B", "0|Album|local:/home/me/a|b.flac" to "Album",
+            "0|A|B|local:/home/me/a|b.flac" to "A|B", "0|Album|local:/home/me/a|" to "Album"
+        )
+        for ((key, album) in leaked) assertTrue(key, describesLocalFile(key, 0, album, null))
+        for (key in listOf("0|Album|local:D:\\a.flac", "0|Album|local:/home/me/a|b.flac")) assertTrue(key, describesLocalFile(key, 0, "renamed", null))
+    }
+
+    @Test
+    fun `an online song only loses the computer path an old desktop gave it`() {
+        val path = "D:\\cache\\1.m4a"
+        val online = listOf(
+            SyncSong(id = 1, album = "Album", channelId = "netease", mediaUri = path), SyncSong(id = 2, album = "Netease", mediaUri = path),
+            SyncSong(album = "Bilibili|33", audioId = "44", mediaUri = "/home/me/a.m4a")
+        )
+        for (song in online) assertEquals(song.copy(mediaUri = null), song.withoutLocalPath())
+        val files = listOf(
+            SyncSong(id = 3, album = "Album", mediaUri = path), SyncSong(album = "NetEase Hits", mediaUri = path),
+            SyncSong(id = 4, album = "Netease", channelId = "Local", mediaUri = path)
+        )
+        for (song in files) assertEquals(null, song.withoutLocalPath())
+        val shared = SyncSong(id = 5, album = "Album", mediaUri = "https://example.test/audio")
+        assertTrue(shared === shared.withoutLocalPath())
+    }
+
+    @Test
+    fun `online songs of an album called local are not files`() {
+        val online = mapOf(
+            "42|local: Album|https://example.test/audio" to "local: Album", "42|local: Album|" to "local: Album",
+            "42|A|local: B|https://example.test/audio" to "A|local: B", "42|A|local: B|" to "A|local: B", "42|AC|/DC|" to "AC|/DC"
+        )
+        for ((key, album) in online) {
+            assertFalse(key, describesLocalFile(key, 42, album, "https://example.test/audio"))
+            assertFalse(key, describesLocalFile(key, 42, album, null))
+        }
+        for (key in listOf("42|local: Album|https://example.test/audio", "42|local: Album|")) assertFalse(key, describesLocalFile(key, 42, "renamed", null))
+    }
+
+    @Test
     fun `legacy order migration uses snapshot time and preserves deletion timestamps`() {
         val songs = listOf(SyncSong(id = 1, addedAt = 0, legacyAddedAt = 7), SyncSong(id = 2, addedAt = 0))
         val playlist = SyncPlaylist(id = 7, songs = songs, modifiedAt = 0, songOrderVersion = 0)
