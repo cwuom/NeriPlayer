@@ -91,15 +91,22 @@ struct RecognitionTests {
         }
     }
 
-    /// 等着记歌名的时候按了暂停、点了别的歌或者拔了耳机，就不能再放听出来的这一首
+    /// 等着记歌名的时候按了暂停、点了别的歌、切了歌、清空了队列或者拔了耳机，就不能再放听出来的这一首
     @MainActor @Test func aLaterChoiceWins() async throws {
         let scratch = Scratch(), core = core(in: scratch.folder), player = PlayerModel(controller: core.player)
         #expect(await !player.playNow { player.choose(); return Self.song })
         #expect(await !player.playNow { core.player.pause(); return Self.song })
-        // 这时本来就没在放，拔耳机不会算成一次暂停
-        let pauses = core.player.pauses
+        // 这时本来就没在放
         #expect(await !player.playNow { core.player.onOutputDisconnected(); return Self.song })
-        #expect(core.player.pauses == pauses && core.player.current.song == nil)
+        #expect(core.player.current.song == nil)
+        // 队列页和锁屏直接找核心，不经过这里
+        core.player.append(songs: ["2", "3", "4"].map(Self.song(numbered:)))
+        for (index, change) in [{ core.player.next() }, { core.player.jumpTo(index: 0) }, { core.player.clearUpcoming() }].enumerated() {
+            #expect(await !player.playNow { change(); return Self.song }, "\(index)")
+        }
+        #expect(core.player.current.song?.id == "2" && core.player.current.queue.songs.count == 1)
+        #expect(await !player.play { core.player.clear(); return [Self.song] })
+        #expect(core.player.current.song == nil)
         #expect(await player.playNow { Self.song })
         #expect(core.player.current.song?.key == Self.song.key)
         core.player.clear()
@@ -132,10 +139,14 @@ struct RecognitionTests {
         )
     }
 
-    private static let song = Song(
-        platform: .local, id: "1", title: "晴空", artist: "林夏", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
-        partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
-    )
+    private static let song = song(numbered: "1")
+
+    private static func song(numbered id: String) -> Song {
+        Song(
+            platform: .local, id: id, title: "晴空", artist: "林夏", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+    }
 
     @MainActor private func size(_ view: some View, _ width: CGFloat) -> CGSize { UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 1_000)) }
 

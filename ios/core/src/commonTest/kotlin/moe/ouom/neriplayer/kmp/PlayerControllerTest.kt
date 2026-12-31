@@ -1554,18 +1554,96 @@ class PlayerControllerTest {
         third.player.close()
     }
 
-    /** 先联网取歌再放的，等的时候按了暂停就不能再响，界面靠这个数看出来 */
+    /** 先联网取歌再放的，等的时候用户换了主意、或者这台设备不该再响，就不能再放，都靠这个数看出来 */
     @Test
-    fun everyKindOfPauseIsCounted() = rig { rig ->
+    fun everyChoiceAndEveryLossOfTheOutputMovesTheIntent() = rig { rig ->
+        val player = rig.player
+        fun moves(what: String, action: () -> Unit) {
+            val before = player.intent
+            action()
+            assertTrue(player.intent != before, what)
+        }
+        fun keeps(what: String, action: () -> Unit) {
+            val before = player.intent
+            action()
+            assertEquals(before, player.intent, what)
+        }
+        moves("还没有歌时拔耳机") { player.onOutputDisconnected() }
+        moves("选了要放什么") { player.choose() }
+        moves("放一批歌") { playing(rig, count = 6) }
+        moves("下一首") { player.next() }
+        moves("上一首") { player.stepBack() }
+        moves("点队列里的一首") { player.jumpTo(3) }
+        moves("立刻放一首") { player.playNow(song("9")) }
+        moves("暂停") { player.togglePlay() }
+        moves("停着时拔耳机") { player.onOutputDisconnected() }
+        moves("接着放") { player.resume() }
+        keeps("本来就在放") { player.resume() }
+        moves("来电") { player.beginInterruption(wasPlaying = true) }
+        keeps("挂断以后接着放") { player.resumeAfterInterruption() }
+        assertTrue(rig.state.wantsToPlay)
+        val before = player.current.queue
+        moves("清空后面的") { player.clearUpcoming() }
+        moves("撤销") { player.putBack(before) }
+        keeps("拖进度") { player.seekTo(10_000) }
+        keeps("加歌") { player.append(listOf(song("10"))) }
+        keeps("放完了自己接着放") { player.onEnded(rig.engine.last.token) }
+        keeps("模组晚来的那一批") { player.playFromMod(songs(3), 0) }
+        moves("到点停下") {
+            player.sleepAfter(1, finishesSong = false)
+            advanceTimeBy(61_000)
+        }
+        val room = GuestControls()
+        moves("进房间") { player.takeOver(room) }
+        moves("房间里切歌") { player.next() }
+        moves("房间里点一首") { player.jumpTo(2) }
+        moves("房间里放一批") { player.play(songs(2), 0, shuffle = false) }
+        moves("出房间") { player.giveBack(restoresQueue = true) }
+        moves("全部清空") { player.clear() }
+    }
+
+    /** 声音已经没有了，却还当它在响的话，听歌识曲要白等四秒 */
+    @Test
+    fun aStoppedEngineIsNotTakenForSounding() = rig { rig ->
+        fun silentAfter(what: String, action: () -> Unit) {
+            playing(rig)
+            assertTrue(rig.player.sounding.value)
+            action()
+            runCurrent()
+            assertFalse(rig.player.sounding.value, what)
+        }
+        silentAfter("清空") { rig.player.clear() }
+        silentAfter("换歌的时候按了暂停") {
+            rig.gate = CompletableDeferred()
+            rig.player.next()
+            runCurrent()
+            rig.player.pause()
+            rig.gate = null
+        }
+        silentAfter("进了房间") { rig.player.takeOver(GuestControls()) }
+        rig.player.giveBack(restoresQueue = true)
+        silentAfter("放不出来") { repeat(2) { rig.player.onFailed(rig.engine.last.token, "timed out", network = true); runCurrent() } }
+        silentAfter("放完这首就停") {
+            rig.player.sleepAtTrackEnd()
+            rig.player.onEnded(rig.engine.last.token)
+        }
+        silentAfter("整个列表放完") {
+            rig.player.jumpTo(2)
+            runCurrent()
+            rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
+            rig.player.onEnded(rig.engine.last.token)
+        }
+        // 平时的暂停还有淡出，要等引擎说停了才算
         playing(rig)
         rig.player.pause()
-        assertEquals(1, rig.player.pauses)
-        rig.player.togglePlay()
-        assertEquals(1, rig.player.pauses)
-        rig.player.togglePlay()
-        rig.player.resume()
-        rig.player.onOutputDisconnected()
-        assertEquals(3, rig.player.pauses)
+        assertTrue(rig.player.sounding.value)
+        rig.player.onPlaybackChanged(rig.engine.last.token, playing = false, buffering = false)
+        assertFalse(rig.player.sounding.value)
+        // 单曲循环接着响，引擎不会再说一遍
+        playing(rig)
+        rig.player.setRepeat(RepeatMode.ONE)
+        rig.player.onEnded(rig.engine.last.token)
+        assertTrue(rig.player.sounding.value)
     }
 
     /** 按了暂停、声音还没淡完时卡住又断了：换个地址接着加载，但不能响 */

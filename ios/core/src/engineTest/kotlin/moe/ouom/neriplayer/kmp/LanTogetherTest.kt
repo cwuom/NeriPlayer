@@ -60,7 +60,6 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.HttpRequest
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
-import moe.ouom.neriplayer.kmp.playback.PlaybackDirector
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlayerController
@@ -634,31 +633,6 @@ class LanTogetherTest {
         } finally {
             player.close()
         }
-    }
-
-    private class GuestControls : PlaybackDirector {
-        var recoveries = 0
-        override var recoversWhenIdle = false
-        override fun recover() { recoveries++ }
-        override fun interrupt() = Unit
-        override fun positionMs() = 0L
-        override fun play(songs: List<Song>, startIndex: Int, shuffled: Boolean) = Unit
-        override fun playNow(song: Song) = Unit
-        override fun toggle() = Unit
-        override fun resume() = Unit
-        override fun pause() = Unit
-        override fun step(direction: Int) = Unit
-        override fun select(index: Int) = Unit
-        override fun seek(positionMs: Long) = Unit
-        override fun insertNext(songs: List<Song>) = Unit
-        override fun append(songs: List<Song>) = Unit
-        override fun move(from: Int, to: Int) = Unit
-        override fun moveNext(keys: List<String>) = Unit
-        override fun remove(keys: Set<String>) = Unit
-        override fun setRepeat(mode: RepeatMode) = Unit
-        override fun setShuffled(isOn: Boolean) = Unit
-        override fun refresh(songs: List<Song>) = Unit
-        override fun sleep() = Unit
     }
 
     @Test
