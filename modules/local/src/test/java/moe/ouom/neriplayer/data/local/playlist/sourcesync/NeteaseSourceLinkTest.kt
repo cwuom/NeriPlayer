@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -17,8 +18,10 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +41,8 @@ class NeteaseSourceLinkTest {
     private val other = PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 51L, displayName = "Other")
     private val remote = mutableListOf(1L)
     private val otherSongs = mutableListOf(1L, 2L)
+    private var delayVisibility = false
+    private var failRead = false
     private var complete = true
     private var writable = true
     private var loseResponse = false
@@ -49,7 +54,8 @@ class NeteaseSourceLinkTest {
         override fun hasLogin(type: PlaylistSyncSourceType) = true
         override suspend fun loadCandidates(type: PlaylistSyncSourceType) = listOf(source)
         override suspend fun fetchSource(source: PlaylistSyncSource, forceRefresh: Boolean): PlaylistSourceFetchResult {
-            val songs = if (source.remoteId == other.remoteId) otherSongs else remote
+            if (failRead) return PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.FAILED)
+            val songs = if (source.remoteId == other.remoteId) otherSongs else remote.filterNot { delayVisibility && it == 3L }
             return PlaylistSourceFetchResult.Updated(songs.map(::song), songs.joinToString(), complete = complete)
         }
         override suspend fun listMembers(source: PlaylistSyncSource) = fetchSource(source, true)
@@ -91,16 +97,26 @@ class NeteaseSourceLinkTest {
 
     private fun ids() = local.playlists.value.single().songs.map { it.id }.toSet()
 
+    // 上一轮会先发布结果再释放锁，不能把跳过的同步当作已验证
+    private suspend fun syncSettled(id: Long): PlaylistSourceSyncResult = withTimeout(10_000L) {
+        var result = manager.syncPlaylist(id)
+        while (result.skippedBecauseBusy) {
+            delay(10L)
+            result = manager.syncPlaylist(id)
+        }
+        result
+    }
+
     @Test
     fun sharedSongsFollowConfirmedRemovalsAndLocalOnlySongsStay() = runBlocking {
         val id = bind()
         assertTrue(manager.setNeteaseTarget(id, 50L, true))
         remote.clear()
         complete = false
-        assertTrue(manager.syncPlaylist(id).hasFailures)
+        assertTrue(syncSettled(id).hasFailures)
         assertEquals(setOf(1L, 2L), ids())
         complete = true
-        assertEquals(1, manager.syncPlaylist(id).removedCount)
+        assertEquals(1, syncSettled(id).removedCount)
         assertEquals(setOf(2L), ids())
         assertTrue(sent.isEmpty())
     }
@@ -110,7 +126,7 @@ class NeteaseSourceLinkTest {
         manager.saveConfigAndSync(id, true, listOf(source, other))
         assertTrue(manager.setNeteaseTarget(id, 50L, true))
         remote.clear()
-        assertEquals(0, manager.syncPlaylist(id).removedCount)
+        assertEquals(0, syncSettled(id).removedCount)
         assertEquals(setOf(1L, 2L), ids())
         return id
     }
@@ -120,9 +136,9 @@ class NeteaseSourceLinkTest {
         val id = bindTwoSources()
         otherSongs.clear()
         complete = false
-        assertEquals(0, manager.syncPlaylist(id).removedCount)
+        assertEquals(0, syncSettled(id).removedCount)
         complete = true
-        assertEquals(1, manager.syncPlaylist(id).removedCount)
+        assertEquals(1, syncSettled(id).removedCount)
         assertEquals(setOf(2L), ids())
     }
 
@@ -136,7 +152,7 @@ class NeteaseSourceLinkTest {
         otherSongs.clear()
         writable = false
         offline = false
-        assertTrue(manager.syncPlaylist(id).hasFailures)
+        assertTrue(syncSettled(id).hasFailures)
         assertEquals(setOf(1L, 2L), ids())
     }
 
@@ -144,7 +160,7 @@ class NeteaseSourceLinkTest {
     fun unlinkingTheLastSourceWithKeepDoesNotRemoveSharedSongs() = runBlocking {
         val id = bindTwoSources()
         manager.removeSource(id, other.sourceKey, removeExclusiveSongs = false)
-        manager.syncPlaylist(id)
+        syncSettled(id)
         assertEquals(setOf(1L, 2L), ids())
     }
 
@@ -160,7 +176,7 @@ class NeteaseSourceLinkTest {
         }
         assertEquals(setOf(3L, 4L), sent.toSet())
         remote.remove(3L)
-        assertEquals(1, manager.syncPlaylist(id).removedCount)
+        assertEquals(1, syncSettled(id).removedCount)
         assertEquals(setOf(1L, 2L, 4L, 5L, 6L), ids())
         assertEquals(2, sent.size)
         assertTrue(records.pending(id).isEmpty())
@@ -178,11 +194,11 @@ class NeteaseSourceLinkTest {
         remote += 7L
         writable = false
         offline = false
-        assertTrue(manager.syncPlaylist(id).hasFailures)
+        assertTrue(syncSettled(id).hasFailures)
         assertEquals(setOf(2L, 3L, 7L), ids())
         assertTrue(records.pending(id).isNotEmpty())
         writable = true
-        assertFalse(manager.syncPlaylist(id).hasFailures)
+        assertFalse(syncSettled(id).hasFailures)
         assertEquals(listOf(3L), sent)
         assertTrue(records.pending(id).isEmpty())
     }
@@ -198,7 +214,7 @@ class NeteaseSourceLinkTest {
         }
         assertEquals(listOf(3L), sent)
         assertEquals(setOf(1L, 2L), ids())
-        manager.syncPlaylist(id)
+        syncSettled(id)
         assertEquals(setOf(1L, 2L), ids())
     }
 
@@ -214,13 +230,54 @@ class NeteaseSourceLinkTest {
         assertEquals(listOf(3L), sent)
         local.removeSongFromPlaylist(id, song(3))
         complete = false
-        manager.syncPlaylist(id)
+        syncSettled(id)
         assertEquals(setOf(1L, 2L), ids())
         complete = true
-        repeat(2) { manager.syncPlaylist(id) }
+        repeat(2) { syncSettled(id) }
         assertEquals(setOf(1L, 2L), ids())
         assertEquals(listOf(3L), sent)
         assertTrue(records.pending(id).isEmpty())
+        assertTrue(records.waiting(id).isEmpty())
+    }
+
+    @Test
+    fun independentFullReadClearsStaleProtectionAfterFailedReadback() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        onWrite = { failRead = true }
+        local.addSongToPlaylist(id, song(3))
+        withTimeout(10_000L) {
+            manager.runtimeStates.first { it[id]?.lastResult?.hasFailures == true }
+        }
+        assertEquals(listOf(3L), sent)
+        local.removeSongFromPlaylist(id, song(3))
+        remote.remove(3L)
+        failRead = false
+        complete = false
+        syncSettled(id)
+        assertTrue(records.waiting(id).isNotEmpty())
+        complete = true
+        syncSettled(id)
+        assertTrue(records.waiting(id).isEmpty())
+        remote += 3L
+        assertEquals(1, syncSettled(id).addedCount)
+        assertEquals(setOf(1L, 2L, 3L), ids())
+    }
+
+    @Test
+    fun sameRoundReadbackCannotExpireUndoProtection() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        onWrite = { local.removeSongFromPlaylist(id, song(3)) }
+        delayVisibility = true
+        local.addSongToPlaylist(id, song(3))
+        withTimeout(10_000L) {
+            manager.runtimeStates.first { it[id]?.lastResult?.hasFailures == true }
+        }
+        assertTrue(records.waiting(id).isNotEmpty())
+        delayVisibility = false
+        syncSettled(id)
+        assertEquals(setOf(1L, 2L), ids())
         assertTrue(records.waiting(id).isEmpty())
     }
 
@@ -234,9 +291,9 @@ class NeteaseSourceLinkTest {
             manager.runtimeStates.first { it[id]?.lastResult?.hasFailures == true }
         }
         local.removeSongFromPlaylist(id, song(3))
-        manager.syncPlaylist(id)
+        syncSettled(id)
         remote += 3L
-        manager.syncPlaylist(id)
+        syncSettled(id)
         assertEquals(setOf(1L, 2L, 3L), ids())
         assertTrue(sent.isEmpty())
     }

@@ -78,7 +78,19 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         return songs.filter { it.memberToken() in shared }.mapTo(HashSet()) { it.stableKey() }
     }
 
-    fun rememberShared(id: Long, songs: List<SongItem>, sourceKey: String, plan: PlaylistSourceReconcilePlan) {
+    /** 同轮写入可能还没反映在读回结果里，只有更早的写入才能由这轮完整列表确认缺席 */
+    fun previousWrites(id: Long): Set<String> {
+        val accepted = acceptedKeys(id)
+        return if (accepted.isEmpty()) emptySet() else accepted - pending(id).map { it.songKey() }.toSet()
+    }
+
+    fun rememberShared(
+        id: Long,
+        songs: List<SongItem>,
+        sourceKey: String,
+        plan: PlaylistSourceReconcilePlan,
+        previousWrites: Set<String>
+    ) {
         val members = plan.nextTracksBySource[sourceKey].orEmpty().keys
         val shared = songs.mapNotNullTo(HashSet()) { song ->
             val key = song.stableKey()
@@ -88,7 +100,7 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         if (waiting.isNotEmpty() || shared != prefs.getStringSet("shared:$id", null).orEmpty()) {
             prefs.edit {
                 putStringSet("shared:$id", shared)
-                putStringSet("waiting:$id", waiting - members)
+                putStringSet("waiting:$id", waiting - members - previousWrites)
             }
         }
     }

@@ -49,6 +49,6 @@
         <item quantity="other">Rimossi %1$d brani di questa origine</item>
     </plurals>
     <string name="playlist_source_link_title">Aggiungi nuovi brani a NetEase</string>
-    <string name="playlist_source_link_description">I nuovi brani NetEase saranno aggiunti a questa playlist. Rimuovere un brano comune su NetEase lo rimuove anche qui. La rimozione locale non modifica NetEase.</string>
+    <string name="playlist_source_link_description">Vengono inviati solo i brani NetEase appena aggiunti su questo dispositivo. Se rimuovi un brano da NetEase, sparisce anche qui salvo che sia ancora in un’altra fonte. Rimuoverlo qui non modifica NetEase.</string>
     <string name="playlist_source_link_unavailable">Impossibile verificare se la playlist è tua. Verifica la connessione e il tuo account NetEase.</string>
 </resources>

@@ -520,12 +520,14 @@ class PlaylistSourceSyncManager internal constructor(
         val target = enabledSources.singleOrNull {
             it.sourceType == PlaylistSyncSourceType.NETEASE_PLAYLIST && it.remoteId == linked?.remoteId
         }
+        val previousWrites = if (target != null) neteaseLink?.records?.previousWrites(playlist.id).orEmpty() else emptySet()
         var writeFailed = false
         val snapshots = enabledSources.sortedBy { it.waitingSinceMs() }.associate { source ->
             // 上次加歌没有做完，来源没变化也要重新对一遍
             val snapshot = readSource(
                 source, round,
-                forceRefresh = forceRefresh || source.sourceKey in interruptedSourceKeys,
+                forceRefresh = forceRefresh || source.sourceKey in interruptedSourceKeys ||
+                    (source == target && previousWrites.isNotEmpty()),
                 uploadEnabled = source == target
             ) { writeFailed = true }
             source.sourceKey to round.confirmRemovals(source, snapshot, previousKeys[source.sourceKey].orEmpty())
@@ -601,7 +603,7 @@ class PlaylistSourceSyncManager internal constructor(
                         now = completedAt
                     )
                     if (paired != null && target != null) {
-                        paired.rememberShared(playlist.id, latestPlaylist.songs, target.sourceKey, plan)
+                        paired.rememberShared(playlist.id, latestPlaylist.songs, target.sourceKey, plan, previousWrites)
                     }
                     NPLogger.i(
                         TAG,

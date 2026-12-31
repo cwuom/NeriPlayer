@@ -48,6 +48,6 @@
         <item quantity="other">已移除该来源同步的 %1$d 首歌曲</item>
     </plurals>
     <string name="playlist_source_link_title">同步新增歌曲到网易云</string>
-    <string name="playlist_source_link_description">本机新加的网易云歌曲会加入此云端歌单。两边都有的歌曲在云端移除后，本地也会移除。在本地移除不影响云端。</string>
+    <string name="playlist_source_link_description">仅将本机新加的网易云歌曲同步到此云端歌单。从云端移除两边都有的歌曲时，本地会跟着移除，其他同步源仍有的除外。本地移除不影响云端。</string>
     <string name="playlist_source_link_unavailable">无法确认这是你创建的歌单，请检查网络和网易云账号。</string>
 </resources>

@@ -51,6 +51,6 @@
         <item quantity="other">Удалено %1$d трека из этого источника</item>
     </plurals>
     <string name="playlist_source_link_title">Добавлять новые треки в NetEase</string>
-    <string name="playlist_source_link_description">Новые треки NetEase попадут в этот плейлист. Если удалить общий трек в NetEase, он исчезнет и здесь. Локальное удаление не влияет на NetEase.</string>
+    <string name="playlist_source_link_description">Отправляются только треки NetEase, которые вы добавите на этом устройстве. Удалённый в NetEase трек исчезнет и здесь, если его нет в других источниках. Удаление здесь не влияет на NetEase.</string>
     <string name="playlist_source_link_unavailable">Не удалось подтвердить владельца плейлиста. Проверьте сеть и аккаунт NetEase.</string>
 </resources>
