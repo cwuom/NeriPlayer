@@ -331,6 +331,9 @@ struct ArtworkView: View {
     @Environment(AppModel.self) private var app
     @State private var picture = Fetched<UIImage>()
 
+    /// 歌词和队列上面那张小封面不画模组的特效。手机横过来时大封面也只有一百来点，最小 64
+    static func takesLayer(_ size: CGFloat) -> Bool { size >= 64 }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let cover = (song ?? app.player.song)?.coverUrl
@@ -347,7 +350,7 @@ struct ArtworkView: View {
         }
         .animation(fades ? .smooth(duration: 0.5) : nil, value: image)
         .overlay {
-            if isCurrent, let layer = app.mods.scene.cover, let image, size > 120 {
+            if isCurrent, let layer = app.mods.scene.cover, let image, Self.takesLayer(size) {
                 ModPicture(layer: layer, patience: ModPicture.coverPatience, shortSide: 1080, cover: image).id(layer.key)
             }
         }

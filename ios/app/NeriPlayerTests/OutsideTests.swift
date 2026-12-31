@@ -179,6 +179,10 @@ struct OutsideTests {
         #expect(app.recognition.state.trouble == nil && !app.recognition.state.isRunning)
     }
 
+    @Test(arguments: [(120.0, true), (99, true), (320, true), (52, false)]) func onlyTheSmallHeaderCoverIsLeftPlain(size: Double, isDrawn: Bool) {
+        #expect(ArtworkView.takesLayer(size) == isDrawn)
+    }
+
     private static func feed(_ count: Int, next: String?) -> FeedPage {
         let item = CollectionRef.make(platform: .youtube, kind: .playlist, id: "a", title: "甲", coverUrl: nil)
         return FeedPage(sections: (0..<count).map { _ in DetailSection(kind: .other, collections: [item], songs: [], title: "推荐", more: nil) }, next: next, notice: nil)
