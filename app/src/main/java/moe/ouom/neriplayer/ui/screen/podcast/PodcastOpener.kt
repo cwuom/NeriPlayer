@@ -1,9 +1,12 @@
 package moe.ouom.neriplayer.ui.screen.podcast
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
 import moe.ouom.neriplayer.ui.util.savedNumber
 import moe.ouom.neriplayer.ui.util.savedString
@@ -24,6 +27,22 @@ internal class PodcastOpener(
 }
 
 internal val LocalPodcastOpener = staticCompositionLocalOf<PodcastOpener?> { null }
+
+/** 打开一档播客时记进「继续播放」，和歌单一样按最近打开排序 */
+internal fun recordPodcastOpen(radio: NeteasePodcastRadio) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.recordOpen(
+            id = radio.id,
+            name = radio.name,
+            picUrl = radio.coverUrl,
+            trackCount = radio.programCount,
+            source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST
+        )
+    }
+}
+
+/** 「继续播放」里记着的期数。没取到时记的是 1，和真的只有一期分不开，这两种都当作不知道，是 0 */
+internal val UsageEntry.knownEpisodeCount: Int get() = if (trackCount > 1) trackCount else 0
 
 /** 导航状态只存打开时已经知道的那些，其余的打开以后重新取 */
 internal fun NeteasePodcastRadio.toSaveMap(): HashMap<String, Any?> = hashMapOf(

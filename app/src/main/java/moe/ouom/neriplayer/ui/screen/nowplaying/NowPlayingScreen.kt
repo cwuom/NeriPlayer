@@ -1884,8 +1884,8 @@ fun NowPlayingScreen(
                         }
                     }
                     NeteaseCollectionFeedbackHost(nowPlayingViewModel.neteaseCollectionFeedback, snackbarHostState, showMoreOptions)
-                    // 心动模式的失败与切换提示（成功切歌不提示），停留 3 秒。
                     NowPlayingHeartbeatFeedback(snackbarHostState, screenScope)
+                    NowPlayingResumeFeedback(snackbarHostState)
                     if (coverFlight != null) {
                         NowPlayingLyricsCoverFlightLayer(coverFlight) { modifier ->
                             PassiveNowPlayingCoverImage(coverOwner, coverSource, modifier, coverFlight)

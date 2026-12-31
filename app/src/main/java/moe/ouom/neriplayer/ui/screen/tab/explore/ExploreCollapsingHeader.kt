@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPullGate
 
 /**
  * Header block that scrolls away with the result lists: it collapses before the list moves on
@@ -78,9 +79,12 @@ internal class ExploreCollapsingHeaderState {
         if (draggedDirectly) offsetPx = if (nowClipped) offsetPx.coerceAtLeast(lowestDraggedOffset) else 0f
     }
 
+    /** 列表正被下拉刷新时，往回推是要取消刷新，头部不能抢走 */
+    val pullGate = LibraryPullGate()
+
     val connection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-            if (available.y < 0f) Offset(0f, consume(available.y)) else Offset.Zero
+            if (available.y < 0f && !pullGate.pulling) Offset(0f, consume(available.y)) else Offset.Zero
 
         override fun onPostScroll(
             consumed: Offset,

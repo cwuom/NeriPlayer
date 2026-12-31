@@ -153,8 +153,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">优先使用 AMLL TTML 歌词，逐字效果最好</string>
     <string name="settings_keep_last_playback_progress">保留上次播放进度</string>
     <string name="settings_keep_last_playback_progress_desc">应用重启后继续记住当前歌曲的播放进度</string>
-    <string name="settings_remember_long_form_playback_progress">记忆长视频播放进度</string>
-    <string name="settings_remember_long_form_playback_progress_desc">同步 15 分钟及以上内容的播放位置，并在其他设备续播</string>
+    <string name="settings_remember_long_form_playback_progress">记忆播放进度</string>
+    <string name="settings_remember_long_form_playback_progress_desc">播客不限时长，其他内容要满 15 分钟。换一台设备也能接着听</string>
     <string name="settings_keep_playback_mode_state">保留播放状态</string>
     <string name="settings_keep_playback_mode_state_desc">应用重启后恢复单曲循环、列表循环和随机播放状态</string>
     <string name="settings_stop_on_bluetooth_disconnect">蓝牙断开自动停止</string>
@@ -430,4 +430,5 @@
     <string name="settings_build_uuid">构建 UUID</string>
     <string name="settings_version_debug_suffix">调试模式</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">关闭后首页、媒体库、搜索将不显示网易云播客相关内容</string>
 </resources>

@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.modTabLabel
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabs
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrder
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrderAfterReorder
+import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastSetting
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 
@@ -54,7 +55,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 private fun defaultSourceKeys(isInternational: Boolean): List<String> {
     val youtube = listOf(SearchSource.YOUTUBE_MUSIC)
     val server = listOf(SearchSource.MUSIC_SERVER)
-    val chinese = listOf(SearchSource.NETEASE, SearchSource.BILIBILI)
+    // 网易云和哔哩哔哩保持相邻；播客放在后面，避免横向翻页经过中间来源时筛选栏闪动
+    val chinese = listOf(SearchSource.NETEASE, SearchSource.BILIBILI, SearchSource.NETEASE_PODCAST)
     val sources = if (isInternational) youtube + server + chinese else chinese + youtube + server
     return sources.map { it.storageKey } + MOD_TAB_ANCHOR + SearchSource.LINK_RECOGNITION.storageKey
 }
@@ -65,11 +67,14 @@ internal fun exploreSearchSourceDisplayOrder(
     youtubeEnabled: Boolean,
     musicServerEnabled: Boolean = false,
     modTabs: List<String> = emptyList(),
-    customOrder: List<String> = emptyList()
+    customOrder: List<String> = emptyList(),
+    podcastEnabled: Boolean = true
 ): List<SearchSource> {
     val mods = modTabs.map(SearchSource::Mod)
     val hidden = listOfNotNull(
-        SearchSource.YOUTUBE_MUSIC.takeUnless { youtubeEnabled }, SearchSource.MUSIC_SERVER.takeUnless { musicServerEnabled }
+        SearchSource.YOUTUBE_MUSIC.takeUnless { youtubeEnabled },
+        SearchSource.MUSIC_SERVER.takeUnless { musicServerEnabled },
+        SearchSource.NETEASE_PODCAST.takeUnless { podcastEnabled }
     )
     val shown = (SearchSource.entries - hidden.toSet() + mods).associateBy { it.storageKey }
     return tabOrder(customOrder, defaultSourceKeys(isInternational), mods.map { it.storageKey }).mapNotNull(shown::get)
@@ -88,7 +93,7 @@ internal fun exploreSourceOrderAfterReorder(
     tabOrderAfterReorder(it, defaultSourceKeys(isInternational), reorderedVisible.map { source -> source.storageKey }, installedMods)
 }
 
-/** [loaded] 为 false 时顺序还没读出来；[save] 返回是否保存成功 */
+/** [loaded] 为 false 时还有没读出来的，[sources] 可能少了几个；[save] 返回是否保存成功 */
 internal class ExploreSourceOrder(
     val sources: List<SearchSource>,
     val loaded: Boolean,
@@ -97,20 +102,33 @@ internal class ExploreSourceOrder(
     val reset: suspend () -> Boolean
 )
 
+/**
+ * 最近一次读到的自定义顺序。从详情页返回时搜索页会重新组合，
+ * DataStore 的流首帧还没发出来，先用上次的顺序占位，避免标签先按默认顺序排一遍再跳回去。
+ */
+@Volatile
+private var lastExploreSourceOrder: List<String>? = null
+
 @Composable
 internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSourceOrder {
     val settings = AppContainer.settingsRepo
     val youtubeEnabled by settings.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val musicServerEnabled = rememberMusicServerSearchEnabled()
+    val podcastEnabled = rememberPodcastSetting()
     val modTabs = rememberModTabs(*ModExploreMethods)
-    val customOrder by settings.sourceOrders.exploreSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
-    return remember(isInternational, youtubeEnabled, musicServerEnabled, modTabs, customOrder) {
+    val customOrder by settings.sourceOrders.exploreSourceOrderFlow.collectAsStateWithLifecycle(
+        initialValue = lastExploreSourceOrder
+    )
+    LaunchedEffect(customOrder) {
+        if (customOrder != null) lastExploreSourceOrder = customOrder
+    }
+    return remember(isInternational, youtubeEnabled, musicServerEnabled, podcastEnabled, modTabs, customOrder) {
         ExploreSourceOrder(
             sources = exploreSearchSourceDisplayOrder(
-                isInternational, youtubeEnabled, musicServerEnabled, modTabs.orEmpty().map { it.id }, customOrder.orEmpty()
+                isInternational, youtubeEnabled, musicServerEnabled, modTabs.orEmpty().map { it.id }, customOrder.orEmpty(), podcastEnabled == true
             ),
-            loaded = customOrder != null && modTabs != null,
+            loaded = customOrder != null && modTabs != null && podcastEnabled != null,
             customized = !customOrder.isNullOrEmpty(),
             save = { reordered ->
                 val order = exploreSourceOrderAfterReorder(isInternational, customOrder, reordered, installedMods())
@@ -125,6 +143,7 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
 internal fun searchSourceLabel(source: SearchSource): String = when (source) {
     SearchSource.YOUTUBE_MUSIC -> stringResource(CoreCommonR.string.explore_tab_youtube)
     SearchSource.NETEASE -> stringResource(AppR.string.platform_netease_short)
+    SearchSource.NETEASE_PODCAST -> stringResource(CoreCommonR.string.podcast_tab)
     SearchSource.BILIBILI -> stringResource(AppR.string.platform_bilibili)
     SearchSource.MUSIC_SERVER -> stringResource(CoreCommonR.string.server_my_music)
     is SearchSource.Mod -> modTabLabel(source.tab, *ModExploreMethods)

@@ -313,6 +313,48 @@ class PlaylistUsageRepositoryTest {
         assertTrue(repo.frequentPlaylistsFlow.value.isEmpty())
     }
 
+    private fun PlaylistUsageRepository.openPodcast(episodes: Int, now: Long) =
+        recordOpen(7L, "Night Talks", "cover", episodes, source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, now = now)
+
+    @Test
+    fun `a podcast opened from a list without episode counts keeps the count that was known`() {
+        val repo = createRepository(mockContext())
+
+        repo.openPodcast(episodes = 0, now = 100L)
+        assertEquals("still shown", 1, repo.frequentPlaylistsFlow.value.single().trackCount)
+
+        repo.openPodcast(episodes = 42, now = 200L)
+        repo.openPodcast(episodes = 0, now = 300L)
+        val entry = repo.frequentPlaylistsFlow.value.single()
+        assertEquals(42, entry.trackCount)
+        assertEquals(3, entry.openCount)
+        assertEquals(300L, entry.lastOpened)
+    }
+
+    @Test
+    fun `fresh details change what is shown but not the order or the number of opens`() {
+        val repo = createRepository(mockContext())
+        repo.openPodcast(episodes = 1, now = 100L)
+        val opened = repo.frequentPlaylistsFlow.value.single()
+
+        repo.refreshInfo(7L, PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, "Renamed", "new-cover", 42)
+        assertEquals(opened.copy(name = "Renamed", picUrl = "new-cover", trackCount = 42), repo.frequentPlaylistsFlow.value.single())
+
+        val renamed = repo.frequentPlaylistsFlow.value
+        repo.refreshInfo(7L, PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, "", null, 0)
+        assertEquals("blank details change nothing", renamed, repo.frequentPlaylistsFlow.value)
+    }
+
+    @Test
+    fun `details that arrive after a removal do not bring the entry back`() {
+        val repo = createRepository(mockContext())
+        repo.openPodcast(episodes = 3, now = 100L)
+        repo.removeEntry(id = 7L, source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST)
+
+        repo.refreshInfo(7L, PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, "Renamed", null, 42)
+        assertTrue(repo.frequentPlaylistsFlow.value.isEmpty())
+    }
+
     @Test
     fun `update info promotes playlist only after detail has tracks`() {
         val repo = createRepository(mockContext())
@@ -402,7 +444,7 @@ class PlaylistUsageRepositoryTest {
     }
 
     @Test
-    fun `continue entry open keeps its display order`() {
+    fun `continue entry open moves it to the front`() {
         val repo = createRepository(mockContext())
         repo.recordOpen(
             id = 1L,
@@ -431,18 +473,56 @@ class PlaylistUsageRepositoryTest {
             picUrl = null,
             trackCount = 1,
             source = "netease",
+            now = 300L
+        )
+
+        assertEquals(
+            listOf(300L, 200L),
+            repo.frequentPlaylistsFlow.value.map(UsageEntry::lastOpened)
+        )
+        assertEquals(listOf(1L, 2L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
+        assertEquals(300L, repo.frequentPlaylistsFlow.value.first().lastOpened)
+        assertEquals(2, repo.frequentPlaylistsFlow.value.first().openCount)
+        assertEquals(300L, repo.frequentPlaylistsFlow.value.first().counterShards.single().lastPlayedAt)
+    }
+
+    @Test
+    fun `continue entry open keeps its display order when asked to`() {
+        val repo = createRepository(mockContext())
+        repo.recordOpen(id = 1L, name = "较早歌单", picUrl = null, trackCount = 1, source = "netease", now = 100L)
+        repo.recordOpen(id = 2L, name = "较新歌单", picUrl = null, trackCount = 1, source = "netease", now = 200L)
+
+        repo.recordOpen(
+            id = 1L,
+            name = "较早歌单",
+            picUrl = null,
+            trackCount = 1,
+            source = "netease",
             now = 300L,
             updateLastOpened = false
         )
 
-        assertEquals(
-            listOf(200L, 100L),
-            repo.frequentPlaylistsFlow.value.map(UsageEntry::lastOpened)
-        )
         assertEquals(listOf(2L, 1L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
-        assertEquals(100L, repo.frequentPlaylistsFlow.value.last().lastOpened)
+        assertEquals(listOf(200L, 100L), repo.frequentPlaylistsFlow.value.map(UsageEntry::lastOpened))
         assertEquals(2, repo.frequentPlaylistsFlow.value.last().openCount)
         assertEquals(300L, repo.frequentPlaylistsFlow.value.last().counterShards.single().lastPlayedAt)
+    }
+
+    @Test
+    fun `starting playback moves the entry to the front without counting another open`() {
+        val repo = createRepository(mockContext())
+        repo.recordOpen(id = 1L, name = "较早歌单", picUrl = null, trackCount = 1, source = "netease", now = 100L)
+        repo.recordOpen(id = 2L, name = "较新歌单", picUrl = null, trackCount = 1, source = "netease", now = 200L)
+
+        repo.markPlayed(id = 1L, source = "netease", now = 400L)
+
+        assertEquals(listOf(1L, 2L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
+        assertEquals(listOf(400L, 200L), repo.frequentPlaylistsFlow.value.map(UsageEntry::lastOpened))
+        assertEquals(1, repo.frequentPlaylistsFlow.value.first().openCount)
+        assertEquals("playback does not add a play count", 100L, repo.frequentPlaylistsFlow.value.first().counterShards.single().lastPlayedAt)
+
+        repo.markPlayed(id = 2L, source = "netease", now = 150L)
+        assertEquals("an older time does not move anything", listOf(1L, 2L), repo.frequentPlaylistsFlow.value.map(UsageEntry::id))
     }
 
     @Test

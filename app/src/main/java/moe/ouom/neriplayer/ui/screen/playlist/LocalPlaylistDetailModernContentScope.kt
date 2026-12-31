@@ -69,6 +69,8 @@ internal class LocalPlaylistDetailModernContentScope(
     val playlistPlayCount: Long,
     val hasCustomBackground: Boolean,
     val tabSongs: List<SongItem>,
+    /** [tabSongs] 已经排好序，模组也整理完了 */
+    val tabSongsReady: Boolean,
     val headerKey: String,
     val headerCover: String?,
     val headerDisplayName: String,

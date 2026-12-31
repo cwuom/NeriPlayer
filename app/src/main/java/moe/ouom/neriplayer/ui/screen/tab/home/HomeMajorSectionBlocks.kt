@@ -75,7 +75,7 @@ internal class HomeMajorSectionEnv(
     val onFavoriteToggle: (SongItem, Boolean) -> Unit = { _, _ -> },
     val onShowSnackbar: (String) -> Unit = {},
     val offlineMode: Boolean = false,
-    val continueListState: LazyListState,
+    val continueShelf: HomeContinueShelfState,
     val radarPlaylistListState: LazyListState,
     val loadingText: String,
     val registerKey: (String) -> String,
@@ -115,12 +115,12 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
         contentType = if (env.usageLoaded) HomeContentTypeContinue else HomeContentTypeLoading
     ) {
         if (env.usageLoaded) {
-            ContinueSection(
-                items = env.usageEntries.take(HomeContinueEntryLimit),
+            ContinueTabbedSection(
+                entries = env.usageEntries,
                 localPlaylistLookup = env.localPlaylistUsageLookup,
                 localFilesCoverCandidates = env.downloadedPlaybackCoverCandidates,
                 onClick = env.onOpenRecent,
-                listState = env.continueListState,
+                shelf = env.continueShelf,
                 offlineMode = env.offlineMode
             )
         } else {
