@@ -334,11 +334,11 @@ class CloudSyncTest {
         isOnline = true
         sync.changePace(SyncPace.FULL)
         runCurrent()
-        // 恢复时已经开始补了，这里等它做完
+        // 恢复时已经开始补了。自己点的排在它后面，等到它就知道前面的整轮都做完了
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(both + both + both + SyncTarget.GITHUB, calls)
         sync.syncEdits()
-        assertEquals(both + both + both, calls)
-        sync.syncEdits()
-        assertEquals(6, calls.size, "都传到了，不再传")
+        assertEquals(7, calls.size, "都传到了，不再传")
         phone.close()
     }
 
