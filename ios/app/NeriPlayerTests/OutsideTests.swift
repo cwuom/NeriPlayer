@@ -94,4 +94,52 @@ struct OutsideTests {
         next.canFavorite = false
         #expect(try JSONDecoder().decode(Old.self, from: JSONEncoder().encode(next)).key == "netease:1")
     }
+
+    // MARK: 链接
+
+    /// 等在半路的链接，放行以后才有结果
+    private final class Gate {
+        var isWaiting = false
+        private var answer: CheckedContinuation<Void, Never>?
+
+        func read(_: String) async throws -> LinkContent? {
+            await withCheckedContinuation {
+                answer = $0
+                isWaiting = true
+            }
+            // 完整的歌单链接不用联网就认得出来
+            return try await AppModel.shared.core.catalog.openLink(text: "https://music.163.com/playlist?id=123456")
+        }
+
+        func open() { answer?.resume() }
+    }
+
+    /// 短链接要联网才知道是什么。等的时候用户自己去了别处，就不能再把他拉走
+    @Test(arguments: [true, false]) func aLateLinkDoesNotPullTheUserBack(moves: Bool) async throws {
+        await app.start()
+        let router = Router(), gate = Gate()
+        DeepLink.handle(try #require(URL(string: "neriplayer://open?link=short")), app: app, router: router, read: gate.read)
+        for _ in 0..<200 where !gate.isWaiting { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(gate.isWaiting)
+        if moves {
+            router.tab = .settings
+            router.open(.sync)
+        }
+        gate.open()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(router.tab == (moves ? .settings : .explore))
+        #expect(router.explorePath.count == (moves ? 0 : 1))
+    }
+
+    /// 只打开了播放页也算去了别处
+    @Test func aLateLinkDoesNotCloseThePlayer() async throws {
+        await app.start()
+        let router = Router(), gate = Gate()
+        DeepLink.handle(try #require(URL(string: "neriplayer://open?link=short")), app: app, router: router, read: gate.read)
+        for _ in 0..<200 where !gate.isWaiting { try await Task.sleep(for: .milliseconds(20)) }
+        router.showsPlayer = true
+        gate.open()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(router.showsPlayer && router.explorePath.isEmpty)
+    }
 }

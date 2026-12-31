@@ -67,6 +67,11 @@ final class Router {
     /// 从外面打开过几次。短链接要联网才知道是什么，等的时候又点了别的，就不用再跳过去
     @ObservationIgnored var arrivals = 0
 
+    /// 现在停在哪里、上面盖着什么。等网络的时候用户自己去了别处，前后就不一样
+    var place: [AnyHashable] {
+        [tab, homePath, explorePath, libraryPath, settingsPath, playlistPath, showsPlayer, showsTogether, addingToPlaylist?.id, songSheet?.id, signingIn?.id]
+    }
+
     /// 现在这个标签里一层层打开的页面
     private var path: [Route] {
         get {
