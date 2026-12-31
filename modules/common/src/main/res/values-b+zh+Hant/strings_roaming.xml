@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">多放沒聽過的</string>
     <string name="roaming_failed_login">登入網易雲後才能使用私人漫遊</string>
     <string name="roaming_failed_empty">這個模式暫時沒有可播放的歌</string>
+    <string name="roaming_failed_disliked">這次取得的歌都在不喜歡名單裡，換個模式試試</string>
     <string name="roaming_failed_not_played">私人漫遊啟動失敗，請再試一次</string>
     <string name="roaming_failed_generic">私人漫遊啟動失敗：%1$s</string>
     <string name="roaming_mode_default">預設</string>

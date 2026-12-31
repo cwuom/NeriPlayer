@@ -42,7 +42,9 @@ enum class ModNoticeKind {
     /** 应用里已经改好，平台账号里没有改成 */
     NOT_SAVED, NOT_LIKED,
     /** 电台暂时没有歌可以接着放 */
-    RADIO_EMPTY
+    RADIO_EMPTY,
+    /** 电台给的歌都在用户的「不喜欢」名单里 */
+    RADIO_DISLIKED
 }
 
 /** 底部冒出来的一句话。[text] 是模组说的话或歌名 */

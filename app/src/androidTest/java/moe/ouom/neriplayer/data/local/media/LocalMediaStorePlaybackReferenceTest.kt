@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.media.MediaPlayer
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -15,8 +17,11 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.LocalPlaybackReferenceResolution
+import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
+import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +37,63 @@ class LocalMediaStorePlaybackReferenceTest {
             assertPlayable(localSong(uri, displayName))
         }
     }
+
+    @Test
+    fun removedMediaStoreIdStillAllowsPlaybackButNotWritingThroughTheSavedPath() = runBlocking {
+        withMediaStoreAudio { uri, displayName ->
+            val path = mediaPath(uri)
+            val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val stale = ContentUris.withAppendedId(collection, Long.MAX_VALUE)
+            val song = localSong(stale, displayName).copy(localFilePath = path, explicitLocalSourceReference = stale.toString())
+
+            val source = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, itemReadable = false))
+            val result = AudioDownloadManager.resolvePermittedLocalPlayback(context, song, source.reference, source)
+
+            assertEquals(LocalPlaybackReferenceResolution.Playable(path), result)
+            assertNull(AudioDownloadManager.resolveLocalWriteUri(context, song, path, source))
+            assertDecodable(Uri.fromFile(File(source.reference)))
+        }
+    }
+
+    @Test
+    fun aReadableIdOwnedByAnotherFileDoesNotOverrideTheOriginal() = runBlocking {
+        withMediaStoreAudio(seconds = 117) { original, name ->
+            withMediaStoreAudio(seconds = 9) { reused, _ ->
+                val path = mediaPath(original)
+                val song = localSong(reused, name).copy(localFilePath = path, explicitLocalSourceReference = reused.toString())
+                val source = requireNotNull(ResolvedLocalMediaSource.resolveMediaStorePlayback(context, song, itemReadable = true))
+                assertEquals(path, source.reference)
+                assertNull(AudioDownloadManager.resolveLocalWriteUri(context, song, path, source))
+                assertDecodable(Uri.fromFile(File(source.reference)))
+
+                val title = name.substringBeforeLast('.')
+                val full = requireNotNull(LocalMediaSupport.inspect(context, song))
+                val metadata = requireNotNull(LocalMediaSupport.inspectMetadataOnly(context, song))
+                for (details in listOf(full, metadata)) {
+                    assertEquals(path, details.filePath)
+                    assertEquals(name, details.displayName)
+                    assertEquals(title, details.title)
+                }
+                assertTrue(full.durationMs in 116_000L..118_000L)
+
+                val hydrated = LocalAudioImportManager.hydrateLocalSongMetadata(context, song)
+                assertEquals(title, hydrated.name)
+                assertEquals(full.durationMs, hydrated.durationMs)
+                assertEquals(song.id, hydrated.id)
+                assertEquals(song.audioId, hydrated.audioId)
+                assertEquals(song.mediaUri, hydrated.mediaUri)
+                assertEquals(path, hydrated.localFilePath)
+                assertEquals(song.explicitLocalSourceReference, hydrated.explicitLocalSourceReference)
+                assertNull(AudioDownloadManager.resolveLocalWriteUri(context, hydrated, path, source))
+            }
+        }
+    }
+
+    private fun mediaPath(uri: Uri): String =
+        requireNotNull(context.contentResolver.query(uri, arrayOf("_data"), null, null, null)).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getString(0)
+        }
 
     @Test
     fun renamingMediaStoreAudioPreservesThePlayableReference() = runBlocking {
@@ -76,9 +138,13 @@ class LocalMediaStorePlaybackReferenceTest {
             LocalPlaybackReferenceResolution.Playable(uri),
             AudioDownloadManager.resolvePermittedLocalPlayback(context, song, song.mediaUri)
         )
+        assertDecodable(Uri.parse(uri))
+    }
+
+    private fun assertDecodable(uri: Uri) {
         val player = MediaPlayer()
         try {
-            player.setDataSource(context, Uri.parse(uri))
+            player.setDataSource(context, uri)
             player.prepare()
             assertTrue("the resolved MediaStore audio must decode", player.duration > 0)
         } finally {
@@ -86,8 +152,8 @@ class LocalMediaStorePlaybackReferenceTest {
         }
     }
 
-    private suspend fun withMediaStoreAudio(block: suspend (Uri, String) -> Unit) {
-        val displayName = "neriplayer-playback-${UUID.randomUUID()}.wav"
+    private suspend fun withMediaStoreAudio(seconds: Int = 1, block: suspend (Uri, String) -> Unit) {
+        val displayName = "NeriPlayback${seconds}s${UUID.randomUUID().toString().take(8)}.wav"
         val resolver = context.contentResolver
         val uri = requireNotNull(
             resolver.insert(
@@ -101,7 +167,7 @@ class LocalMediaStorePlaybackReferenceTest {
             )
         )
         try {
-            requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(silentWav()) }
+            requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(silentWav(seconds)) }
             assertEquals(
                 1,
                 resolver.update(
@@ -134,9 +200,9 @@ class LocalMediaStorePlaybackReferenceTest {
         )
     }
 
-    private fun silentWav(): ByteArray {
+    private fun silentWav(seconds: Int): ByteArray {
         val sampleRate = 8_000
-        val pcm = ByteArray(sampleRate * 2)
+        val pcm = ByteArray(sampleRate * 2 * seconds)
         return ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray(Charsets.US_ASCII))
             putInt(36 + pcm.size)

@@ -22,7 +22,6 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.edit
  * File: moe.ouom.neriplayer.ui.screen.nowplaying.edit/NowPlayingSongEditSheet
  */
 
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -92,7 +91,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -143,9 +141,8 @@ fun EditSongInfoSheet(
         keyboardController?.hide()
     }
 
-    // 监听当前播放的歌曲, 歌曲信息在别处改动后也能更新UI
-    val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
-    val actualSong = currentSong?.takeIf { it.sameIdentityAs(originalSong) } ?: originalSong
+    // 歌曲信息在别处改动后也能更新UI
+    val actualSong = rememberSongBeingEdited(originalSong, PlayerManager.currentSongFlow, PlayerManager.currentQueueFlow)
     val actualSongKey = actualSong.stableKey()
     val canReplaceCoverFromLocalFile = shouldAllowLocalCoverReplacement(actualSong, context)
     val resolvedDisplayCoverUrl = rememberSongDisplayCoverUrl(actualSong)
@@ -196,7 +193,7 @@ fun EditSongInfoSheet(
         withVerifiedEditCoverPickerTarget(
             sourceUri = sourceUri,
             pendingSong = targetSong,
-            currentSong = currentSong,
+            currentSong = actualSong,
             context = context,
             onVerified = { verifiedSong, verifiedUri ->
                 owner.importCover(

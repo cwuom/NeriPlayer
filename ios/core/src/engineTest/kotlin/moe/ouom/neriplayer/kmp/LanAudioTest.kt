@@ -28,13 +28,17 @@ class LanAudioTest {
         var loadProblem: String? = null
         var cueProblem: String? = null
         var lengthMs = LENGTH_MS
+        val sounds = mutableListOf<LanSound>()
         val cues = mutableListOf<Long>()
 
         /** 哪一刻从哪里出声 */
         val starts = mutableListOf<Pair<Long, Long>>()
         private var startsAt: Long? = null
 
-        override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) = onReady(loadProblem)
+        override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) {
+            sounds += sound
+            onReady(loadProblem)
+        }
         override fun cue(positionMs: Long, onReady: (String?) -> Unit) {
             cues += positionMs
             onReady(cueProblem)
@@ -75,6 +79,14 @@ class LanAudioTest {
             audio.commit(positionSeconds, deadlineMs + CLOCK_OFFSET, CLOCK_OFFSET, nudgeMs)
     }
 
+    private object OwnFile : LanAudioFile {
+        override val path = ""
+        override val mimeType = "audio/mpeg"
+        override val lengthBytes = 1L
+        override fun available(offset: Long) = lengthBytes - offset
+        override fun close() = Unit
+    }
+
     private fun room(block: suspend TestScope.(Room) -> Unit) = runTest { block(Room(this)) }
 
     /** 通话中不让出声，和这首歌坏了是两回事：房主听到后一种会让所有人停下 */
@@ -92,6 +104,40 @@ class LanAudioTest {
         assertEquals("song", room.audio.mediaId)
     }
 
+    /** 通话只是不让出声，装好的那份还在手上。房间再给的可能是这台放不了的，不能换过去 */
+    @Test
+    fun aCallDoesNotThrowTheLoadedSongAway() = room { room ->
+        val own = LanSound("song", "audio/mpeg", 1, "", "", OwnFile)
+        assertNull(room.audio.prepare(own, 10_000))
+        room.output.cueProblem = "AUDIO_SUSPENDED"
+        room.output.loadProblem = "AUDIO_SUSPENDED"
+        repeat(3) { assertEquals("AUDIO_SUSPENDED", room.prepare(60_000)) }
+        assertEquals(null to "song", room.audio.mediaId to room.audio.heldMediaId)
+        assertFalse(room.audio.arm(60.0), "通话中还是不能出声")
+        // 播放器可能在通话中断了流，光换位置不行，要让它有机会重新打开
+        room.output.cueProblem = "LOCAL_TRANSFER"
+        room.output.loadProblem = null
+        assertNull(room.prepare(60_000))
+        room.output.cueProblem = null
+        assertTrue(room.audio.arm(60.0))
+        assertTrue(room.output.sounds.all { it === own })
+        // 换了歌就不再是它
+        room.output.loadProblem = "AUDIO_SUSPENDED"
+        assertEquals("AUDIO_SUSPENDED", room.audio.prepare(LanSound("next", "audio/mpeg", 1, "", "", null), 0))
+        assertNull(room.audio.heldMediaId)
+    }
+
+    /** 装的时候就被拒绝，手上什么都没有，之后要重新装 */
+    @Test
+    fun aSongRefusedWhileLoadingIsNotAtHand() = room { room ->
+        room.output.loadProblem = "AUDIO_SUSPENDED"
+        assertEquals("AUDIO_SUSPENDED", room.prepare())
+        assertNull(room.audio.heldMediaId)
+        room.output.loadProblem = null
+        assertNull(room.prepare())
+        assertEquals(2, room.output.sounds.size)
+    }
+
     /** 装好以后才知道时长，再往回挪一次时来了电话 */
     @Test
     fun aCallWhileMovingBackFromTheEndIsReportedToo() = room { room ->
@@ -105,6 +151,7 @@ class LanAudioTest {
         assertNull(room.prepare())
         room.output.cueProblem = "LOCAL_TRANSFER"
         assertEquals("LOCAL_TRANSFER", room.prepare(60_000))
+        assertNull(room.audio.heldMediaId, "可能坏了，下次重新装")
     }
 
     @Test

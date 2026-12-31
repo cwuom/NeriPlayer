@@ -529,7 +529,7 @@
         }
       }
     },
-    "%@ 后恢复推荐": {
+    "%@ 后不再跳过": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -540,19 +540,19 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 後恢復推薦"
+            "value": "%@ 後不再跳過"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@以降におすすめを再開"
+            "value": "%@以降はスキップしません"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 이후 다시 추천"
+            "value": "%@ 이후에는 건너뛰지 않음"
           }
         },
         "es": {
@@ -594,25 +594,25 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sonrasında yeniden önerilir"
+            "value": "%@ sonrasında artık atlanmaz"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Direkomendasikan lagi setelah %@"
+            "value": "Tidak dilewati lagi setelah %@"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trở lại đề xuất sau %@"
+            "value": "Không bỏ qua nữa sau %@"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "กลับมาแนะนำหลัง %@"
+            "value": "จะไม่ข้ามอีกหลัง %@"
           }
         }
       }
@@ -969,30 +969,30 @@
         }
       }
     },
-    "%@ 的歌已跳过 %d 次，这次照常推荐「%@」": {
+    "%@ 的歌已跳过 %d 次，这次照常播放「%@」": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skipped songs by %@ %d times — recommending \"%@\" now"
+            "value": "Skipped %1$@ %2$d times — playing \"%3$@\" this time"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 的歌已跳過 %2$d 次，這次照常推薦「%3$@」"
+            "value": "%1$@ 的歌已跳過 %2$d 次，這次照常播放「%3$@」"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@の曲を%2$d回スキップしたため、今回は通常どおり「%3$@」をおすすめします"
+            "value": "%1$@を%2$d回スキップしたので、今回は「%3$@」を再生します"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@의 곡을 %2$d번 건너뛰었으므로 이번에는 \"%3$@\"을(를) 정상적으로 추천합니다"
+            "value": "%1$@의 곡을 %2$d번 건너뛰어 이번에는 \"%3$@\"을(를) 재생합니다"
           }
         },
         "es": {
@@ -1004,25 +1004,25 @@
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Músicas de %1$@ puladas %2$d vezes. Agora recomendamos “%3$@”"
+            "value": "%1$@ pulado %2$d vezes — desta vez toca \"%3$@\""
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titres de %1$@ sautés %2$d fois, « %3$@ » proposé cette fois"
+            "value": "%1$@ sauté %2$d fois : lecture de « %3$@ » cette fois"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs von %1$@ %2$d-mal übersprungen – diesmal wird „%3$@“ empfohlen"
+            "value": "%1$@ %2$d-mal übersprungen — diesmal läuft „%3$@“"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brani di %1$@ saltati %2$d volte. Ora consiglio \"%3$@\""
+            "value": "%1$@ saltato %2$d volte: stavolta riproduco \"%3$@\""
           }
         },
         "ru": {
@@ -1034,25 +1034,25 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ şarkıları %2$d kez atlandı, bu kez \"%3$@\" yine öneriliyor"
+            "value": "%1$@ %2$d kez atlandı — bu sefer \"%3$@\" çalıyor"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lagu %1$@ sudah dilewati %2$d kali — kali ini \"%3$@\" direkomendasikan lagi"
+            "value": "%1$@ sudah dilewati %2$d kali — kali ini memutar \"%3$@\""
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đã bỏ qua nhạc của %1$@ %2$d lần, lần này vẫn đề xuất \"%3$@\""
+            "value": "Đã bỏ qua %1$@ %2$d lần — lần này phát \"%3$@\""
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ข้ามเพลงของ %1$@ มาแล้ว %2$d ครั้ง ครั้งนี้จะแนะนำ \"%3$@\" ตามปกติ"
+            "value": "ข้าม %1$@ มาแล้ว %2$d ครั้ง ครั้งนี้จะเล่น \"%3$@\""
           }
         }
       }
@@ -1493,6 +1493,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ผู้ติดตาม %@ คน"
+          }
+        }
+      }
+    },
+    "%@ 给的歌都在不喜欢名单里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every song from %@ is on your disliked list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 給的歌都在不喜歡名單裡"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の曲はすべて「好きじゃないリスト」にあります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 곡이 모두 싫어요 목록에 있습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo de %@ está en tu lista de no me gusta"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tudo de %@ está na sua lista de não gostei"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les titres de %@ sont dans votre liste « Je n’aime pas »"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Songs von %@ stehen auf deiner Sperrliste"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i brani di %@ sono nella lista non graditi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: все треки в списке «Не нравится»"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ şarkılarının tümü beğenilmeyenler listenizde"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semua lagu dari %@ ada di daftar tidak disukai"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi bài từ %@ đều nằm trong danh sách không thích"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพลงจาก %@ อยู่ในรายการที่ไม่ชอบทั้งหมด"
           }
         }
       }
@@ -10077,90 +10165,90 @@
         }
       }
     },
-    "「%@」已跳过 %d 次，这次照常推荐": {
+    "「%@」已跳过 %d 次，这次照常播放": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skipped \"%@\" %d times — recommending it again"
+            "value": "Skipped \"%1$@\" %2$d times — playing it this time"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%1$@」已跳過 %2$d 次，這次照常推薦"
+            "value": "「%1$@」已跳過 %2$d 次，這次照常播放"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%1$@」を%2$d回スキップしたため、今回は通常どおりおすすめします"
+            "value": "「%1$@」を%2$d回スキップしたので、今回は再生します"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%1$@\"을(를) %2$d번 건너뛰어 이번에는 정상적으로 추천합니다"
+            "value": "\"%1$@\"을(를) %2$d번 건너뛰어 이번에는 재생합니다"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "«%1$@» se omitió %2$d veces. Se vuelve a recomendar"
+            "value": "Saltaste \"%1$@\" %2$d veces; esta vez suena"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%1$@” pulada %2$d vezes. Agora volta às recomendações"
+            "value": "\"%1$@\" pulada %2$d vezes — desta vez vai tocar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "« %1$@ » sauté %2$d fois, proposé cette fois-ci"
+            "value": "« %1$@ » sauté %2$d fois : lu cette fois-ci"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%1$@“ %2$d-mal übersprungen – diesmal wieder empfohlen"
+            "value": "„%1$@“ %2$d-mal übersprungen — diesmal wird er gespielt"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%1$@\" saltato %2$d volte. Ora lo consiglio di nuovo"
+            "value": "\"%1$@\" saltato %2$d volte: stavolta lo riproduco"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "«%1$@»: пропусков — %2$d, снова рекомендуем"
+            "value": "«%1$@»: пропусков — %2$d, теперь сыграет"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%1$@\" %2$d kez atlandı, bu kez yine öneriliyor"
+            "value": "\"%1$@\" %2$d kez atlandı — bu sefer çalıyor"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%1$@\" sudah dilewati %2$d kali — kini direkomendasikan lagi"
+            "value": "\"%1$@\" sudah dilewati %2$d kali — kali ini diputar"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đã bỏ qua \"%1$@\" %2$d lần, lần này vẫn đề xuất"
+            "value": "Đã bỏ qua \"%1$@\" %2$d lần — lần này sẽ phát"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ข้าม \"%1$@\" มาแล้ว %2$d ครั้ง ครั้งนี้จะแนะนำตามปกติ"
+            "value": "ข้าม \"%1$@\" มาแล้ว %2$d ครั้ง ครั้งนี้จะเล่น"
           }
         }
       }
@@ -13421,7 +13509,7 @@
         }
       }
     },
-    "下次被推荐时会照常播放。": {
+    "下次轮到时会照常播放。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13429,16 +13517,52 @@
             "value": "It plays as usual the next time it comes up."
           }
         },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次輪到時會照常播放。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次に順番が来たときは通常どおり再生します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 차례에는 평소처럼 재생됩니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonará con normalidad la próxima vez que le toque."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vai tocar normalmente quando chegar a vez de novo."
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il sera lu normalement la prochaine fois qu’il sera recommandé."
+            "value": "Il sera lu normalement la prochaine fois que viendra son tour."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bei der nächsten Empfehlung läuft er ganz normal."
+            "value": "Wenn er das nächste Mal dran ist, läuft er ganz normal."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La prossima volta che arriva il suo turno suonerà normalmente."
           }
         },
         "ru": {
@@ -13450,61 +13574,25 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bir dahaki sefere her zamanki gibi çalınır."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sonará con normalidad la próxima vez que se recomiende."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vai tocar normalmente na próxima recomendação."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La prossima volta che verrà consigliato suonerà normalmente."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下次被推薦時會照常播放。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次におすすめされたときは通常どおり再生します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음에 추천되면 평소처럼 재생됩니다."
+            "value": "Sırası yeniden geldiğinde her zamanki gibi çalınır."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Akan diputar seperti biasa saat direkomendasikan lagi."
+            "value": "Akan diputar seperti biasa saat gilirannya tiba."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lần được đề xuất sau, bài vẫn phát bình thường."
+            "value": "Lần tới khi đến lượt, bài vẫn phát bình thường."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เมื่อถูกแนะนำครั้งหน้าจะเล่นตามปกติ"
+            "value": "เมื่อถึงคิวครั้งหน้าจะเล่นตามปกติ"
           }
         }
       }
@@ -16413,94 +16501,6 @@
         }
       }
     },
-    "不喜欢名单只管心动模式。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only affects Heartbeat mode."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La liste « Je n’aime pas » ne concerne que le mode Coup de cœur."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Sperrliste gilt nur für den Herzschlag-Modus."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Список «Не нравится» влияет только на режим «Сердцебиение»."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beğenilmeyenler listesi yalnızca Kalp Atışı modunu etkiler."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La lista de no me gusta solo afecta al modo Latido."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A lista de não gostei só afeta o modo Batimento."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La lista dei non graditi vale solo per la modalità Heartbeat."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不喜歡名單只影響心動模式。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "好きじゃないリストはハートビートモードにのみ影響します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "싫어요 목록은 하트비트 모드에만 적용됩니다."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daftar tidak disukai hanya berpengaruh pada Mode Heartbeat."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Danh sách không thích chỉ ảnh hưởng đến Chế độ Nhịp tim."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "รายการที่ไม่ชอบมีผลกับโหมดฮาร์ทบีตเท่านั้น"
-          }
-        }
-      }
-    },
     "不喜欢歌手：%@": {
       "localizations": {
         "en": {
@@ -18965,7 +18965,7 @@
         }
       }
     },
-    "两项都开启时，任意一项到期就恢复推荐。": {
+    "两项都开启时，任意一项到期就不再跳过。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -18976,7 +18976,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "兩項都開啟時，任意一項到期就恢復推薦。"
+            "value": "兩項都開啟時，任意一項到期就不再跳過。"
           }
         },
         "ja": {
@@ -59045,94 +59045,6 @@
         }
       }
     },
-    "名单只在心动模式补歌时生效；失效的条目会在 2 天后自动移出。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only used when Heartbeat mode picks songs. Expired items are removed after 2 days."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "名單只在心動模式補歌時生效；失效的項目會在 2 天後自動移出。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ハートビートのみに適用。期限切れの項目は2日後に削除されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "하트비트 모드에서 곡을 보충할 때만 적용됩니다. 만료 항목은 2일 후 자동 삭제됩니다."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo al añadir canciones en Latido. Las entradas caducadas se eliminan tras 2 días."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vale só para o Batimento. Itens expirados saem após 2 dias."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pour Coup de cœur seulement. Les éléments expirés sont retirés après 2 jours."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gilt nur beim Nachfüllen im Herzschlag-Modus. Abgelaufenes entfällt nach 2 Tagen."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vale solo per Heartbeat. Le voci scadute vengono rimosse dopo 2 giorni."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Только для режима «Сердцебиение». Истёкшие удаляются через 2 дня."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yalnızca Kalp Atışı için geçerlidir. Süresi dolanlar 2 gün sonra kaldırılır."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hanya berlaku untuk Heartbeat. Item kedaluwarsa dihapus setelah 2 hari."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chỉ áp dụng khi Nhịp tim thêm bài. Mục hết hạn tự bị xóa sau 2 ngày."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ใช้กับโหมดฮาร์ทบีตเท่านั้น รายการที่หมดอายุจะถูกลบหลัง 2 วัน"
-          }
-        }
-      }
-    },
     "名单还是空的": {
       "localizations": {
         "en": {
@@ -69221,90 +69133,90 @@
         }
       }
     },
-    "在歌曲的「更多」里点「不喜欢」，心动模式就不会再推荐这首歌或这位歌手。": {
+    "在歌曲的「更多」里点「不喜欢」，以后就会跳过这首歌或这位歌手。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open a song's More menu and choose Dislike. Heartbeat mode will stop recommending that song or artist."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dans le menu Plus d’un titre, touchez « Je n’aime pas » : le mode Coup de cœur ne recommandera plus ce titre ou cet artiste."
+            "value": "Open a song's More menu and choose Dislike. That song or artist will be skipped from then on."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe im Menü „Mehr“ eines Songs auf „Gefällt mir nicht“. Der Herzschlag-Modus empfiehlt ihn oder den Künstler dann nicht mehr."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В меню «Ещё» у трека выберите «Не нравится» — режим «Сердцебиение» перестанет советовать этот трек или исполнителя."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Şarkının “Diğer” menüsünde “Beğenmiyorum”u seçin; Kalp Atışı modu o şarkıyı veya sanatçıyı artık önermez."
+            "value": "Tippe im Menü „Mehr“ eines Songs auf „Gefällt mir nicht“. Der Song oder Künstler wird dann übersprungen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Más en una canción y toca No me gusta: el modo Latido dejará de recomendar esa canción o artista."
+            "value": "Abre Más en una canción y toca No me gusta: esa canción o artista se saltará a partir de entonces."
           }
         },
-        "pt": {
+        "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abra Mais em uma música e toque em Não gostei: o modo Batimento deixa de recomendar essa música ou artista."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apri Altro su un brano e tocca Non mi piace: la modalità Heartbeat non consiglierà più quel brano o artista."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在歌曲的「更多」裡點「不喜歡」，心動模式就不會再推薦這首歌或這位藝人。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "曲の「その他」で「好きじゃない」を選ぶと、ハートビートモードはその曲やアーティストをおすすめしなくなります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "곡의 ‘더보기’에서 ‘싫어요’를 누르면 하트비트 모드가 그 곡이나 아티스트를 더 이상 추천하지 않습니다."
+            "value": "Dans le menu Plus d’un titre, touchez « Je n’aime pas » : ce titre ou cet artiste sera désormais sauté."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buka menu lainnya pada lagu lalu pilih Tidak suka. Mode Heartbeat tidak akan merekomendasikan lagu atau artis itu lagi."
+            "value": "Buka menu lainnya pada lagu lalu pilih Tidak suka. Lagu atau artis itu akan dilewati mulai saat itu."
           }
         },
-        "vi": {
+        "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mở mục “Thêm” của bài hát và chọn “Không thích”. Chế độ Nhịp tim sẽ không đề xuất bài hay nghệ sĩ đó nữa."
+            "value": "Apri Altro su un brano e tocca Non mi piace: da quel momento il brano o l’artista verrà saltato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲の「その他」で「好きじゃない」を選ぶと、以後その曲やアーティストをスキップします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡의 ‘더보기’에서 ‘싫어요’를 누르면 이후 그 곡이나 아티스트를 건너뜁니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra Mais em uma música e toque em Não gostei: essa música ou artista passa a ser pulado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В меню «Ещё» у трека выберите «Не нравится» — этот трек или исполнитель будет пропускаться."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เปิด “เพิ่มเติม” ของเพลงแล้วเลือก “ไม่ชอบ” โหมดฮาร์ทบีตจะไม่แนะนำเพลงหรือศิลปินนั้นอีก"
+            "value": "เปิด “เพิ่มเติม” ของเพลงแล้วเลือก “ไม่ชอบ” จากนั้นเพลงหรือศิลปินนั้นจะถูกข้าม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarkının “Diğer” menüsünde “Beğenmiyorum”u seçin; o şarkı veya sanatçı bundan sonra atlanır."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở mục “Thêm” của bài hát và chọn “Không thích”. Từ đó bài hay nghệ sĩ ấy sẽ được bỏ qua."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在歌曲的「更多」裡點「不喜歡」，以後就會跳過這首歌或這位藝人。"
           }
         }
       }
@@ -103421,90 +103333,178 @@
         }
       }
     },
-    "心动模式不会再推荐它。": {
+    "心动模式始终按名单跳过，私人漫游和歌单播放是否跳过由播放设置里的开关决定。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heartbeat mode won't recommend it."
+            "value": "Always applies to Heartbeat. Private Radio and playlists follow the switch in Playback settings."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "心動模式不會再推薦它。"
+            "value": "心動模式一律按名單跳過，私人漫遊和歌單播放是否跳過由播放設定裡的開關決定。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ハートビートモードでおすすめされません。"
+            "value": "ハートビートには常に適用されます。プライベートラジオとプレイリストは再生設定のスイッチに従います。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "하트비트 모드에서 추천하지 않습니다."
+            "value": "하트비트에는 항상 적용됩니다. 프라이빗 라디오와 재생목록은 재생 설정의 스위치를 따릅니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El modo Latido no lo recomendará."
+            "value": "Siempre se aplica a Latido. La Radio privada y las playlists siguen el interruptor de los ajustes de reproducción."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "O modo Batimento não vai recomendar."
+            "value": "Sempre vale para o Batimento. A Rádio privada e as playlists seguem a opção nas configurações de reprodução."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le mode Coup de cœur ne le recommandera pas."
+            "value": "S’applique toujours à Coup de cœur. La Radio privée et les playlists suivent l’option des réglages de lecture."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Herzschlag-Modus empfiehlt das nicht mehr."
+            "value": "Gilt immer für Herzschlag. Für Privatradio und Playlists gilt der Schalter in den Wiedergabe-Einstellungen."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La modalità Heartbeat non lo consiglierà."
+            "value": "Vale sempre per Heartbeat. Radio privata e playlist seguono l'interruttore nelle impostazioni di riproduzione."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Режим «Сердцебиение» это не предложит."
+            "value": "Для «Сердцебиения» действует всегда. Для «Личного радио» и плейлистов — по переключателю в настройках воспроизведения."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kalp Atışı modu bunu önermez."
+            "value": "Kalp Atışı için her zaman geçerlidir. Özel Radyo ve çalma listeleri, Çalma ayarlarındaki anahtara uyar."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mode Heartbeat tidak akan merekomendasikannya."
+            "value": "Selalu berlaku untuk Heartbeat. Radio Pribadi dan playlist mengikuti tombol di setelan Pemutaran."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chế độ Nhịp tim sẽ không đề xuất nữa."
+            "value": "Luôn áp dụng cho Nhịp tim. Radio riêng và playlist theo công tắc trong cài đặt Phát nhạc."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "โหมดฮาร์ทบีตจะไม่แนะนำอีก"
+            "value": "ใช้กับโหมดฮาร์ทบีตเสมอ ส่วนวิทยุส่วนตัวและเพลย์ลิสต์เป็นไปตามสวิตช์ในการตั้งค่าการเล่น"
+          }
+        }
+      }
+    },
+    "心动模式始终按名单跳过，私人漫游和歌单播放是否跳过由播放设置里的开关决定；失效的条目会在 2 天后自动移出。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always applies to Heartbeat. Private Radio and playlists follow the switch in Playback settings. Expired items are removed after 2 days."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "心動模式一律按名單跳過，私人漫遊和歌單播放是否跳過由播放設定裡的開關決定；失效的項目會在 2 天後自動移出。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ハートビートには常に適用されます。プライベートラジオとプレイリストは再生設定のスイッチに従います。期限切れの項目は2日後に削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하트비트에는 항상 적용됩니다. 프라이빗 라디오와 재생목록은 재생 설정의 스위치를 따릅니다. 만료된 항목은 2일 후 삭제됩니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre se aplica a Latido. La Radio privada y las playlists siguen el interruptor de los ajustes de reproducción. Los caducados se quitan tras 2 días."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre vale para o Batimento. A Rádio privada e as playlists seguem a opção nas configurações de reprodução. Itens expirados saem após 2 dias."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’applique toujours à Coup de cœur. La Radio privée et les playlists suivent l’option des réglages de lecture. Les éléments expirés sont retirés après 2 jours."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gilt immer für Herzschlag. Für Privatradio und Playlists gilt der Schalter in den Wiedergabe-Einstellungen. Abgelaufenes wird nach 2 Tagen entfernt."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vale sempre per Heartbeat. Radio privata e playlist seguono l'interruttore nelle impostazioni di riproduzione. Le voci scadute vengono rimosse dopo 2 giorni."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для «Сердцебиения» действует всегда. Для «Личного радио» и плейлистов — по переключателю в настройках воспроизведения. Истёкшие удаляются через 2 дня."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalp Atışı için her zaman geçerlidir. Özel Radyo ve çalma listeleri, Çalma ayarlarındaki anahtara uyar. Süresi dolanlar 2 gün sonra kaldırılır."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selalu berlaku untuk Heartbeat. Radio Pribadi dan playlist mengikuti tombol di setelan Pemutaran. Item kedaluwarsa dihapus setelah 2 hari."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luôn áp dụng cho Nhịp tim. Radio riêng và playlist theo công tắc trong cài đặt Phát nhạc. Mục hết hạn được xóa sau 2 ngày."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้กับโหมดฮาร์ทบีตเสมอ ส่วนวิทยุส่วนตัวและเพลย์ลิสต์เป็นไปตามสวิตช์ในการตั้งค่าการเล่น รายการที่หมดอายุจะถูกลบหลัง 2 วัน"
           }
         }
       }
@@ -113437,90 +113437,90 @@
         }
       }
     },
-    "把手机靠近声源。NeriPlayer 正在放歌的话会先暂停，听完再继续。": {
+    "把手机靠近声源。NeriPlayer 正在放歌的话会先暂停。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold the phone close to the sound. If NeriPlayer is playing, it pauses while listening."
+            "value": "Hold the phone close to the sound. If NeriPlayer is playing, it pauses first."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把手機靠近聲源。NeriPlayer 正在播歌的話會先暫停，聽完再繼續。"
+            "value": "把手機靠近聲源。NeriPlayer 正在播歌的話會先暫停。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スマートフォンを音源に近づけてください。NeriPlayer で再生中の曲は、聴き取りの間だけ一時停止します。"
+            "value": "スマートフォンを音源に近づけてください。NeriPlayer で再生中の曲は、先に一時停止します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "휴대전화를 소리 나는 곳에 가까이 대세요. NeriPlayer에서 재생 중인 노래는 듣는 동안 일시정지됩니다."
+            "value": "휴대전화를 소리 나는 곳에 가까이 대세요. NeriPlayer에서 재생 중인 노래는 먼저 일시정지됩니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Acerca el teléfono al sonido. Si NeriPlayer está reproduciendo, se pausa mientras escucha."
+            "value": "Acerca el teléfono al sonido. Si NeriPlayer está reproduciendo, se pausa antes."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aproxime o telefone do som. Se o NeriPlayer estiver tocando, ele pausa enquanto ouve."
+            "value": "Aproxime o telefone do som. Se o NeriPlayer estiver tocando, ele pausa antes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Approchez le téléphone du son. Si NeriPlayer est en lecture, il se met en pause pendant l’écoute."
+            "value": "Approchez le téléphone du son. Si NeriPlayer est en lecture, il se met d’abord en pause."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte das Telefon nah an die Tonquelle. Spielt NeriPlayer gerade, pausiert die Wiedergabe beim Zuhören."
+            "value": "Halte das Telefon nah an die Tonquelle. Spielt NeriPlayer gerade, wird die Wiedergabe vorher pausiert."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avvicina il telefono al suono. Se NeriPlayer è in riproduzione, va in pausa durante l’ascolto."
+            "value": "Avvicina il telefono al suono. Se NeriPlayer è in riproduzione, va prima in pausa."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поднесите телефон ближе к звуку. Если NeriPlayer играет, на время прослушивания он встанет на паузу."
+            "value": "Поднесите телефон ближе к звуку. Если NeriPlayer играет, он сначала встанет на паузу."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Telefonu sese yaklaştırın. NeriPlayer çalıyorsa dinlerken duraklatılır."
+            "value": "Telefonu sese yaklaştırın. NeriPlayer çalıyorsa önce duraklatılır."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dekatkan ponsel ke sumber suara. Jika NeriPlayer sedang memutar, pemutaran dijeda selama mendengarkan."
+            "value": "Dekatkan ponsel ke sumber suara. Jika NeriPlayer sedang memutar, pemutaran dijeda dulu."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đưa điện thoại lại gần nguồn âm thanh. Nếu NeriPlayer đang phát, nhạc sẽ tạm dừng trong lúc nghe."
+            "value": "Đưa điện thoại lại gần nguồn âm thanh. Nếu NeriPlayer đang phát, nhạc sẽ tạm dừng trước."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ถือโทรศัพท์ไว้ใกล้เสียง หาก NeriPlayer กำลังเล่นอยู่ จะหยุดชั่วคราวระหว่างฟัง"
+            "value": "ถือโทรศัพท์ไว้ใกล้เสียง หาก NeriPlayer กำลังเล่นอยู่ จะหยุดชั่วคราวก่อน"
           }
         }
       }
@@ -124433,6 +124433,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "แสดงขณะเล่น"
+          }
+        }
+      }
+    },
+    "播放时跳过不喜欢的歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip disliked songs when playing"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放時跳過不喜歡的歌"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好きじゃない曲をスキップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생할 때 싫어요 곡 건너뛰기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saltar lo que no te gusta"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pular músicas de que não gosto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauter les titres non aimés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesperrte Songs überspringen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salta i brani non graditi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропускать нелюбимые треки"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beğenilmeyen şarkıları atla"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lewati lagu yang tidak disukai"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ qua bài không thích khi phát"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้ามเพลงที่ไม่ชอบขณะเล่น"
           }
         }
       }
@@ -190061,6 +190149,94 @@
         }
       }
     },
+    "私人漫游不放名单里的歌，歌单播放轮到时跳过。自己点的歌照常播放。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Private Radio and playlists. Songs you tap still play."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "私人漫遊不放名單裡的歌，歌單播放輪到時跳過。自己點的歌照常播放。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プライベートラジオとプレイリストが対象です。自分で選んだ曲は再生します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프라이빗 라디오와 재생목록에 적용됩니다. 직접 누른 곡은 재생됩니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Radio privada y playlists. Lo que toques sonará igual."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na Rádio privada e em playlists. As que você escolher tocam mesmo assim."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour la Radio privée et les playlists. Un titre touché est toujours lu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Privatradio und Playlists. Angetippte Songs spielen trotzdem."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per Radio privata e playlist. I brani che tocchi vengono riprodotti lo stesso."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для «Личного радио» и плейлистов. Выбранные вами треки играют всегда."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özel Radyo ve çalma listeleri için. Dokunduğunuz şarkılar yine çalar."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untuk Radio Pribadi dan playlist. Lagu yang Anda ketuk tetap diputar."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho Radio riêng và playlist. Bài bạn chạm vào vẫn phát."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้กับวิทยุส่วนตัวและเพลย์ลิสต์ เพลงที่คุณแตะเองจะเล่นตามปกติ"
+          }
+        }
+      }
+    },
     "私人雷达": {
       "localizations": {
         "en": {
@@ -190589,6 +190765,94 @@
         }
       }
     },
+    "移出名单之前一直跳过。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is skipped until you remove it."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移出名單之前一直跳過。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リストから外すまでスキップします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록에서 뺄 때까지 건너뜁니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se salta hasta que lo quites."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulado até você remover."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauté tant que vous ne le retirez pas."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird übersprungen, bis du es entfernst."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viene saltato finché non lo rimuovi."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропускается, пока вы не уберёте из списка."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siz kaldırana kadar atlanır."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dilewati sampai Anda menghapusnya."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ qua cho đến khi bạn xóa khỏi danh sách."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "จะข้ามไปจนกว่าคุณจะนำออก"
+          }
+        }
+      }
+    },
     "移出名单？": {
       "localizations": {
         "en": {
@@ -190677,90 +190941,90 @@
         }
       }
     },
-    "移出后，心动模式可能会重新推荐它们。": {
+    "移出后，这些歌可能会重新被推荐和播放。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heartbeat mode may recommend them again."
+            "value": "They may be played or recommended again."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移出後，心動模式可能會重新推薦它們。"
+            "value": "移出後，這些歌可能會重新被推薦和播放。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ハートビートモードで再びおすすめされる可能性があります。"
+            "value": "再び再生やおすすめの対象になります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "하트비트 모드에서 다시 추천될 수 있습니다."
+            "value": "다시 재생되거나 추천될 수 있습니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El modo Latido podría recomendarlos otra vez."
+            "value": "Podrán sonar y recomendarse otra vez."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "O modo Batimento pode recomendá-los de novo."
+            "value": "Eles podem tocar e ser recomendados de novo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le mode Coup de cœur pourra les recommander à nouveau."
+            "value": "Ils pourront être lus et recommandés à nouveau."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Herzschlag-Modus kann sie wieder empfehlen."
+            "value": "Sie können wieder gespielt und empfohlen werden."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La modalità Heartbeat potrebbe consigliarli di nuovo."
+            "value": "Potranno essere riprodotti e consigliati di nuovo."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Режим «Сердцебиение» снова сможет их советовать."
+            "value": "Их снова можно будет услышать в рекомендациях и при воспроизведении."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kalp Atışı modu bunları yeniden önerebilir."
+            "value": "Yeniden çalınabilir ve önerilebilirler."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mode Heartbeat bisa merekomendasikannya lagi."
+            "value": "Item ini bisa diputar dan direkomendasikan lagi."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chế độ Nhịp tim có thể đề xuất lại."
+            "value": "Các mục này có thể được phát và đề xuất lại."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "โหมดฮาร์ทบีตอาจแนะนำรายการเหล่านี้อีก"
+            "value": "รายการเหล่านี้อาจถูกเล่นหรือแนะนำอีก"
           }
         }
       }
@@ -222760,6 +223024,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "รายการนี้ใช้ไม่ได้แล้ว"
+          }
+        }
+      }
+    },
+    "这次取到的歌都在不喜欢名单里，换个模式试试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every song found is on your disliked list. Try another mode."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這次取得的歌都在不喜歡名單裡，換個模式試試"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "見つかった曲はすべて「好きじゃないリスト」にあります。別のモードをお試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "찾은 곡이 모두 싫어요 목록에 있습니다. 다른 모드를 선택해 보세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo encontrado está en tu lista de no me gusta. Prueba otro modo."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tudo o que foi encontrado está na sua lista de não gostei. Tente outro modo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les titres trouvés sont dans votre liste « Je n’aime pas ». Essayez un autre mode."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle gefundenen Songs stehen auf deiner Sperrliste. Versuch einen anderen Modus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i brani trovati sono nella lista non graditi. Prova un'altra modalità."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все найденные треки в списке «Не нравится». Попробуйте другой режим."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulunan tüm şarkılar beğenilmeyenler listenizde. Başka bir mod deneyin."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semua lagu yang ditemukan ada di daftar tidak disukai. Coba mode lain."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi bài tìm được đều nằm trong danh sách không thích. Hãy thử chế độ khác."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพลงที่พบอยู่ในรายการที่ไม่ชอบทั้งหมด ลองโหมดอื่น"
           }
         }
       }

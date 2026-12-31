@@ -233,6 +233,10 @@ class NowPlayingLyricsResolutionTest {
         assertEquals("ordinary", resolveBackgroundTranslated(
             inputs, NowPlayingBackgroundRawLyrics(null, "[00:01.00]ordinary", null), sources
         ).single().text)
+        listOf(null, collapsed).forEach { stored ->
+            val raw = NowPlayingBackgroundRawLyrics(null, stored, null)
+            assertTrue(resolveBackgroundTranslated(inputs, raw, sources, hasOriginal = false).isEmpty())
+        }
     }
 
     @Test

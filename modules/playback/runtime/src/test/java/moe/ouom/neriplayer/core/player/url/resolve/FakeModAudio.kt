@@ -23,6 +23,7 @@ internal class FakeModAudio : ModAudioProvider {
 
     override val revision = 0
     override var changesLyrics = false
+    var lyricsForSilence: String? = null
     val requests = mutableListOf<ModUrlRequest>()
     var offline = false
 
@@ -55,6 +56,6 @@ internal class FakeModAudio : ModAudioProvider {
     override suspend fun lyrics(song: SongItem): ModLyrics? = null
     override suspend fun changeLyrics(song: SongItem, kind: ModLyricKind, text: String): String? {
         lyricTexts += text
-        return text.replace("spam", "")
+        return text.ifEmpty { lyricsForSilence ?: "" }.replace("spam", "")
     }
 }

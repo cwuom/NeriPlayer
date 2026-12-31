@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.decoder.SimpleDecoderOutputBuffer
 import java.io.Closeable
+import java.io.IOException
 import java.nio.ByteBuffer
 
 /**
@@ -15,7 +16,12 @@ import java.nio.ByteBuffer
  */
 @UnstableApi
 class OfflineFfmpegDecoder(format: Format) : Closeable {
-    private val decoder = FfmpegAudioDecoder(format, 1, 1, INITIAL_INPUT_BYTES, false)
+    // Media3 的解码异常不是 IOException，原样抛出去没有人接得住
+    private val decoder = try {
+        FfmpegAudioDecoder(format, 1, 1, INITIAL_INPUT_BYTES, false)
+    } catch (error: FfmpegDecoderException) {
+        throw IOException("FFmpeg decoder could not be opened", error)
+    }
     private val input = DecoderInputBuffer(
         DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_DIRECT,
         FfmpegLibrary.getInputBufferPaddingSize()
@@ -39,7 +45,7 @@ class OfflineFfmpegDecoder(format: Format) : Closeable {
         packet.position(0)
         packet.limit(size)
         output.clear()
-        decoder.decode(input, output, false)?.let { throw it }
+        decoder.decode(input, output, false)?.let { throw IOException("FFmpeg decoder failed", it) }
         return output.data.takeUnless { output.shouldBeSkipped }
     }
 

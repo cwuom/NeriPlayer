@@ -136,12 +136,14 @@ private fun shouldWaitForPlaybackMediaUrl(url: String?): Boolean = url.isNullOrB
 private fun isYouTubeMusicMediaUri(uri: String?): Boolean =
     uri?.let(::extractYouTubeMusicVideoId) != null
 
+/** 没读到原文时不取在线翻译，只有翻译的结果会盖掉页面上已有的原文 */
 internal suspend fun resolveBackgroundTranslated(
     inputs: NowPlayingLyricsBackgroundInputs,
     raw: NowPlayingBackgroundRawLyrics,
-    sources: NowPlayingLyricsSources
+    sources: NowPlayingLyricsSources,
+    hasOriginal: Boolean = true
 ): List<LyricEntry> = try {
-    resolveBackgroundTranslatedUnchecked(inputs, raw, sources)
+    resolveBackgroundTranslatedUnchecked(inputs, raw, sources, hasOriginal)
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (error: Exception) {
@@ -152,13 +154,14 @@ internal suspend fun resolveBackgroundTranslated(
 private suspend fun resolveBackgroundTranslatedUnchecked(
     inputs: NowPlayingLyricsBackgroundInputs,
     raw: NowPlayingBackgroundRawLyrics,
-    sources: NowPlayingLyricsSources
+    sources: NowPlayingLyricsSources,
+    hasOriginal: Boolean
 ): List<LyricEntry> {
     inputs.song.confirmedLyricFor(ManagedLyricVariant.TRANSLATED)?.let { return parseAvailableLyric(it) }
     val localText = localTranslatedLyric(inputs)
     if (localText != null) return parsePlaybackLyricTimeline(localText)
-    raw.translated?.let { return resolveRawTranslation(it, inputs.song, sources) }
-    return readOnlineTranslationUnlessLocal(inputs, sources)
+    raw.translated?.let { return resolveRawTranslation(it, inputs.song.takeIf { hasOriginal }, sources) }
+    return if (hasOriginal) readOnlineTranslationUnlessLocal(inputs, sources) else emptyList()
 }
 
 private fun localTranslatedLyric(inputs: NowPlayingLyricsBackgroundInputs): String? {

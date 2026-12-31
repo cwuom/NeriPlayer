@@ -89,9 +89,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -319,6 +320,11 @@ fun LocalPlaylistDetailScreen(
         .takeIf { it.playlistId == playlistId }
         ?: LocalMetadataProcessingState()
     LaunchedEffect(playlistId) { vm.start(playlistId) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!offlineMode && AppContainer.isInitialized()) {
+            AppContainer.launchPlaylistSourceSync { requestPlaylistEnterAutoSync(playlistId) }
+        }
+    }
 
     // 保存最新的歌单数据, 用于在Screen销毁时更新使用记录
     var latestPlaylist by remember { mutableStateOf<moe.ouom.neriplayer.data.model.playlist.LocalPlaylist?>(null) }
@@ -924,11 +930,7 @@ fun LocalPlaylistDetailScreen(
             }
 
             fun playPlaylist(shuffle: Boolean) {
-                val startIndex = resolvePlaylistPlaybackStartIndex(
-                    songCount = tabSongs.size,
-                    shuffleEnabled = shuffle,
-                    randomIndex = if (tabSongs.isEmpty()) 0 else Random.nextInt(tabSongs.size)
-                )
+                val startIndex = resolvePlaylistPlaybackStartIndex(tabSongs, shuffle)
                 if (startIndex < 0) return
                 PlayerManager.setShuffle(shuffle)
                 onSongClick(tabSongs, startIndex)

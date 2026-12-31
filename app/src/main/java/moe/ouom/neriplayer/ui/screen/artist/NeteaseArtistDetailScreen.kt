@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.remember
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.haptic.HapticFilledIconButton
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
@@ -279,7 +280,7 @@ internal fun NeteaseArtistDetailContent(
                         offlineMode = offlineMode,
                         onToggleFollow = onToggleFollow,
                         onPlayTopSongs = if (ui.songs.isNotEmpty()) {
-                            { onSongClick(ui.songs, 0) }
+                            { onSongClick(ui.songs, playAllStartIndex(ui.songs, shuffled = false)) }
                         } else {
                             null
                         }

@@ -114,13 +114,13 @@ NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik 
   Mevcut sözlere her kelimenin söylenme zamanını ekler: Mandarin, Kantonca, Japonca ve İngilizce. JamendoLyrics'teki 20 İngilizce şarkıda tek model `nla-t-v2` ile kelime başlangıcının ortanca hatası 0,045 s'dir ve kelimelerin %94,7'si 0,3 s içindedir (şarkıların 6'sı ayar için kullanılmıştır)<br>
   [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
 - **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
-  Karaoke modunun iki modeli, akış zamanlaması, CPU ve NPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
+  Karaoke modunun iki modeli, akış zamanlaması, CPU, NPU ve GPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
   [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-- **Yapay zeka destekli geliştirmede test güvenilirliği (NeriGuard)**<br>
-  Bir değişikliğin testleri zayıflatıp zayıflatmadığını ve bir düzeltmenin kanıtı olup olmadığını denetler: testlerin iki sürümünü karşılaştırır ve her birini diğer sürümün kodunda çalıştırır<br>
+- **Kalite kontrolleri ve NeriGuard**<br>
+  NeriPlayer modül sınırlarını, kod karmaşıklığını ve test kapsamını denetler. Bağımsız bir araç olan NeriGuard, zayıflatılan testleri ve gevşetilen kuralları işaretler. Ayrıca her sürümün testlerini diğer sürümün kodunda çalıştırır. Birim testleriyle birlikte incelenen 262 düzeltmenin 160'ında (%61) testler, PR başlığında belirtilen sorunu eski kodda yeniden üretti. Diğer düzeltmeler de doğru olabilir.<br>
   [Belge](./docs/research/test-integrity_EN.md) · [Kod ve veriler](https://github.com/cwuom/NeriGuard)
 
-Diğer belgeler: [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
+Diğer belgeler: [Android mod sistemi (MOD)](./docs/research/mod-system_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
 
 **Atıf**: projeye atıf için depo kökündeki [`CITATION.cff`](./CITATION.cff) dosyasını kullanın. Söz hizalama veya vokal ayırma yöntemini ya da modellerini kullanırsanız yukarıdaki ilgili DOI'ye de atıf yapın. Hazır BibTeX kayıtları [atıf bölümündedir](./docs/research/README_EN.md#how-to-cite).
 
@@ -374,7 +374,7 @@ Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun
 
 Başkasının yazdığı modu kurmak üç adımdır: **Ayarlar → Modlar** sayfasını açın, dosyadan veya bağlantıdan yüklemeyi seçin, istediği izinlere bakıp kurun.
 
-Sekiz mod açıkken uygulamanın açılışında ölçülebilir bir yavaşlama görülmedi; kullanılmayan modlar süreç tutmaz. Kullanım için [kılavuza](./docs/user-guide_TR.md#modları-kullanma), kendi modunuzu yazmak için [geliştirici belgelerine](./docs/mod/README_EN.md) (İngilizce) bakın.
+Android 15 emülatöründe hata ayıklama sürümüyle 14 çift soğuk başlatma testi yapıldı. Her çiftte sekiz mod bir kez açık, bir kez kapalıydı. Modlar açıkken ana iş parçacığının CPU süresinde ölçülebilir bir artış görülmedi. Ölçüm yöntemi ve mod sürecinin ne zaman sonlandığı [teknik belgede](./docs/research/mod-system_EN.md) (İngilizce) anlatılıyor. Kullanım için [kılavuza](./docs/user-guide_TR.md#modları-kullanma), kendi modunuzu yazmak için [geliştirici belgelerine](./docs/mod/README_EN.md) (İngilizce) bakın.
 
 ### Ve dahası
 

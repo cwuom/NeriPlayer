@@ -141,15 +141,26 @@ class LocalLibraryRefresher internal constructor(
     suspend fun refresh(): LocalLibraryRefreshResult = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
             val snapshot = LocalLibraryRefreshSnapshot(store)
-            val sources = recordMutex.withLock { snapshot.read() }.sources.filter(::isReadable)
-            if (sources.isEmpty() || !playlists().awaitInitialized()) return@withLock LocalLibraryRefreshResult()
+            val (sources, unavailable) = recordMutex.withLock { snapshot.read() }.sources.partition(::isReadable)
+            if (sources.isEmpty()) return@withLock LocalLibraryRefreshResult()
+            val repository = playlists()
+            if (!repository.awaitInitialized()) return@withLock LocalLibraryRefreshResult()
+            val mediaStore = LocalLibraryMediaStoreRefresh(repository, storage)
             val probe = LocalLibraryFileProbe(storage, knownVolumes = rememberMountedVolumes(snapshot))
-            val seen = HashSet<String>()
+            val seen = unavailable.flatMapTo(HashSet()) { it.files.keys }
             var result = LocalLibraryRefreshResult()
-            sources.forEach { source ->
-                val changes = refreshSource(source.treeUri, probe, seen, snapshot) ?: return@forEach
+            var completed = false
+            for (source in sources) {
+                val changes = refreshSource(source, probe, seen, snapshot, mediaStore)
+                if (changes == null) {
+                    // 扫描失败时沿用这个来源的旧清单，不影响其他来源确认删除
+                    seen += source.files.keys
+                    continue
+                }
+                completed = true
                 result = result.copy(added = result.added + changes.added, updated = result.updated + changes.updated)
             }
+            if (!completed) return@withLock result
             result.copy(removed = removeMissingEntries(seen, probe)).also { refreshed ->
                 if (refreshed != LocalLibraryRefreshResult()) NPLogger.i(TAG, "本地音乐自动刷新: $refreshed")
             }
@@ -178,17 +189,39 @@ class LocalLibraryRefresher internal constructor(
 
     /** 扫描或写入失败时返回空，这个来源保留原来的记录，下次再试 */
     private suspend fun refreshSource(
-        treeUri: String?,
+        source: LocalLibrarySource,
         probe: LocalLibraryFileProbe,
         seen: MutableSet<String>,
-        snapshot: LocalLibraryRefreshSnapshot
+        snapshot: LocalLibraryRefreshSnapshot,
+        mediaStore: LocalLibraryMediaStoreRefresh
     ): LocalLibraryRefreshResult? = try {
+        val treeUri = source.treeUri
         val observer = recordMutex.withLock { snapshot.observer(treeUri) }
-        val scanned = sourceScan.scan(treeUri, observer)
-        if (scanned.completed) {
+        val candidates = HashMap<String, SongItem>()
+        val scanned = sourceScan.scan(treeUri) { songs ->
+            candidates.putAll(mediaStore.candidates(songs))
+            observer.select(songs)
+        }
+        if (scanned.completed && isReadable(source)) {
+            if (scanned.failedCount > 0) seen += source.files.keys
             seen += observer.files.keys
+            val replacements = mediaStore.readable(candidates)
+            val repaired = if (replacements.isEmpty()) emptyMap() else commit(snapshot) { state ->
+                if (state.sources.none { it.treeUri == treeUri }) return@commit emptyMap()
+                // 歌单换号后可能来不及导入新文件，重启时旧编号加相同修改时间会被当成用户跳过的文件
+                val reused = mediaStore.reusedReferences(replacements, scanned.songs, state.knownFiles(treeUri))
+                if (reused.isNotEmpty()) snapshot.write(state.withoutFiles(reused))
+                mediaStore.apply(replacements)
+            }
+            if (scanned.failedCount == 0 && replacements.size > repaired.size) {
+                val known = recordMutex.withLock { snapshot.read() }.knownFiles(treeUri)
+                mediaStore.noteBlockedRows(source, known, replacements, repaired, probe)
+            }
             val unread = refreshModifiedSongs(treeUri, observer.files, scanned.songs, probe, snapshot)
-            commitChanges(treeUri, observer.files, scanned.songs, unread, snapshot)
+            // 未完成换号的地址不能提前写回，否则中断后第一次部分扫描就会把旧编号重新记为已知
+            val pending = candidates.mapNotNullTo(HashSet()) { (path, song) -> song.mediaUri.takeUnless { path in repaired } }
+            val observed = if (pending.isEmpty()) observer.files else observer.files - pending
+            commitChanges(source, observed, scanned, unread, snapshot, repaired, probe)
         } else {
             null
         }
@@ -219,22 +252,28 @@ class LocalLibraryRefresher internal constructor(
 
     /** 扫描期间用户可能导入或移除了歌曲，提交前按最新的歌单和记录重新对照 */
     private suspend fun commitChanges(
-        treeUri: String?,
+        source: LocalLibrarySource,
         observed: LocalLibraryFiles,
-        scannedSongs: List<SongItem>,
+        scanned: LocalAudioImportResult,
         unread: Set<String>,
-        snapshot: LocalLibraryRefreshSnapshot
+        snapshot: LocalLibraryRefreshSnapshot,
+        repaired: Map<String, String>,
+        probe: LocalLibraryFileProbe
     ): LocalLibraryRefreshResult = commit(snapshot) { state ->
+        val treeUri = source.treeUri
         // 扫描期间这个来源所在的文件夹被移除了，结果作废，写回去会让它继续被扫描
         if (state.sources.none { it.treeUri == treeUri }) return@commit LocalLibraryRefreshResult()
-        if (scannedSongs.isEmpty()) {
+        if (scanned.songs.isEmpty()) {
             val previous = state.filesOf(treeUri)
             if (observed.any { (key, modified) -> previous[key] != modified }) {
                 snapshot.write(state.withSource(LocalLibrarySource(treeUri, previous + observed)))
             }
-            return@commit LocalLibraryRefreshResult()
+            return@commit LocalLibraryRefreshResult(updated = repaired.size)
         }
-        val diff = diffLocalLibrary(state.knownFiles(treeUri), observed, scannedSongs, libraryEntries())
+        val known = state.knownFiles(treeUri)
+        val baseline = if (repaired.isEmpty()) known else known - repaired.values
+        val diff = diffLocalLibrary(baseline, observed, scanned.songs, libraryEntries())
+            .confirmMoves(source, probe, complete = scanned.failedCount == 0, known = known)
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
         val incoming = state.withoutRemovedFolders(diff.additions.filterNot(isManagedDownload))
         val added = if (incoming.isEmpty()) 0 else {
@@ -244,10 +283,12 @@ class LocalLibraryRefresher internal constructor(
         playlists().applySongMetadataUpdates(diff.moves.map(::moveUpdate))
         // 没读到标签的文件保留旧的修改时间，下次仍会重试
         val vacated = diff.moves.flatMapTo(HashSet()) { libraryKeysOf(it.entry) } - observed.keys
+        val confirmed = observed - (unread + diff.deferred)
         val recorded = state.withoutFiles(vacated)
-            .let { it.withSource(LocalLibrarySource(treeUri, it.filesOf(treeUri) + (observed - unread))) }
+            .let { it.withSource(LocalLibrarySource(treeUri, it.filesOf(treeUri) + confirmed)) }
         if (recorded != state) snapshot.write(recorded)
-        LocalLibraryRefreshResult(added = added, updated = (diff.modified.keys - unread).size + diff.moves.size)
+        val updated = (diff.modified.keys - unread) + repaired.keys
+        LocalLibraryRefreshResult(added = added, updated = updated.size + diff.moves.size)
     }
 
     private fun moveUpdate(move: LocalLibraryMove): SongMetadataUpdate {

@@ -58,7 +58,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 internal fun KaraokePerformanceCard(
     state: KaraokeUiState,
     onChange: ((KaraokeSettings) -> KaraokeSettings) -> Unit,
-    npuActions: KaraokeNpuActions
+    acceleratorActions: KaraokeAcceleratorActions
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val mode = state.settings.performanceMode
@@ -74,7 +74,7 @@ internal fun KaraokePerformanceCard(
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
                 KaraokeModeDescription(mode, state.advice)
-                KaraokeComputeSection(state, { compute -> onChange { it.copy(compute = compute) } }, npuActions)
+                KaraokeComputeSection(state, { compute -> onChange { it.copy(compute = compute) } }, acceleratorActions)
                 KaraokeLiveStats(state)
                 KaraokeReuseSwitch(state.settings.reuseResults) { reuse -> onChange { it.copy(reuseResults = reuse) } }
                 if (mode == KaraokePerformanceMode.CUSTOM) {
@@ -118,14 +118,12 @@ private fun KaraokePerformanceHeader(state: KaraokeUiState, expanded: Boolean, o
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = if (state.npu.active) {
-                    stringResource(CoreCommonR.string.karaoke_tuning_summary_npu, tuning.overlapPercent, tuning.cpuBudgetPercent)
-                } else {
-                    stringResource(
-                        CoreCommonR.string.karaoke_tuning_summary,
-                        tuning.threads, tuning.overlapPercent, tuning.cpuBudgetPercent
-                    )
-                },
+                text = state.activeAccelerator?.let {
+                    stringResource(it.texts.tuningSummary, tuning.overlapPercent, tuning.cpuBudgetPercent)
+                } ?: stringResource(
+                    CoreCommonR.string.karaoke_tuning_summary,
+                    tuning.threads, tuning.overlapPercent, tuning.cpuBudgetPercent
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
@@ -110,7 +109,7 @@ import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -329,11 +328,7 @@ fun BiliPlaylistDetailScreen(
     )
     fun playBiliPlaylist(shuffle: Boolean) {
         if (vm.uiState.value.error != null) return
-        val startIndex = resolvePlaylistPlaybackStartIndex(
-            songCount = ui.videos.size,
-            shuffleEnabled = shuffle,
-            randomIndex = if (ui.videos.isEmpty()) 0 else Random.nextInt(ui.videos.size)
-        )
+        val startIndex = resolvePlaylistPlaybackStartIndex(ui.videos.map(BiliVideoItem::toSongItem), shuffle)
         if (startIndex < 0) return
         PlayerManager.setShuffle(shuffle)
         onPlayAudio(ui.videos, startIndex)
@@ -429,7 +424,7 @@ fun BiliPlaylistDetailScreen(
                                 )
                             }
 
-                            PlaylistToolActions(remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                            PlaylistDownloadAction(chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                             ModSubjectActions((ui.header ?: playlist).modSubject())
                         },
                         windowInsets = WindowInsets.statusBars,

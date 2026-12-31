@@ -62,7 +62,7 @@ internal fun KaraokeSheet(controller: KaraokeController, state: KaraokeUiState, 
     // 打开面板时顺便看看有没有新模型；已有清单时连不上网也不提示
     LaunchedEffect(Unit) { controller.refreshCatalog() }
     val actions = rememberKaraokeModelActions(controller, thenEnable = { !state.ready })
-    val npuActions = KaraokeNpuActions(controller::installNpu, controller::cancelInstall, controller::retryNpu)
+    val acceleratorActions = KaraokeAcceleratorActions(controller::installAccelerator, controller::cancelInstall, controller::retryAccelerator)
     DensityScaledModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -80,14 +80,14 @@ internal fun KaraokeSheet(controller: KaraokeController, state: KaraokeUiState, 
             KaraokeHero(state) { controller.setEnabled(it) }
             if (state.ready) {
                 KaraokeMixer(state, controller::updateSettings)
-                KaraokePerformanceCard(state, controller::updateSettings, npuActions)
+                KaraokePerformanceCard(state, controller::updateSettings, acceleratorActions)
                 KaraokeModelsCard(state, actions)
             } else {
                 KaraokeSetupCard(
                     state = state,
                     actions = actions,
                     onSelectCompute = { compute -> controller.updateSettings { it.copy(compute = compute) } },
-                    onRetryNpu = controller::retryNpu
+                    onRetryAccelerator = controller::retryAccelerator
                 )
             }
         }
@@ -147,7 +147,7 @@ private fun KaraokeHero(state: KaraokeUiState, onEnabledChange: (Boolean) -> Uni
                 context.performHapticFeedback(HapticFeedbackEffect.Click)
                 onEnabledChange(it)
             },
-            // NPU 中途用不了、又没有 CPU 版时模型不再可用，但仍要能关掉
+            // 加速处理器中途用不了、又没有 CPU 版时模型不再可用，但仍要能关掉
             enabled = (state.ready || state.enabled) && state.advice?.supported != false
         )
     }

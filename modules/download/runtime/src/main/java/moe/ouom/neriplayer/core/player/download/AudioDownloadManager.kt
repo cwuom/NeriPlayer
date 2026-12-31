@@ -331,6 +331,13 @@ object AudioDownloadManager {
         sourceContext = sourceContext
     )
 
+    suspend fun resolveLocalWriteUri(
+        context: Context,
+        song: SongItem,
+        rawLocalReference: String,
+        sourceContext: ResolvedLocalMediaSource?
+    ): String? = playbackCoordinator.resolveLocalWriteUri(context, song, rawLocalReference, sourceContext)
+
     suspend fun resolvePermittedLocalPlayback(
         context: Context,
         song: SongItem,

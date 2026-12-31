@@ -16,6 +16,7 @@ import kotlinx.coroutines.plus
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.kmp.app.CredentialVault
+import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.LibraryStore
@@ -46,7 +47,7 @@ import moe.ouom.neriplayer.mod.source.syncs
 
 /** 把应用里现成的能力接到模组系统上。这里不读盘也不启动任何模组，等 [Mods.start] */
 internal fun createMods(
-    config: ModsConfig, vault: CredentialVault, scope: CoroutineScope, main: CoroutineDispatcher, player: PlayerController, library: LibraryStore,
+    config: ModsConfig, vault: CredentialVault, scope: CoroutineScope, main: CoroutineDispatcher, player: PlayerController, dislikes: PlaybackDislikes, library: LibraryStore,
     listening: ListeningStore, collections: CollectionStore,
     insights: SongInsights, netease: NeteaseApi, lyricTexts: suspend (Song) -> LyricTexts, edits: LibraryEdits, accounts: (SongBridge) -> List<HostAccount>
 ): Mods {
@@ -97,12 +98,12 @@ internal fun createMods(
     val sounds = ModSounds(audio, files, songs, now) { if (onCellular()) ModQualityUse.Cellular else ModQualityUse.Stream }
     host.limitOf = sounds::limit
     val lines = ModLyricLines(manager, player, songs, main, ui)
-    val questions = HostQuestions(manager, playback, player, songs, lines, facts, main)
+    val questions = HostQuestions(manager, playback, player, songs, lines, facts, main, dislikes)
     val deeds = ModSourceDeeds(manager, songs, screen, sounds, work, ui) { place ->
         val current = if (onCellular()) ModQualityPlace.CELLULAR else ModQualityPlace.WIFI
         if (place == current) ui.launch { player.qualityChanged(Platform.MOD) }
     }
-    radio = ModRadioStation(manager, songs, player, ui) { modId, error -> deeds.failed(modId, "radio", error, error.stationNotice) }
+    radio = ModRadioStation(manager, songs, player, dislikes, ui) { modId, error -> deeds.failed(modId, "radio", error, error.stationNotice) }
     val likes = ModLikes(manager, HostFavorites(library, songs, edits), now) { modId, error -> deeds.failed(modId, "like", error, ModNoticeKind.NOT_LIKED) }
     val authoring = ModAuthoring(readAsset) { config.language }
     return Mods(
@@ -113,7 +114,7 @@ internal fun createMods(
         // 播放器只在主线程上碰
         ui.launch { player.gate = HostGate(playback, songs, screen, facts, sounds::limit) }
         ears.start()
-        work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main, ModPlays(manager)).follow() }
+        work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main, ModPlays(manager), dislikes).follow() }
         work.launch { likes.keep(player.state.map { it.song }.distinctUntilChangedBy { it?.key }.map { it?.let(songs::item) }, screen.isShown) }
         work.launch { followNotes(player, sounds, screen) { manager.find(it)?.manifest?.name.orEmpty() } }
         work.launch { questions.follow() }

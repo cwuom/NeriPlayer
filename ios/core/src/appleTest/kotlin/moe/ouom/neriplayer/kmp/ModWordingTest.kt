@@ -39,6 +39,20 @@ internal class ModWordingTest : ModTestCase() {
         )
     }
 
+    /** 不喜欢名单的说法 iOS 和安卓不完全一样，模组照样能改 */
+    @Test
+    fun wordsThatDifferFromAndroidCanBeChangedToo() = withTexts(
+        "'zh', { heartbeat_dislike_released_song: '%1\$s 回来了（%2\$d）', heartbeat_dislike_released_artist: '%3\$s 回来了（%1\$s，%2\$d）', heartbeat_dislike_hero_date_body: '到 %1\$s' }"
+    ) {
+        until("the words are changed") { scene.texts.size == 3 }
+        assertEquals(
+            mapOf(
+                "「%@」已跳过 %d 次，这次照常播放" to "%1\$@ 回来了（%2\$d）", "%@ 的歌已跳过 %d 次，这次照常播放「%@」" to "%3\$@ 回来了（%1\$@，%2\$d）",
+                "%@ 后不再跳过" to "到 %1\$@"
+            ), scene.texts
+        )
+    }
+
     /** 取消、允许这些词在授权页面上也有，换掉它们能骗人点错 */
     @Test
     fun wordsOfTheMessagesAboutModsStayAsTheyAre() = withTexts(

@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.playback.visual
 
 import kotlinx.coroutines.Job
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
+import moe.ouom.neriplayer.core.player.queue.policy.QueueSkips
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.SongIdentityLookup
@@ -42,15 +44,16 @@ internal fun nowPlayingBlurNeighborSongs(
     queue: List<SongItem>,
     currentSong: SongItem?,
     coverUrl: String?,
-    job: Job? = null
+    job: Job? = null,
+    skips: QueueSkips = queueSkipsIn(queue)
 ): List<SongItem> {
     if (currentSong == null || !isRemoteImageSource(coverUrl)) return emptyList()
     val currentIndex = SongIdentityLookup.forSong(currentSong).firstIndexIn(queue, job)
     if (currentIndex < 0) return emptyList()
     return listOfNotNull(
-        queue.getOrNull(currentIndex - 1),
-        queue.getOrNull(currentIndex + 1)
-    )
+        (currentIndex - 1 downTo 0).firstOrNull { !skips(it) },
+        (currentIndex + 1..queue.lastIndex).firstOrNull { !skips(it) }
+    ).map(queue::get)
 }
 
 internal fun nowPlayingBlurNeighborCover(

@@ -41,7 +41,8 @@ struct NeriHeard {
 
     SongSession song;
     std::vector<float> mono;
-    mutable std::vector<float> block;
+    /** 每个模型一块，它们各在各的线程上 */
+    std::vector<std::vector<float>> blocks;
 };
 
 NeriReadings *neri_readings_open(const uint8_t *data, size_t size) {
@@ -76,34 +77,47 @@ NeriHeard *neri_heard_create(int sampleRate) {
 
 void neri_heard_destroy(NeriHeard *heard) { delete heard; }
 
+bool neri_heard_begin(NeriHeard *heard, int listeners) {
+    if (!heard->song.listenEarly(listeners)) return false;
+    heard->blocks.resize(static_cast<size_t>(listeners));
+    return true;
+}
+
 void neri_heard_push(NeriHeard *heard, const float *stereo, int frames) {
     heard->mono.resize(static_cast<size_t>(frames));
     for (int frame = 0; frame < frames; ++frame) heard->mono[frame] = (stereo[2 * frame] + stereo[2 * frame + 1]) * 0.5f;
     heard->song.push(heard->mono.data(), frames);
 }
 
-int neri_heard_finish(NeriHeard *heard, int listeners) { return heard->song.finishAudio(listeners); }
+int neri_heard_finish(NeriHeard *heard) { return heard->song.finishAudio(heard->song.listeners()); }
 
-bool neri_heard_window(const NeriHeard *heard, int index, uint16_t *out) {
+int neri_heard_next(NeriHeard *heard, int listener) {
+    static_assert(kNeriHeardWait == kWaitForAudio && kNeriHeardDone == kHeardEverything);
+    return heard->song.nextWindow(listener);
+}
+
+bool neri_heard_window(NeriHeard *heard, int listener, int index, uint16_t *out) {
     static_assert(kNeriHeardInput == kMelBands * kWindowMelFrames);
-    heard->block.resize(kNeriHeardInput);
-    if (!heard->song.readWindow(index, heard->block.data())) return false;
+    std::vector<float> &block = heard->blocks[static_cast<size_t>(listener)];
+    block.resize(kNeriHeardInput);
+    if (!heard->song.readWindow(index, block.data())) return false;
     auto *target = reinterpret_cast<half *>(out);
-    for (int at = 0; at < kNeriHeardInput; ++at) target[at] = static_cast<half>(heard->block[at]);
+    for (int at = 0; at < kNeriHeardInput; ++at) target[at] = static_cast<half>(block[at]);
     return true;
 }
 
 bool neri_heard_store(NeriHeard *heard, int listener, int index, const uint16_t *scores) {
     static_assert(kNeriHeardFrames == kWindowScoreFrames);
-    heard->block.resize(static_cast<size_t>(kNeriHeardFrames) * (kSymbols + 1));
+    std::vector<float> &block = heard->blocks[static_cast<size_t>(listener)];
+    block.resize(static_cast<size_t>(kNeriHeardFrames) * (kSymbols + 1));
     const auto *source = reinterpret_cast<const half *>(scores);
     for (int frame = 0; frame < kNeriHeardFrames; ++frame) {
         const half *from = source + static_cast<size_t>(frame) * kNeriHeardColumns;
-        float *to = heard->block.data() + static_cast<size_t>(frame) * (kSymbols + 1);
+        float *to = block.data() + static_cast<size_t>(frame) * (kSymbols + 1);
         for (int symbol = 0; symbol < kSymbols; ++symbol) to[symbol] = from[symbol];
         to[kSymbols] = voicing(from + kSymbols);
     }
-    return heard->song.storeScores(listener, index, heard->block.data(), kSymbols, true);
+    return heard->song.storeScores(listener, index, block.data(), kSymbols, true);
 }
 
 bool neri_heard_align(const NeriHeard *heard, const NeriSungLines *lines, int32_t *times, float *confidence, uint8_t *trusted, bool *hasOffset, int32_t *offsetMs) {

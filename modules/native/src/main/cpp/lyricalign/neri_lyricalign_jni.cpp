@@ -20,11 +20,13 @@ using neri::lyricalign::SongSession;
 /** 与 Kotlin 侧的同名常量一致 */
 constexpr jint kNoOffset = INT_MIN;
 constexpr jint kFailed = INT_MAX;
+static_assert(neri::lyricalign::kWaitForAudio == -1 && neri::lyricalign::kHeardEverything == -2);
 
 struct Session {
     explicit Session(int sourceRate) : song(sourceRate) {}
 
     SongSession song;
+    /** 只在送声音的线程上用 */
     std::vector<float> block;
 };
 
@@ -181,6 +183,34 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
 }
 
 extern "C"
+JNIEXPORT jboolean JNICALL
+Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_nativeListenEarly(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint listeners
+) {
+    Session* session = sessionFrom(handle);
+    try {
+        return session != nullptr && session->song.listenEarly(listeners) ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::bad_alloc&) {
+        return JNI_FALSE;
+    }
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_nativeNextWindow(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle,
+    jint listener
+) {
+    Session* session = sessionFrom(handle);
+    return session == nullptr ? neri::lyricalign::kHeardEverything : session->song.nextWindow(listener);
+}
+
+extern "C"
 JNIEXPORT jint JNICALL
 Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_nativeFinishAudio(
     JNIEnv* /*env*/,
@@ -205,9 +235,13 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
     jint index,
     jobject target
 ) {
-    const Session* session = sessionFrom(handle);
+    Session* session = sessionFrom(handle);
     float* out = floatAddress(env, target, neri::lyricalign::kMelBands * neri::lyricalign::kWindowMelFrames);
-    return session != nullptr && out != nullptr && session->song.readWindow(index, out) ? JNI_TRUE : JNI_FALSE;
+    try {
+        return session != nullptr && out != nullptr && session->song.readWindow(index, out) ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::bad_alloc&) {
+        return JNI_FALSE;
+    }
 }
 
 extern "C"

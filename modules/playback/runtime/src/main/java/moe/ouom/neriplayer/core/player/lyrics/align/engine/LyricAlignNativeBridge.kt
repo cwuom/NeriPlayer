@@ -4,11 +4,19 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 
-/** 梅尔谱、读音和强制对齐的实现在 lib_neri.so 里；一个句柄同一时刻只能由一个线程使用 */
+/**
+ * 梅尔谱、读音和强制对齐的实现在 lib_neri.so 里
+ *
+ * 一个句柄同一时刻只能由一个线程使用，只有一首歌例外：可以一个线程送声音，另一个线程取窗口、交结果
+ */
 internal object LyricAlignNativeBridge {
     /** 与原生层的同名常量一致 */
     const val NO_OFFSET = Int.MIN_VALUE
     const val FAILED = Int.MAX_VALUE
+
+    /** [nextWindow] 没有窗口可给：声音还没到，或者已经听完 */
+    const val WAIT_FOR_AUDIO = -1
+    const val HEARD_EVERYTHING = -2
 
     val available: Boolean by lazy {
         try {
@@ -36,12 +44,18 @@ internal object LyricAlignNativeBridge {
 
     fun pushAudio(handle: Long, mono: FloatArray, count: Int): Boolean = nativePushAudio(handle, mono, count)
 
-    /** [listeners] 是一共有几个模型来听，返回每个模型要计算几个窗口 */
+    /** 不等声音送完就开始听；[listeners] 是一共有几个模型来听。在送声音之前调用 */
+    fun listenEarly(handle: Long, listeners: Int): Boolean = nativeListenEarly(handle, listeners)
+
+    /** 这个模型下一个该听的窗口，或者 [WAIT_FOR_AUDIO]、[HEARD_EVERYTHING] */
+    fun nextWindow(handle: Long, listener: Int): Int = nativeNextWindow(handle, listener)
+
+    /** 声音送完了，返回每个模型要计算几个窗口 */
     fun finishAudio(handle: Long, listeners: Int): Int = nativeFinishAudio(handle, listeners)
 
     fun readWindow(handle: Long, index: Int, target: FloatBuffer): Boolean = nativeReadWindow(handle, index, target)
 
-    /** 一个模型听完整首再换下一个；[voiced] 时每一刻的 [symbols] 个得分后面还有一个数，说的是有没有人在唱 */
+    /** 每个模型都按 [nextWindow] 给的顺序交；[voiced] 时每一刻的 [symbols] 个得分后面还有一个数，说的是有没有人在唱 */
     fun storeScores(handle: Long, listener: Int, index: Int, scores: FloatBuffer, symbols: Int, voiced: Boolean): Boolean =
         nativeStoreScores(handle, listener, index, scores, symbols, voiced)
 
@@ -75,6 +89,12 @@ internal object LyricAlignNativeBridge {
 
     @JvmStatic
     private external fun nativePushAudio(handle: Long, mono: FloatArray, count: Int): Boolean
+
+    @JvmStatic
+    private external fun nativeListenEarly(handle: Long, listeners: Int): Boolean
+
+    @JvmStatic
+    private external fun nativeNextWindow(handle: Long, listener: Int): Int
 
     @JvmStatic
     private external fun nativeFinishAudio(handle: Long, listeners: Int): Int

@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.policy.network.PLAYBACK_NETWORK_RESUME_WINDOW_MS
@@ -211,6 +213,15 @@ class PlaybackStorageHoldTest {
         port.queue = listOf(cardSong(1), cardSong(2))
         assertTrue(hold.holdIfVolumeMissing("start", canSkip = true))
         assertEquals(listOf("pause:storage_missing:start:LOCAL_SAFETY:flush=true"), transport.commands)
+    }
+
+    @Test
+    fun `a disliked song elsewhere is no reason to give up on the card`() = holdTest {
+        play(cardSong(1))
+        port.queue = listOf(cardSong(1), phoneSong(2), cardSong(3))
+        DislikesFixture(dislikedSong(phoneSong(2))).installedDuring {
+            assertTrue(hold.holdIfVolumeMissing("start", canSkip = true))
+        }
     }
 
     @Test

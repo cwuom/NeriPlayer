@@ -42,6 +42,9 @@ internal object AppPlayerDownloads : PlayerDownloadAccess {
     override suspend fun resolvePermittedLocalPlaybackUri(context: Context, song: SongItem, rawLocalReference: String?, sourceContext: ResolvedLocalMediaSource?): String? =
         AudioDownloadManager.resolvePermittedLocalPlaybackUri(context, song, rawLocalReference, sourceContext)
 
+    override suspend fun resolveLocalWriteUri(context: Context, song: SongItem, rawLocalReference: String, sourceContext: ResolvedLocalMediaSource?): String? =
+        AudioDownloadManager.resolveLocalWriteUri(context, song, rawLocalReference, sourceContext)
+
     override suspend fun resolvePermittedLocalPlayback(context: Context, song: SongItem, rawLocalReference: String?, sourceContext: ResolvedLocalMediaSource?): PlayerLocalPlaybackResolution =
         AudioDownloadManager.resolvePermittedLocalPlayback(context, song, rawLocalReference, sourceContext).toPlayerResolution()
             .whenStorageMissing(PlayerLocalPlaybackResolution.Missing) { isOnMissingStorageVolume(context, rawLocalReference) }

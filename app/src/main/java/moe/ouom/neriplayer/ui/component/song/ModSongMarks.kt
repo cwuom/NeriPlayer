@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -80,6 +81,13 @@ internal fun playFrom(songs: List<SongItem>, index: Int, explain: (String) -> Un
     val playable = PlayableSongs(songs)
     if (playable.songs.isEmpty()) return explain(songs[index].disabledReason.orEmpty())
     play(playable.songs, playable.position(index).coerceAtMost(playable.songs.lastIndex))
+}
+
+/** 播放全部或者随机播放。放不了的先去掉，再避开「不喜欢」名单选第一首 */
+internal fun playWhole(songs: List<SongItem>, shuffled: Boolean, explain: (String) -> Unit = ::toast, play: (List<SongItem>, Int) -> Unit) {
+    val playable = PlayableSongs(songs).songs
+    if (playable.isEmpty()) return explain(songs.first().disabledReason.orEmpty())
+    play(playable, playAllStartIndex(playable, shuffled))
 }
 
 private fun toast(message: String) = AppFeedback.showToast(message = message)

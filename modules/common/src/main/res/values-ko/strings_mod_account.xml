@@ -12,5 +12,6 @@
     <string name="mod_play_similar">비슷한 곡 재생</string>
     <string name="mod_play_similar_about">멈출 때까지 계속 재생합니다</string>
     <string name="mod_radio_empty">%1$s에 지금 이어서 재생할 곡이 없습니다</string>
+    <string name="mod_radio_disliked">%1$s의 곡이 모두 싫어요 목록에 있습니다</string>
     <string name="mod_account_until">%1$s까지</string>
 </resources>

@@ -89,7 +89,7 @@ class PlaylistModernDetailFrameTest {
                             ),
                             listState = rememberLazyListState(), snackbarHostState = remember { SnackbarHostState() },
                             onBack = {}, selectionCount = if (selected) 1 else null, selectedSongs = { listOf(local) },
-                            onExitSelection = { selected = false }, selectionTools = SelectionTools(), onLocatePlaying = null,
+                            onExitSelection = { selected = false }, selectionTools = SelectionTools(), onLocatePlaying = {},
                             playbackActions = {
                                 PlaylistModernPlaybackActions(
                                     1, false, 0, onPlayInOrder = {}, onShufflePlay = {},
@@ -128,8 +128,12 @@ class PlaylistModernDetailFrameTest {
         composeRule.onNodeWithText(SONG, useUnmergedTree = true).assertIsDisplayed()
         val searchedRow = composeRule.onNodeWithTag("song-row").getUnclippedBoundsInRoot()
         assertTrue("search must leave a visible song viewport", searchedRow.bottom - searchedRow.top > 0.dp)
+        val locate = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_locate_playing))
+        locate.assertIsDisplayed()
         composeRule.onNodeWithTag("song-row").performTouchInput { longClick() }
+        locate.assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_exit_select)).assertIsDisplayed().performClick()
+        locate.assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_search_songs)).assertIsDisplayed()
     }
 

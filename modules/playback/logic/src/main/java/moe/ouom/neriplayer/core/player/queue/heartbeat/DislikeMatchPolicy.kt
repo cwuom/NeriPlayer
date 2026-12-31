@@ -8,6 +8,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 interface DislikeBlockingRule {
     val key: String
     val target: DislikeTarget
+
+    /** 按编号记的歌手，另有一个名字键，歌曲没有编号时用它对。其他条目没有 */
+    val artistNameKey: String?
     val suppressCount: Int?
     val suppressUsed: Int
     val blockUntilMs: Long?
@@ -27,14 +30,41 @@ fun DislikeBlockingRule.isBlockingAt(nowMs: Long): Boolean {
     return withinCount && withinDate
 }
 
-/** 按调用方提供的优先顺序返回第一条仍在生效的匹配规则 */
-fun <T : DislikeBlockingRule> matchBlockingEntry(
-    entries: List<T>,
-    song: SongItem,
-    nowMs: Long,
-): T? = entries.firstOrNull { it.isBlockingAt(nowMs) && it.matchesIdentity(song) }
+/**
+ * 按身份键建好索引的名单，判定一首歌要不要拦都从这里走
+ *
+ * 名单可以有上千条，队列也可以有上万首，逐条比对整个队列会卡住主线程。
+ * 一首歌命中好几条时，先后顺序与传入的规则相同
+ */
+class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
+    private val songs = rules.indexFor(DislikeTarget.SONG)
+    private val artists = rules.indexFor(DislikeTarget.ARTIST)
 
-fun DislikeBlockingRule.matchesIdentity(song: SongItem): Boolean = when (target) {
-    DislikeTarget.SONG -> key == HeartbeatSongIdentity.identityKey(song)
-    DislikeTarget.ARTIST -> key in song.dislikeArtistKeys()
+    /** 按网易云歌手编号记的规则，再按名字查一份 */
+    private val numberedArtists = rules.withIndex().filter { it.value.artistNameKey != null }.groupBy { it.value.artistNameKey }
+    private val deadlines = rules.mapNotNull { it.blockUntilMs }
+
+    val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty()
+
+    /** 说的是这首歌或者它某位歌手的规则，不管还生不生效 */
+    fun matching(song: SongItem): List<T> {
+        val bySong = if (songs.isEmpty()) emptyList() else songs[HeartbeatSongIdentity.identityKey(song)].orEmpty()
+        val byArtist = if (artists.isEmpty()) emptyList() else ofArtistsOf(song)
+        return (bySong + byArtist).sortedBy { it.index }.map { it.value }
+    }
+
+    /** 恢复的播放队列和播放历史里，网易云的歌只剩歌手名，没有编号可对，这时按名字找 */
+    private fun ofArtistsOf(song: SongItem): List<IndexedValue<T>> {
+        val byKey = song.dislikeArtistKeys().flatMap { artists[it].orEmpty() }
+        return if (numberedArtists.isEmpty()) byKey else byKey + song.unnumberedArtistKeys().flatMap { numberedArtists[it].orEmpty() }
+    }
+
+    /** [nowMs] 之后最早有规则到期的时刻，之前的判定都不会变。没有就是 [Long.MAX_VALUE] */
+    fun nextDeadline(nowMs: Long): Long = deadlines.filter { it > nowMs }.minOrNull() ?: Long.MAX_VALUE
+
+    /** 正拦着这首歌的第一条规则 */
+    fun blocking(song: SongItem, nowMs: Long): T? = matching(song).firstOrNull { it.isBlockingAt(nowMs) }
 }
+
+private fun <T : DislikeBlockingRule> List<T>.indexFor(target: DislikeTarget): Map<String, List<IndexedValue<T>>> =
+    withIndex().filter { it.value.target == target }.groupBy { it.value.key }

@@ -52,6 +52,7 @@ internal fun BigPlaybackRows() {
     BigEntrySwitch(playback.keepPlaybackModeState, repo.keepPlaybackModeStateFlow, repo::setKeepPlaybackModeState)
     BigEntrySwitch(playback.neteaseAutoSourceSwitch, repo.neteaseAutoSourceSwitchFlow, repo::setNeteaseAutoSourceSwitch)
     BigEntrySwitch(playback.neteaseLocalSourceFallback, repo.neteaseLocalSourceFallbackFlow, repo::setNeteaseLocalSourceFallback)
+    BigSpecSwitch(playback.dislikeListInPlaybackEnabled)
     BigSpecSwitch(playback.biliSponsorBlockEnabled)
     BigSpecSwitch(AutoSettingsSchema.general.biliSkipSegmentPromptEnabled)
     BigEntrySwitch(playback.stopOnBluetoothDisconnect, repo.stopOnBluetoothDisconnectFlow, repo::setStopOnBluetoothDisconnect)

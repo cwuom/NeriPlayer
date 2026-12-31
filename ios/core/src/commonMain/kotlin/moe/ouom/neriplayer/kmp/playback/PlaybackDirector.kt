@@ -43,6 +43,9 @@ internal interface PlaybackDirector {
     /** 来电结束，接着放 */
     fun recover()
 
+    /** 来电时没有在放的，结束后要不要也 [recover] */
+    val recoversWhenIdle: Boolean get() = false
+
     /** 定时到点 */
     fun sleep()
 }

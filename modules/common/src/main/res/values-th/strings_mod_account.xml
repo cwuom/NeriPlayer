@@ -12,5 +12,6 @@
     <string name="mod_play_similar">เล่นเพลงที่คล้ายกัน</string>
     <string name="mod_play_similar_about">เล่นต่อไปจนกว่าคุณจะหยุด</string>
     <string name="mod_radio_empty">ตอนนี้ %1$s ไม่มีเพลงให้เล่นต่อ</string>
+    <string name="mod_radio_disliked">เพลงจาก %1$s อยู่ในรายการที่ไม่ชอบทั้งหมด</string>
     <string name="mod_account_until">ถึง %1$s</string>
 </resources>

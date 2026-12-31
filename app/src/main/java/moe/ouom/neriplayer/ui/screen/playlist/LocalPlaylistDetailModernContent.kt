@@ -29,7 +29,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionAction
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
-import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
@@ -118,6 +118,7 @@ import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.download.shouldShowDownloadedSongDeleteProgress
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.screen.playlist.completion.LocalPlaylistCurationEntry
 import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationSheet
 import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
@@ -338,7 +339,8 @@ internal fun LocalPlaylistDetailModernContent(
             } else null,
             listModifier = Modifier.localPlaylistReorderable(reorderState),
             normalActions = { playlistTopBarContentColor ->
-                PlaylistToolActions(tabSongs, playlistTopBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                LocalPlaylistCurationEntry(tabSongs, playlistTopBarContentColor)
+                PlaylistDownloadAction(playlistTopBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                 if (isFavorites) {
                     HapticIconButton(
                         onClick = { requestNeteaseSync() },

@@ -3,10 +3,12 @@ package moe.ouom.neriplayer.kmp.library
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import moe.ouom.neriplayer.data.model.dislikeArtistKey
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeDisplay
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
@@ -21,6 +23,8 @@ import moe.ouom.neriplayer.data.model.sync.SyncDislikeMergePolicy
 import moe.ouom.neriplayer.data.model.sync.evictionDeletion
 import moe.ouom.neriplayer.data.model.sync.partitionDislikeEntries
 import moe.ouom.neriplayer.data.model.sync.pruneDislikeDeletions
+import moe.ouom.neriplayer.kmp.library.DislikeRules.ArtistMark
+import moe.ouom.neriplayer.kmp.library.DislikeRules.Companion.artistKey
 import moe.ouom.neriplayer.kmp.model.ArtistRef
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
@@ -54,13 +58,22 @@ data class DislikeRelease(val song: Song, val skipped: Int, val artist: String?)
 
 private fun refOf(key: String, kind: DislikeKind) = "${kind.name}|$key"
 
-/** 心动模式里不想再听到的歌和歌手。规则和同步格式与安卓是同一份代码 */
+/** 不想再听到的歌和歌手。规则和同步格式与安卓是同一份代码 */
 class Dislikes internal constructor(private val context: LibraryContext, private val scope: CoroutineScope) {
-    private val entries = MutableStateFlow<List<DislikeEntry>>(emptyList())
+    private val current = MutableStateFlow(DislikeRules(emptyList()))
+    internal val rules: StateFlow<DislikeRules> = current.asStateFlow()
+    private val releases = MutableStateFlow<List<DislikeRelease>>(emptyList())
 
     fun observe(onChange: (List<Dislike>) -> Unit): Subscription = Subscription(scope.launch {
-        entries.collect { list -> onChange(list.sortedByDescending { it.createdAtMs }.map { it.shown(context.now()) }) }
+        rules.collect { list -> onChange(list.entries.sortedByDescending { it.createdAtMs }.map { it.shown(context.now()) }) }
     })
+
+    /** 屏蔽次数用完、刚放回来的歌，界面提示后调用 [consumeReleases] */
+    fun observeReleases(onChange: (List<DislikeRelease>) -> Unit): Subscription = Subscription(scope.launch { releases.collect { onChange(it) } })
+
+    fun consumeReleases() {
+        releases.value = emptyList()
+    }
 
     /** 返回标记之后是不是不喜欢 */
     @Throws(NeriException::class, CancellationException::class)
@@ -74,9 +87,19 @@ class Dislikes internal constructor(private val context: LibraryContext, private
         toggle(artistKey(artist), DislikeKind.ARTIST, DislikeDisplay(artist.name, null, coverUrl))
     }
 
-    fun isMarked(song: Song): Boolean = entries.value.any { it.kind == DislikeKind.SONG && it.key == song.key }
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun toggleArtist(artist: ArtistRef, song: Song): Boolean = guarded {
+        val mark = ArtistMark(artist, song.platform)
+        val display = DislikeDisplay(artist.name, null, song.coverUrl.takeIf { song.artists.size == 1 })
+        toggle(mark.key, DislikeKind.ARTIST, display, mark::matches)
+    }
 
-    fun isMarked(artist: ArtistRef): Boolean = entries.value.any { it.kind == DislikeKind.ARTIST && it.key == artistKey(artist) }
+    fun isArtistMarked(artist: ArtistRef, song: Song): Boolean =
+        rules.value.entries.any(ArtistMark(artist, song.platform)::matches)
+
+    fun isMarked(song: Song): Boolean = rules.value.entries.any { it.kind == DislikeKind.SONG && it.key == song.key }
+
+    fun isMarked(artist: ArtistRef): Boolean = rules.value.entries.any { it.kind == DislikeKind.ARTIST && it.key == artistKey(artist) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun remove(ids: List<String>) = guarded {
@@ -107,11 +130,13 @@ class Dislikes internal constructor(private val context: LibraryContext, private
         context.database.transaction { setValue(KEY_RULE, LenientJson.encodeToString(DislikePolicyTemplate.serializer(), rule.toTemplate())) }
     }
 
-    private suspend fun toggle(key: String, kind: DislikeKind, display: DislikeDisplay): Boolean {
+    private suspend fun toggle(
+        key: String, kind: DislikeKind, display: DislikeDisplay,
+        matches: (DislikeEntry) -> Boolean = { it.kind == kind && it.key == key }
+    ): Boolean {
         var added = false
         change { book, now ->
-            val ref = refOf(key, kind)
-            val (removed, kept) = book.entries.partition { it.ref == ref }
+            val (removed, kept) = book.entries.partition(matches)
             if (removed.isNotEmpty()) {
                 added = false
                 return@change book.copy(entries = kept, deletions = book.deletions + removed.map { it.tombstone(now) })
@@ -131,10 +156,10 @@ class Dislikes internal constructor(private val context: LibraryContext, private
             val next = edit(book, context.now())
             if (next == book) null else next.trimmed().also(::saveDislikeBook)
         }
-        changed?.let { entries.value = it.entries }
+        changed?.let { current.value = DislikeRules(it.entries) }
     }
 
-    // region 启动、同步和心动模式
+    // region 启动、同步和筛歌
 
     /** 失效超过两天的顺便清掉 */
     internal suspend fun load() {
@@ -142,7 +167,7 @@ class Dislikes internal constructor(private val context: LibraryContext, private
         val book = context.database.use { dislikeBook() }
         val kept = purgeExpiredEntries(book.entries.map { it.withExhaustionTime(now) }, now)
         if (kept.size == book.entries.size) {
-            entries.value = book.entries
+            current.value = DislikeRules(book.entries)
             return
         }
         change { fresh, time ->
@@ -152,29 +177,34 @@ class Dislikes internal constructor(private val context: LibraryContext, private
         }
     }
 
-    /** 筛一批推荐。结果只有真正放进队列才算数，见 [Screening.accept] */
-    internal fun screen(): Screening = Screening(entries.value.sortedByDescending { it.permanent }, context.now())
+    /** 筛一批歌，每首都按那一刻的名单筛，取歌要等网络，等的时候名单可能变。结果真的用上了才算数，见 [Screening.accept] */
+    internal fun screen(rulesNow: () -> DislikeRules = rules::value, now: () -> Long = context.now): Screening = Screening(rulesNow, now)
 
-    internal inner class Screening(private val rules: List<DislikeEntry>, private val now: Long) {
+    internal inner class Screening(private val rulesNow: () -> DislikeRules, private val now: () -> Long) {
         private val rejected = HashSet<DislikeEntryRevision>()
-        private val released = HashMap<String, DislikeEntry>()
+        private val released = HashMap<String, DislikeEntryRevision>()
 
         fun allows(song: Song): Boolean {
-            val keys = artistKeys(song)
-            val matching = rules.filter { if (it.kind == DislikeKind.SONG) it.key == song.key else it.key in keys }
-            val blocking = matching.firstOrNull { it.isBlockingAt(now) }
+            val matching = rulesNow().matching(song)
+            val time = now()
+            val blocking = matching.firstOrNull { it.isBlockingAt(time) }
             if (blocking != null) {
                 if (!blocking.permanent && blocking.suppressCount != null) rejected += blocking.revision
                 return false
             }
-            matching.firstOrNull { it.countExhausted && !it.releaseAnnounced }?.let { released[song.key] = it }
+            matching.firstOrNull { it.countExhausted && !it.releaseAnnounced }?.let { released[song.key] = it.revision }
             return true
         }
 
-        /** 记下这一批跳过了谁；屏蔽次数用完、这次放回来的歌返回给界面提示 */
-        suspend fun accept(songs: List<Song>): List<DislikeRelease> {
-            val back = songs.mapNotNull { song -> released[song.key]?.let { it.revision to song } }.distinctBy { it.first }.toMap()
-            if (rejected.isEmpty() && back.isEmpty()) return emptyList()
+        /** 这次拦下的条目里，[counted] 已经有的不再算跳过，没有的记进去 */
+        fun countOnce(counted: MutableSet<DislikeEntryRevision>) {
+            rejected.removeAll { !counted.add(it) }
+        }
+
+        /** 记下这一批跳过了谁，[songs] 是真正用上的。屏蔽次数用完、这次放回来的歌提示一次 */
+        suspend fun accept(songs: List<Song>) {
+            val back = songs.mapNotNull { song -> released[song.key]?.let { it to song } }.distinctBy { it.first }.toMap()
+            if (rejected.isEmpty() && back.isEmpty()) return
             val notices = ArrayList<DislikeRelease>()
             change { book, time ->
                 notices.clear()
@@ -182,7 +212,7 @@ class Dislikes internal constructor(private val context: LibraryContext, private
                     val count = entry.suppressCount ?: return@map entry
                     val song = back[entry.revision]
                     when {
-                        entry.revision in rejected && entry.isBlockingAt(now) ->
+                        entry.revision in rejected && !entry.countExhausted ->
                             entry.copy(suppressUsed = entry.suppressUsed + 1).withExhaustionTime(time)
                         song != null && entry.suppressUsed == count -> {
                             notices += DislikeRelease(song, count, entry.title.takeIf { entry.kind == DislikeKind.ARTIST })
@@ -192,7 +222,7 @@ class Dislikes internal constructor(private val context: LibraryContext, private
                     }
                 })
             }
-            return notices
+            if (notices.isNotEmpty()) releases.update { it + notices }
         }
     }
 
@@ -222,16 +252,6 @@ class Dislikes internal constructor(private val context: LibraryContext, private
 
     private companion object {
         const val KEY_RULE = "dislike_rule"
-
-        fun artistKey(artist: ArtistRef): String = dislikeArtistKey(artist.id.toLongOrNull() ?: 0L, artist.name)
-
-        fun artistKeys(song: Song): Set<String> = buildSet {
-            song.artists.forEach { artist ->
-                add(artistKey(artist))
-                if (artist.name.isNotBlank()) add(dislikeArtistKey(0L, artist.name))
-            }
-            if (song.artists.isEmpty()) song.artist.split('/').filter { it.isNotBlank() }.forEach { add(dislikeArtistKey(0L, it)) }
-        }
     }
 }
 

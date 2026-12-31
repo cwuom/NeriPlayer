@@ -32,7 +32,7 @@ internal class HostPlayer(
     override fun upcoming(): List<SongItem> {
         val state = player.state.value
         if (!state.wantsToPlay) return emptyList()
-        return listOfNotNull(state.song, state.queue.takeIf { it.songs.size > 1 }?.advance()?.current).map(songs::item)
+        return listOfNotNull(state.song, player.following(state.queue)).map(songs::item)
     }
 
     override suspend fun state(): ModPlayerState = onMain { stateOf(player.current) }

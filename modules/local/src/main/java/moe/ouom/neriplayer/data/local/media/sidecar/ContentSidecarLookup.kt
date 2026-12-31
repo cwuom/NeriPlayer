@@ -20,7 +20,7 @@ import moe.ouom.neriplayer.data.local.media.isMediaStoreSidecarReference
 import moe.ouom.neriplayer.data.local.media.isMediaStoreUri
 import moe.ouom.neriplayer.data.local.media.isReadableLocalFile
 import moe.ouom.neriplayer.data.local.media.isUsableCoverReference
-import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.localMediaReadUri
 import moe.ouom.neriplayer.data.local.media.shouldUseDocumentSidecarMutation
 import moe.ouom.neriplayer.data.local.media.tags.readTextContentImpl
 import android.provider.OpenableColumns
@@ -63,7 +63,7 @@ internal class ContentSidecarLookup(
                     ?.let { return it }
             }
 
-            val sourceUri = song.localMediaUri()
+            val sourceUri = song.localMediaReadUri(context)
             val file = song.localFilePath
                 ?.takeIf { it.isNotBlank() && !it.startsWith("content://", ignoreCase = true) }
                 ?.let(::File)

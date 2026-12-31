@@ -25,7 +25,7 @@ import moe.ouom.neriplayer.core.player.dlna.protocol.WavId3TagBuilder
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.localMediaReadUri
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
@@ -716,8 +716,7 @@ class LosslessSourceResolver(
                 if (downloaded != null) return downloaded
             }
         }
-        // Fallback: try song.localMediaUri if present
-        val localUri = song.localMediaUri()
+        val localUri = song.localMediaReadUri(context)
         if (localUri != null) {
             if (localUri.scheme.equals("file", ignoreCase = true)) {
                 localUri.path?.let(::File)?.let(preparation::retainExisting)?.let { return it }
@@ -856,7 +855,7 @@ class LosslessSourceResolver(
             extractYouTubeMusicVideoId(song.mediaUri)?.takeIf { it.isNotBlank() }?.let { videoId ->
                 add(youtubeMusicThumbnailUrl(videoId))
             }
-            song.localMediaUri()?.let { localUri ->
+            song.localMediaReadUri(context)?.let { localUri ->
                 runCatching {
                     LocalMediaSupport.inspectQuick(context, localUri, includeAudioTrackInfo = false)
                 }.getOrNull()?.coverUri?.takeIf { it.isNotBlank() }?.let(::add)

@@ -15,12 +15,13 @@ nonisolated final class SongListener: Sendable {
         // 只在 queue 上用
         var revision = ""
         var readings: ReadingTable?
-        var networks: [HalfNetwork] = []
+        // 每个模型一个，听歌时各在各的线程上
+        let networks = OSAllocatedUnfairLock<[Int: HalfNetwork]>(uncheckedState: [:])
         var last: (song: String, heard: HeardAudio)?
         var visits = 0
     }
 
-    private let queue = DispatchQueue(label: "moe.ouom.neriplayer.align", qos: .utility)
+    private let queue = DispatchQueue(label: "moe.ouom.neriplayer.align", qos: .userInitiated)
     private let room = Room()
 
     /// 查读音用的表
@@ -71,7 +72,7 @@ nonisolated final class SongListener: Sendable {
 
 private nonisolated extension SongListener.Room {
     func clear() {
-        networks = []
+        networks.withLockUnchecked { $0 = [:] }
         readings = nil
         last = nil
         revision = ""
@@ -84,52 +85,78 @@ private nonisolated extension SongListener.Room {
         revision = files.revision
     }
 
-    func listen(to source: SongSource, seconds: Double, files: LyricModelFiles, isCancelled: @escaping @Sendable () -> Bool, progress: @Sendable (Double) -> Void) throws -> HeardAudio {
+    /// 一边解码一边听，每个模型各用一条线程，所以整首解完时差不多也听完了
+    func listen(to source: SongSource, seconds: Double, files: LyricModelFiles, isCancelled: @escaping @Sendable () -> Bool, progress: @escaping @Sendable (Double) -> Void) throws -> HeardAudio {
+        let listeners = LyricModelFiles.listeners
+        let session = ListeningSession(seconds: seconds, windows: listeners * max(1, Int((seconds / 16).rounded(.up))), isCancelled: isCancelled, progress: progress)
         let decoder: SongDecoder
-        do { decoder = try SongDecoder(source, isInterrupted: isCancelled) } catch { throw Self.named(error) }
-        guard let heard = HeardAudio(rate: decoder.rate) else { throw SongListener.Trouble.audio }
-        // 解码占了大头，后面两个网络各听一遍很快
-        let part = decoder.rate, share = 0.85
+        do { decoder = try SongDecoder(source, isInterrupted: { session.isStopped }) } catch { throw Self.named(error) }
+        guard let heard = HeardAudio(rate: decoder.rate), neri_heard_begin(heard.pointer, Int32(listeners)) else { throw SongListener.Trouble.audio }
+        let group = DispatchGroup()
+        for listener in 0..<listeners {
+            DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
+                session.attempt {
+                    try session.check()
+                    try follow(heard, listener, try network(listener, files), session)
+                }
+            }
+        }
+        session.attempt { try decode(decoder, into: heard, session) }
+        // 出错和取消时也要等它们停下来，它们还在用这首歌
+        group.wait()
+        if let trouble = session.trouble { throw trouble }
+        session.finished()
+        return heard
+    }
+
+    private func decode(_ decoder: SongDecoder, into heard: HeardAudio, _ session: ListeningSession) throws {
+        let part = decoder.rate
         var chunk = [Float](repeating: 0, count: part * 2), at: Int64 = 0
         while true {
-            if isCancelled() { throw CancellationError() }
+            try session.check()
             // 读文件时的临时数据每次都放掉，不然要留到整首听完
             let count: Int
             do { count = try autoreleasepool { try decoder.read(from: at, count: part, into: &chunk) } } catch { throw Self.named(error) }
             if count > 0 { neri_heard_push(heard.pointer, chunk, Int32(count)) }
             at += Int64(count)
-            progress(min(1, Double(at) / Double(part) / max(1, seconds)) * share)
+            session.arrived(Double(at) / Double(part))
             if count < part { break }
         }
-        let windows = Int(neri_heard_finish(heard.pointer, Int32(LyricModelFiles.listeners)))
         // 提前断掉的文件对不出好结果
-        guard windows > 0, Double(at) / Double(part) > seconds * 0.8 else { throw SongListener.Trouble.audio }
-        for listener in 0..<LyricModelFiles.listeners {
-            let network = try network(listener, files)
-            for index in 0..<windows {
-                if isCancelled() { throw CancellationError() }
-                try autoreleasepool {
-                    try network.run { input in
-                        guard neri_heard_window(heard.pointer, Int32(index), input) else { throw SongListener.Trouble.model }
-                    } take: { scores in
-                        guard neri_heard_store(heard.pointer, Int32(listener), Int32(index), scores) else { throw SongListener.Trouble.model }
-                    }
-                }
-                progress(share + (1 - share) * Double(listener * windows + index + 1) / Double(LyricModelFiles.listeners * windows))
+        guard neri_heard_finish(heard.pointer) > 0, Double(at) / Double(part) > session.seconds * 0.8 else { throw SongListener.Trouble.audio }
+        session.arrived(session.seconds)
+    }
+
+    private func follow(_ heard: HeardAudio, _ listener: Int, _ network: HalfNetwork, _ session: ListeningSession) throws {
+        while true {
+            try session.check()
+            let seen = session.arrivals
+            let index = neri_heard_next(heard.pointer, Int32(listener))
+            if index == kNeriHeardDone { return }
+            if index == kNeriHeardWait {
+                session.wait(after: seen)
+                continue
             }
+            try autoreleasepool {
+                try network.run { input in
+                    guard neri_heard_window(heard.pointer, Int32(listener), index, input) else { throw SongListener.Trouble.model }
+                } take: { scores in
+                    guard neri_heard_store(heard.pointer, Int32(listener), index, scores) else { throw SongListener.Trouble.model }
+                }
+            }
+            session.finishedWindow()
         }
-        return heard
     }
 
     /// 很小的网络，只用处理器就比搬到别的芯片上还快，锁屏后也能算
     private func network(_ listener: Int, _ files: LyricModelFiles) throws -> HalfNetwork {
-        while networks.count <= listener {
-            networks.append(try HalfNetwork(
-                files.network(networks.count), input: ("x", [1, 80, 2000]),
-                output: ("scores", [1, Int(kNeriHeardFrames), Int(kNeriHeardColumns)]), units: .cpuOnly
-            ))
-        }
-        return networks[listener]
+        if let made = networks.withLockUnchecked({ $0[listener] }) { return made }
+        let made = try HalfNetwork(
+            files.network(listener), input: ("x", [1, 80, 2000]),
+            output: ("scores", [1, Int(kNeriHeardFrames), Int(kNeriHeardColumns)]), units: .cpuOnly
+        )
+        networks.withLockUnchecked { $0[listener] = made }
+        return made
     }
 
     private static func named(_ error: any Error) -> any Error {
@@ -137,6 +164,77 @@ private nonisolated extension SongListener.Room {
         case SongDecoder.Trouble.interrupted: CancellationError()
         case SongDecoder.Trouble.unreachable: SongListener.Trouble.network
         default: SongListener.Trouble.audio
+        }
+    }
+}
+
+/// 解码和听歌的几条线程怎么互相等待。谁先出错就记下谁的，其余的跟着停下来
+private nonisolated final class ListeningSession: @unchecked Sendable {
+    /// 解码要读文件，有时还要等网络，占大头
+    private static let decoding = 0.85
+    /// 音量估偏了的窗口要重听，听的次数会比估计的多，所以都听完之前不报到头
+    private static let almostDone = 0.99
+
+    let seconds: Double
+    private let windows: Int
+    private let isCancelled: @Sendable () -> Bool
+    private let progress: @Sendable (Double) -> Void
+    // 下面的都要先锁上 condition
+    private let condition = NSCondition()
+    private var failure: (any Error)?
+    private var count = 0
+    private var decoded = 0.0
+    private var heard = 0
+
+    init(seconds: Double, windows: Int, isCancelled: @escaping @Sendable () -> Bool, progress: @escaping @Sendable (Double) -> Void) {
+        self.seconds = seconds
+        self.windows = windows
+        self.isCancelled = isCancelled
+        self.progress = progress
+    }
+
+    var trouble: (any Error)? { condition.withLock { failure } }
+    /// 送来过几次声音
+    var arrivals: Int { condition.withLock { count } }
+
+    func attempt(_ work: () throws -> Void) {
+        do { try work() } catch {
+            condition.withLock {
+                failure = failure ?? error
+                condition.broadcast()
+            }
+        }
+    }
+
+    /// 有人取消了，或者哪一边出了错
+    var isStopped: Bool { isCancelled() || trouble != nil }
+
+    func check() throws { if isStopped { throw CancellationError() } }
+
+    /// 一直等到又有声音送来，或者出了错
+    func wait(after seen: Int) {
+        condition.withLock { while count == seen, failure == nil { condition.wait() } }
+    }
+
+    func arrived(_ time: Double) {
+        report {
+            count += 1
+            decoded = min(1, time / max(1, seconds))
+            condition.broadcast()
+        }
+    }
+
+    func finishedWindow() { report { heard += 1 } }
+
+    /// 几条线程都停下以后调用
+    func finished() { if !isCancelled() { progress(1) } }
+
+    /// 锁着报，几条线程的进度才不会同时送到、也不会倒着走
+    private func report(_ change: () -> Void) {
+        condition.withLock {
+            change()
+            guard failure == nil, !isCancelled() else { return }
+            progress(min(Self.almostDone, Self.decoding * decoded + (1 - Self.decoding) * Double(heard) / Double(windows)))
         }
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -344,7 +345,7 @@ private fun LazyListScope.serverExploreSection(
                 loading = section.loading,
                 offlineMode = scene.offlineMode,
                 shuffleTestTag = "serverRandomShuffle:$id",
-                onPlayAll = { scene.onPlaySongs(songs, 0) },
+                onPlayAll = { scene.onPlaySongs(songs, playAllStartIndex(songs, shuffled = false)) },
                 onShuffle = { scene.vm.refresh(id) }
             )
         }

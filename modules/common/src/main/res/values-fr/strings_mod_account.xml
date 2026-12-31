@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Écouter des titres similaires</string>
     <string name="mod_play_similar_about">Continue jusqu\'à ce que vous l\'arrêtiez</string>
     <string name="mod_radio_empty">%1$s n\'a rien d\'autre à lire pour le moment</string>
+    <string name="mod_radio_disliked">Tous les titres de %1$s sont dans votre liste « Je n’aime pas »</string>
     <string name="mod_account_until">Jusqu\'au %1$s</string>
 </resources>

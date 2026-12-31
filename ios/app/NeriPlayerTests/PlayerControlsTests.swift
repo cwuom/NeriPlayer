@@ -47,7 +47,7 @@ import Testing
         #expect(try await shows(["0 local:1 歌 1", "1 local:2 歌 2", "2 local:3 歌 3"], playing: 0))
         core.player.next()
         #expect(try await shows(["0 local:1 歌 1", "1 local:2 歌 2", "2 local:3 歌 3"], playing: 1))
-        #expect(player.upcoming.map(\.id) == ["3"])
+        #expect(player.upcoming(4).map(\.id) == ["3"])
         core.player.updateSong(song: song(3, title: "新名字"))
         #expect(try await shows(["0 local:1 歌 1", "1 local:2 歌 2", "2 local:3 新名字"], playing: 1))
         core.player.moveItem(from: 2, to: 0)

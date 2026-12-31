@@ -144,11 +144,14 @@ internal fun PlaylistModernDetailFrame(
     content: LazyListScope.() -> Unit,
     overlays: @Composable () -> Unit = {}
 ) {
-    SelectionTrayHost(selectionCount != null, selectedSongs, onDone = onExitSelection, selectionTools, modifier) {
-        PlaylistModernDetailFrame(
-            header, search, listState, snackbarHostState, onBack, selectionCount, onExitSelection, onLocatePlaying,
-            searchPlaceholder, Modifier, listModifier, normalActions, selectionActions, beforeList, playbackActions, content, overlays
-        )
+    val selecting = selectionCount != null
+    PlaylistDetailPalette(header.coverUrl, header.offlineMode, selecting) {
+        SelectionTrayHost(selecting, selectedSongs, onDone = onExitSelection, selectionTools, modifier) {
+            PlaylistModernDetailFrame(
+                header, search, listState, snackbarHostState, onBack, selectionCount, onExitSelection, onLocatePlaying,
+                searchPlaceholder, Modifier, listModifier, normalActions, selectionActions, beforeList, playbackActions, content, overlays
+            )
+        }
     }
 }
 
@@ -494,7 +497,8 @@ private fun PlaylistModernDetailFrame(
                                 }
                             }
                         }
-                        if (onLocatePlaying != null) {
+                        // 多选时行尾留给拖动手柄，定位按钮即使抬到托盘上方也会挡住它
+                        if (!selectionMode && onLocatePlaying != null) {
                             HapticFloatingActionButton(
                                 onClick = onLocatePlaying,
                                 modifier = Modifier

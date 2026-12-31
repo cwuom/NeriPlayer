@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Seçimden çık</string>
     <string name="heartbeat_dislike_batch_edit">Kuralı değiştir</string>
     <string name="heartbeat_dislike_remove">Kaldır</string>
-    <string name="heartbeat_dislike_confirm_remove_message">Kalp Atışı modu bunları yeniden önerebilir.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Yeniden çalınabilir ve önerilebilirler.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Kaldır</string>
     <string name="heartbeat_dislike_cancel">İptal</string>
     <string name="heartbeat_dislike_empty_title">Burada henüz bir şey yok</string>
-    <string name="heartbeat_dislike_empty_hint">Çalarken Diğer\'i açıp \"Bu şarkıyı beğenmiyorum\" veya \"Bu sanatçıyı beğenmiyorum\"a dokunun. Kalp Atışı onu atlar.</string>
+    <string name="heartbeat_dislike_empty_hint">Çalarken Diğer\'i açıp \"Bu şarkıyı beğenmiyorum\" veya \"Bu sanatçıyı beğenmiyorum\"a dokunun. Bundan sonra atlanır.</string>
     <string name="heartbeat_dislike_empty_filtered">Bu filtreyle eşleşen yok</string>
     <string name="heartbeat_dislike_empty_query">\"%1$s\" için sonuç yok</string>
-    <string name="heartbeat_dislike_footer">Yalnızca Kalp Atışı için geçerlidir. Süresi dolanlar 2 gün sonra kaldırılır.</string>
+    <string name="heartbeat_dislike_footer">Kalp Atışı için her zaman geçerlidir. Özel Radyo ve çalma listeleri, Çalma ayarlarındaki anahtara uyar. Süresi dolanlar 2 gün sonra kaldırılır.</string>
     <string name="heartbeat_dislike_artist_subtitle">Sanatçı · tüm şarkıları</string>
     <string name="heartbeat_dislike_song_subtitle">Şarkı</string>
     <string name="heartbeat_dislike_unknown_song">Şarkı %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Bundan sonra işaretlediklerinize uygulanır</string>
     <string name="heartbeat_dislike_batch_sheet_desc">Atlama sayaçları baştan başlar.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Kalıcı olarak engelli</string>
-    <string name="heartbeat_dislike_hero_permanent_body">Kalp Atışı modu bunu önermez.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Siz kaldırana kadar atlanır.</string>
     <string name="heartbeat_dislike_hero_count_title">Atlandı: %1$d/%2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Atlama hakkı bitti. Sıradaki sefer çalar ve size bildirilir.</string>
     <string name="heartbeat_dislike_hero_date_body">%1$s sonrasında yeniden önerilir</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">İşaretlenme: %1$s</string>
     <string name="heartbeat_dislike_marked_early">Eski bir sürümde işaretlendi</string>
     <string name="heartbeat_dislike_artist_picker_title">Hangi sanatçı?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">Kalp Atışı bu sanatçıların tüm şarkılarını atlar</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Bu sanatçıların tüm şarkıları atlanır</string>
     <string name="heartbeat_dislike_artist_picker_done">Bitti</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">%d kez atla</item>
@@ -77,8 +77,8 @@
         <item quantity="other">%d gün engelle</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Önerildiğinde %d kez atlanır</item>
-        <item quantity="other">Önerildiğinde %d kez atlanır</item>
+        <item quantity="one">Sırası gelince %d kez atlanır</item>
+        <item quantity="other">Sırası gelince %d kez atlanır</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">%d gün engellenir, sonra geri döner</item>
@@ -117,8 +117,8 @@
         <item quantity="other">%d atlama sonra geri döner</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">Kalp Atışı bunu normal sayar. %d gün içinde kaldırılır</item>
-        <item quantity="other">Kalp Atışı bunu normal sayar. %d gün içinde kaldırılır</item>
+        <item quantity="one">Artık atlanmıyor. %d gün içinde kaldırılır</item>
+        <item quantity="other">Artık atlanmıyor. %d gün içinde kaldırılır</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d öğe</item>

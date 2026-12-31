@@ -31,10 +31,10 @@ class KaraokeSettingsTest {
 
     @Test
     fun `the processor choice is kept and an unknown one falls back to automatic`() {
-        val encoded = KaraokeSettingsCodec.encode(KaraokeSettings(compute = KaraokeCompute.CPU))
-
-        assertEquals(KaraokeCompute.CPU, KaraokeSettingsCodec.decode(encoded).compute)
-        assertEquals(KaraokeCompute.AUTO, KaraokeSettingsCodec.decode("""{"compute":"GPU"}""").compute)
+        for (compute in KaraokeCompute.entries) {
+            assertEquals(compute, KaraokeSettingsCodec.decode(KaraokeSettingsCodec.encode(KaraokeSettings(compute = compute))).compute)
+        }
+        assertEquals(KaraokeCompute.AUTO, KaraokeSettingsCodec.decode("""{"compute":"FUTURE"}""").compute)
         assertEquals(KaraokeCompute.AUTO, KaraokeSettingsCodec.decode("""{"vocalLevel":0.5}""").compute)
     }
 

@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 struct BackupPage: View {
     @Environment(AppModel.self) private var app
     @State private var exported: URL?
-    @State private var importing: Kind?
+    @State private var importing = Kind.library
+    @State private var picksFile = false
     @State private var showsPassword = false
     /// 选好了、还在等密码的设置文件
     @State private var locked: Data?
@@ -22,11 +23,11 @@ struct BackupPage: View {
             } footer: { Text("想让几台设备一直保持一致，用同步更省事。下面的文件适合换手机或留个底。") }
             Section {
                 Button("导出歌单和听歌记录", systemImage: "square.and.arrow.up") { exportLibrary() }
-                Button("从备份恢复", systemImage: "square.and.arrow.down") { importing = .library }
+                Button("从备份恢复", systemImage: "square.and.arrow.down") { pick(.library) }
             } header: { Text("歌单和记录") } footer: { Text("和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。导入到这台设备的本地歌曲不在备份里，换手机时要另外拷贝。") }
             Section {
                 Button("导出设置", systemImage: "square.and.arrow.up") { showsPassword = true }
-                Button("导入设置", systemImage: "square.and.arrow.down") { importing = .settings }
+                Button("导入设置", systemImage: "square.and.arrow.down") { pick(.settings) }
             } header: { Text("设置") } footer: { Text("设了密码才会把账号、音乐服务器和同步的登录信息一起放进去。背景图片不在里面。") }
         }
         .disabled(isWorking)
@@ -39,19 +40,20 @@ struct BackupPage: View {
             case .failure(let error): complain(error)
             }
         }
-        .fileImporter(isPresented: .init(get: { importing != nil }, set: { _ in }), allowedContentTypes: [.json, .plainText, .data], allowsMultipleSelection: false) { result in
-            let kind = importing
-            importing = nil
-            if case .failure(let error) = result { complain(error) }
-            guard case .success(let urls) = result, let url = urls.first else { return }
-            if kind == .library { restoreLibrary(url) } else { openSettings(url) }
-        } onCancellation: { importing = nil }
+        .filePicker(isPresented: $picksFile, types: [.json, .plainText, .data]) { url in
+            if importing == .library { restoreLibrary(url) } else { openSettings(url) }
+        }
         .sheet(isPresented: $showsPassword) { ExportSettingsSheet { exportSettings(password: $0) } }
         .alert("输入文件密码", isPresented: .init(get: { locked != nil }, set: { if !$0 { locked = nil; password = "" } }), presenting: locked) { data in
             SecureField("密码", text: $password)
             Button("取消", role: .cancel) {}
             Button("导入") { importSettings(data, password: password) }
         } message: { _ in Text("导出这份设置时加了密码。") }
+    }
+
+    private func pick(_ kind: Kind) {
+        importing = kind
+        picksFile = true
     }
 
     /// 文件没存成或者读不出来。自己点了取消时不用说
@@ -83,9 +85,8 @@ struct BackupPage: View {
 
     private func restoreLibrary(_ url: URL) {
         work {
-            let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
-            defer { try? FileManager.default.removeItem(at: copy) }
-            guard await Self.copy(url, to: copy), let report = try await app.core.backup.restore(path: copy.path) else {
+            defer { PickedFile.discard(url) }
+            guard let report = try await app.core.backup.restore(path: url.path) else {
                 return app.show("这不是 NeriPlayer 的歌单备份", symbol: "doc.questionmark")
             }
             if report.createdPlaylists + report.addedSongs == 0 {
@@ -107,8 +108,7 @@ struct BackupPage: View {
     }
 
     private func openSettings(_ url: URL) {
-        let isOurs = url.startAccessingSecurityScopedResource()
-        defer { if isOurs { url.stopAccessingSecurityScopedResource() } }
+        defer { PickedFile.discard(url) }
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 4 << 20, let data = try? Data(contentsOf: url) else {
             return app.show(SettingsFile.Failure.unreadable.text, symbol: "exclamationmark.triangle")
         }
@@ -166,16 +166,6 @@ struct BackupPage: View {
     private static func unseal(_ data: Data, password: String) async throws -> (settings: Data, logins: String?) {
         let content = try SettingsFile.read(data, password: password)
         return (try JSONSerialization.data(withJSONObject: content.settings), content.logins)
-    }
-
-    /// 选中的文件可能还在 iCloud 上，要先等它下完
-    @concurrent
-    private static func copy(_ url: URL, to target: URL) async -> Bool {
-        let isOurs = url.startAccessingSecurityScopedResource()
-        defer { if isOurs { url.stopAccessingSecurityScopedResource() } }
-        var isDone = false
-        NSFileCoordinator().coordinate(readingItemAt: url, error: nil) { isDone = (try? FileManager.default.copyItem(at: $0, to: target)) != nil }
-        return isDone
     }
 }
 

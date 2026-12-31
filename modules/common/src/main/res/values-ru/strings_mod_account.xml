@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Включить похожие песни</string>
     <string name="mod_play_similar_about">Играет, пока вы не остановите</string>
     <string name="mod_radio_empty">%1$s: сейчас больше нечего включить</string>
+    <string name="mod_radio_disliked">%1$s: все треки в списке «Не нравится»</string>
     <string name="mod_account_until">До %1$s</string>
 </resources>

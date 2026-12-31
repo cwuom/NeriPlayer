@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">Lebih banyak yang belum didengar</string>
     <string name="roaming_failed_login">Login ke NetEase Cloud Music untuk memakai Radio Pribadi</string>
     <string name="roaming_failed_empty">Belum ada lagu yang bisa diputar di mode ini</string>
+    <string name="roaming_failed_disliked">Semua lagu yang ditemukan ada di daftar tidak disukai. Coba mode lain.</string>
     <string name="roaming_failed_not_played">Radio Pribadi tidak mulai. Coba lagi.</string>
     <string name="roaming_failed_generic">Tidak bisa memulai Radio Pribadi: %1$s</string>
     <string name="roaming_mode_default">Default</string>

@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Benzer şarkıları çal</string>
     <string name="mod_play_similar_about">Siz durdurana kadar çalar</string>
     <string name="mod_radio_empty">%1$s şu anda çalacak başka bir şey bulamıyor</string>
+    <string name="mod_radio_disliked">%1$s şarkılarının tümü beğenilmeyenler listenizde</string>
     <string name="mod_account_until">%1$s tarihine kadar</string>
 </resources>

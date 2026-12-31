@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">Tippen zum Zuhören</string>
     <string name="song_recognition_start_system">Tippen, dann den Song in der anderen App abspielen</string>
     <string name="song_recognition_start_file">Audio- oder Videodatei wählen</string>
-    <string name="song_recognition_hint_microphone">Halte das Telefon nah an die Tonquelle. Spielt NeriPlayer gerade, pausiert die Wiedergabe beim Zuhören.</string>
+    <string name="song_recognition_hint_microphone">Halte das Telefon nah an die Tonquelle. Spielt NeriPlayer gerade, wird die Wiedergabe vorher pausiert.</string>
     <string name="song_recognition_hint_system">Android fragt nach der Freigabe des Bildschirms. Nur der Ton wird verwendet. Manche Apps erlauben keine Aufnahme ihres Tons.</string>
     <string name="song_recognition_hint_file">Nur die erste Minute wird verwendet.</string>
     <string name="song_recognition_stop">Stoppen</string>

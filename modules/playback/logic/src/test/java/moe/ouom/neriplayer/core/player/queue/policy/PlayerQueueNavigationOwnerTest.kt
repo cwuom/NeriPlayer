@@ -194,6 +194,82 @@ class PlayerQueueNavigationOwnerTest {
         assertTrue(PlayerQueueNavigationOwner.nextStep(3, 1, QueueRepeatMode.OFF, false) != null)
     }
 
+    @Test
+    fun `skipped songs are passed over in both directions`() {
+        val skips = skipping(1, 3)
+        fun next(index: Int, repeatMode: Int) = PlayerQueueNavigationOwner.nextStep(5, index, repeatMode, false, skips)
+        assertEquals(listOf(QueueNavigationStep(2), QueueNavigationStep(4), null), listOf(0, 2, 4).map { next(it, QueueRepeatMode.OFF) })
+        assertEquals(QueueNavigationStep(0, true), next(4, QueueRepeatMode.ALL))
+        assertEquals(QueueNavigationStep(2, true), PlayerQueueNavigationOwner.nextStep(4, 3, QueueRepeatMode.ALL, false, skipping(0, 1)))
+        assertEquals(QueueNavigationStep(2), PlayerQueueNavigationOwner.nextStep(4, 3, QueueRepeatMode.ONE, false, skipping(0, 1)))
+
+        assertEquals(0, PlayerQueueNavigationOwner.previousIndex(5, 2, QueueRepeatMode.OFF, skips))
+        assertEquals(3, PlayerQueueNavigationOwner.previousIndex(5, 0, QueueRepeatMode.ALL, skipping(4)))
+        assertNull(PlayerQueueNavigationOwner.previousIndex(5, 1, QueueRepeatMode.OFF, skipping(0)))
+    }
+
+    @Test
+    fun `a queue ends when only skipped songs are left`() {
+        val skips = skipping(1, 2)
+        assertTrue(PlayerQueueNavigationOwner.isLastToPlay(3, 0, skips))
+        assertFalse(PlayerQueueNavigationOwner.isLastToPlay(3, 0, skipping(1)))
+        fun finished(repeatMode: Int) = PlayerQueueNavigationOwner.trackCompletion(3, 0, repeatMode, skips)
+        assertEquals(QueueTrackCompletion.STOP, finished(QueueRepeatMode.OFF))
+        assertEquals(QueueTrackCompletion.REPLAY_CURRENT, finished(QueueRepeatMode.ONE))
+        assertEquals(QueueTrackCompletion.WRAP, finished(QueueRepeatMode.ALL))
+        // 列表循环里只剩这一首能放，就一直放它
+        assertEquals(QueueNavigationStep(0, true), PlayerQueueNavigationOwner.nextStep(3, 0, QueueRepeatMode.ALL, true, skips))
+    }
+
+    @Test
+    fun `the preloaded song and the neighbours are the ones that will really play`() {
+        fun prefetched(repeatMode: Int, skips: QueueSkips) = PlayerQueueNavigationOwner.prefetchNextIndex(3, 0, repeatMode, false, skips)
+        assertEquals(2, prefetched(QueueRepeatMode.OFF, skipping(1)))
+        assertNull(prefetched(QueueRepeatMode.OFF, skipping(1, 2)))
+        assertNull("it would only come back to itself", prefetched(QueueRepeatMode.ALL, skipping(1, 2)))
+
+        fun beside(index: Int, distance: Int, repeatMode: Int, skips: QueueSkips) =
+            PlayerQueueNavigationOwner.indexBeside(5, index, distance, repeatMode, false, skips)
+        assertEquals(4, beside(0, 2, QueueRepeatMode.OFF, skipping(1, 3)))
+        assertEquals(0, beside(4, -2, QueueRepeatMode.OFF, skipping(1, 3)))
+        assertNull(beside(0, 1, QueueRepeatMode.ALL, skipping(1, 2, 3, 4)))
+        assertNull(beside(0, -1, QueueRepeatMode.ALL, skipping(1, 2, 3, 4)))
+    }
+
+    @Test
+    fun `passed over positions follow the way forward and around the end`() {
+        assertEquals(listOf(1, 2), PlayerQueueNavigationOwner.passedOver(5, 0, 3))
+        assertEquals(emptyList<Int>(), PlayerQueueNavigationOwner.passedOver(5, 0, 1))
+        assertEquals(listOf(4, 0), PlayerQueueNavigationOwner.passedOver(5, 3, 1))
+        assertEquals(listOf(3, 4, 0, 1), PlayerQueueNavigationOwner.passedOver(5, 2, 2))
+    }
+
+    @Test
+    fun `a new shuffled round starts at a song that may play and does not repeat the last one`() {
+        val songs = listOf(first, second, third)
+        // 洗出来是三、二、一，三要跳过，本来会接着放刚放完的二
+        val swapped = PlayerQueueNavigationOwner.repeatAllShuffle(queue(songs, 1), skipping(2)) { it.reverse() }
+        assertEquals(listOf(third, first, second) to 1, swapped?.let { it.playlist to it.currentIndex })
+
+        val onlyOne = PlayerQueueNavigationOwner.repeatAllShuffle(queue(songs, 1), skipping(0, 2)) { it.reverse() }
+        assertEquals(second, onlyOne?.let { it.playlist[it.currentIndex] })
+        assertNull("not at the end yet", PlayerQueueNavigationOwner.repeatAllShuffle(queue(songs, 0), skipping(1)))
+    }
+
+    @Test
+    fun `removing the playing song goes on with one that may play`() {
+        val songs = listOf(first, second, third)
+        fun chosen(index: Int, vararg skipped: Int) =
+            PlayerQueueNavigationOwner.afterRemoval(queue(songs, index), skipping(*skipped)).currentIndex
+        assertEquals(1, chosen(1))
+        assertEquals(2, chosen(0, 0, 1))
+        assertEquals("nothing further on, so the closest one before", 0, chosen(2, 1, 2))
+        assertEquals("nothing else is left", 1, chosen(1, 0, 1, 2))
+        assertEquals(-1, chosen(-1, 0))
+    }
+
+    private fun skipping(vararg positions: Int): QueueSkips = { it in positions }
+
     private fun queue(songs: List<SongItem>, index: Int) = PlayerQueueSnapshot.from(songs, index)
 
     private fun song(id: Long, name: String) = SongItem(
@@ -230,5 +306,15 @@ class PlayerQueueNavigationOwnerTest {
         assertEquals("a queue that goes round never ends", listOf(true, true, true, true), there(2, QueueRepeatMode.ALL))
         assertEquals(listOf(true, true, true, true), there(0, QueueRepeatMode.ONE))
         assertEquals("a single song has nothing beside it", listOf(false, false, false, false), there(0, QueueRepeatMode.ALL, size = 1))
+    }
+
+    @Test
+    fun skippedSongsAreNotThereWhenDraggingTheCover() {
+        fun there(repeatMode: Int, vararg skipped: Int) =
+            listOf(-2, -1, 1, 2).map { PlayerQueueNavigationOwner.hasSongBeside(5, 2, it, repeatMode) { at -> at in skipped } }
+        assertEquals(listOf(false, true, true, false), there(QueueRepeatMode.OFF, 1, 3))
+        assertEquals("nothing more to play ahead", listOf(true, true, false, false), there(QueueRepeatMode.OFF, 3, 4))
+        assertEquals("it goes round to the ones before", listOf(true, true, true, true), there(QueueRepeatMode.ALL, 3, 4))
+        assertEquals("only the playing song is left", listOf(false, false, false, false), there(QueueRepeatMode.ALL, 0, 1, 3, 4))
     }
 }

@@ -12,5 +12,6 @@
     <string name="mod_play_similar">播放相似歌曲</string>
     <string name="mod_play_similar_about">一直播下去，直到你停止</string>
     <string name="mod_radio_empty">%1$s 暫時沒有可以接著播的歌</string>
+    <string name="mod_radio_disliked">%1$s 給的歌都在不喜歡名單裡</string>
     <string name="mod_account_until">%1$s 到期</string>
 </resources>

@@ -15,7 +15,7 @@ import moe.ouom.neriplayer.data.local.media.tags.id3FrameId
 import moe.ouom.neriplayer.data.local.media.tags.id3FrameSize
 import moe.ouom.neriplayer.data.local.media.tags.id3HasExtendedHeader
 import moe.ouom.neriplayer.data.local.media.isNeteaseManagedSourceStableKey
-import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.localMediaReadUri
 import moe.ouom.neriplayer.data.local.media.tags.mergeContainerMetadata
 import moe.ouom.neriplayer.data.local.media.normalizeLocalAlbumIdentity
 import moe.ouom.neriplayer.data.local.media.tags.parseId3Metadata
@@ -84,7 +84,7 @@ internal fun readRawId3Identity(context: Context, song: SongItem): ContainerMeta
             // 绝对路径不可读时仍可使用 MediaStore 授权的描述符
         }
     }
-    val uri = song.localMediaUri() ?: return null
+    val uri = song.localMediaReadUri(context) ?: return null
     return try {
         val descriptor = try {
             context.contentResolver.openFileDescriptor(uri, "r")

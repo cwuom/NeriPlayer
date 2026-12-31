@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Salir de la selección</string>
     <string name="heartbeat_dislike_batch_edit">Cambiar regla</string>
     <string name="heartbeat_dislike_remove">Quitar</string>
-    <string name="heartbeat_dislike_confirm_remove_message">El modo Latido podría recomendarlos otra vez.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Podrán sonar y recomendarse otra vez.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Quitar</string>
     <string name="heartbeat_dislike_cancel">Cancelar</string>
     <string name="heartbeat_dislike_empty_title">Aún no hay nada</string>
-    <string name="heartbeat_dislike_empty_hint">Al reproducir, abre Más y toca \"No me gusta esta canción\" o \"No me gusta este artista\". Latido lo saltará.</string>
+    <string name="heartbeat_dislike_empty_hint">Al reproducir, abre Más y toca \"No me gusta esta canción\" o \"No me gusta este artista\". Se saltará.</string>
     <string name="heartbeat_dislike_empty_filtered">Nada coincide con este filtro</string>
     <string name="heartbeat_dislike_empty_query">Sin resultados para \"%1$s\"</string>
-    <string name="heartbeat_dislike_footer">Solo afecta a Latido. Los caducados se quitan tras 2 días.</string>
+    <string name="heartbeat_dislike_footer">Siempre se aplica a Latido. La Radio privada y las playlists siguen el interruptor de los ajustes de reproducción. Los caducados se quitan tras 2 días.</string>
     <string name="heartbeat_dislike_artist_subtitle">Artista · todas sus canciones</string>
     <string name="heartbeat_dislike_song_subtitle">Canción</string>
     <string name="heartbeat_dislike_unknown_song">Canción %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Se aplica a lo que marques desde ahora</string>
     <string name="heartbeat_dislike_batch_sheet_desc">El recuento de saltos se reinicia.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Bloqueado para siempre</string>
-    <string name="heartbeat_dislike_hero_permanent_body">El modo Latido no lo recomendará.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Se salta hasta que lo quites.</string>
     <string name="heartbeat_dislike_hero_count_title">Saltado %1$d de %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Saltos agotados. Sonará la próxima vez y te avisaremos.</string>
     <string name="heartbeat_dislike_hero_date_body">Vuelve a la rotación después del %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Marcado el %1$s</string>
     <string name="heartbeat_dislike_marked_early">Marcado en una versión anterior</string>
     <string name="heartbeat_dislike_artist_picker_title">¿Qué artista?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">Latido salta todas las canciones de estos artistas</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Se saltan todas las canciones de estos artistas</string>
     <string name="heartbeat_dislike_artist_picker_done">Listo</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">Saltar %d vez</item>
@@ -77,8 +77,8 @@
         <item quantity="other">Bloquear %d días</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Se salta cuando se recomienda, %d vez</item>
-        <item quantity="other">Se salta cuando se recomienda, %d veces</item>
+        <item quantity="one">Se salta cuando le toca, %d vez</item>
+        <item quantity="other">Se salta cuando le toca, %d veces</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">Bloqueado %d día; luego vuelve a la rotación</item>
@@ -117,8 +117,8 @@
         <item quantity="other">Vuelve a la rotación tras %d saltos más</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">Latido lo trata con normalidad. Se quita en %d día</item>
-        <item quantity="other">Latido lo trata con normalidad. Se quita en %d días</item>
+        <item quantity="one">Ya no se salta. Se quita en %d día</item>
+        <item quantity="other">Ya no se salta. Se quita en %d días</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d elemento</item>

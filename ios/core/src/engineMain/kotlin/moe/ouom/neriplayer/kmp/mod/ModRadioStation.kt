@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.app.SongStation
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
@@ -24,14 +25,16 @@ data class ModRadioState(val modId: String = "", val seed: Song? = null, val isS
 
 /** 模组音源的电台，补歌、换号和用户改放别的时怎么停都和私人漫游一样 */
 class ModRadioStation internal constructor(
-    private val manager: ModManager, private val songs: SongBridge, player: PlayerController, private val ui: CoroutineScope,
+    private val manager: ModManager, private val songs: SongBridge, player: PlayerController, dislikes: PlaybackDislikes, private val ui: CoroutineScope,
     private val onFailure: (modId: String, error: NeriException) -> Unit
 ) {
     /** [byScript] 是脚本打开的，不是用户点的 */
     private data class Mode(val modId: String, val seed: Song?, val byScript: Boolean = false)
 
     private val radio = ModRadio(manager)
-    private val station = SongStation(ui, player, ::accountOf, ::fetch)
+    private val station: SongStation<Mode> = SongStation(
+        ui, player, dislikes, { onFailure(it.modId, NeriException(ErrorKind.DISLIKED, "every song is on the disliked list")) }, ::accountOf, ::fetch
+    )
 
     fun observe(onChange: (ModRadioState) -> Unit): Subscription = Subscription(ui.launch {
         station.state.collect { onChange(ModRadioState(it.mode?.modId.orEmpty(), it.mode?.seed, it.isStarting)) }

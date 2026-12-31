@@ -23,7 +23,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import kotlin.random.Random
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.ModPageLink
@@ -35,7 +34,7 @@ import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.source.ModTarget
-import moe.ouom.neriplayer.ui.component.song.playFrom
+import moe.ouom.neriplayer.ui.component.song.playWhole
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.modPageSourceRoute
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
@@ -89,7 +88,7 @@ internal fun ModLinkScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
 private fun playAll(songs: List<SongItem>, shuffled: Boolean, play: (List<SongItem>, Int) -> Unit) {
     if (songs.isEmpty()) return
     PlayerManager.setShuffle(shuffled)
-    playFrom(songs, if (shuffled) Random.nextInt(songs.size) else 0, play = play)
+    playWhole(songs, shuffled, play = play)
 }
 
 /** 地址里写的是音源里的哪一个 */

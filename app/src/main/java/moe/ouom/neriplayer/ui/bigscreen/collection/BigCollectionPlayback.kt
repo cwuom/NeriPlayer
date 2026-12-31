@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPaging
 import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
@@ -71,7 +73,7 @@ internal fun rememberCollectionPlayback(
     source: BigCollectionSource,
     screen: BigEnvironment,
     nearEnd: () -> Boolean,
-    shuffleIndex: (IntRange) -> Int = { it.random() }
+    startIndex: (List<SongItem>, Boolean) -> Int = ::playAllStartIndex
 ): BigCollectionPlayback {
     val content = source.content
     val pending = remember(collection.key, screen) { mutableStateOf<CollectionPlayRequest?>(null) }
@@ -88,7 +90,7 @@ internal fun rememberCollectionPlayback(
             if (start == CollectionStart.Loading || wanted !== request || !request.isCurrent()) return@LaunchedEffect
             wanted = null
             if (start == CollectionStart.Ready) {
-                val first = if (request.shuffle) shuffleIndex(content.songs.indices) else 0
+                val first = startIndex(content.songs, request.shuffle)
                 PlayerManager.setShuffle(request.shuffleMode())
                 if (!request.isCurrent()) return@LaunchedEffect
                 screen.playCollection(collection, content, first, askForPart = false)

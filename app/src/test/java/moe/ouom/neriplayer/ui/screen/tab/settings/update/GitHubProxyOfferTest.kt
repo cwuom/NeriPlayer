@@ -17,11 +17,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAcceleratorState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
-import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -29,9 +29,9 @@ import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.settings.update.gitHubProxyPreferenceFlow
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeAcceleratorActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeComputeSection
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeModelActions
-import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeNpuActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeProxyOffer
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeSetupContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.cannotReachGitHub
@@ -101,7 +101,7 @@ class GitHubProxyOfferTest {
                 state = KaraokeUiState(install = KaraokeInstallState.Failed(failure)),
                 actions = KaraokeModelActions({ calls += "download" }, {}, {}, {}, {}),
                 onSelectCompute = {},
-                onRetryNpu = {}
+                onRetryAccelerator = {}
             )
         }
         waitForButton()
@@ -148,11 +148,11 @@ class GitHubProxyOfferTest {
 
     @Test
     fun `the button for the NPU version goes away after switching to the CPU`() {
-        val npu = KaraokeNpuState(
-            supported = true, offered = true, install = KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)
+        val npu = KaraokeAcceleratorState(
+            offered = true, install = KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)
         )
-        var state by mutableStateOf(KaraokeUiState(install = KaraokeInstallState.Installed, npu = npu))
-        setContent { KaraokeComputeSection(state, {}, KaraokeNpuActions({ calls += "npu" }, {}, {})) }
+        var state by mutableStateOf(KaraokeUiState(install = KaraokeInstallState.Installed, computeChoices = KaraokeCompute.entries, accelerated = npu))
+        setContent { KaraokeComputeSection(state, {}, KaraokeAcceleratorActions({ calls += "npu" }, {}, {})) }
         waitForButton()
         button().performClick()
 

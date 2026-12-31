@@ -162,7 +162,8 @@ private fun rememberNowPlayingBlurPreloadRequest(
 private data class BlurNeighborLookup(
     val queue: List<SongItem>,
     val currentSong: SongItem?,
-    val coverUrl: String?
+    val coverUrl: String?,
+    val skipped: Any?
 ) {
     val enabled: Boolean
         get() = queue.isNotEmpty() && currentSong != null && isRemoteImageSource(coverUrl)
@@ -178,7 +179,7 @@ internal fun rememberBlurNeighbors(
     currentSong: SongItem?,
     coverUrl: String?
 ): List<SongItem>? {
-    val lookup = BlurNeighborLookup(queue, currentSong, coverUrl)
+    val lookup = BlurNeighborLookup(queue, currentSong, coverUrl, rememberSkippedSongs())
     if (!lookup.enabled) return emptyList()
     // 队列发布时已有独立快照，预取查找不应阻塞当前封面的首帧
     val neighbors = remember(lookup) { mutableStateOf<List<SongItem>?>(null) }

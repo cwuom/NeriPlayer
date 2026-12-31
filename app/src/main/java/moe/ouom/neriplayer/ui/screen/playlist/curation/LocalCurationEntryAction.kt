@@ -14,6 +14,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,8 +25,20 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.data.local.media.isLocalSong
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.R as AppR
+
+/** 歌手页和热播榜只保留本地文件的词图管理 */
+@Composable
+internal fun LocalFilesCurationEntry(songs: List<SongItem>, tint: Color = Color.Unspecified) {
+    val files = remember(songs) { songs.filter { it.isLocalSong() } }
+    if (files.isEmpty()) return
+    var open by rememberSaveable { mutableStateOf(false) }
+    LocalCurationEntryAction(onClick = { open = true }, tint = tint)
+    if (open) LocalCurationSheet(files, onDismissRequest = { open = false })
+}
 
 /** 顶栏入口；后台会话进行中时叠加进度环，提示用户可以回来查看 */
 @Composable

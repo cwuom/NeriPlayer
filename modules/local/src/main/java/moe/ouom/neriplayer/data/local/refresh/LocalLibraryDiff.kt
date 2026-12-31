@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.data.local.refresh
 
+import kotlin.math.abs
 import moe.ouom.neriplayer.data.local.audioimport.ScannedSongSelection
 import moe.ouom.neriplayer.data.local.audioimport.withMatchedLyricsOf
+import moe.ouom.neriplayer.data.local.media.source.mediaStoreRowKey
 import moe.ouom.neriplayer.data.model.SongItem
 
 private const val MILLIS_PER_SECOND = 1_000L
@@ -45,8 +47,52 @@ internal data class LocalLibraryDiff(
     val additions: List<SongItem>,
     val moves: List<LocalLibraryMove>,
     /** 文件在上次扫描之后改动过的歌单条目，以扫描得到的文件键索引 */
-    val modified: Map<String, SongItem>
+    val modified: Map<String, SongItem>,
+    val deferred: Set<String> = emptySet()
 )
+
+// 清理中断可能只写完了扫描清单，两个旧键在所有来源中都消失才允许全盘扫描复核被占用的编号
+internal fun LocalLibrarySource.canRecheckRow(path: String, reference: String, known: LocalLibraryFiles): Boolean =
+    path in files || (treeUri == null && path !in known && reference !in known)
+
+/** 旧位置还在或扫描不完整时，先不记录新位置，下次才能重新判断是不是移动 */
+internal fun LocalLibraryDiff.confirmMoves(
+    source: LocalLibrarySource,
+    probe: LocalLibraryFileProbe,
+    complete: Boolean,
+    known: LocalLibraryFiles = source.files
+): LocalLibraryDiff {
+    if (moves.isEmpty()) return this
+    val (confirmed, uncertain) = moves.partition { move ->
+        val path = localLibraryFilePath(move.entry) ?: return@partition false
+        if (!complete) return@partition false
+        val reference = move.entry.mediaUri
+        val modified = source.files[path]
+        if (reference != null && source.canRecheckRow(path, reference, known) && move.isDifferentRecording(modified)) {
+            // 不继承原歌曲的编辑，仍由清理流程两次确认旧文件缺失后再释放编号
+            val verified = source.treeUri == null && probe.canReadContent(reference)
+            probe.noteReassignedRow(path, reference, confirmed = verified)
+            return@partition false
+        }
+        // 只有歌单保留的时间不能证明改名，避免把用户编辑转给新文件
+        modified != null && probe.confirmsMissingPath(path)
+    }
+    if (uncertain.isEmpty()) return this
+    return copy(moves = confirmed, deferred = deferred + uncertain.flatMap { libraryKeysOf(it.scanned) })
+}
+
+private fun LocalLibraryMove.isDifferentRecording(modified: Long?): Boolean {
+    val row = entry.mediaStoreRowKey() ?: return false
+    if (row != scanned.mediaStoreRowKey()) return true
+    val oldKey = entry.sourceStableKey
+    val newKey = scanned.sourceStableKey
+    if (!oldKey.isNullOrBlank() && !newKey.isNullOrBlank()) return oldKey != newKey
+    val previous = modified ?: entry.sourceModifiedAtMs?.div(MILLIS_PER_SECOND) ?: return false
+    // 不同读取器对时长取整的方式可能不同，普通改名和小幅误差仍沿用原条目
+    return entry.durationMs > 0 && scanned.durationMs > 0 &&
+        abs(entry.durationMs - scanned.durationMs) >= MILLIS_PER_SECOND &&
+        isModified(previous, scanned.sourceModifiedAtMs?.div(MILLIS_PER_SECOND))
+}
 
 /**
  * 对照上次扫描的 [baseline] 找出需要写回歌单的变化。
@@ -69,6 +115,7 @@ internal fun diffLocalLibrary(
     val additions = mutableListOf<SongItem>()
     val moves = mutableListOf<LocalLibraryMove>()
     val modified = LinkedHashMap<String, SongItem>()
+    val deferred = HashSet<String>()
     scannedSongs.distinctBy(::localLibraryFileKey).forEach { song ->
         val key = localLibraryFileKey(song) ?: return@forEach
         val path = localLibraryFilePath(song)
@@ -76,6 +123,8 @@ internal fun diffLocalLibrary(
         val entryAtPath = path?.let(entriesByPath::get)
         val entryByContent = localLibraryContentReference(song)?.let(entriesByContent::get)
         when {
+            // 已经换号但新地址还打不开，不能拿旧编号读另一首歌的标签
+            entryAtPath?.hasNewMediaStoreRow(song) == true -> deferred += libraryKeysOf(song)
             entryAtPath != null || entryByContent.isSameFileAs(path) -> {
                 val observedAt = libraryKeysOf(song).firstNotNullOfOrNull(observed::get)
                 if (known != null && isModified(known, observedAt)) {
@@ -83,12 +132,15 @@ internal fun diffLocalLibrary(
                 }
             }
             key in baseline -> Unit
+            // 原路径仍在，另一个文件复用了它的旧编号。等原条目换号成功后再处理新文件
+            entryByContent != null && localLibraryFilePath(entryByContent) in observed ->
+                deferred += libraryKeysOf(song)
             entryByContent != null -> moves += LocalLibraryMove(entry = entryByContent, scanned = song)
             baseline.hasUnchangedContentOf(song, observed[key]) -> Unit
             else -> additions += song
         }
     }
-    return LocalLibraryDiff(additions, moves, modified)
+    return LocalLibraryDiff(additions, moves, modified, deferred)
 }
 
 /** 移动或改名后沿用条目上的自定义信息，扫描结果只带文件自身的标签 */

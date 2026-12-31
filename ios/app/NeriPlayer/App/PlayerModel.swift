@@ -17,6 +17,8 @@ final class PlayerModel {
     }
     @ObservationIgnored private var knownRows: [QueueRow]?
     private(set) var queueIndex = -1
+    /// 要跳过的歌变过几次。队列没变，前后是哪几首也可能变了
+    private(set) var filterChanges: Int32 = 0
     /// 队列是从哪张本地歌单放起来的，0 表示不是
     private(set) var queuePlaylist: Int64 = 0
     /// 队列是从平台上哪一页放起来的
@@ -106,10 +108,8 @@ final class PlayerModel {
     var hasSong: Bool { song != nil }
     var hasSleepTimer: Bool { sleepAt != nil || sleepsAtTrackEnd || sleepsAtQueueEnd }
 
-    /// 队列里排在后面的歌，带上在队列中的真实位置
-    var upcoming: ArraySlice<Song> {
-        queueIndex + 1 < queue.count ? queue[(queueIndex + 1)...] : []
-    }
+    /// 队列里接着会放的几首，要跳过的不算
+    func upcoming(_ count: Int) -> [Song] { controller.songsAhead(limit: Int32(count)) }
 
     func isCurrent(_ other: Song) -> Bool { song?.key == other.key }
 
@@ -149,13 +149,14 @@ final class PlayerModel {
         return choice == latestChoice
     }
 
+    /// 点了哪一首就写上 `index`，它一定从那一首开始。不写是播放整个列表，会避开不喜欢的
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
     /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
-    func play(_ songs: [Song], at index: Int = 0, playlist: Int64 = 0, from source: CollectionRef? = nil, startMs: Int64 = 0) {
+    func play(_ songs: [Song], at index: Int? = nil, playlist: Int64 = 0, from source: CollectionRef? = nil, startMs: Int64 = 0) {
         choices += 1
         toldFailure = nil
         if let reason = songs.refusal { return onRefused?(reason) ?? () }
-        controller.play(songs: songs, startIndex: Int32(index), shuffle: false, playlistId: playlist, source: source, positionMs: startMs)
+        controller.play(songs: songs, startIndex: Int32(index ?? -1), shuffle: false, playlistId: playlist, source: source, positionMs: startMs)
     }
 
     func shuffle(_ songs: [Song], playlist: Int64 = 0, from source: CollectionRef? = nil) {
@@ -230,6 +231,7 @@ final class PlayerModel {
             set(\.isHeartbeat, state.queue.heartbeat)
             set(\.recommended, state.queue.recommended)
         }
+        set(\.filterChanges, state.filterChanges)
         set(\.isPlaying, state.wantsToPlay)
         set(\.isBuffering, state.status == .loading || state.status == .buffering)
         set(\.isAdvancing, state.status == .playing)

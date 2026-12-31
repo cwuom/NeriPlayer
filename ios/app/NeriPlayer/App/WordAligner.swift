@@ -297,7 +297,10 @@ final class WordAligner {
         sync = .listening(0)
         calibration = Task {
             do {
-                let (times, _) = try await times(job, files) { if case .listening(let part) = $0 { self.sync = .listening(part) } }
+                let (times, _) = try await times(job, files) {
+                    // 取消以后还会有一两条进度送到，不能再写回“正在听”
+                    if case .listening(let part) = $0, self.calibration?.isCancelled == false { self.sync = .listening(part) }
+                }
                 guard !Task.isCancelled else { return }
                 guard let total = core.wordTimings.measure(request: job.request, times: times, isReplaced: lyrics.isRetimed)?.int64Value else { return sync = .uneven }
                 lyrics.setSongOffset(total - settings.lyrics.offset(job.lyrics.source), byHand: false)
@@ -328,7 +331,7 @@ struct PlayingSound {
 /// 每往前走 2% 才报一次
 private nonisolated final class ProgressSteps: @unchecked Sendable {
     private let report: @Sendable (Double) -> Void
-    // 只在听歌的那个队列上用
+    // 听歌的那边保证一次只来一个
     private var shown = 0.0
 
     init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }

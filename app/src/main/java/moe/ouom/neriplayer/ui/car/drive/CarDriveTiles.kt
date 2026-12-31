@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
 import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionPlayRequest
@@ -138,7 +139,7 @@ internal fun CarStartCollection(
             CollectionStart.Loading -> return@LaunchedEffect
             CollectionStart.Ready -> {
                 if (!request.isCurrent()) return@LaunchedEffect
-                val first = if (PlayerManager.shuffleModeFlow.value) content.songs.indices.random() else 0
+                val first = playAllStartIndex(content.songs, PlayerManager.shuffleModeFlow.value)
                 screen.playCollection(collection, content, first, askForPart = false)
             }
             CollectionStart.Failed -> delay(EmptySettleMillis)

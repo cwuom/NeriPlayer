@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferenceRegistry
 import android.content.Context
+import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -284,28 +285,95 @@ internal class AudioDownloadPlaybackCoordinator(
         ) as? LocalPlaybackReferenceResolution.Playable)?.reference
     }
 
+    /**
+     * 往文件里写标签和歌词时用的地址。原来的文件还能用就只写它，播放时可以拿来顶替的另一个下载文件不行
+     *
+     * 原来的文件不在了，例如下载目录搬过，才和播放一样按歌曲去找。查不出它还在不在时返回 null，先不写
+     */
+    suspend fun resolveLocalWriteUri(
+        context: Context,
+        song: SongItem,
+        rawLocalReference: String,
+        sourceContext: ResolvedLocalMediaSource? = null
+    ): String? = withContext(Dispatchers.IO) {
+        if (sourceContext?.isPlaybackOnly == true) return@withContext null
+        val appContext = context.applicationContext
+        val resolution = resolveLocalReference(appContext, song, rawLocalReference, sourceContext, forPlayback = false)
+        val playable = (resolution as? LocalPlaybackReferenceResolution.Playable)?.reference
+        if (playable == null || playable == rawLocalReference || isOwnAddress(appContext, song, rawLocalReference, playable)) {
+            return@withContext playable
+        }
+        val managed = isManagedDownloadSong(appContext, song)
+        // 以前的下载目录里留下的文件，播放时换成现在目录里的，写的时候也一样
+        val inFormerFolder = managed &&
+            !isManagedPlaybackReferenceCompatibleWithConfiguredSaf(rawLocalReference, ManagedDownloadStorage.configuredDirectoryUri())
+        if (inFormerFolder) return@withContext playable
+        val evidence = ManagedDownloadReferenceLookup.inspect(appContext, rawLocalReference)
+        val cancelled = isPlaybackReferenceCancelled(appContext, song, rawLocalReference)
+        when {
+            shouldUseDirectPresentLocalPlayback(rawLocalReference, managed, evidence, cancelled) -> rawLocalReference
+            evidence == ManagedDownloadReferenceLookup.Result.Present ||
+                evidence == ManagedDownloadReferenceLookup.Result.Missing -> playable
+            else -> null
+        }
+    }
+
+    /** 刚下载好的文件和导入的副本可以有几个地址，[playable] 换了写法也还是 [own] 那个文件 */
+    private fun isOwnAddress(context: Context, song: SongItem, own: String, playable: String): Boolean =
+        completedAudioReferenceRegistry.peekCompletedAudioReferenceByRawReference(own) != null ||
+            resolveIndependentExternalImportReference(context, song) == playable
+
+    private fun isManagedDownloadSong(context: Context, song: SongItem, diagnostics: PlaybackDiagnostics? = null): Boolean = try {
+        ManagedDownloadStorage.isLikelyManagedDownloadSong(context, song)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        diagnostics?.errorType = error.javaClass.name
+        NPLogger.w(
+            tag,
+            "LocalPlaybackTrace stage=download_classification_fallback id=${song.id} " +
+                "channel=${song.channelId} errorType=${error.javaClass.name}"
+        )
+        ManagedDownloadStorage.isLikelyManagedDownloadSongFast(context, song)
+    }
+
     suspend fun resolvePermittedLocalPlayback(
         context: Context,
         song: SongItem,
         rawLocalReference: String?,
         sourceContext: ResolvedLocalMediaSource? = null
     ): LocalPlaybackReferenceResolution = withContext(Dispatchers.IO) {
-        val appContext = context.applicationContext
+        resolveLocalReference(context.applicationContext, song, rawLocalReference, sourceContext, forPlayback = true)
+    }
+
+    private suspend fun resolveLocalReference(
+        appContext: Context,
+        song: SongItem,
+        rawLocalReference: String?,
+        sourceContext: ResolvedLocalMediaSource?,
+        forPlayback: Boolean
+    ): LocalPlaybackReferenceResolution {
         val diagnostics = PlaybackDiagnostics(tag, "download_permitted", song, rawLocalReference)
+        if (sourceContext?.hasSourceConflict == true) {
+            return diagnostics.finish(
+                LocalPlaybackReferenceResolution.TemporarilyUnavailable(ManagedDownloadReferenceLookup.Result.OutOfScope),
+                "media_store_source_conflict"
+            )
+        }
         resolveIndependentExternalImportPlayback(appContext, song, diagnostics)?.let {
-            return@withContext diagnostics.finish(it, "independent_import")
+            return diagnostics.finish(it, "independent_import")
         }
         val reference = rawLocalReference?.trim()?.takeIf(String::isNotBlank)
         if (reference == null) {
             // 队列恢复可能先拿到歌曲身份，再异步补齐引用
             getLocalPlaybackUri(appContext, song)?.let { verifiedReference ->
                 diagnostics.verifiedReference = verifiedReference
-                return@withContext diagnostics.finish(
+                return diagnostics.finish(
                     LocalPlaybackReferenceResolution.Playable(verifiedReference),
                     "missing_raw_reference_recovered"
                 )
             }
-            return@withContext diagnostics.finish(
+            return diagnostics.finish(
                 LocalPlaybackReferenceResolution.TemporarilyUnavailable(
                     ManagedDownloadReferenceLookup.Result.OutOfScope
                 ),
@@ -317,13 +385,16 @@ internal class AudioDownloadPlaybackCoordinator(
             ManagedDownloadStorage.isLikelyManagedDownloadSongFast(appContext, song)
         }.getOrDefault(false)
         diagnostics.managedFast = managedDownloadHint
+        val anchor = sourceContext?.anchorFor(song, reference)
+        val directPlayback = forPlayback && anchor != null
         val mutationActive = runCatching {
             ManagedDownloadDirectoryMutationFence.isActive(appContext)
         }.getOrDefault(true)
         diagnostics.fence = if (mutationActive) "active" else "open"
         if (
             shouldWaitForManagedPlaybackDirectoryMutation(
-                isManagedDownload = managedDownloadHint,
+                isManagedDownload = managedDownloadHint ||
+                    (mutationActive && directPlayback && isManagedDownloadSong(appContext, song, diagnostics)),
                 mutationActive = mutationActive
             )
         ) {
@@ -333,7 +404,7 @@ internal class AudioDownloadPlaybackCoordinator(
             } == true
             if (!opened) {
                 diagnostics.fence = "timeout"
-                return@withContext diagnostics.finish(
+                return diagnostics.finish(
                     LocalPlaybackReferenceResolution.TemporarilyUnavailable(
                         ManagedDownloadReferenceLookup.Result.OutOfScope
                     ),
@@ -346,15 +417,19 @@ internal class AudioDownloadPlaybackCoordinator(
         diagnostics.configuredDirectory = playbackLogReference(configuredDirectoryUri)
         val unverifiedDeclaredReference = sourceContext?.unverifiedDeclaredReferenceFor(song, reference)
         if (unverifiedDeclaredReference != null && explicitLocalSourceEvidence(song, unverifiedDeclaredReference) != false) {
-            return@withContext diagnostics.finish(
+            return diagnostics.finish(
                 LocalPlaybackReferenceResolution.TemporarilyUnavailable(ManagedDownloadReferenceLookup.Result.OutOfScope),
                 "unverified_declared_source"
             )
         }
-        if (managedDownloadHint) {
-            resolveExplicitExternalFilePlayback(
-                appContext, song, reference, configuredDirectoryUri, diagnostics, sourceContext
-            )?.let { return@withContext it }
+        // MediaStore 的相对目录只有慢查询能看到，不能等它把手动导入的条目归为下载后再找原文件
+        if (managedDownloadHint || directPlayback) {
+            val explicit = explicitLocalSourceEvidence(song, anchor ?: reference)
+            if (explicit == true || (managedDownloadHint && explicit == null)) {
+                return resolveExplicitExternalFilePlayback(
+                    appContext, song, reference, configuredDirectoryUri, diagnostics, explicit, directPlayback
+                )
+            }
         }
         // core 提交桥已验证完整音频，必须在 SAF 查询前消费
         resolveRecentlyCommittedAudioReference(
@@ -364,24 +439,22 @@ internal class AudioDownloadPlaybackCoordinator(
             diagnostics = diagnostics
         )?.let { bridgedReference ->
             diagnostics.verifiedReference = bridgedReference
-            return@withContext diagnostics.finish(
+            return diagnostics.finish(
                 LocalPlaybackReferenceResolution.Playable(bridgedReference),
                 "core_bridge"
             )
         }
-        val isManagedDownload = try {
-            ManagedDownloadStorage.isLikelyManagedDownloadSong(appContext, song)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            diagnostics.errorType = error.javaClass.name
-            NPLogger.w(
-                tag,
-                "LocalPlaybackTrace stage=download_classification_fallback id=${song.id} " +
-                    "channel=${song.channelId} errorType=${error.javaClass.name}"
-            )
-            ManagedDownloadStorage.isLikelyManagedDownloadSongFast(appContext, song)
-        }
+        return resolveUnbridgedReference(appContext, song, reference, configuredDirectoryUri, diagnostics)
+    }
+
+    private suspend fun resolveUnbridgedReference(
+        appContext: Context,
+        song: SongItem,
+        reference: String,
+        configuredDirectoryUri: String?,
+        diagnostics: PlaybackDiagnostics
+    ): LocalPlaybackReferenceResolution {
+        val isManagedDownload = isManagedDownloadSong(appContext, song, diagnostics)
         diagnostics.managedFull = isManagedDownload
         val rawReferenceCompatible = !isManagedDownload ||
             isManagedPlaybackReferenceCompatibleWithConfiguredSaf(
@@ -422,7 +495,7 @@ internal class AudioDownloadPlaybackCoordinator(
                         "song=${song.name}, reference=${playbackLogReference(reference)}"
                 )
             }
-            return@withContext diagnostics.finish(
+            return diagnostics.finish(
                 selectPermittedLocalPlaybackResolution(
                     rawLocalReference = reference,
                     isManagedDownload = isManagedDownload,
@@ -454,7 +527,7 @@ internal class AudioDownloadPlaybackCoordinator(
         } else {
             managedReferenceIsExplicitlyIncomplete
         }
-        diagnostics.finish(
+        return diagnostics.finish(
             selectPermittedLocalPlaybackResolution(
                 rawLocalReference = reference,
                 isManagedDownload = isManagedDownload,
@@ -481,14 +554,11 @@ internal class AudioDownloadPlaybackCoordinator(
         reference: String,
         configuredDirectoryUri: String?,
         diagnostics: PlaybackDiagnostics,
-        sourceContext: ResolvedLocalMediaSource?
-    ): LocalPlaybackReferenceResolution? {
-        val verifiedAnchor = sourceContext?.anchorFor(song, reference)
+        explicit: Boolean?,
+        directPlayback: Boolean
+    ): LocalPlaybackReferenceResolution {
         val compatible = isManagedPlaybackReferenceCompatibleWithConfiguredSaf(reference, configuredDirectoryUri)
-        val provenanceReference = verifiedAnchor ?: reference
-        val explicit = explicitLocalSourceEvidence(song, provenanceReference)
         diagnostics.explicitLocalFile = explicit?.toString() ?: "unknown"
-        if (explicit == false) return null
         diagnostics.rawReferenceCompatible = compatible
         if (explicit == null) {
             return diagnostics.finish(
@@ -504,7 +574,7 @@ internal class AudioDownloadPlaybackCoordinator(
             )
         }
         // 用户明确选中的独立文件不能被同来源下载的完成桥或新目录引用替换
-        val evidence = ManagedDownloadReferenceLookup.inspect(context, reference)
+        val evidence = inspectSelectedSource(context, reference, directPlayback)
         diagnostics.rawProbeExecuted = true
         diagnostics.rawEvidence = evidence
         return diagnostics.finish(
@@ -516,6 +586,35 @@ internal class AudioDownloadPlaybackCoordinator(
             ),
             "explicit_local_${PlaybackDiagnostics.evidenceName(evidence)}"
         )
+    }
+
+    private fun inspectSelectedSource(
+        context: Context,
+        reference: String,
+        directPlayback: Boolean
+    ): ManagedDownloadReferenceLookup.Result {
+        val result = ManagedDownloadReferenceLookup.inspect(context, reference)
+        if (!directPlayback || !reference.startsWith("content://", ignoreCase = true)) return result
+        if (result != ManagedDownloadReferenceLookup.Result.Missing &&
+            result !is ManagedDownloadReferenceLookup.Result.ProviderFailure
+        ) return result
+
+        // 部分提供方允许读取音频却查不到大小，这次打开只证明当前 URI 可播放
+        return try {
+            val length = context.contentResolver.openAssetFileDescriptor(reference.toUri(), "r")?.use { it.length }
+            // 长度未知的流仍然可以读取，明确的空文件则等提供方就绪后再试
+            when (length) {
+                null, 0L -> ManagedDownloadReferenceLookup.Result.ProviderFailure(
+                    IllegalStateException("Provider returned an empty or missing asset descriptor")
+                )
+                else -> ManagedDownloadReferenceLookup.Result.Present
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val failure = ManagedDownloadReferenceLookup.classifyFailure(error)
+            if (failure == ManagedDownloadReferenceLookup.Result.Missing) result else failure
+        }
     }
 
     private fun explicitLocalSourceEvidence(song: SongItem, reference: String): Boolean? =
