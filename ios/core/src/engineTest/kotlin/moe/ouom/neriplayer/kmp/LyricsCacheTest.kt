@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.kmp.lyrics.NeteaseLyricSearch
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
@@ -161,6 +162,23 @@ class LyricsCacheTest {
         // 没有存过的照旧报错，让界面说明原因
         assertFailsWith<NeriException> { opened().read(song("10")) }
         Unit
+    }
+
+    /** 上一个正式版存下的内容原样写进去要读得出来，新存的那一版也还能读 */
+    @Test
+    fun theReleasedVersionAndThisOneReadTheSameCache() = runBlocking {
+        val own = song("9")
+        opened().read(own)
+        suspend fun payload() = device.context.database.use { queryOne("SELECT payload FROM lyrics_cache") { it.getText(0) } }!!
+        assertEquals("别家的词", LenientJson.decodeFromString(Lyrics.serializer(), payload()).first)
+
+        val released = """{"lines":[{"text":"旧的词","startMs":1000,"endMs":2000,"words":[{"text":"旧的","startMs":1000,"endMs":1500}],"translation":"old"}],"isSynced":true,"source":"NETEASE"}"""
+        device.context.database.transaction { execute("UPDATE lyrics_cache SET payload = ?", released) }
+        down += "http"
+        val kept = opened().read(own)
+        assertEquals("旧的词" to "old", kept.first to kept.lines.single().translation)
+        assertTrue(kept.hasWordTiming && kept.isSynced)
+        assertEquals(released, payload(), "没有动过，不用重写")
     }
 
     /** 确认没有字幕的视频，找到的那份就是定下来的 */
