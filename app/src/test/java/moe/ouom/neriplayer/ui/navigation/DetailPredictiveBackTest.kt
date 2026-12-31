@@ -82,15 +82,42 @@ class DetailPredictiveBackTest {
         rule.runOnIdle { nav.navigate("mod_page/second") }
         rule.runOnIdle { dispatcher.dispatchOnBackStarted(event(0f)) }
         drag(0.4f)
+        assertJoinedDetails(full)
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        assertEquals(full, bounds("detail"))
+        rule.runOnIdle { assertEquals("first", nav.currentBackStackEntry?.arguments?.getString("link")) }
+    }
+
+    @Test
+    fun standaloneHostKeepsDetailsJoinedWithoutAMainTabLayer() {
+        val start = Destinations.SongRecognition.route
+        val target = Destinations.PlaybackStats.route
+        rule.setContent { NavigationFixture(coherent = true, start = start, standalone = true) }
+        val full = bounds("detail")
+        rule.runOnIdle { nav.navigate(target) }
+        rule.runOnIdle { dispatcher.dispatchOnBackStarted(event(0f)) }
+        drag(0.4f)
+        assertJoinedDetails(full)
+        rule.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        assertEquals(full, bounds("detail"))
+        rule.runOnIdle {
+            assertEquals(target, nav.currentDestination?.route)
+            dispatcher.dispatchOnBackStarted(event(0f))
+        }
+        drag(0.6f)
+        assertJoinedDetails(full)
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        assertEquals(full, bounds("detail"))
+        rule.runOnIdle { assertEquals(start, nav.currentDestination?.route) }
+    }
+
+    private fun assertJoinedDetails(full: Rect) {
         val pages = rule.onAllNodesWithTag("detail").fetchSemanticsNodes()
             .map { it.boundsInRoot }.sortedBy { it.top }
         assertEquals(2, pages.size)
         pages.forEach { assertEquals(full.width, it.width, 1f) }
         assertTrue(pages.last().top > full.top && pages.last().top < full.bottom)
         assertEquals(pages.first().bottom, pages.last().top, 1f)
-        rule.runOnIdle { dispatcher.onBackPressed() }
-        assertEquals(full, bounds("detail"))
-        rule.runOnIdle { assertEquals("first", nav.currentBackStackEntry?.arguments?.getString("link")) }
     }
 
     @Test
@@ -237,18 +264,23 @@ class DetailPredictiveBackTest {
     private fun NavigationFixture(
         coherent: Boolean,
         start: String = Destinations.Explore.route,
-        preview: Boolean = true
+        preview: Boolean = true,
+        standalone: Boolean = false
     ) {
         nav = rememberNavController()
         val visibility = rememberAppNavigationVisibility(nav, LocalLifecycleOwner.current)
         val motion = rememberMainTabNavigationMotion(visibility, coherent)
-        val returnMotion = remember(motion) { MainTabReturnMotion(motion) }
         val renderer = remember(motion) {
             AppNavigationSceneRenderer(
                 AdvancedGlassController(35, false, false, false), null, 0f, 1f, coherent,
                 { visibility.value.currentRoute }, { visibility.value.routes }, motion
             )
         }
+        if (standalone) {
+            AppNavigationGraph(fixtureOwner(renderer, coherent, start))
+            return
+        }
+        val returnMotion = remember(motion) { MainTabReturnMotion(motion) }
         CompositionLocalProvider(LocalMainTabReturnMotion provides returnMotion) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 val height = remember { mutableIntStateOf(0) }
