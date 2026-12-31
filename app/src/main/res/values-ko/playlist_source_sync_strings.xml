@@ -47,4 +47,7 @@
     <plurals name="playlist_source_sync_removed_songs">
         <item quantity="other">이 소스에서 동기화된 %1$d곡을 제거했습니다</item>
     </plurals>
+    <string name="playlist_source_link_title">새 곡을 NetEase에 추가</string>
+    <string name="playlist_source_link_description">이 기기에서 새로 추가한 NetEase 곡만 전송합니다. 두 목록에 있던 곡을 NetEase에서 삭제하면 다른 동기화 소스에 남아 있는 경우를 제외하고 여기서도 삭제됩니다. 여기서 삭제해도 NetEase에는 영향을 주지 않습니다.</string>
+    <string name="playlist_source_link_unavailable">목록 소유자를 확인할 수 없습니다. 연결과 NetEase 계정을 확인하세요.</string>
 </resources>

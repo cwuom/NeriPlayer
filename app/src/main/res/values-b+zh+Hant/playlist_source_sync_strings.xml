@@ -47,4 +47,7 @@
     <plurals name="playlist_source_sync_removed_songs">
         <item quantity="other">已移除該來源同步的 %1$d 首歌曲</item>
     </plurals>
+    <string name="playlist_source_link_title">同步新增歌曲到網易雲</string>
+    <string name="playlist_source_link_description">僅將本機新加的網易雲歌曲同步到此雲端歌單。從雲端移除兩邊都有的歌曲時，本機會跟著移除，其他同步來源仍有的除外。在本機移除不影響雲端。</string>
+    <string name="playlist_source_link_unavailable">無法確認這是你建立的歌單，請檢查網路和網易雲帳號。</string>
 </resources>
