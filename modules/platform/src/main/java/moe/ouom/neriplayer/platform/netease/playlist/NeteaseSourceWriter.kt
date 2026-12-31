@@ -26,8 +26,10 @@ class NeteaseSourceWriter(
         if (ownerId <= 0L || ids.none { it > 0L } || !stillWanted()) return@withContext emptySet()
         val owner = verifyOwner(playlistId) ?: return@withContext emptySet()
         if (owner.id != ownerId) return@withContext emptySet()
-        val adder = NeteasePlaylistAddSession(client, playlistId, pause = {}, once = true) {
-            owner.session.addToPlaylist(playlistId, it)
+        // 取令牌、刷新会话和切换喜欢接口都可能等很久，每次实际写入前再核对一次
+        val beforeWrite = { check(stillWanted() && owner.isCurrent()) { "NetEase source write no longer authorized" } }
+        val adder = NeteasePlaylistAddSession(client, playlistId, pause = {}, once = true, beforeWrite = beforeWrite) {
+            owner.session.addToPlaylist(playlistId, it, beforeWrite)
         }
         addNeteasePlaylistSongIdsInBatches(
             songIds = ids,

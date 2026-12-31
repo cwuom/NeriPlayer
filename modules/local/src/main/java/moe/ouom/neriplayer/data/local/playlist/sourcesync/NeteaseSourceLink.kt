@@ -55,6 +55,7 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
             remove("pending:$id")
             remove("shared:$id")
             remove("waiting:$id")
+            remove("attempts:$id")
         }
         revision.update { it + 1 }
     }
@@ -81,7 +82,7 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         val shared = songs.mapNotNullTo(HashSet()) { song ->
             if (song.stableKey() in members) song.memberToken() else null
         }
-        val waiting = waiting(id)
+        val waiting = acceptedKeys(id)
         if (waiting.isNotEmpty() || shared != prefs.getStringSet("shared:$id", null).orEmpty()) {
             prefs.edit {
                 putStringSet("shared:$id", shared)
@@ -90,18 +91,41 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         }
     }
 
-    /** 写入后用户可能马上撤销。等来源确认后交给 DETACHED 记录，不能再当作云端的新歌导入 */
-    fun waiting(id: Long): Set<String> = prefs.getStringSet("waiting:$id", null).orEmpty()
+    private fun acceptedKeys(id: Long) = prefs.getStringSet("waiting:$id", null).orEmpty()
+
+    private fun attempts(id: Long) = prefs.getStringSet("attempts:$id", null).orEmpty()
+
+    /** 部分读取也可能看到刚上传的歌，在完整核对前不能把它当新歌导回本地 */
+    fun waiting(id: Long): Set<String> = acceptedKeys(id) + attempts(id).map { it.songKey() }
+
+    /** 请求前先保留成员标识，响应丢失或协程取消后仍能核对用户已撤销的歌曲 */
+    @Synchronized
+    fun prepare(
+        id: Long,
+        link: NeteaseLink,
+        pending: Set<String>,
+        candidates: Map<Long, String>,
+        remoteIds: Set<Long>
+    ): Map<Long, String> {
+        if (link(id) != link) return emptyMap()
+        val wanted = candidates.filterKeys { it !in remoteIds }
+        val sending = wanted.values.toSet()
+        val confirmed = (attempts(id) + candidates.values).filter { it.songId() in remoteIds }
+        prefs.edit {
+            putStringSet("pending:$id", (pending(id) - pending) + sending)
+            putStringSet("attempts:$id", sending)
+            putStringSet("waiting:$id", acceptedKeys(id) + confirmed.map { it.songKey() })
+        }
+        return wanted
+    }
 
     @Synchronized
-    fun settle(id: Long, link: NeteaseLink, tokens: Set<String>, accepted: Set<Long> = emptySet()) {
+    fun settle(id: Long, link: NeteaseLink, tokens: Set<String>) {
         if (link(id) != link || tokens.isEmpty()) return
         prefs.edit {
             putStringSet("pending:$id", pending(id) - tokens)
-            if (accepted.isNotEmpty()) {
-                val keys = accepted.map { SongIdentity(it, "netease", null).stableKey() }
-                putStringSet("waiting:$id", waiting(id) + keys)
-            }
+            putStringSet("attempts:$id", attempts(id) - tokens)
+            putStringSet("waiting:$id", acceptedKeys(id) + tokens.map { it.songKey() })
         }
     }
 
@@ -115,6 +139,10 @@ internal class NeteaseLinkRecords(open: () -> SharedPreferences) {
         }
     }
 }
+
+private fun String.songId() = substringBefore(':').toLong()
+
+private fun String.songKey() = SongIdentity(songId(), "netease", null).stableKey()
 
 private fun SongItem.memberToken(): String? {
     // 播放兼容层会把来源空白的旧曲目猜成网易云，向账号写入和跟随移除都不能靠猜
@@ -156,8 +184,7 @@ internal class NeteaseSourceLink(
         if (pending.isEmpty() || records.link(id) != link) return snapshot
         val remoteIds = snapshot.memberIds()
         val candidates = current()?.songs.orEmpty().pendingSongs(pending)
-        val wanted = candidates.filterKeys { it !in remoteIds }
-        records.settle(id, link, pending - wanted.values.toSet(), candidates.keys.intersect(remoteIds))
+        val wanted = records.prepare(id, link, pending, candidates, remoteIds)
         if (wanted.isEmpty()) return snapshot
         val sent = runCatchingNonCancellation {
             add(link.remoteId, link.ownerId, wanted.keys.toList()) {
@@ -170,13 +197,13 @@ internal class NeteaseSourceLink(
             return snapshot
         }
         // 云端接受后就不重复写。读回时仍没看到，只提示未同步完整，避免用户刚删的歌又被加回去
-        records.settle(id, link, sent.mapNotNullTo(HashSet()) { wanted[it] }, sent)
+        records.settle(id, link, sent.mapNotNullTo(HashSet()) { wanted[it] })
         val latest = refresh()
         if (latest !is PlaylistSourceFetchResult.Updated || !latest.complete) return latest
         val visible = latest.memberIds()
         if (!visible.containsAll(wanted.keys)) onWriteFailed()
         val confirmed = wanted.filterKeys { it !in sent && it in visible }
-        records.settle(id, link, confirmed.values.toSet(), confirmed.keys)
+        records.settle(id, link, confirmed.values.toSet())
         return latest
     }
 }
@@ -190,6 +217,6 @@ private fun PlaylistSourceFetchResult.Updated.memberIds() = (songs + unavailable
 private fun List<SongItem>.pendingSongs(pending: Set<String>): Map<Long, String> = buildMap {
     for (song in this@pendingSongs) {
         val token = song.uploadToken() ?: continue
-        if (token in pending) put(token.substringBefore(':').toLong(), token)
+        if (token in pending) put(token.songId(), token)
     }
 }

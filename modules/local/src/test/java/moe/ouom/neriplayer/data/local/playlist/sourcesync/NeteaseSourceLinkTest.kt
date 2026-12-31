@@ -38,6 +38,7 @@ class NeteaseSourceLinkTest {
     private val remote = mutableListOf(1L)
     private var complete = true
     private var writable = true
+    private var loseResponse = false
     @Volatile private var offline = false
     private val offlineAttempt = CompletableDeferred<Unit>()
     private var onWrite: suspend () -> Unit = {}
@@ -62,7 +63,7 @@ class NeteaseSourceLinkTest {
                 onWrite()
                 sent += ids
                 remote += ids
-                ids.toSet()
+                if (loseResponse) emptySet() else ids.toSet()
             } else emptySet()
         }
     )
@@ -152,6 +153,45 @@ class NeteaseSourceLinkTest {
         assertEquals(setOf(1L, 2L), ids())
         manager.syncPlaylist(id)
         assertEquals(setOf(1L, 2L), ids())
+    }
+
+    @Test
+    fun lostResponseDoesNotReimportAnUndoneAdditionEvenOnPartialReads() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        loseResponse = true
+        local.addSongToPlaylist(id, song(3))
+        withTimeout(10_000L) {
+            manager.runtimeStates.first { it[id]?.lastResult?.hasFailures == true }
+        }
+        assertEquals(listOf(3L), sent)
+        local.removeSongFromPlaylist(id, song(3))
+        complete = false
+        manager.syncPlaylist(id)
+        assertEquals(setOf(1L, 2L), ids())
+        complete = true
+        repeat(2) { manager.syncPlaylist(id) }
+        assertEquals(setOf(1L, 2L), ids())
+        assertEquals(listOf(3L), sent)
+        assertTrue(records.pending(id).isEmpty())
+        assertTrue(records.waiting(id).isEmpty())
+    }
+
+    @Test
+    fun confirmedAbsenceAfterFailedUploadAllowsLaterCloudAdditions() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        writable = false
+        local.addSongToPlaylist(id, song(3))
+        withTimeout(10_000L) {
+            manager.runtimeStates.first { it[id]?.lastResult?.hasFailures == true }
+        }
+        local.removeSongFromPlaylist(id, song(3))
+        manager.syncPlaylist(id)
+        remote += 3L
+        manager.syncPlaylist(id)
+        assertEquals(setOf(1L, 2L, 3L), ids())
+        assertTrue(sent.isEmpty())
     }
 
     @Test
