@@ -68,14 +68,9 @@ internal class SongPreparer(
 
         /** 要用网络读的一样东西，没读到时返回空。途中 Wi-Fi 断过一下的也要等网络，不能当作这首歌取不到 */
         suspend fun <T : Any> reading(read: suspend (permitted: () -> Boolean) -> T?): T? {
-            val interrupted = AtomicBoolean()
-            val permitted = { port.canDownload().also { if (!it) interrupted.set(true) } }
-            permitted()
-            val found = read(permitted)
-            if (found == null) {
-                permitted()
-                if (interrupted.get()) waitsForNetwork = true
-            }
+            val interrupted = AtomicBoolean(!port.canDownload())
+            val found = read { port.canDownload().also { if (!it) interrupted.set(true) } }
+            if (found == null && (interrupted.get() || !port.canDownload())) waitsForNetwork = true
             return found
         }
 

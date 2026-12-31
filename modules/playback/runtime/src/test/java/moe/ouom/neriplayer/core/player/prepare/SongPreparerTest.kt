@@ -103,7 +103,7 @@ class SongPreparerTest {
 
     @Test
     fun `wifi that was gone only for a moment is not the song's fault either`() = preparerTest { preparer ->
-        val blink = { port.online = false; port.permitted(); port.online = true }
+        val blink = { port.online = false; assertFalse(port.permitted()); port.online = true }
         port.whileFetching = { blink(); null }
         assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(PrepareTask(song, both)))
 
