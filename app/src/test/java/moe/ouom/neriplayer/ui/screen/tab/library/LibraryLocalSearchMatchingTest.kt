@@ -92,6 +92,19 @@ class LibraryLocalSearchMatchingTest {
     }
 
     @Test
+    fun `translation and alias find playlists and local artists after renaming`() {
+        val translated = song(name = "Illusionary Daytime", artist = "Shirfine")
+            .copy(subtitle = "幻昼", customName = "Edited")
+        val alias = song(name = "晴天", artist = "周杰伦").copy(subtitle = "Sunny Day")
+        val playlist = LocalPlaylist(77L, "Mix", mutableListOf(translated, alias))
+        val artist = LocalArtistSummary(name = "Various", songs = playlist.songs)
+        for (term in listOf("幻昼", " SUNNY ")) {
+            assertTrue(playlist.matchesLocalPlaylistSearch(term, mock(Context::class.java)))
+            assertTrue(artist.matchesLocalArtistSearch(term))
+        }
+    }
+
+    @Test
     fun `blank playlist query keeps every playlist visible`() {
         val playlist = LocalPlaylist(id = 3L, name = "Road trip")
 

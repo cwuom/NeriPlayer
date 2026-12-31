@@ -28,7 +28,11 @@ internal fun SongTitle(
     SongTitle(title, badges, style, color = color, subtitle = song.subtitle)
 }
 
-/** 主副标题共享同一行的省略和滚动逻辑，复制和搜索仍使用原歌名。 */
+@Composable
+internal fun songTitleText(song: SongItem, color: Color = Color.Unspecified): AnnotatedString =
+    songTitleText(song.displayName(), song.subtitle, color)
+
+/** 主副标题共享省略和滚动逻辑，仅在展示时拼接，复制时仍使用原歌名。 */
 @Composable
 internal fun songTitleText(title: String, subtitle: String?, color: Color): AnnotatedString {
     val visibleSubtitle = if (subtitle != null && LocalShowSongSubtitles.current) subtitle else null

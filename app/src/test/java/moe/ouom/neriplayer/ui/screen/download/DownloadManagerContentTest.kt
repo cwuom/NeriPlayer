@@ -383,11 +383,12 @@ class DownloadManagerContentTest {
 
     @Test
     fun `filter matches custom and original metadata ignoring case`() {
-        val renamed = alpha.copy(customName = "Renamed Song", customArtist = "Custom Singer")
+        val renamed = alpha.copy(customName = "Renamed Song", customArtist = "Custom Singer", subtitle = "电影主题曲")
         val songs = listOf(renamed, beta, gamma)
 
         assertEquals(songs, filterDownloadedSongs(songs, "  "))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "renamed"))
+        assertEquals(listOf(renamed), filterDownloadedSongs(songs, "主题曲"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "custom singer"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "alpha"))
         assertEquals(listOf(beta), filterDownloadedSongs(songs, "BASIL"))

@@ -20,6 +20,8 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -37,6 +39,18 @@ class PlaylistSearchLocaleStateTest {
     private val songs = listOf(
         SongItem(1L, "Track", "Artist", "本地文件", 0L, 60_000L, null)
     )
+
+    @Test
+    fun `a hidden translation still finds the song without changing its title`() {
+        val items = listOf(songs.single().copy(name = "Illusionary Daytime", subtitle = "幻昼"))
+        composeRule.setContent {
+            CompositionLocalProvider(LocalShowSongSubtitles provides false) {
+                val results = rememberPlaylistSearchResults("幻昼", items, { it.playlistSearchValues(context) })
+                results.forEach { Text(songTitleText(it)) }
+            }
+        }
+        waitForText("Illusionary Daytime")
+    }
 
     @Test
     fun `same playlist and query use current locale search tokens after language round trips`() {

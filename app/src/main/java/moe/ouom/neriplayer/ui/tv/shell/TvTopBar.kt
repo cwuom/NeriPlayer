@@ -140,7 +140,7 @@ private fun TvPlayingPill(song: SongItem, coverUrl: String?, onClick: () -> Unit
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             BigCover(coverUrl, 34.dp, Modifier.size(34.dp), shape = CircleShape)
-            BigLine(song.displayName(), BigText.body, Modifier.widthIn(max = 170.dp), scrolling = focused)
+            BigLine(song.displayName(), BigText.body, Modifier.widthIn(max = 170.dp), scrolling = focused, songSubtitle = song.subtitle)
         }
     }
 }

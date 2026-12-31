@@ -66,6 +66,7 @@ internal fun filterLocalAlbums(
 
 private fun SongItem.matchesLocalLibrarySearch(term: String): Boolean =
     displayName().contains(term, ignoreCase = true) ||
+        subtitle?.contains(term, ignoreCase = true) == true ||
         displayArtist().contains(term, ignoreCase = true) ||
         localFileName?.contains(term, ignoreCase = true) == true
 

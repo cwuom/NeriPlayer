@@ -195,11 +195,34 @@ internal class NeteaseCollectionResponseErrors(
 internal data class ParsedNeteaseCollectionDetail(
     val header: NeteaseCollectionHeader,
     val tracks: List<SongItem>,
-    val trackIds: List<Long> = emptyList()
+    val trackIds: List<Long> = emptyList(),
+    val completeTrackList: Boolean = false
 )
+
+/** 编号列表被截断时，完整的详情仍可用于展示。编号齐全时以它为准，不带回已移除的歌。 */
+internal fun ParsedNeteaseCollectionDetail.displayTrackIds(): List<Long> {
+    if (trackIds.isEmpty()) return tracks.map { it.id }
+    if (trackIds.size == header.trackCount || tracks.isEmpty()) return trackIds
+    val shown = tracks.map { it.id }
+    if (trackIds.toHashSet().containsAll(shown)) return trackIds
+    return if (shown.toHashSet().containsAll(trackIds)) shown else (trackIds + shown).distinct()
+}
 
 internal fun ParsedNeteaseCollectionDetail.expectedTrackCount(): Int {
     return positiveOr(header.trackCount, positiveOr(trackIds.size, tracks.size))
+}
+
+/** 歌单没增删也可能补发译名，直接合入已有缓存，无需重查整张歌单的详情。 */
+internal fun CachedNeteasePlaylistDetail.withFreshSubtitles(fresh: List<SongItem>): CachedNeteasePlaylistDetail {
+    val updates = buildMap {
+        for (song in fresh) song.subtitle?.takeIf(String::isNotBlank)?.let { put(song.id, it) }
+    }
+    if (updates.isEmpty()) return this
+    val updated = tracks.map { track ->
+        val subtitle = updates[track.id]
+        if (subtitle == null || subtitle == track.subtitle) track else track.copy(subtitle = subtitle)
+    }
+    return if (updated == tracks) this else copy(tracks = updated)
 }
 
 internal fun parseNeteasePlaylistDetailResponse(
@@ -216,12 +239,30 @@ internal fun parseNeteasePlaylistDetailResponse(
         trackCount = pl.optInt("trackCount", 0),
         isAlbum = false
     )
-    return ParsedNeteaseCollectionDetail(
-        header = header,
-        tracks = parseNeteaseCollectionTracks(pl.optJSONArray("tracks")),
-        trackIds = parseNeteaseTrackIds(pl.optJSONArray("trackIds"))
-    )
+    val tracks = parseNeteaseCollectionTracks(pl.optJSONArray("tracks"))
+    val ids = parseNeteaseTrackIds(pl.optJSONArray("trackIds"))
+    return ParsedNeteaseCollectionDetail(header, tracks, ids, pl.hasCompleteTrackList(ids, tracks))
 }
+
+/** 缺失的曲目数据不能当作空歌单。原始条数也要核对，避免把解析时跳过的条目当成删除。 */
+private fun JSONObject.hasCompleteTrackList(ids: List<Long>, tracks: List<SongItem>): Boolean {
+    val rawIds = optJSONArray("trackIds")
+    if (rawIds == null && !has("tracks")) return false
+    if (!includesAllEntries("trackIds", ids.size) || !includesAllEntries("tracks", tracks.size)) return false
+    val count = optInt("trackCount", -1)
+    val shown = tracks.mapTo(hashSetOf()) { it.id }
+    if (shown.size != tracks.size) return false
+    if (rawIds == null) return count == tracks.size
+    return ids.areCompleteTrackIds(count, shown)
+}
+
+private fun List<Long>.areCompleteTrackIds(count: Int, shown: Set<Long>): Boolean {
+    val listed = toHashSet()
+    return count == size && listed.size == size && listed.containsAll(shown)
+}
+
+private fun JSONObject.includesAllEntries(key: String, parsedSize: Int): Boolean =
+    !has(key) || optJSONArray(key)?.length() == parsedSize
 
 internal fun parseNeteaseAlbumDetailResponse(
     raw: String,
@@ -281,7 +322,7 @@ private fun parseNeteaseTrackIds(trackIds: JSONArray?): List<Long> {
     val ids = mutableListOf<Long>()
     for (i in 0 until trackIds.length()) {
         val id = trackIds.optJSONObject(i)?.optLong("id", 0L) ?: 0L
-        if (id != 0L) ids.add(id)
+        if (id > 0L) ids.add(id)
     }
     return ids
 }
@@ -292,7 +333,7 @@ private fun parseNeteaseCollectionSong(
 ): SongItem? {
     val id = t.optLong("id", 0L)
     val name = t.optString("name", "")
-    if (id == 0L || name.isBlank()) return null
+    if (id <= 0L || name.isBlank()) return null
 
     val artistItems = parseNeteaseArtistSummaries(t.optJSONArray("ar"))
     val al = t.optJSONObject("al") ?: t.optJSONObject("album") ?: JSONObject()

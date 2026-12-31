@@ -10,6 +10,18 @@ import org.json.JSONException
 
 class NeteaseSongMappingTest {
     @Test
+    fun `only missing translations use a distinct nonblank cached subtitle`() {
+        val track = parseNeteaseSongDetails("""{"code":200,"songs":[{"id":7,"name":"Song"}]}""").single()
+        assertEquals(track, track.withCachedNeteaseSubtitle(null))
+        assertEquals(track, track.withCachedNeteaseSubtitle("  "))
+        assertEquals(track, track.withCachedNeteaseSubtitle(" SONG "))
+        assertEquals("译名", track.withCachedNeteaseSubtitle(" 译名 ").subtitle)
+        val fresh = track.copy(subtitle = "新译名")
+        assertEquals(fresh, fresh.withCachedNeteaseSubtitle("旧译名"))
+        assertEquals(fresh, track.copy(subtitle = " ").withCachedNeteaseSubtitle("新译名"))
+    }
+
+    @Test
     fun `search preserves the title and prefers the first usable translation over aliases`() {
         val song = parseNeteaseSearchSongs(
             """{"code":200,"result":{"songs":[

@@ -305,6 +305,7 @@ private fun List<SongItem>.anySongMatches(term: String, job: Job?): Boolean = an
     // 一个本地歌单可能包含整个曲库，输入变化时也要能在歌单内停止
     job?.ensureActive()
     song.displayName().contains(term, ignoreCase = true) ||
+        song.subtitle?.contains(term, ignoreCase = true) == true ||
         song.displayArtist().contains(term, ignoreCase = true) ||
         song.album.contains(term, ignoreCase = true) ||
         song.localFileName?.contains(term, ignoreCase = true) == true

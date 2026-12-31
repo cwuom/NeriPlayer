@@ -73,7 +73,7 @@ private fun parseNeteaseCloudSong(item: JSONObject): SongItem? {
         channelId = "netease",
         audioId = songId.toString(),
         neteaseArtists = artists,
-        subtitle = simpleSong?.let(::parseNeteaseSongSubtitle)
+        subtitle = simpleSong?.let { parseNeteaseSongSubtitle(it, name) }
     )
 }
 

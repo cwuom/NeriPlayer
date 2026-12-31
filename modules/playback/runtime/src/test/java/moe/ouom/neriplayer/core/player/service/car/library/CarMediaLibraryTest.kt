@@ -198,7 +198,7 @@ class CarMediaLibraryTest {
 
     @Test
     fun `search matches title artist album edited metadata and multiple terms case insensitively`() {
-        val songs = listOf(song(1).copy(name = "Moonlight", artist = "Alice", album = "Winter"),
+        val songs = listOf(song(1).copy(name = "Moonlight", artist = "Alice", album = "Winter", subtitle = "月光"),
             song(2).copy(customName = "Sunrise", customArtist = "BOB", album = "Spring"))
         val library = library(CarLibrarySnapshot(queue = songs))
 
@@ -206,6 +206,7 @@ class CarMediaLibraryTest {
             .forEach { query -> assertEquals(1, library.search(query).size) }
         assertEquals(songs.last(), library.search("SUNRISE BOB").single().song)
         assertEquals(songs.first(), library.search("Moonlight Winter").single().song)
+        assertEquals(songs.first(), library.search("月光 alice").single().song)
         assertTrue(library.search("Moonlight Spring").isEmpty())
         assertNull(library.resolveSearch("unknown"))
     }

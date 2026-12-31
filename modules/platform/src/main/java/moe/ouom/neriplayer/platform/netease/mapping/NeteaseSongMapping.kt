@@ -49,9 +49,17 @@ internal fun parseNeteaseSong(song: JSONObject): SongItem? {
     )
 }
 
+/** 部分歌单响应只有主标题；只从同一网易云编号的缓存补缺。 */
+fun SongItem.withCachedNeteaseSubtitle(cached: String?): SongItem {
+    if (!subtitle.isNullOrBlank()) return this
+    val extra = cached?.trim() ?: return this
+    if (extra.isEmpty() || extra.equals(name.trim(), ignoreCase = true)) return this
+    return copy(subtitle = extra)
+}
+
 /** 新旧接口的译名优先于别名；只取第一条有别于主标题的文本。 */
-fun parseNeteaseSongSubtitle(song: JSONObject): String? {
-    val name = song.optString("name", "").trim()
+fun parseNeteaseSongSubtitle(song: JSONObject, title: String = song.optString("name", "")): String? {
+    val name = title.trim()
     fun candidate(value: Any?): String? = (value as? String)?.trim()?.takeIf {
         it.isNotEmpty() && it != "null" && !it.equals(name, ignoreCase = true)
     }

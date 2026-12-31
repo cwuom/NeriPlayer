@@ -501,7 +501,7 @@ class PlaylistSourceSyncManager internal constructor(
                     )
 
                     val (addedCount, removedCount) = if (plan.hasPlaylistChanges) {
-                        applySongs(plan.songsToAdd, plan.songsToRemove) { added ->
+                        applySongs(plan.songsToAdd, plan.songsToRemove, plan.subtitlesByKey) { added ->
                             syncRepo.markTracksAdding(playlist.id, plan.nextTracksBySource, added)
                         }
                     } else {
@@ -528,7 +528,8 @@ class PlaylistSourceSyncManager internal constructor(
                         playlistId = playlist.id,
                         addedCount = addedCount,
                         removedCount = removedCount,
-                        unchanged = addedCount == 0 && removedCount == 0 && outcomes.all { it.status == PlaylistSyncSourceStatus.SUCCESS },
+                        unchanged = addedCount == 0 && removedCount == 0 && plan.subtitlesByKey.isEmpty() &&
+                            outcomes.all { it.status == PlaylistSyncSourceStatus.SUCCESS },
                         sourceOutcomes = outcomes,
                         completedAt = completedAt
                     )

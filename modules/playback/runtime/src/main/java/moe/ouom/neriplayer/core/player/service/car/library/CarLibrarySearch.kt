@@ -17,7 +17,7 @@ internal object CarLibrarySearch {
     fun matchingSongs(songs: List<SongItem>, query: String): List<SongItem> {
         val terms = query.lowercase(Locale.ROOT).split(' ')
         return songs.filter { song ->
-            val text = listOf(song.displayName(), song.displayArtist(), song.album, song.name, song.artist)
+            val text = listOfNotNull(song.displayName(), song.subtitle, song.displayArtist(), song.album, song.name, song.artist)
                 .joinToString(" ").lowercase(Locale.ROOT)
             terms.all(text::contains)
         }

@@ -103,8 +103,8 @@ import moe.ouom.neriplayer.data.local.database.migration.download.DownloadBatchM
 import moe.ouom.neriplayer.data.local.database.migration.download.DownloadRecoveryCursorMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.TrackInsightMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.PlaylistSourceSyncMigration
-import moe.ouom.neriplayer.data.local.database.migration.library.DownloadedSongSubtitleMigration
-import moe.ouom.neriplayer.data.local.database.migration.library.SongSubtitleMigration
+import moe.ouom.neriplayer.data.local.database.migration.DownloadedSongSubtitleMigration
+import moe.ouom.neriplayer.data.local.database.migration.SongSubtitleMigration
 
 private const val NERI_USER_DATA_FINAL_VERSION = 29
 

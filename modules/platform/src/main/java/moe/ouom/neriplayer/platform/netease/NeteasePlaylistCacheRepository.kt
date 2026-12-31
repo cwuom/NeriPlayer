@@ -141,6 +141,7 @@ class NeteasePlaylistCacheRepository private constructor(
         return SongItem(
             id = songId,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId ?: 0L,

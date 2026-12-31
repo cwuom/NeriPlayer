@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistSummaries
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongSubtitle
+import moe.ouom.neriplayer.platform.netease.mapping.withCachedNeteaseSubtitle
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import org.json.JSONArray
 import org.json.JSONObject
@@ -225,13 +226,19 @@ class NeteasePlaylistSourceFetcher internal constructor(
         val cachedTracks = cache?.tracks.orEmpty()
         val known = LinkedHashMap<Long, SongItem>()
         if (!legacy) cachedTracks.associateTo(known) { it.id to it.toCanonicalSongItem() }
-        parsed.tracks.associateByTo(known) { it.id }
+        known.mergeTrackDetails(parsed.tracks)
         val lookup = NeteaseSongLookup(gateway)
         val requested = parsed.orderedIds.filterNot { it in known }
         val failure = lookup.askFor(requested)
-        lookup.received.associateByTo(known) { it.id }
+        known.mergeTrackDetails(lookup.received)
         val usedLegacyFallback = legacy && restoreMissingTracks(cachedTracks, requested, known)
         return ResolvedNeteaseTracks(parsed.orderedIds, known, lookup.everyBatchAnswered, failure, usedLegacyFallback)
+    }
+
+    private fun MutableMap<Long, SongItem>.mergeTrackDetails(tracks: List<SongItem>) {
+        for (track in tracks) {
+            this[track.id] = track.withCachedNeteaseSubtitle(this[track.id]?.subtitle)
+        }
     }
 
     /** 旧缓存缺少副标题，只补回本次仍在歌单里且详情接口没返回的歌。 */
@@ -538,7 +545,8 @@ internal fun computeNeteaseTrackIdsSignature(
     }
     val hash = digest.digest(payload.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
-    return "$expectedTrackCount:${trackIds.size}:$hash"
+    // 曲目没变的旧绑定也要重新拉取一次，才能给本地已有歌曲补全副标题。
+    return "$NETEASE_TRACK_CACHE_PREFIX$expectedTrackCount:${trackIds.size}:$hash"
 }
 
 private fun buildNeteaseCache(

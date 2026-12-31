@@ -13,11 +13,12 @@ internal typealias PlaylistSourceTracks = Map<String, PlaylistSyncTrackState>
 
 internal data class PlaylistSourceReconcilePlan(
     val songsToAdd: List<SongItem>,
+    val subtitlesByKey: Map<String, String>,
     val songsToRemove: List<SongItem>,
     val nextTracksBySource: Map<String, PlaylistSourceTracks>
 ) {
     val hasPlaylistChanges: Boolean
-        get() = songsToAdd.isNotEmpty() || songsToRemove.isNotEmpty()
+        get() = songsToAdd.isNotEmpty() || songsToRemove.isNotEmpty() || subtitlesByKey.isNotEmpty()
 }
 
 /**
@@ -36,6 +37,7 @@ internal fun computePlaylistSourceReconcilePlan(
     val presentKeys = currentSongs.mapTo(HashSet(currentSongs.size)) { it.stableKey() }
     val heldKeys = currentSongs.mapNotNullTo(HashSet(presentKeys)) { it.sameVideoKeyOrNull() }
     val incoming = LinkedHashMap<String, SongItem>()
+    val subtitles = HashMap<String, String>()
     val membersBySource = LinkedHashMap<String, Set<String>>()
     previousTracksBySource.mapValuesTo(membersBySource) { (_, tracks) -> tracks.keys }
 
@@ -44,6 +46,7 @@ internal fun computePlaylistSourceReconcilePlan(
         val previous = previousTracksBySource[sourceKey].orEmpty()
         val songsByKey = snapshot.songs.associateByTo(LinkedHashMap()) { it.stableKey() }
         songsByKey.forEach { (key, song) ->
+            song.subtitle?.takeIf(String::isNotBlank)?.let { subtitles.putIfAbsent(key, it) }
             if (!previous[key].notAddedYet() || key in heldKeys) return@forEach
             if (song.desktopVideoKeyOrNull() in presentKeys) heldKeys.add(key) else incoming.putIfAbsent(key, song)
         }
@@ -61,6 +64,7 @@ internal fun computePlaylistSourceReconcilePlan(
 
     return PlaylistSourceReconcilePlan(
         songsToAdd = incoming.values.toList(),
+        subtitlesByKey = missingSubtitles(currentSongs, subtitles),
         songsToRemove = currentSongs.filter { song ->
             song.stableKey().let { it in syncedKeys && it !in retainedKeys }
         },
@@ -78,6 +82,18 @@ internal fun computePlaylistSourceReconcilePlan(
             }
         }
     )
+}
+
+/** 已在歌单里的歌只补空缺的副标题，保留原来的成员归属和用户编辑。 */
+private fun missingSubtitles(songs: List<SongItem>, subtitles: Map<String, String>): Map<String, String> {
+    if (subtitles.isEmpty()) return emptyMap()
+    return buildMap {
+        for (song in songs) {
+            if (!song.subtitle.isNullOrBlank()) continue
+            val key = song.stableKey()
+            subtitles[key]?.let { put(key, it) }
+        }
+    }
 }
 
 /** 桌面端把整段视频记成 BV 号，收藏夹里给的是 aid；换算过来才知道用户已经有这首，不会再加一份 */

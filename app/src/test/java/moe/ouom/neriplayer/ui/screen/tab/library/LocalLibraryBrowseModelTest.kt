@@ -44,6 +44,13 @@ class LocalLibraryBrowseModelTest {
     private fun titles(mode: LocalLibrarySortMode) = sortLocalAlbums(albums, mode).map { it.title }
 
     @Test
+    fun `album search includes track translations`() {
+        val track = song("/m/song.mp3", name = "Moonlight").copy(subtitle = "月光")
+        val record = LocalAlbumSummary("Night", "Night", "Artist", false, null, listOf(LocalAlbumTrack(track, 1, 1)))
+        assertEquals(listOf(record), filterLocalAlbums(albums + record, "月光", { it.title }, { it.artist }))
+    }
+
+    @Test
     fun `album sort modes keep the unknown album last`() {
         assertEquals(listOf("Track 2", "Track 10", "Zed", ""), titles(LocalLibrarySortMode.NAME))
         assertEquals(listOf("Track 2", "Track 10", "Zed", ""), titles(LocalLibrarySortMode.ARTIST))

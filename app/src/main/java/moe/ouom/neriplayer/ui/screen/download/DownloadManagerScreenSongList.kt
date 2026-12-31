@@ -76,6 +76,7 @@ internal fun filterDownloadedSongs(
 
 private fun DownloadedSong.matchesDownloadSearch(query: String): Boolean =
     displayName().contains(query, ignoreCase = true) ||
+        subtitle?.contains(query, ignoreCase = true) == true ||
         displayArtist().contains(query, ignoreCase = true) ||
         name.contains(query, ignoreCase = true) ||
         artist.contains(query, ignoreCase = true) ||

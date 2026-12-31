@@ -30,7 +30,7 @@ import moe.ouom.neriplayer.core.download.presentation.formatDownloadTransferProg
 import moe.ouom.neriplayer.core.download.presentation.hasDownloadTaskStartedWork
 import moe.ouom.neriplayer.core.download.presentation.visibleDownloadProgressTasks
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.data.model.stableKey
 
 internal fun downloadStageLabelResource(
@@ -80,7 +80,7 @@ fun ActiveDownloadTaskList(
                 val progress = task.progress
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = task.song.displayName(),
+                        text = songTitleText(task.song),
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

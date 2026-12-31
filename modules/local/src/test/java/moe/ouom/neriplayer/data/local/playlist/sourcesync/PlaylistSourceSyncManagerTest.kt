@@ -130,6 +130,33 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `an upgraded source backfills subtitles without readding removed songs or replacing edits`() = runTest {
+        val key = "netease:playlist:50"
+        val target = FakeTargetStore(LocalPlaylist(10L, "Mixed", mutableListOf(manualSong)))
+        val gateway = FakeRemoteGateway(mutableMapOf(
+            key to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "old")
+        ))
+        val manager = manager(target, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(
+            PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "Mix")
+        ))
+        val edited = target.findPlaylist(10L)!!.songs.single { it.id == netease1.id }.copy(customName = "Custom")
+        target.setSongs(10L, manualSong, edited)
+        gateway.responses[key] = PlaylistSourceFetchResult.Updated(
+            listOf(netease1.copy(name = "Remote", subtitle = "译名"), netease2.copy(subtitle = "Removed")), "v2:new"
+        )
+
+        val result = manager.syncPlaylist(10L, forceRefresh = false)
+        assertFalse(result.unchanged)
+        assertEquals(0 to 0, result.addedCount to result.removedCount)
+        assertEquals(listOf(manualSong, edited.copy(subtitle = "译名")), target.findPlaylist(10L)!!.songs)
+        assertTrue(manager.syncPlaylist(10L, forceRefresh = true).unchanged)
+        gateway.responses[key] = PlaylistSourceFetchResult.Updated(emptyList(), "v2:empty")
+        assertEquals(1, manager.syncPlaylist(10L, forceRefresh = true).removedCount)
+        assertEquals(listOf(manualSong), target.findPlaylist(10L)!!.songs)
+    }
+
+    @Test
     fun `unlinking source supports keeping or removing exclusive songs and cancels schedule when empty`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf(manualSong)))
         val gateway = FakeRemoteGateway(

@@ -73,7 +73,41 @@ class NeteaseCollectionDetailParsingTest {
 
         assertTrue(parsed.tracks.isEmpty())
         assertTrue(parsed.trackIds.isEmpty())
+        assertFalse(parsed.completeTrackList)
         assertEquals("", parsed.header.coverUrl)
+    }
+
+    @Test
+    fun `only a confirmed empty playlist can clear an offline cache`() {
+        fun complete(fields: String) = parseNeteasePlaylistDetailResponse(
+            """{"code":200,"playlist":{"id":42,$fields}}""", errors
+        ).completeTrackList
+        assertTrue(complete(""""trackCount":0,"tracks":[]"""))
+        assertTrue(complete(""""trackCount":0,"trackIds":[]"""))
+        assertTrue(complete(""""trackCount":1,"trackIds":[{"id":7}]"""))
+        assertFalse(complete(""""tracks":[]"""))
+        assertFalse(complete(""""trackCount":0"""))
+        assertFalse(complete(""""trackCount":0,"tracks":null"""))
+        assertFalse(complete(""""trackCount":0,"trackIds":[{}]"""))
+        assertFalse(complete(""""trackCount":0,"tracks":[{"id":1}]"""))
+        assertFalse(complete(""""trackCount":2,"trackIds":[{"id":7},{"id":7}]"""))
+        assertFalse(complete(""""trackCount":2,"tracks":[{"id":7,"name":"A"},{"id":7,"name":"B"}]"""))
+    }
+
+    @Test
+    fun `truncated ids do not hide details but a complete id list excludes removed songs`() {
+        fun parsed(count: Int, ids: String) = parseNeteasePlaylistDetailResponse(
+            """{"code":200,"playlist":{"id":42,"trackCount":$count,"trackIds":[$ids],
+                "tracks":[{"id":3,"name":"C"},{"id":1,"name":"A"},{"id":2,"name":"B"}]}}""", errors
+        )
+        val ids = """{"id":1},{"id":2}"""
+        val truncated = parsed(3, ids)
+        assertEquals(listOf(3L, 1L, 2L), truncated.displayTrackIds())
+        assertFalse(truncated.completeTrackList)
+        val removed = parsed(2, ids)
+        assertEquals(listOf(1L, 2L), removed.displayTrackIds())
+        assertFalse(removed.completeTrackList)
+        assertEquals(listOf(4L, 3L, 1L, 2L), parsed(4, """{"id":4}""").displayTrackIds())
     }
 
     @Test

@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.data.local.database.migration.library
+package moe.ouom.neriplayer.data.local.database.migration
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase

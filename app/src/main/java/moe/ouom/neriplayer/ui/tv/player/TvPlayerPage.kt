@@ -229,7 +229,11 @@ private fun TvPlayerCover(now: TvPlayerNow, size: Dp) {
 private fun TvPlayerTitle(now: TvPlayerNow, modifier: Modifier, portrait: Boolean = false) =
     BigSwap(now.song, key = { it?.stableKey() }, modifier) { shown ->
         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (portrait) Alignment.CenterHorizontally else Alignment.Start) {
-            BigLine(shown?.displayName().orEmpty(), if (portrait) BigText.page else BigText.section.copy(fontSize = 23.sp, lineHeight = 30.sp), scrolling = now.playing)
+            BigLine(
+                shown?.displayName().orEmpty(),
+                if (portrait) BigText.page else BigText.section.copy(fontSize = 23.sp, lineHeight = 30.sp),
+                scrolling = now.playing, songSubtitle = shown?.subtitle
+            )
             BigLine(shown?.displayArtist().orEmpty(), if (portrait) BigText.section.copy(fontWeight = FontWeight.Normal) else BigText.body.copy(fontSize = 17.sp, lineHeight = 23.sp), scrolling = now.playing, alpha = 0.66f)
         }
     }

@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.ui.car.CarCanvas
 import moe.ouom.neriplayer.ui.car.drive.CarDriveMode
 import moe.ouom.neriplayer.ui.car.drive.rememberCarDriveMode
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
+import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
 import moe.ouom.neriplayer.ui.tv.shell.TvApp
 import moe.ouom.neriplayer.ui.tv.shell.TvCanvas
 
@@ -65,6 +66,7 @@ internal fun AppBigScreenHost(
         keepScreenOn = prefs.nowPlayingKeepScreenOn
     )
     CompositionLocalProvider(
+        LocalShowSongSubtitles provides prefs.showSongSubtitles,
         LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
         LocalBigLanguageChange provides { language ->
             LanguageManager.setLanguage(context, language)

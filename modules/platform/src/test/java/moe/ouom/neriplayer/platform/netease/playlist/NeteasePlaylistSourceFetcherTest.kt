@@ -506,6 +506,24 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `unchanged legacy source refreshes subtitle metadata exactly once`() = runTest {
+        val gateway = FakeNeteaseGateway(
+            detailRaw = playlistOf(listOf(10L)),
+            cached = legacyCache(),
+            songDetailRaw = """{"code":200,"songs":[{"id":10,"name":"Song","tns":["译名"]}]}"""
+        )
+        val current = computeNeteaseTrackIdsSignature(1, listOf(10L))
+        val legacy = current.removePrefix(NETEASE_TRACK_CACHE_PREFIX)
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+        val upgraded = fetcher.fetchPlaylist(88L, legacy) as PlaylistSourceFetchResult.Updated
+        assertEquals(current, upgraded.snapshotSignature)
+        assertEquals("译名", upgraded.songs.single().subtitle)
+        assertEquals("译名", gateway.savedCache?.tracks?.single()?.subtitle)
+        assertTrue(fetcher.fetchPlaylist(88L, current) is PlaylistSourceFetchResult.Unchanged)
+        assertEquals(1, gateway.songDetailBatches.size)
+    }
+
+    @Test
     fun `legacy cache fills omitted details without reviving removed songs or masking fresh subtitles`() = runTest {
         val gateway = FakeNeteaseGateway(
             detailRaw = playlistOf(listOf(20L, 10L, 40L)),
@@ -571,6 +589,24 @@ class NeteasePlaylistSourceFetcherTest {
             CachedNeteasePlaylistTrack(id, "Cached $id", "Artist", "Album", 1L, 1000L, null, id.toString())
         }
     )
+
+    @Test
+    fun `sparse playlist details keep an existing subtitle for the same id only`() = runTest {
+        val old = legacyCache()
+        val cache = old.copy(
+            recentTrackSignature = NETEASE_TRACK_CACHE_PREFIX + old.recentTrackSignature,
+            tracks = old.tracks.map { it.copy(subtitle = "Title ${it.id}") }
+        )
+        val gateway = FakeNeteaseGateway(
+            cached = cache,
+            detailRaw = """{"code":200,"playlist":{"id":88,"trackCount":3,
+                "trackIds":[{"id":20},{"id":10},{"id":40}],"tracks":[
+                {"id":20,"name":"B"},{"id":10,"name":"A","tns":["New"]},{"id":40,"name":"D"}]}}"""
+        )
+        val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertEquals(listOf("Title 20", "New", null), result.songs.map { it.subtitle })
+        assertEquals(result.songs.map { it.subtitle }, gateway.savedCache?.tracks?.map { it.subtitle })
+    }
 
     @Test
     fun `reuses cached tracks, handles empty playlist, and classifies network and api exceptions`() = runTest {
