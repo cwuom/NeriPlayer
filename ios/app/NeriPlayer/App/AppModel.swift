@@ -118,6 +118,8 @@ final class AppModel {
     private(set) var isOnCellular = false
     /// 断网要稳定一会儿才算，切换网络时不闪一下
     private(set) var isOffline = false
+    /// 这个网络开着低数据模式
+    @ObservationIgnored private var isConstrained = false
     @ObservationIgnored private var offlineCheck: Task<Void, Never>?
     private(set) var toast: Toast?
 
@@ -367,15 +369,19 @@ final class AppModel {
         }
         network.pathUpdateHandler = { [weak self] path in
             let cellular = path.usesInterfaceType(.cellular) || path.isExpensive
-            let online = path.status == .satisfied, isMetered = path.isExpensive || path.isConstrained
+            let online = path.status == .satisfied, isConstrained = path.isConstrained, isMetered = path.isExpensive || isConstrained
             DispatchQueue.main.async {
+                self?.isConstrained = isConstrained
                 self?.networkChanged(online: online, cellular: cellular)
                 self?.core.mods.device.networkChanged(isOnline: online, isCellular: cellular, isMetered: isMetered)
             }
         }
         network.start(queue: DispatchQueue(label: "moe.ouom.neriplayer.network", qos: .utility))
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.syncPaceChanged() }
+            MainActor.assumeIsolated {
+                self?.syncPaceChanged()
+                self?.applyPlayback(reload: false)
+            }
         }
         syncPaceChanged()
     }
@@ -561,7 +567,8 @@ final class AppModel {
 
     /// 换网络只影响之后的歌；用户在设置里改音质时当前歌立刻换
     func applyPlayback(reload: Bool) {
-        core.player.changeOptions(value: settings.playback.options(onCellular: isOnCellular), reloadCurrent: reload)
+        let savesData = isOnCellular && (isConstrained || ProcessInfo.processInfo.isLowPowerModeEnabled)
+        core.player.changeOptions(value: settings.playback.options(onCellular: isOnCellular, savesData: savesData), reloadCurrent: reload)
     }
 
     // MARK: 播放顺序

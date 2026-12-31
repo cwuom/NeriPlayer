@@ -85,6 +85,11 @@ struct SettingsTests {
         #expect(settings.isOn && !settings.analyzesWhileCharging)
     }
 
+    @Test func theNextSongWaitsOnlyWhenSavingData() {
+        let settings = PlaybackSettings()
+        #expect(!settings.options(onCellular: true).preparesLate && settings.options(onCellular: true, savesData: true).preparesLate)
+    }
+
     @Test func resetBringsEverythingBackExceptTheWelcome() throws {
         let name = "test.reset.\(UUID())", store = try #require(UserDefaults(suiteName: name))
         defer { store.removePersistentDomain(forName: name) }
