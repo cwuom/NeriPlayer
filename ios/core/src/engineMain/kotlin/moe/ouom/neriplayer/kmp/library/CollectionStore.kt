@@ -10,8 +10,10 @@ import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageStat
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
+import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic.add
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
+import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
 import moe.ouom.neriplayer.kmp.mod.modTarget
 import moe.ouom.neriplayer.kmp.mod.ref
 import moe.ouom.neriplayer.kmp.model.CollectionKind
@@ -316,9 +318,36 @@ internal fun Database.Session.putSavedCollections(items: List<SyncFavoritePlayli
 }
 
 /** [items] 里和存着的不一样的。一张收藏带着整份歌曲，有几百 KB，没变的不重写 */
-internal fun Database.Session.changedCollections(items: List<SyncFavoritePlaylist>): List<SyncFavoritePlaylist> = items.filterNot { item ->
+internal fun Database.Session.changedCollections(items: List<SyncFavoritePlaylist>): List<SyncFavoritePlaylist> =
+    items.filterNot { isStored(it) }.mapNotNull { item ->
+        val whole = withStoredFiles(item)
+        whole.takeUnless { it !== item && isStored(it) }
+    }
+
+private fun Database.Session.isStored(item: SyncFavoritePlaylist): Boolean =
     queryOne("SELECT payload FROM saved_collections WHERE source = ? AND id = ? AND sort_order = ? AND is_deleted = ?", item.source, item.id, item.sortOrder, item.isDeleted) { it.getBlob(0) }
         ?.contentEquals(SyncFavoritePlaylist.serializer().pack(item)) == true
+
+/** 旧桌面版传来的电脑文件不再同步，没删过的还留在这台设备的收藏里，放回原来跟着的那首歌后面 */
+private fun Database.Session.withStoredFiles(item: SyncFavoritePlaylist): SyncFavoritePlaylist {
+    if (item.isDeleted) return item
+    val stored = queryOne("SELECT payload FROM saved_collections WHERE source = ? AND id = ? AND is_deleted = 0", item.source, item.id) { it.getBlob(0) }
+        ?.let { SyncFavoritePlaylist.serializer().unpack(it) }?.songs.orEmpty()
+    if (stored.none { isLocalMediaUri(it.mediaUri) }) return item
+    val keys = item.songs.mapTo(HashSet()) { it.stableKey() }
+    return item.copy(songs = item.songs.keepingFollowers(stored, { isLocalMediaUri(it.mediaUri) && it.stableKey() !in keys }) { it.stableKey() })
+}
+
+/** 把 [current] 里 [stays] 的那些放回合并结果，各自跟在原来前面那首的后面 */
+internal fun <T> List<T>.keepingFollowers(current: List<T>, stays: (T) -> Boolean, keyOf: (T) -> String): List<T> {
+    if (current.none(stays)) return this
+    val keys = mapTo(HashSet(), keyOf)
+    val followers = LinkedHashMap<String?, MutableList<T>>()
+    var anchor: String? = null
+    for (item in current) {
+        if (stays(item)) followers.getOrPut(anchor) { ArrayList() } += item else if (keyOf(item) in keys) anchor = keyOf(item)
+    }
+    return followers[null].orEmpty() + flatMap { listOf(it) + followers.remove(keyOf(it)).orEmpty() }
 }
 
 internal fun Database.Session.dropCollectionsExcept(items: List<SyncFavoritePlaylist>) {

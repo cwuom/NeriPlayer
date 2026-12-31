@@ -46,6 +46,15 @@ class SyncSnapshotBoundaryTest {
         assertTrue(describesLocalFile("0|Album|local:D:\\a.flac", null))
         assertTrue(describesLocalFile("0|Album|", "C:\\a.flac"))
         assertFalse(describesLocalFile("7|netease|", "https://audio"))
+        for (key in listOf("0|A|B|local:D:\\a.flac", "0|Album|local:/home/me/a|b.flac")) assertTrue(key, describesLocalFile(key, null))
+    }
+
+    @Test
+    fun `online songs of an album called local are not files`() {
+        for (key in listOf("42|local: Album|https://example.test/audio", "42|local: Album|", "42|A|local: B|https://example.test/audio", "42|AC|/DC|")) {
+            assertFalse(key, describesLocalFile(key, "https://example.test/audio"))
+            assertFalse(key, describesLocalFile(key, null))
+        }
     }
 
     @Test

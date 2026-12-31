@@ -6,6 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
@@ -27,6 +28,7 @@ import moe.ouom.neriplayer.kmp.library.LibrarySync
 import moe.ouom.neriplayer.kmp.library.ListeningStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.library.unpack
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
@@ -169,6 +171,38 @@ class LibrarySyncTest {
             }
             assertEquals(kept, phone.songsOf("跑步"), "没删过的歌不能自己消失")
         }
+    }
+
+    /** 不再同步的电脑文件，也不能从这台设备收藏的歌单里消失；别处加的、删的照常收下 */
+    @Test
+    fun savedPlaylistsKeepTheirComputerFilesHere() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        fun online(id: Long) = SyncSong(id = id, name = "歌$id", artist = "甲", album = "Netease", channelId = "netease", audioId = "$id", addedAt = id)
+        val file = SyncSong(id = 900, name = "文件", artist = "甲", album = "专辑", mediaUri = "local:D:\\音乐\\甲.flac", addedAt = 9)
+        val saved = SyncFavoritePlaylist(id = 77, name = "收藏的歌单", source = "netease", songs = listOf(online(1), file, online(2)), addedTime = 5)
+        suspend fun stored() = phone.context.database.use {
+            queryOne("SELECT payload FROM saved_collections WHERE id = 77") { checkNotNull(SyncFavoritePlaylist.serializer().unpack(it.getBlob(0))) }!!
+        }
+        phone.sync.snapshot().use { own ->
+            SyncDataset(own.data.copy(favoritePlaylists = listOf(saved)), own.playback).use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        }
+        repeat(2) {
+            phone.sync.snapshot().use { sent ->
+                assertEquals(listOf(1L, 2L), sent.data.favoritePlaylists.single { it.id == 77L }.songs.map { it.id })
+                assertTrue(phone.sync.apply(sent, true, phone.sync.mutationVersion()))
+            }
+            assertEquals(saved, stored())
+        }
+        phone.sync.snapshot().use { sent ->
+            val changed = saved.copy(songs = listOf(online(3), online(1)), modifiedAt = 8)
+            SyncDataset(sent.data.copy(favoritePlaylists = listOf(changed)), sent.playback).use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        }
+        assertEquals(listOf(3L, 1L, 900L), stored().songs.map { it.id })
+        phone.sync.snapshot().use { sent ->
+            SyncDataset(sent.data.copy(favoritePlaylists = listOf(saved.copy(songs = emptyList(), isDeleted = true, modifiedAt = 9))), sent.playback)
+                .use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        }
+        assertTrue(stored().songs.isEmpty(), "整张取消收藏了")
     }
 
     private suspend fun <T> SyncPlaybackCursor<T>.count(): Int = try {

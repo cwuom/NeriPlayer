@@ -355,16 +355,7 @@ internal class LibrarySync(
     }
 
     /** 歌单里的本地文件不同步，合并后放回它原来跟着的那首歌后面 */
-    private fun keepLocalOnly(merged: List<Item>, current: List<Item>): List<Item> {
-        if (current.none { it.isLocalOnly }) return merged
-        val keys = merged.mapTo(HashSet()) { it.key }
-        val followers = LinkedHashMap<String?, MutableList<Item>>()
-        var anchor: String? = null
-        for (item in current) {
-            if (item.isLocalOnly) followers.getOrPut(anchor) { ArrayList() } += item else if (item.key in keys) anchor = item.key
-        }
-        return followers[null].orEmpty() + merged.flatMap { listOf(it) + followers[it.key].orEmpty() }
-    }
+    private fun keepLocalOnly(merged: List<Item>, current: List<Item>): List<Item> = merged.keepingFollowers(current, Item::isLocalOnly, Item::key)
 
     /** 同一个视频有两种编号时会来两份，留下的是时间新的那份，只拿它来比 */
     private fun Database.Session.changedPlays(plays: List<Pair<SyncRecentPlay, Song>>): Set<String> = plays.groupBy { it.second.key }.values.map { copies ->
