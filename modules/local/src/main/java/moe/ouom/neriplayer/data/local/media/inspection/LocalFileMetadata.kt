@@ -545,7 +545,7 @@ private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean, me
     }
     val volumeName = if (includeRelativePath) cursor.getOptionalString(MediaStore.MediaColumns.VOLUME_NAME) else null
     // external 聚合多个存储卷，同名相对路径不能直接指向主存储
-    val allowPrimaryPath = !mediaStore || volumeName == MediaStore.VOLUME_EXTERNAL_PRIMARY
+    val allowPrimaryPath = !mediaStore || isPrimaryMediaStoreVolume(volumeName)
     return QueriedContentInfo(
         displayName = displayName,
         sizeBytes = cursor.getOptionalLong(OpenableColumns.SIZE),
@@ -581,6 +581,9 @@ internal fun resolvePathFromDescriptor(context: Context, uri: Uri): String? {
         null
     }
 }
+
+internal fun isPrimaryMediaStoreVolume(volumeName: String?): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && volumeName == MediaStore.VOLUME_EXTERNAL_PRIMARY
 
 internal fun resolveQueryFilePath(
     rawPath: String?,

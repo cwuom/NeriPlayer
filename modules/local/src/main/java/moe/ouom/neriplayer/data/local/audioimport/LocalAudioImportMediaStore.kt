@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.document.mediaStoreDocumentVolumeId
+import moe.ouom.neriplayer.data.local.media.inspection.isPrimaryMediaStoreVolume
 import moe.ouom.neriplayer.data.local.media.inspection.resolveQueryFilePath
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
@@ -149,7 +150,7 @@ internal fun resolveScannedFilePath(
     volumeName: String? = null
 ): String? = resolveQueryFilePath(
     rawPath = rawPath,
-    relativePath = relativePath.takeIf { volumeName == MediaStore.VOLUME_EXTERNAL_PRIMARY },
+    relativePath = relativePath.takeIf { isPrimaryMediaStoreVolume(volumeName) },
     displayName = displayName
 )?.takeIf { File(it).isFile }
 

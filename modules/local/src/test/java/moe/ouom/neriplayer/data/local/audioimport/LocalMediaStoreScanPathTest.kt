@@ -8,8 +8,13 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
 import org.mockito.Mockito.mockStatic
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], manifest = Config.NONE)
 class LocalMediaStoreScanPathTest {
     @get:Rule
     val storage = TemporaryFolder()
@@ -24,6 +29,13 @@ class LocalMediaStoreScanPathTest {
     fun `a missing file on a card cannot turn into its namesake on primary storage`() = withPrimaryFile { primary ->
         val path = "/storage/1234-ABCD/Music/song.flac"
         assertNull(resolveScannedFilePath(path, "Music/", primary.name, "1234-abcd"))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun `pre Android 10 scans only trust an existing absolute path`() = withPrimaryFile { primary ->
+        assertNull(resolveScannedFilePath(null, "Music/", primary.name, "external_primary"))
+        assertEquals(primary.absolutePath, resolveScannedFilePath(primary.absolutePath, null, primary.name))
     }
 
     @Test
