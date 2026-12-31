@@ -225,7 +225,7 @@ One song often exists in several versions: masters from different services, live
 
 1. **Data is stored per recording, not per title.** Replacements from another service, previews and songs received from another listener's room never look up data. Local files are identified by their content.
 2. **The length** must not differ by 3 seconds or more (iOS).
-3. **The loudness is compared during playback.** While playing, the renderer compares the real loudness with the stored sequence and finds the best match within 8 steps (±0.19 s). Below a correlation of 0.5 it returns smoothly to "everything in front" within half a second. Above 0.75 it is enabled again, with the time difference refined to a fraction of a step by a parabola. Passages with almost constant loudness say nothing about the match and leave the decision as it is.
+3. **The loudness is compared during playback.** While playing, the renderer compares the real loudness with the stored sequence and finds the best match within 8 steps (±0.19 s). Below a correlation of 0.5 it returns smoothly to "everything in front" within half a second. Above 0.75 it is enabled again, with the time difference refined to a fraction of a step by a parabola. Passages with almost constant loudness say nothing about the match and leave the decision as it is. After about 10 seconds without a match, the data is taken to belong to another recording and playback goes back to plain stereo: as long as the output is 5.1, even the two front channels pass through the system's headphone renderer and sound different from stereo.
 
 The third check also takes care of encoder delay: the start of the same song often differs by tens of milliseconds between quality levels.
 
@@ -256,9 +256,11 @@ The renderer is part of the output stage. It comes after the equaliser, loudness
 - spatial audio is on in the settings and the song has data;
 - the system's `Spatializer` is available and enabled and confirms that it can render 5.1 at this sample rate and bit depth;
 - Bluetooth or wired headphones are in use. The phone's loudspeaker also reports "available" and has to be excluded by the app;
-- no exclusive USB output, no LAN listening room, no vocal removal, and the balance is centred.
+- no exclusive USB output, no LAN listening room and no vocal removal.
 
-When the feature is turned off or the headphones are unplugged during a song, the 0.1 s already taken in is played first, and the original continues with the next block. The playback position counts the data taken in, so lyrics stay in time.
+The left/right balance is applied after spreading. Front and surround channels are multiplied by the factor of their side. Both ears hear the centre, so it takes the smaller factor, and the missing part goes to the front channel of the side that was not turned down. Folded down to stereo, the result equals the balance applied to two channels.
+
+When the feature is turned off or the headphones are unplugged during a song, the 0.1 s already taken in is played first, and the original continues with the next block. Lossy files often end with padding from the encoder; when the channel count changes, the player library drops a piece of that length, a few tens of milliseconds at most. The playback position counts the data taken in, so lyrics stay in time.
 
 ### 6.5 iPhone: computed ahead, the audio thread only copies
 
@@ -269,7 +271,7 @@ On the iPhone an app can change the sound only inside the audio processing tap o
 
 So a separate background thread reads the same song with its own decoder and fills a ring buffer about 3 seconds ahead. The audio thread fetches the frames for the current position. If they are not ready, it uses the original sound, with a 30 ms crossfade. The buffer is refilled only when less than 1.2 s is left, which lets the processor sleep longer. About 5 seconds after a pause, refilling stops until playback continues.
 
-For some files the position reported by the player can be wrong by more than half a second after a seek. After every seek, a short piece of the sound that is really playing is therefore located in the decoder's output.
+For some files the position reported by the player can be wrong by more than half a second after a seek. After every seek, a short piece of the sound that is really playing is therefore located in the decoder's output. This happens with MP3 and FLAC, which play the original sound until the position is confirmed.
 
 ### 6.6 Together with the app's own effects
 
@@ -303,7 +305,7 @@ Difference between "separately, then added" and "together" for a synthetic song;
 
 Reverb makes the two sides of the centre different, while the centre is one channel. The mean goes back to the centre, and half the difference times $1/\sqrt2$ is returned to the front left and right, which keeps the stereo fold-down exact.
 
-**The original sound still plays** on the iPhone with pitch shifting, karaoke and effect chains from mods. They change the time axis or only accept two channels.
+**The original sound still plays** on the iPhone with pitch shifting, karaoke and effect chains from mods. They change the time axis or only accept two channels. The whole processing tap then goes back to two channels.
 
 ### 6.7 When it is computed
 
