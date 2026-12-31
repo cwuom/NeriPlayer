@@ -4,6 +4,8 @@ import SwiftUI
 struct MiniPlayer: View {
     /// 标签栏收起后只剩很窄一条，让位给歌名
     var isCompact = false
+    /// iPad 上单独浮着的那条地方宽，多放一个上一首
+    var hasPrevious = false
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @GestureState(resetTransaction: Transaction(animation: Motion.cover)) private var offset: CGFloat = 0
@@ -40,6 +42,7 @@ struct MiniPlayer: View {
             .accessibilityHint("打开播放页")
             .highPriorityGesture(swipe)
 
+            if hasPrevious { StepButton("上一首", symbol: "backward.fill") { player.previous() } }
             Button { player.togglePlay() } label: {
                 PlayGlyph(isPlaying: player.isPlaying, isBuffering: player.isBuffering, size: 19)
                     .frame(width: 36, height: 40)
@@ -49,17 +52,7 @@ struct MiniPlayer: View {
             .buttonStyle(.pressable)
             .disabled(!app.lan.state.canPlayPause)
             .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
-            if !isCompact {
-                Button { player.next() } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 16))
-                        .symbolEffect(.bounce.down, value: player.songChanges)
-                        .frame(width: 36, height: 40)
-                        .contentShape(.rect.inset(by: -5))
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("下一首")
-            }
+            if !isCompact { StepButton("下一首", symbol: "forward.fill") { player.next() } }
         }
         .padding(.leading, 10)
         .padding(.trailing, 8)
@@ -81,6 +74,28 @@ struct MiniPlayer: View {
                 case nil: break
                 }
             }
+    }
+}
+
+/// 迷你播放器上的上一首和下一首
+private struct StepButton: View {
+    private let title: LocalizedStringKey
+    private let symbol: String
+    private let step: () -> Void
+    @Environment(AppModel.self) private var app
+
+    init(_ title: LocalizedStringKey, symbol: String, step: @escaping () -> Void) { (self.title, self.symbol, self.step) = (title, symbol, step) }
+
+    var body: some View {
+        Button(action: step) {
+            Image(systemName: symbol)
+                .font(.system(size: 16))
+                .symbolEffect(.bounce.down, value: app.player.songChanges)
+                .frame(width: 36, height: 40)
+                .contentShape(.rect.inset(by: -5))
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(title)
     }
 }
 
