@@ -418,9 +418,9 @@ final class DownloadManager {
             )
             // 听过一遍的歌已经完整在缓存里，直接拷贝，不再花流量
             if let cached = cache.completeFile(key: stream.cacheKey) {
-                let target = Self.folder.appending(path: job.fileName)
-                try? FileManager.default.removeItem(at: target)
-                try FileManager.default.copyItem(at: cached, to: target)
+                var job = job
+                let target = try Self.put(at: Self.folder.appending(path: job.fileName)) { try FileManager.default.copyItem(at: cached, to: $0) }
+                job.fileName = target.lastPathComponent
                 await finished(job, bytes: Self.size(of: target))
                 return
             }
@@ -449,16 +449,33 @@ final class DownloadManager {
     }
 
     private func reserve(_ wanted: String, for key: String) -> String {
-        let base = (wanted as NSString).deletingPathExtension, ending = (wanted as NSString).pathExtension
         names[key] = nil
         let taken = Set(names.values)
         var name = wanted, count = 1
         while taken.contains(name) || FileManager.default.fileExists(atPath: Self.folder.appending(path: name).path) {
-            name = "\(base) (\(count)).\(ending)"
+            name = Self.numbered(wanted, count)
             count += 1
         }
         names[key] = name
         return name
+    }
+
+    nonisolated private static func numbered(_ name: String, _ count: Int) -> String {
+        "\((name as NSString).deletingPathExtension) (\(count)).\((name as NSString).pathExtension)"
+    }
+
+    /// 起名以后用户可能从“文件”应用放进来一个同名的，那是他的文件，不能盖掉，自己往后排。返回最后放在哪里
+    nonisolated static func put(at wanted: URL, by place: (URL) throws -> Void) throws -> URL {
+        var target = wanted, count = 1
+        while true {
+            do {
+                try place(target)
+                return target
+            } catch CocoaError.fileWriteFileExists {
+                target = wanted.deletingLastPathComponent().appending(path: numbered(wanted.lastPathComponent, count))
+                count += 1
+            }
+        }
     }
 
     /// 模组给的地址不一定写着是什么文件，收完以后按内容改正后缀，不然播放器和别的应用打不开
@@ -780,7 +797,7 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let job = Self.job(downloadTask), !lock.withLock({ withdrawn.contains(ObjectIdentifier(downloadTask)) }) else { return }
+        guard var job = Self.job(downloadTask), !lock.withLock({ withdrawn.contains(ObjectIdentifier(downloadTask)) }) else { return }
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             return send([401, 403, 404, 410].contains(status) ? .refused(job) : .failed(job, .badResponse))
@@ -790,10 +807,10 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         guard isWhole(location, downloadTask.response) else { return send(.failed(job, .badResponse)) }
         // 临时文件在这个回调返回后就会被删，必须当场搬走
         let folder = DownloadManager.folder
-        let target = folder.appending(path: job.fileName)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard try place(location, at: target, for: ObjectIdentifier(downloadTask)) else { return }
+            guard let target = try place(location, at: folder.appending(path: job.fileName), for: ObjectIdentifier(downloadTask)) else { return }
+            job.fileName = target.lastPathComponent
             Mp4Header.repair(target)
             let bytes = Int64((try target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             send(.finished(job, bytes))
@@ -808,13 +825,11 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     }
 
     /// 核对有没有撤回和搬文件必须在同一把锁里：撤回一完成，这个名字就可能分给别的歌，晚到的结果不能再碰它。
-    /// 同一个磁盘上只是改名，不会让主线程的取消等很久。返回 false 表示已经撤回
-    func place(_ file: URL, at target: URL, for task: ObjectIdentifier) throws -> Bool {
+    /// 同一个磁盘上只是改名，不会让主线程的取消等很久。返回最后放在哪里，为空表示已经撤回
+    func place(_ file: URL, at target: URL, for task: ObjectIdentifier) throws -> URL? {
         try lock.withLock {
-            guard !withdrawn.contains(task) else { return false }
-            try? FileManager.default.removeItem(at: target)
-            try FileManager.default.moveItem(at: file, to: target)
-            return true
+            guard !withdrawn.contains(task) else { return nil }
+            return try DownloadManager.put(at: target) { try FileManager.default.moveItem(at: file, to: $0) }
         }
     }
 

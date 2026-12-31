@@ -364,15 +364,45 @@ struct DownloadTests {
         transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: "A.mp3", attempt: UUID()))
         let withdrawn = ObjectIdentifier(try #require(transfer.tasks["k"]))
         transfer.cancel("k", preservingProgress: false)
-        #expect(try !transfer.place(late, at: target, for: withdrawn))
+        #expect(try transfer.place(late, at: target, for: withdrawn) == nil)
         #expect(try Data(contentsOf: target) == Data("new".utf8))
 
         transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: "A.mp3", attempt: UUID()))
         let current = ObjectIdentifier(try #require(transfer.tasks["k"]))
-        #expect(try transfer.place(late, at: target, for: current))
-        #expect(try Data(contentsOf: target) == Data("old".utf8))
+        let placed = try #require(try transfer.place(late, at: target, for: current))
+        #expect(placed.lastPathComponent == "A (1).mp3", "名字已经被占了就往后排，不盖掉别人的")
+        #expect(try Data(contentsOf: placed) == Data("old".utf8))
+        #expect(try Data(contentsOf: target) == Data("new".utf8))
         transfer.cancel("k", preservingProgress: false)
         queue.isSuspended = false
+    }
+
+    /// 从本机的服务器真的下一首，给出最后的结果
+    private func outcome(from server: RangeServer, bytes: Int, fileName: String) async throws -> DownloadTransfer.Event {
+        let transfer = DownloadTransfer(configuration: .ephemeral)
+        var result: DownloadTransfer.Event?
+        transfer.onEvent = { event in
+            if case .progress = event { return }
+            result = result ?? event
+        }
+        var request = URLRequest(url: server.url)
+        request.setValue("bytes=0-\(bytes - 1)", forHTTPHeaderField: "Range")
+        transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: fileName, attempt: UUID()))
+        for _ in 0..<500 where result == nil { try await Task.sleep(for: .milliseconds(20)) }
+        return try #require(result)
+    }
+
+    /// 下载的时候用户从“文件”应用放进来一个同名的，那是他的，不能盖掉
+    @Test func aFileTheUserPutThereIsKept() async throws {
+        let body = Data(repeating: 7, count: 4096), name = "test-\(UUID().uuidString)"
+        let mine = DownloadManager.folder.appending(path: "\(name).mp3"), ours = DownloadManager.folder.appending(path: "\(name) (1).mp3")
+        defer { for file in [mine, ours] { try? FileManager.default.removeItem(at: file) } }
+        try Data("mine".utf8).write(to: mine)
+        let result = try await outcome(from: RangeServer(body, type: "audio/mpeg"), bytes: body.count, fileName: mine.lastPathComponent)
+        #expect(try Data(contentsOf: mine) == Data("mine".utf8))
+        guard case .finished(let job, 4096) = result else { Issue.record("\(result)"); return }
+        #expect(job.fileName == ours.lastPathComponent, "记录里写的要是真正放下的那个")
+        #expect(try Data(contentsOf: ours) == body)
     }
 
     /// 编号跟着任务交给系统，重启以后还认得；旧版本交出去的没有编号，也读得出来
