@@ -158,6 +158,17 @@ struct OutsideTests {
         #expect(!router.isStill(at: place))
     }
 
+    /// 以前自动挪过一次，后来的链接等着时用户自己走了同样的路，不能当成没动
+    @Test func anOldMoveDoesNotCountForANewLink() {
+        let router = Router()
+        router.tab = .playlist(1)
+        router.leaveSidebar([])
+        router.tab = .playlist(1)
+        let place = router.rememberPlace()
+        router.tab = .library
+        #expect(!router.isStill(at: place))
+    }
+
     /// 只打开了播放页也算去了别处
     @Test func aLateLinkDoesNotCloseThePlayer() async throws {
         await app.start()
@@ -293,6 +304,17 @@ struct OutsideTests {
         arrive(old, 9)
         arrive(latest, 10)
         #expect(gain() == 10)
+
+        // 开关切过去又切回来，存的是同一份，后选的还是要后选的
+        sound.savesPerOutput = false
+        sound.settings.effects.outputProfiles = [:]
+        let early = sound.requestCorrection()
+        sound.savesPerOutput = true
+        let late = sound.requestCorrection()
+        sound.savesPerOutput = false
+        arrive(early, 11)
+        arrive(late, 12)
+        #expect(gain() == 12)
 
         // 只动了别的，校正照样要
         let other = sound.requestCorrection()
