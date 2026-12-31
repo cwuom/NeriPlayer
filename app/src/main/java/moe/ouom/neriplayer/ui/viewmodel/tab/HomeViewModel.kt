@@ -524,7 +524,7 @@ class HomeViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val settingsRepo = AppContainer.settingsRepo
             combine(
-                settingsRepo.homeCardPodcastFlow, settingsRepo.homePodcastOrderFlow, settingsRepo.homePodcastHiddenFlow
+                settingsRepo.homePodcastShownFlow, settingsRepo.homePodcastOrderFlow, settingsRepo.homePodcastHiddenFlow
             ) { shown, order, hidden ->
                 if (shown) resolveVisibleHomeSubSectionIds(HomePodcastSubSectionIds.DEFAULT_ORDER, order, hidden) else emptyList()
             }.distinctUntilChanged().collect(podcastFeed::show)

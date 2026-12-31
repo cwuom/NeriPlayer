@@ -41,6 +41,8 @@
     <string name="home_favorite_playlist">Playlist favorisieren</string>
     <string name="home_unfavorited">Aus Favoriten entfernt</string>
     <string name="continue_playing_remove">Entfernen</string>
+    <string name="home_continue_tab_music">Musik</string>
+    <string name="home_continue_tab_podcast">Podcasts</string>
     <string name="home_title_brand_loud">NeriPlayer!</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">Hey, NeriPlayer</string>

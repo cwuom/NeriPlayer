@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Anteprima widget</string>
     <string name="player_notification_preparing">Preparazione del servizio di riproduzione</string>
     <string name="player_continue">Continua</string>
+    <string name="player_resumed_at">Ripreso da %1$s</string>
+    <string name="player_restart">Dall\'inizio</string>
     <string name="player_loud_volume_warning_title">Volume forse troppo alto</string>
     <string name="player_loud_volume_warning_message_observed">%1$s è al %2$d%% del volume. Picco: %3$.1f dBFS. Il tuo limite è %4$d dBFS (%5$s). Continuare?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s è al %2$d%% del volume e può arrivare a %3$.1f dBFS. Il tuo limite è %4$d dBFS (%5$s). Continuare?</string>

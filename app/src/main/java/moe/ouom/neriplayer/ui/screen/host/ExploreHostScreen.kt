@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
@@ -78,6 +79,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
@@ -91,6 +93,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 internal sealed class ExploreSelectedItem {
     data class Netease(val playlist: PlaylistSummary) : ExploreSelectedItem()
     data class NeteaseArtist(val artist: NeteaseArtistSummary) : ExploreSelectedItem()
+    data class NeteasePodcast(val radio: NeteasePodcastRadio) : ExploreSelectedItem()
     data class NeteaseArtistAlbum(
         val artist: NeteaseArtistSummary,
         val album: AlbumSummary
@@ -205,8 +208,9 @@ internal fun ExploreHostScreen(
         selected = resolveExploreSelectedDetailBackTarget(selected)
     }
 
+    // 断网时回到离线提示。播客的详情离线也能看，留着，不丢看到哪了
     LaunchedEffect(offlineMode) {
-        if (offlineMode) {
+        if (offlineMode && selected !is ExploreSelectedItem.NeteasePodcast) {
             selected = null
         }
     }
@@ -232,6 +236,7 @@ internal fun ExploreHostScreen(
     val serverListState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
+    val podcastListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val detailStateHolder = rememberSaveableStateHolder()
     val topAppBarState = rememberTopAppBarState()
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -332,7 +337,7 @@ internal fun ExploreHostScreen(
                                 .fillMaxSize()
                                 .clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
                         ) {
-                            ExploreModPlaylistOpener({ captureExploreScrollPosition(); openExploreSelectedItem(it) }) { ExploreScreen(
+                            ExploreDetailOpeners({ captureExploreScrollPosition(); openExploreSelectedItem(it) }, onSongClick) { ExploreScreen(
                                 gridState = gridState,
                                 topAppBarState = topAppBarState,
                                 reselectRequests = exploreRootReselectRequests,
@@ -342,6 +347,7 @@ internal fun ExploreHostScreen(
                                 searchScrollContextKey = searchScrollContextKey,
                                 onSearchScrollContextKeyChange = { searchScrollContextKey = it },
                                 serverListState = serverListState,
+                                podcastListState = podcastListState,
                                 serverScrollContextKey = serverScrollContextKey,
                                 onServerScrollContextKeyChange = {
                                     serverScrollContextKey = it
@@ -406,6 +412,9 @@ internal fun ExploreHostScreen(
                                     offlineMode = offlineMode
                                 )
                             }
+
+                            is ExploreSelectedItem.NeteasePodcast ->
+                                PodcastDetailScreen(current.radio, ::closeSelectedDetail, onSongClick, offlineMode)
 
                             is ExploreSelectedItem.NeteaseArtist -> {
                                 detailStateHolder.SaveableStateProvider(

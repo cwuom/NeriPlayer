@@ -76,7 +76,10 @@ internal class PlaybackPlayerListener(
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         // 单曲循环由引擎自己重来，不会走到曲目结束那里
-        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+            PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
+            playbackProgressOwner.persistFinished(nowPlaying.currentSong.value)
+        }
         handleMediaItemTransition(mediaItem)
     }
 
