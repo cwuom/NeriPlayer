@@ -10,13 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,6 +109,31 @@ class PlaybackTitleAndBadgeComposeTest {
 
         name = null
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.mod_source)).assertExists()
+    }
+
+    @Test
+    fun `title shows a distinct subtitle with or without marquee`() {
+        var subtitle by mutableStateOf<String?>("幻昼")
+        var marquee by mutableStateOf(false)
+        composeRule.setContent {
+            NowPlayingSongTitle(
+                text = "Illusionary Daytime",
+                subtitle = subtitle,
+                marqueeEnabled = marquee,
+                color = Color.Black,
+                style = titleStyle
+            )
+        }
+        val title = composeRule.onNodeWithText("Illusionary Daytime（幻昼）").assertIsDisplayed()
+        val text = title.fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        val subtitleStyle = text.spanStyles.single().item
+        assertEquals(SpanStyle(color = Color.Black.copy(alpha = 0.68f)), subtitleStyle)
+        marquee = true
+        composeRule.onNodeWithText("Illusionary Daytime（幻昼）").assertIsDisplayed()
+        subtitle = " Illusionary Daytime "
+        composeRule.onNodeWithText("Illusionary Daytime").assertIsDisplayed()
+        subtitle = null
+        composeRule.onNodeWithText("Illusionary Daytime").assertIsDisplayed()
     }
 
     @Test

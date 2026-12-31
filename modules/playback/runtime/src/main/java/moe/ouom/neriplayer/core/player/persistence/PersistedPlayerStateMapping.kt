@@ -34,6 +34,7 @@ internal fun SongItem.toPersistedSongItem(includeLyrics: Boolean = true): Persis
     return PersistedSongItem(
         id = id,
         name = name,
+        subtitle = subtitle,
         artist = artist,
         album = album,
         albumId = albumId,
@@ -108,6 +109,7 @@ fun PersistedSongItem.toSongItem(): SongItem {
     return SongItem(
         id = id,
         name = name,
+        subtitle = subtitle,
         artist = artist,
         album = album,
         albumId = albumId,

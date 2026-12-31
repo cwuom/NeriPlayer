@@ -450,6 +450,10 @@ internal class LocalPlaylistRoomStore(
                         append("lyricSyncEdited")
                         append(song.lyricSyncEdited)
                     }
+                    if (song.subtitle != null) {
+                        append("subtitle")
+                        append(song.subtitle)
+                    }
                     if (song.modInfo != null) {
                         append("modInfo")
                         append(song.modInfo)

@@ -28,12 +28,14 @@ internal val SongItem.disabledReason: String? get() = modInfo?.disabled
 /** 歌名和跟在后面的小标签。没有标签的歌和原来一样只有一行字 */
 @Composable
 internal fun SongTitle(
-    title: String, badges: List<ModBadge>?, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified
+    title: String, badges: List<ModBadge>?, style: TextStyle, modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified, subtitle: String? = null
 ) {
-    if (badges.isNullOrEmpty()) return Text(title, modifier, color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+    val text = songTitleText(title, subtitle, color)
+    if (badges.isNullOrEmpty()) return Text(text, modifier, color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
     Row(modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         // 歌名太长时先缩歌名，标签始终看得全
-        Text(title, Modifier.weight(1f, fill = false), color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+        Text(text, Modifier.weight(1f, fill = false), color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
         badges.forEach { ModBadgeLabel(it) }
     }
 }

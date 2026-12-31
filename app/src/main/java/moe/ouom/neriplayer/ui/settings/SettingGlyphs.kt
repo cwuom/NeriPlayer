@@ -168,6 +168,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "haptic_feedback_enabled" -> g(Icons.Rounded.Vibration, Indigo)
     "local_library_auto_refresh_enabled" -> g(Icons.Rounded.LibraryMusic, Purple)
     "explore_search_history_enabled" -> g(Icons.Rounded.History, Blue)
+    "show_song_subtitles" -> g(Icons.Rounded.Subtitles, Teal)
     "usb_device_attach_handling_enabled" -> g(Icons.Rounded.Cable, Green)
     "ui_density_scale" -> g(Icons.Rounded.AspectRatio, Blue)
     "playback_service_idle_shutdown_minutes" -> g(Icons.Rounded.PowerSettingsNew, Red)

@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.cleanCardColor
@@ -56,6 +55,7 @@ import moe.ouom.neriplayer.ui.component.overlay.rememberSheetContentMaxHeight
 import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
 import moe.ouom.neriplayer.ui.component.overlay.sheetHairlineColor
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -117,13 +117,7 @@ private fun MoreOptionsHeader(song: SongItem, offlineMode: Boolean) {
         MoreOptionsCover(song, offlineMode)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = song.displayName(),
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            SongTitle(song, MaterialTheme.typography.titleMedium, color = colors.onSurface)
             Text(
                 text = song.displayArtist(),
                 style = MaterialTheme.typography.bodyMedium,

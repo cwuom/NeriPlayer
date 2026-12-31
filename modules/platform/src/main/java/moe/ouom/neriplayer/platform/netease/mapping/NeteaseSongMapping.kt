@@ -44,8 +44,26 @@ internal fun parseNeteaseSong(song: JSONObject): SongItem? {
         coverUrl = parseNeteaseAlbumCover(album),
         channelId = "netease",
         audioId = songId.toString(),
-        neteaseArtists = artistItems
+        neteaseArtists = artistItems,
+        subtitle = parseNeteaseSongSubtitle(song)
     )
+}
+
+/** 新旧接口的译名优先于别名；只取第一条有别于主标题的文本。 */
+fun parseNeteaseSongSubtitle(song: JSONObject): String? {
+    val name = song.optString("name", "").trim()
+    fun candidate(value: Any?): String? = (value as? String)?.trim()?.takeIf {
+        it.isNotEmpty() && it != "null" && !it.equals(name, ignoreCase = true)
+    }
+    fun first(key: String): String? {
+        val values = song.optJSONArray(key) ?: return null
+        for (index in 0 until values.length()) {
+            candidate(values.opt(index))?.let { return it }
+        }
+        return null
+    }
+    return first("tns") ?: first("transNames") ?: candidate(song.opt("transName"))
+        ?: first("alia") ?: first("alias")
 }
 
 private fun parseNeteaseAlbumCover(album: JSONObject?): String? {

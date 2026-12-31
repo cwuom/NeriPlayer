@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.data.model.netease.cache
 
+/** 旧缓存仍可离线读取，联网时刷新一次以补全歌曲副标题。 */
+const val NETEASE_TRACK_CACHE_PREFIX = "v2:"
+
 data class CachedNeteasePlaylistHeader(
     val id: Long,
     val name: String,
@@ -23,7 +26,8 @@ data class CachedNeteasePlaylistTrack(
     val coverUrl: String?,
     val audioId: String?,
     val artists: List<CachedNeteaseArtist> = emptyList(),
-    val addedAt: Long = 0L
+    val addedAt: Long = 0L,
+    val subtitle: String? = null
 )
 
 data class CachedNeteasePlaylistDetail(

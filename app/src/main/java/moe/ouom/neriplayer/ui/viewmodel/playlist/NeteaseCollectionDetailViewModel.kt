@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
+import moe.ouom.neriplayer.data.model.netease.cache.NETEASE_TRACK_CACHE_PREFIX
 import moe.ouom.neriplayer.platform.netease.neteaseRadarCacheContext
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
@@ -489,6 +490,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
     private fun ParsedNeteaseCollectionDetail.recentTrackSignature(): String {
         val ids = trackIds.ifEmpty { tracks.map { it.id } }
         return buildString {
+            append(NETEASE_TRACK_CACHE_PREFIX)
             append(expectedTrackCount())
             append('#')
             ids.take(NETEASE_PLAYLIST_SIGNATURE_TRACK_LIMIT).forEachIndexed { index, id ->
@@ -532,6 +534,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
         return CachedNeteasePlaylistTrack(
             id = id,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId,
@@ -549,6 +552,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
         return SongItem(
             id = id,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId,

@@ -24,12 +24,12 @@ class NeteaseCollectionDetailParsingTest {
                 {"code":200,"playlist":{
                   "id":42,"name":"Mix","coverImgUrl":"http://p.music/cover.jpg","playCount":9,"trackCount":5,
                   "tracks":[
-                    {"id":1,"name":"One","ar":[{"id":7,"name":"A"},{"id":8,"name":"B"}],
+                    {"id":1,"name":"One","tns":["一"],"ar":[{"id":7,"name":"A"},{"id":8,"name":"B"}],
                      "al":{"id":70,"name":"Album","picUrl":"http://p.music/one.jpg"},"dt":1000},
                     {"id":0,"name":"Invalid"},
                     {"id":2,"name":" "},
                     "skip",
-                    {"id":3,"name":"Three","album":{"id":71,"name":"Legacy"}}
+                    {"id":3,"name":"Three","alias":["电影主题曲"],"album":{"id":71,"name":"Legacy"}}
                   ],
                   "trackIds":[{"id":1},{"id":0},{},{"id":3},"skip"]
                 }}
@@ -44,6 +44,7 @@ class NeteaseCollectionDetailParsingTest {
         assertEquals(9L, parsed.header.playCount)
         assertEquals(5, parsed.header.trackCount)
         assertEquals(listOf(1L, 3L), parsed.tracks.map { it.id })
+        assertEquals(listOf("一", "电影主题曲"), parsed.tracks.map { it.subtitle })
         assertEquals(listOf(1L, 3L), parsed.trackIds)
 
         val first = parsed.tracks[0]

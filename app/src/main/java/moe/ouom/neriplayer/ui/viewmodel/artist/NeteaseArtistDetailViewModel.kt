@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistsFromSongJson
+import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongSubtitle
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
@@ -431,7 +432,8 @@ class NeteaseArtistDetailViewModel internal constructor(
             originalCoverUrl = cover,
             channelId = "netease",
             audioId = id.toString(),
-            neteaseArtists = artists
+            neteaseArtists = artists,
+            subtitle = parseNeteaseSongSubtitle(song)
         )
     }
 

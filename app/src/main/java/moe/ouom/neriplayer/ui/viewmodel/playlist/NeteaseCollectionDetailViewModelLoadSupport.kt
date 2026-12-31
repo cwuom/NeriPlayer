@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistSummaries
+import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongSubtitle
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseRadarPlaylistDefinitions
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.isNeteaseRadarPlaylist
@@ -311,7 +312,8 @@ private fun parseNeteaseCollectionSong(
         originalCoverUrl = cover,
         channelId = "netease",
         audioId = id.toString(),
-        neteaseArtists = artistItems
+        neteaseArtists = artistItems,
+        subtitle = parseNeteaseSongSubtitle(t)
     )
 }
 

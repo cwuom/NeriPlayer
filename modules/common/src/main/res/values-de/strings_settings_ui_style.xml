@@ -21,6 +21,8 @@
     <string name="settings_page_language">Sprache und Inhalte</string>
     <string name="settings_page_language_desc">Sprache, Region und Inhalte</string>
     <string name="settings_page_home_start">Start und Mediathek</string>
+    <string name="settings_show_song_subtitles">Zusätzliche Songtitel anzeigen</string>
+    <string name="settings_show_song_subtitles_desc">Übersetzte oder alternative Titel von NetEase Cloud Music in Songlisten und im Player anzeigen</string>
     <string name="settings_page_home_start_desc">Startseite, Startbereiche und Reihenfolge der Mediathek-Tabs</string>
     <string name="settings_home_card_bilibili">Bilibili-Musik</string>
     <string name="settings_page_now_playing">Aktuelle Wiedergabe</string>

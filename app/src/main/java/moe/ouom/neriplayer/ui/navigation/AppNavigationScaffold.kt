@@ -683,6 +683,7 @@ private fun AppMiniPlayerOverlay(
         ) {
             NeriMiniPlayer(
                 title = presentation.title(resources),
+                subtitle = presentation.song?.subtitle,
                 artist = presentation.artist(),
                 coverUrl = presentation.coverUrl,
                 visualCoverUrl = presentation.visualCoverUrl,

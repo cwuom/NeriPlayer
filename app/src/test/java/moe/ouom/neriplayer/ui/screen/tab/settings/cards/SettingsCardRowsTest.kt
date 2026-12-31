@@ -1,19 +1,33 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.cards
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextStyle
 import androidx.test.core.app.ApplicationProvider
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
+import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
+import moe.ouom.neriplayer.ui.component.playback.NowPlayingSongTitle
+import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
+import moe.ouom.neriplayer.ui.component.song.SongTitle
+import moe.ouom.neriplayer.ui.rememberNeriAppPreferences
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsDetailPages
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.rememberSettingsNavigationState
@@ -42,6 +56,41 @@ class SettingsCardRowsTest {
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private var page by mutableStateOf(SettingsPage.General)
+
+    @Test
+    fun songSubtitleSwitchUpdatesListAndPlayerWithoutChangingTheSong() {
+        val repository = SettingsRepository(application)
+        composeRule.setContent {
+            val prefs = rememberNeriAppPreferences(
+                repository, application, ThemePreferenceSnapshot(), PlaybackPreferenceSnapshot()
+            )
+            NeriTheme(
+                followSystemDark = false, forceDark = false, dynamicColor = false,
+                seedColorHex = "885522", animateColors = false
+            ) {
+                val pages = rememberPages()
+                Column {
+                    CompositionLocalProvider(LocalShowSongSubtitles provides prefs.showSongSubtitles) {
+                        SongTitle("Track", null, TextStyle.Default, subtitle = "别名")
+                        NowPlayingSongTitle("Song", true, TextStyle.Default, subtitle = "译名")
+                    }
+                    LazyColumn { settingsCards(SettingsPage.Personalization, pages.cards) }
+                }
+            }
+        }
+        fun checkTitles(listTitle: String, playerTitle: String) {
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodes(hasText(listTitle)).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText(playerTitle).assertIsDisplayed()
+        }
+        val toggle = composeRule.onNodeWithText(application.getString(CoreCommonR.string.settings_show_song_subtitles))
+        checkTitles("Track（别名）", "Song（译名）")
+        toggle.assertIsDisplayed().performClick()
+        checkTitles("Track", "Song")
+        toggle.performClick()
+        checkTitles("Track（别名）", "Song（译名）")
+    }
 
     @Test
     fun everySettingIsDrawnOnThePageItsCardBelongsTo() {

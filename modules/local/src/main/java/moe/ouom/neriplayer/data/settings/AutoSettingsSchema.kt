@@ -541,6 +541,15 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Keyboard
         )
 
+        @AutoSetting(order = 25)
+        val showSongSubtitles = autoSwitchSetting(
+            key = "show_song_subtitles",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.settings_show_song_subtitles,
+            descriptionRes = CoreCommonR.string.settings_show_song_subtitles_desc,
+            icon = AutoSettingIcon.Subtitles
+        )
+
         @AutoSetting(
             key = "home_card_continue",
             type = SettingValueType.Boolean,

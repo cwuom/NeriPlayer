@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
 import moe.ouom.neriplayer.ui.component.song.PlayingRowInset
@@ -110,8 +109,8 @@ internal fun PlaylistModernSongRow(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f).dimmedWhenDisabled(song)) {
                     SongTitle(
-                        song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium,
-                        color = playlistSongTitleColor(current)
+                        song, MaterialTheme.typography.titleMedium,
+                        color = playlistSongTitleColor(current), badges = song.modInfo?.badges
                     )
                     if (compact) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

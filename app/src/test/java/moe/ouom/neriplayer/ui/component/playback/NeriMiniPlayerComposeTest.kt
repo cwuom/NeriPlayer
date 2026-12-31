@@ -60,11 +60,13 @@ class NeriMiniPlayerComposeTest {
         playPauseEnabled: Boolean = true,
         skipEnabled: Boolean = true,
         coverUrl: String? = null,
-        tabletControls: MiniPlayerTabletControls? = null
+        tabletControls: MiniPlayerTabletControls? = null,
+        subtitle: String? = null
     ) {
         composeRule.setContent {
             NeriMiniPlayer(
                 title = "Song Title",
+                subtitle = subtitle,
                 artist = "Song Artist",
                 coverUrl = coverUrl,
                 isPlaying = isPlaying,
@@ -82,6 +84,13 @@ class NeriMiniPlayerComposeTest {
     }
 
     private fun string(id: Int) = context.getString(id)
+
+    @Test
+    fun `mini player keeps the subtitle on the title line and the artist separate`() {
+        setPlayer(subtitle = "译名")
+        composeRule.onNodeWithText("Song Title（译名）").assertExists()
+        composeRule.onNodeWithText("Song Artist").assertExists()
+    }
 
     @Test fun `denied skip ignores horizontal gestures`() {
         setPlayer(skipEnabled = false)

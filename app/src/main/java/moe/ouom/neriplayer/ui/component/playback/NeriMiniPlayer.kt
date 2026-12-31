@@ -102,6 +102,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.effect.glass.enhancedGlassRim
@@ -282,6 +283,7 @@ internal fun EllipsizingMiniPlayerText(
     maxLineHeightDp: Float,
     minVisualFontSizeSp: Float,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {}
 ) {
     val lineHeightEm = style.miniPlayerLineHeightEm()
@@ -292,7 +294,7 @@ internal fun EllipsizingMiniPlayerText(
         lineHeightEm = lineHeightEm
     )
     Text(
-        text = text,
+        text = songTitleText(text, subtitle, color),
         style = style
             .withMiniPlayerLineHeight(lineHeightEm)
             .copy(fontSize = range.maxFontSizeSp.sp),
@@ -330,7 +332,8 @@ fun NeriMiniPlayer(
     clearCover: Boolean = false,
     // 不贴底栏单独悬浮时传入完整圆角外形, 玻璃层和裁切共用同一个形状
     containerShape: Shape? = null,
-    immediatePlaybackWaiting: Boolean = false
+    immediatePlaybackWaiting: Boolean = false,
+    subtitle: String? = null
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
@@ -828,6 +831,7 @@ fun NeriMiniPlayer(
                         Column(metadataModifier.padding(vertical = NeriMiniPlayerDefaults.TabletMetadataVerticalPadding)) {
                             EllipsizingMiniPlayerText(
                                 text = title,
+                                subtitle = subtitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,
                                 maxLineHeightDp = 20f,
@@ -887,6 +891,7 @@ fun NeriMiniPlayer(
                         Column(modifier = Modifier.weight(1f).testTag("miniPlayerMetadata")) {
                             EllipsizingMiniPlayerText(
                                 text = title,
+                                subtitle = subtitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,
                                 maxLineHeightDp = MINI_PLAYER_TITLE_LINE_HEIGHT_DP,

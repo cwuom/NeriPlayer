@@ -72,7 +72,8 @@ private fun parseNeteaseCloudSong(item: JSONObject): SongItem? {
         originalCoverUrl = coverBase?.let { withNeteaseImageSize(it, 1024) },
         channelId = "netease",
         audioId = songId.toString(),
-        neteaseArtists = artists
+        neteaseArtists = artists,
+        subtitle = simpleSong?.let(::parseNeteaseSongSubtitle)
     )
 }
 

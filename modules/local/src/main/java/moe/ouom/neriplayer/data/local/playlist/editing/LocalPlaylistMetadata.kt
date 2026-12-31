@@ -621,6 +621,7 @@ internal fun mergeSongMetadataForPersistence(
         explicitLocalSourceReference = currentExplicitReference,
         streamUrl = currentSong.streamUrl,
         neteaseArtists = currentSong.neteaseArtists,
+        subtitle = currentSong.subtitle,
         modInfo = currentSong.modInfo
     )
 }

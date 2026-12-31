@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
+import moe.ouom.neriplayer.data.model.netease.cache.NETEASE_TRACK_CACHE_PREFIX
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
@@ -31,6 +32,7 @@ import moe.ouom.neriplayer.platform.netease.api.client.isNeteaseRefusal
 import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistSummaries
+import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongSubtitle
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import org.json.JSONArray
 import org.json.JSONObject
@@ -181,7 +183,9 @@ class NeteasePlaylistSourceFetcher internal constructor(
     }
 
     private fun readCachedSongsById(playlistId: Long): Map<Long, SongItem> =
-        gateway.readCache(playlistId)?.tracks.orEmpty().associate { it.id to it.toCanonicalSongItem() }
+        gateway.readCache(playlistId)
+            ?.takeIf { it.recentTrackSignature.startsWith(NETEASE_TRACK_CACHE_PREFIX) }
+            ?.tracks.orEmpty().associate { it.id to it.toCanonicalSongItem() }
 
     suspend fun loadUserPlaylistCandidates(): List<PlaylistSyncSourceCandidate> =
         withContext(Dispatchers.IO) {
@@ -434,7 +438,8 @@ private fun parseCanonicalNeteaseSong(t: JSONObject): SongItem? {
         originalCoverUrl = cover,
         channelId = "netease",
         audioId = id.toString(),
-        neteaseArtists = artistItems
+        neteaseArtists = artistItems,
+        subtitle = parseNeteaseSongSubtitle(t)
     )
 }
 
@@ -519,6 +524,7 @@ private fun buildNeteaseCache(
     savedAtMs: Long
 ): CachedNeteasePlaylistDetail {
     val recentSig = buildString {
+        append(NETEASE_TRACK_CACHE_PREFIX)
         append(parsed.trackCount)
         append('#')
         orderedIds.take(NETEASE_RECENT_SIGNATURE_LIMIT).forEachIndexed { index, id ->
@@ -542,6 +548,7 @@ private fun buildNeteaseCache(
             CachedNeteasePlaylistTrack(
                 id = song.id,
                 name = song.name,
+                subtitle = song.subtitle,
                 artist = song.artist,
                 album = song.album,
                 albumId = song.albumId,
@@ -561,6 +568,7 @@ private fun buildNeteaseCache(
 private fun CachedNeteasePlaylistTrack.toCanonicalSongItem(): SongItem = SongItem(
     id = id,
     name = name,
+    subtitle = subtitle,
     artist = artist,
     album = album,
     albumId = albumId,
