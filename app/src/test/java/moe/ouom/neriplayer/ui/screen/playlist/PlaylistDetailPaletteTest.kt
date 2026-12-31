@@ -27,6 +27,8 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDetailPalette
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistDragHandle
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderState
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
+import moe.ouom.neriplayer.ui.theme.LocalPaletteClock
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
 import org.junit.Assert.assertEquals
@@ -47,6 +49,45 @@ class PlaylistDetailPaletteTest {
     @Test fun darkCleanSelection() = checkColors(UiStyle.Clean, dark = true)
 
     @Test fun lightMaterialSelection() = checkColors(UiStyle.Material, dark = false)
+
+    @Test
+    fun themeFadeKeepsThePlayingRowTargetSeparateFromTheButtonColor() {
+        rule.mainClock.autoAdvance = false
+        var seed by mutableStateOf("BB607D")
+        var shown = Color.Unspecified
+        var target = Color.Unspecified
+        lateinit var hero: PlaylistHeroVisualColors
+        rule.setContent {
+            CompositionLocalProvider(LocalPaletteClock provides { 0L }) {
+                NeriTheme(false, true, false, seed) {
+                    val current = MaterialTheme.colorScheme.primary
+                    val destination = LocalNeriTargetColorScheme.current.primary
+                    PlaylistDetailPalette(null, offlineMode = true, selecting = true) {
+                        val colors = checkNotNull(LocalPlaylistHeroVisualColors.current)
+                        SideEffect {
+                            shown = current
+                            target = destination
+                            hero = colors
+                        }
+                    }
+                }
+            }
+        }
+        val initial = rule.runOnIdle { shown }
+        rule.runOnIdle { seed = "108879" }
+        repeat(12) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.runOnIdle {
+            assertNotEquals(initial, shown)
+            assertNotEquals(target, shown)
+            assertEquals(shown, hero.readableAccent)
+            assertEquals(target, hero.readableAccentTarget)
+        }
+        rule.mainClock.autoAdvance = true
+        rule.runOnIdle { assertEquals(target, hero.readableAccent) }
+    }
 
     private fun checkColors(style: UiStyle, dark: Boolean) {
         val cover = "file:///playlist-palette-$style.png"

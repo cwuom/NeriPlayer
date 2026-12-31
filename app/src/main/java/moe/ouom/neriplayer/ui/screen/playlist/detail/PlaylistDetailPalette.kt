@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.ui.component.song.playingRowAccentColor
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistHeroVisualColors
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernUsesDarkSurface
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistHeroVisualColors
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 
 /** 托盘位于歌单列表外层，要在两者共同的上层决定这页的强调色 */
 @Composable
@@ -25,7 +26,12 @@ internal fun PlaylistDetailPalette(
     // 加载中或没有封面时，头部的蓝灰色占位背景不能拿来当封面取色
     val accent = if (selecting && hero.hasCoverColor) playingRowAccentColor(hero.readableAccentTarget) else base.primary
     val visuals = when {
-        !hero.hasCoverColor -> hero.copy(accent = accent, readableAccent = accent, readableAccentTarget = accent)
+        !hero.hasCoverColor -> hero.copy(
+            accent = accent,
+            readableAccent = accent,
+            // 按钮跟随主题渐变，播放行自己做过渡，只需要终点色
+            readableAccentTarget = LocalNeriTargetColorScheme.current.primary
+        )
         selecting -> hero.copy(accent = accent, readableAccent = accent)
         else -> hero
     }
