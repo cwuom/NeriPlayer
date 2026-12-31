@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">Wi-Fi 대기: %1$d곡</string>
     <string name="song_prepare_failed">읽을 수 없음: %1$d곡</string>
     <string name="song_prepare_limit">한 번에 앞의 %1$d곡까지만 추가됩니다</string>
+    <string name="song_prepare_partly_added">목록이 가득 차서 %1$d곡만 추가했습니다</string>
+    <string name="song_prepare_full">목록이 가득 찼습니다. 일부가 끝난 뒤 다시 시도하세요</string>
     <string name="song_prepare_alignment_off">설정에서 단어별 가사가 꺼져 있습니다. 켜야 결과를 볼 수 있습니다.</string>
     <string name="settings_auto_prepare">충전 중 자동으로 미리 처리</string>
     <string name="settings_auto_prepare_desc">충전 중이고 Wi-Fi에 연결되어 있으면 최근 들은 곡, 즐겨찾기, 재생목록의 곡을 자동으로 처리합니다. 한 번에 다 하지 않고 매일 조금씩 합니다.</string>

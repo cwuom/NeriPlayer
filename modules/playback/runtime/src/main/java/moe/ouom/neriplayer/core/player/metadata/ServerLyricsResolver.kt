@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
+import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 
@@ -123,7 +124,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             throw cancelled
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "online lyrics match failed: id=${song.id}, song=${song.name}", error)
-            return null
+            return LyricLoadFailure.note(instead = null)
         }
         val accepted = PlayerLyricsProvider.selectFirstUsableAutomaticExternalLyrics(
             expectedDurationMs = song.durationMs,

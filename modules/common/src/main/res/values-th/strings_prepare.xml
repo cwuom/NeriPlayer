@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">รอ Wi-Fi: %1$d เพลง</string>
     <string name="song_prepare_failed">อ่านไม่ได้: %1$d เพลง</string>
     <string name="song_prepare_limit">เพิ่มได้เฉพาะ %1$d เพลงแรกต่อครั้ง</string>
+    <string name="song_prepare_partly_added">รายการเต็มแล้ว เพิ่มได้ %1$d เพลง</string>
+    <string name="song_prepare_full">รายการเต็มแล้ว ลองใหม่เมื่อทำเสร็จบางเพลง</string>
     <string name="song_prepare_alignment_off">เนื้อเพลงแบบทีละคำปิดอยู่ในการตั้งค่า เปิดเพื่อดูผลลัพธ์</string>
     <string name="settings_auto_prepare">เตรียมเพลงอัตโนมัติขณะชาร์จ</string>
     <string name="settings_auto_prepare_desc">ขณะชาร์จและเชื่อมต่อ Wi-Fi จะเตรียมเพลงที่เพิ่งฟัง เพลงโปรด และเพลงในเพลย์ลิสต์ ทำวันละส่วน ไม่ทำทั้งหมดในครั้งเดียว</string>

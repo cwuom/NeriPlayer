@@ -1,16 +1,20 @@
 package moe.ouom.neriplayer.core.player.metadata
 
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlLyrics
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
+import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.reset
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -30,6 +34,18 @@ class AmllLyricsCacheTest {
 
         now += TimeUnit.MINUTES.toMillis(5)
         assertEquals(listOf("one"), load().map { it.text })
+    }
+
+    @Test
+    fun `an answer that never came is not remembered as a song without lyrics`() = runTest {
+        `when`(repository.searchLyrics("Signal", "Artist")).thenAnswer { throw IOException("offline") }
+        repeat(2) { assertTrue(LyricLoadFailure.attempt { load() }.hasFailed) }
+        verify(repository).searchLyrics("Signal", "Artist")
+
+        reset(repository)
+        `when`(repository.searchLyrics("Signal", "Artist")).thenReturn(emptyList())
+        now += TimeUnit.MINUTES.toMillis(5)
+        repeat(2) { assertFalse(LyricLoadFailure.attempt { load() }.hasFailed) }
     }
 
     @Test

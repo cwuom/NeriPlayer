@@ -8,8 +8,12 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
+import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsRepository
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsResolver
+
+/** [hasFailed] 时是没读到，不是词库里没有 */
+private class Miss(val atMs: Long, val hasFailed: Boolean)
 
 private const val MAX_SONGS = 40
 private val MISS_LIFETIME_MS = TimeUnit.MINUTES.toMillis(5)
@@ -23,7 +27,7 @@ internal data class AmllSongLyrics(val lyrics: List<LyricEntry>, val romanized: 
  */
 internal class AmllLyricsCache(private val elapsedMs: () -> Long = SystemClock::elapsedRealtime) {
     private val found = LruCache<String, AmllSongLyrics>(MAX_SONGS)
-    private val missedAt = LruCache<String, Long>(MAX_SONGS)
+    private val misses = LruCache<String, Miss>(MAX_SONGS)
 
     fun cached(song: SongItem, requireDurationMatch: Boolean): AmllSongLyrics? =
         found[key(song, requireDurationMatch)]
@@ -38,16 +42,21 @@ internal class AmllLyricsCache(private val elapsedMs: () -> Long = SystemClock::
             NPLogger.d("NERI-PlayerManager", "Using cached AMLL lyrics for '${song.name}'")
             return cached.lyrics
         }
-        if (missedAt[key]?.let { elapsedMs() - it < MISS_LIFETIME_MS } == true) return emptyList()
-        val resolved = AmllLyricsResolver.loadRawByMetadata(
-            trackName = song.name,
-            artistName = song.artist,
-            durationMs = song.durationMs,
-            amllTtmlClient = repository,
-            requireDurationMatch = requireDurationMatch
-        )
+        misses[key]?.takeIf { elapsedMs() - it.atMs < MISS_LIFETIME_MS }?.let { miss ->
+            return if (miss.hasFailed) LyricLoadFailure.note(instead = emptyList()) else emptyList()
+        }
+        val lookup = LyricLoadFailure.attempt {
+            AmllLyricsResolver.loadRawByMetadata(
+                trackName = song.name,
+                artistName = song.artist,
+                durationMs = song.durationMs,
+                amllTtmlClient = repository,
+                requireDurationMatch = requireDurationMatch
+            )
+        }
+        val resolved = lookup.result
         if (resolved == null || resolved.entries.isEmpty()) {
-            missedAt.put(key, elapsedMs())
+            misses.put(key, Miss(elapsedMs(), lookup.hasFailed))
             return emptyList()
         }
         found.put(key, AmllSongLyrics(resolved.entries, parseEmbeddedPhoneticLyrics(resolved.rawLyrics)))
@@ -57,12 +66,12 @@ internal class AmllLyricsCache(private val elapsedMs: () -> Long = SystemClock::
     fun forget(song: SongItem, requireDurationMatch: Boolean) {
         val key = key(song, requireDurationMatch)
         found.remove(key)
-        missedAt.remove(key)
+        misses.remove(key)
     }
 
     fun clear() {
         found.evictAll()
-        missedAt.evictAll()
+        misses.evictAll()
     }
 
     private fun key(song: SongItem, requireDurationMatch: Boolean): String =

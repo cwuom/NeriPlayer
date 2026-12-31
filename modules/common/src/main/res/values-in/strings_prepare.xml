@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">Menunggu Wi-Fi: %1$d</string>
     <string name="song_prepare_failed">Tidak bisa dibaca: %1$d</string>
     <string name="song_prepare_limit">Hanya %1$d lagu pertama yang ditambahkan</string>
+    <string name="song_prepare_partly_added">Daftar penuh. Lagu ditambahkan: %1$d</string>
+    <string name="song_prepare_full">Daftar penuh. Coba lagi setelah beberapa lagu selesai</string>
     <string name="song_prepare_alignment_off">Lirik kata per kata dimatikan di setelan. Aktifkan untuk melihat hasilnya.</string>
     <string name="settings_auto_prepare">Siapkan lagu saat mengisi daya</string>
     <string name="settings_auto_prepare_desc">Saat mengisi daya dan terhubung ke Wi-Fi, menyiapkan lagu yang baru diputar, favorit, dan isi playlist. Sebagian setiap hari, tidak sekaligus.</string>

@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">En attente du Wi-Fi : %1$d</string>
     <string name="song_prepare_failed">Illisibles : %1$d</string>
     <string name="song_prepare_limit">Seuls les %1$d premiers titres sont ajoutés</string>
+    <string name="song_prepare_partly_added">La liste est pleine. Titres ajoutés : %1$d</string>
+    <string name="song_prepare_full">La liste est pleine. Réessayez quand quelques titres seront terminés</string>
     <string name="song_prepare_alignment_off">Les paroles mot à mot sont désactivées dans les réglages. Activez-les pour voir le résultat.</string>
     <string name="settings_auto_prepare">Préparer les titres pendant la charge</string>
     <string name="settings_auto_prepare_desc">En charge et en Wi-Fi, prépare les titres écoutés récemment, vos favoris et ceux de vos playlists. Une partie chaque jour, pas tout d\'un coup.</string>

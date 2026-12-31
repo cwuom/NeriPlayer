@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">Waiting for Wi-Fi: %1$d</string>
     <string name="song_prepare_failed">Couldn\'t be read: %1$d</string>
     <string name="song_prepare_limit">Only the first %1$d songs are added</string>
+    <string name="song_prepare_partly_added">The list is full. Songs added: %1$d</string>
+    <string name="song_prepare_full">The list is full. Try again when some songs are done</string>
     <string name="song_prepare_alignment_off">Word-by-word lyrics are off in settings. Turn them on to see the result.</string>
     <string name="settings_auto_prepare">Prepare songs while charging</string>
     <string name="settings_auto_prepare_desc">When charging and on Wi-Fi, gets songs ready that you played recently, your favorites and your playlists. Does some every day, not all at once.</string>

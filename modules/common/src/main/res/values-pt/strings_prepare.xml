@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">Aguardando Wi-Fi: %1$d</string>
     <string name="song_prepare_failed">Não foi possível ler: %1$d</string>
     <string name="song_prepare_limit">Só as primeiras %1$d músicas são adicionadas</string>
+    <string name="song_prepare_partly_added">A lista está cheia. Músicas adicionadas: %1$d</string>
+    <string name="song_prepare_full">A lista está cheia. Tente de novo quando algumas músicas terminarem</string>
     <string name="song_prepare_alignment_off">As letras palavra por palavra estão desativadas nas configurações. Ative para ver o resultado.</string>
     <string name="settings_auto_prepare">Preparar músicas ao carregar</string>
     <string name="settings_auto_prepare_desc">Ao carregar e com Wi-Fi, prepara as músicas ouvidas há pouco, as favoritas e as das playlists. Faz uma parte por dia, não tudo de uma vez.</string>

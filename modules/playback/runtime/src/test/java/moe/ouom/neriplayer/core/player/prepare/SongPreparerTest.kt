@@ -102,6 +102,33 @@ class SongPreparerTest {
     }
 
     @Test
+    fun `wifi that was gone only for a moment is not the song's fault either`() = preparerTest { preparer ->
+        val blink = { port.online = false; port.permitted(); port.online = true }
+        port.whileFetching = { blink(); null }
+        assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(PrepareTask(song, both)))
+
+        port.whileFetching = { blink(); it }
+        engine.error = IOException("model")
+        assertEquals("the download got through, so this is something else", PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, both)))
+    }
+
+    @Test
+    fun `wifi that comes back while something is read has been away`() = preparerTest { preparer ->
+        port.answers += listOf(false)
+        port.lyrics = null
+        assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(PrepareTask(song, setOf(PrepareItem.LYRICS))))
+    }
+
+    @Test
+    fun `a server that cannot be reached for lyrics is not the song's fault without wifi`() = preparerTest { preparer ->
+        port.lyricError = IOException("server")
+        assertEquals(PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, setOf(PrepareItem.LYRICS))))
+
+        port.online = false
+        assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(PrepareTask(song, setOf(PrepareItem.LYRICS))))
+    }
+
+    @Test
     fun `lyrics that could not be loaded are not taken for a song without lyrics`() = preparerTest { preparer ->
         port.lyrics = null
         assertEquals(PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, both)))
@@ -163,18 +190,24 @@ class SongPreparerTest {
         var lyrics: List<LyricEntry>? = listOf(LyricEntry("晴天", 100L, 400L), LyricEntry("花海", 500L, 900L))
         var fetches = 0
         var whileFetching: (FetchedAudio) -> FetchedAudio? = { it }
+        var permitted: () -> Boolean = { true }
+        var lyricError: IOException? = null
+
+        /** 接下来几次先这样回答，说完再看 [online] */
+        val answers = ArrayDeque<Boolean>()
 
         override suspend fun source(song: SongItem): PrepareSource? = source
 
-        override suspend fun fetch(song: SongItem): FetchedAudio? {
+        override suspend fun fetch(song: SongItem, permitted: () -> Boolean): FetchedAudio? {
+            this.permitted = permitted
             fetches++
             copy.writeText("audio")
             return whileFetching(FetchedAudio(TrackAudio.Local("/fetched"), copy))
         }
 
-        override fun canDownload(): Boolean = online
+        override fun canDownload(): Boolean = answers.removeFirstOrNull() ?: online
 
-        override suspend fun lyrics(song: SongItem): List<LyricEntry>? = lyrics
+        override suspend fun lyrics(song: SongItem): List<LyricEntry>? = lyricError?.let { throw it } ?: lyrics
     }
 
     private class FakeInsight : LocalInsightPort {

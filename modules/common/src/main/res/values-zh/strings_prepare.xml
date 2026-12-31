@@ -15,6 +15,8 @@
     <string name="song_prepare_waiting_wifi">等 WIFI：%1$d 首</string>
     <string name="song_prepare_failed">读不了：%1$d 首</string>
     <string name="song_prepare_limit">一次最多添加前 %1$d 首</string>
+    <string name="song_prepare_partly_added">名单满了，只排上 %1$d 首</string>
+    <string name="song_prepare_full">名单满了，等做完一些再来</string>
     <string name="song_prepare_alignment_off">设置里没有开启逐字歌词，开启后才能看到效果。</string>
     <string name="settings_auto_prepare">充电时自动预处理</string>
     <string name="settings_auto_prepare_desc">充电并连接 WIFI 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。</string>

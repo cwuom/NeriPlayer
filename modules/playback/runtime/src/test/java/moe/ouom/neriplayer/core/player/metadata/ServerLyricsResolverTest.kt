@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
+import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -87,7 +88,8 @@ class ServerLyricsResolverTest {
     @Test fun `primary lookups never reuse a miss while companion lookups do`() = runTest {
         var matches = 0
         val resolver = ServerLyricsResolver()
-        assertTrue(resolver.resolve(song, true, 0, 0, { catalog() }, { throw java.io.IOException() }).lyrics.isEmpty())
+        val failed = LyricLoadFailure.attempt { resolver.resolve(song, true, 0, 0, { catalog() }, { throw java.io.IOException() }) }
+        assertTrue(failed.result.lyrics.isEmpty() && failed.hasFailed)
         // 生产匹配器把来源异常吞成空列表，这里的未命中可能只是暂时失败
         assertTrue(resolver.resolve(song, true, 0, 0, { catalog() }, { matches++; emptyList() }).lyrics.isEmpty())
         val companion = resolver.resolve(song, true, 0, 0, { error("companion must reuse") },

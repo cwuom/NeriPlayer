@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BiliSubtitleCue
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BiliSubtitleTrack
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
+import moe.ouom.neriplayer.platform.lyrics.LyricLoadFailure
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -186,9 +187,23 @@ class BiliSubtitleLyricsLoaderTest {
         aiSubtitleAllowed: Boolean = true
     ): Boolean {
         BiliSubtitleLyricsLoader.clearCachedTracks()
-        val result = BiliSubtitleLyricsLoader.load(song, client, aiSubtitleAllowed = aiSubtitleAllowed)
+        val attempt = LyricLoadFailure.attempt { BiliSubtitleLyricsLoader.load(song, client, aiSubtitleAllowed = aiSubtitleAllowed) }
+        val result = attempt.result
         assertTrue(result.lyrics.isEmpty())
+        // 没登录时没有去读，不算出错
+        assertEquals("whoever wants the lyrics can tell", client.hasLoginSession() && !result.confirmedAbsent, attempt.hasFailed)
         return result.confirmedAbsent
+    }
+
+    @Test
+    fun `a video or a subtitle file that cannot be reached is reported`() = runTest {
+        val withoutPart = biliSong().copy(album = "Bilibili", subAudioId = null)
+        assertTrue(LyricLoadFailure.attempt { BiliSubtitleLyricsLoader.load(withoutPart, fakeClient(login = true)) }.hasFailed)
+
+        BiliSubtitleLyricsLoader.clearCachedTracks()
+        val client = fakeClient(login = true, tracks = listOf(track("zh-CN", ZH_URL)), unreachable = true)
+        val attempt = LyricLoadFailure.attempt { BiliSubtitleLyricsLoader.load(biliSong(), client) }
+        assertTrue(attempt.result.lyrics.isEmpty() && attempt.hasFailed)
     }
 
     @Test
@@ -316,6 +331,7 @@ class BiliSubtitleLyricsLoaderTest {
         tracks: List<BiliSubtitleTrack> = emptyList(),
         cues: Map<String, List<BiliSubtitleCue>> = emptyMap(),
         calls: MutableList<String> = mutableListOf(),
+        unreachable: Boolean = false,
         trackList: () -> JSONObject = { subtitleTracksPayload(tracks) }
     ): BiliClient = Mockito.mock(BiliClient::class.java, Answer { invocation ->
         val name = invocation.method.name
@@ -323,7 +339,7 @@ class BiliSubtitleLyricsLoaderTest {
         when (name) {
             "hasLoginSession" -> login
             "getPlayerSubtitlePayload" -> trackList()
-            "getSubtitlePayload" -> subtitleCuesPayload(
+            "getSubtitlePayload" -> if (unreachable) throw IOException("subtitle unavailable") else subtitleCuesPayload(
                 cues[invocation.getArgument<String>(0)].orEmpty()
             )
             "getVideoBasicInfoByBvid", "getVideoBasicInfoByAvid" -> throw IOException("video lookup failed")
