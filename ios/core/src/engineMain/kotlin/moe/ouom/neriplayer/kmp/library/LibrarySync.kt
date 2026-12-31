@@ -28,6 +28,8 @@ import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaylistUsageStatsMergePoli
 import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
 import moe.ouom.neriplayer.data.sync.policy.describesLocalFile
 import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
+import moe.ouom.neriplayer.data.sync.policy.keepingFollowers
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackCursor
@@ -117,7 +119,7 @@ internal class LibrarySync(
     ) {
         /** 旧桌面版传来的电脑文件也算，它不再同步，但用户没删就还留在歌单里 */
         val isLocalOnly: Boolean by lazy(LazyThreadSafetyMode.NONE) {
-            if (payload == null) isLocal else isLocalMediaUri(SyncSong.serializer().unpack(payload)?.mediaUri)
+            if (payload == null) isLocal else SyncSong.serializer().unpack(payload)?.let { it.withoutLocalPath() == null } == true
         }
 
         fun sameAs(other: Item): Boolean = key == other.key && addedAt == other.addedAt && tokens == other.tokens &&
@@ -471,13 +473,13 @@ internal class LibrarySync(
 private fun SyncData.withoutLocalFiles(): SyncData = copy(
     playlists = playlists.map { it.copy(songs = it.songs.withoutLocalFiles()) },
     favoritePlaylists = favoritePlaylists.map { it.copy(songs = it.songs.withoutLocalFiles()) },
-    recentPlays = recentPlays.filterNot { isLocalMediaUri(it.song.mediaUri) },
-    recentPlayDeletions = recentPlayDeletions.filterNot { isLocalMediaUri(it.mediaUri) },
-    playlistSongDeletions = playlistSongDeletions.filterNot { isLocalMediaUri(it.mediaUri) },
+    recentPlays = recentPlays.mapNotNull { play -> play.song.withoutLocalPath()?.let { if (it === play.song) play else play.copy(song = it) } },
+    recentPlayDeletions = recentPlayDeletions.mapNotNull { if (!isLocalMediaUri(it.mediaUri)) it else it.copy(mediaUri = null).takeIf { deleted -> deleted.songId != 0L } },
+    playlistSongDeletions = playlistSongDeletions.mapNotNull { if (!isLocalMediaUri(it.mediaUri)) it else it.copy(mediaUri = null).takeIf { deleted -> deleted.songId != 0L } },
     lyricOverrides = lyricOverrides.withoutLocalFiles()
 )
 
-private fun List<SyncSong>.withoutLocalFiles(): List<SyncSong> = if (none { isLocalMediaUri(it.mediaUri) }) this else filterNot { isLocalMediaUri(it.mediaUri) }
+private fun List<SyncSong>.withoutLocalFiles(): List<SyncSong> = if (none { isLocalMediaUri(it.mediaUri) }) this else mapNotNull { it.withoutLocalPath() }
 
 /** 没有单独建表的同步内容，整份存着、原样带着走 */
 internal fun Database.Session.carriedSync(): SyncData = packedCarriedSync()?.let { SyncData.serializer().unpack(it) } ?: SyncData(lastModified = 0L)

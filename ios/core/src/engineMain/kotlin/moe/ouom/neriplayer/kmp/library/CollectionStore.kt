@@ -13,7 +13,8 @@ import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
 import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic.add
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
-import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
+import moe.ouom.neriplayer.data.sync.policy.keepingFollowers
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 import moe.ouom.neriplayer.kmp.mod.modTarget
 import moe.ouom.neriplayer.kmp.mod.ref
 import moe.ouom.neriplayer.kmp.model.CollectionKind
@@ -333,21 +334,9 @@ private fun Database.Session.withStoredFiles(item: SyncFavoritePlaylist): SyncFa
     if (item.isDeleted) return item
     val stored = queryOne("SELECT payload FROM saved_collections WHERE source = ? AND id = ? AND is_deleted = 0", item.source, item.id) { it.getBlob(0) }
         ?.let { SyncFavoritePlaylist.serializer().unpack(it) }?.songs.orEmpty()
-    if (stored.none { isLocalMediaUri(it.mediaUri) }) return item
+    if (stored.none { it.withoutLocalPath() == null }) return item
     val keys = item.songs.mapTo(HashSet()) { it.stableKey() }
-    return item.copy(songs = item.songs.keepingFollowers(stored, { isLocalMediaUri(it.mediaUri) && it.stableKey() !in keys }) { it.stableKey() })
-}
-
-/** 把 [current] 里 [stays] 的那些放回合并结果，各自跟在原来前面那首的后面 */
-internal fun <T> List<T>.keepingFollowers(current: List<T>, stays: (T) -> Boolean, keyOf: (T) -> String): List<T> {
-    if (current.none(stays)) return this
-    val keys = mapTo(HashSet(), keyOf)
-    val followers = LinkedHashMap<String?, MutableList<T>>()
-    var anchor: String? = null
-    for (item in current) {
-        if (stays(item)) followers.getOrPut(anchor) { ArrayList() } += item else if (keyOf(item) in keys) anchor = keyOf(item)
-    }
-    return followers[null].orEmpty() + flatMap { listOf(it) + followers.remove(keyOf(it)).orEmpty() }
+    return item.copy(songs = item.songs.keepingFollowers(stored, { it.withoutLocalPath() == null && it.stableKey() !in keys }) { it.stableKey() })
 }
 
 internal fun Database.Session.dropCollectionsExcept(items: List<SyncFavoritePlaylist>) {

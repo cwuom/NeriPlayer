@@ -41,6 +41,14 @@ class SyncArchivePreservedLegacyLyricsTest {
     }
 
     @Test
+    fun `lyrics kept from an old archive never carry a computer path`() {
+        val path = "D:\\Music\\a.flac"
+        val data = SyncData(lyricOverrides = listOf(legacy.copy(mediaUri = path), legacy.copy(id = 8, album = "Album", mediaUri = path)))
+        val kept = SyncLegacyLyricArchive(SyncArchiveCache(temporary.newFolder())).candidates(data).toList()
+        assertEquals(listOf(7L to null), kept.map { it.id to it.mediaUri })
+    }
+
+    @Test
     fun `completed receipts validate the complete V3 and V4 closure without repeating recovery`() = runTest {
         for (protocol in listOf(3, 4)) {
             val published = publishOmitted(protocol = protocol)

@@ -54,6 +54,23 @@ class SyncSnapshotBoundaryTest {
     }
 
     @Test
+    fun `an online song only loses the computer path an old desktop gave it`() {
+        val path = "D:\\cache\\1.m4a"
+        val online = listOf(
+            SyncSong(id = 1, album = "Album", channelId = "netease", mediaUri = path), SyncSong(id = 2, album = "Netease", mediaUri = path),
+            SyncSong(album = "Bilibili|33", audioId = "44", mediaUri = "/home/me/a.m4a")
+        )
+        for (song in online) assertEquals(song.copy(mediaUri = null), song.withoutLocalPath())
+        val files = listOf(
+            SyncSong(id = 3, album = "Album", mediaUri = path), SyncSong(album = "NetEase Hits", mediaUri = path),
+            SyncSong(id = 4, album = "Netease", channelId = "Local", mediaUri = path)
+        )
+        for (song in files) assertEquals(null, song.withoutLocalPath())
+        val shared = SyncSong(id = 5, album = "Album", mediaUri = "https://example.test/audio")
+        assertTrue(shared === shared.withoutLocalPath())
+    }
+
+    @Test
     fun `online songs of an album called local are not files`() {
         val online = mapOf(
             "42|local: Album|https://example.test/audio" to "local: Album", "42|local: Album|" to "local: Album",

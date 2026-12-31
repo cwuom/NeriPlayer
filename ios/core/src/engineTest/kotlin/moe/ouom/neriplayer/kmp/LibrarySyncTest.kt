@@ -167,6 +167,9 @@ class LibrarySyncTest {
             phone.sync.snapshot().use { sent ->
                 val text = sent.data.toString()
                 assertFalse(listOf("甲.flac", "b.mp3", "c.mp3", "d.mp3").any { it in text }, text)
+                // 认得出是网易云的那首照常同步，只是不带路径
+                val online = sent.data.playlists.single { it.name == "跑步" }.songs.single { it.id == 950L }
+                assertEquals(null, online.mediaUri)
                 assertEquals(1, sent.playback.openTracks().count())
                 assertEquals(1, sent.playback.openBuckets().count())
                 assertTrue(phone.sync.apply(sent, true, phone.sync.mutationVersion()))

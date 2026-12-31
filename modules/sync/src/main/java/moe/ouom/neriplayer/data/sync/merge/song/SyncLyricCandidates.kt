@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.hasSyncLyricText
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.sync.identity.identity
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 
 /**
  * 旧歌词候选没有可靠的先后关系，只能去掉对合并结果完全等价的重复项。
@@ -29,7 +30,7 @@ internal object SyncLyricCandidates {
     /** 登记表里由旧歌词归一化而来的条目仍完整保存全文，账本不必再存一份 */
     fun compact(candidates: Sequence<SyncSong>, registry: Iterable<SyncSong> = emptyList()): List<SyncSong> {
         val seen = registry.filter(::holdsLegacyState).mapTo(HashSet(), ::storedKey)
-        return candidates.filter { seen.add(candidateKey(it)) }.map(::record).toList()
+        return candidates.mapNotNull { it.withoutLocalPath() }.filter { seen.add(candidateKey(it)) }.map(::record).toList()
     }
 
     /** 登记表条目即将被替换时，把它保存的旧全文交还账本，否则这份文本会随登记表一起消失 */

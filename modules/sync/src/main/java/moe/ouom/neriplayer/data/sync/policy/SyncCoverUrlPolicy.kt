@@ -31,6 +31,34 @@ private fun holdsLocalFile(identityKey: String, prefix: String): Boolean {
     return end.isNotBlank() && "://" !in end && isLocalMediaUri(identityKey.split('|', limit = 3).getOrNull(2))
 }
 
+private val onlineAlbums = listOf("netease", "bilibili")
+
+/** 旧桌面版给在线歌曲也写过电脑上的缓存文件，去掉路径还是那首歌；说不出是哪首在线歌曲的才是电脑里的文件，返回 null */
+fun SyncSong.withoutLocalPath(): SyncSong? = when {
+    !isLocalMediaUri(mediaUri) -> this
+    hasOnlineSource() -> copy(mediaUri = null)
+    else -> null
+}
+
+private fun SyncSong.hasOnlineSource(): Boolean {
+    val channel = channelId.orEmpty().trim()
+    if (channel.isNotEmpty()) return !channel.equals("local", ignoreCase = true)
+    // 很早的版本不写来源，看专辑名
+    return (id != 0L || !audioId.isNullOrBlank()) && onlineAlbums.any { album.startsWith(it, ignoreCase = true) }
+}
+
+/** 把 [current] 里 [stays] 的那些放回合并结果，各自跟在原来前面那首的后面 */
+fun <T, K> List<T>.keepingFollowers(current: List<T>, stays: (T) -> Boolean, keyOf: (T) -> K): List<T> {
+    if (current.none(stays)) return this
+    val keys = mapTo(HashSet(), keyOf)
+    val followers = LinkedHashMap<K?, MutableList<T>>()
+    var anchor: K? = null
+    for (item in current) {
+        if (stays(item)) followers.getOrPut(anchor) { ArrayList() } += item else if (keyOf(item) in keys) anchor = keyOf(item)
+    }
+    return followers[null].orEmpty() + flatMap { listOf(it) + followers.remove(keyOf(it)).orEmpty() }
+}
+
 fun sanitizeCoverUrlForSync(coverUrl: String?): String? {
     val remoteUrl = normalizedRemoteCoverUrl(coverUrl) ?: return null
     return normalizedRemoteCoverUrl(SyncCoverUrlProjection.project(remoteUrl))
