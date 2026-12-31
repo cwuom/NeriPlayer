@@ -125,7 +125,7 @@ class LyricAlignerTest {
         }
 
         assertEquals(LyricPreparation.READY, prepared)
-        val stored = LyricAlignmentStore(File(folder.root, "alignments")).read(alignmentKey("a", lyricFingerprint(entries), "m1"))
+        val stored = LyricAlignmentStore(File(folder.root, "alignments")).read(alignmentKey("a", lyricFingerprint(entries), assets("m1").version))
         assertEquals(250L, stored?.lyricOffsetMs)
     }
 
