@@ -6,6 +6,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
@@ -14,6 +15,7 @@ import moe.ouom.neriplayer.data.local.playlist.SongMatchIndex
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistBootstrap
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistPublication
 import moe.ouom.neriplayer.data.local.playlist.persistence.isLocalFilesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.NeteaseLinkRecords
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
@@ -840,6 +842,13 @@ internal class LocalPlaylistOrdering(
         }
         logAddResult(playlistId, songs.size, addedSongs.size)
         publication.publishLocked(updated, syncMutation = syncMutation)
+        val hint = currentCoroutineContext()[LocalPlaylistHistoryHint]
+        if (addedSongs.isNotEmpty() && !preserveScannedSourceAddedAt && hint?.fromSync != true &&
+            (hint == null || hint.action == LocalPlaylistHistoryAction.ADD_SONGS)
+        ) {
+            runCatching { NeteaseLinkRecords.get(context).record(playlistId, addedSongs) }
+                .logFailure("LocalPlaylistRepo") { "Could not queue the NetEase playlist addition" }
+        }
         return addedSongs
     }
 

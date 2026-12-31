@@ -48,4 +48,7 @@
         <item quantity="one">%1$d titre de cette source retiré</item>
         <item quantity="other">%1$d titres de cette source retirés</item>
     </plurals>
+    <string name="playlist_source_link_title">Ajouter les nouveaux titres à NetEase</string>
+    <string name="playlist_source_link_description">Les nouveaux titres NetEase rejoignent cette liste. Retirer un titre commun sur NetEase le retire aussi ici. Le retirer ici ne modifie pas NetEase.</string>
+    <string name="playlist_source_link_unavailable">Impossible de vérifier que cette liste vous appartient. Vérifiez le réseau et votre compte NetEase.</string>
 </resources>

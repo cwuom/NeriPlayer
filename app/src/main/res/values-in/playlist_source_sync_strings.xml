@@ -47,4 +47,7 @@
     <plurals name="playlist_source_sync_removed_songs">
         <item quantity="other">Menghapus %1$d lagu yang disinkronkan dari sumber ini</item>
     </plurals>
+    <string name="playlist_source_link_title">Tambahkan lagu baru ke NetEase</string>
+    <string name="playlist_source_link_description">Lagu NetEase baru akan ditambahkan ke daftar ini. Menghapus lagu bersama di NetEase juga menghapusnya di sini. Penghapusan lokal tidak memengaruhi NetEase.</string>
+    <string name="playlist_source_link_unavailable">Kepemilikan daftar tidak dapat diverifikasi. Periksa koneksi dan akun NetEase Anda.</string>
 </resources>

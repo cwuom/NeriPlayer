@@ -47,4 +47,7 @@
     <plurals name="playlist_source_sync_removed_songs">
         <item quantity="other">이 소스에서 동기화된 %1$d곡을 제거했습니다</item>
     </plurals>
+    <string name="playlist_source_link_title">새 곡을 NetEase에 추가</string>
+    <string name="playlist_source_link_description">새로 추가한 NetEase 곡을 이 목록에도 추가합니다. 공통 곡을 NetEase에서 지우면 여기서도 지워집니다. 여기서 지워도 NetEase에는 남습니다.</string>
+    <string name="playlist_source_link_unavailable">목록 소유자를 확인할 수 없습니다. 연결과 NetEase 계정을 확인하세요.</string>
 </resources>

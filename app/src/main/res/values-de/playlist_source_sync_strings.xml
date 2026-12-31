@@ -48,4 +48,7 @@
         <item quantity="one">%1$d Titel aus dieser Quelle entfernt</item>
         <item quantity="other">%1$d Titel aus dieser Quelle entfernt</item>
     </plurals>
+    <string name="playlist_source_link_title">Neue Titel mit NetEase teilen</string>
+    <string name="playlist_source_link_description">Neue NetEase-Titel werden dieser Liste hinzugefügt. Entfernst du gemeinsame Titel bei NetEase, verschwinden sie auch hier. Lokales Entfernen wirkt nur hier.</string>
+    <string name="playlist_source_link_unavailable">Eigentümer nicht bestätigt. Prüfe deine Verbindung und dein NetEase-Konto.</string>
 </resources>

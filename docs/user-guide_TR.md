@@ -264,6 +264,7 @@ Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 
 - Paylaş / aç ile içe aktarma, cihaz ve klasör tarama ve oynatma.
 - Sanatçı gruplama, paylaşım ve çalma listesi yönetimi.
+- **Yeni şarkıları NetEase’e ekle**. Otomatik eşitlemede kendi NetEase listeniz için bu seçeneği açın. Yalnızca bu cihazda yeni eklenen NetEase şarkıları gönderilir. Ortak şarkılar NetEase’den kaldırıldığında başka bir kaynakta yoksa yerel listeden de kaldırılır. Yerel silme NetEase’i etkilemez. Eşitlemeyi veya kaynağı kapatmak ya da bağlantıyı kesmek bekleyen eklemeleri iptal eder.
 
 Çevrimiçiyken, hangi bölümün çalınacağını seçmek için **My Favorites** (Favorilerim) içindeki veya yerel bir çalma listesindeki masaüstünden senkronize edilmiş çok parçalı bir Bilibili videosuna dokunun.
 

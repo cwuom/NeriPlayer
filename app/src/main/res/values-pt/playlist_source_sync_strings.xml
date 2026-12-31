@@ -48,4 +48,7 @@
         <item quantity="one">%1$d música desta origem removida</item>
         <item quantity="other">%1$d músicas desta origem removidas</item>
     </plurals>
+    <string name="playlist_source_link_title">Adicionar novas músicas ao NetEase</string>
+    <string name="playlist_source_link_description">Novas músicas do NetEase entram nesta lista. Remover uma música em comum no NetEase também a remove daqui. A remoção local não afeta o NetEase.</string>
+    <string name="playlist_source_link_unavailable">Não foi possível confirmar que a lista é sua. Verifique a conexão e a conta do NetEase.</string>
 </resources>

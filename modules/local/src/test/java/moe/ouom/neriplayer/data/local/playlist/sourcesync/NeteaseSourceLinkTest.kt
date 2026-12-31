@@ -1,0 +1,174 @@
+package moe.ouom.neriplayer.data.local.playlist.sourcesync
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NeteaseSourceLinkTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val local = LocalPlaylistRepository.createForTest(context, File(context.cacheDir, "${UUID.randomUUID()}.json"))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val records = NeteaseLinkRecords.get(context)
+    private val source = PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "Mine")
+    private val remote = mutableListOf(1L)
+    private var complete = true
+    private var writable = true
+    @Volatile private var offline = false
+    private val offlineAttempt = CompletableDeferred<Unit>()
+    private var onWrite: suspend () -> Unit = {}
+    private val sent = mutableListOf<Long>()
+    private val gateway = object : PlaylistSourceRemoteGateway {
+        override fun hasLogin(type: PlaylistSyncSourceType) = true
+        override suspend fun loadCandidates(type: PlaylistSyncSourceType) = listOf(source)
+        override suspend fun fetchSource(source: PlaylistSyncSource, forceRefresh: Boolean) =
+            PlaylistSourceFetchResult.Updated(remote.map(::song), remote.joinToString(), complete = complete)
+        override suspend fun listMembers(source: PlaylistSyncSource) = fetchSource(source, true)
+    }
+    private val manager = PlaylistSourceSyncManager(
+        scope, PlaylistSourceSyncRepository(InMemorySourceSyncDao()),
+        LocalPlaylistRepositorySourceTargetStore { local }, gateway,
+        object : PlaylistSourceSyncScheduler {
+            override fun updatePeriodicSchedule(enabled: Boolean) = Unit
+        },
+        isOffline = { offline.also { if (it) offlineAttempt.complete(Unit) } },
+        neteaseLink = NeteaseSourceLink(records, { if (writable) 42L else null }) { playlist, owner, ids, wanted ->
+            check(playlist == 50L && owner == 42L && wanted())
+            if (writable) {
+                onWrite()
+                sent += ids
+                remote += ids
+                ids.toSet()
+            } else emptySet()
+        }
+    )
+
+    @After
+    fun close() {
+        scope.cancel()
+        local.playlists.value.forEach { records.set(it.id, null) }
+    }
+
+    private fun song(id: Long) = SongItem(
+        id, "Song $id", "Artist", "${SongSourceTags.NETEASE}Album", 0L, 1000L, null,
+        channelId = "netease", audioId = id.toString()
+    )
+
+    private suspend fun bind(): Long {
+        val playlist = local.createPlaylistWithSongs("Local", listOf(song(1), song(2)))
+        manager.saveConfigAndSync(playlist.id, true, listOf(source))
+        return playlist.id
+    }
+
+    private fun ids() = local.playlists.value.single().songs.map { it.id }.toSet()
+
+    @Test
+    fun sharedSongsFollowConfirmedRemovalsAndLocalOnlySongsStay() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        remote.clear()
+        complete = false
+        assertTrue(manager.syncPlaylist(id).hasFailures)
+        assertEquals(setOf(1L, 2L), ids())
+        complete = true
+        assertEquals(1, manager.syncPlaylist(id).removedCount)
+        assertEquals(setOf(2L), ids())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun addingLocallyTriggersUploadWithoutReopeningAndCloudRemovalDoesNotLoop() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        val unknown = song(6).copy(channelId = null, audioId = null, album = "Album")
+        val bili = song(5).copy(channelId = "bilibili", album = "Bilibili")
+        local.addSongsToPlaylist(id, listOf(song(2), song(3), song(4), bili, unknown))
+        withTimeout(10_000L) {
+            manager.runtimeStates.first { it[id]?.lastResult?.sourceOutcomes?.singleOrNull()?.trackCount == 3 }
+        }
+        assertEquals(setOf(3L, 4L), sent.toSet())
+        remote.remove(3L)
+        assertEquals(1, manager.syncPlaylist(id).removedCount)
+        assertEquals(setOf(1L, 2L, 4L, 5L, 6L), ids())
+        assertEquals(2, sent.size)
+        assertTrue(records.pending(id).isEmpty())
+    }
+
+    @Test
+    fun offlineAdditionSurvivesFailureButUndoneAdditionIsNeverSent() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        offline = true
+        local.addSongsToPlaylist(id, listOf(song(3), song(4)))
+        withTimeout(10_000L) { offlineAttempt.await() }
+        local.removeSongFromPlaylist(id, song(4))
+        remote.clear()
+        remote += 7L
+        writable = false
+        offline = false
+        assertTrue(manager.syncPlaylist(id).hasFailures)
+        assertEquals(setOf(2L, 3L, 7L), ids())
+        assertTrue(records.pending(id).isNotEmpty())
+        writable = true
+        assertFalse(manager.syncPlaylist(id).hasFailures)
+        assertEquals(listOf(3L), sent)
+        assertTrue(records.pending(id).isEmpty())
+    }
+
+    @Test
+    fun removingASongDuringUploadDoesNotImportItBack() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        onWrite = { local.removeSongFromPlaylist(id, song(3)) }
+        local.addSongToPlaylist(id, song(3))
+        withTimeout(10_000L) {
+            manager.runtimeStates.first { it[id]?.lastResult?.sourceOutcomes?.singleOrNull()?.trackCount == 2 }
+        }
+        assertEquals(listOf(3L), sent)
+        assertEquals(setOf(1L, 2L), ids())
+        manager.syncPlaylist(id)
+        assertEquals(setOf(1L, 2L), ids())
+    }
+
+    @Test
+    fun ownershipIsRequiredAndStoppingSyncRevokesTheLink() = runBlocking {
+        val id = bind()
+        writable = false
+        assertFalse(manager.setNeteaseTarget(id, 50L, true))
+        assertNull(records.link(id))
+        writable = true
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        manager.setAutoSyncEnabled(id, false)
+        assertNull(records.link(id))
+        local.addSongToPlaylist(id, song(3))
+        remote.clear()
+        remote += 6L
+        manager.setAutoSyncEnabled(id, true)
+        assertEquals(setOf(1L, 2L, 3L, 6L), ids())
+        assertTrue(sent.isEmpty())
+    }
+}

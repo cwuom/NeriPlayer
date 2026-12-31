@@ -48,4 +48,7 @@
         <item quantity="one">Bu kaynaktan gelen %1$d şarkı kaldırıldı</item>
         <item quantity="other">Bu kaynaktan gelen %1$d şarkı kaldırıldı</item>
     </plurals>
+    <string name="playlist_source_link_title">Yeni şarkıları NetEase’e ekle</string>
+    <string name="playlist_source_link_description">Yeni NetEase şarkıları bu listeye eklenir. Ortak bir şarkıyı NetEase’den kaldırırsanız buradan da kaldırılır. Yerel kaldırma NetEase’i etkilemez.</string>
+    <string name="playlist_source_link_unavailable">Listenin size ait olduğu doğrulanamadı. Bağlantınızı ve NetEase hesabınızı kontrol edin.</string>
 </resources>

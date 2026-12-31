@@ -47,4 +47,7 @@
     <plurals name="playlist_source_sync_removed_songs">
         <item quantity="other">Đã xóa %1$d bài hát đồng bộ từ nguồn này</item>
     </plurals>
+    <string name="playlist_source_link_title">Thêm bài hát mới vào NetEase</string>
+    <string name="playlist_source_link_description">Bài hát NetEase mới sẽ được thêm vào danh sách này. Xóa bài hát chung trên NetEase cũng xóa bài đó ở đây. Xóa ở đây không ảnh hưởng đến NetEase.</string>
+    <string name="playlist_source_link_unavailable">Không thể xác nhận bạn sở hữu danh sách này. Hãy kiểm tra kết nối và tài khoản NetEase.</string>
 </resources>

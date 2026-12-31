@@ -4,6 +4,7 @@ import android.content.Context
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -133,6 +135,7 @@ class PlaylistSourceSyncManager internal constructor(
     private val remoteGateway: PlaylistSourceRemoteGateway,
     private val scheduler: PlaylistSourceSyncScheduler,
     private val isOffline: () -> Boolean = { false },
+    private val neteaseLink: NeteaseSourceLink? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     constructor(
@@ -149,6 +152,9 @@ class PlaylistSourceSyncManager internal constructor(
         targetStore = LocalPlaylistRepositorySourceTargetStore(localPlaylistRepo),
         remoteGateway = DefaultPlaylistSourceRemoteGateway(neteaseFetcher, biliFetcher),
         scheduler = WorkManagerPlaylistSourceSyncScheduler(context),
+        neteaseLink = neteaseFetcher.sourceWriter()?.let { writer ->
+            NeteaseSourceLink(NeteaseLinkRecords.get(context), writer::ownerId, writer::add)
+        },
         isOffline = isOffline
     )
 
@@ -161,6 +167,45 @@ class PlaylistSourceSyncManager internal constructor(
 
     private val _runtimeStates = MutableStateFlow<Map<Long, PlaylistSourceSyncRuntimeState>>(emptyMap())
     val runtimeStates: StateFlow<Map<Long, PlaylistSourceSyncRuntimeState>> = _runtimeStates.asStateFlow()
+
+    init {
+        neteaseLink?.records?.let { records ->
+            scope.launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                records.additions.collect { id ->
+                    runCatchingNonCancellation {
+                        if (records.pending(id).isNotEmpty()) syncAfterEdit(id)
+                    }
+                        .onFailure { NPLogger.w(TAG, "Could not sync local addition", it) }
+                }
+            }
+        }
+    }
+
+    fun observeNeteaseTarget(id: Long): Flow<Long?> = neteaseLink?.records?.observe(id) ?: flowOf(null)
+
+    suspend fun setNeteaseTarget(id: Long, remoteId: Long, enabled: Boolean): Boolean = runDetached {
+        val link = neteaseLink ?: return@runDetached false
+        val owner = if (enabled) {
+            if (isOffline() || syncRepo.getConfig(id)?.canLink(remoteId) != true) return@runDetached false
+            link.ownerId(remoteId) ?: return@runDetached false
+        } else null
+        configStateMutexes.computeIfAbsent(id) { Mutex() }.withLock {
+            if (owner != null && (syncRepo.getConfig(id)?.canLink(remoteId) != true || link.records.link(id) != null)) {
+                return@runDetached false
+            }
+            if (owner == null && link.records.link(id)?.remoteId != remoteId) return@runDetached false
+            link.records.set(id, owner?.let { NeteaseLink(remoteId, it) })
+        }
+        if (enabled) syncAfterEdit(id)
+        true
+    }
+
+    private suspend fun syncAfterEdit(id: Long) {
+        syncPlaylistInternal(
+            id, forceRefresh = true, respectCooldown = false, cooldownMs = 0L,
+            waitIfBusy = true, requireAutoSyncEnabled = true
+        )
+    }
 
     fun observeConfigs(): Flow<List<PlaylistSyncConfig>> = syncRepo.observeConfigs()
 
@@ -206,7 +251,7 @@ class PlaylistSourceSyncManager internal constructor(
                 candidates = candidates,
                 shownSourceKeys = shownSourceKeys,
                 now = clock()
-            )
+            ).also { neteaseLink?.retainEnabled(playlistId, it) }
         }
         refreshPeriodicSchedule()
         if (saved == null || !triggerImmediateSync) {
@@ -226,16 +271,20 @@ class PlaylistSourceSyncManager internal constructor(
         val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
         stateMutex.withLock {
             syncRepo.setAutoSyncEnabled(playlistId, enabled, now = clock())
+            if (!enabled) neteaseLink?.retainEnabled(playlistId, null)
         }
         refreshPeriodicSchedule()
+        if (enabled) syncAfterEdit(playlistId)
     }
 
     suspend fun setSourceEnabled(playlistId: Long, sourceKey: String, enabled: Boolean) = runDetached {
         val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
         stateMutex.withLock {
             syncRepo.setSourceEnabled(playlistId, sourceKey, enabled, now = clock())
+            if (!enabled) neteaseLink?.retainEnabled(playlistId, syncRepo.getConfig(playlistId))
         }
         refreshPeriodicSchedule()
+        if (enabled) syncAfterEdit(playlistId)
     }
 
     /** 返回移除了多少首歌；要一并移除歌曲但本地歌单读不出来时返回 null，什么都不改 */
@@ -246,6 +295,10 @@ class PlaylistSourceSyncManager internal constructor(
     ): Int? = runDetached {
         if (removeExclusiveSongs && !targetStore.awaitInitialized()) return@runDetached null
         val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
+        suspend fun unlink() {
+            syncRepo.removeSource(playlistId, sourceKey, now = clock())
+            neteaseLink?.retainEnabled(playlistId, syncRepo.getConfig(playlistId))
+        }
         val removedSongsCount = if (removeExclusiveSongs) {
             // 与同步提交保持一致的锁顺序（歌单提交锁 -> 配置状态锁），并先删歌再删来源，避免中途失败丢失待删依据
             targetStore.commitSyncedPlaylistUpdate(playlistId) { currentPlaylist, applySongs ->
@@ -254,12 +307,12 @@ class PlaylistSourceSyncManager internal constructor(
                     val exclusiveKeys = syncRepo.getExclusiveSyncedKeys(playlistId, sourceKey, songs)
                     val toRemove = songs.filter { it.stableKey() in exclusiveKeys }
                     val removed = if (toRemove.isNotEmpty()) applySongs(emptyList(), toRemove) {}.second else 0
-                    syncRepo.removeSource(playlistId, sourceKey, now = clock())
+                    unlink()
                     removed
                 }
             }
         } else {
-            stateMutex.withLock { syncRepo.removeSource(playlistId, sourceKey, now = clock()) }
+            stateMutex.withLock { unlink() }
             0
         }
         refreshPeriodicSchedule()
@@ -444,9 +497,21 @@ class PlaylistSourceSyncManager internal constructor(
         requireAutoSyncEnabled: Boolean = false
     ): PlaylistSourceSyncResult {
         val previousKeys = syncRepo.getTrackKeysBySource(playlist.id)
+        val linked = neteaseLink?.records?.link(playlist.id)
+        val target = enabledSources.singleOrNull {
+            it.sourceType == PlaylistSyncSourceType.NETEASE_PLAYLIST && it.remoteId == linked?.remoteId
+        }
+        var writeFailed = false
         val snapshots = enabledSources.sortedBy { it.waitingSinceMs() }.associate { source ->
             // 上次加歌没有做完，来源没变化也要重新对一遍
-            val snapshot = round.read(source, forceRefresh || source.sourceKey in interruptedSourceKeys)
+            val pending = source == target && !neteaseLink?.records?.pending(playlist.id).isNullOrEmpty()
+            val initial = round.read(source, forceRefresh || pending || source.sourceKey in interruptedSourceKeys)
+            val snapshot = if (pending) {
+                neteaseLink.upload(
+                    source, initial, current = { targetStore.findPlaylist(playlist.id) },
+                    onWriteFailed = { writeFailed = true }
+                ) { round.refresh(source) }
+            } else initial
             source.sourceKey to round.confirmRemovals(source, snapshot, previousKeys[source.sourceKey].orEmpty())
         }
 
@@ -491,7 +556,16 @@ class PlaylistSourceSyncManager internal constructor(
                     val activeSourceKeys = activeSources.map { it.sourceKey }
                     val activeSnapshots = snapshots.filterKeys { it in activeSourceKeys }
 
+                    val activeLink = neteaseLink?.records?.takeIf {
+                        target != null && latestConfig.autoSyncEnabled && it.link(playlist.id) == linked
+                    }
+                    val paired = activeLink?.takeIf {
+                        (activeSnapshots[target?.sourceKey] as? PlaylistSourceFetchResult.Updated)?.complete == true
+                    }
                     val plan = computePlaylistSourceReconcilePlan(
+                        addedLocally = activeLink?.waiting(playlist.id).orEmpty(),
+                        sharedWithNetease = paired?.sharedKeys(playlist.id, latestPlaylist.songs)
+                            ?.intersect(previousKeys[target?.sourceKey].orEmpty().toSet()).orEmpty(),
                         currentSongs = latestPlaylist.songs,
                         enabledSourceKeys = activeSourceKeys,
                         snapshots = activeSnapshots,
@@ -510,7 +584,10 @@ class PlaylistSourceSyncManager internal constructor(
 
                     val completedAt = clock()
                     val updatedSources = activeSources.map { source ->
-                        source.withSnapshot(activeSnapshots.getValue(source.sourceKey), completedAt)
+                        val updated = source.withSnapshot(activeSnapshots.getValue(source.sourceKey), completedAt)
+                        if (writeFailed && source.sourceKey == target?.sourceKey && activeLink != null) {
+                            updated.copy(lastStatus = PlaylistSyncSourceStatus.FAILED)
+                        } else updated
                     }
                     val outcomes = updatedSources.map { it.toOutcome() }
                     syncRepo.commitSyncOutcome(
@@ -520,6 +597,11 @@ class PlaylistSourceSyncManager internal constructor(
                         songs = targetStore.findPlaylist(playlist.id)?.songs.orEmpty(),
                         now = completedAt
                     )
+                    if (paired != null && target != null) {
+                        paired.rememberShared(
+                            playlist.id, latestPlaylist.songs, plan.nextTracksBySource[target.sourceKey].orEmpty().keys
+                        )
+                    }
                     NPLogger.i(
                         TAG,
                         "Synced playlist=${playlist.id}: added=$addedCount, removed=$removedCount, sources=${outcomes.size}, failures=${outcomes.count { it.status != PlaylistSyncSourceStatus.SUCCESS }}"
@@ -565,7 +647,7 @@ class PlaylistSourceSyncManager internal constructor(
     companion object {
         private const val TAG = "PlaylistSourceSyncMgr"
         const val FOREGROUND_COOLDOWN_MS = 15L * 60L * 1000L
-        const val ENTER_PLAYLIST_COOLDOWN_MS = 3L * 60L * 1000L
+        const val ENTER_PLAYLIST_COOLDOWN_MS = 5_000L
     }
 }
 
