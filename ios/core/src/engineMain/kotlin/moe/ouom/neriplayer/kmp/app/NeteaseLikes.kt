@@ -4,6 +4,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -75,6 +77,11 @@ class NeteaseLikes internal constructor(
 ) {
     private val mutex = Mutex()
 
+    /** 账号里的喜欢歌单在这里改过几次。只动了本机收藏的不算 */
+    internal val cloudEdits = MutableStateFlow(0)
+
+    private fun noteCloudEdit() = cloudEdits.update { it + 1 }
+
     /** 网易云明确不收的，只有手动同步时才再试。[refusedBy] 是当时的账号，换了人就不算 */
     private var refused = emptySet<Long>()
     private var refusedBy: Long? = null
@@ -126,6 +133,7 @@ class NeteaseLikes internal constructor(
             requireSameAccount(login)
             it !in unsettled()
         }) { left -= it }
+        if (left.size < liked.size) noteCloudEdit()
         saveWithdrawn(login.userId, due intersect left)
         return left
     }
@@ -156,6 +164,7 @@ class NeteaseLikes internal constructor(
             val ids = cloudOnly?.takeIf { it.first == login.userId }?.second ?: withContext(Dispatchers.Default) { likedIds(login).toHashSet() }
             netease.setLiked(songId.toString(), liked, login.session)
             cloudOnly = login.userId to if (liked) ids + songId else ids - songId
+            noteCloudEdit()
         }
         onChange()
     }
@@ -167,6 +176,7 @@ class NeteaseLikes internal constructor(
         // 断网时取消了又点亮，先前留的记号要去掉，不然下次同步会当成网易云那边取消的
         saveShared(user, if (liked) shared(user) - songId else shared(user) + songId)
         netease.setLiked(songId.toString(), liked, login.session)
+        noteCloudEdit()
         saveShared(user, if (liked) shared(user) + songId else shared(user) - songId)
         refused -= songId
     }
@@ -187,6 +197,7 @@ class NeteaseLikes internal constructor(
             val cloud = cloudOnly?.takeIf { it.first == user }?.second.orEmpty()
             if (songId !in shared && songId !in cloud) return
             netease.setLiked(songId.toString(), false, login.session)
+            noteCloudEdit()
             saveWithdrawn(user, withdrawn(user) - songId)
             if (songId in cloud) cloudOnly = user to cloud - songId
         }
@@ -255,6 +266,7 @@ class NeteaseLikes internal constructor(
             pending += (unwanted intersect confirmed) - skipped - unsettled()
         } finally {
             withContext(NonCancellable) {
+                if (confirmed != remote.toSet()) noteCloudEdit()
                 val now = library.neteaseFavorites()
                 // 单集在网易云取消以后仍留在本机，不再算两边都有，不然越攒越多，会挡住上面对空表的判断
                 saveShared(user, (shared intersect (now.filterValues { !it }.keys + confirmed)) + (now.keys intersect confirmed))

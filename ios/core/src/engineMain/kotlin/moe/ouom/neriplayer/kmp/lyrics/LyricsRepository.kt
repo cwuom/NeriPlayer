@@ -77,10 +77,10 @@ internal class LyricsRepository(
         return lyrics.copy(offsetMs = edit?.lyricOffsetMs ?: 0)
     }
 
-    /** 不管用户改没改过，平台上原本的歌词；[embedded] 是本机文件里带的 */
+    /** 不管用户改没改过，平台上原本的歌词；[embedded] 是本机文件里带的，知道是从哪家下载来的就照那家算 */
     suspend fun original(song: Song, embedded: LyricTexts?): Lyrics {
         if (embedded != null && embedded.lyric.isNotBlank()) {
-            val own = given(embedded.copy(source = LyricSource.FILE), song)
+            val own = given(embedded.copy(source = embedded.source ?: LyricSource.FILE), song)
             if (own.lines.isNotEmpty()) return own
         }
         // 电台报的是台名，按台名找来的歌词只会是别的歌
@@ -119,7 +119,8 @@ internal class LyricsRepository(
         val edit = edits.edit(song.key)
         val lyrics = load(song, embedded, edit)
         val texts = textsOf(lyrics, edit)
-        if (embedded == null || lyrics.source != LyricSource.FILE || lyrics.isEdited) texts else texts.keeping(embedded, edit, lyrics)
+        val isFromFile = embedded != null && embedded.lyric.isNotBlank() && lyrics.source == (embedded.source ?: LyricSource.FILE)
+        if (!isFromFile || lyrics.isEdited) texts else texts.keeping(embedded, edit, lyrics)
     }
 
     /** 显示用的那份去掉了制作信息和没对上的译文，时间也只留两位小数。没改过的几栏照文件里的给，写回去时才不会少东西 */
