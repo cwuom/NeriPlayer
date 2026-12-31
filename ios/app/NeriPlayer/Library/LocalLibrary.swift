@@ -209,6 +209,8 @@ nonisolated enum LocalScanner {
         var pending: [(url: URL, path: String, size: Int64, modified: Int64)] = []
         let base = root.standardizedFileURL.path + "/"
         let (files, unread) = audioFiles(under: root)
+        // 挪了位置的歌可能就在没读到的文件夹里，还要接着等
+        if !unread.isEmpty { result.unreadSizes.insert(0) }
         // 有文件夹没读到时，不能把里面的歌都当成删掉了
         for folder in unread {
             let path = folder.standardizedFileURL.path + "/"

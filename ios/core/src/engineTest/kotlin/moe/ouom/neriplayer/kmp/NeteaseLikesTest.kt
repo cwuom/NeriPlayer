@@ -526,6 +526,27 @@ class NeteaseLikesTest {
         assertEquals(setOf(1), local())
     }
 
+    /** 断着网在本机取消过，之后又直接在网易云点亮：单首、整批、同步到“我喜欢的音乐”都算又要了，不能再去取消 */
+    @Test
+    fun aHeartLitInNeteaseOverridesAnOldRemoval() = runTest {
+        store.ensureFavorites()
+        known = 1..2
+        val lightings = listOf<suspend () -> Unit>(
+            { likes.setCloudOnly(2, true) }, { likes.likeAllCloudOnly(listOf(2L), null) }, { likes.addSongs(listOf(song("2")), "") }
+        )
+        for ((index, light) in lightings.withIndex()) {
+            liked = listOf(1, 2)
+            likes.sync(retrySkipped = false)
+            store.setFavorite(song("2"), false)
+            likeCode = 500
+            assertFailsWith<NeriException> { likes.setLiked(2, false) }
+            likeCode = 200
+            light()
+            assertEquals(0, likes.sync(retrySkipped = false).removed, "$index")
+            assertEquals(setOf(1, 2), local(), "$index")
+        }
+    }
+
     /** 名单更新之前应用重开过，本机取消了的一样要接着去网易云取消 */
     @Test
     fun aLikeListedAfterARestartIsStillTakenBack() = runTest {

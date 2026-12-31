@@ -80,6 +80,32 @@ class LocalFilePlacesTest {
         }
     }
 
+    /** 甲挪走了还没读出来，乙是第一次见到、就放在甲原来的位置上：不能当成甲改过标签 */
+    @Test
+    fun aNewFileAtTheOldPlaceIsNotTakenForTheMovedSong() = runTest {
+        store.syncLocalFiles(listOf(file("a.mp3", "甲", 10)), setOf("a.mp3"))
+        val song = store.localSongs().single()
+        val list = store.createPlaylist("跑步")
+        store.addToPlaylist(list, listOf(song))
+        store.syncLocalFiles(listOf(file("a.mp3", "乙", 20)), setOf("a.mp3", "b.mp3"), setOf(10L))
+        assertEquals(listOf("甲"), titles(list))
+        assertTrue(store.localSongs().single().key != song.key)
+        store.syncLocalFiles(listOf(file("b.mp3", "甲", 10)), setOf("a.mp3", "b.mp3"))
+        assertEquals("b.mp3", store.localPath(song.key))
+        // 没有别的文件可等时，换了内容还是改过标签的那首
+        store.syncLocalFiles(listOf(file("b.mp3", "甲", 11)), setOf("a.mp3", "b.mp3"))
+        assertEquals("b.mp3", store.localPath(song.key))
+    }
+
+    /** 队列里的甲记着旧位置，那里后来是乙，乙又从列表里移走了、文件还在 */
+    @Test
+    fun aPlaceTakenByAHiddenSongIsNotPlayedAsTheOldOne() = runTest {
+        val gone = song("gone", platform = Platform.LOCAL).copy(relativePath = "a.mp3")
+        val taken = hidden("乙", 20)
+        assertNull(store.leftoverPath(gone))
+        assertEquals("a.mp3", store.leftoverPath(taken))
+    }
+
     /** 等着读出来的歌没有位置可放，队列里记着的旧位置已经是别的歌。等的文件没了，别的都没变也要再对一遍 */
     @Test
     fun aWaitingSongIsNotPlayedFromItsOldPlace() = runTest {

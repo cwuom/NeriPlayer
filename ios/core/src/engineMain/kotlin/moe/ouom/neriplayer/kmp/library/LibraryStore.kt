@@ -479,7 +479,10 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     /** 没登记的歌，歌曲信息里记的位置。那里已经是别的歌，或者它自己在等着读出来时没有 */
     suspend fun leftoverPath(song: Song): String? = song.relativePath?.takeIf { path ->
-        database.use { song.key !in lostFiles() && queryOne("SELECT 1 FROM local_songs WHERE relative_path = ?", path) { true } == null }
+        database.use {
+            song.key !in lostFiles() && queryOne("SELECT 1 FROM local_songs WHERE relative_path = ?", path) { true } == null &&
+                hiddenRows(hiddenFiles().filterKeys { it == path }).all { it.key == song.key }
+        }
     }
 
     /** [unreadSizes] 是这次没读出来的文件的大小。等着的歌里有对不上的，说明它等的那个已经读出来或者不在了 */
@@ -504,7 +507,7 @@ internal class LibraryStore(private val context: LibraryContext) {
                 LocalRow(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3))
             } + hiddenRows(hidden.filterKeys { it !in existingPaths || it in taken }) +
                 lostFiles().map { (key, size) -> LocalRow(key, NO_PATH, size, now(), isHidden = true) }
-            val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
+            val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths, unreadSizes)
             val kept = files.mapTo(HashSet()) { it.song.key }
             val arrivedAt = files.mapTo(HashSet()) { it.relativePath }
             // 不在原来的位置了，或者一首歌挪到了另一首的位置上。可能是挪了位置、新的那份还没读出来，
@@ -549,7 +552,7 @@ internal class LibraryStore(private val context: LibraryContext) {
      * 标识是按第一次见到的路径算的。文件挪了位置或者改了名还是同一首歌，
      * 继续用原来的标识，歌单、喜欢和历史才不会丢。大小和时长都一样就当作同一个文件
      */
-    private fun Database.Session.keepIdentity(rows: List<LocalRow>, changed: List<LocalFile>, existingPaths: Set<String>): List<LocalFile> {
+    private fun Database.Session.keepIdentity(rows: List<LocalRow>, changed: List<LocalFile>, existingPaths: Set<String>, unreadSizes: Set<Long>): List<LocalFile> {
         val arrived = changed.associateBy { it.relativePath }
         val displaced = rows.filter { row -> row.path !in existingPaths || arrived[row.path]?.let { it.sizeBytes != row.size } == true }
             .groupBy { it.size to storedDuration(it.key) }
@@ -561,9 +564,12 @@ internal class LibraryStore(private val context: LibraryContext) {
             byPath[file.relativePath]?.takeIf { it.size == file.sizeBytes && storedDuration(it.key) == file.song.durationMs }?.key ?: same.removeFirstOrNull()?.key
         }
         val used = matched.values.filterNotNullTo(HashSet())
-        // 内容换了但位置没变，多半是改过标签。移走的歌看不见它换没换，连时长都变了的就是另一首，不能冒用它在歌单里的位置
+        // 内容换了但位置没变，多半是改过标签。连时长都变了的，移走的歌看不见它换没换，
+        // 别处又有一个还读不出来、和原来一样大的，就是原来那首挪走了、来了另一首，不能冒用它在歌单里的位置
         val settled = changed.associateWith { file ->
-            matched[file] ?: byPath[file.relativePath]?.takeIf { !it.isHidden || storedDuration(it.key) == file.song.durationMs }?.key?.takeIf { used.add(it) }
+            matched[file] ?: byPath[file.relativePath]?.takeIf { row ->
+                !row.isHidden && row.size !in unreadSizes || storedDuration(row.key) == file.song.durationMs
+            }?.key?.takeIf { used.add(it) }
         }
         used += rows.map { it.key }
         return changed.map { file ->

@@ -188,8 +188,7 @@ class NeteaseLikes internal constructor(
             netease.setLiked(songId.toString(), liked, login.session)
             cloudOnly = login.userId to if (liked) ids + songId else ids - songId
             justLit = login.userId to justLit(login.userId).let { if (liked && songId !in ids) it + songId else it - songId }
-            if (liked) dropWithdrawals(login.userId, setOf(songId))
-            dropAccepted(login.userId, setOf(songId))
+            if (liked) forgetCancels(login.userId, setOf(songId)) else dropAccepted(login.userId, setOf(songId))
             noteCloudEdit()
         }
         onChange()
@@ -201,8 +200,7 @@ class NeteaseLikes internal constructor(
             val login = requireLogin(owner)
             withContext(Dispatchers.Default) {
                 val before = likedIds(login).toHashSet()
-                dropWithdrawals(login.userId, ids.toSet())
-                dropAccepted(login.userId, ids.toSet())
+                forgetCancels(login.userId, ids.toSet())
                 val missing = ids.filter { it !in before }
                 val result = if (missing.isEmpty()) null else add(login, likedPlaylist(login), missing, isLiked = true) { requireSentToNetease() }
                 val now = if (result == null) before else likedIds(login).toHashSet()
@@ -245,10 +243,14 @@ class NeteaseLikes internal constructor(
         saveShared(user, shared(user) - ids)
     }
 
-    /** 又收藏了，以前留下的“要从网易云取消”不算数了 */
-    private suspend fun dropWithdrawals(user: Long, ids: Set<Long>) {
+    /** 又在网易云点亮了，以前在本机取消过、等着从网易云取消的都不算数了 */
+    private suspend fun forgetCancels(user: Long, ids: Set<Long>) {
         val marked = withdrawn(user)
         if (marked.any(ids::contains)) saveWithdrawn(user, marked - ids)
+        val shared = shared(user)
+        val cancelled = (shared intersect ids) - library.neteaseFavorites().keys
+        if (cancelled.isNotEmpty()) saveShared(user, shared - cancelled)
+        dropAccepted(user, ids)
     }
 
     /** 以前收下了还没在名单里见到的，这时已经又点过，不能再照那次的来 */
@@ -422,6 +424,7 @@ class NeteaseLikes internal constructor(
             val episodes = library.episodesIn(songs)
             val ids = songs.filter { it.fitsNeteasePlaylist && it.key !in episodes }.mapNotNull { it.id.toLongOrNull() }.distinct()
             val target = playlistId.ifEmpty { likedPlaylist(login) }
+            if (playlistId.isEmpty() && ids.isNotEmpty()) mutex.withLock { forgetCancels(login.userId, ids.toSet()) }
             val existing = if (ids.isEmpty()) emptySet() else cloud.trackIds(target).toHashSet()
             val missing = ids.filter { it !in existing }
             val result = if (missing.isEmpty()) null else add(login, target, missing, isLiked = playlistId.isEmpty())
