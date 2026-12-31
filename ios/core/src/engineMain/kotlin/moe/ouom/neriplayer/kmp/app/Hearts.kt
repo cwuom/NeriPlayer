@@ -37,7 +37,9 @@ data class Hearts(
 /** 一次收藏很多首的结果，拿着它可以撤销。[cloudOnly] 只存进了网易云，[failed] 首它没有收，[reason] 是它给的说法 */
 class FavoritesAdded internal constructor(
     val added: Int, val failed: Int, val reason: String, val cloudOnly: List<Song>,
-    internal val change: Long, internal val songs: List<Song>, internal val account: Long?
+    internal val change: Long, internal val songs: List<Song>, internal val account: Long?,
+    /** 收藏时点到第几下了，之后单独点过的歌撤销时不动 */
+    internal val started: Int
 )
 
 /** 点了红心存到哪里、界面上亮哪些。网易云歌曲按 [target] 来，播客单集不管选了什么都存本机 */
@@ -67,13 +69,23 @@ internal class HeartKeeper(
     /** 点了还没全办完的，带到另一边的那一步也算 */
     private val unsettled = MutableStateFlow<List<Tap>>(emptyList())
 
+    /** 正在批量存进本机的网易云歌曲 */
+    private val batches = MutableStateFlow<List<Set<Long>>>(emptyList())
+
+    /** 每首歌最后是第几下点的 */
+    private val lastTaps = MutableStateFlow<Map<String, Int>>(emptyMap())
+
     @Volatile
     var target = FavoriteTarget.LOCAL
 
     val isCloudOnly: Boolean get() = target == FavoriteTarget.NETEASE && account() != null
 
+    private fun tapCount(taps: Map<String, Int>): Int = taps.values.maxOrNull() ?: 0
+
+    private val Song.neteaseId: Long? get() = id.toLongOrNull()?.takeIf { platform == Platform.NETEASE }
+
     /** 正在办的网易云歌曲。两边同步时要让开它们，以点的为准 */
-    fun unsettledIds(): Set<Long> = unsettled.value.mapNotNullTo(HashSet()) { tap -> tap.song.id.toLongOrNull()?.takeIf { tap.song.platform == Platform.NETEASE } }
+    fun unsettledIds(): Set<Long> = unsettled.value.mapNotNullTo(batches.value.flatMapTo(HashSet()) { it }) { it.song.neteaseId }
 
     suspend fun refresh() {
         val local = library.favoriteKeys()
@@ -92,30 +104,50 @@ internal class HeartKeeper(
     suspend fun set(song: Song, isLiked: Boolean) {
         val tap = Tap(song, isLiked, target, account())
         unsettled.update { it + tap }
+        lastTaps.update { it + (song.key to tapCount(it) + 1) }
         try { settle(tap) } finally { unsettled.update { it - tap } }
     }
 
     /** 一次收藏很多首，已经收藏过的不再加一遍。存到哪里和一首首点一样；两边一致时由调用方接着同步 */
     suspend fun addAll(songs: List<Song>): FavoritesAdded {
-        taps.value.map { it.saved }.joinAll()
+        // 等前面几下的工夫可能换了账号，这一批仍归点的时候登录着的人
         val owner = account()
-        val (inCloud, local) = songs.distinctBy { it.key }.partition { isCloudOnly && it.fitsNeteasePlaylist && !isEpisode(it) }
-        val cloud = if (inCloud.isEmpty()) CloudHearts() else likes().likeAllCloudOnly(inCloud.mapNotNull { it.id.toLongOrNull() }, owner)
-        val (added, change) = if (local.isEmpty()) 0 to 0L else library.addFavorites(local)
+        val isForCloud = isCloudOnly
+        val started = tapCount(lastTaps.value)
+        val (inCloud, local) = songs.distinctBy { it.key }.partition { isForCloud && it.fitsNeteasePlaylist && !isEpisode(it) }
+        taps.value.map { it.saved }.joinAll()
+        val cloud = if (inCloud.isEmpty()) CloudHearts() else likes().likeAllCloudOnly(inCloud.mapNotNull { it.neteaseId }, owner)
+        val (added, change) = if (local.isEmpty()) 0 to 0L else addLocal(local, owner)
         refresh()
         val accepted = cloud.added.toSet()
-        return FavoritesAdded(cloud.added.size + added, cloud.failed, cloud.reason, inCloud.filter { it.id.toLongOrNull() in accepted }, change, local, owner)
+        return FavoritesAdded(cloud.added.size + added, cloud.failed, cloud.reason, inCloud.filter { it.neteaseId in accepted }, change, local, owner, started)
     }
 
-    /** [undo] 撤销歌单里的那一次操作。之后又收藏的、别的设备也收藏了的要留着 */
+    private suspend fun addLocal(songs: List<Song>, owner: Long?): Pair<Int, Long> {
+        val ids = songs.filter { it.fitsNeteasePlaylist && !isEpisode(it) }.mapNotNullTo(HashSet()) { it.neteaseId }
+        if (owner == null || ids.isEmpty()) return library.addFavorites(songs)
+        // 记号去掉之前同步先不碰它们
+        val fresh = ids - library.neteaseFavorites().keys
+        batches.update { it.plusElement(fresh) }
+        try {
+            likes().forgetUploads(fresh, owner)
+            return library.addFavorites(songs).also { likes().relight(fresh, owner) }
+        } finally {
+            batches.update { it.minusElement(fresh) }
+        }
+    }
+
+    /** [undo] 撤销歌单里的那一次操作。之后又单独点过的、别的设备也收藏了的要留着 */
     suspend fun takeBack(hearts: FavoritesAdded, undo: suspend (Long) -> Unit) {
+        fun isUntouched(song: Song) = (lastTaps.value[song.key] ?: 0) <= hearts.started
         if (hearts.change != 0L) {
             undo(hearts.change)
             val kept = library.neteaseFavorites().keys
-            val gone = hearts.songs.filter { it.fitsNeteasePlaylist && !isEpisode(it) }.mapNotNullTo(HashSet()) { it.id.toLongOrNull() } - kept
+            val gone = hearts.songs.filter { it.fitsNeteasePlaylist && !isEpisode(it) && isUntouched(it) }.mapNotNullTo(HashSet()) { it.neteaseId } - kept
             if (target == FavoriteTarget.BOTH) likes().withdrawLater(gone, hearts.account)
         }
-        if (hearts.cloudOnly.isNotEmpty()) likes().unlikeAllCloudOnly(hearts.cloudOnly.map { it.id.toLong() }, hearts.account)
+        val cloudOnly = hearts.cloudOnly.filter(::isUntouched).mapNotNull { it.neteaseId }
+        if (cloudOnly.isNotEmpty()) likes().unlikeAllCloudOnly(cloudOnly, hearts.account)
         refresh()
     }
 
