@@ -39,11 +39,12 @@ internal class AppNavigationSceneRenderer(
         motion: AdvancedGlassSceneMotion,
         navigationDepth: Int,
         fixedBackground: Boolean,
+        modifier: Modifier = Modifier,
         content: @Composable () -> Unit
     ) {
         AdvancedGlassSceneLayer(
             controller = advancedGlassController,
-            modifier = Modifier.advancedGlassSceneZIndex(navigationDepth),
+            modifier = modifier.advancedGlassSceneZIndex(navigationDepth),
             motion = motion,
             disableStretchOverscroll = backgroundImageUri != null,
             fixedBackground = fixedBackground,
@@ -83,6 +84,9 @@ internal class AppNavigationSceneRenderer(
             motion = motion,
             navigationDepth = intent.sceneDepth,
             fixedBackground = false,
+            modifier = if (coherentFeedbackEnabled) {
+                LocalMainTabReturnMotion.current?.detailModifier ?: Modifier
+            } else Modifier,
             content = content
         )
     }

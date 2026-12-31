@@ -113,10 +113,14 @@ internal fun AppNavigationGraph(
         { graphOwner.run { registerRoutes() } }
     }
     val coherent = graphOwner.presentation.coherentFeedbackEnabled
+    val motion = LocalMainTabReturnMotion.current
     NavHost(
         navController = owner.navController,
         startDestination = owner.presentation.startDestination,
-        modifier = Modifier.fillMaxSize().zIndex(NAV_HOST_LAYER_Z_INDEX),
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(NAV_HOST_LAYER_Z_INDEX)
+            .then(motion?.hostModifier ?: Modifier),
         // 预测返回有独立的默认缩放，必须和松手后使用同一套页面转场
         predictivePopEnterTransition = {
             when {

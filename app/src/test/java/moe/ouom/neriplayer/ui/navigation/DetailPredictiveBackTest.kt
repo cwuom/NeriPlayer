@@ -112,6 +112,43 @@ class DetailPredictiveBackTest {
     }
 
     @Test
+    fun cancelPredictiveBackDuringDetailOpening() = interruptOpening(commit = false)
+
+    @Test
+    fun commitPredictiveBackDuringDetailOpening() = interruptOpening(commit = true)
+
+    private fun interruptOpening(commit: Boolean) {
+        rule.setContent { NavigationFixture(coherent = true) }
+        val full = bounds("tab")
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle { nav.navigate(Destinations.SongRecognition.route) }
+        rule.mainClock.advanceTimeBy(100)
+        assertFrame(full, coherent = true)
+        rule.runOnIdle { dispatcher.dispatchOnBackStarted(event(0f)) }
+        drag(0.4f)
+        repeat(14) {
+            rule.mainClock.advanceTimeByFrame()
+            assertFrame(full, coherent = true)
+        }
+        val forward = bounds("detail").top
+        drag(0.2f)
+        rule.mainClock.advanceTimeBy(64)
+        assertTrue(assertFrame(full, coherent = true) < forward)
+        rule.runOnIdle {
+            if (commit) dispatcher.onBackPressed() else dispatcher.dispatchOnBackCancelled()
+        }
+        repeat(20) {
+            rule.mainClock.advanceTimeByFrame()
+            val top = rule.onAllNodesWithTag("detail").fetchSemanticsNodes().singleOrNull()?.boundsInRoot?.top
+            if (top != null && top > full.top && top < full.bottom) assertFrame(full, coherent = true)
+        }
+        rule.mainClock.autoAdvance = true
+        assertEquals(full, bounds(if (commit) "tab" else "detail"))
+        val expected = if (commit) Destinations.Explore.route else Destinations.SongRecognition.route
+        rule.runOnIdle { assertEquals(expected, nav.currentDestination?.route) }
+    }
+
+    @Test
     fun modPageStaysJoinedToTheTabThroughRelease() {
         rule.setContent { NavigationFixture(coherent = true) }
         rule.runOnIdle { nav.navigate("mod_page/sample") }
