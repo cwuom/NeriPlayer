@@ -1,9 +1,17 @@
 import Foundation
+import NeriCore
 import Testing
 @testable import NeriPlayer
 
 /// 预处理的名单和记录：退出应用以后还在，同一首不重复做
 struct PrepareTests {
+    private func song(_ id: Int) -> Song {
+        Song(
+            platform: .netease, id: "\(id)", title: "Song \(id)", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+    }
+
     private func task(_ key: String, _ items: [PrepareItem] = [.mood]) -> PrepareQueue.Task { .init(song: "{\(key)}", key: key, items: items) }
 
     @Test func theListSurvivesARestart() {
@@ -108,6 +116,51 @@ struct PrepareTests {
         log.forget(.lyrics)
         log = PrepareLog(file: file)
         #expect(log.missing("a", wanted: wanted, today: 10) == [.lyrics] && log.missing("b", wanted: [.mood: "1"], today: 10).isEmpty)
+    }
+
+    /// 做着做着存满了，剩下的歌就不做这一项，不能把听过的挤掉。没做的不算做过
+    @MainActor @Test func aStoreThatFillsUpEndsThatItemForTheRound() async {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        let both: [PrepareItem: String] = [.mood: "1", .lyrics: "m1"], songs = (0..<5).map(song)
+        var log = PrepareLog(file: scratch.folder.appending(path: "automatic.json")), stored = 1, made: [Set<PrepareItem>] = []
+        func round() -> AutomaticRound {
+            AutomaticRound(today: 10) { log } remember: { log.remember($0, items: $1, today: 10, failed: $2) } wanted: {
+                stored < 3 ? both : [.mood: "1"]
+            } mayStart: { _ in true } prepare: { _, items in
+                made.append(items)
+                if items.contains(.lyrics) { stored += 1 }
+                return .ready
+            }
+        }
+        #expect(await round().run { songs })
+        #expect(stored == 3 && made == [[.mood, .lyrics], [.mood, .lyrics], [.mood], [.mood], [.mood]])
+        #expect(log.missing(songs[4].key, wanted: both, today: 10) == [.lyrics] && log.missing(songs[1].key, wanted: both, today: 10).isEmpty)
+
+        // 腾出位置以后只补没做的
+        (stored, made) = (0, [])
+        #expect(await round().run { songs })
+        #expect(made == [[.lyrics], [.lyrics], [.lyrics]])
+    }
+
+    /// 没有网络、条件变了的那首不记，下次从它接着做；别的歌不受影响
+    @MainActor @Test func aRoundStopsAtTheSongThatHasToWait() async {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        var log = PrepareLog(file: scratch.folder.appending(path: "automatic.json")), outcomes: [PrepareOutcome?] = [.ready, .failed, .needsNetwork], made: [String] = []
+        let songs = (0..<4).map(song) + [song(0)]
+        let round = AutomaticRound(today: 10) { log } remember: { log.remember($0, items: $1, today: 10, failed: $2) } wanted: { [.mood: "1"] } mayStart: { _ in made.count < 6 } prepare: { song, _ in
+            made.append(song.id)
+            return outcomes.isEmpty ? .ready : outcomes.removeFirst()
+        }
+        #expect(await !round.run { songs })
+        #expect(made == ["0", "1", "2"] && log.entries.count == 2)
+        outcomes = [nil]
+        #expect(await !round.run { songs })
+        #expect(await round.run { songs })
+        #expect(made == ["0", "1", "2", "2", "2", "3"] && log.entries.count == 4)
+        #expect(await round.run { songs + [song(9)] } == false, "条件不够时一首都不开始")
+        #expect(made.count == 6)
     }
 
     /// Wi-Fi 断一下又连上，不能当成这首歌做不了：那样一周以后才会再试

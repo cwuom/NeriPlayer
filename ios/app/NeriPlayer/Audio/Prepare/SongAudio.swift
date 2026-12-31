@@ -13,9 +13,10 @@ final class SongAudio {
     private let core: MusicCore
     private let cache: StreamCache
     private let network: StreamNetwork
-    private let downloads: DownloadManager
+    private let downloaded: () async -> URL?
     private let canDownload: () -> Bool
     private let wifi: () -> Int?
+    private var local: Task<URL?, Never>?
     private var hold: StreamCache.Hold?
     private var fetched: String?
     private var getting: Task<(source: SongSource, seconds: Double), any Error>?
@@ -23,16 +24,22 @@ final class SongAudio {
     /// 下载花了多久，本机有的歌是空的
     private(set) var downloadTime: Duration?
 
-    init(song: Song, core: MusicCore, cache: StreamCache, network: StreamNetwork, downloads: DownloadManager, canDownload: @escaping () -> Bool, wifi: @escaping () -> Int?) {
+    init(song: Song, core: MusicCore, cache: StreamCache, network: StreamNetwork, downloaded: @escaping () async -> URL?, canDownload: @escaping () -> Bool, wifi: @escaping () -> Int?) {
         (self.song, self.core, self.cache, self.network) = (song, core, cache, network)
-        (self.downloads, self.canDownload, self.wifi) = (downloads, canDownload, wifi)
+        (self.downloaded, self.canDownload, self.wifi) = (downloaded, canDownload, wifi)
     }
 
-    /// 播放时用来找结果的名字
+    /// 播放时用来找结果的名字。下载好的先认文件：换过来源的那一份，不能记在这首歌自己的录音名下
     func recording() async -> String? {
-        if song.isRemote { return song.key }
-        guard let file = await downloads.file(of: song) else { return nil }
-        return RecordingID.name(of: song, at: file)
+        if let file = await file() { return RecordingID.name(of: song, at: file) }
+        return song.isRemote ? song.key : nil
+    }
+
+    /// 只问一次。名字定了以后才下载好的可能是另一份录音，这次不用它
+    private func file() async -> URL? {
+        let task = local ?? Task { [downloaded] in await downloaded() }
+        local = task
+        return await task.value
     }
 
     /// 几项共用同一份，第一次要用时才取。同时来要也只取一次，取不到时一起知道
@@ -43,7 +50,7 @@ final class SongAudio {
     }
 
     private func find() async throws -> (source: SongSource, seconds: Double) {
-        let source: SongSource = if let file = await downloads.file(of: song) { .file(file) } else { try await fetch() }
+        let source: SongSource = if let file = await file() { .file(file) } else { try await fetch() }
         guard case .file(let url, _) = source else { throw CocoaError(.fileReadUnknown) }
         let duration = try await AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]).load(.duration)
         guard duration.isNumeric, duration.seconds > 1 else { throw CocoaError(.fileReadCorruptFile) }
@@ -62,7 +69,7 @@ final class SongAudio {
     private func fetch() async throws -> SongSource {
         guard canDownload() else { throw Trouble.metered }
         let stream = try await Self.reading(over: wifi) { [core, song] in try await core.resolveForDownload(song: song, quality: .low) }
-        guard RecordingID.name(of: song, playing: stream) != nil, let url = URL(string: stream.url) else { throw Trouble.unreachable }
+        guard RecordingID.name(of: song, playing: stream) == song.key, let url = URL(string: stream.url) else { throw Trouble.unreachable }
         if let kept = cache.hold(key: stream.cacheKey) { return keep(kept) }
         // 查地址的工夫网络可能换了
         guard canDownload() else { throw Trouble.metered }

@@ -331,6 +331,25 @@ struct DownloadTests {
         try FileManager.default.moveItem(at: file, to: moved)
         let name = try #require(RecordingID.name(of: track, at: moved))
         #expect(name != track.key && name == SongSource.file(moved).identity())
+        // 预处理听的就是这个文件，结果要存在播放时去找的名字下
+        #expect(await prepared(track) { moved }.recording() == name)
+    }
+
+    private func prepared(_ track: Song, downloaded: @escaping () async -> URL?) -> SongAudio {
+        SongAudio(song: track, core: app.core, cache: app.cache, network: StreamNetwork(queue: app.cache.queue, isLocal: true), downloaded: downloaded, canDownload: { false }, wifi: { nil })
+    }
+
+    /// 名字定了以后才下载好的可能是另一份录音，不能算到这个名字下
+    @Test func aDownloadThatArrivesLateIsNotMixedIn() async throws {
+        let track = song("9300000031")
+        var file: URL?
+        let audio = prepared(track) { file }
+        #expect(await audio.recording() == track.key)
+        file = scratch.folder.appending(path: "late.wav")
+        try Data("late".utf8).write(to: file!)
+        #expect(await audio.recording() == track.key)
+        // 没有网时应该等网络，而不是去听刚下载好的那份
+        await #expect(throws: SongAudio.Trouble.metered) { try await audio.get() }
     }
 
     @Test func progressDoesNotInvalidateTheDownloadedList() async throws {

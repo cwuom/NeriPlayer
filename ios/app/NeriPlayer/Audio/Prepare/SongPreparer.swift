@@ -23,9 +23,6 @@ final class SongPreparer {
 
     private struct Paused: Error { var reason: Hold }
 
-    /// 每天自动做这么多首：不会一晚上取走太多流量，也不会让平台觉得异常
-    private static let dailyLimit = 100
-    private static let automaticLimit = 8_000
     nonisolated private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "prepare")
     private static let folder = URL.applicationSupportDirectory.appending(path: "song-prepare", directoryHint: .isDirectory)
 
@@ -197,7 +194,13 @@ final class SongPreparer {
     // MARK: 一首歌
 
     private func sound(of song: Song) -> SongAudio {
-        SongAudio(song: song, core: app.core, cache: app.cache, network: network, downloads: app.downloads) { [weak self] in self?.canDownload == true } wifi: { [app] in app.wifi }
+        SongAudio(song: song, core: app.core, cache: app.cache, network: network) { [app] in
+            await app.downloads.file(of: song)
+        } canDownload: { [weak self] in
+            self?.canDownload == true
+        } wifi: { [app] in
+            app.wifi
+        }
     }
 
     /// 几项一起做：歌词和情绪用处理器，人声分离用另外的芯片。中途条件变了返回空，这首下次重来
@@ -300,22 +303,21 @@ final class SongPreparer {
     /// 充电并连着 Wi-Fi 时从最可能听到的歌开始，一次做一点。全部看完返回真
     func runAutomatically() async -> Bool {
         guard app.settings.preparing.isAutomatic else { return true }
-        let wanted = await automaticItems()
-        guard !wanted.isEmpty else { return true }
         let today = PrepareLog.today()
-        var seen: Set<String> = []
-        for song in await candidates() where !song.isStation && seen.insert(song.key).inserted {
-            guard seen.count <= Self.automaticLimit, log.handled(on: today) < Self.dailyLimit else { return true }
-            let missing = log.missing(song.key, wanted: wanted, today: today)
-            if missing.isEmpty { continue }
+        let round = AutomaticRound(today: today) { self.log } remember: { song, items, failed in
+            self.log.remember(song, items: items, today: today, failed: failed)
+            self.automaticCount = self.log.prepared
+        } wanted: {
+            await self.automaticItems()
+        } mayStart: {
             // 用户自己排的先做
-            guard !Task.isCancelled, task == nil, canDownload, hold(for: missing) == nil else { return false }
-            let audio = sound(of: song)
+            !Task.isCancelled && self.task == nil && self.canDownload && self.hold(for: $0) == nil
+        } prepare: { song, items in
+            let audio = self.sound(of: song)
             defer { audio.close() }
-            guard let (outcome, _) = await prepare(song, items: missing, audio, isUrgent: false), outcome != .needsNetwork else { return false }
-            log.remember(song.key, items: wanted.filter { missing.contains($0.key) }, today: today, failed: outcome == .failed)
-            automaticCount = log.prepared
+            return await self.prepare(song, items: items, audio, isUrgent: false)?.0
         }
+        guard await round.run(candidates) else { return false }
         analyst.rest()
         return true
     }
@@ -338,7 +340,7 @@ final class SongPreparer {
     private func candidates() async -> [Song] {
         var songs = ((try? await app.core.recentlyPlayed(limit: 500)) ?? []).map(\.song)
         songs += (try? await app.core.playlistSongs(id: LocalPlaylist.favoritesId)) ?? []
-        for playlist in app.playlists where playlist.id != LocalPlaylist.favoritesId && songs.count < Self.automaticLimit {
+        for playlist in app.playlists where playlist.id != LocalPlaylist.favoritesId && songs.count < AutomaticRound.songLimit {
             songs += (try? await app.core.playlistSongs(id: playlist.id)) ?? []
         }
         return songs
