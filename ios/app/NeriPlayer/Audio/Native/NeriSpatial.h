@@ -41,6 +41,8 @@ bool neri_spatial_stage_open(NeriSpatialStage *stage, double sampleRate);
 int64_t neri_spatial_stage_move(NeriSpatialStage *stage, int64_t frame, int64_t shift);
 /// 连着喂双声道交错的声音，算好的存进去
 void neri_spatial_stage_push(NeriSpatialStage *stage, const float *stereo, int frames);
+/// 连着约 10 秒都和摆法对不上时为假，多半是另一份录音
+bool neri_spatial_stage_fits(const NeriSpatialStage *stage);
 /// 歌放完了，把剩下的算完
 void neri_spatial_stage_finish(NeriSpatialStage *stage);
 /// 已经备好的一段：从 `from` 到返回值

@@ -193,6 +193,13 @@ Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererS
     }
 }
 
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererFits(JNIEnv* /*env*/, jclass /*clazz*/, jlong handle) {
+    const auto* rendering = renderingFrom(handle);
+    return rendering != nullptr && rendering->core.fits() ? JNI_TRUE : JNI_FALSE;
+}
+
 /** 返回收下的帧数，可能比给的少；参数不对时返回负数 */
 extern "C"
 JNIEXPORT jint JNICALL

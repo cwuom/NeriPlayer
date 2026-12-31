@@ -221,6 +221,23 @@ class SpatialAudioSinkTest {
     }
 
     @Test
+    fun `a placement of another recording is given up for the rest of the song`() {
+        play(song("a"))
+        feed(0, 1_000)
+        host.renderers.single().fits = false
+        feed(1_000, 1_000)
+        feed(2_000, 1_000)
+
+        assertEquals(listOf(2, 6, 2), output.channels)
+        assertEquals((0 until 3_000).toList(), output.lefts())
+        assertTrue(host.renderers.single().released)
+
+        play(song("b"))
+        feed(3_000, 1_000)
+        assertEquals("the next song has its own", 6, output.channels.last())
+    }
+
+    @Test
     fun `an output that cannot be opened is reported once and not tried again`() {
         output.broken = 6
         play(song("a"))
@@ -304,6 +321,7 @@ class SpatialAudioSinkTest {
     private class FakeRenderer(val name: String) : SurroundRenderer {
         val starts = mutableListOf<Double>()
         var released = false
+        override var fits = true
         private val held = ArrayDeque<Short>()
         private var ended = false
 

@@ -22,6 +22,9 @@ internal interface SurroundRenderer {
     /** 取一块，没有时为空；在下一次调用之前有效，编码和输入相同 */
     fun pull(): ByteBuffer?
 
+    /** 为假时放的多半是另一份录音，这首应该换回立体声 */
+    val fits: Boolean
+
     fun release()
 }
 
@@ -50,6 +53,8 @@ internal class NativeSurroundRenderer private constructor(private var handle: Lo
         output.limit(frames * outputFrameBytes)
         return output
     }
+
+    override val fits: Boolean get() = SpatialNativeBridge.nativeRendererFits(handle)
 
     override fun release() {
         SpatialNativeBridge.nativeRendererRelease(handle)

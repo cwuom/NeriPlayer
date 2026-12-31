@@ -45,6 +45,10 @@ internal object SpatialNativeBridge {
     @JvmStatic
     external fun nativeRendererStart(handle: Long, songSeconds: Double)
 
+    /** 连着约 10 秒都和摆法对不上时返回假 */
+    @JvmStatic
+    external fun nativeRendererFits(handle: Long): Boolean
+
     /** 返回收下的帧数，负数表示参数不对 */
     @JvmStatic
     external fun nativeRendererPush(handle: Long, input: ByteBuffer, offset: Int, frames: Int, encoding: Int): Int

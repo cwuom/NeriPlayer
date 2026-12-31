@@ -134,10 +134,12 @@ internal class SpatialAudioSink(
     private fun settle(presentationTimeUs: Long): Boolean {
         renderer?.let { current ->
             if (!fresh && abs(presentationTimeUs - (startUs + durationUs(taken))) > MAX_GAP_US) discontinuity = true
-            if (pendingConfigure != null || discontinuity || ending || !host.wanted) {
+            val fits = current.fits
+            if (pendingConfigure != null || discontinuity || ending || !host.wanted || !fits) {
                 if (!drained(current)) return false
                 if (discontinuity) super.handleDiscontinuity()
                 rewind()
+                if (!fits) giveUp()
             }
         }
         pendingConfigure?.let(::applyPending)
@@ -182,6 +184,12 @@ internal class SpatialAudioSink(
     }
 
     private fun Format.resumed(): Format.Builder = buildUpon().apply { if (begun) setEncoderDelay(0) }
+
+    /** 摆法是另一份录音的；决定不变，所以这首歌后面不会再试 */
+    private fun giveUp() {
+        NPLogger.w(TAG, "placement belongs to another recording")
+        leaveSurround()
+    }
 
     private fun leaveSurround() {
         releaseRenderer()

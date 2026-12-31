@@ -167,6 +167,7 @@ nonisolated final class SpatialStage: @unchecked Sendable {
         while let at = next, neri_spatial_stage_ready(core, &begin) < now + neri_spatial_stage_room(core) {
             let count = try music.withUnsafeMutableBufferPointer { try decoder.read(from: at + shift, count: Self.chunk, into: $0.baseAddress!) }
             neri_spatial_stage_push(core, music, Int32(count))
+            guard neri_spatial_stage_fits(core) else { return fail("the placement belongs to another recording") }
             next = at + Int64(count)
             if count < Self.chunk {
                 neri_spatial_stage_finish(core)

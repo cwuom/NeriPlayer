@@ -219,6 +219,8 @@ void neri_spatial_stage_push(NeriSpatialStage *stage, const float *stereo, int f
     }
 }
 
+bool neri_spatial_stage_fits(const NeriSpatialStage *stage) { return !stage->renderer || stage->renderer->fits(); }
+
 void neri_spatial_stage_finish(NeriSpatialStage *stage) {
     stage->renderer->finish();
     stage->collect();

@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
-import moe.ouom.neriplayer.core.player.audio.processing.PlaybackVolumeBalanceState
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.inference.InferenceThreadPoolGate
 import moe.ouom.neriplayer.core.player.insight.AppLocalInsightPort
@@ -65,12 +64,11 @@ object SpatialAudio {
     internal val store: SpatialMapStore get() = parts.store
     internal val preparer: SpatialPreparer get() = parts.preparer
 
-    /** 一起听时要和别人对齐，独占输出和左右平衡都只认双声道，正在消除人声时摆法对不上 */
+    /** 一起听时要和别人对齐，独占输出只认双声道，正在消除人声时摆法对不上 */
     private fun allowed(): Boolean = PlayerManager.playerPreferences.output.spatialAudioEnabled &&
         AudioEffectsRuntimeState.current().route in headphones &&
         !LanPlaybackBinding.active &&
-        !KaraokeRuntimeState.current().separates &&
-        PlaybackVolumeBalanceState.current() == 0f
+        !KaraokeRuntimeState.current().separates
 
     private fun placementReader(): Executor = Executors.newSingleThreadExecutor { task ->
         Thread({
