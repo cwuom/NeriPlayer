@@ -582,6 +582,9 @@ class PlayerController internal constructor(
 
     fun moveItem(from: Int, to: Int) = director?.move(from, to) ?: change { it.move(from, to) }
 
+    /** 清空后面的以后，还能不能用 [putBack] 全加回来。只有房主放得了的歌，成员清掉就加不回来了 */
+    fun canPutBack(before: PlayQueue): Boolean = director?.canAppend(before.run { songs.drop(index + 1) }) ?: true
+
     /** 撤销清空，[before] 是清空之前的样子 */
     fun putBack(before: PlayQueue) {
         intent++

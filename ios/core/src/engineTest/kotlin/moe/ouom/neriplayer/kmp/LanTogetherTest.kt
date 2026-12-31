@@ -1007,6 +1007,38 @@ class LanTogetherTest {
         assertNull(host.state.problem)
     }
 
+    /** 房主手机里的歌被成员清掉以后，成员自己加不回来，就不能说还可以撤销 */
+    @Test
+    fun aGuestIsOnlyOfferedAnUndoThatWorks() = rooms(songs = songs(2) + song("专辑/一.mp3", platform = Platform.LOCAL) + song("4")) { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        val before = guest.act { guest.player.current.queue }
+        assertEquals(4, before.songs.size)
+        assertFalse(guest.act { guest.player.canPutBack(before) })
+        val own = host.act { host.player.current.queue }
+        // 硬要撤销，房主手机里的那一首也回不来
+        guest.act { guest.player.clearUpcoming() }
+        host.waitUntil("清掉") { host.queue.size == 2 }
+        guest.act { guest.player.putBack(before) }
+        host.waitUntil("只加得回一首") { host.queue == listOf("1", "2", "4") }
+
+        assertTrue(host.act { host.player.canPutBack(own) })
+        host.act {
+            host.player.clearUpcoming()
+            host.player.putBack(own)
+        }
+        host.waitUntil("房主都加得回来") { host.queue.size == 4 }
+        guest.act { guest.player.jumpTo(2) }
+        guest.waitUntil("放到那一首") { guest.title == before.songs[2].title }
+        // 后面只剩大家都找得到的歌，撤销照常
+        val rest = guest.act { guest.player.current.queue }
+        assertTrue(guest.act { guest.player.canPutBack(rest) })
+        guest.act { guest.player.clearUpcoming() }
+        host.waitUntil("清掉") { host.queue.size == 3 }
+        guest.act { guest.player.putBack(rest) }
+        host.waitUntil("加回来") { host.queue.lastOrNull() == "4" }
+    }
+
     private companion object {
         const val SIZE = 200_000
         val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) + ByteArray(64)

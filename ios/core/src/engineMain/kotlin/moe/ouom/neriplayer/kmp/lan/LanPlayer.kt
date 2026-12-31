@@ -529,9 +529,10 @@ internal class LanPlayer(
 
     /** 别的成员拿不到这台设备上的文件，只有房主能放自己手机和服务器里的歌 */
     private fun offer(song: Song): ListenTogetherTrack? = songs.track(song)?.takeIf { track ->
-        isHost || (track.channelId != ListenTogetherChannels.LOCAL && track.channelId != LanSongs.SERVER) ||
-            queue?.shown?.entries?.any { it.track.stableKey == track.stableKey } == true
+        canAdd(track) || queue?.shown?.entries?.any { it.track.stableKey == track.stableKey } == true
     }
+
+    private fun canAdd(track: ListenTogetherTrack) = isHost || (track.channelId != ListenTogetherChannels.LOCAL && track.channelId != LanSongs.SERVER)
 
     private fun request(intent: String, positionSeconds: Double = positionSeconds()) = command(intent, currentTrack(), positionSeconds)
 
@@ -558,6 +559,7 @@ internal class LanPlayer(
 
         override fun insertNext(songs: List<Song>) = insert(songs, isNext = true)
         override fun append(songs: List<Song>) = insert(songs, isNext = false)
+        override fun canAppend(songs: List<Song>) = songs.all { song -> this@LanPlayer.songs.track(song)?.let(::canAdd) == true }
 
         private fun insert(songs: List<Song>, isNext: Boolean) {
             val tracks = songs.mapNotNull(::offer)
