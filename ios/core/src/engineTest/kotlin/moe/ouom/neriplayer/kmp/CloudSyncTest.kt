@@ -332,7 +332,8 @@ class CloudSyncTest {
         val both = listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB)
         sync.changePace(SyncPace.SPARING)
         sync.start()
-        advanceTimeBy(20_000)
+        phone.library.createPlaylist("先传一次")
+        sync.syncEdits()
         assertEquals(both, calls)
         isOnline = false
         sync.syncHistory()
@@ -340,7 +341,9 @@ class CloudSyncTest {
         assertEquals(both + both, calls)
         isOnline = true
         sync.changePace(SyncPace.FULL)
-        testScheduler.advanceUntilIdle()
+        runCurrent()
+        // 恢复时已经开始补了，这里等它做完
+        sync.syncEdits()
         assertEquals(both + both + both, calls)
         sync.syncEdits()
         assertEquals(6, calls.size, "都传到了，不再传")
