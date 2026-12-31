@@ -125,6 +125,10 @@ object SongPreparation {
                 media.storedLyrics(song).ifEmpty { if (allowNetwork) media.lyrics(song) else emptyList() }
             }
         )
+<<<<<<< HEAD
         return SongPreparer(AppSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher, SpatialAudio.preparer)
+=======
+        return SongPreparer(PlayerManagerSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher)
+>>>>>>> feat/preprocess
     }
 }
