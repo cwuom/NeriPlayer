@@ -551,7 +551,8 @@ class NeteaseLikesTest {
     @Test
     fun aFailedCopyLeavesAnOldRemovalInPlace() = runTest {
         store.ensureFavorites()
-        known = 1..3
+        like(1)
+        known = 3..3
         val failures = listOf<suspend () -> Unit>(
             {
                 onRequest = { if ("/playlist/detail" in it) throw NeriException(ErrorKind.OFFLINE, "no network") }
@@ -586,7 +587,7 @@ class NeteaseLikesTest {
     @Test
     fun whatAnInterruptedUploadSentIsStillTakenBack() = runTest {
         store.ensureFavorites()
-        known = 1..121
+        known = 121..121
         liked = listOf(121)
         likes.sync(retrySkipped = false)
         val batch = (1L..120L).toSet()
@@ -599,6 +600,8 @@ class NeteaseLikesTest {
         for (id in batch) store.setFavorite(song("$id"), false)
         likes.withdrawLater(batch, 7)
         liked = (1..121).toList()
+        // 没传到的那些本来就不在网易云，读不到信息，不会加回来
+        known = IntRange.EMPTY
         assertEquals(50, likes.sync(retrySkipped = false).removed, "只传成了第一批的五十首")
     }
 
