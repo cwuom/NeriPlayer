@@ -84,7 +84,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     private var isLost = false
     private var isUnchecked = false
     /// 声音上一次真的跳了是第几次换地方。刚要求跳转时放的还是原来那里，核对过的照样算数
-    private var landed = 0
+    private(set) var landed = 0
     private var rate = 48_000.0
     private var expected: Int64 = -1
     private let probe = UnsafeMutablePointer<Float>.allocate(capacity: probeFrames)

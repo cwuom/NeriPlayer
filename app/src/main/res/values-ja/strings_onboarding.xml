@@ -246,5 +246,5 @@
     <string name="onboarding_prepare_desc">先にダウンロードと計算を済ませ、待たずに再生できます</string>
     <string name="onboarding_prepare_space_ample">空き容量 %1$s。オンがおすすめです</string>
     <string name="onboarding_prepare_space_low">空き容量 %1$s。%2$d GB 未満では自動ダウンロードしません</string>
-    <string name="onboarding_prepare_auto_desc">充電中に Wi-Fi で曲の雰囲気を分析し、単語ごとの歌詞と空間オーディオがオンならそれも先に計算します。容量はほとんど使いません</string>
+    <string name="onboarding_prepare_auto_desc">充電中に Wi-Fi で、曲の雰囲気、単語ごとの歌詞、空間オーディオのうちオンのものを先に計算します。容量はほとんど使いません</string>
 </resources>

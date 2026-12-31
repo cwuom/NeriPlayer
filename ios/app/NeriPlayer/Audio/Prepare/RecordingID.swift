@@ -9,8 +9,11 @@ nonisolated enum RecordingID {
         return stream.isLocalFile ? name(of: song, at: URL(filePath: stream.url)) : song.key
     }
 
-    /// 本地的歌按文件本身来认，换了内容就不算同一份。下载时换过来源的也一样
-    static func name(of song: Song, at file: URL) -> String? { song.isRemote && !isReplaced(file) ? song.key : SongSource.file(file).identity() }
+    /// 本地的歌按文件本身来认，换了内容就不算同一份。下载时换过来源的也一样。
+    /// 不同目录里可以有文件名、大小和时间都一样的两份，所以带上是哪首歌
+    static func name(of song: Song, at file: URL) -> String? {
+        song.isRemote && !isReplaced(file) ? song.key : SongSource.file(file).identity().map { "\(song.key)|\($0)" }
+    }
 
     private static let mark = "moe.ouom.neriplayer.replaced"
 

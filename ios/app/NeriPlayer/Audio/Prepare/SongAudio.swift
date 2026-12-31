@@ -44,6 +44,8 @@ final class SongAudio {
 
     /// 几项共用同一份，第一次要用时才取。同时来要也只取一次，取不到时一起知道
     func get() async throws -> (source: SongSource, seconds: Double) {
+        // 提前下载的那首还在查要不要声音时，用户可能已经不做了
+        guard !isClosed else { throw CancellationError() }
         let task = getting ?? Task { try await find() }
         getting = task
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
@@ -71,8 +73,9 @@ final class SongAudio {
         let stream = try await Self.reading(over: wifi) { [core, song] in try await core.resolveForDownload(song: song, quality: .low) }
         guard RecordingID.name(of: song, playing: stream) == song.key, let url = URL(string: stream.url) else { throw Trouble.unreachable }
         if let kept = cache.hold(key: stream.cacheKey) { return keep(kept) }
-        // 查地址的工夫网络可能换了
+        // 查地址的工夫网络可能换了，也可能不要了
         guard canDownload() else { throw Trouble.metered }
+        try Task.checkCancellation()
         let began = ContinuousClock.now
         defer { downloadTime = began.duration(to: .now) }
         // 先记下，半路没下成的也要删

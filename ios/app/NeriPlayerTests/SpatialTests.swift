@@ -37,10 +37,10 @@ struct SpatialTests {
         return Data(bytes: neri_spatial_analysis_data(core), count: Int(count))
     }()
 
-    private func song(in folder: URL) throws -> URL {
-        let url = folder.appending(path: "song.wav")
+    private func song(in folder: URL, isFlac: Bool = false) throws -> URL {
+        let url = folder.appending(path: isFlac ? "song.flac" : "song.wav")
         let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Self.rate), channels: 2, interleaved: false))
-        let file = try AVAudioFile(forWriting: url, settings: [
+        let file = try AVAudioFile(forWriting: url, settings: isFlac ? [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2] : [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true
         ])
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Self.frames)))
@@ -69,6 +69,11 @@ struct SpatialTests {
         feed.pin(Int64(first * 1000 / Self.rate))
         stage?.wake()
         stage?.settle()
+        return try roll(feed, processor, stage, from: first, count: count, input: input)
+    }
+
+    /// 从 `first` 起一块一块地放。`isWatched` 为假时后台一次都不来
+    private func roll(_ feed: VocalFeed, _ processor: SoundProcessor, _ stage: SpatialStage?, from first: Int, count: Int, input: [[Float]]? = nil, isWatched: Bool = true) throws -> [[Float]] {
         let channels = 2
         var out = [[Float]](repeating: [], count: channels)
         let memory = UnsafeMutablePointer<Float>.allocate(capacity: channels * Self.block)
@@ -82,7 +87,7 @@ struct SpatialTests {
             processor.process(channels: pointers, count: 2, stride: 1, frames: Self.block, spreading: stage, at: frame)
             for channel in 0..<channels { out[channel].append(contentsOf: UnsafeBufferPointer(start: pointers[channel], count: Self.block)) }
             // 后台平时有好几秒的时间，这里放得比实际快得多，要停下来等它
-            if (start - first) / Self.block % 16 == 15 {
+            if isWatched, (start - first) / Self.block % 16 == 15 {
                 stage?.wake()
                 stage?.settle()
             }
@@ -224,6 +229,35 @@ struct SpatialTests {
         stage.wake()
         let prepared = stage.settle()
         #expect(prepared > 0.8 && prepared < 3.1, "备好了 \(prepared) 秒")
+    }
+
+    /// FLAC 跳转以后说的位置可能不准：声音比后台先到时，放原来的，核对过了再铺开。真的跳走以前照样铺开
+    @Test func aJumpPlaysTheOriginalUntilThePositionIsChecked() throws {
+        let scratch = Scratch(), feed = VocalFeed(target: VocalTarget())
+        defer { withExtendedLifetime(scratch) {} }
+        let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder, isFlac: true)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
+        let stage = try #require(made), processor = SoundProcessor(target: SoundTarget(), origin: .other, shiftsPitch: false)
+        processor.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block, prior: .init())
+        feed.watch()
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block)
+        /// 和原来的声音差多少分贝
+        func change(from block: Int, count: Int, isWatched: Bool) throws -> Double {
+            let first = block * Self.block, ears = try roll(feed, processor, stage, from: first, count: count * Self.block, isWatched: isWatched)
+            let plain = (0..<2).map { channel in ears[channel].indices.map { Self.headroom * Self.mix(first + $0, channel) } }
+            return difference(ears, plain, skipping: 8 * Self.block)
+        }
+        feed.pin(0)
+        stage.wake()
+        stage.settle()
+        #expect(try change(from: 0, count: 65, isWatched: true) > -12)
+        // 往后跳一点，那里早就备好了
+        feed.pin(Int64(86 * Self.block * 1000 / Self.rate))
+        #expect(try change(from: 64, count: 20, isWatched: false) > -12)
+        let jumped = try change(from: 86, count: 20, isWatched: false)
+        #expect(jumped < -50, "没核对就铺开了，差 \(jumped) dB")
+        stage.wake()
+        stage.settle()
+        #expect(try change(from: 105, count: 33, isWatched: true) > -12)
     }
 
     /// 短歌一开始就备到了结尾，这时才发现播放器和解码差一截，照样要重新备

@@ -246,5 +246,5 @@
     <string name="onboarding_prepare_desc">先下載好、算好，播放時不用等</string>
     <string name="onboarding_prepare_space_ample">還有 %1$s 空間，推薦開啟</string>
     <string name="onboarding_prepare_space_low">剩餘 %1$s，不足 %2$d GB 時不會自動下載</string>
-    <string name="onboarding_prepare_auto_desc">充電並連接 Wi-Fi 時自動分析情緒，開著逐字歌詞和空間音訊時也會提前算好。幾乎不佔空間。</string>
+    <string name="onboarding_prepare_auto_desc">充電並連接 Wi-Fi 時，按開著的功能提前算好情緒、逐字歌詞和空間音訊。幾乎不佔空間。</string>
 </resources>

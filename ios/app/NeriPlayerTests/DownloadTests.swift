@@ -47,7 +47,7 @@ struct DownloadTests {
 
     private final class Room { var isSpare = true }
 
-    private func manager(_ transfers: Transfers, settings: AppSettings, room: Room = Room()) async -> DownloadManager {
+    private func manager(_ transfers: Transfers, settings: AppSettings, room: Room = Room(), approve: (@MainActor ([Song]) async throws -> [Song])? = nil) async -> DownloadManager {
         let core = app.core
         let manager = DownloadManager(
             core: core, settings: settings, cache: app.cache, local: app.local, transfer: transfers, pendingFile: scratch.folder.appending(path: "queue.json"), checkRoom: { room.isSpare },
@@ -63,7 +63,8 @@ struct DownloadTests {
                     cacheKey: UUID().uuidString, isLocalFile: false, isKept: false, isPreview: false, quality: nil, levelId: nil, levelName: nil,
                     resolvedAtMs: 0, videoId: nil, videoPart: 0, replacement: nil, roomUrl: nil, isLive: false
                 )
-            }
+            },
+            approve: approve
         )
         manager.networkChanged(online: false, cellular: false)
         await manager.restore()
@@ -316,27 +317,108 @@ struct DownloadTests {
         queue.cancelAll()
     }
 
+    /// 自动下的和用户点的都在等模组回答，不管谁先等到，用户点过的都不再等空间和 Wi-Fi
+    @Test(arguments: [false, true]) func aSongTheUserAskedForDoesNotWaitForSpace(isFromMod: Bool) async throws {
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let transfers = Transfers(), settings = AppSettings(store: store), room = Room(), track = song("9300000040")
+        settings.download.overCellular = true
+        var answers: [CheckedContinuation<Void, Never>] = []
+        let queue = await manager(transfers, settings: settings, room: room) { songs in
+            await withCheckedContinuation { answers.append($0) }
+            return songs
+        }
+        func waitForAnswers(_ count: Int) async { for _ in 0..<100 where answers.count < count { await Task.yield() } }
+        queue.networkChanged(online: true, cellular: true)
+        queue.addAutomatically([track])
+        await waitForAnswers(1)
+        if isFromMod { Task { await queue.start([track]) } } else { queue.add([track]) }
+        await waitForAnswers(2)
+        try #require(answers.count == 2 && queue.pending.isEmpty)
+        room.isSpare = false
+        answers[0].resume()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(transfers.requests.isEmpty && queue.pending.map(\.id) == [track.key])
+        answers[1].resume()
+        await transfers.waitForRequests(1)
+        #expect(transfers.requests.map(\.job.key) == [track.key])
+        queue.cancelAll()
+    }
+
+    /// 在应用里删掉下载、腾出空间以后，不用切到后台再回来
+    @Test func deletingADownloadLetsWaitingSongsContinue() async throws {
+        let name = "test.downloads.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let transfers = Transfers(), settings = AppSettings(store: store), room = Room(), track = song("9300000041")
+        let queue = await manager(transfers, settings: settings, room: room)
+        queue.addAutomatically([track])
+        room.isSpare = false
+        queue.networkChanged(online: true, cellular: false)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(transfers.requests.isEmpty && queue.hold(for: queue.pending[0]) == .space)
+        room.isSpare = true
+        try await queue.delete(song("9300000042"))
+        await transfers.waitForRequests(1)
+        #expect(transfers.requests.map(\.job.key) == [track.key])
+        queue.cancelAll()
+    }
+
     /// 换过来源的那一份不是这首歌自己的录音，写完标签也要记得
     @Test func aReplacedRecordingKeepsItsOwnName() async throws {
-        let track = song("9300000030"), file = scratch.folder.appending(path: "replaced.wav")
-        let audio = try AVAudioFile(forWriting: file, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16])
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 4_410))
-        buffer.frameLength = 4_410
+        let track = song("9300000030"), file = scratch.folder.appending(path: "replaced.flac")
+        let audio = try AVAudioFile(forWriting: file, settings: [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2])
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 44_100))
+        buffer.frameLength = 44_100
         try audio.write(from: buffer)
         audio.close()
         #expect(RecordingID.name(of: track, at: file) == track.key)
         RecordingID.markReplaced(file)
-        _ = try AudioTags.write([.init(name: "TITLE", value: "another")], cover: nil, to: file)
-        let moved = scratch.folder.appending(path: "moved.wav")
+        #expect(try AudioTags.write([.init(name: "TITLE", value: "another")], cover: nil, to: file))
+        let moved = scratch.folder.appending(path: "moved.flac")
         try FileManager.default.moveItem(at: file, to: moved)
         let name = try #require(RecordingID.name(of: track, at: moved))
-        #expect(name != track.key && name == SongSource.file(moved).identity())
+        #expect(name != track.key && RecordingID.name(of: song("9300000032"), at: moved) != name)
         // 预处理听的就是这个文件，结果要存在播放时去找的名字下
         #expect(await prepared(track) { moved }.recording() == name)
     }
 
     private func prepared(_ track: Song, downloaded: @escaping () async -> URL?) -> SongAudio {
         SongAudio(song: track, core: app.core, cache: app.cache, network: StreamNetwork(queue: app.cache.queue, isLocal: true), downloaded: downloaded, canDownload: { false }, wifi: { nil })
+    }
+
+    /// 不同目录里的两份文件，名字、大小、时间都可能一样
+    @Test func filesThatLookTheSameAreToldApart() throws {
+        let time = Date(timeIntervalSince1970: 1_700_000_000)
+        func write(_ folder: String, _ text: String) throws -> URL {
+            let url = scratch.folder.appending(path: "\(folder)/song.mp3")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: url.path)
+            return url
+        }
+        func local(_ folder: String) -> Song {
+            Song(
+                platform: .local, id: "\(folder)/song.mp3", title: "song", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+                partId: 0, relativePath: "\(folder)/song.mp3", subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+            )
+        }
+        let one = try write("one", "first"), other = try write("other", "again")
+        let name = try #require(RecordingID.name(of: local("one"), at: one))
+        #expect(RecordingID.name(of: local("other"), at: other) != name)
+        // 换了内容，以前的结果就不能用了
+        #expect(RecordingID.name(of: local("one"), at: try write("one", "longer than before")) != name)
+    }
+
+    /// 不做了以后才查完要不要声音的，不能再去下载
+    @Test func aClosedSongIsNotFetched() async {
+        var isAsked = false
+        let audio = prepared(song("9300000033")) {
+            isAsked = true
+            return nil
+        }
+        audio.close()
+        await #expect(throws: CancellationError.self) { try await audio.get() }
+        #expect(!isAsked)
     }
 
     /// 名字定了以后才下载好的可能是另一份录音，不能算到这个名字下

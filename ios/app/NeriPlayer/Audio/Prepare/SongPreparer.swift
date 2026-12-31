@@ -302,7 +302,6 @@ final class SongPreparer {
 
     /// 充电并连着 Wi-Fi 时从最可能听到的歌开始，一次做一点。全部看完返回真
     func runAutomatically() async -> Bool {
-        guard app.settings.preparing.isAutomatic else { return true }
         let today = PrepareLog.today()
         let round = AutomaticRound(today: today) { self.log } remember: { song, items, failed in
             self.log.remember(song, items: items, today: today, failed: failed)
@@ -325,8 +324,9 @@ final class SongPreparer {
     /// 这一项的结果都删掉了，以后要重新做
     func forget(_ item: PrepareItem) { log.forget(item) }
 
-    /// 用户开着的功能才算，否则算了也看不到
-    private func automaticItems() async -> [PrepareItem: String] {
+    /// 用户开着的功能才算，否则算了也看不到。每首歌开始前都会再问，中途关掉自动预处理就不接着做了
+    func automaticItems() async -> [PrepareItem: String] {
+        guard app.settings.preparing.isAutomatic else { return [:] }
         var items: [PrepareItem: String] = [:]
         if app.settings.insight.isOn { items[.mood] = "1" }
         // 存满了再做，会把听过的挤掉

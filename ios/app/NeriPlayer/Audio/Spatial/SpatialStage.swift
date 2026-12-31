@@ -24,6 +24,10 @@ nonisolated final class SpatialStage: @unchecked Sendable {
     private let queue = DispatchQueue(label: "moe.ouom.neriplayer.spatial", qos: .userInitiated)
     private let allowed = Atomic<Bool>(true)
     private let matches = Atomic<Bool>(true)
+    /// 播放器放这种格式时跳转以后，说的位置可能和实际放的差一点
+    private let mayMissJumps = Atomic<Bool>(false)
+    /// 位置是在第几次换地方以后核对的
+    private let checked = Atomic<Int>(-1)
     private let isRetired = Atomic<Bool>(false)
 
     // 下面这些只在 queue 上用
@@ -57,9 +61,15 @@ nonisolated final class SpatialStage: @unchecked Sendable {
 
     // MARK: 音频线程
 
+    /// 声音上一次真的跳了是第几次换地方，是不是跳到开头。从头放总是对得上，不用等核对
+    private var landing = (turn: -1, isStart: true)
+
     /// `channels` 是左右两个声道，来的时候是原来的声音
     func play(in sound: OpaquePointer, channels: UnsafePointer<UnsafeMutablePointer<Float>>, stride: Int, frames: Int, at frame: Int64) {
-        neri_sound_spread(sound, core, frame, allowed.load(ordering: .relaxed) && matches.load(ordering: .relaxed), channels, Int32(stride), Int32(frames))
+        if feed.landed != landing.turn { landing = (feed.landed, frame < Int64(rate)) }
+        // 后台来核对之前声音就到了，核对好以前放原来的，不然先放错地方的一小段，再跳回来
+        let isPlaced = landing.isStart || !mayMissJumps.load(ordering: .relaxed) || checked.load(ordering: .acquiring) >= landing.turn
+        neri_sound_spread(sound, core, frame, isPlaced && allowed.load(ordering: .relaxed) && matches.load(ordering: .relaxed), channels, Int32(stride), Int32(frames))
     }
 
     // MARK: 主线程
@@ -106,8 +116,8 @@ nonisolated final class SpatialStage: @unchecked Sendable {
     // MARK: 后台
 
     private func step() {
-        let now = feed.positionMs
-        last = (now, now == last.ms ? last.ticks + 1 : 0)
+        let ms = feed.positionMs, now = ms * Int64(rate) / 1000
+        last = (ms, ms == last.ms ? last.ticks + 1 : 0)
         if last.ticks > Self.patience || isBroken {
             timer?.cancel()
             timer = nil
@@ -117,8 +127,8 @@ nonisolated final class SpatialStage: @unchecked Sendable {
         if actual > 0, actual != rate { return fail("the player runs at \(actual), not \(rate)") }
         do {
             try open()
-            try check()
-            try fill(from: now * Int64(rate) / 1000)
+            try check(at: now)
+            try fill(from: now)
         } catch SongDecoder.Trouble.interrupted, SongDecoder.Trouble.unreachable {
             // 还没下载到，或者跳到别处了，下次从同一个地方接着来
         } catch { fail(errorTrail(error)) }
@@ -137,6 +147,7 @@ nonisolated final class SpatialStage: @unchecked Sendable {
             return self.isRetired.load(ordering: .relaxed) || self.feed.turn != self.turn
         }
         guard neri_spatial_stage_open(core, Double(rate)) else { throw SongDecoder.Trouble.unsupported }
+        mayMissJumps.store(made.mayMissJumps, ordering: .relaxed)
         decoder = made
     }
 
@@ -144,11 +155,8 @@ nonisolated final class SpatialStage: @unchecked Sendable {
     private var turn = 0
 
     /// 拿播放器放出来的一小段核对位置：没有精确时长的文件，跳转以后能差出大半秒
-    private func check() throws {
-        let now = feed.turn
-        // 核对好以前放原来的声音，不然先放错地方的一小段，再跳回来
-        if now != turn, decoder?.mayMissJumps == true, feed.positionMs > 1000 { matches.store(false, ordering: .relaxed) }
-        turn = now
+    private func check(at now: Int64) throws {
+        turn = feed.turn
         guard let decoder, let probe = feed.takeProbe() else { return }
         turn = probe.turn
         let match = try DecoderMatch.find(probe, in: decoder, rate: rate)
@@ -156,11 +164,14 @@ nonisolated final class SpatialStage: @unchecked Sendable {
         // 对不上时放原来的声音，等下一次跳转再核对
         if case .lost = match { matches.store(false, ordering: .relaxed) }
         guard case .shift(let found) = match else { return }
+        if abs(found - shift) > Self.tolerance {
+            Self.log.notice("player and decoder differ by \(found) frames")
+            // 已经算到结尾的也要照新的位置重来。先扔掉备错的，再说核对过了
+            (shift, isFinished) = (found, false)
+            next = neri_spatial_stage_move(core, now, shift)
+        }
         matches.store(true, ordering: .relaxed)
-        guard abs(found - shift) > Self.tolerance else { return }
-        Self.log.notice("player and decoder differ by \(found) frames")
-        // 已经算到结尾的也要照新的位置重来
-        (shift, next, isFinished) = (found, nil, false)
+        checked.store(probe.turn, ordering: .releasing)
     }
 
     private func fill(from now: Int64) throws {

@@ -143,6 +143,26 @@ struct PrepareTests {
         #expect(made == [[.lyrics], [.lyrics], [.lyrics]])
     }
 
+    /// 做到一半关掉开关，后面的歌就不开始了
+    @MainActor @Test func turningItOffEndsTheRound() async {
+        let app = AppModel.shared, before = (app.settings.preparing.isAutomatic, app.settings.insight.findsMood)
+        defer { (app.settings.preparing.isAutomatic, app.settings.insight.findsMood) = before }
+        (app.settings.preparing.isAutomatic, app.settings.insight.findsMood) = (true, true)
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        var log = PrepareLog(file: scratch.folder.appending(path: "automatic.json")), made: [String] = []
+        let songs = (0..<4).map(song)
+        let round = AutomaticRound(today: 10) { log } remember: { log.remember($0, items: $1, today: 10, failed: $2) } wanted: {
+            await app.preparer.automaticItems()
+        } mayStart: { _ in true } prepare: { song, _ in
+            made.append(song.id)
+            if made.count == 2 { app.settings.preparing.isAutomatic = false }
+            return .ready
+        }
+        #expect(await round.run { songs })
+        #expect(made == ["0", "1"])
+    }
+
     /// 没有网络、条件变了的那首不记，下次从它接着做；别的歌不受影响
     @MainActor @Test func aRoundStopsAtTheSongThatHasToWait() async {
         let scratch = Scratch()

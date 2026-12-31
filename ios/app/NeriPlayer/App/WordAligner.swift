@@ -361,7 +361,10 @@ final class WordAligner {
               try await timings.stored(request: request, song: recording, model: files.revision) == nil,
               let plan = try await timings.plan(request: request, reader: listener.readings(files)) else { return }
         let (source, seconds) = try await audio()
-        let heard = try await listener.hear(source, song: source.identity() ?? recording, seconds: seconds, files: files) { _ in }
+        let own = source.identity() ?? recording
+        // 本地的歌放的时候已经对过，结果存在文件自己的名字下
+        if recording != song.key, try await timings.stored(request: request, song: own, model: files.revision) != nil { return }
+        let heard = try await listener.hear(source, song: own, seconds: seconds, files: files) { _ in }
         _ = try await timings.align(request: request, plan: plan, heard: heard, song: recording, model: files.revision)
     }
 }
