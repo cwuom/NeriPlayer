@@ -228,7 +228,7 @@ Each mod can have at most one source. Everything except `name` can be left out. 
 | `link(target)`, `linkHosts`, `open(url)` | The share menu, the search box on the Explore page | See [Links](#links) |
 | `similar(song)`, `radio({ song, recent })` | The More menu of the player page, Library | See [Endless playback](#endless-playback) |
 | `played({ song, playedMs, completed })` | A switch in the account card | See [Reporting plays](#reporting-plays) |
-| `login` | Settings → Third-party Sign-in | See [Sign-in](#sign-in) |
+| `login` | Settings → Accounts | See [Sign-in](#sign-in) |
 
 Pages start at 1. Returning an array means there is only one page. If there is a next page, return `{ items, hasMore: true }`.
 
@@ -342,7 +342,7 @@ home: async () => [
 ],
 ```
 
-`home()` is written like the sections of `explore()`, and its content appears on the Home page of the app. Each section is listed in **Settings → Personalization → Home sections**, where the user can move and hide it. New sections come after "Continue". The app remembers the place by `id`, so write an `id` and never change it.
+`home()` is written like the sections of `explore()`, and its content appears on the Home page of the app. Each section is listed in **Settings → Home and library → Home sections**, where the user can move and hide it. New sections come after "Continue". The app remembers the place by `id`, so write an `id` and never change it.
 
 The content of Home is saved. When the app opens, it shows the last content first and asks again after 30 minutes. When the user pulls Home down, it asks right away. The user may not be using your mod at that moment, so `home()` cannot open dialogs. If the user is not signed in, return an empty array and do not throw an error.
 
@@ -515,7 +515,7 @@ login: {
 
 #### The account card
 
-Besides `name` and `session`, all three ways to sign in and `refresh` may return the following. It is shown on the card in **Third-party Sign-in**:
+Besides `name` and `session`, all three ways to sign in and `refresh` may return the following. It is shown on the card in **Accounts**:
 
 ```js
 return {

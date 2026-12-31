@@ -43,18 +43,18 @@ Media3 兜底范围：
 
 ### 清空下载的阶段与不变量
 
-入口是 `requestAllDownloadTaskCancellation(purpose, forceConvergence)`。`purpose` 为 `TASK_PROGRESS`（清空任务列表）或 `FULL_LIBRARY_DELETE`（全选删除已下载歌曲）。实现都是 `manager/batch/` 下 `GlobalDownloadManager` 的扩展函数：
+入口是 `requestAllDownloadTaskCancellation(purpose, forceConvergence)`。`purpose` 为 `TASK_PROGRESS`（清空任务列表）或 `FULL_LIBRARY_DELETE`（全选删除已下载歌曲）。`GlobalDownloadManager` 只转交，实现是 `manager/batch/` 下的这些类：
 
 | 文件 | 职责 |
 | --- | --- |
-| `GlobalDownloadManagerCancellation.kt` | 入口与收敛循环 |
-| `GlobalDownloadManagerClear.kt` | 后台收敛阶段目录 `cancelDownloadTasksInBackground` |
+| `clear/DownloadTaskClear.kt` | 清空的入口与主流程 |
+| `clear/DownloadTaskClearConvergence.kt` | 清空的收敛循环 |
+| `GlobalDownloadManagerCancellation.kt` | 取消单个或多个任务，以及它们的收敛 |
+| `GlobalDownloadManagerClear.kt` | 后台收敛阶段目录 `cancelDownloadTasksInBackground`；快速阶段，停止执行宿主、音频下载和批量协程 |
 | `GlobalDownloadManagerClearArtifacts.kt` | 持有目录删除 lease 的物理清理 |
 | `GlobalDownloadManagerClearFence.kt` | fence 激活与释放、owner 捕获、Room 取消记录的有界重试 |
-| `GlobalDownloadManagerClearStop.kt` | 快速阶段，停止执行宿主、音频下载和批量协程 |
-| `GlobalDownloadManagerClearRecovery.kt` | 后台恢复调度与硬截止 |
+| `GlobalDownloadManagerClearRecovery.kt` | 后台恢复调度与硬截止，全选删除的恢复与无 catalog 回放 |
 | `GlobalDownloadManagerClearProgress.kt` | 进度持久化与恢复 |
-| `GlobalDownloadManagerClearFullDelete.kt` | 全选删除的恢复与无 catalog 回放 |
 
 持久化位置：
 
@@ -101,7 +101,7 @@ Media3 兜底范围：
 - Room 超时和落盘失败只会让 fence 保留，不会被当作成功继续删除
 - 4/4 不持久化，只在 fence 真正释放后发布；清空横幅只归 `TASK_PROGRESS` fence 所有，全选删除意图不会让横幅一直挂着
 
-修改这条流程前后，运行 `manager/batch/GlobalDownloadManagerClear*CharacterizationTest` 和 `GlobalDownloadManagerFullDeleteRecoveryContractTest`。
+修改这条流程前后，运行 `manager/batch/` 下的 `GlobalDownloadManagerClear*CharacterizationTest`、`FullLibraryDeleteFenceReleaseTest`，以及 `cleanup/ManagedDownloadFullDeleteOwnershipTest`。
 
 ### 兼容
 
@@ -161,18 +161,18 @@ Resume and cancellation:
 
 ### Clear-downloads stages and invariants
 
-The entry point is `requestAllDownloadTaskCancellation(purpose, forceConvergence)`. `purpose` is `TASK_PROGRESS` (clear the task list) or `FULL_LIBRARY_DELETE` (delete every downloaded song). Everything is implemented as `GlobalDownloadManager` extension functions under `manager/batch/`:
+The entry point is `requestAllDownloadTaskCancellation(purpose, forceConvergence)`. `purpose` is `TASK_PROGRESS` (clear the task list) or `FULL_LIBRARY_DELETE` (delete every downloaded song). `GlobalDownloadManager` only passes the call on; these classes under `manager/batch/` do the work:
 
 | File | Responsibility |
 | --- | --- |
-| `GlobalDownloadManagerCancellation.kt` | Entry point and convergence loop |
-| `GlobalDownloadManagerClear.kt` | Stage list of the background settlement, `cancelDownloadTasksInBackground` |
+| `clear/DownloadTaskClear.kt` | Entry point and main flow of clearing |
+| `clear/DownloadTaskClearConvergence.kt` | Convergence loop of clearing |
+| `GlobalDownloadManagerCancellation.kt` | Cancelling individual tasks, and their convergence |
+| `GlobalDownloadManagerClear.kt` | Stage list of the background settlement, `cancelDownloadTasksInBackground`; the fast phase that stops execution hosts, audio downloads, and batch coroutines |
 | `GlobalDownloadManagerClearArtifacts.kt` | Physical cleanup while holding the directory delete lease |
 | `GlobalDownloadManagerClearFence.kt` | Fence activation and release, owner capture, bounded retries of Room cancellation records |
-| `GlobalDownloadManagerClearStop.kt` | Fast phase; stops execution hosts, audio downloads, and batch coroutines |
-| `GlobalDownloadManagerClearRecovery.kt` | Background recovery scheduling and the hard deadline |
+| `GlobalDownloadManagerClearRecovery.kt` | Background recovery scheduling and the hard deadline; full-library-delete recovery and catalog-free replay |
 | `GlobalDownloadManagerClearProgress.kt` | Progress persistence and restore |
-| `GlobalDownloadManagerClearFullDelete.kt` | Full-library-delete recovery and catalog-free replay |
 
 Persisted state:
 
@@ -219,7 +219,7 @@ Invariants:
 - Room timeouts and failed writes only keep the fence; they are never treated as success that continues deleting
 - 4/4 is never persisted and is published only after the fence is actually released; the clear banner belongs to the `TASK_PROGRESS` fence, so a full-library-delete intent cannot keep it on screen
 
-Before and after changing this flow, run `manager/batch/GlobalDownloadManagerClear*CharacterizationTest` and `GlobalDownloadManagerFullDeleteRecoveryContractTest`.
+Before and after changing this flow, run `GlobalDownloadManagerClear*CharacterizationTest` and `FullLibraryDeleteFenceReleaseTest` in `manager/batch/`, and `cleanup/ManagedDownloadFullDeleteOwnershipTest`.
 
 ### Compatibility
 

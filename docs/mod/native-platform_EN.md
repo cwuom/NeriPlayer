@@ -45,7 +45,7 @@ All the code is in [native-platform.js](https://github.com/cwuom/NeriPlayer-Core
 | `url` | Playback, getting the next song ready, downloads, casting | Nothing plays |
 | `qualities` | Quality settings, the quality sheet on the player page | The four common levels of the app |
 | `lyric` | Lyrics on the player page, also saved with downloads | No lyrics |
-| `login`, `neri.account` | Settings → Third-party Sign-in, and the window that opens when a sign-in is needed | No sign-in |
+| `login`, `neri.account` | Settings → Accounts, and the window that opens when a sign-in is needed | No sign-in |
 | One of `playlists`, `savedAlbums`, `savedArtists` or `radio` | Your tab in Library | Nothing of yours in Library |
 | `create`, `add`, `remove`, `rename`, `delete` | The button for a new playlist, the group of this source in "Add to playlist", the menu of a playlist and selecting songs in it | Playlists can only be viewed |
 | `like`, `liked`, `save` | The heart, and the save buttons of playlists, albums and artists | Saved in the app only, the platform is not told |
