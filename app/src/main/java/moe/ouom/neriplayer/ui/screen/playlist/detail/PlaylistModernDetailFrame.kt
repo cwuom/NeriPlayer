@@ -144,11 +144,14 @@ internal fun PlaylistModernDetailFrame(
     content: LazyListScope.() -> Unit,
     overlays: @Composable () -> Unit = {}
 ) {
-    SelectionTrayHost(selectionCount != null, selectedSongs, onDone = onExitSelection, selectionTools, modifier) {
-        PlaylistModernDetailFrame(
-            header, search, listState, snackbarHostState, onBack, selectionCount, onExitSelection, onLocatePlaying,
-            searchPlaceholder, Modifier, listModifier, normalActions, selectionActions, beforeList, playbackActions, content, overlays
-        )
+    val selecting = selectionCount != null
+    PlaylistDetailPalette(header.coverUrl, header.offlineMode, selecting) {
+        SelectionTrayHost(selecting, selectedSongs, onDone = onExitSelection, selectionTools, modifier) {
+            PlaylistModernDetailFrame(
+                header, search, listState, snackbarHostState, onBack, selectionCount, onExitSelection, onLocatePlaying,
+                searchPlaceholder, Modifier, listModifier, normalActions, selectionActions, beforeList, playbackActions, content, overlays
+            )
+        }
     }
 }
 
