@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
+import moe.ouom.neriplayer.ui.screen.podcast.recordPodcastOpen
 import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastRadio
 import moe.ouom.neriplayer.ui.util.restoreSavedByType
 import moe.ouom.neriplayer.ui.util.savedMap
@@ -148,7 +149,7 @@ internal fun LibraryBrowserProviders(
     CompositionLocalProvider(
         LocalLocalLibraryBrowser provides localLibraryBrowser(open),
         LocalModPlaylistOpener provides { open(LibrarySelectedItem.ModSongs(it)) },
-        LocalPodcastOpener provides PodcastOpener({ open(LibrarySelectedItem.NeteasePodcast(it)) }, play),
+        LocalPodcastOpener provides PodcastOpener({ recordPodcastOpen(it); open(LibrarySelectedItem.NeteasePodcast(it)) }, play),
         content = content
     )
 

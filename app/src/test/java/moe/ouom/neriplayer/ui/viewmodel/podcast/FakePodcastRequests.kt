@@ -28,7 +28,8 @@ internal class FakePodcastRequests(override var account: String? = null) : Netea
     override fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean) =
         replyNow("programs:$radioId:$offset:${if (oldestFirst) "oldest" else "newest"}")
     override suspend fun searchRadios(keyword: String, limit: Int) = reply("search radios:$keyword")
-    override fun searchPrograms(keyword: String, limit: Int) = replyNow("search episodes:$keyword")
+    override fun searchPrograms(keyword: String, limit: Int, offset: Int) =
+        replyNow("search episodes:$keyword${if (offset > 0) ":$offset" else ""}")
     override suspend fun subscriptions(limit: Int, offset: Int) = reply("subscriptions")
     override fun setSubscribed(radioId: Long, subscribed: Boolean) = replyNow("${if (subscribed) "subscribe" else "unsubscribe"}:$radioId")
 
@@ -55,12 +56,12 @@ internal class FakePodcastRequests(override var account: String? = null) : Netea
         fun episodes(vararg ids: Long, more: Boolean = false): String =
             JSONObject().put("code", 200).put("more", more).put("programs", JSONArray(ids.map(::episode))).toString()
 
-        fun foundEpisodes(vararg ids: Long): String = JSONObject().put("code", 200).put(
-            "data", JSONObject().put("resources", JSONArray(ids.map { JSONObject().put("baseInfo", episode(it)) }))
+        fun foundEpisodes(vararg ids: Long, more: Boolean = false): String = JSONObject().put("code", 200).put(
+            "data", JSONObject().put("hasMore", more).put("resources", JSONArray(ids.map { JSONObject().put("baseInfo", episode(it)) }))
         ).toString()
 
         private fun episode(id: Long) = JSONObject().put("id", id).put("name", "Episode $id").put("createTime", 1_766_620_800_000L)
-            .put("listenerCount", 1200).put("duration", 1_800_000L)
+            .put("listenerCount", 1200).put("duration", 300_000L)
             .put("mainSong", JSONObject().put("id", id + 1000)).put("radio", JSONObject().put("name", "Podcast 1"))
 
         private fun json(radio: NeteasePodcastRadio) = JSONObject().put("id", radio.id).put("name", radio.name)

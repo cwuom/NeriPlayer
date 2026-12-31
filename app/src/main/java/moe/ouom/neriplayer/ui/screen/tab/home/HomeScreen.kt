@@ -42,7 +42,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Bolt
@@ -146,7 +145,7 @@ fun HomeScreen(
     usageEntries: List<UsageEntry> = emptyList(),
     usageLoaded: Boolean = true,
     offlineMode: Boolean = false,
-    continueListState: LazyListState = rememberLazyListState(),
+    continueShelf: HomeContinueShelfState = remember { HomeContinueShelfState() },
     onItemClick: (PlaylistSummary) -> Unit = {},
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onYouTubeCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
@@ -427,7 +426,7 @@ fun HomeScreen(
                     usageLoaded = usageLoaded,
                     localPlaylistUsageLookup = localPlaylistUsageLookup,
                     downloadedPlaybackCoverCandidates = downloadedPlaybackCoverCandidates,
-                    continueListState = continueListState,
+                    continueShelf = continueShelf,
                     onOpenRecent = onOpenRecent,
                     onSongClick = onSongClick,
                     onItemClick = onItemClick,

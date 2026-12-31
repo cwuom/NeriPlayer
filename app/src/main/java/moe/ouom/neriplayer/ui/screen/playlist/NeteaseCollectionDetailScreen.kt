@@ -136,7 +136,7 @@ import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.neteaseCollectionSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
@@ -146,6 +146,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlayl
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
 import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -320,7 +322,8 @@ fun DetailScreen(
     offlineMode: Boolean = false
 ) {
     // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
-    val ui = loaded.copy(tracks = rememberModPlaylist(shownNeteaseCollection(playlistId, playlistSource, loaded.header?.name), loaded.tracks))
+    val arranged = rememberArrangedPlaylist(shownNeteaseCollection(playlistId, playlistSource, loaded.header?.name), loaded.tracks)
+    val ui = loaded.copy(tracks = arranged.items)
     val context = LocalContext.current
     val resources = LocalResources.current
     val loadFailure = ui.error
@@ -335,6 +338,7 @@ fun DetailScreen(
 
     // 用户存过的歌名和封面盖在模组改的上面，同样只拿来显示和播放
     val tracks = rememberWithSavedInfo(ui.tracks)
+    val lastPlayed = rememberLastPlayedSong(tracks)
 
     // 下载进度
     var showDownloadManager by remember { mutableStateOf(false) }
@@ -353,6 +357,11 @@ fun DetailScreen(
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
     var searchQuery by searchUiState.query
+    val located = rememberLocatedLyric(playlistSource, playlistId)
+    AutoScrollToLastPlayedOnce(
+        listState, lastPlayed, tracks, itemsBefore = 2, scrollKey = playlistId,
+        searching = searchQuery.isNotBlank(), locating = located != null, refreshing = ui.loading || !arranged.settled
+    )
     var headerSearchFocused by remember { mutableStateOf(false) }
     var dockedSearchFocused by remember { mutableStateOf(false) }
     val searchInputState = rememberPlaylistSearchInputState(
@@ -443,7 +452,6 @@ fun DetailScreen(
         enter = fadeIn() + slideInVertically { it / 6 },
         exit = fadeOut() + slideOutVertically { it / 6 }
     ) {
-        val located = rememberLocatedLyric(playlistSource, playlistId)
         val songSearch = rememberPlaylistSongSearch(searchQuery, tracks, showSearch, offlineMode, located, complete = !ui.loading)
         val displayedTracks = songSearch.items
         ScrollToLocatedLyric(located, displayedTracks, listState, songOf = { it }) { resolvePlaylistSongItemIndex(it) }
@@ -815,6 +823,7 @@ fun DetailScreen(
                                                 onAddToQueueEnd = { PlayerManager.addToQueueEnd(item) },
                                                 snackbarHostState = snackbarHostState,
                                                 offlineMode = offlineMode,
+                                                hint = lastPlayed?.hintFor(item.stableKey()),
                                                 lyric = songSearch.lyricOf(item)
                                             )
                                         }

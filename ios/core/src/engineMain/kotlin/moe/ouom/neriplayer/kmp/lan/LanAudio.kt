@@ -55,8 +55,8 @@ internal class LanAudio(
     /** 手上装过的是哪一首，通话中没停好的也算，之后不用再取一遍 */
     val heldMediaId: String? get() = sound?.mediaId?.takeIf { isReady || isHeldBack }
 
-    /** 通话中没停好的那份是成员自己找来的 */
-    val isOwnCopyHeldBack: Boolean get() = isHeldBack && sound?.file != null
+    /** 手上那份是成员自己找来的 */
+    val holdsOwnCopy: Boolean get() = heldMediaId != null && sound?.file != null
     val durationMs: Long get() = output.durationMs()
     val bufferedMs: Long get() = output.bufferedMs()
     val isPlaying: Boolean get() = anchor?.let { now() >= it.startsAtMs } == true && output.isPlaying()

@@ -55,6 +55,9 @@ internal class PlaylistSongSearch<T>(
     private val foundByLyric: Map<String, LyricHit>,
     private val located: LocatedLyric?
 ) {
+    /** 这一页是从媒体库的歌词结果跳过来的 */
+    val locating: Boolean get() = located != null
+
     /** 不会再有结果了，可以显示“没有匹配” */
     val foundNothing: Boolean get() = items.isEmpty() && lyrics.foundNothing
 

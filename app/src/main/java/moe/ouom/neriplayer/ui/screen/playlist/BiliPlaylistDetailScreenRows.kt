@@ -67,9 +67,11 @@ import moe.ouom.neriplayer.platform.bilibili.skip.resolver.resolveBiliVideoSkipT
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.BiliVideoSkipIntervalsSheet
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.screen.playlist.detail.HintedSongLine
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.copyMessageRes
@@ -95,6 +97,7 @@ internal fun VideoRow(
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
+    hint: String? = null,
     lyric: LyricHit? = null
 ) {
     val context = LocalContext.current
@@ -155,13 +158,16 @@ internal fun VideoRow(
                 color = playlistSongTitleColor(isCurrentSong)
             )
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = artist,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor()
-            )
+            HintedSongLine(hint, isCurrentSong) {
+                Text(
+                    modifier = Modifier.hiddenWhenCramped(),
+                    text = artist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = playlistModernListSecondaryContentColor()
+                )
+            }
             PlaylistRowLyric(lyric)
         }
         Spacer(Modifier.width(8.dp))

@@ -14,17 +14,21 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.lyrics.LyricPlace
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
 import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
+import moe.ouom.neriplayer.testing.emptyPlayHistory
 import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.playlist.DetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +46,15 @@ class NeteaseCollectionLyricSearchTest {
     private val played = mutableListOf<Pair<Int, Long>>()
 
     @Before
-    fun startContainer() = startTestContainer(application)
+    fun startContainer() {
+        startTestContainer(application)
+        emptyPlayHistory()
+    }
+
+    @After
+    fun clearHistory() {
+        emptyPlayHistory()
+    }
 
     @Test
     fun `a line of lyrics finds the song and the whole playlist is played from it`() {
@@ -64,9 +76,16 @@ class NeteaseCollectionLyricSearchTest {
         val target = LyricHit(tracks[60], emptyList(), LyricExcerpt("Paper boats drift past", 6, 11))
         locator.locate(LyricPlace("Playlist", LyricPlace.NETEASE, 11L), target)
 
+        // 打开歌单时本来会滚到上次放的那首
+        AppContainer.playHistoryRepo.record(tracks[29])
+
         show(tracks, locator)
 
         compose.waitUntil(20_000L) { isShown("Song 61") && isShown("Paper boats drift past") }
+        compose.mainClock.advanceTimeBy(2_000L)
+        compose.waitForIdle()
+        assertTrue(isShown("Song 61"))
+        assertFalse(isShown("Song 30"))
         assertFalse(isShown("Song 1"))
     }
 

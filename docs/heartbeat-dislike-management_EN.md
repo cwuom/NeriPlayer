@@ -83,7 +83,7 @@ The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackD
 - If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for one of the songs it just blocked to be allowed again; on the last song the user is told as well. When a request fails, for example offline, nobody knows what it would have brought, so anything that is allowed again is tried at once.
 - Only songs that will play count as "left in the queue", so disliking upcoming songs fetches more right away.
 
-- Songs a mod adds at the end of the queue (`queueEnding`) are screened the same way. One last song counts one skip per entry at most, and the mod is asked again only when one of those songs is allowed again, no matter which of its answers brought it. See `EmptiedAnswers`.
+- Songs a mod adds at the end of the queue (`queue.ending`) are screened the same way. One last song counts one skip per entry at most, and the mod is asked again only when one of those songs is allowed again, no matter which of its answers brought it. See `EmptiedAnswers`.
 
 **Play queue**
 
@@ -133,7 +133,7 @@ Every deletion path writes a tombstone; missing one brings entries back after a 
 
 ## 11. UI
 
-- Entry: Settings → Playback → Heartbeat card → "Disliked List", with the item count on the right. The switch "Skip disliked songs when playing" is right below it.
+- Entry: Settings → Playback → Heartbeat card → "Disliked list", with the item count on the right. The switch "Skip disliked songs when playing" is right below it.
 - The page is laid out directly in the settings detail `LazyColumn`; every row is its own lazy item, with no nested scrolling.
 - Overview card: Songs / Artists segments, the number blocked right now, a status bar, a legend that doubles as the status filter, and the default for new marks.
 - The detail, default and batch sheets share one editor; the detail sheet only writes on Save, so a stray tap never resets the skip count.

@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistRowLyric
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.screen.playlist.detail.HintedSongLine
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.control.IconButton
@@ -69,6 +70,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.format.formatDuration
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -90,6 +92,7 @@ internal fun YouTubeMusicSongRow(
     onAddToQueueEnd: () -> Unit,
     onDownload: () -> Unit,
     offlineMode: Boolean,
+    hint: String? = null,
     lyric: LyricHit? = null
 ) {
     val context = LocalContext.current
@@ -132,13 +135,16 @@ internal fun YouTubeMusicSongRow(
                 overflow = TextOverflow.Ellipsis,
                 color = playlistSongTitleColor(isCurrentSong)
             )
-            Text(
-                text = youTubeMusicSongSubtitle(displayArtist, song.album),
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            HintedSongLine(hint, isCurrentSong) {
+                Text(
+                    modifier = Modifier.hiddenWhenCramped(),
+                    text = youTubeMusicSongSubtitle(displayArtist, song.album),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = playlistModernListSecondaryContentColor(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             PlaylistRowLyric(lyric)
         }
 

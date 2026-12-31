@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Xem trước tiện ích</string>
     <string name="player_notification_preparing">Đang chuẩn bị dịch vụ phát</string>
     <string name="player_continue">Tiếp tục</string>
+    <string name="player_resumed_at">Phát tiếp từ %1$s</string>
+    <string name="player_restart">Phát từ đầu</string>
     <string name="player_loud_volume_warning_title">Âm lượng có thể quá lớn</string>
     <string name="player_loud_volume_warning_message_observed">%1$s đang ở %2$d%% âm lượng. Đỉnh: %3$.1f dBFS. Giới hạn của bạn là %4$d dBFS (%5$s). Phát tiếp?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s đang ở %2$d%% âm lượng và có thể đạt %3$.1f dBFS. Giới hạn của bạn là %4$d dBFS (%5$s). Phát tiếp?</string>

@@ -93,7 +93,7 @@ internal class NeteasePodcastEpisodes(private val requests: NeteasePodcastReques
 
     private suspend fun searched(songId: Long, title: String): Long? {
         if (title.isBlank()) return null
-        remember(NeteasePodcastMapping.searchedPrograms(requests.searchPrograms(title, NETEASE_PODCAST_RADIO_PAGE_SIZE)).items)
+        remember(NeteasePodcastMapping.searchedPrograms(requests.searchPrograms(title, NETEASE_PODCAST_FOUND_PAGE_SIZE, offset = 0)).items)
         return known(songId)
     }
 

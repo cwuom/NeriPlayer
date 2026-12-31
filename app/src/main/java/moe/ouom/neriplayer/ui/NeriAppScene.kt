@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.CoroutineScope
@@ -55,9 +54,11 @@ import moe.ouom.neriplayer.ui.navigation.AppNavigationGraphPresentation
 import moe.ouom.neriplayer.ui.navigation.AppNavigationMediaActions
 import moe.ouom.neriplayer.ui.navigation.AppNavigationScaffold
 import moe.ouom.neriplayer.ui.navigation.AppNavigationSceneRenderer
+import moe.ouom.neriplayer.ui.navigation.LocalMainTabReturnMotion
 import moe.ouom.neriplayer.ui.navigation.MainTabLayerHost
 import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
 import moe.ouom.neriplayer.ui.navigation.MainTabPredictiveBackHandler
+import moe.ouom.neriplayer.ui.navigation.MainTabReturnMotion
 import moe.ouom.neriplayer.ui.navigation.PredictiveBackPreviewGate
 import moe.ouom.neriplayer.ui.navigation.miniplayer.suppressInactiveMiniPlayerScroll
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressPlaybackNavigation
@@ -74,7 +75,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.util.platform.openAppBackgroundSettings
 import moe.ouom.neriplayer.util.platform.readBackgroundBehaviorAllowance
 import moe.ouom.neriplayer.util.platform.requestIgnoreBatteryOptimizationsCompat
-import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.navigation.AppInteractionQuiet
 import moe.ouom.neriplayer.ui.navigation.rememberAppMainTabRetention
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingPreparation
@@ -123,6 +123,9 @@ internal fun NeriAppScene(
     )
     val interactionQuiet = remember { AppInteractionQuiet() }
     CompositionLocalProvider(
+        LocalMainTabReturnMotion provides remember(mainTabNavigationMotion) {
+            MainTabReturnMotion(mainTabNavigationMotion)
+        },
         LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
@@ -433,6 +436,7 @@ private fun AppMainTabLayer(
     content: @Composable (String) -> Unit
 ) {
     val selectedRoute = mainTabs.selectedRoute
+    val returnMotion = checkNotNull(LocalMainTabReturnMotion.current)
     val tabOnTop = navigationVisibility.value.currentRoute == selectedRoute
     MainTabPredictiveBackHandler(
         navController, mainTabs.transitionState, selectedRoute,
@@ -452,10 +456,7 @@ private fun AppMainTabLayer(
             .onSizeChanged { size ->
                 if (size.height > 0) contentHeightPx.intValue = size.height
             }
-            .offset {
-                val shift = mainTabNavigationMotion().tabLayerTransform.translationYFraction
-                IntOffset(x = 0, y = (shift * contentHeightPx.intValue).roundToInt())
-            }
+            .offset { returnMotion.offsetFor(contentHeightPx.intValue) }
             .graphicsLayer {
                 val tabLayerTransform = mainTabNavigationMotion().tabLayerTransform
                 scaleX = tabLayerTransform.scale

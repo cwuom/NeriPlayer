@@ -149,6 +149,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
@@ -167,6 +169,17 @@ internal fun LocalPlaylistDetailModernContent(
         val songKeys = remember(displayedSongs) {
             LazyListItemKeys<SongItem, String> { _, song -> song.stableKey() }
         }
+        val lastPlayed = rememberLastPlayedSong(tabSongs)
+        AutoScrollToLastPlayedOnce(
+            listState = reorderState.listState,
+            lastPlayed = lastPlayed,
+            songs = displayedSongs,
+            itemsBefore = resolveLocalPlaylistSongListIndex(0, metadataProcessingVisible),
+            scrollKey = playlistId,
+            searching = searchQuery.isNotBlank(),
+            locating = songSearch.locating,
+            refreshing = !tabSongsReady
+        )
         SideEffect {
             reorderState.updatePresentedOrder { key ->
                 val songIndex = displayedSongs.indexOfFirst { it.stableKey() == key }
@@ -524,7 +537,7 @@ internal fun LocalPlaylistDetailModernContent(
                                 rememberSongDownloaded(song, downloadPresenceVersion),
                             downloadPresenceVersion = downloadPresenceVersion,
                             isDragging = isDragging,
-                            sortHint = sortHint,
+                            hint = sortHint ?: lastPlayed?.hintFor(songKey),
                             lyric = songSearch.lyricOf(song),
                             modifier = Modifier.graphicsLayer {
                                 scaleX = rowScale

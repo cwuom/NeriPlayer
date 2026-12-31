@@ -20,6 +20,23 @@ struct LayoutTests {
         #expect(abs(layout.width * CGFloat(columns) + 20 * CGFloat(columns - 1) - room) < 0.01)
     }
 
+    /// iPad 横着拿时歌单分左右两栏；竖着、开着侧栏或者分屏时地方不够，手机横过来也太矮，都不分
+    @Test(arguments: [(1133.0, 744.0), (1210, 834), (1376, 1032), (1056, 1032)])
+    func playlistsSplitWhenThereIsRoom(width: CGFloat, height: CGFloat) throws {
+        guard case .split(let panel, let cover) = TrackListLayout(CGSize(width: width, height: height), isPad: true) else { throw NotSplit() }
+        #expect(panel >= 300 && panel <= 370 && width - panel >= 600)
+        // 封面两边各留 20，下面还放得下歌名、按钮和迷你播放器
+        #expect(cover <= panel - 40 && height - cover >= 400)
+    }
+
+    private struct NotSplit: Error {}
+
+    @Test(arguments: [(744.0, 1133.0, true), (1032, 1376, true), (813, 744, true), (956, 440, true), (890, 834, true), (402, 874, false), (375, 1032, false)])
+    func playlistsStayInOneColumn(width: CGFloat, height: CGFloat, isWide: Bool) {
+        #expect(TrackListLayout(CGSize(width: width, height: height), isPad: true) == (isWide ? .wide : .narrow))
+        #expect(TrackListLayout(CGSize(width: 951, height: 669), isPad: false) == .wide, "展开的折叠屏 iPhone")
+    }
+
     /// 撤销移除时回到原来的位置，这期间新加的、换过先后的都留着
     @Test func removedItemsComeBackWhereTheyWere() {
         let before = ["a", "b", "c", "d"]

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
@@ -33,6 +34,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
+import moe.ouom.neriplayer.testing.emptyPlayHistory
 import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
@@ -66,6 +68,7 @@ class LocalPlaylistLyricSearchTest {
     @Before
     fun preparePlaylist() {
         startTestContainer(application)
+        emptyPlayHistory()
         LocalMediaHostAccess.bind(
             downloads = AndroidLocalMediaDownloads, covers = AndroidLocalMediaCovers, crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
         )
@@ -79,7 +82,10 @@ class LocalPlaylistLyricSearchTest {
     }
 
     @After
-    fun clearViewModel() = compose.runOnIdle { owner.viewModelStore.clear() }
+    fun clearViewModel() {
+        compose.runOnIdle { owner.viewModelStore.clear() }
+        emptyPlayHistory()
+    }
 
     @Test
     fun `a line of lyrics finds the song and the whole playlist is played from it`() {
@@ -100,6 +106,8 @@ class LocalPlaylistLyricSearchTest {
         val target = playlist.songs.first { it.name == "Song 41" }
         val hit = LyricHit(target, emptyList(), LyricExcerpt("Paper boats drift past 41", 6, 11))
         locator.locate(LyricPlace(playlist.name, LyricPlace.LOCAL, playlist.id), hit)
+        // 打开歌单时本来会滚到上次放的那首
+        AppContainer.playHistoryRepo.record(playlist.songs.first { it.name == "Song 20" })
 
         show(locator)
 
@@ -108,6 +116,7 @@ class LocalPlaylistLyricSearchTest {
         compose.waitForIdle()
         assertTrue(isShown("Song 41"))
         assertFalse(isShown("Song 1"))
+        assertFalse(isShown("Song 20"))
         assertFalse(isShown("Song 80"))
     }
 

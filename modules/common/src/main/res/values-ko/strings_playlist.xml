@@ -57,4 +57,5 @@
     <plurals name="playlist_meta_song_count">
         <item quantity="other">%d곡</item>
     </plurals>
+    <string name="playlist_last_played">마지막 재생</string>
 </resources>
