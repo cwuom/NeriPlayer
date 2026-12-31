@@ -74,7 +74,7 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
     }
 
     private func place(_ file: ModelRecipe.Source) -> URL { folder.appending(path: file.name) }
-    /// 正在装的时候才有这个文件
+    /// 正在装，或者没装成、下载的还留着的时候才有这个文件
     private var unfinished: URL { folder.appending(path: "unfinished") }
     var isDownloaded: Bool { !package.files.isEmpty && missing.isEmpty }
     private var missing: [ModelRecipe.Source] { package.files.filter { !FileManager.default.fileExists(atPath: place($0).path) } }
@@ -82,7 +82,7 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
     /// 上次没下完或没拼完的，接着来
     func resume() {
         guard model == nil, !package.files.isEmpty, FileManager.default.fileExists(atPath: folder.path) else { return }
-        // 上次装到一半应用就没了。人声分离要让手机满负荷跑好几分钟，不能每次打开都重来一遍，等用户自己点
+        // 上次装到一半应用就没了，或者没装成。人声分离要让手机满负荷跑好几分钟，不能每次打开都重来一遍，等用户自己点
         if missing.isEmpty { return FileManager.default.fileExists(atPath: unfinished.path) ? () : assemble() }
         Task {
             let running = await transfer.running(in: folder)
@@ -172,8 +172,8 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
                 let made: Model
                 if let known = load(folder) { made = known } else {
                     try Data().write(to: unfinished)
-                    defer { try? FileManager.default.removeItem(at: unfinished) }
                     made = try await build(folder)
+                    try? FileManager.default.removeItem(at: unfinished)
                 }
                 guard !Task.isCancelled else { return }
                 package.files.forEach { try? FileManager.default.removeItem(at: place($0)) }
@@ -181,11 +181,14 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
                 state = .ready
                 measure()
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: unfinished)
+                    return
+                }
                 AppLog.app.error("model setup failed: \(errorTrail(error), privacy: .public)")
                 let trouble = error as? ModelRecipe.Trouble
                 // 太慢不是文件的错，留着也没用；坏了的更不能留
-                if trouble == .tooSlow || trouble == .damaged { package.files.forEach { try? FileManager.default.removeItem(at: place($0)) } }
+                if trouble == .tooSlow || trouble == .damaged { (package.files.map(place) + [unfinished]).forEach { try? FileManager.default.removeItem(at: $0) } }
                 switch trouble {
                 case .tooSlow: state = .failed(.tooSlow)
                 case .damaged: state = .failed(.damaged)
