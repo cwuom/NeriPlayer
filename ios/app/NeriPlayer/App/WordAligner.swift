@@ -64,6 +64,8 @@ final class WordAligner {
     }
 
     private struct Skip: Error { var reason: Reason }
+    /// 没算出来，多半是当时内存不够。和对不上不一样，以后还要再试
+    private struct Unfinished: Error {}
 
     init(core: MusicCore, player: PlayerModel, settings: AppSettings, lyrics: LyricsModel, cache: StreamCache, wakeup: Wakeup, sound: @escaping (Song) -> PlayingSound?) {
         self.core = core
@@ -365,7 +367,7 @@ final class WordAligner {
         // 本地的歌放的时候已经对过，结果存在文件自己的名字下
         if recording != song.key, try await timings.stored(request: request, song: own, model: files.revision) != nil { return }
         let heard = try await listener.hear(source, song: own, seconds: seconds, files: files) { _ in }
-        _ = try await timings.align(request: request, plan: plan, heard: heard, song: recording, model: files.revision)
+        guard try await timings.align(request: request, plan: plan, heard: heard, song: recording, model: files.revision) != nil else { throw Unfinished() }
     }
 }
 
