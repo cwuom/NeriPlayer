@@ -17,7 +17,7 @@
 - **Method.** Both versions are in git, so whether a check became weaker can be computed. Within seconds, the text check compares the tests, limits, workflows and stored types of two versions. The crosswise runs bring new tests to the old code and old tests to the new code. The title of the PR decides what has to be shown, and the PR cannot edit the script that judges it.
 - **What it found.** Of 610 merged changes, 10 really lack a check that they should have, hidden in diffs of hundreds or thousands of lines. Of 262 fixes with tests, 208 have a test that shows the problem in the title: 160 on the old code, 48 after the fix is taken out of the new code.
 - **What it stops.** In two sets that nobody had opened before, 1.1.0 stops 54 of 90 shortcuts (60%; 1.0.0: 29%) and 9 of 55 honest changes.
-- **Where it stands.** Of the newest 300 changes in each repository, 28 (Android) and 59 (desktop) need a look from a person. The two new rules about old data stopped none of 1,302 changes by mistake.
+- **Where it stands.** Of the newest 300 changes in each repository, 37 (Android) and 61 (desktop) need a look from a person. The two new rules about old data stopped none of 1,302 changes by mistake.
 - **What is left for a person.** Look at what is red, and work through the list on a real phone.
 
 ## 1. The problem
@@ -770,6 +770,8 @@ Section 6.1 used the general rules. In practice each repository has a `neriguard
 | NeriPlayer, changes that need a decision | 29 | 28 |
 | NeriPlayer-Desktop, changes that need a decision | 96 | 59 |
 | NeriPlayer-Desktop, findings that need a decision | 454 | 124 |
+
+Later that day, new lines that delete or overwrite something began to turn the check red (`data-at-risk`). On the 300 changes that were newest by then, those that need a decision rose from 26 to 37 in NeriPlayer and from 59 to 61 in NeriPlayer-Desktop. The 26 differs from the 28 in the table because these 300 changes are a few commits newer.
 
 Most of what is gone in the desktop project had one cause. Its regression scripts have a test runner of their own that compiles a component, mounts it and runs it. That used to be taken for a search in the source or for a test without assertions. Of the remaining 59, 29 are fixes without a test.
 
