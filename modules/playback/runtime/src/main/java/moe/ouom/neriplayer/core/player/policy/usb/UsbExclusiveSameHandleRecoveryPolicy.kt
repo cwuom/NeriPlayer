@@ -133,7 +133,7 @@ internal class UsbExclusiveSameHandleRecoveryPolicy(
         if (feedbackMode != UsbExclusiveFeedbackMode.Disabled) return false
         val endpointSyncType = syncType ?: return false
         return when (endpointSyncType.trim().lowercase()) {
-            "adaptive", "synchronous" -> true
+            "adaptive", "synchronous", "asynchronous" -> true
             else -> false
         }
     }

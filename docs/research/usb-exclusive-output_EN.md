@@ -195,13 +195,17 @@ The driver first requires an exact match of channel count, valid bits, subslot b
 
 1. An isochronous OUT endpoint with data usage exists.
 2. The endpoint capacity suffices, i.e. $\lceil f_s / N \rceil \cdot b \le P_{max}$, where $f_s$ is the sample rate, $b$ the number of bytes per frame (channels × subslot bytes), and $P_{max}$ the endpoint's maximum packet size rounded down to whole frames.
-3. The synchronisation type is supported. Adaptive and synchronous endpoints are accepted directly; an asynchronous endpoint requires a valid explicit feedback profile; an endpoint relying on implicit feedback is always rejected.
+3. The synchronisation type is supported. Adaptive and synchronous endpoints are accepted directly; an asynchronous endpoint requires a valid explicit feedback profile, with the single exception of UAC1 devices that have no feedback endpoint (see below); an endpoint relying on implicit feedback is always rejected.
 
 The interval count follows from the bus speed and `bInterval`, which is first clamped to the range 1 to 16:
 
 $$N = \frac{N_0}{2^{bInterval-1}},\qquad N_0 = \begin{cases}8000 & \text{high speed and above}\cr 1000 & \text{full speed, low speed or unknown}\end{cases}$$
 
-A feedback endpoint must satisfy three conditions together: IN direction, isochronous transfer and feedback usage. Older UAC1 descriptors leave the usage field empty and give the feedback endpoint address only in `bSynchAddress` of the data endpoint; this form is accepted as well. Exactly one endpoint must match; zero or several matches lead to rejection, since the wrong feedback endpoint would yield a meaningless rate. A feedback profile additionally requires a definite full or high speed; at unknown speed or SuperSpeed, asynchronous endpoints are rejected for the reason given in section 4.9. The selection procedure is given in the following pseudocode.
+A feedback endpoint must satisfy three conditions together: IN direction, isochronous transfer and feedback usage. Older UAC1 descriptors leave the usage field empty and give the feedback endpoint address only in `bSynchAddress` of the data endpoint; this form is accepted as well. Exactly one endpoint must match; zero or several matches lead to rejection, since the wrong feedback endpoint would yield a meaningless rate. A feedback profile additionally requires a definite full or high speed; at unknown speed or SuperSpeed, asynchronous endpoints are rejected for the reason given in section 4.9.
+
+Some UAC1 DACs mark the data endpoint as asynchronous but leave `bSynchAddress` empty and have no isochronous IN endpoint in the same alternate setting, so the host cannot learn their actual rate. Linux snd-usb-audio sets up no sync endpoint for such devices and sends at the nominal rate; this driver does the same and uses the scheduling without feedback of section 4.5 ([#1391](https://github.com/cwuom/NeriPlayer/issues/1391)). If the device really runs from its own crystal, the deviation cannot be corrected and long playback may show an occasional gap, as it would with system output. If the alternate setting contains an isochronous IN endpoint of unclear usage, that endpoint may be an unlabelled feedback endpoint and the candidate is still rejected. The exception does not apply to UAC2, where the playback interface alone cannot rule out implicit feedback.
+
+The selection procedure is given in the following pseudocode.
 
 ```text
 select_alternate(configuration descriptor, target format):
