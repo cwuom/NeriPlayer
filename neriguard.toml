@@ -52,9 +52,16 @@ types = [
     "modules/platform/src/main/**/bilibili/skip/*.kt", "modules/mod/src/main/**/store/*.kt", "modules/mod/src/main/**/manifest/*.kt",
     "ios/core/src/*Main/**.kt", "ios/app/NeriPlayer/App/*.swift", "ios/app/NeriPlayer/Library/*.swift", "ios/app/NeriPlayer/Support/*.swift",
     "ios/app/NeriPlayer/Audio/LoudnessMemory.swift", "ios/app/NeriPlayer/Audio/SoundSettings.swift", "ios/app/NeriPlayer/Audio/StreamCache.swift",
-    "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift",
+    "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift", "ios/sync/src/*Main/**/store/**.kt", "modules/mod/src/main/**/source/LikeSync.kt",
 ]
 frozen = ["modules/database/schemas/**/*.json"]
+# 这些类由 Gson 直接按字段读取：只要有一个字段没有默认值，旧文件里缺的字段就是 null 或 0，写了默认值也没用
+reflected = [
+    "modules/model/**/data/model/SongItem.kt", "modules/model/**/data/model/NeteaseArtistSummary.kt", "modules/model/**/extension/ModSongInfo.kt", "modules/model/**/music/MusicPlatform.kt",
+    "modules/model/**/history/PlayedEntry.kt", "modules/model/**/lyrics/LyricSyncPersistence.kt", "modules/model/**/playback/PersistedPlayerState.kt",
+    "modules/model/**/playlist/*Playlist.kt", "modules/model/**/stats/*.kt", "modules/model/**/traffic/TrafficStatsModels.kt", "modules/model/**/cache/**.kt",
+    "modules/model/**/youtube/music/YouTubeContentLabel.kt", "modules/local/**/playlist/history/LocalPlaylistHistoryModels.kt", "modules/sync/**/remote/WebDavArchiveGcJournal.kt",
+]
 # 这些设置由 SettingsCoder 读取，缺的字段先用默认值补上。它不进到数组里面，所以带预设列表的 SoundSettings.swift 不在这里
 filled = ["ios/app/NeriPlayer/App/*.swift", "ios/app/NeriPlayer/Support/NetworkRoute.swift", "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift"]
 
