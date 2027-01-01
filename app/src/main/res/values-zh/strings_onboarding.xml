@@ -236,16 +236,16 @@
     <string name="disclaimer_section4_bullet6">自动检查更新默认关闭；开启后应用会在启动时从 GitHub 读取版本信息。手动检查或你选择更新时同样只访问 GitHub，不会上传设备或账号数据。</string>
     <string name="onboarding_action_skip">跳过</string>
     <string name="onboarding_chapter_ai">AI</string>
-    <string name="onboarding_ai_title">让手机听懂歌</string>
-    <string name="onboarding_ai_desc">逐字歌词和人声分离都在本机运行，歌不会上传</string>
+    <string name="onboarding_ai_title">歌词和人声</string>
+    <string name="onboarding_ai_desc">在本机运行，歌曲不上传</string>
     <string name="onboarding_ai_demo_line">晚风吹过安静的街</string>
-    <string name="onboarding_ai_vocal_desc">把人声调小或关掉，跟着伴奏唱</string>
-    <string name="onboarding_ai_hint">下载在后台进行，不用在这里等。以后在「设置 - AI 功能」里开关或删除</string>
+    <string name="onboarding_ai_vocal_desc">调小或关掉人声，跟着唱</string>
+    <string name="onboarding_ai_hint">后台下载，可在「设置 - AI 功能」里管理</string>
     <string name="onboarding_ai_downloading_title">模型还在下载</string>
-    <string name="onboarding_ai_downloading_desc">进入应用后会继续，下载好就能用</string>
-    <string name="onboarding_prepare_title">提前准备好歌曲</string>
-    <string name="onboarding_prepare_desc">先下载好、算好，播放时不用等</string>
+    <string name="onboarding_ai_downloading_desc">进入应用后继续下载</string>
+    <string name="onboarding_prepare_title">提前处理歌曲</string>
+    <string name="onboarding_prepare_desc">播放时不用等</string>
     <string name="onboarding_prepare_space_ample">还有 %1$s 空间，推荐开启</string>
-    <string name="onboarding_prepare_space_low">剩余 %1$s，不足 %2$d GB 时不会自动下载</string>
-    <string name="onboarding_prepare_auto_desc">充电并连接 Wi-Fi 时自动分析情绪，开着逐字歌词和空间音频时也会提前算好。几乎不占空间。</string>
+    <string name="onboarding_prepare_space_low">剩余 %1$s，不足 %2$d GB 时不自动下载</string>
+    <string name="onboarding_prepare_auto_desc">充电并连上 Wi-Fi 时进行，几乎不占空间</string>
 </resources>

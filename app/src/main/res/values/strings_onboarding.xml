@@ -237,18 +237,18 @@
     <string name="disclaimer_section4_bullet6">Automatic update checks are off by default. When on, the app reads version info from GitHub at launch. Manual checks and updates you choose also contact only GitHub, and no device or account data is uploaded.</string>
     <string name="onboarding_action_skip">Skip</string>
     <string name="onboarding_chapter_ai">AI</string>
-    <string name="onboarding_ai_title">Let your phone listen</string>
-    <string name="onboarding_ai_desc">Word-by-word lyrics and vocal separation, all on this device</string>
+    <string name="onboarding_ai_title">Lyrics and vocals</string>
+    <string name="onboarding_ai_desc">Runs on this device. Nothing is uploaded.</string>
     <string name="onboarding_ai_demo_line">Night wind down a quiet street</string>
     <string name="onboarding_ai_vocal_desc">Turn the vocals down or off and sing along</string>
-    <string name="onboarding_ai_hint">Downloads continue in the background. Manage them in Settings → AI features.</string>
+    <string name="onboarding_ai_hint">Downloads in the background. Manage in Settings → AI features.</string>
     <string name="onboarding_ai_downloading_title">Still downloading</string>
     <string name="onboarding_ai_downloading_desc">Continues in the background</string>
-    <string name="onboarding_prepare_title">Get songs ready ahead</string>
-    <string name="onboarding_prepare_desc">Downloaded and worked out before you play</string>
+    <string name="onboarding_prepare_title">Prepare songs ahead</string>
+    <string name="onboarding_prepare_desc">No waiting when you play</string>
     <string name="onboarding_prepare_space_ample">%1$s free. Recommended.</string>
     <string name="onboarding_prepare_space_low">%1$s free. Automatic downloads need at least %2$d GB.</string>
-    <string name="onboarding_prepare_auto_desc">Works out the mood of your songs while charging on Wi-Fi, plus word-by-word lyrics and spatial audio if they are on. Takes almost no space.</string>
+    <string name="onboarding_prepare_auto_desc">While charging on Wi-Fi. Takes almost no space.</string>
     <string name="onboarding_style_material" translatable="false">Material You</string>
     <string name="onboarding_lyrics_scale_glyph" translatable="false">Aa</string>
     <string name="disclaimer_section_number" translatable="false">%1$02d</string>
