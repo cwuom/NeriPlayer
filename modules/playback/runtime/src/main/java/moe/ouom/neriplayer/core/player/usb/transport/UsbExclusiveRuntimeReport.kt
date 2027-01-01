@@ -129,8 +129,8 @@ internal fun String.usbRuntimeMetrics(): UsbExclusiveRuntimeMetrics {
         default = UsbExclusiveFeedbackMode.Disabled,
         required = reportVersion >= 2
     )
-    val asyncFeedbackReport = feedbackMode != UsbExclusiveFeedbackMode.Disabled ||
-        field("syncType").isAsynchronousUsbSyncType()
+    // 有些 UAC1 DAC 自称异步却没有反馈端点，所以只看反馈模式，不看 syncType
+    val asyncFeedbackReport = feedbackMode != UsbExclusiveFeedbackMode.Disabled
     val feedbackState = enumField(
         key = "feedbackState",
         values = UsbExclusiveFeedbackState.entries.toTypedArray(),

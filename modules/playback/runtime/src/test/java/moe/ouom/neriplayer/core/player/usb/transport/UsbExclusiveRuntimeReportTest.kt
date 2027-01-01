@@ -198,6 +198,19 @@ class UsbExclusiveRuntimeReportTest {
     }
 
     @Test
+    fun `v2 async endpoint without feedback is a healthy report`() {
+        val metrics = validDisabledV2Report()
+            .replace("syncType=adaptive", "syncType=asynchronous feedback=none")
+            .replace("feedbackMode=disabled", "feedbackMode=disabled feedbackEndpoint=none")
+            .usbRuntimeMetrics()
+
+        assertTrue(metrics.reportInvalidReason, metrics.reportValid)
+        assertEquals(UsbExclusiveErrorCode.None, metrics.errorCode)
+        assertTrue(metrics.hasHealthyTransport)
+        assertTrue(metrics.canReuseNativePlayerSession)
+    }
+
+    @Test
     fun `v2 acquiring report stays nonfatal but not yet reusable`() {
         val metrics = buildString {
             append("reportVersion=2 source=player_pcm syncType=async ")
