@@ -111,6 +111,17 @@ struct HeldWordTests {
         #expect(luma(try picture(["dear "], at: 11_200)).values == luma(over).values)
     }
 
+    /// 一个音节折成两排时，第二排要等第一排唱完
+    @Test(arguments: ["wonderful", "今夜月色真美"]) @MainActor func aSyllableOnTwoRowsLightsUpInOrder(_ text: String) throws {
+        func brightest(at time: Double) throws -> (top: UInt8, bottom: UInt8) {
+            let values = luma(try picture([text], at: time, width: 100)).values
+            return (values[..<(values.count / 2)].max() ?? 0, values[(values.count / 2)...].max() ?? 0)
+        }
+        let early = try brightest(at: 10_420), over = try brightest(at: 20_000)
+        #expect(early.top > 200 && early.bottom < 120, "\(early)")
+        #expect(early.bottom > 60 && over.bottom > 200, "\(early) \(over)")
+    }
+
     @Test @MainActor func nothingLeavesTheEdgeOfTheLine() throws {
         for time in stride(from: 10_000.0, through: 18_400, by: 400) {
             let (values, width) = luma(try picture(["dear", "運", "命", "は", "不", "条", "理"], at: time))

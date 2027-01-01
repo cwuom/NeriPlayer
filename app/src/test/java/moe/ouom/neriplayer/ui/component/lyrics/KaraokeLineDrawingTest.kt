@@ -144,8 +144,10 @@ class KaraokeLineDrawingTest {
         }
 
         // 行首在 16dp 处，左边留给光晕和轻微放大的只有几个像素
-        val ink = (held.first().start..held.last().end step 200).associateWith { picture(it).inkLeftOf(4, 160) }
+        val pictures = (held.first().start..held.last().end step 200).associateWith(::picture)
+        val ink = pictures.mapValues { it.value.inkLeftOf(4, 160) }
         assertEquals("$ink", 0, ink.values.max())
+        assertTrue("the line itself is drawn", pictures.values.all { it.inkLeftOf(200, 160) > 100 })
     }
 
     /** 时间不一定是 Compose 认得的状态。别的原因要重画时，画的得是现在，不是第一次记下的时间 */

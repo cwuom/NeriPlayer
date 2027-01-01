@@ -494,7 +494,7 @@ private struct SungText: View {
 /// 两份文字要给一样的宽度，折行才会一样
 private func aligned(_ text: some View) -> some View { text.frame(maxWidth: .infinity, alignment: .topLeading) }
 
-nonisolated struct WordTime: TextAttribute {
+nonisolated struct WordTime: TextAttribute, Hashable {
     let start: Double
     let end: Double
     var held: HeldWord?
@@ -523,6 +523,7 @@ nonisolated struct WordHighlighter: TextRenderer {
     }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let letters = letters(in: layout)
         for line in layout {
             let spans = spans(of: line)
             for run in line {
@@ -530,21 +531,56 @@ nonisolated struct WordHighlighter: TextRenderer {
                     context.draw(run)
                     continue
                 }
+                let piece = Piece(run, of: letters[word])
                 if let held = word.held, let span = spans[held.id] {
-                    draw(run, word, held, span, in: context)
+                    draw(run, word, piece, held, span, in: context)
                 } else {
-                    draw(run, word, in: context)
+                    draw(run, word, piece, in: context)
                 }
             }
         }
     }
 
-    private func progress(_ word: WordTime) -> Double { min(1, max(0, (time - word.start) / max(1, word.end - word.start))) }
+    // MARK: 折成两排的音节
 
-    private func draw(_ run: Text.Layout.Run, _ word: WordTime, in context: GraphicsContext) {
+    private typealias Letters = ClosedRange<Text.Layout.CharacterIndex>
+
+    /// 每个音节从第几个字到第几个字。只有一排时不会断开，不用算
+    private func letters(in layout: Text.Layout) -> [WordTime: Letters] {
+        guard layout.count > 1 else { return [:] }
+        var letters: [WordTime: Letters] = [:]
+        for run in layout.joined() {
+            guard let word = run[WordTime.self], let first = run.characterIndices.min(), let last = run.characterIndices.max() else { continue }
+            let known = letters[word] ?? first...last
+            letters[word] = min(known.lowerBound, first)...max(known.upperBound, last)
+        }
+        return letters
+    }
+
+    /// 一个音节折成两排后的其中一段。前面那段唱完才轮到后面，不能两排一起亮
+    private struct Piece {
+        var lettersBefore = 0
+        var start = 0.0
+        var length = 1.0
+
+        init(_ run: Text.Layout.Run, of syllable: Letters?) {
+            guard let syllable, let first = run.characterIndices.min(), let last = run.characterIndices.max() else { return }
+            let count = Double(syllable.lowerBound.distance(to: syllable.upperBound) + 1)
+            lettersBefore = syllable.lowerBound.distance(to: first)
+            start = Double(lettersBefore) / count
+            length = Double(first.distance(to: last) + 1) / count
+        }
+    }
+
+    private func progress(_ word: WordTime, _ piece: Piece) -> Double {
+        let sung = (time - word.start) / max(1, word.end - word.start)
+        return min(1, max(0, (sung - piece.start) / piece.length))
+    }
+
+    private func draw(_ run: Text.Layout.Run, _ word: WordTime, _ piece: Piece, in context: GraphicsContext) {
         var layer = context
         layer.translateBy(x: 0, y: -Self.lift * rise(of: word))
-        light(run, progress(word), in: layer) { layer, _ in layer.draw(run) }
+        light(run, progress(word, piece), in: layer) { layer, _ in layer.draw(run) }
     }
 
     /// 暗的一份垫在下面，亮的一份按进度从左往右露出来
@@ -583,12 +619,12 @@ nonisolated struct WordHighlighter: TextRenderer {
         return spans
     }
 
-    private func draw(_ run: Text.Layout.Run, _ word: WordTime, _ held: HeldWord, _ span: CGRect, in context: GraphicsContext) {
+    private func draw(_ run: Text.Layout.Run, _ word: WordTime, _ piece: Piece, _ held: HeldWord, _ span: CGRect, in context: GraphicsContext) {
         let factor = HeldWord.swellFactor(width: span.width, peak: held.swellPeak, maximum: span.height * 0.2)
         let perGlyph = Double(run.characterIndices.count) / Double(max(1, run.count))
-        light(run, progress(word), in: context) { layer, isLit in
+        light(run, progress(word, piece), in: context) { layer, isLit in
             for (index, glyph) in run.enumerated() {
-                let motion = held.motion(of: Double(held.offset) + Double(index) * perGlyph, at: time)
+                let motion = held.motion(of: Double(held.offset + piece.lettersBefore) + Double(index) * perGlyph, at: time)
                 var place = layer
                 let scale = 1 + motion.swell * factor
                 place.translateBy(x: span.midX, y: span.maxY)

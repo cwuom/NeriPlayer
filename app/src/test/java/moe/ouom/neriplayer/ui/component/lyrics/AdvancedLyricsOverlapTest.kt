@@ -114,9 +114,11 @@ class AdvancedLyricsOverlapTest {
     @Test
     fun `jumping over several lines never covers a line`() {
         show(startMs = 0L)
-        val jumps = listOf(5, 10, 6, 14, 20, 12, 3).flatMap { line -> List(JUMP_FRAMES) { line * LINE_MS + 8L } }
-        val overlap = worstOverlapWhile(jumps)
-        assertTrue("rows overlap by $overlap", overlap <= EMPTY_EDGES)
+        for (line in listOf(5, 10, 6, 14, 20, 12, 3)) {
+            val overlap = worstOverlapWhile(List(JUMP_FRAMES) { line * LINE_MS + 8L })
+            assertTrue("rows overlap by $overlap", overlap <= EMPTY_EDGES)
+            assertTrue("line $line and its neighbours are on the screen", line in rowsBefore && rows().size > 2)
+        }
     }
 
     @Test
