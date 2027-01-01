@@ -59,7 +59,7 @@
 | [HyperCeiler](https://github.com/ReChronoRain/HyperCeiler) | 播放页初版流体背景着色器的参考 | AGPL-3.0 |
 | [accompanist-lyrics-core](https://github.com/6xingyv/accompanist-lyrics-core)、[accompanist-lyrics-ui](https://github.com/6xingyv/accompanist-lyrics-ui) | 歌词解析与显示（子模块，使用维护者的分支） | Apache-2.0 |
 | [ejs](https://github.com/yt-dlp/ejs) 及其打包的 meriyah 等库 | YouTube 播放地址求解 | Unlicense；打包的库见文件头 |
-| [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | 模型推理，原生库按需下载。默认包为 Maven Central 原件；不支持 LSE 的 ARM64 设备使用[兼容包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)，其 `libexecutorch.so` 由 v1.5.1 加上游修复 [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) 以 NDK r28c 构建，关闭 SME 与 SME2，包内附构建脚本与许可文件；有 SME、没有 SME2 的设备使用[加速包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip)，由 v1.5.1 修改 XNNPACK 后以 NDK r30 构建，包内附补丁（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） | BSD-3-Clause |
+| [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | 模型推理，原生库按需下载。默认包为 Maven Central 原件；不支持 LSE 的 ARM64 设备使用[兼容包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v5/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)，其 `libexecutorch.so` 由 v1.5.1 加上游修复 [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) 以 NDK r28c 构建，关闭 SME 与 SME2，包内附构建脚本与许可文件；有 SME、没有 SME2 的设备使用[加速包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v5/nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip)，由 v1.5.1 修改 XNNPACK 后以 NDK r30 构建，包内附补丁（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） | BSD-3-Clause |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp)（ggml Hexagon 与 OpenCL 后端） | NPU 与 GPU 运行库，按需下载 | MIT |
 | [OpenCL-Headers](https://github.com/KhronosGroup/OpenCL-Headers) | 编译 GPU 运行库时使用；驱动由手机自带，不随应用分发 | Apache-2.0 |
 | [fbjni](https://github.com/facebookincubator/fbjni)、[nativeloader](https://github.com/facebook/soloader) | ExecuTorch 的依赖 | Apache-2.0 |
@@ -89,10 +89,11 @@
 
 | 文件 | 发布页 | 来历 | 训练数据 | 使用条件 |
 |---|---|---|---|---|
-| `nvs-m-v1.pte` | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)，v2 至 v4 沿用 | 从零训练，教师为 Mel-Band RoFormer Duality | FMA 中允许商用和演绎的 10,756 首，646 小时 | 仅限非商业用途 |
+| `nvs-m-v1.pte` | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)，v2 至 v5 沿用 | 从零训练，教师为 Mel-Band RoFormer Duality | FMA 中允许商用和演绎的 10,756 首，646 小时 | 仅限非商业用途 |
 | `nvs-p-v1.pte` | [`vocal-separation-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2) | musetric 剪枝模型的等价改写，没有再训练 | 沿用上游；更早的上游没有说明训练数据 | Apache-2.0 |
 | `nvs-p-v4.pte`、`nvs-p-v4-f16.gguf` | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) | 在上述模型上微调，再与原权重各半平均 | 同一批 FMA 曲目（CC0、公有领域、CC BY、CC BY-SA）和 MUSDB18-HQ 训练部分 | NOTICE 标 Apache-2.0，并因 MUSDB18-HQ 限定非商用 |
 | `nvs-p-v5.pte`、`nvs-p-v5-f16.gguf` | [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) | 从 musetric 剪枝模型重新微调，未使用 `nvs-p-v4` 的权重 | FMA 中 CC0 / 公有领域 / CC BY 的 8,014 首、MUSDB18-HQ 训练部分、GTSinger、M4Singer | CC BY-NC-SA 4.0 |
+| `nvs-m-v1-f16.gguf` | `vocal-separation-v5` | 权重与 `nvs-m-v1.pte` 相同，改存为 16 位浮点，供 NPU 和 GPU 使用 | 与 `nvs-m-v1.pte` 相同 | 仅限非商业用途 |
 | `nla-t-v1.pte`、`nla-t-v2.pte` | [`lyric-alignment-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) | 本项目训练，真实歌曲的目标由 ZIPA 生成 | GTSinger、M4Singer、FMA 中 CC0 / 公有领域 / CC BY 的 8,289 首 | CC BY-NC-SA 4.0 |
 | `nla-pron-v1.bin` | 同上 | 由现成词典整理 | pypinyin、pinyin-data、CMUdict、UniDic | 各来源许可 |
 | `nla-t-v3.pte` | [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) | 权重与 `nla-t-v2` 相同，导出时多输出一列“是否有人在唱” | 与 `nla-t-v2` 相同 | CC BY-NC-SA 4.0 |
@@ -101,6 +102,7 @@
 | `nvs-npu-2-v*.zip`、`nvs-npu-3-v*.zip` | `vocal-separation-v3`、`vocal-separation-v4` | 由 llama.cpp 源码（提交 `3c7ab9a`）编译并修改，使用高通 Hexagon SDK 6.7 编译器 | — | llama.cpp 部分为 MIT；SDK 工具受高通条款约束 |
 | `nvs-gpu-1-arm64-v8a.zip` | `vocal-separation-v4` | 由同一份 llama.cpp 源码编译，修改了 OpenCL 后端；不含高通的文件 | — | llama.cpp 部分为 MIT |
 | `nvs-mtk-1-arm64-v8a.zip` | `vocal-separation-v4` | 由本项目的代码和 llama.cpp 的 ggml 编译，调用手机自带的 Neuron Adapter；不含联发科的文件 | — | llama.cpp 部分为 MIT |
+| `nvs-npu-4-v*.zip`、`nvs-gpu-2-arm64-v8a.zip`、`nvs-mtk-2-arm64-v8a.zip` | `vocal-separation-v5` | 来历与上面三行相同，增加标准模型 | — | 同上 |
 
 两类模型使用的 FMA 曲目都有逐首署名表，随发布页提供：`nvs-p-v4-training-data.csv`、`nvs-p-v5-training-data.csv`、`nla-t-v2-training-data.csv` 和 `nla-v3-training-data.csv`，最后一份还列出所用的 MUSDB18 曲目。对齐模型的完整署名见第 3 版的 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)。
 

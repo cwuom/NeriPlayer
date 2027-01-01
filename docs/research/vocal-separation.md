@@ -6,13 +6,13 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | 1.3，2026-12-29：加入天玑 NPU；1.2 版（2026-12-29）加入 GPU 模式及其真机测量；1.1 版（2026-12-22）加入 `nvs-p-v5` 的训练与评测；1.0 版发布于 2026-12-21 |
+| 文档版本 | 1.4，2027-01-01：标准模型也可使用 NPU 和 GPU；1.3 版（2026-12-29）加入天玑 NPU；1.2 版（2026-12-29）加入 GPU 模式及其真机测量；1.1 版（2026-12-22）加入 `nvs-p-v5` 的训练与评测；1.0 版发布于 2026-12-21 |
 | 首次实现 | 首个提交写于 2026-12-17 04:47（UTC+8），同日 13:38 以 `f1d501204` 合并，[#973](https://github.com/cwuom/NeriPlayer/pull/973) |
-| 公开发布 | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)、[`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)、[`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3)、[`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
+| 公开发布 | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)、[`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)、[`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3)、[`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)、[`-v5`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5) |
 | 训练与评测代码 | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，GPL-3.0，版本 5.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)（所有版本：[10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)） |
 | 主要代码 | [`vocalsep/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/vocalsep)、[`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | 作者 | cwuom；极致模型的网络结构与剪枝来自 musetric，见第 5.4 节 |
-| 覆盖范围 | 标准模型 `nvs-m-v1`，极致模型 `nvs-p-v1`、`nvs-p-v4`、`nvs-p-v5`，NPU 运行库 `nvs-npu-2`、`nvs-npu-3`，天玑 NPU 运行库 `nvs-mtk-1`，GPU 运行库 `nvs-gpu-1`，ExecuTorch 1.5.1 运行库（Maven Central 原版、ARM64 兼容包与 SME 加速包）；应用代码以 master `24621b0b3` 为准，应用改用 `nvs-p-v5` 及新运行库的改动见 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071)（2026-12-22 合并） |
+| 覆盖范围 | 标准模型 `nvs-m-v1`，极致模型 `nvs-p-v1`、`nvs-p-v4`、`nvs-p-v5`，NPU 运行库 `nvs-npu-2` 至 `nvs-npu-4`，天玑 NPU 运行库 `nvs-mtk-1`、`nvs-mtk-2`，GPU 运行库 `nvs-gpu-1`、`nvs-gpu-2`，ExecuTorch 1.5.1 运行库（Maven Central 原版、ARM64 兼容包与 SME 加速包）；应用代码以 master `24621b0b3` 为准，应用改用 `nvs-p-v5` 及新运行库的改动见 [#1071](https://github.com/cwuom/NeriPlayer/pull/1071)（2026-12-22 合并） |
 
 ## 1. 摘要
 
@@ -1068,9 +1068,31 @@ llama.cpp 原来的 OpenCL 后端面向语言模型，直接用于本网络时�
 
 替身能证明运算换得正确、半精度足够，不能证明真实芯片支持全部运算，也不能说明编译时间、速度、内存和耗电。因此自动模式不使用它，只有用户主动选择 NPU 时才启用。已知的风险还有：在部分安卓 16 系统上，应用打开 NPU 设备会被系统拒绝（[LiteRT #7080](https://github.com/google-ai-edge/LiteRT/issues/7080)），此时改用 CPU。
 
+#### 标准模型的 NPU 与 GPU
+
+上面三种运行库最初只认极致模型的网络。标准模型是另一种结构：时间与频带两个方向的注意力之间夹着 8 个 3×3 的逐通道卷积，注意力的头宽为 48，窗口为 5.94 s。它的权重换成 16 位浮点后为 `nvs-m-v1-f16.gguf`，13.3 MB，三种运行库共用。为它补上的内容如下。
+
+- **GPU。** 原来的后端只接受几种固定的头宽，48 不在其中；快速矩阵乘把输入放进一张图像，宽度等于列数，而标准模型有 9 个乘法是 21,504 列，超过 OpenCL 保证的 16,384。现在头宽 48 可用，过宽的乘法分两段计算。逐通道卷积使用一个专门的内核，通道连续存放，一次算 4 个通道。
+- **骁龙 NPU。** 计算图不用改后端就能全部放上 NPU。首次使用时的核对原来只有 GPU 有，现在两者共用，因为 v73 和 v79 没有在真机上核对过。小型注意力的新内核仍只在 v81 上启用。
+- **天玑 NPU。** 增加逐通道卷积、减去平均值的归一化、每层权重不同的矩阵乘，以及不带缩放表的旋转位置编码。标准模型归一化之前的数值更大（峰值 439，极致模型为 263），所以第一遍先乘 1/16。第一次准备需要的存储和内存按权重大小估算，标准模型约为 20 MB 和 244 MB，极致模型约为 316 MB 和 900 MB。
+
+下表是与 PyTorch 32 位输出之差，三首歌各取一段。核对时极致模型的结果保持不变：天玑运行库换出的模型与修改前逐位相同。
+
+| 处理器 | 歌 0 | 歌 1 | 歌 2 | 说明 |
+|---|---:|---:|---:|---|
+| GPU 后端，通用内核 | −63.2 dB | −63.5 dB | −67.3 dB | 笔记本的 Intel UHD 核显，不经过 Adreno 专用的内核 |
+| 天玑运算的替身 | −57.5 dB | −57.0 dB | −61.1 dB | 每一步都舍入到 16 位浮点 |
+| 同上，把小于 $2^{-14}$ 的数当作 0 | −55.8 dB | −61.1 dB | −61.7 dB | 模拟部分 NPU 的行为 |
+
+真机上目前只有一次测量：2027-01-01 在充电的一加 15 上，用当时的 NPU 库连续计算 43 段（一首 4 分钟的歌）。与 PyTorch 之差为 −60.2 dB，占用内存 44 MB，中位数每段 119 ms（`nvs-npu-2` 的内核）和 180 ms（`nvs-npu-3` 的内核），但最慢的一段超过 460 ms，整首需要 8.6 s 和 9.5 s。慢段的原因没有查明，两组的先后次序也没有交换，因此不能说明哪一版更快。作为粗略的对照，CPU 单线程约为 10.6 s，4 线程约为 6.3 s，条件不同。**这次发布的三个新运行库还没有在手机上运行过**，GPU 上的速度、三种处理器的能耗都没有测量。
+
+首次使用时的核对用两个数判断：整体误差和最差的一小块。故意改坏标准模型的一处权重后，整体误差仍比声音低 54.4 dB，只看它会放行；最差的一块只低 18.9 dB，因此被拦下。
+
+**新旧运行库并存。** 标准模型需要新版运行库 `nvs-npu-4`、`nvs-gpu-2` 和 `nvs-mtk-2`。已经装好旧版的手机可以继续用它运行极致模型，不需要重新下载；只有选用标准模型时才下载新版，装好后删除旧版。应用更新后，同一个进程可能先后载入两版，因此新版使用不同的 Java 类名，DSP 上的库也改了名称，否则后载入的一版会得到先载入的那一个。
+
 ### 5.9 下载、处理器选择与回退
 
-极致模型有 CPU 和 NPU 两个版本，文件不同：CPU 版 109.2 MB，NPU 版 210.4 MB，另需约 2 MB 的 NPU 运行库。截至 2026-12-21，标准模型只有 CPU 版。早期须先安装 CPU 版才能安装 NPU 版，使用 NPU 的手机因此多下载约 109 MB 从不使用的文件。[#1039](https://github.com/cwuom/NeriPlayer/pull/1039) 合并后，安装任一版本即可使用，实现见 [`KaraokeAcceleratorChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeAcceleratorChoice.kt)、[`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) 和 [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt)。安装 CPU 版时下载的 ExecuTorch 运行库包按第 5.8 节的规则确定，所需下载量的估计也计入该包。
+极致模型有 CPU 和 NPU 两个版本，文件不同：CPU 版 109.2 MB，NPU 版 210.4 MB，另需约 2 MB 的 NPU 运行库。标准模型的 CPU 版为 26.6 MB，NPU 版为 13.3 MB，后者自 `vocal-separation-v5` 起提供。早期须先安装 CPU 版才能安装 NPU 版，使用 NPU 的手机因此多下载约 109 MB 从不使用的文件。[#1039](https://github.com/cwuom/NeriPlayer/pull/1039) 合并后，安装任一版本即可使用，实现见 [`KaraokeAcceleratorChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeAcceleratorChoice.kt)、[`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) 和 [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt)。安装 CPU 版时下载的 ExecuTorch 运行库包按第 5.8 节的规则确定，所需下载量的估计也计入该包。
 
 处理器有自动、NPU、GPU、CPU 四个选项，只显示手机支持的项目。自动与 NPU 的判断方式相同；选择 GPU 时，把下面规则中的 NPU 换成 GPU 即可。有两点不同：自动模式不使用 GPU 和天玑 NPU；没有选择它们时，即使只安装了它们用的文件也不会使用，须先下载 CPU 版。GPU 与天玑 NPU 运行库的名称、大小和校验值由应用自带，不在清单中，因为改动清单需要重新发布全部文件。
 
@@ -1619,8 +1641,9 @@ E47 与第 8.6 节的盲听从两个方向说明了同一点：SDR 更高的版�
 - 只测量了两部旗舰手机。中端机只有天玑 8100 上标准模型的一份用户反馈（见第 7.1 节），没有测量数据。能耗每项只有两轮，没有长时间使用的发热数据。
 - NPU 在一加 15 上无唤醒锁时 463 ms、持有唤醒锁时 572 ms 的差异原因未查明（第 8.4 节）。
 - 天玑 NPU 没有在任何天玑手机上运行过，真实芯片是否支持全部运算、编译时间、速度、内存和耗电都未知（第 5.8 节）。
-- GPU 模式只在一加 15（骁龙 8 Elite Gen 5）上测量过，没有在骁龙 8 Gen 1 等较旧的芯片上运行过（第 5.8 节）。
-- v73 和 v79 的 NPU 路径未在真机上核对；`nvs-npu-3` 的新内核只在一加 15（v81）上核对过。
+- 标准模型的新运行库（`nvs-npu-4`、`nvs-gpu-2`、`nvs-mtk-2`）没有在手机上运行过，只在电脑上核对过结果（第 5.8 节）。
+- GPU 模式只用极致模型在一加 15（骁龙 8 Elite Gen 5）上测量过，没有在骁龙 8 Gen 1 等较旧的芯片上运行过（第 5.8 节）。
+- v73 和 v79 的 NPU 路径未在真机上核对，首次使用时由应用自行核对；小型注意力的新内核只在一加 15（v81）上核对过，其他芯片不启用。
 - SME 加速包只在一加 15 上测试过，没有在具备 SME2 的手机上运行过。
 - 网速较慢时，凑满 7.7 s 输入可能需要更长时间，未经实测。
 - 换模型的实际耗时，以及 [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) 之后只装 NPU 版时的下载、回退和删除流程，未在手机上测试。
@@ -1644,7 +1667,7 @@ E47 与第 8.6 节的盲听从两个方向说明了同一点：SDR 更高的版�
 | 内容 | 是否公开 | 位置 |
 |---|---|---|
 | 应用代码，包括 STFT、调度和缓存 | 是 | 本仓库 |
-| 模型、运行库、校验值、NOTICE、FMA 曲目表 | 是 | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3)、[`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
+| 模型、运行库、校验值、NOTICE、FMA 曲目表 | 是 | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3)、[`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)、[`vocal-separation-v5`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5) |
 | ARM64 兼容运行库的构建脚本与指令检查脚本 | 是 | 兼容包内 |
 | 训练、数据准备、评测、导出脚本，NPU 计算图与内核、SME 打包函数的源码 | 是，GPL-3.0 | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
 | `nvs-p-v5` 的逐首结果、逐阶段测量、训练日志、曲目与片段清单、盲听选择 | 是 | 同上，`repro/` |
@@ -1691,6 +1714,7 @@ E47 与第 8.6 节的盲听从两个方向说明了同一点：SDR 更高的版�
 | 2026-12-22 | 训练、评测、导出和运行库代码公开（[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)），版本 5.0.0 存档于 Zenodo |
 | 2026-12-29 | 加入 GPU 模式和运行库 `nvs-gpu-1`，以及在一加 15 上的速度、内存、能耗和界面流畅度（#1322） |
 | 2026-12-29 | 加入天玑 NPU 和运行库 `nvs-mtk-1`（#1327） |
+| 2027-01-01 | 标准模型可使用 NPU、GPU 和天玑 NPU，运行库更新为 `nvs-npu-4`、`nvs-gpu-2`、`nvs-mtk-2`，随 `vocal-separation-v5` 提供 |
 
 ## 13. 参考文献
 

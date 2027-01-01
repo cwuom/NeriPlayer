@@ -115,7 +115,7 @@ NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik 
   [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
 - **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
   Karaoke modunun iki modeli, akış zamanlaması, CPU, NPU ve GPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
-  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5) · [DOI](https://doi.org/10.5281/zenodo.25507511)
 - **Kalite kontrolleri ve NeriGuard**<br>
   NeriPlayer modül sınırlarını, kod karmaşıklığını ve test kapsamını denetler. Bağımsız bir araç olan NeriGuard, zayıflatılan testleri ve gevşetilen kuralları işaretler. Ayrıca her sürümün testlerini diğer sürümün kodunda çalıştırır. Birim testleriyle birlikte incelenen 262 düzeltmenin 160'ında (%61) testler, PR başlığında belirtilen sorunu eski kodda yeniden üretti. Diğer düzeltmeler de doğru olabilir.<br>
   [Belge](./docs/research/test-integrity_EN.md) · [Kod ve veriler](https://github.com/cwuom/NeriGuard)
