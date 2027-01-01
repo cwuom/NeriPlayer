@@ -19,7 +19,7 @@
     <string name="song_prepare_full">名單已滿，稍後再加</string>
     <string name="song_prepare_alignment_off">逐字歌詞未開啟，開啟後生效</string>
     <string name="settings_auto_prepare">充電時自動預處理</string>
-    <string name="settings_auto_prepare_desc">充電並連上 Wi-Fi 時進行，每天一部分</string>
+    <string name="settings_auto_prepare_desc">連上 Wi-Fi 時進行，每天一部分</string>
     <string name="settings_auto_prepare_nothing">先開啟逐字歌詞或歌曲分析</string>
     <string name="settings_auto_prepare_count">已處理 %1$d 首</string>
     <string name="settings_card_ai_prepare_desc">提前算好，播放時不用等</string>
