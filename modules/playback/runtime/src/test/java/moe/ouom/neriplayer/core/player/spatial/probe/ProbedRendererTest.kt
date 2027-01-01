@@ -34,7 +34,6 @@ class ProbedRendererTest {
             val renderer = renderer(Blocks(encoding))
             renderer.start(0.0)
             val heard = mutableListOf<Int>()
-            val seats = mutableListOf<Int>()
             // 四个位置各两秒，再回到第一个
             repeat(RATE * 9 / BLOCK) {
                 val block = checkNotNull(renderer.pull())
@@ -42,11 +41,22 @@ class ProbedRendererTest {
                 val loud = (0 until SURROUND_CHANNELS).filter { channel -> sample(block, encoding, middle, channel) > 0.05f }
                 assertTrue("only one channel at a time: $loud", loud.size <= 1)
                 loud.singleOrNull()?.let { if (heard.lastOrNull() != it) heard += it }
-                if (seats.lastOrNull() != probe.seat) seats += probe.seat
             }
             assertEquals(listOf(0, 1, 5, 4, 0), heard)
-            assertEquals(listOf(0, 1, 2, 3, 0), seats)
         }
+    }
+
+    @Test
+    fun `where the sound is depends on the position in the song`() {
+        probe.circling = true
+        for (start in listOf(1.0, 3.0, 5.0, 7.0, 201.0, -1.0)) {
+            val renderer = renderer(Blocks(C.ENCODING_PCM_FLOAT))
+            renderer.start(start)
+            val block = checkNotNull(renderer.pull())
+            val loud = (0 until SURROUND_CHANNELS).filter { sample(block, C.ENCODING_PCM_FLOAT, 0, it) > 0.05f }
+            assertEquals("from $start s", listOf(SurroundProbe.SEATS[SurroundProbe.seatAt(start)]), loud)
+        }
+        assertEquals(listOf(0, 0, 1, 2, 3, 0), listOf(0.0, 1.9, 2.0, 4.1, 7.9, 8.0).map(SurroundProbe::seatAt))
     }
 
     @Test

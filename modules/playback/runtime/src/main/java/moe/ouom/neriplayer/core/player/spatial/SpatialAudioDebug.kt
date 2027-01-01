@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.prepare.PlayerManagerSongPreparePort
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeed
+import moe.ouom.neriplayer.core.player.spatial.probe.SurroundProbe
 
 /** 现在放的这首歌算过没有 */
 enum class SpatialSongState { NO_SONG, NOT_PREPARED, KEEPS_ORIGINAL, PLACED }
@@ -37,8 +38,12 @@ object SpatialAudioDebug {
             SpatialAudio.probe.circling = value
         }
 
-    /** 转圈时声音在哪：0 到 3 依次是左前、右前、右后、左后 */
-    val seat: Int get() = SpatialAudio.probe.seat
+    /**
+     * 转圈时听到的声音在哪：0 到 3 依次是左前、右前、右后、左后
+     *
+     * 按播放进度算。系统会先存下一两秒声音，按刚交出去的那块算会早一格，看着像左右反了
+     */
+    val seat: Int get() = SurroundProbe.seatAt(PlayerManager.playbackPositionFlow.value / 1_000.0)
 
     /** 应用还没初始化完时为空 */
     suspend fun status(): SpatialAudioStatus? {
