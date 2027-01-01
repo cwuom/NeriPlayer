@@ -20,6 +20,8 @@ import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
 import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
+import moe.ouom.neriplayer.core.player.prepare.PrepareItem
+import moe.ouom.neriplayer.core.player.prepare.SongPreparation
 import moe.ouom.neriplayer.core.player.spatial.probe.ProbedRenderer
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeed
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeedTest
@@ -40,7 +42,9 @@ object SpatialAudio {
     private class Parts(context: Context) {
         val output = SpatialOutput.of(context)
         val store = SpatialMapStore(File(context.noBackupFilesDir, DIRECTORY))
-        val playback = SpatialPlayback(store, output, placementReader(), PlayerManagerSpatialPort::allowed) { map, format ->
+        val playback = SpatialPlayback(
+            store, output, placementReader(), PlayerManagerSpatialPort::allowed, onDamaged = { SongPreparation.redo(it, PrepareItem.SPATIAL) }
+        ) { map, format ->
             NativeSurroundRenderer.create(map, format)?.let { ProbedRenderer(it, format, probe) }
         }
         val listener = object : SongListener {
@@ -104,7 +108,7 @@ object SpatialAudio {
 
     private fun KaraokeModelSpec.way(step: SpatialStep, threads: Int) = VocalWay(step, threads, id) {
         val vocals = BackgroundVocals(this, shouldYield = { busyWithPlayback() }) { KaraokeRuntime.openForBackground(it, threads) }
-        OpenVocals(vocals, vocals::close)
+        OpenVocals(vocals, vocals.threads, vocals::close)
     }
 
     private fun placementReader(): Executor = Executors.newSingleThreadExecutor { task ->
@@ -121,7 +125,7 @@ object SpatialAudio {
         // 两个线程快一半；再加线程几乎不再变快，只会更热
         val threads = minOf(BACKGROUND_THREADS, adviseKaraoke(readKaraokeDeviceProfile(context)).maxThreads)
         val vocals = BackgroundVocals(model, shouldYield = { model.busyWithPlayback() }) { KaraokeRuntime.openForBackground(it, threads) }
-        return OpenVocals(vocals, vocals::close)
+        return OpenVocals(vocals, vocals.threads, vocals::close)
     }
 
     private fun KaraokeModelSpec.busyWithPlayback(): Boolean =

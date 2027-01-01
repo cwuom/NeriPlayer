@@ -42,7 +42,17 @@ internal class AutoPrepareLog(
     @Synchronized
     fun remember(song: String, items: Map<PrepareItem, String>, today: Long, failed: Boolean) {
         val before = entries.remove(song)?.takeUnless { it.failed }?.items.orEmpty()
-        val entry = Entry(before + items.mapValues { Result(it.value, today) }, today, failed)
+        store(song, Entry(before + items.mapValues { Result(it.value, today) }, today, failed))
+    }
+
+    /** 这一项的结果坏了，已经删掉；下次轮到时只重做它 */
+    @Synchronized
+    fun forget(song: String, item: PrepareItem) {
+        val before = entries[song]?.takeIf { item in it.items } ?: return
+        store(song, Entry(before.items - item, before.day, before.failed))
+    }
+
+    private fun store(song: String, entry: Entry) {
         entries[song] = entry
         saving {
             file.parentFile?.mkdirs()
@@ -61,7 +71,7 @@ internal class AutoPrepareLog(
     val prepared: Flow<Int> = written.map { countPrepared() }.distinctUntilChanged()
 
     @Synchronized
-    private fun countPrepared(): Int = entries.values.count { !it.failed }
+    private fun countPrepared(): Int = entries.values.count { !it.failed && it.items.isNotEmpty() }
 
     private fun read(): LinkedHashMap<String, Entry> {
         val found = LinkedHashMap<String, Entry>()

@@ -20,6 +20,10 @@ internal class BackgroundVocals(
 ) : VocalWindows, AutoCloseable {
     private var separator: VocalSeparator? = null
     private var prepared: KaraokeStftLayout? = null
+    private val used = mutableSetOf<Int>()
+
+    /** 到现在为止用过的线程数，要迁就已经载入的模型，不一定是想要的；让给播放以后可能换一个。加速处理器上算的为空 */
+    val threads: Set<Int> get() = used
 
     override val layout: KaraokeStftLayout get() = model.layout
 
@@ -28,12 +32,17 @@ internal class BackgroundVocals(
             close()
             if (model.accelerated != null) throw VocalsTakenException()
         }
-        val current = separator ?: open(model)?.also { separator = it } ?: throw IOException("Vocal model could not be loaded")
+        val current = separator ?: load() ?: throw IOException("Vocal model could not be loaded")
         if (prepared != layout) {
             if (!current.useLayout(layout)) throw IOException("Vocal model does not take this sample rate")
             prepared = layout
         }
         current.separate(input, validFrames, output)
+    }
+
+    private fun load(): VocalSeparator? = open(model)?.also { loaded ->
+        separator = loaded
+        loaded.threads?.let(used::add)
     }
 
     override fun close() {

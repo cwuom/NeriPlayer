@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.lyrics.align.recordingIdentity
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.spatial.sink.SurroundRenderer
 import moe.ouom.neriplayer.core.player.spatial.sink.UnreadablePlacementException
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -39,8 +40,9 @@ class SpatialPlaybackTest {
     private var opened: ByteArray? = null
     private var fits = true
     private var failure: UnreadablePlacementException? = null
+    private val damaged = mutableListOf<String>()
     private val playback by lazy {
-        SpatialPlayback(store, output, Runnable::run, { allowed }) { map, _ ->
+        SpatialPlayback(store, output, Runnable::run, { allowed }, damaged::add) { map, _ ->
             opened = map
             failure?.let { throw it }
             if (fits) mock(SurroundRenderer::class.java) else null
@@ -95,6 +97,7 @@ class SpatialPlaybackTest {
         failure = UnreadablePlacementException()
         assertNull(renderer(item("https://example.com/a.mp3", "netease-7-lossless")))
         assertFalse(store.contains(recording))
+        assertEquals("automatic preparation is told which song", listOf(song.stableKey()), damaged)
     }
 
     @Test
@@ -104,6 +107,7 @@ class SpatialPlaybackTest {
         fits = false
         assertNull(renderer(item("https://example.com/a.mp3", "netease-7-lossless")))
         assertTrue(store.contains(recording))
+        assertEquals(emptyList<String>(), damaged)
     }
 
     @Test
@@ -126,8 +130,8 @@ class SpatialPlaybackTest {
 
     @Test
     fun `the item says which recording it plays`() {
-        assertEquals(PlayingRecording(own = "netease-7-"), item("https://example.com/a", "netease-7-exhigh").localConfiguration?.tag)
-        assertEquals(PlayingRecording(localUrl = "/music/a.mp3"), item("/music/a.mp3", "local-1").localConfiguration?.tag)
+        assertEquals(PlayingRecording(own = "netease-7-", song = song.stableKey()), item("https://example.com/a", "netease-7-exhigh").localConfiguration?.tag)
+        assertEquals(PlayingRecording(localUrl = "/music/a.mp3", song = song.stableKey()), item("/music/a.mp3", "local-1").localConfiguration?.tag)
     }
 
     private fun item(url: String, key: String): MediaItem = PlaybackMediaItemFactory.mediaItem(song, url, key, null) { null }
