@@ -76,6 +76,16 @@ class DeviceRisksTest(unittest.TestCase):
         self.git("commit", "-qm", "refactor: move (#15)")
         self.assertIn("(1: #15)", self.run_main()[1])
 
+    def test_one_pull_request_is_listed_without_its_history(self):
+        self.commit("one", {"modules/a/src/main/java/usb/Volume.kt": "1"})
+        self.commit("two", {"ios/app/NeriPlayer/usb/Dac.swift": "1", "modules/sync/src/test/java/A.kt": "1"})
+        code, text = self.run_main("--base", "NeriPlayer-1.1", "--title", "fix(usb): volume")
+        self.assertEqual((0, "## Try on a real phone\n\n- [ ] **USB DAC** — Plug one in\n"), (code, text.rstrip() + "\n"))
+
+    def test_a_pull_request_that_needs_no_phone_says_so(self):
+        self.commit("docs", {"docs/usb/README.md": "1", "ios/app/NeriPlayerTests/usb/DacTests.swift": "1"})
+        self.assertIn("touches none of the parts", self.run_main("--base", "NeriPlayer-1.1", "--title", "docs: more")[1])
+
     def test_a_release_of_this_very_commit_leaves_nothing_to_compare(self):
         code, text = self.run_main("--base", "NeriPlayer-1.1")
         self.assertEqual(0, code)
@@ -149,7 +159,7 @@ class DeviceRisksTest(unittest.TestCase):
 
     def test_every_path_of_the_real_configuration_matches_a_source_of_this_repository(self):
         sources = subprocess.run(["git", "-C", str(ROOT), "ls-files"], check=True, capture_output=True, text=True).stdout.splitlines()
-        shipped = [path for path in sources if "/src/main/" in path]
+        shipped = [path for path in sources if device_risks.SHIPPED.search(path)]
         for area in json.loads(device_risks.CONFIG.read_text(encoding="utf-8")):
             for pattern in area["paths"]:
                 with self.subTest(area=area["area"], pattern=pattern):

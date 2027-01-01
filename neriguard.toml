@@ -42,6 +42,22 @@ names = [
     '(?:[a-z]+_)*(?:check|gates|guard|boundaries|budget|score|objects|ratchets|length|tests)\.py\b',
 ]
 
+# 旧版本写进手机、备份和同步盘，新版本还要读的类型。新加的字段没有默认值、字段改了名，都会让升级的用户丢数据
+# 只描述服务器回答的类型不算。数据库已经发布的结构文件只许增加
+[saved]
+types = [
+    "modules/model/**/config/AppConfigBackupModels.kt", "modules/model/**/heartbeat/Dislike*.kt", "modules/model/**/bilibili/skip/*.kt",
+    "modules/model/**/playback/effects/*.kt", "modules/model/**/playback/karaoke/*.kt", "modules/model/**/sync/**.kt",
+    "modules/sync/src/main/**/archive/**.kt", "modules/sync/src/main/**/codec/*.kt", "modules/local/src/main/**.kt",
+    "modules/platform/src/main/**/bilibili/skip/*.kt", "modules/mod/src/main/**/store/*.kt", "modules/mod/src/main/**/manifest/*.kt",
+    "ios/core/src/*Main/**.kt", "ios/app/NeriPlayer/App/*.swift", "ios/app/NeriPlayer/Library/*.swift", "ios/app/NeriPlayer/Support/*.swift",
+    "ios/app/NeriPlayer/Audio/LoudnessMemory.swift", "ios/app/NeriPlayer/Audio/SoundSettings.swift", "ios/app/NeriPlayer/Audio/StreamCache.swift",
+    "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift",
+]
+frozen = ["modules/database/schemas/**/*.json"]
+# 这些设置由 SettingsCoder 读取，缺的字段先用默认值补上。它不进到数组里面，所以带预设列表的 SoundSettings.swift 不在这里
+filled = ["ios/app/NeriPlayer/App/*.swift", "ios/app/NeriPlayer/Support/NetworkRoute.swift", "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift"]
+
 # 下面的数字只能往严的方向改
 [[ratchet.limits]]
 file = "config/quality/function-length.json"

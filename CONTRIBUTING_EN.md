@@ -179,7 +179,7 @@ Release builds ship the baseline / startup profiles in `app/src/release/generate
 
 #### Before a release
 
-CI cannot plug in a DAC or behave like a vendor's system. This command lists what has changed since the last release and needs a real phone, with the steps to try and the pull requests behind it. The release workflow writes the same list to its summary:
+CI cannot plug in a DAC or behave like a vendor's system. This command lists what has changed since the last release and needs a real phone, with the steps to try and the pull requests behind it. The `Change guard` summary of each pull request holds the list for that pull request, and the release workflow writes the full one to its summary:
 
 ```bash
 python3 -B tools_pub/quality/device_risks.py
