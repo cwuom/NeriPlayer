@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.heartbeat.DislikePolicyTemplate
+import moe.ouom.neriplayer.data.model.heartbeat.dislikeSongKeys
 import moe.ouom.neriplayer.data.model.heartbeat.purgeExpiredEntries
 import moe.ouom.neriplayer.data.model.heartbeat.toDislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
@@ -61,7 +62,7 @@ class DislikedSongRepository internal constructor(
         prefs.legacyChanges(entries, System.currentTimeMillis())?.entries ?: entries
     }
     val dislikedKeysFlow: Flow<Set<String>> = entriesFlow.map { entries ->
-        entries.mapNotNullTo(mutableSetOf()) { if (it.kind == DislikeKind.SONG) it.key else null }
+        entries.filter { it.kind == DislikeKind.SONG }.flatMapTo(mutableSetOf()) { dislikeSongKeys(it.key) }
     }
     val defaultTemplateFlow: Flow<DislikePolicyTemplate> = store.data.map { it.template() }
 
@@ -85,7 +86,7 @@ class DislikedSongRepository internal constructor(
         val ref = key to kind
         var added = false
         editEntries { prefs, current, nowMs ->
-            val (removed, kept) = current.partition { it.ref == ref }
+            val (removed, kept) = current.partition { it.ref == ref || it.isSong(key, kind) }
             val deletions = prefs.deletions()
             if (removed.isNotEmpty()) {
                 added = false
@@ -294,6 +295,10 @@ private fun Preferences.deletions(): List<SyncDislikeDeletion> = decodeDislikeDe
 private fun Preferences.template(): DislikePolicyTemplate = decodeDislikeTemplate(this[DislikedTemplateKey])
 
 private val DislikeEntry.ref get() = key to kind
+
+/** 老版本记的同一首歌写法不同，取消时也要认得 */
+private fun DislikeEntry.isSong(songKey: String, wanted: DislikeKind): Boolean =
+    kind == DislikeKind.SONG && wanted == DislikeKind.SONG && songKey in dislikeSongKeys(key)
 
 private fun nextRevision(nowMs: Long, previous: Long): Long =
     maxOf(nowMs, previous.coerceAtMost(Long.MAX_VALUE - 1) + 1)
