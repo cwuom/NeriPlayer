@@ -118,6 +118,44 @@ struct PrepareTests {
         #expect(log.missing("a", wanted: wanted, today: 10) == [.lyrics] && log.missing("b", wanted: [.mood: "1"], today: 10).isEmpty)
     }
 
+    @Test func placementsThatAreGoneAreMadeAgain() throws {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        let file = scratch.folder.appending(path: "automatic.json"), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        let both: [PrepareItem: String] = [.mood: "1", .spatial: "1"]
+        func log() -> PrepareLog { PrepareLog(file: file) { store.holds($0) } }
+        #expect(store.name("a") == nil)
+        for name in ["a", "b"] { try store.write(name, .map(Data(count: 9))) }
+
+        var first = log()
+        first.remember("a", items: both, placement: store.name("a"), today: 10, failed: false)
+        first.remember("b", items: both, placement: store.name("b"), today: 10, failed: false)
+        // 太长的歌本来就没有摆法，不能每天都重来一遍
+        first.remember("long", items: both, placement: store.name("long"), today: 10, failed: false)
+        #expect(["a", "b", "long"].allSatisfy { log().missing($0, wanted: both, today: 10).isEmpty })
+
+        store.forget("a")
+        #expect(log().missing("a", wanted: both, today: 10) == [.spatial] && log().missing("a", wanted: [.mood: "1"], today: 10).isEmpty)
+        #expect(["b", "long"].allSatisfy { log().missing($0, wanted: both, today: 10).isEmpty })
+
+        // 后来只做了别的一项，摆法存在哪里还记着
+        var later = log()
+        later.remember("b", items: [.mood: "2"], today: 11, failed: false)
+        store.forget("b")
+        #expect(log().missing("b", wanted: [.mood: "2", .spatial: "1"], today: 11) == [.spatial])
+    }
+
+    /// 以前的版本写的记录没有摆法的位置，当作还在
+    @Test func aLogFromBeforePlacementsWereKeptStillCounts() throws {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        let file = scratch.folder.appending(path: "automatic.json")
+        var log = PrepareLog(file: file)
+        log.remember("a", items: [.spatial: "1"], today: 10, failed: false)
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("placement"))
+        #expect(PrepareLog(file: file) { _ in false }.missing("a", wanted: [.spatial: "1"], today: 11).isEmpty)
+    }
+
     /// 做着做着存满了，剩下的歌就不做这一项，不能把听过的挤掉。没做的不算做过
     @MainActor @Test func aStoreThatFillsUpEndsThatItemForTheRound() async {
         let scratch = Scratch()

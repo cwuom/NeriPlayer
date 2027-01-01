@@ -27,7 +27,9 @@ struct SpatialTests {
 
     private nonisolated static func mix(_ frame: Int, _ channel: Int) -> Float { vocal(frame) + music(frame, channel) }
 
-    private static let map: Data = {
+    private static let map = map(frames: frames)
+
+    private static func map(frames: Int) -> Data {
         let core = neri_spatial_analysis_create(Double(rate))!
         defer { neri_spatial_analysis_destroy(core) }
         let song = (0..<frames).flatMap { [mix($0, 0), mix($0, 1)] }, vocals = (0..<frames).flatMap { [vocal($0), vocal($0)] }
@@ -35,7 +37,7 @@ struct SpatialTests {
         var keeps = false
         let count = neri_spatial_analysis_finish(core, &keeps)
         return Data(bytes: neri_spatial_analysis_data(core), count: Int(count))
-    }()
+    }
 
     private func song(in folder: URL, isFlac: Bool = false) throws -> URL {
         let url = folder.appending(path: isFlac ? "song.flac" : "song.wav")
@@ -292,6 +294,23 @@ struct SpatialTests {
         #expect(SpatialStage(map: Self.map, source: source, rate: Self.rate, seconds: 60, feed: feed, onUnfit: {}) == nil)
         #expect(SpatialStage(map: Self.map.prefix(40), source: source, rate: Self.rate, seconds: 8, feed: feed, onUnfit: {}) == nil)
         #expect(SpatialStage(map: Self.map, source: source, rate: 192_000, seconds: 8, feed: feed, onUnfit: {}) == nil)
+    }
+
+    /// 坏了的要删掉，不然这首歌再也不会重新算；只是和这一份对不上的留着
+    @MainActor @Test func onlyADamagedMapIsThrownAway() async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        try store.write("damaged", .map(Self.map.prefix(40)))
+        try store.write("other", .map(Self.map(frames: Self.frames / 2)))
+        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20)), file = try song(in: scratch.folder)
+        engine.setMutedForTesting()
+        engine.apply(placements: store)
+        for (token, name) in ["damaged", "other"].enumerated() {
+            engine.load(EngineTrack(token: Int64(token + 1), songKey: name, recording: name, location: .file(file)), startMs: 0, autoplay: true)
+            try await wait("放起来") { engine.positionMs > 500 }
+            #expect(engine.stageForTesting == nil)
+        }
+        #expect(!store.contains("damaged") && store.contains("other"))
     }
 
     /// 真的用系统播放器放，全程静音：接上处理环节，换地方以后重新备好，关掉开关再拆下来

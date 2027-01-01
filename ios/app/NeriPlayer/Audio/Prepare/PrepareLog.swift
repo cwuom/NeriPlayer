@@ -8,6 +8,8 @@ nonisolated struct PrepareLog {
         var items: [String: String]
         var day: Int
         var failed = false
+        /// 空间摆法存在哪个文件里。以前的记录没有
+        var placement: String?
     }
 
     private static let retryDays = 7
@@ -15,9 +17,11 @@ nonisolated struct PrepareLog {
 
     let file: URL
     private(set) var entries: [String: Entry]
+    /// 那个文件还在不在：存满时删最久没听的，损坏的也会删
+    private let isStored: @Sendable (_ placement: String) -> Bool
 
-    init(file: URL) {
-        self.file = file
+    init(file: URL, isStored: @escaping @Sendable (_ placement: String) -> Bool = { _ in true }) {
+        (self.file, self.isStored) = (file, isStored)
         entries = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
     }
 
@@ -29,12 +33,14 @@ nonisolated struct PrepareLog {
     func missing(_ song: String, wanted: [PrepareItem: String], today: Int) -> Set<PrepareItem> {
         guard let entry = entries[Self.key(song)] else { return Set(wanted.keys) }
         if entry.failed, !(0..<Self.retryDays).contains(today - entry.day) { return Set(wanted.keys) }
-        return Set(wanted.filter { entry.items[$0.key.rawValue] != $0.value }.keys)
+        let isLost = entry.placement.map { !isStored($0) } ?? false
+        return Set(wanted.filter { entry.items[$0.key.rawValue] != $0.value || isLost && $0.key == .spatial }.keys)
     }
 
-    mutating func remember(_ song: String, items: [PrepareItem: String], today: Int, failed: Bool) {
-        let key = Self.key(song), before = entries[key].flatMap { $0.failed ? nil : $0.items } ?? [:]
-        entries[key] = Entry(items: before.merging(items.map { ($0.key.rawValue, $0.value) }) { $1 }, day: today, failed: failed)
+    mutating func remember(_ song: String, items: [PrepareItem: String], placement: String? = nil, today: Int, failed: Bool) {
+        let key = Self.key(song), before = entries[key].flatMap { $0.failed ? nil : $0 }
+        let all = (before?.items ?? [:]).merging(items.map { ($0.key.rawValue, $0.value) }) { $1 }
+        entries[key] = Entry(items: all, day: today, failed: failed, placement: items[.spatial] == nil ? before?.placement : placement)
         if entries.count > Self.limit, let oldest = entries.min(by: { $0.value.day < $1.value.day }) { entries[oldest.key] = nil }
         save()
     }

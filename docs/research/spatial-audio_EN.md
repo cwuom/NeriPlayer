@@ -217,7 +217,7 @@ The data is compressed with adaptive binary range coding: each small integer wal
 
 The header has 16 bytes: the mark `NSP1`, the algorithm revision, the number of steps and a checksum, all little-endian. Data with a wrong mark, another revision, a wrong checksum, a number of steps that does not end exactly where the data ends, or a length above about 6 hours is treated as missing. Any change of the algorithm raises the revision, which makes old data invalid.
 
-Both apps limit the total to 512 MB, about 1,700 songs of four minutes. Beyond that, the songs not played for the longest time are removed until 90% is left. Automatic preparation stops adding when the space is nearly full.
+Both apps limit the total to 512 MB, about 1,700 songs of four minutes. Beyond that, the songs not played for the longest time are removed until 90% is left. Automatic preparation stops adding when the space is nearly full. It remembers which songs it has done; a song whose placement data was removed, or turned out to be damaged, is done again.
 
 ### 6.2 The data must belong to the recording
 

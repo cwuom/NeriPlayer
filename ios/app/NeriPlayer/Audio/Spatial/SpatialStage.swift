@@ -43,15 +43,26 @@ nonisolated final class SpatialStage: @unchecked Sendable {
 
     /// 摆法损坏、和这首歌不一样长、采样率太高时返回空。`onUnfit` 在放起来才发现用不了时调用，不在主线程
     init?(map: Data, source: SongSource, rate: Int, seconds: Double, feed: VocalFeed, onUnfit: @escaping @Sendable () -> Void) {
-        guard (32_000...96_000).contains(rate), let core = map.withUnsafeBytes({ bytes in
-            bytes.bindMemory(to: UInt8.self).baseAddress.flatMap { neri_spatial_stage_create($0, Int32(bytes.count)) }
-        }) else { return nil }
+        guard (32_000...96_000).contains(rate), let core = Self.unpack(map) else { return nil }
         // 同一首歌的另一个版本，摆法对不上
         guard abs(neri_spatial_stage_seconds(core) - seconds) < 3 else {
             neri_spatial_stage_destroy(core)
             return nil
         }
         (self.core, self.feed, self.source, self.rate, self.onUnfit) = (core, feed, source, rate, onUnfit)
+    }
+
+    private static func unpack(_ map: Data) -> OpaquePointer? {
+        map.withUnsafeBytes { bytes in
+            bytes.bindMemory(to: UInt8.self).baseAddress.flatMap { neri_spatial_stage_create($0, Int32(bytes.count)) }
+        }
+    }
+
+    /// 是摆法坏了，还是只和这首歌对不上
+    static func isReadable(_ map: Data) -> Bool {
+        guard let core = unpack(map) else { return false }
+        neri_spatial_stage_destroy(core)
+        return true
     }
 
     deinit {

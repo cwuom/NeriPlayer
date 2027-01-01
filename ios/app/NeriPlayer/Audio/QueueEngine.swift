@@ -407,9 +407,11 @@ final class QueueEngine {
         let token = slot.token, source = slot.source, feed = slot.feed
         return await Task.detached(priority: .userInitiated) { [weak self] in
             guard case .map(let map) = placements.read(key) else { return nil }
-            return SpatialStage(map: map, source: source, rate: format.rate, seconds: format.seconds, feed: feed) {
+            let stage = SpatialStage(map: map, source: source, rate: format.rate, seconds: format.seconds, feed: feed) {
                 Task { @MainActor in self?.leaveStereo(token) }
             }
+            if stage == nil, !SpatialStage.isReadable(map) { placements.forget(key) }
+            return stage
         }.value
     }
 

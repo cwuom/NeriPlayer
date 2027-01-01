@@ -47,7 +47,7 @@ final class SongPreparer {
         self.app = app
         network = StreamNetwork(queue: app.cache.queue, isWifiOnly: true)
         queue = PrepareQueue(folder: Self.folder)
-        log = PrepareLog(file: Self.folder.appending(path: "automatic.json"))
+        log = PrepareLog(file: Self.folder.appending(path: "automatic.json")) { SpatialStore().holds($0) }
         analyst = SpatialAnalystRoom()
         automaticCount = log.prepared
         publish()
@@ -303,8 +303,9 @@ final class SongPreparer {
     /// 充电并连着 Wi-Fi 时从最可能听到的歌开始，一次做一点。全部看完返回真
     func runAutomatically() async -> Bool {
         let today = PrepareLog.today()
+        var placement: String?
         let round = AutomaticRound(today: today) { self.log } remember: { song, items, failed in
-            self.log.remember(song, items: items, today: today, failed: failed)
+            self.log.remember(song, items: items, placement: placement, today: today, failed: failed)
             self.automaticCount = self.log.prepared
         } wanted: {
             await self.automaticItems()
@@ -314,7 +315,9 @@ final class SongPreparer {
         } prepare: { song, items in
             let audio = self.sound(of: song)
             defer { audio.close() }
-            return await self.prepare(song, items: items, audio, isUrgent: false)?.0
+            let outcome = await self.prepare(song, items: items, audio, isUrgent: false)?.0
+            placement = items.contains(.spatial) ? await audio.recording().flatMap(self.app.spatial.store.name) : nil
+            return outcome
         }
         guard await round.run(candidates) else { return false }
         analyst.rest()

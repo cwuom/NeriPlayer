@@ -32,6 +32,10 @@ nonisolated struct SpatialStore: Sendable {
         trim()
     }
 
+    /// 存在哪个文件里，没有结果时为空。自动预处理记着它，存满时删掉的、损坏的才会重做
+    func name(_ songKey: String) -> String? { contains(songKey) ? file(songKey).lastPathComponent : nil }
+    func holds(_ name: String) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: name).path) }
+
     /// 损坏的拿掉，下次可以重新算
     func forget(_ songKey: String) { try? FileManager.default.removeItem(at: file(songKey)) }
 
