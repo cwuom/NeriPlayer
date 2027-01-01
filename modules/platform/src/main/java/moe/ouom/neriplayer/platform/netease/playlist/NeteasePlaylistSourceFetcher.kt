@@ -240,7 +240,11 @@ class NeteasePlaylistSourceFetcher internal constructor(
 
     private fun MutableMap<Long, SongItem>.mergeTrackDetails(tracks: List<SongItem>) {
         for (track in tracks) {
-            this[track.id] = track.withCachedNeteaseSubtitle(this[track.id]?.subtitle)
+            val known = this[track.id]
+            val detailed = track.withCachedNeteaseSubtitle(known?.subtitle)
+            // 有的回答只给编号和歌名，其余的沿用已经存下的，否则歌手和时长就没了
+            val onlyNamed = track.artist.isBlank() && track.durationMs <= 0L
+            this[track.id] = if (known != null && onlyNamed) known.copy(name = detailed.name, subtitle = detailed.subtitle) else detailed
         }
     }
 
@@ -403,7 +407,7 @@ private fun JSONObject.addsUp(playlistId: Long): Boolean {
     val listed = (optJSONArray("trackIds") ?: return false).entryIds()
     val shown = optJSONArray("tracks").entryIds()
     return optLong("id") == playlistId && optInt("trackCount", -1) == listed.size &&
-        listed.namesEachOnce() && shown.namesEachOnce() && listed.containsAll(shown)
+        listed.namesEachOnce() && shown.namesEachOnce() && listed.toHashSet().containsAll(shown)
 }
 
 private fun List<Long>.namesEachOnce(): Boolean = none { it <= 0L } && distinct().size == size

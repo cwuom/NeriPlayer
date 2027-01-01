@@ -782,11 +782,6 @@ class BiliClient(
     /**
      * 获取收藏夹内所有内容
      */
-    suspend fun getAllFavFolderItems(mediaId: Long): List<FavResourceItem> = withContext(Dispatchers.IO) {
-        val firstPage = getFavFolderContents(mediaId, page = 1, pageSize = FAV_CONTENT_PAGE_SIZE)
-        collectAllFavFolderItems(mediaId, firstPage).items
-    }
-
     suspend fun getAllFavFolderItems(
         mediaId: Long,
         firstPage: FavResourcePage

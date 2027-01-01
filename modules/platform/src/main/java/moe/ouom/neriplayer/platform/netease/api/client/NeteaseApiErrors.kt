@@ -26,8 +26,11 @@ fun neteaseApiFailureOrNull(root: JSONObject): NeteaseApiException? {
 }
 
 /** 平台不想再答这台设备的话，换个歌单问也是一样；要登录、没有这个歌单之类的只管问的那一个 */
-fun Throwable.isNeteaseRefusal(): Boolean =
-    this is NeteaseRiskControlException || this is NeteaseThrottledException || (this is IOException && message.orEmpty().startsWith("HTTP 4"))
+fun Throwable.isNeteaseRefusal(): Boolean = when (this) {
+    is NeteaseRiskControlException, is NeteaseThrottledException -> true
+    is IOException -> message.orEmpty().let { it.startsWith("HTTP 4") && !it.startsWith("HTTP 404") }
+    else -> false
+}
 
 private const val MAX_NETEASE_ERROR_RESPONSE_CHARS = 4096
 

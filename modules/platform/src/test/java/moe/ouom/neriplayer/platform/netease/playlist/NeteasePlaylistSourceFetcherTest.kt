@@ -605,6 +605,8 @@ class NeteasePlaylistSourceFetcherTest {
         )
         val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
         assertEquals(listOf("Title 20", "New", null), result.songs.map { it.subtitle })
+        assertEquals(listOf("B" to "Artist", "A" to "Artist", "D" to ""), result.songs.map { it.name to it.artist })
+        assertEquals(listOf(1000L, 1000L, 0L), gateway.savedCache?.tracks?.map { it.durationMs })
         assertEquals(result.songs.map { it.subtitle }, gateway.savedCache?.tracks?.map { it.subtitle })
     }
 
