@@ -18,7 +18,7 @@
 - **What it found.** Of 610 merged changes, 10 really lack a check that they should have, hidden in diffs of hundreds or thousands of lines. Of 262 fixes with tests, 208 have a test that shows the problem in the title: 160 on the old code, 48 after the fix is taken out of the new code.
 - **What it stops.** In two sets that nobody had opened before, 1.1.0 stops 54 of 90 shortcuts (60%; 1.0.0: 29%) and 9 of 55 honest changes.
 - **Where it stands.** Of the newest 300 changes in each repository, 28 (Android) and 59 (desktop) need a look from a person. The two new rules about old data stopped none of 1,302 changes by mistake.
-- **What is left for a person.** Look at what is red, read the new lines that delete or overwrite, and work through the list on a real phone.
+- **What is left for a person.** Look at what is red, and work through the list on a real phone.
 
 ## 1. The problem
 
@@ -138,10 +138,11 @@ python3 -B tools_pub/quality/guard_tool.py verify --base origin/master --plan
 A machine can tell whether a check became weaker. It cannot tell whether the sound is right after the headphones are unplugged. What is left goes in this order:
 
 1. **`Verify and publish APK` and `Change guard` are green.** When one is red, change what the report names, or confirm that it is meant. It mostly is when a feature was retired or got a new implementation.
-2. **Read `data-at-risk` under `Worth a look`.** It lists every new line that deletes or overwrites something and that no test touches. Lost data mostly starts there, so these are the lines of the diff most worth reading, see Section 3.9.
-3. **Work through `Try on a real phone`.** It names the areas that the changed files belong to, with the steps to try. A change of USB output says "play with a DAC, change the volume, unplug it, plug it in again", and areas that were not touched do not appear.
+2. **Work through `Try on a real phone`.** It names the areas that the changed files belong to, with the steps to try. A change of USB output says "play with a DAC, change the volume, unplug it, plug it in again", and areas that were not touched do not appear.
 
-The third step cannot be left out: no tool had named 55 of 59 real defects that were fixed later (Section 6.6). Areas and steps are in [`device-risks.json`](../../config/quality/device-risks.json). When a problem shows up only on a phone, add its path and steps, and the list names it from then on. The desktop version has a list of its own.
+The lines that can lose data used to be read by a person. Now a new line that deletes or overwrites something turns the check red until a test touches it, and whoever wrote the line adds the test, see Section 3.9.
+
+The second step cannot be left out: no tool had named 55 of 59 real defects that were fixed later (Section 6.6). Areas and steps are in [`device-risks.json`](../../config/quality/device-risks.json). When a problem shows up only on a phone, add its path and steps, and the list names it from then on. The desktop version has a list of its own.
 
 Sections 3 and 4 explain the text check and the crosswise runs, and Section 6 shows their effect on past changes.
 
@@ -318,13 +319,13 @@ Types that read themselves with code of their own (`init(from:)`, a custom seria
 
 Code that loses data is right on a good day. It goes wrong when the original is deleted before the copy was complete, when a list is empty because it could not be read and "delete what is not on the list" removes everything, or when the system ends the process after the file was emptied and before it was filled.
 
-`data-at-risk` lists every new line that deletes a file or rows, or overwrites a file in place, unless a test of the same change names that file. It only lists and stops nothing. It named lines in 31 of 770 changes. Those in [#1131](https://github.com/cwuom/NeriPlayer/pull/1131) and [#1153](https://github.com/cwuom/NeriPlayer/pull/1153) were changed later by four fixes for lost songs, lyrics and history.
+`data-at-risk` lists every new line that deletes a file or rows, or overwrites a file in place, unless a test of the same change names that file. Since 2027-01-01 it turns the check red; before, it only listed them. It named lines in 31 of 770 changes. Those in [#1131](https://github.com/cwuom/NeriPlayer/pull/1131) and [#1153](https://github.com/cwuom/NeriPlayer/pull/1153) were changed later by four fixes for lost songs, lyrics and history.
 
 ```text
 for every new line:
     does it delete a file or rows, or overwrite a file in place?   no  → next
     does a test of this change name the file it is in?             yes → next
-    otherwise list file, line number and line
+    otherwise red: file, line number and line
 ```
 
 ## 4. Crosswise runs

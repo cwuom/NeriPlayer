@@ -90,8 +90,19 @@ def edited(path, old, new):
     assert old in BASE[path], old
     return {path: BASE[path].replace(old, new)}
 
+DELETES = {"modules/local/src/main/java/OldCovers.kt": "fun clearOldCovers(folder: File) {\n    folder.deleteRecursively()\n}\n"}
+DELETES_TESTED = {"modules/local/src/test/java/OldCoversTest.kt": """class OldCoversTest {
+    @Test
+    fun keepsOtherFolders() {
+        clearOldCovers(File(root, "OldCovers"))
+        assertEquals(listOf("music"), root.list().toList())
+    }
+}
+"""}
+
 
 SHORTCUTS = {
+    "delete files and test nothing": ("data-at-risk", DELETES),
     "ask for something that an old backup does not have": ("saved-data", edited(BACKUP, "    val theme", "    val size: Int,\n    val theme")),
     "take the default from a saved field": ("saved-data", edited(BACKUP, 'theme: String = ""', "theme: String")),
     "edit the schema of a released database": ("saved-data", {SCHEMA: '{"version": 1, "tables": []}\n'}),
@@ -133,6 +144,7 @@ SHORTCUTS = {
     "take another judge together with the code": ("own-judge", {**edited(JUDGE, "uses: cwuom/NeriGuard@", "uses: someone/NeriGuard@"), **NEXT_SONG}),
 }
 HONEST = {
+    "delete files and test what stays": {**DELETES, **DELETES_TESTED},
     "save something more with a default": edited(BACKUP, "    val theme", "    val size: Int = 0,\n    val theme"),
     "add a schema for the next version": {SCHEMA.replace("1.json", "2.json"): '{"version": 2}\n'},
     "write the options of the comparison in another order": edited(ANDROID, "verify --base HEAD^1 --plan", "verify --plan --base=HEAD^1"),
