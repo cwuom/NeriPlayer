@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.lyrics.LyricsAssembler
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.lyricSource
+import moe.ouom.neriplayer.kmp.lyrics.wordTimedLrc
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
@@ -46,6 +47,9 @@ class SongLyrics internal constructor(
     private val change: suspend (Song, Lyrics) -> Lyrics = { _, lyrics -> lyrics }
 ) {
     fun setPreferences(preferences: LyricPreferences) { repository.preferences = preferences }
+
+    /** 断网时没问到的歌词，联网以后不用再等，马上就能再找 */
+    fun networkReturned() = repository.networkReturned()
 
     /** [embedded] 是本机文件里自带的歌词 */
     @Throws(NeriException::class, CancellationException::class)
@@ -112,6 +116,9 @@ class SongLyrics internal constructor(
     suspend fun setOffset(song: Song, offsetMs: Long) {
         change(song) { it.copy(lyricOffsetMs = offsetMs.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)) }
     }
+
+    /** 整首导出成逐字 LRC，没有逐字时间时为空。[offsetMs] 是正在用的提前量 */
+    fun lrcFile(lyrics: Lyrics, offsetMs: Long): String? = wordTimedLrc(lyrics, offsetMs)
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun cachedBytes(): Long = guarded { repository.cachedBytes() }

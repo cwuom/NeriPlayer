@@ -7,6 +7,7 @@ import kotlin.test.assertTrue
 import moe.ouom.neriplayer.engine.download.DownloadFiles
 import moe.ouom.neriplayer.engine.download.DownloadText
 import moe.ouom.neriplayer.kmp.app.editedLyricTags
+import moe.ouom.neriplayer.kmp.lyrics.LyricSource
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 
 class SongFilesTest {
@@ -52,6 +53,15 @@ class SongFilesTest {
         // 安卓在 M4A 里只读得到另外两个名字
         val m4a = editedLyricTags(LyricTexts("[00:01.00]词", "[00:01.00]新译"), null, isMp4 = true).associate { it.name to it.value }
         assertEquals(listOf("[00:01.00]新译", "[00:01.00]新译"), listOf(m4a["LYRICS_TRANSLATED"], m4a["NERI_LYRICS_TRANSLATED"]))
+    }
+
+    /** 断网时要从文件里认出歌词是哪家的 */
+    @Test
+    fun theFileRemembersWhereItsLyricsCameFrom() {
+        fun source(texts: LyricTexts) = editedLyricTags(texts, null).singleOrNull { it.name == "NERI_LYRICS_SOURCE" }?.value
+        assertEquals("QQ", source(LyricTexts("[00:01.00]词", source = LyricSource.QQ)))
+        assertEquals(null, source(LyricTexts("[00:01.00]词", source = LyricSource.FILE)))
+        assertEquals(null, source(LyricTexts("[00:01.00]词")))
     }
 
     @Test

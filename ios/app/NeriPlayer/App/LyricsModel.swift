@@ -65,7 +65,10 @@ final class LyricsModel {
     /// 正在放的这首的歌词已经在手上。没人看歌词时换了歌，留着的还是上一首的
     var hasCurrent: Bool { player.song?.key == loadedKey && state.value?.lines.isEmpty == false }
 
-    func reload() {
+    func reload() { load(isRecheck: false) }
+
+    /// `isRecheck` 时读到的和手上的一样，或者这次没读成，就什么都不动
+    private func load(isRecheck: Bool) {
         loading?.cancel()
         let song = player.song
         // 同一首歌改了歌词时，新的到之前留着旧的
@@ -83,14 +86,14 @@ final class LyricsModel {
         loading = Task {
             do {
                 let lyrics = try await local.withLyrics(of: song) { $0.lines.isEmpty && !$0.isEdited } load: { try await core.lyrics.load(song: song, embedded: $0) }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !isRecheck || lyrics != original else { return }
                 songOffsetMs = lyrics.offsetMs
                 original = lyrics
                 display(lyrics, isRetimed: false)
                 onOriginal?(song, lyrics)
                 searchAgainIfRenamed()
             } catch {
-                guard !Task.isCancelled, !error.isCancellation else { return }
+                guard !Task.isCancelled, !error.isCancellation, !isRecheck else { return }
                 withAnimation(Motion.gentle) { state = .failed(error.kind) }
                 onLoaded?()
             }
@@ -105,6 +108,13 @@ final class LyricsModel {
 
     /// 局域网里房主的歌词到了或者撤走了，或者改歌词的模组换了，看着歌词的人换成新的
     func contentChanged() { if loadedKey != nil { reload() } }
+
+    /// 断网时没读到的、只读到一部分的，联网以后再读一次。已经找全的由缓存直接给，不会联网
+    func networkReturned() {
+        core.lyrics.networkReturned()
+        guard loadedKey != nil, loadedKey == player.song?.key else { return }
+        load(isRecheck: state.value.map { !$0.lines.isEmpty || $0.isEdited } ?? false)
+    }
 
     private func tellMods() {
         guard tellsMods, let lyrics = state.value, let song = player.song, song.key == loadedKey else { return }

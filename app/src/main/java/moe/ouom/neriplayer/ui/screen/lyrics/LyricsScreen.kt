@@ -485,6 +485,7 @@ fun LyricsScreen(
                 BoxWithConstraints {
                     NowPlayingSongTitle(
                         text = currentSong?.displayName() ?: stringResource(CoreCommonR.string.lyrics_unknown_song),
+                        subtitle = currentSong?.subtitle,
                         marqueeEnabled = nowPlayingSongTitleMarqueeEnabled,
                         style = MaterialTheme.typography.titleMedium,
                         color = LocalNeriTargetColorScheme.current.onSurface,

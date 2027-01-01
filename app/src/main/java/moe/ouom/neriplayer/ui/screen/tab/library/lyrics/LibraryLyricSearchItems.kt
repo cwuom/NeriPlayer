@@ -32,9 +32,9 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.lyrics.LyricPlace
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.playlist.lyrics.LocalLyricLocator
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryCoverPlaceholder
@@ -70,7 +70,7 @@ private fun LyricHitRow(hit: LyricHit, offlineMode: Boolean, onClick: () -> Unit
     val song = hit.song
     val cover = rememberSongDisplayCoverUrl(song)
     ListItem(
-        headlineContent = { Text(song.displayName(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(songTitleText(song), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
                 Text(

@@ -21,6 +21,8 @@
     <string name="settings_page_language">语言与内容</string>
     <string name="settings_page_language_desc">界面语言、国际化模式和内容偏好</string>
     <string name="settings_page_home_start">首页与媒体库</string>
+    <string name="settings_show_song_subtitles">显示歌曲副标题</string>
+    <string name="settings_show_song_subtitles_desc">在歌曲列表和播放器中显示网易云音乐提供的译名或别名</string>
     <string name="settings_page_home_start_desc">启动页、首页分区和媒体库标签顺序</string>
     <string name="settings_home_card_bilibili">哔哩哔哩音乐</string>
     <string name="settings_page_now_playing">播放页</string>

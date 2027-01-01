@@ -34,23 +34,35 @@ nonisolated final class SoundEar: @unchecked Sendable {
 final class SoundListening {
     private let ears: ModEars
     private let bridge: PlaybackBridge
+    private let isPlaying: () -> Bool
     private let samples = UnsafeMutablePointer<Float>.allocate(capacity: SoundEar.piece)
     private var subscription: NeriCore.Subscription?
     private var timer: Timer?
     private weak var last: SoundEar?
+    private var isWanted = false
 
-    init(ears: ModEars, bridge: PlaybackBridge) {
+    init(ears: ModEars, bridge: PlaybackBridge, isPlaying: @escaping () -> Bool) {
         self.ears = ears
         self.bridge = bridge
+        self.isPlaying = isPlaying
         subscription = ears.observeWanted { [weak self] wanted in MainActor.assumeIsolated { self?.set(wanted.boolValue) } }
     }
 
-    private func set(_ isWanted: Bool) {
+    var isRunning: Bool { timer != nil }
+
+    func set(_ isWanted: Bool) {
+        self.isWanted = isWanted
         bridge.listen(isWanted)
-        guard isWanted != (timer != nil) else { return }
+        update()
+    }
+
+    /// 停着时没有新的声音，不用一直来看
+    func update() {
+        let runs = isWanted && isPlaying()
+        guard runs != isRunning else { return }
         timer?.invalidate()
         timer = nil
-        guard isWanted else { return }
+        guard runs else { return }
         let made = Timer(timeInterval: 0.04, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pass() } }
         made.tolerance = 0.01
         RunLoop.main.add(made, forMode: .common)

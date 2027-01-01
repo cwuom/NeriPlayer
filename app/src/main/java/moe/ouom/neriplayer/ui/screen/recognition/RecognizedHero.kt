@@ -48,7 +48,7 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.platform.recognition.RecognizedSong
 import moe.ouom.neriplayer.ui.haptic.HapticButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -98,7 +98,7 @@ private fun HeroTitle(result: RecognizedSong, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = song.displayName(),
+            text = songTitleText(song, MaterialTheme.colorScheme.onSurface),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,

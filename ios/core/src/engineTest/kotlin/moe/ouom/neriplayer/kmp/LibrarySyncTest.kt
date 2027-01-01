@@ -6,13 +6,19 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
+import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.engine.SyncFailure
 import moe.ouom.neriplayer.data.sync.engine.SyncProblem
 import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackCursor
 import moe.ouom.neriplayer.data.sync.store.SyncSecrets
 import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
@@ -22,6 +28,7 @@ import moe.ouom.neriplayer.kmp.library.LibrarySync
 import moe.ouom.neriplayer.kmp.library.ListeningStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.library.unpack
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
@@ -128,6 +135,87 @@ class LibrarySyncTest {
             assertEquals(old.stableKey(), it.data.recentPlayDeletions.single().stableKey())
             assertEquals(old.stableKey(), it.data.playlistSongDeletions.single().identity().stableKey())
         }
+    }
+
+    /** 旧桌面版把电脑上的文件路径写进了云端，旧版手机又原样存了下来 */
+    @Test
+    fun pathsFromAnOldDesktopStayOnThisDevice() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        val paths = listOf("local:D:\\音乐\\甲.flac", "E:/music/b.mp3", "\\\\nas\\c.mp3")
+        // 最后一首带着网易云的编号，在手机上认作网易云的歌，地址却是电脑上的
+        val files = paths.mapIndexed { index, path -> SyncSong(id = 900L + index, name = "文件$index", artist = "甲", album = "专辑", mediaUri = path, addedAt = 9L + index) } +
+            SyncSong(id = 950, name = "文件3", artist = "甲", album = "Netease", channelId = "netease", audioId = "950", mediaUri = "D:\\d.mp3", addedAt = 20)
+        val first = files.first()
+        val own = phone.sync.snapshot()
+        val leaked = own.data.copy(
+            playlists = own.data.playlists.map { if (it.name == "跑步") it.copy(songs = it.songs + files) else it },
+            recentPlays = own.data.recentPlays + SyncRecentPlay(first.id, first, time, "电脑", 0L),
+            recentPlayDeletions = listOf(SyncRecentPlayDeletion(songId = 950, album = "专辑", mediaUri = paths[1], deletedAt = 5)),
+            playlistSongDeletions = listOf(SyncPlaylistSongDeletion(playlistId = 7, songId = 951, album = "专辑", mediaUri = paths[2], deletedAt = 5)),
+            lyricOverrides = listOf(first.copy(lyricSyncRevision = 3))
+        )
+        SyncDataset(leaked, own.playback).use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        val identity = "0|专辑|${paths[0]}"
+        phone.sync.restoreStatistics(
+            listOf(SyncTrackStat(identityKey = identity, name = "文件", totalListenMs = 9, playCount = 1, lastPlayedAt = time)),
+            listOf(SyncPlaybackStatBucket(identityKey = identity, dayStartAt = 0, name = "文件", totalListenMs = 9, playCount = 1, lastPlayedAt = time)), 0
+        )
+        val kept = phone.songsOf("跑步")
+        assertEquals(7, kept.size)
+
+        repeat(2) {
+            phone.sync.snapshot().use { sent ->
+                val text = sent.data.toString()
+                assertFalse(listOf("甲.flac", "b.mp3", "c.mp3", "d.mp3").any { it in text }, text)
+                // 认得出是网易云的那首照常同步，只是不带路径
+                val online = sent.data.playlists.single { it.name == "跑步" }.songs.single { it.id == 950L }
+                assertEquals(null, online.mediaUri)
+                assertEquals(1, sent.playback.openTracks().count())
+                assertEquals(1, sent.playback.openBuckets().count())
+                assertTrue(phone.sync.apply(sent, true, phone.sync.mutationVersion()))
+            }
+            assertEquals(kept, phone.songsOf("跑步"), "没删过的歌不能自己消失")
+        }
+    }
+
+    /** 不再同步的电脑文件，也不能从这台设备收藏的歌单里消失；别处加的、删的照常收下 */
+    @Test
+    fun savedPlaylistsKeepTheirComputerFilesHere() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        fun online(id: Long) = SyncSong(id = id, name = "歌$id", artist = "甲", album = "Netease", channelId = "netease", audioId = "$id", addedAt = id)
+        val file = SyncSong(id = 900, name = "文件", artist = "甲", album = "专辑", mediaUri = "local:D:\\音乐\\甲.flac", addedAt = 9)
+        val saved = SyncFavoritePlaylist(id = 77, name = "收藏的歌单", source = "netease", songs = listOf(online(1), file, online(2)), addedTime = 5)
+        suspend fun stored() = phone.context.database.use {
+            queryOne("SELECT payload FROM saved_collections WHERE id = 77") { checkNotNull(SyncFavoritePlaylist.serializer().unpack(it.getBlob(0))) }!!
+        }
+        phone.sync.snapshot().use { own ->
+            SyncDataset(own.data.copy(favoritePlaylists = listOf(saved)), own.playback).use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        }
+        repeat(2) {
+            phone.sync.snapshot().use { sent ->
+                assertEquals(listOf(1L, 2L), sent.data.favoritePlaylists.single { it.id == 77L }.songs.map { it.id })
+                assertTrue(phone.sync.apply(sent, true, phone.sync.mutationVersion()))
+            }
+            assertEquals(saved, stored())
+        }
+        phone.sync.snapshot().use { sent ->
+            val changed = saved.copy(songs = listOf(online(3), online(1)), modifiedAt = 8)
+            SyncDataset(sent.data.copy(favoritePlaylists = listOf(changed)), sent.playback).use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        }
+        assertEquals(listOf(3L, 1L, 900L), stored().songs.map { it.id })
+        phone.sync.snapshot().use { sent ->
+            SyncDataset(sent.data.copy(favoritePlaylists = listOf(saved.copy(songs = emptyList(), isDeleted = true, modifiedAt = 9))), sent.playback)
+                .use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        }
+        assertTrue(stored().songs.isEmpty(), "整张取消收藏了")
+    }
+
+    private suspend fun <T> SyncPlaybackCursor<T>.count(): Int = try {
+        var total = 0
+        while (true) total += nextPage().ifEmpty { break }.size
+        total
+    } finally {
+        close()
     }
 
     /** 走真正的 WebDAV 传输和归档格式，服务器见 tools/webdav-test-server.py */

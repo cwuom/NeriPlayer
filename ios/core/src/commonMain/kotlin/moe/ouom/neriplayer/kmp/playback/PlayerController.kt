@@ -13,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.policy.progress.LONG_FORM_PLAYBACK_MIN_DURATION_MS
@@ -124,6 +126,9 @@ class PlayerController internal constructor(
 
     /** [prefetchJob] 在准备哪一首 */
     private var preparingKey: String? = null
+
+    /** 快放完了，或者不知道有多长。省流量时到这时才准备下一首 */
+    private val nearsEnd = MutableStateFlow(false)
     private var sleepJob: Job? = null
     private var pausedByInterruption = false
     private var saveJob: Job? = null
@@ -548,9 +553,20 @@ class PlayerController internal constructor(
         else -> director?.positionMs() ?: if (loadedToken == NO_TOKEN) resumeMs else engine?.positionMs() ?: lastPositionMs
     }
 
-    fun playNext(songs: List<Song>) = director?.insertNext(songs.map(dress)) ?: change { it.insertNext(songs.map(dress)) }
+    /** 返回局域网房间没收的有几首，[append] 和 [enqueue] 也一样 */
+    fun playNext(songs: List<Song>): Int = songs.map(dress).let { list -> director?.insertNext(list) ?: queued { it.insertNext(list) } }
 
-    fun append(songs: List<Song>) = director?.append(songs.map(dress)) ?: change { it.append(songs.map(dress)) }
+    fun append(songs: List<Song>): Int = songs.map(dress).let { list -> director?.append(list) ?: queued { it.append(list) } }
+
+    fun enqueue(songs: List<Song>): Int = songs.map(dress).let { list -> director?.append(list) ?: queued { it.enqueue(list) } }
+
+    private fun queued(add: (PlayQueue) -> PlayQueue): Int {
+        change(block = add)
+        return 0
+    }
+
+    /** 现在能不能往队列里加歌，云端房间的房主可以不让 */
+    val canQueue: Boolean get() = activeRoom?.acceptsControl != false
 
     /**
      * 整个队列换成 [wanted]，正在放的不断，漏掉了就放回最前面。[expected] 是打乱之前的顺序，
@@ -1066,6 +1082,7 @@ class PlayerController internal constructor(
             lastPositionMs = from
             val item = EngineItem(nextToken++, song, stream)
             loadedToken = item.token
+            nearsEnd.value = false
             beginTracking(song, from, stream)
             update { it.copy(stream = stream) }
             output.load(item, from, autoplay)
@@ -1102,6 +1119,7 @@ class PlayerController internal constructor(
         chosen = chosenNext
         chosenNext = null
         loadedToken = item.token
+        nearsEnd.value = false
         isHeld = status != PlaybackStatus.PLAYING
         resumeMs = 0
         lastPositionMs = 0
@@ -1174,6 +1192,7 @@ class PlayerController internal constructor(
         preparingKey = song.key
         prefetchJob = scope.launch {
             delay(PREFETCH_DELAY_MS)
+            combine(nearsEnd, mutableOptions) { isNear, options -> isNear || !options.preparesLate }.first { it }
             // 要从中间接着放的长音频不能提前接在后面，轮到它时再加载
             if (longResumePosition(song) > 0) return@launch
             val wanted = choose(song)
@@ -1234,8 +1253,20 @@ class PlayerController internal constructor(
             waitsForNetwork = false
         }
         recordPlayIfHeard()
+        nearsEnd.value = isNearEnd(positionMs)
         refreshStaleEnqueued(durationMs - positionMs)
         if (kotlin.math.abs(positionMs - savedPositionMs) >= SAVE_POSITION_EVERY_MS) persistPosition()
+    }
+
+    /** 会被跳过的片尾不算在内，不然跳过去时下一首还没备好 */
+    private fun isNearEnd(positionMs: Long): Boolean {
+        val durationMs = current.durationMs
+        // 首尾相接的几段会一口气跳完，从最早的那段算起
+        var end = durationMs
+        for (part in segments.sortedByDescending { it.endMs }) {
+            if (part.endMs >= if (end == durationMs) durationMs - SEGMENT_TAIL_MS else end) end = minOf(end, part.startMs)
+        }
+        return durationMs <= 0 || (end - positionMs) / current.rate <= LATE_PREFETCH_MS
     }
 
     private fun recordPlayIfHeard() {
@@ -1653,6 +1684,7 @@ class PlayerController internal constructor(
         const val KEY_POSITION = "playback_position"
         const val RESTART_THRESHOLD_MS = 3_000L
         const val PREFETCH_DELAY_MS = 4_000L
+        const val LATE_PREFETCH_MS = 30_000L
         const val PROGRESS_JUMP_MS = 3_000L
         const val COUNT_AS_PLAYED_MS = 10_000L
         const val RETRY_RESET_MS = 5_000L

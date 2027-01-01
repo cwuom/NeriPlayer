@@ -46,7 +46,7 @@ class PlatformPlaylistCacheRoomStoreTest {
     private val record = PlatformPlaylistCacheRecord(
         platform = "netease", cacheKey = "daily", sourceId = 7L, title = "Daily", hasMore = true, savedAtMs = 100L,
         tracks = listOf(
-            PlatformPlaylistCacheTrackRecord(itemId = 1L, name = "A", artist = "X / Y", artists = listOf(
+            PlatformPlaylistCacheTrackRecord(itemId = 1L, name = "A", subtitle = "译名", artist = "X / Y", artists = listOf(
                 PlatformPlaylistCacheArtistRecord(10L, "X"), PlatformPlaylistCacheArtistRecord(11L, "Y")
             )),
             PlatformPlaylistCacheTrackRecord(itemKey = "b", name = "B", artist = "Z", durationMs = 3_000L)

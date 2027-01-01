@@ -30,7 +30,6 @@ modules/platform/src/test/java/moe/ouom/neriplayer/platform/library/AccountSongM
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/bilibili/lyrics/BiliSubtitleParserTest.kt
 modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/*.kt
 !modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/BilingualLyricDisplayTest.kt
-!modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/EnhancedLrcExportTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/netease/api/crypto/NeteaseClientLogCipherTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/netease/api/request/NeteaseScrobbleRequestTest.kt
 modules/model/src/test/java/moe/ouom/neriplayer/data/model/heartbeat/*.kt

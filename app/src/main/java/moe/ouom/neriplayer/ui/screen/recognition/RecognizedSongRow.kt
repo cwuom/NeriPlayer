@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
@@ -95,7 +95,7 @@ internal fun RecognizedSongRow(result: RecognizedSong, songActions: RecognizedSo
         ImportCover(url = rememberSongDisplayCoverUrl(song), size = 56.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = song.displayName(),
+                text = songTitleText(song, MaterialTheme.colorScheme.onSurface),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,

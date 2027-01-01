@@ -59,8 +59,8 @@ internal class GuestControls : PlaybackDirector {
     override fun step(direction: Int) = Unit
     override fun select(index: Int) = Unit
     override fun seek(positionMs: Long) = Unit
-    override fun insertNext(songs: List<Song>) = Unit
-    override fun append(songs: List<Song>) = Unit
+    override fun insertNext(songs: List<Song>) = 0
+    override fun append(songs: List<Song>) = 0
     override fun move(from: Int, to: Int) = Unit
     override fun moveNext(keys: List<String>) = Unit
     override fun remove(keys: Set<String>) = Unit

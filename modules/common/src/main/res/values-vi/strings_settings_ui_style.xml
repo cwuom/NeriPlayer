@@ -21,6 +21,8 @@
     <string name="settings_page_language">Ngôn ngữ và nội dung</string>
     <string name="settings_page_language_desc">Ngôn ngữ, khu vực và nội dung</string>
     <string name="settings_page_home_start">Trang chủ và thư viện</string>
+    <string name="settings_show_song_subtitles">Hiển thị tên phụ của bài hát</string>
+    <string name="settings_show_song_subtitles_desc">Hiển thị tên dịch hoặc tên khác do NetEase Cloud Music cung cấp trong danh sách bài hát và trình phát</string>
     <string name="settings_page_home_start_desc">Trang mở đầu, mục Trang chủ và thứ tự tab Thư viện</string>
     <string name="settings_home_card_bilibili">Nhạc Bilibili</string>
     <string name="settings_page_now_playing">Đang phát</string>

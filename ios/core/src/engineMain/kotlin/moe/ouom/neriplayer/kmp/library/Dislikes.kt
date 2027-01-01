@@ -269,9 +269,9 @@ internal data class DislikeBook(
     }
 
     /** 只添上这里没有的。已经在名单里的照现在的规则，不能被备份里限时的换掉 */
-    fun adding(saved: List<SyncDislikeEntry>, now: Long): DislikeBook {
-        val own = entries.mapTo(HashSet()) { it.ref }
-        return merging(saved.filter { it.toDislikeEntry().ref !in own }, emptyList(), now)
+    fun adding(saved: List<SyncDislikeEntry>, removed: List<SyncDislikeDeletion>, now: Long): DislikeBook {
+        val own = entries.mapTo(HashSet()) { it.key to it.kind.name }
+        return merging(saved.filter { it.key to it.kind !in own }, removed.filter { it.key to it.kind !in own }, now)
     }
 
     /** 别的设备的改动并进来；封面和失效时刻是本机的，要留着 */

@@ -21,6 +21,8 @@
     <string name="settings_page_language">Bahasa dan konten</string>
     <string name="settings_page_language_desc">Bahasa, wilayah, dan konten</string>
     <string name="settings_page_home_start">Beranda dan koleksi</string>
+    <string name="settings_show_song_subtitles">Tampilkan judul tambahan lagu</string>
+    <string name="settings_show_song_subtitles_desc">Tampilkan terjemahan judul atau nama lain dari NetEase Cloud Music di daftar lagu dan pemutar</string>
     <string name="settings_page_home_start_desc">Halaman awal, bagian Beranda, dan urutan tab Koleksi</string>
     <string name="settings_home_card_bilibili">Musik Bilibili</string>
     <string name="settings_page_now_playing">Sedang Diputar</string>

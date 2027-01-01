@@ -33,14 +33,17 @@ nonisolated final class SongListener: Sendable {
         }
     }
 
-    /// `song` 是这份声音的名字，刚听过的同一份直接还给你
-    func hear(_ source: SongSource, song: String, seconds: Double, files: LyricModelFiles, progress: @escaping @Sendable (Double) -> Void) async throws -> HeardAudio {
-        try await run { [room] isCancelled in
+    /// `song` 是这份声音的名字，刚听过的同一份直接还给你。`isQuiet` 时慢慢来，把处理器让给别的
+    func hear(
+        _ source: SongSource, song: String, seconds: Double, files: LyricModelFiles, isQuiet: Bool = false, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> HeardAudio {
+        let priority: DispatchQoS = isQuiet ? .utility : .userInitiated
+        return try await run(priority) { [room] isCancelled in
             try room.open(files)
             if let last = room.last, last.song == song { return last.heard }
             room.last = nil
             let began = ContinuousClock.now
-            let heard = try room.listen(to: source, seconds: seconds, files: files, isCancelled: isCancelled, progress: progress)
+            let heard = try room.listen(to: source, seconds: seconds, files: files, priority: priority, isCancelled: isCancelled, progress: progress)
             room.last = (song, heard)
             Self.log.notice("listened to \(Int(seconds)) s in \(began.duration(to: .now).description, privacy: .public)")
             return heard
@@ -50,11 +53,11 @@ nonisolated final class SongListener: Sendable {
     /// 模型换了或删了
     func forget() { queue.async { [room] in room.clear() } }
 
-    private func run<Value: Sendable>(_ work: @escaping @Sendable (@escaping @Sendable () -> Bool) throws -> Value) async throws -> Value {
+    private func run<Value: Sendable>(_ priority: DispatchQoS = .userInitiated, _ work: @escaping @Sendable (@escaping @Sendable () -> Bool) throws -> Value) async throws -> Value {
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                queue.async { [room, queue] in
+                queue.async(qos: priority, flags: .enforceQoS) { [room, queue] in
                     let check: @Sendable () -> Bool = { cancelled.withLock { $0 } }
                     let result = Result { () throws -> Value in
                         if check() { throw CancellationError() }
@@ -86,7 +89,9 @@ private nonisolated extension SongListener.Room {
     }
 
     /// 一边解码一边听，每个模型各用一条线程，所以整首解完时差不多也听完了
-    func listen(to source: SongSource, seconds: Double, files: LyricModelFiles, isCancelled: @escaping @Sendable () -> Bool, progress: @escaping @Sendable (Double) -> Void) throws -> HeardAudio {
+    func listen(
+        to source: SongSource, seconds: Double, files: LyricModelFiles, priority: DispatchQoS, isCancelled: @escaping @Sendable () -> Bool, progress: @escaping @Sendable (Double) -> Void
+    ) throws -> HeardAudio {
         let listeners = LyricModelFiles.listeners
         let session = ListeningSession(seconds: seconds, windows: listeners * max(1, Int((seconds / 16).rounded(.up))), isCancelled: isCancelled, progress: progress)
         let decoder: SongDecoder
@@ -94,7 +99,7 @@ private nonisolated extension SongListener.Room {
         guard let heard = HeardAudio(rate: decoder.rate), neri_heard_begin(heard.pointer, Int32(listeners)) else { throw SongListener.Trouble.audio }
         let group = DispatchGroup()
         for listener in 0..<listeners {
-            DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
+            DispatchQueue.global(qos: priority.qosClass).async(group: group) { [self] in
                 session.attempt {
                     try session.check()
                     try follow(heard, listener, try network(listener, files), session)

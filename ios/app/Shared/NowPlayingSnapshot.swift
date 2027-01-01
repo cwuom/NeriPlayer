@@ -22,6 +22,8 @@ nonisolated struct NowPlayingSnapshot: Codable, Equatable, Sendable {
     /// 声音真的在走
     var isMoving: Bool
     var isFavorite: Bool
+    /// 房间里别人设备上的歌收藏不了，不画红心。上个版本写的没有这一项，照常画
+    var canFavorite: Bool?
     /// 在 `at` 这一刻放到了第几秒，之后的进度由小组件自己推算
     var position: Double
     var duration: Double

@@ -634,6 +634,15 @@ class DownloadedAudioMetadataStoreTest {
     }
 
     @Test
+    fun `metadata edits preserve an omitted subtitle only for the same song`() {
+        val song = testSong()
+        val metadata = DownloadedAudioMetadata(stableKey = song.stableKey(), subtitle = "译名")
+        assertEquals("译名", preserveMissingDownloadedSongMetadata(song, metadata).subtitle)
+        assertNull(preserveMissingDownloadedSongMetadata(song, metadata.copy(stableKey = "another-song")).subtitle)
+        assertEquals("新译名", preserveMissingDownloadedSongMetadata(song.copy(subtitle = "新译名"), metadata).subtitle)
+    }
+
+    @Test
     fun `metadata edits preserve an existing label only for the same source`() {
         val song = testSong().copy(mediaUri = "ytmusic://video/example", channelId = "youtubeMusic")
         val metadata = DownloadedAudioMetadata(stableKey = song.stableKey(), youtubeContentLabel = YouTubeContentLabel.MUSIC_VIDEO)

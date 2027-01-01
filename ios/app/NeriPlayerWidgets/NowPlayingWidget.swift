@@ -50,7 +50,7 @@ private struct NowPlayingWidgetView: View {
             VStack(spacing: 10) {
                 header(song, cover: 54)
                 SongProgress(clock: song.clock).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) }
-                Controls(song: song.key, isPlaying: song.isPlaying, isFavorite: song.isFavorite).frame(maxHeight: 44)
+                Controls(song: song.canFavorite == false ? nil : song.key, isPlaying: song.isPlaying, isFavorite: song.isFavorite).frame(maxHeight: 44)
             }
         } else { empty }
     }
@@ -61,7 +61,7 @@ private struct NowPlayingWidgetView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header(song, cover: 84)
                 SongProgress(clock: song.clock).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) }
-                Controls(song: song.key, isPlaying: song.isPlaying, isFavorite: song.isFavorite).frame(height: 44)
+                Controls(song: song.canFavorite == false ? nil : song.key, isPlaying: song.isPlaying, isFavorite: song.isFavorite).frame(height: 44)
                 // 各种机型的高度不一样，放得下几首就写几首
                 ViewThatFits(in: .vertical) {
                     upcoming(song, count: 4)

@@ -83,6 +83,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
@@ -143,10 +144,8 @@ internal fun SongRow(
         }
 
         Column(Modifier.weight(1f)) {
-            Text(
-                text = song.displayName(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            SongTitle(
+                song = song,
                 style = MaterialTheme.typography.titleMedium,
                 color = playlistSongTitleColor(isCurrentSong)
             )

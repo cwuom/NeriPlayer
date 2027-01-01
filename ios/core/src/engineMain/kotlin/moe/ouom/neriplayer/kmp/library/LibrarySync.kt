@@ -22,10 +22,15 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
 import moe.ouom.neriplayer.data.sync.identity.stableKey
+import moe.ouom.neriplayer.data.sync.merge.history.SyncRecentPlayDeletionIndex
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackStatsMergePolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaylistUsageStatsMergePolicy
 import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
+import moe.ouom.neriplayer.data.sync.policy.describesLocalFile
+import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
+import moe.ouom.neriplayer.data.sync.policy.keepingFollowers
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackCursor
@@ -57,7 +62,7 @@ internal class LibrarySync(
         val sink = datasets.newOrderedSink()
         try {
             copyStatistics(sink)
-            return SyncDataset(SyncSongLyricMergePolicy.prepareLegacy(data), sink.seal())
+            return SyncDataset(SyncSongLyricMergePolicy.prepareLegacy(data.withoutLocalFiles()), sink.seal())
         } finally {
             sink.close()
         }
@@ -113,7 +118,10 @@ internal class LibrarySync(
     private class Item(
         val key: String, val isLocal: Boolean, val position: Long, val addedAt: Long, val tokens: String, val payload: ByteArray?, val song: Song?
     ) {
-        val isLocalOnly: Boolean get() = isLocal && payload == null
+        /** 旧桌面版传来的电脑文件也算，它不再同步，但用户没删就还留在歌单里 */
+        val isLocalOnly: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+            if (payload == null) isLocal else SyncSong.serializer().unpack(payload)?.let { it.withoutLocalPath() == null } == true
+        }
 
         fun sameAs(other: Item): Boolean = key == other.key && addedAt == other.addedAt && tokens == other.tokens &&
             (payload === other.payload || (payload != null && other.payload != null && payload.contentEquals(other.payload)))
@@ -150,7 +158,7 @@ internal class LibrarySync(
                 })
             }
             if (page.isEmpty()) break
-            sink.appendTracks(page)
+            sink.appendTracks(page.filterNot { describesLocalFile(it.identityKey, it.id, it.album, it.mediaUri) })
             identity = page.last().identityKey
         }
         var day = Long.MIN_VALUE
@@ -162,7 +170,7 @@ internal class LibrarySync(
                 }
             }
             if (page.isEmpty()) break
-            sink.appendBuckets(page)
+            sink.appendBuckets(page.filterNot { describesLocalFile(it.identityKey, it.id, it.album, it.mediaUri) })
             day = page.last().dayStartAt
             identity = page.last().identityKey
         }
@@ -189,14 +197,26 @@ internal class LibrarySync(
         }
         val planned = plan(dataset.data)
         var isChanged = false
+        var keepsOwnEdits = false
         val applied = database.transaction {
             // 合并期间用户又改了歌单，合并结果已经过时，留给下一次同步
             if (context.mutationVersion != expectedMutationVersion) return@transaction false
             val changes = if (planned.isCurrent(this)) planned.value else changes(dataset.data)
-            isChanged = modifies { writeData(dataset.data, changes) }
+            val ownEdits = takeOwnEdits(dataset.data)
+            isChanged = modifies {
+                writeData(dataset.data, changes)
+                // 和合并结果一起存，中间被打断也不会只剩云端的旧样子
+                keepsOwnEdits = losesAny(ownEdits)
+                if (keepsOwnEdits) {
+                    putBack(ownEdits, context.now())
+                    context.countEdit()
+                }
+            }
             true
         }
         if (!applied) return false
+        // 算一次新的改动，紧接着再同步一轮，别的设备才收得到
+        if (keepsOwnEdits) context.noteChange()
         try {
             onPlaylistsApplied()
             // 统计的合并只取较大值，写到一半中断也没关系，下次接着合并
@@ -351,14 +371,9 @@ internal class LibrarySync(
 
     /** 歌单里的本地文件不同步，合并后放回它原来跟着的那首歌后面 */
     private fun keepLocalOnly(merged: List<Item>, current: List<Item>): List<Item> {
-        if (current.none { it.isLocalOnly }) return merged
         val keys = merged.mapTo(HashSet()) { it.key }
-        val followers = LinkedHashMap<String?, MutableList<Item>>()
-        var anchor: String? = null
-        for (item in current) {
-            if (item.isLocalOnly) followers.getOrPut(anchor) { ArrayList() } += item else if (item.key in keys) anchor = item.key
-        }
-        return followers[null].orEmpty() + merged.flatMap { listOf(it) + followers[it.key].orEmpty() }
+        // 先看合并结果里有没有，绝大多数歌都有，不用把几千首的记录解开来看
+        return merged.keepingFollowers(current, { it.key !in keys && it.isLocalOnly }, Item::key)
     }
 
     /** 同一个视频有两种编号时会来两份，留下的是时间新的那份，只拿它来比 */
@@ -370,12 +385,12 @@ internal class LibrarySync(
     }.mapTo(HashSet()) { it.second.key }
 
     private fun Database.Session.forgottenPlays(plays: List<Pair<SyncRecentPlay, Song>>, deletions: List<SyncRecentPlayDeletion>): Set<String> {
-        val deletedAt = deletions.associate { it.stableKey() to it.deletedAt }
-        val latest = deletedAt.values.maxOrNull() ?: return emptySet()
+        val index = SyncRecentPlayDeletionIndex(deletions)
+        val latest = deletions.maxOfOrNull { it.deletedAt } ?: return emptySet()
         val own = query("SELECT song_key FROM history WHERE last_played_at <= ?", latest) { it.getText(0) }.map { key ->
-            key to queryOne("SELECT s.payload, h.sync FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { listOf(it.syncIdentity(1)) }?.single()?.stableKey()
+            key to queryOne("SELECT s.payload, h.sync FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { listOf(it.syncSong(1)) }?.single()
         }
-        return (own + plays.map { (play, song) -> song.key to play.song.stableKey() }).filter { (_, identity) -> identity in deletedAt }.mapTo(HashSet()) { it.first }
+        return (own + plays.map { (play, song) -> song.key to play.song }).filter { (_, song) -> song != null && index.of(song).isNotEmpty() }.mapTo(HashSet()) { it.first }
     }
 
     private fun Database.Session.writeHistory(changes: Changes, deletions: List<SyncRecentPlayDeletion>) {
@@ -391,10 +406,10 @@ internal class LibrarySync(
             written
         ) { (play, song) -> arrayOf(song.key, play.playedAt, play.resumePositionMs, SyncSong.serializer().pack(play.song)) }
         // 同一个视频可能有两种编号，两边又只留时间新的那份，所以删的是不是它，要看最后留下的那行
-        val deletedAt = deletions.associate { it.stableKey() to it.deletedAt }
+        val index = SyncRecentPlayDeletionIndex(deletions)
         val gone = changes.forgottenPlays.filter { key ->
-            queryOne("SELECT s.payload, h.sync, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) {
-                (deletedAt[it.syncIdentity(1)?.stableKey()] ?: Long.MIN_VALUE) >= it.getLong(2)
+            queryOne("SELECT s.payload, h.sync, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { row ->
+                row.syncSong(1)?.let(index::of).orEmpty().any { it.deletedAt >= row.getLong(2) }
             } == true
         }
         executeEach("DELETE FROM history WHERE song_key = ?", gone) { arrayOf(it) }
@@ -466,6 +481,18 @@ internal class LibrarySync(
         const val PAGE = 256
     }
 }
+
+/** 旧桌面版上传过的电脑文件路径可能还存在本机。云端那份读进来时已经去掉，这边不去掉就会每次都当成有改动 */
+private fun SyncData.withoutLocalFiles(): SyncData = copy(
+    playlists = playlists.map { it.copy(songs = it.songs.withoutLocalFiles()) },
+    favoritePlaylists = favoritePlaylists.map { it.copy(songs = it.songs.withoutLocalFiles()) },
+    recentPlays = recentPlays.mapNotNull { play -> play.song.withoutLocalPath()?.let { if (it === play.song) play else play.copy(song = it) } },
+    recentPlayDeletions = recentPlayDeletions.mapNotNull { if (!isLocalMediaUri(it.mediaUri)) it else it.copy(mediaUri = null).takeIf { deleted -> deleted.songId != 0L } },
+    playlistSongDeletions = playlistSongDeletions.mapNotNull { if (!isLocalMediaUri(it.mediaUri)) it else it.copy(mediaUri = null).takeIf { deleted -> deleted.songId != 0L } },
+    lyricOverrides = lyricOverrides.withoutLocalFiles()
+)
+
+private fun List<SyncSong>.withoutLocalFiles(): List<SyncSong> = if (none { isLocalMediaUri(it.mediaUri) }) this else mapNotNull { it.withoutLocalPath() }
 
 /** 没有单独建表的同步内容，整份存着、原样带着走 */
 internal fun Database.Session.carriedSync(): SyncData = packedCarriedSync()?.let { SyncData.serializer().unpack(it) } ?: SyncData(lastModified = 0L)

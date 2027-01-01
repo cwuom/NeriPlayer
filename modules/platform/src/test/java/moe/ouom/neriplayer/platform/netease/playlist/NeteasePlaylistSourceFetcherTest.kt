@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
+import moe.ouom.neriplayer.data.model.netease.cache.NETEASE_TRACK_CACHE_PREFIX
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
@@ -65,7 +66,7 @@ class NeteasePlaylistSourceFetcherTest {
                 "coverImgUrl": "http://img.example/cover.jpg",
                 "trackCount": 3,
                 "tracks": [
-                  {"id": 10, "name": "One", "dt": 180000, "ar": [{"id": 1, "name": "Artist 1"}], "al": {"id": 100, "name": "Alb1", "picUrl": "http://img.example/1.jpg"}}
+                  {"id": 10, "name": "One", "tns": ["一"], "dt": 180000, "ar": [{"id": 1, "name": "Artist 1"}], "al": {"id": 100, "name": "Alb1", "picUrl": "http://img.example/1.jpg"}}
                 ],
                 "trackIds": [{"id": 10}, {"id": 20}, {"id": 30}]
               }
@@ -75,7 +76,7 @@ class NeteasePlaylistSourceFetcherTest {
             {
               "code": 200,
               "songs": [
-                {"id": 20, "name": "Two", "dt": 190000, "ar": [], "al": {"id": 200, "name": "Alb2"}},
+                {"id": 20, "name": "Two", "alia": ["二"], "dt": 190000, "ar": [], "al": {"id": 200, "name": "Alb2"}},
                 {"id": 30, "name": "Three", "dt": 210000, "ar": [{"id": 3, "name": "Artist 3"}], "al": {"id": 300, "name": "Alb3", "picUrl": "http://img.example/3.jpg"}}
               ]
             }
@@ -89,6 +90,8 @@ class NeteasePlaylistSourceFetcherTest {
         val updated = result as PlaylistSourceFetchResult.Updated
         assertEquals(listOf(listOf(20L, 30L)), gateway.songDetailBatches)
         assertEquals(listOf(10L, 20L, 30L), updated.songs.map { it.id })
+        assertEquals(listOf("一", "二", null), updated.songs.map { it.subtitle })
+        assertEquals(listOf("一", "二", null), gateway.savedCache?.tracks?.map { it.subtitle })
         assertEquals("${SongSourceTags.NETEASE}Alb1", updated.songs[0].album)
         assertEquals("${SongSourceTags.NETEASE}Alb3", updated.songs[2].album)
         assertEquals("netease", updated.songs[2].channelId)
@@ -503,15 +506,119 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `unchanged legacy source refreshes subtitle metadata exactly once`() = runTest {
+        val gateway = FakeNeteaseGateway(
+            detailRaw = playlistOf(listOf(10L)),
+            cached = legacyCache(),
+            songDetailRaw = """{"code":200,"songs":[{"id":10,"name":"Song","tns":["译名"]}]}"""
+        )
+        val current = computeNeteaseTrackIdsSignature(1, listOf(10L))
+        val legacy = current.removePrefix(NETEASE_TRACK_CACHE_PREFIX)
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+        val upgraded = fetcher.fetchPlaylist(88L, legacy) as PlaylistSourceFetchResult.Updated
+        assertEquals(current, upgraded.snapshotSignature)
+        assertEquals("译名", upgraded.songs.single().subtitle)
+        assertEquals("译名", gateway.savedCache?.tracks?.single()?.subtitle)
+        assertTrue(fetcher.fetchPlaylist(88L, current) is PlaylistSourceFetchResult.Unchanged)
+        assertEquals(1, gateway.songDetailBatches.size)
+    }
+
+    @Test
+    fun `legacy cache fills omitted details without reviving removed songs or masking fresh subtitles`() = runTest {
+        val gateway = FakeNeteaseGateway(
+            detailRaw = playlistOf(listOf(20L, 10L, 40L)),
+            cached = legacyCache(),
+            songDetailRaw = """{"code":200,"songs":[{"id":10,"name":"New","tns":["一"]}]}"""
+        )
+        val updated = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertEquals(listOf("Cached 20", "New"), updated.songs.map { it.name })
+        assertEquals(listOf(null, "一"), updated.songs.map { it.subtitle })
+        assertEquals(listOf(40L), updated.unavailableSongs.map { it.id })
+        assertNull(gateway.savedCache)
+    }
+
+    @Test
+    fun `a missing songs array keeps legacy details and retries the subtitle at the next sync`() = runTest {
+        var response = """{"code":200}"""
+        val gateway = FakeNeteaseGateway(
+            detailRaw = playlistOf(listOf(10L)),
+            cached = legacyCache(),
+            songDetail = { response }
+        )
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+        val partial = fetcher.fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertEquals("Cached 10", partial.songs.single().name)
+        assertFalse(partial.complete)
+        assertNull(gateway.savedCache)
+
+        response = """{"code":200,"songs":[{"id":10,"name":"Song","tns":["译名"]}]}"""
+        val retry = fetcher.fetchPlaylist(88L, partial.snapshotSignature) as PlaylistSourceFetchResult.Updated
+        assertTrue(retry.complete)
+        assertEquals("译名", retry.songs.single().subtitle)
+        assertEquals("译名", gateway.savedCache?.tracks?.single()?.subtitle)
+    }
+
+    @Test
+    fun `empty or failed subtitle refresh keeps legacy songs and allows a later retry`() = runTest {
+        for (fails in listOf(false, true)) {
+            val gateway = FakeNeteaseGateway(
+                detailRaw = playlistOf(listOf(10L)),
+                cached = legacyCache(),
+                songDetail = {
+                    if (fails) throw IOException("timeout")
+                    songDetailsOf(emptyList())
+                }
+            )
+            var now = 1_700_000_000_000L
+            val fetcher = NeteasePlaylistSourceFetcher(gateway) { now }
+            val result = fetcher.fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+            assertEquals("Cached 10", result.songs.single().name)
+            assertTrue(result.unavailableSongs.isEmpty())
+            assertEquals(!fails, result.complete)
+            assertNull(gateway.savedCache)
+            if (!fails) now += NETEASE_UNRESOLVED_RETRY_MS
+            assertTrue(fetcher.fetchPlaylist(88L, result.snapshotSignature) is PlaylistSourceFetchResult.Updated)
+        }
+    }
+
+    private fun legacyCache() = CachedNeteasePlaylistDetail(
+        playlistId = 88L,
+        header = CachedNeteasePlaylistHeader(88L, "Mix", "", 0L, 3),
+        recentTrackSignature = "3#0:10|1:20|2:30|",
+        tracks = listOf(10L, 20L, 30L).map { id ->
+            CachedNeteasePlaylistTrack(id, "Cached $id", "Artist", "Album", 1L, 1000L, null, id.toString())
+        }
+    )
+
+    @Test
+    fun `sparse playlist details keep an existing subtitle for the same id only`() = runTest {
+        val old = legacyCache()
+        val cache = old.copy(
+            recentTrackSignature = NETEASE_TRACK_CACHE_PREFIX + old.recentTrackSignature,
+            tracks = old.tracks.map { it.copy(subtitle = "Title ${it.id}") }
+        )
+        val gateway = FakeNeteaseGateway(
+            cached = cache,
+            detailRaw = """{"code":200,"playlist":{"id":88,"trackCount":3,
+                "trackIds":[{"id":20},{"id":10},{"id":40}],"tracks":[
+                {"id":20,"name":"B"},{"id":10,"name":"A","tns":["New"]},{"id":40,"name":"D"}]}}"""
+        )
+        val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertEquals(listOf("Title 20", "New", null), result.songs.map { it.subtitle })
+        assertEquals(result.songs.map { it.subtitle }, gateway.savedCache?.tracks?.map { it.subtitle })
+    }
+
+    @Test
     fun `reuses cached tracks, handles empty playlist, and classifies network and api exceptions`() = runTest {
         val cached = CachedNeteasePlaylistDetail(
             playlistId = 88L,
             header = CachedNeteasePlaylistHeader(88L, "Daily", "https://img/c.jpg", 10L, 1),
-            recentTrackSignature = "1#0:10|",
+            recentTrackSignature = "${NETEASE_TRACK_CACHE_PREFIX}1#0:10|",
             tracks = listOf(
                 CachedNeteasePlaylistTrack(
                     id = 10L,
                     name = "Cached One",
+                    subtitle = "一",
                     artist = "A1",
                     album = "${SongSourceTags.NETEASE}Alb",
                     albumId = 100L,
@@ -541,6 +648,17 @@ class NeteasePlaylistSourceFetcherTest {
         assertTrue(cachedResult is PlaylistSourceFetchResult.Updated)
         assertEquals(0, cachedGateway.songDetailBatches.size)
         assertEquals(listOf("Cached One"), (cachedResult as PlaylistSourceFetchResult.Updated).songs.map { it.name })
+        assertEquals("一", cachedResult.songs.single().subtitle)
+
+        val legacyGateway = FakeNeteaseGateway(
+            detailRaw = detailJson,
+            cached = cached.copy(recentTrackSignature = "1#0:10|", tracks = cached.tracks.map { it.copy(subtitle = null) }),
+            songDetailRaw = """{"code":200,"songs":[{"id":10,"name":"One","tns":["一"]}]}"""
+        )
+        NeteasePlaylistSourceFetcher(legacyGateway).fetchPlaylist(88L)
+        assertEquals(listOf(listOf(10L)), legacyGateway.songDetailBatches)
+        assertEquals("一", legacyGateway.savedCache?.tracks?.single()?.subtitle)
+        assertEquals(cached.recentTrackSignature, legacyGateway.savedCache?.recentTrackSignature)
 
         val emptyJson = """{"code":200,"playlist":{"id":88,"name":"Empty","trackCount":0,"tracks":[],"trackIds":[]}}"""
         val emptyResult = NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = emptyJson)).fetchPlaylist(88L)

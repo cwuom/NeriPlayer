@@ -37,11 +37,16 @@ internal fun encodeServers(servers: List<ServerAccount>): String? = if (servers.
 
 private val SERVERS = ListSerializer(ServerAccount.serializer())
 
+/** 导入以后正在用的登录里，哪些来自那个文件：平台在 [PlatformLogins] 里的名字、服务器的编号、同步目标的名字 */
+data class RestoredLogins(val platforms: Set<String>, val servers: Set<String>, val targets: Set<String>)
+
 /** 平台账号、音乐服务器和同步连接的导出与恢复。内容全是凭据，调用方必须加密后才能写进文件 */
 class LoginArchive internal constructor(
     private val vault: CredentialVault,
     private val library: LibraryStore,
     private val sync: CloudSync,
+    /** 换 YouTube 的登录时用它，给它的动作返回换上的那份。正在续期的会先等完，不能把旧登录又写回来 */
+    private val swapYouTube: suspend (change: suspend () -> String?) -> Unit,
     private val onRestored: suspend () -> Unit
 ) {
     @Throws(NeriException::class, CancellationException::class)
@@ -54,20 +59,29 @@ class LoginArchive internal constructor(
         LenientJson.encodeToString(SavedLogins.serializer(), saved)
     }
 
-    /** 文件里没有的账号保持现状 */
+    /** 文件里没有的账号保持现状。返回现在用着的哪些是文件里的那份 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun restore(text: String) = guarded {
+    suspend fun restore(text: String): RestoredLogins = guarded {
         val saved = decode(text)
         try {
-            // 可能要等正在跑的同步，所以先换它。钥匙串换完马上就重新读，不让还没换掉的那个登录趁这时候把续期的写回来
+            // 可能要等正在跑的同步，所以先换它
             sync.restoreTargets(saved.sync)
             for (key in KEYS) {
                 val secret = saved.secrets[key]?.let { if (key == MusicCore.KEY_SERVERS) withSavedServers(it) else it } ?: continue
-                vault.replace(key, secret) { library.setValue(profileKey(key), saved.profiles[key]) }
+                replace(key, secret, saved.profiles[key])
             }
         } finally {
             onRestored()
         }
+        val now = sync.savedTargets()
+        RestoredLogins(
+            platforms = PlatformLogins.names.filterTo(HashSet()) { it in saved.secrets },
+            servers = decodeServers(saved.secrets[MusicCore.KEY_SERVERS]).mapTo(HashSet()) { it.id },
+            targets = buildSet {
+                if (saved.sync.github.isNotEmpty() && saved.sync.github == now.github) add(SyncTarget.GITHUB.name)
+                if (saved.sync.webDav.isNotEmpty() && saved.sync.webDav == now.webDav) add(SyncTarget.WEBDAV.name)
+            }
+        )
     }
 
     /** 导入 [imported] 以后又不要了，回到 [text] 导出时的样子。导入没有碰过的、导入以后又换过的都不动 */
@@ -90,13 +104,26 @@ class LoginArchive internal constructor(
                 if (key == MusicCore.KEY_SERVERS) {
                     given.secrets[key]?.let { removeServers(it, saved.secrets[key]) }
                 } else if (isStillImported(key, given)) {
-                    vault.replace(key, saved.secrets[key]) { library.setValue(profileKey(key), saved.profiles[key]) }
+                    replace(key, saved.secrets[key], saved.profiles[key]) { isStillImported(key, given) }
                 }
             }
         } finally {
             onRestored()
         }
         failure?.let { throw it }
+    }
+
+    /** YouTube 要等正在续期的做完才轮得到。等的时候可能退出了登录，所以轮到时用 [isWanted] 再看一次还要不要换 */
+    private suspend fun replace(key: String, secret: String?, profile: String?, isWanted: suspend () -> Boolean = { true }) {
+        suspend fun change() = vault.replace(key, secret) { library.setValue(profileKey(key), profile) }
+        if (key == MusicCore.KEY_YOUTUBE) swapYouTube {
+            if (isWanted()) {
+                change()
+                secret
+            } else {
+                vault.read(key)
+            }
+        } else change()
     }
 
     /** YouTube 的登录信息隔一会儿自己就会换，内容不一样时看还是不是同一次登录 */

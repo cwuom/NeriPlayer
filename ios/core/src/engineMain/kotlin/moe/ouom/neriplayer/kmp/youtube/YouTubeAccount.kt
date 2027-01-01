@@ -36,7 +36,8 @@ internal class YouTubeAccount(
     private var renewAt = 0L
     private var failures = 0
 
-    suspend fun restore(text: String?) = lock.withLock { adopt(text?.let(YouTubeLogin::read)) }
+    /** 换成 [read] 给出的那份。它在轮到的时候才读，续期不会夹在中间 */
+    suspend fun restore(read: suspend () -> String?) = lock.withLock { adopt(read()?.let(YouTubeLogin::read)) }
 
     /** 向平台确认有效并取回昵称和头像，之后才换成这一份 */
     suspend fun signIn(candidate: YouTubeLogin, confirm: () -> Unit = {}): Pair<String, String?> {

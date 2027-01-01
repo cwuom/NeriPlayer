@@ -39,7 +39,8 @@ data class PlatformPlaylistCacheTrackRecord(
     val audioId: String? = null,
     val uploaderMid: Long? = null,
     val addedAt: Long = 0L,
-    val artists: List<PlatformPlaylistCacheArtistRecord> = emptyList()
+    val artists: List<PlatformPlaylistCacheArtistRecord> = emptyList(),
+    val subtitle: String? = null
 )
 
 /** 在缓存歌单里找到的歌，和它所在的歌单 */
@@ -232,6 +233,7 @@ class PlatformPlaylistCacheRoomStore(
                 itemId = track.itemId,
                 itemKey = track.itemKey,
                 name = track.name,
+                subtitle = track.subtitle,
                 artist = track.artist,
                 album = track.album,
                 albumId = track.albumId,
@@ -290,6 +292,7 @@ class PlatformPlaylistCacheRoomStore(
             itemId = itemId,
             itemKey = itemKey,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId,
@@ -339,6 +342,7 @@ private val PLATFORM_CACHE_TABLES = listOf(
                 "length(CAST(position AS TEXT)) + " +
                 "COALESCE(length(CAST(item_id AS TEXT)), 0) + " +
                 "COALESCE(length(item_key), 0) + length(name) + length(artist) + " +
+                "COALESCE(length(subtitle), 0) + " +
                 "length(album) + COALESCE(length(CAST(album_id AS TEXT)), 0) + " +
                 "length(CAST(duration_ms AS TEXT)) + COALESCE(length(cover_url), 0) + " +
                 "COALESCE(length(audio_id), 0) + " +

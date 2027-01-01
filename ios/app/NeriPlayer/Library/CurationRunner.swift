@@ -105,7 +105,7 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
                 self.inspected.withLock { $0[song.key] = written }
                 if target.isDownload {
                     let size = try target.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    try await self.core.setDownloadSize(key: song.key, bytes: Int64(size))
+                    try await self.core.setDownloadSize(song: song, bytes: Int64(size))
                 }
                 return true
             } catch {

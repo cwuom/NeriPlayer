@@ -42,6 +42,8 @@ import moe.ouom.neriplayer.data.sync.store.SyncSecrets
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
 import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncBackend
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import okhttp3.OkHttpClient
 
 /** 界面按原因给出提示，原文只写进日志 */
@@ -99,7 +101,7 @@ class SyncEngine private constructor(
     private val gitHubAddress: String
 ) {
     constructor(statePath: String, cachePath: String, secrets: SyncSecrets, local: SyncLocalDataStore, gitHubAddress: String = "https://api.github.com") :
-        this(File(statePath), File(cachePath), secrets, local, OkHttpClient(), gitHubAddress)
+        this(File(statePath), File(cachePath), secrets, local, TrafficCount.client(TrafficSource.SYNC).build(), gitHubAddress)
 
     /** 统计先写进临时文件再合并，几万行也不占内存 */
     companion object {
@@ -110,7 +112,10 @@ class SyncEngine private constructor(
     val webDav = WebDavStorage(stateDirectory, secrets)
 
     /** [isRequested] 是用户自己点的：本机没跟上时当场再来，不等下一次自动同步 */
-    suspend fun syncGitHub(isRequested: Boolean = false): Result<SyncResult> = run("github".takeIf { isRequested }, ::createGitHubBackend)
+    suspend fun syncGitHub(isRequested: Boolean = false): Result<SyncResult> = explained {
+        requireVetted()
+        run("github".takeIf { isRequested }, ::createGitHubBackend).getOrThrow()
+    }
 
     suspend fun syncWebDav(isRequested: Boolean = false): Result<SyncResult> = run("webdav".takeIf { isRequested }, ::createWebDavBackend)
 
@@ -143,7 +148,20 @@ class SyncEngine private constructor(
             throw SyncFailure(SyncProblem.PUBLIC_REPOSITORY, "The repository is public")
         }
         currentCoroutineContext().ensureActive()
-        commit { github.save(target.owner, target.name, token) }
+        commit { github.save(target.owner, target.name, token, isVetted = true) }
+    }
+
+    /** [connectGitHub] 里那一问，从备份恢复来的没有经过。公开的等用户答应，问不到就先不同步，不能先把曲库传上去 */
+    private suspend fun requireVetted() {
+        val owner = github.getRepoOwner()
+        val repository = github.getRepoName()
+        val token = github.getToken()
+        if (github.isVetted() || owner.isNullOrBlank() || repository.isNullOrBlank() || token.isNullOrBlank()) return
+        val found = gitHubClient(token).checkRepository(owner, repository).getOrElse { error ->
+            throw if ((error as? GitHubApiException)?.statusCode == 404) SyncFailure(SyncProblem.NOT_FOUND, "The repository is gone", error) else error
+        }
+        if (!found.isPrivate) throw SyncFailure(SyncProblem.PUBLIC_REPOSITORY, "The repository is public")
+        github.vet(owner, repository)
     }
 
     suspend fun connectWebDav(

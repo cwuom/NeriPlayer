@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.sync.store.state.KEY_LYRIC_OVERRIDES
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.hasSyncLyricText
 import moe.ouom.neriplayer.data.sync.merge.song.SyncLyricCandidates
+import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 
 internal class SyncLegacyLyricRecoveryStore(private val files: SyncDeletionStateStorage) {
@@ -34,14 +35,14 @@ internal class SyncLegacyLyricRecoveryStore(private val files: SyncDeletionState
         val displaced = SyncLyricCandidates.displaced(before, after)
         if (displaced.isEmpty()) return
         val current = readLyricSongs(files, KEY_LEGACY_LYRIC_RECOVERY)
-        val retained = SyncLyricCandidates.compact(current.asSequence() + displaced, after)
+        val retained = compact(current, displaced, after)
         if (retained != current) files.write(editor, KEY_LEGACY_LYRIC_RECOVERY, retained)
     }
 
     private fun rewrite(added: List<SyncSong>): Boolean {
         val current = readLyricSongs(files, KEY_LEGACY_LYRIC_RECOVERY)
         val registry = readLyricSongs(files, KEY_LYRIC_OVERRIDES)
-        val retained = SyncLyricCandidates.compact(current.asSequence() + added, registry)
+        val retained = compact(current, added, registry)
         if (retained == current) return false
         check(files.commitEdit { files.write(this, KEY_LEGACY_LYRIC_RECOVERY, retained) }) {
             "Failed to persist legacy lyric recovery"
@@ -49,6 +50,10 @@ internal class SyncLegacyLyricRecoveryStore(private val files: SyncDeletionState
         NPLogger.i(TAG, "Legacy lyric ledger: before=${current.size}, added=${added.size}, after=${retained.size}")
         return true
     }
+
+    /** 账本跟着归档上传，旧桌面版留下的电脑路径不能带出去 */
+    private fun compact(current: List<SyncSong>, added: List<SyncSong>, registry: List<SyncSong>): List<SyncSong> =
+        SyncLyricCandidates.compact((current.asSequence() + added).mapNotNull { it.withoutLocalPath() }, registry)
 
     private fun markers(): String =
         "${files.marker(KEY_LYRIC_OVERRIDES)}|${files.marker(KEY_LEGACY_LYRIC_RECOVERY)}"

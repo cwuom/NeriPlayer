@@ -419,6 +419,63 @@ class PlayerControllerTest {
         assertEquals("3", rig.engine.queued?.song?.id)
     }
 
+    /** 移动网络上省着用时，听到一半就切歌不能白下了下一首 */
+    @Test
+    fun savingDataPreparesTheNextSongNearTheEnd() = rig { rig ->
+        rig.player.changeOptions(PlaybackOptions(preparesLate = true), reloadCurrent = false)
+        playing(rig)
+        rig.player.onProgress(rig.engine.last.token, 1_000, 200_000)
+        advanceTimeBy(10_000)
+        rig.player.onProgress(rig.engine.last.token, 169_000, 200_000)
+        runCurrent()
+        assertEquals(listOf("1"), rig.resolved)
+        rig.player.onProgress(rig.engine.last.token, 170_000, 200_000)
+        runCurrent()
+        val next = assertNotNull(rig.engine.queued)
+        assertEquals("2", next.song.id)
+        rig.player.onAdvanced(next.token)
+        advanceTimeBy(10_000)
+        assertEquals(listOf("1", "2"), rig.resolved, "刚接上的这首又从头算起")
+    }
+
+    @Test
+    fun savingDataStillPreparesInTimeForFastPlaybackOutrosAndUnknownLengths() = rig { rig ->
+        rig.segments = listOf(BiliSponsorBlockSegment("b", "outro", 150_000, 200_000))
+        rig.player.changeOptions(PlaybackOptions(preparesLate = true, skipsSegments = true), reloadCurrent = false)
+        fun prepared(song: Song, positionMs: Long, durationMs: Long): Boolean {
+            rig.player.play(listOf(song, song("next")), 0, shuffle = false)
+            runCurrent()
+            rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
+            advanceTimeBy(5_000)
+            rig.player.onProgress(rig.engine.last.token, positionMs, durationMs)
+            runCurrent()
+            return rig.engine.queued != null
+        }
+        val video = song("BV1", platform = Platform.BILIBILI)
+        assertFalse(prepared(video, 119_000, 200_000))
+        assertTrue(prepared(video, 120_000, 200_000), "片尾会被跳过，要按片尾开始的地方算")
+        rig.segments = listOf(BiliSponsorBlockSegment("b", "sponsor", 100_000, 160_000), BiliSponsorBlockSegment("c", "outro", 150_000, 199_500))
+        val joined = song("BV2", platform = Platform.BILIBILI)
+        assertFalse(prepared(joined, 69_000, 200_000))
+        assertTrue(prepared(joined, 70_000, 200_000), "接在一起的两段会一起跳过")
+        assertTrue(prepared(song("1").copy(durationMs = 0), 1_000, 0), "不知道有多长就不能等")
+        rig.player.changeRate(2f)
+        assertTrue(prepared(song("1"), 140_000, 200_000), "两倍速时还剩一分钟就只有半分钟了")
+    }
+
+    /** 离开移动网络，或者关掉了省电 */
+    @Test
+    fun theNextSongIsPreparedAtOnceWhenDataIsNoLongerSaved() = rig { rig ->
+        rig.player.changeOptions(PlaybackOptions(preparesLate = true), reloadCurrent = false)
+        playing(rig)
+        rig.player.onProgress(rig.engine.last.token, 1_000, 200_000)
+        advanceTimeBy(10_000)
+        assertNull(rig.engine.queued)
+        rig.player.changeOptions(PlaybackOptions(), reloadCurrent = false)
+        runCurrent()
+        assertEquals("2", rig.engine.queued?.song?.id)
+    }
+
     @Test
     fun fastSkippingOnlyLoadsTheLastSong() = rig { rig ->
         rig.gate = CompletableDeferred()

@@ -264,6 +264,7 @@ private fun BigSongShelf(shelf: BigHomeShelf.SongRow, modifier: Modifier) {
         itemsIndexed(shelf.songs, key = { index, _ -> keys[index] }) { index, song ->
             BigCoverCard(
                 title = song.displayName(),
+                songSubtitle = song.subtitle,
                 subtitle = song.displayArtist(),
                 coverUrl = rememberOnlineSongRowCoverUrl(song, downloads),
                 focusKey = "${shelf.key}/${keys[index]}",

@@ -144,7 +144,8 @@ final class ModsModel {
     func start(on bridge: PlaybackBridge) {
         guard subscriptions.isEmpty else { return }
         core.effects.attach(player: bridge, engineLayout: neri_chain_layout())
-        listening = SoundListening(ears: core.ears, bridge: bridge)
+        listening = SoundListening(ears: core.ears, bridge: bridge) { [weak self] in self?.app?.player.isAdvancing == true }
+        app?.player.trackObservers.append { [weak self] in self?.listening?.update() }
         device = ModDevice(facts: core.device, bridge: bridge)
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
@@ -209,7 +210,7 @@ final class ModsModel {
     }
 
     /// 没有选歌单时按 `name` 先建一张
-    func add(_ songs: [Song], to playlist: CollectionRef?, or name: String, in source: ModSource) {
+    func add(_ songs: [Song], to playlist: CollectionRef?, or name: String, in source: ModSource, done: @escaping () -> Void = {}) {
         app?.perform {
             let target = if let playlist { playlist } else { try await self.createPlaylist(in: source, name: name) }
             let result = try await self.core.sources.add(ref: target, songs: songs)
@@ -218,6 +219,7 @@ final class ModsModel {
                 self.app?.show("这个音源里没有找到同一首歌", symbol: "exclamationmark.triangle")
             } else if result.missing == 0 {
                 self.app?.show("已添加 \(Int(result.added)) 首到「\(target.title)」")
+                done()
             } else {
                 self.app?.show("已添加 \(Int(result.added)) 首，还有 \(Int(result.missing)) 首没有找到", symbol: "info.circle")
             }

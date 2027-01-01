@@ -1,10 +1,14 @@
 package moe.ouom.neriplayer.kmp.lyrics
 
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidate
@@ -25,12 +29,16 @@ import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.SearchKind
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.net.parseJsonObject
+import moe.ouom.neriplayer.kmp.net.string
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.lyrics.parser.exportedLrcShiftMs
 import moe.ouom.neriplayer.lyrics.parser.hasRealLineTimes
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
+import moe.ouom.neriplayer.lyrics.parser.toEnhancedLrcText
 import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 
@@ -63,8 +71,13 @@ internal class LyricsRepository(
     /** 模组自己的歌带的歌词，模组系统建好以后接上 */
     var modLyrics: suspend (Song) -> LyricTexts? = { null }
 
-    /** 刚找过但哪里都没有的歌，短时间内不再逐家去问 */
-    private val missing = HashMap<String, Long>()
+    /** 刚找过但哪里都没有的、没找全的歌，短时间内不再逐家去问 */
+    private val asked = HashMap<String, Asked>()
+    @Volatile
+    private var networkBackAt = 0L
+
+    /** 断网时没问到的，联网以后马上就能再问 */
+    fun networkReturned() { networkBackAt = now() }
 
     suspend fun load(song: Song, embedded: LyricTexts?): Lyrics = withContext(Dispatchers.Default) { load(song, embedded, edits.edit(song.key)) }
 
@@ -77,25 +90,57 @@ internal class LyricsRepository(
         return lyrics.copy(offsetMs = edit?.lyricOffsetMs ?: 0)
     }
 
-    /** 不管用户改没改过，平台上原本的歌词；[embedded] 是本机文件里带的 */
+    /** 不管用户改没改过，平台上原本的歌词；[embedded] 是本机文件里带的，知道是从哪家下载来的就照那家算 */
     suspend fun original(song: Song, embedded: LyricTexts?): Lyrics {
         if (embedded != null && embedded.lyric.isNotBlank()) {
-            val own = given(embedded.copy(source = LyricSource.FILE), song)
+            val own = given(embedded.copy(source = embedded.source ?: LyricSource.FILE), song)
             if (own.lines.isNotEmpty()) return own
         }
         // 电台报的是台名，按台名找来的歌词只会是别的歌
         if (song.isStation) return Lyrics.EMPTY
         val wanted = preferences
         val key = cacheKey(song, wanted)
-        cached(key)?.let { return it }
-        // 歌名改对了以后值得再找一次
-        val tried = "$key|${song.title}|${song.artist}"
-        if (now() - (missing[tried] ?: 0L) < MISSING_TTL_MS) return Lyrics.EMPTY
-        val fresh = fetch(song, wanted)
+        val isGuest = song.platform == Platform.BILIBILI && !bili.isSignedIn()
+        val saved = cached(key)
+        if (saved != null && saved.isSettled(song, wanted, isGuest)) return saved.lyrics
+        // 歌名改对了、登录以后都值得再找一次
+        val tried = "$key|${song.title}|${song.artist}|$isGuest"
+        if (asked[tried]?.isRecent() == true) return saved?.lyrics ?: Lyrics.EMPTY
+        val beganAt = now()
+        val fresh = try {
+            fetch(song, wanted)
+        } catch (error: NeriException) {
+            return saved?.lyrics ?: throw error
+        }
+        if (fresh.lyrics.lines.isEmpty() || fresh.gap == LyricGap.FAILED) asked[tried] = Asked(beganAt, fresh.gap == LyricGap.FAILED)
         // 空结果不写进缓存，歌词以后可能会补上
-        if (fresh.lines.isNotEmpty()) save(key, fresh) else missing[tried] = now()
-        return fresh
+        if (fresh.lyrics.lines.isEmpty() || saved != null && fresh.isWorseThan(saved, aim(song, wanted))) return saved?.lyrics ?: Lyrics.EMPTY
+        save(key, fresh)
+        return fresh.lyrics
     }
+
+    /** 最想要的来源；没有特别想要的就是空 */
+    private fun aim(song: Song, wanted: LyricPreferences): LyricSource? =
+        wanted.source ?: LyricSource.SUBTITLE.takeIf { song.platform == Platform.BILIBILI && wanted.usesSubtitles }
+
+    private fun Found.isSettled(song: Song, wanted: LyricPreferences, isGuest: Boolean): Boolean = when (gap) {
+        LyricGap.NONE -> true
+        LyricGap.LOGIN -> isGuest
+        LyricGap.FAILED -> false
+        // 以前的版本没记，可能是当时没读到才顶上来的。字幕有没有缺一截也看不出来，重找一次
+        null -> when (val aim = aim(song, wanted)) {
+            null -> true
+            LyricSource.SUBTITLE -> isGuest
+            else -> lyrics.source == aim
+        }
+    }
+
+    /** 这次没找全，手上的 [saved] 反而更好 */
+    private fun Found.isWorseThan(saved: Found, aim: LyricSource?): Boolean = gap != LyricGap.NONE && saved.lyrics.source == aim &&
+        (lyrics.source != aim || rank > saved.rank || rank == saved.rank && saved.lyrics.hasTranslation && !lyrics.hasTranslation)
+
+    private fun Asked.isRecent(): Boolean =
+        if (isFailed) atMs > networkBackAt && now() - atMs < RETRY_MS else now() - atMs < MISSING_TTL_MS
 
     suspend fun search(song: Song, keyword: String, sources: Set<LyricSource>): List<EditableLyricMatchCandidate> = withContext(Dispatchers.Default) {
         finder.search(request(song).copy(keyword = keyword, sources = sources.mapNotNull { it.matchSource }.toSet())).map { it.candidate }
@@ -110,7 +155,7 @@ internal class LyricsRepository(
     /** 手上已经有的歌词：改过的、旁边的 [sidecar] 文件，或者以前取过的。不联网，没有时返回空 */
     suspend fun saved(song: Song, sidecar: String?): LyricTexts? = withContext(Dispatchers.Default) {
         val edit = edits.edit(song.key)
-        val lyrics = edited(song, edit) ?: sidecar?.takeIf { it.isNotBlank() }?.let { given(LyricTexts(it, source = LyricSource.FILE), song) } ?: cached(cacheKey(song, preferences))
+        val lyrics = edited(song, edit) ?: sidecar?.takeIf { it.isNotBlank() }?.let { given(LyricTexts(it, source = LyricSource.FILE), song) } ?: cached(cacheKey(song, preferences))?.lyrics
         lyrics?.takeIf { it.lines.isNotEmpty() }?.let { textsOf(it, edit) }
     }
 
@@ -119,7 +164,8 @@ internal class LyricsRepository(
         val edit = edits.edit(song.key)
         val lyrics = load(song, embedded, edit)
         val texts = textsOf(lyrics, edit)
-        if (embedded == null || lyrics.source != LyricSource.FILE || lyrics.isEdited) texts else texts.keeping(embedded, edit, lyrics)
+        val isFromFile = embedded != null && embedded.lyric.isNotBlank() && lyrics.source == (embedded.source ?: LyricSource.FILE)
+        if (!isFromFile || lyrics.isEdited) texts else texts.keeping(embedded, edit, lyrics)
     }
 
     /** 显示用的那份去掉了制作信息和没对上的译文，时间也只留两位小数。没改过的几栏照文件里的给，写回去时才不会少东西 */
@@ -177,28 +223,42 @@ internal class LyricsRepository(
         return if (isAdvancedLater) lyrics else lyrics.earlier(exportedLrcShiftMs(texts.lyric))
     }
 
-    private suspend fun fetch(song: Song, wanted: LyricPreferences): Lyrics {
+    private suspend fun fetch(song: Song, wanted: LyricPreferences): Found {
+        val failures = finder.failures
+        var gap = LyricGap.NONE
+        var rank = 0
         wanted.source?.let { source ->
             val picked = if (source == LyricSource.NETEASE && song.platform == Platform.NETEASE) fromNetease(song.id)
             else source.matchSource?.let { matched(song, wanted, listOf(it)) }
-            if (picked != null && picked.lines.isNotEmpty()) return picked
+            if (picked != null && picked.lines.isNotEmpty()) return Found(picked, gap)
+            if (finder.failures != failures) gap = LyricGap.FAILED
         }
         val lyrics = when (song.platform) {
             Platform.NETEASE -> fromNetease(song.id)
-            Platform.SUBSONIC -> runCatchingApi { serverLyrics(song) }?.let { LyricsAssembler.assemble(it, emptyList()).copy(isSynced = it.hasRealLineTimes(), source = LyricSource.SERVER) }
-            Platform.BILIBILI -> if (wanted.usesSubtitles) subtitles(song, wanted) else null
+            Platform.SUBSONIC -> {
+                val lines = runCatchingApi { serverLyrics(song) }
+                if (lines == null) gap = LyricGap.FAILED
+                lines?.let { LyricsAssembler.assemble(it, emptyList()).copy(isSynced = it.hasRealLineTimes(), source = LyricSource.SERVER) }
+            }
+            Platform.BILIBILI -> if (wanted.usesSubtitles) {
+                val found = subtitles(song, wanted)
+                gap = maxOf(gap, found.gap ?: gap)
+                rank = found.rank
+                found.lyrics
+            } else null
             Platform.MOD -> modLyrics(song)?.let { LyricsAssembler.fromText(it.lyric, song.durationMs, it.translation, it.romanization).copy(source = LyricSource.MOD) }
             else -> null
         }?.takeIf { it.lines.isNotEmpty() }
-        if (lyrics != null && (lyrics.hasWordTiming || !wanted.prefersWordTimed || !wanted.usesAmll || lyrics.source == LyricSource.SUBTITLE)) return lyrics
+        if (lyrics != null && (lyrics.hasWordTiming || !wanted.prefersWordTimed || !wanted.usesAmll || lyrics.source == LyricSource.SUBTITLE)) return Found(lyrics, gap, rank)
         if (wanted.usesAmll) {
             runCatchingApi { finder.wordTimed(song.title, song.artist, song.durationMs) }
                 ?.let { LyricsAssembler.fromText(it, song.durationMs).copy(source = LyricSource.AMLL) }
-                ?.takeIf { it.lines.isNotEmpty() }?.let { return it }
+                ?.takeIf { it.lines.isNotEmpty() }?.let { return Found(it, gap) }
         }
         // 网易云自己的歌没有歌词多半是纯音乐，不去别家找，免得配错
-        if (lyrics != null || song.platform == Platform.NETEASE) return lyrics ?: Lyrics.EMPTY
-        return matched(song, wanted, LyricFinder.AUTOMATIC_ORDER) ?: Lyrics.EMPTY
+        if (lyrics != null || song.platform == Platform.NETEASE) return Found(lyrics ?: Lyrics.EMPTY, gap)
+        matched(song, wanted, LyricFinder.AUTOMATIC_ORDER)?.let { return Found(it, gap) }
+        return Found(Lyrics.EMPTY, if (finder.failures != failures) LyricGap.FAILED else gap)
     }
 
     private suspend fun fromNetease(id: String): Lyrics = LyricsAssembler.fromNetease(netease.lyrics(id)).copy(source = LyricSource.NETEASE)
@@ -210,10 +270,12 @@ internal class LyricsRepository(
         if (song.platform == Platform.BILIBILI) bili.subtitles(song)?.let(subtitleReader::tracks).orEmpty() else emptyList()
     }
 
-    private suspend fun subtitles(song: Song, wanted: LyricPreferences): Lyrics? = runCatchingApi {
-        val list = bili.subtitles(song) ?: return@runCatchingApi null
-        subtitleReader.read(list, wanted.subtitleLanguage, wanted.usesAiSubtitles)
-            ?.let { LyricsAssembler.assemble(it.lines, it.translation).copy(source = LyricSource.SUBTITLE) }
+    private suspend fun subtitles(song: Song, wanted: LyricPreferences): Found {
+        if (!bili.isSignedIn()) return Found(Lyrics.EMPTY, LyricGap.LOGIN)
+        val read = runCatchingApi { bili.subtitles(song)?.let { subtitleReader.read(it, wanted.subtitleLanguage, wanted.usesAiSubtitles) } }
+            ?: return Found(Lyrics.EMPTY, LyricGap.FAILED)
+        val lyrics = LyricsAssembler.assemble(read.lines, read.translation).copy(source = LyricSource.SUBTITLE)
+        return Found(lyrics, if (read.isWhole) LyricGap.NONE else LyricGap.FAILED, read.rank)
     }
 
     private suspend fun matched(song: Song, wanted: LyricPreferences, sources: List<EditableLyricMatchSource>): Lyrics? {
@@ -231,19 +293,27 @@ internal class LyricsRepository(
     suspend fun cachedBytes(): Long = database.use { queryOne("SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))), 0) FROM lyrics_cache") { it.getLong(0) } } ?: 0
 
     suspend fun clearCache() {
-        missing.clear()
+        asked.clear()
         database.transaction { execute("DELETE FROM lyrics_cache") }
     }
 
-    private suspend fun cached(key: String): Lyrics? {
+    private suspend fun cached(key: String): Found? {
         val payload = database.use {
             queryOne("SELECT payload FROM lyrics_cache WHERE song_key = ?", key) { it.getText(0) }
         } ?: return null
-        return runCatching { LenientJson.decodeFromString(Lyrics.serializer(), payload) }.getOrNull()
+        return runCatching {
+            val stored = parseJsonObject(payload)
+            Found(
+                LenientJson.decodeFromJsonElement(Lyrics.serializer(), stored), LyricGap.entries.firstOrNull { it.name == stored.string(GAP_FIELD) },
+                stored.string(RANK_FIELD)?.toIntOrNull() ?: 0
+            )
+        }.getOrNull()
     }
 
-    private suspend fun save(key: String, lyrics: Lyrics) {
-        val payload = LenientJson.encodeToString(Lyrics.serializer(), lyrics)
+    private suspend fun save(key: String, found: Found) {
+        // 旧版本不认识多出来的这两项，照样能读
+        val lyrics = LenientJson.encodeToJsonElement(Lyrics.serializer(), found.lyrics).jsonObject
+        val payload = JsonObject(lyrics + (GAP_FIELD to JsonPrimitive(found.gap?.name)) + (RANK_FIELD to JsonPrimitive(found.rank))).toString()
         database.transaction {
             execute("INSERT OR REPLACE INTO lyrics_cache(song_key, payload, saved_at) VALUES (?, ?, ?)", key, payload, now())
             execute(
@@ -259,8 +329,19 @@ internal class LyricsRepository(
     private companion object {
         const val MAX_CACHED = 2_000
         const val MISSING_TTL_MS = 10 * 60_000L
+        const val RETRY_MS = 60_000L
+        const val GAP_FIELD = "gap"
+        const val RANK_FIELD = "rank"
     }
 }
+
+/** 找歌词时缺了哪一步，后面的更要紧 */
+private enum class LyricGap { NONE, LOGIN, FAILED }
+
+/** [gap] 为空是以前的版本存下的，说不准。[rank] 是用了第几合适的字幕，0 是最该用的，以前的版本没记也当成 0 */
+private class Found(val lyrics: Lyrics, val gap: LyricGap?, val rank: Int = 0)
+
+private class Asked(val atMs: Long, val isFailed: Boolean)
 
 /** 编辑器里的三段文字，也用来装文件里带的。[source] 是哪来的，不知道时为空 */
 data class LyricTexts(val lyric: String, val translation: String = "", val romanization: String = "", val source: LyricSource? = null)
@@ -268,12 +349,18 @@ data class LyricTexts(val lyric: String, val translation: String = "", val roman
 /** 还原成带时间的文本；只有原文带逐字时间 */
 private fun textOf(lyrics: Lyrics, part: (LyricLine) -> String?): String {
     if (!lyrics.isSynced) return lyrics.lines.mapNotNull(part).joinToString("\n")
-    return lyrics.lines.mapNotNull { line ->
-        val text = part(line) ?: return@mapNotNull null
-        val words = line.words.takeIf { text == line.text }?.map { WordTiming(it.startMs, it.endMs, it.text.length) }
-        LyricEntry(text = text, startTimeMs = line.startMs, endTimeMs = line.endMs, words = words?.ifEmpty { null })
-    }.toEditableLyricsText()
+    return entriesOf(lyrics, part).toEditableLyricsText()
 }
+
+private fun entriesOf(lyrics: Lyrics, part: (LyricLine) -> String?): List<LyricEntry> = lyrics.lines.mapNotNull { line ->
+    val text = part(line) ?: return@mapNotNull null
+    val words = line.words.takeIf { text == line.text }?.map { WordTiming(it.startMs, it.endMs, it.text.length) }
+    LyricEntry(text = text, startTimeMs = line.startMs, endTimeMs = line.endMs, words = words?.ifEmpty { null })
+}
+
+/** 整首导出成别的播放器也认得的逐字 LRC，没有逐字时间时为空。[offsetMs] 是正在用的提前量，写进时间里 */
+internal fun wordTimedLrc(lyrics: Lyrics, offsetMs: Long): String? =
+    if (lyrics.hasWordTiming) entriesOf(lyrics) { it.text }.toEnhancedLrcText(offsetMs) else null
 
 internal val LyricSource.matchSource: EditableLyricMatchSource?
     get() = when (this) {
