@@ -60,7 +60,7 @@ import moe.ouom.neriplayer.core.download.presentation.downloadFailureReasonMessa
 import moe.ouom.neriplayer.core.download.presentation.formatDownloadTransferProgress
 import moe.ouom.neriplayer.core.download.presentation.isDownloadTaskCancellable
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
@@ -234,7 +234,6 @@ internal fun DownloadTaskItem(
     actionsEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val songName = remember(task.song) { task.song.displayName() }
     val songArtist = remember(task.song) { task.song.displayArtist() }
     val shape = neriRoundedShape(12.dp)
     val baseColor = MaterialTheme.colorScheme.surfaceVariant
@@ -262,7 +261,7 @@ internal fun DownloadTaskItem(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = songName,
+                        text = songTitleText(task.song),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -474,7 +473,7 @@ internal fun ExplicitResumeTaskItem(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = candidate.song.displayName(),
+                    text = songTitleText(candidate.song),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,

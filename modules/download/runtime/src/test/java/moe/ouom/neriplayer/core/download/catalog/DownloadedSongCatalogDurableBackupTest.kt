@@ -19,6 +19,7 @@ class DownloadedSongCatalogDurableBackupTest {
         val song = DownloadedSong(
             id = 42L,
             name = "title",
+            subtitle = "译名",
             artist = "artist",
             album = "album",
             filePath = "content://downloads/audio/42.flac",
@@ -109,6 +110,7 @@ class DownloadedSongCatalogDurableBackupTest {
 
         assertEquals(42L, restored.id)
         assertEquals("夜曲", restored.name)
+        assertNull(restored.subtitle)
         assertEquals("[00:01.00]歌词\n[00:02.00]\"回声\"", restored.originalLyric)
         assertEquals("", restored.matchedLyric)
         assertNull(restored.originalCoverUrl)

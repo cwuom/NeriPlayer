@@ -123,6 +123,7 @@ internal fun rememberRecentSearchResults(
 
 private fun recentSongSearchTokens(song: SongItem, context: Context): List<String> = listOfNotNull(
     song.name,
+    song.subtitle,
     song.artist,
     song.customName,
     song.customArtist,

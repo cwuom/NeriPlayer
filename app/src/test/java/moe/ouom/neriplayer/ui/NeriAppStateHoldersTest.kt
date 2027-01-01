@@ -199,6 +199,7 @@ class NeriAppStateHoldersTest {
         backgroundImageAlpha = mutableStateOf(0.3f),
         hapticFeedbackEnabled = mutableStateOf(true),
         showCoverSourceBadge = mutableStateOf(true),
+        showSongSubtitles = mutableStateOf(true),
         nowPlayingKeepScreenOn = mutableStateOf(true),
         showLyricTranslation = mutableStateOf(true),
         defaultStartDestination = mutableStateOf(null),

@@ -531,7 +531,7 @@ private fun SongRowCoverPlaceholder() {
 private fun SongRowIdentity(song: SongItem, modifier: Modifier) {
     val context = LocalContext.current
     Column(modifier) {
-        SongTitle(song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium)
+        SongTitle(song, MaterialTheme.typography.titleMedium, badges = song.modInfo?.badges)
         Text(
             text = song.disabledReason ?: exploreSongSubtitle(song.displayArtist(), song.displayAlbum(context)),
             maxLines = 1,

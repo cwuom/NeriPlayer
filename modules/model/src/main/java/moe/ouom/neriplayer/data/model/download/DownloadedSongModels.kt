@@ -37,7 +37,8 @@ data class DownloadedSong(
     val sourceSubAudioId: String? = null,
     val sourcePlaylistContextId: String? = null,
     val localFileName: String? = null,
-    val youtubeContentLabel: YouTubeContentLabel? = null
+    val youtubeContentLabel: YouTubeContentLabel? = null,
+    val subtitle: String? = null
 ) {
     fun displayName(): String = customName ?: name
     fun displayArtist(): String = customArtist ?: artist

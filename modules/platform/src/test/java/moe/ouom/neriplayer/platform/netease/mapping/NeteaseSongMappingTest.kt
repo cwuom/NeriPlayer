@@ -10,6 +10,46 @@ import org.json.JSONException
 
 class NeteaseSongMappingTest {
     @Test
+    fun `only missing translations use a distinct nonblank cached subtitle`() {
+        val track = parseNeteaseSongDetails("""{"code":200,"songs":[{"id":7,"name":"Song"}]}""").single()
+        assertEquals(track, track.withCachedNeteaseSubtitle(null))
+        assertEquals(track, track.withCachedNeteaseSubtitle("  "))
+        assertEquals(track, track.withCachedNeteaseSubtitle(" SONG "))
+        assertEquals("译名", track.withCachedNeteaseSubtitle(" 译名 ").subtitle)
+        val fresh = track.copy(subtitle = "新译名")
+        assertEquals(fresh, fresh.withCachedNeteaseSubtitle("旧译名"))
+        assertEquals(fresh, track.copy(subtitle = " ").withCachedNeteaseSubtitle("新译名"))
+    }
+
+    @Test
+    fun `search preserves the title and prefers the first usable translation over aliases`() {
+        val song = parseNeteaseSearchSongs(
+            """{"code":200,"result":{"songs":[
+                {"id":7,"name":"潮鳴り","tns":[null,"","潮鳴り"," 潮鸣 ","其他"],"alia":["动画插曲"]}
+            ]}}"""
+        ).single()
+
+        assertEquals("潮鳴り", song.name)
+        assertEquals("潮鸣", song.subtitle)
+    }
+
+    @Test
+    fun `details support both generations of aliases and translations without placeholder subtitles`() {
+        val songs = parseNeteaseSongDetails(
+            """{"code":200,"songs":[
+                {"id":1,"name":"光年之外","tns":[],"alia":["电影主题曲","其他"]},
+                {"id":2,"name":"Song","transNames":[" 译名 "],"alias":["别名"]},
+                {"id":3,"name":"Song","transName":"旧译名","alias":["别名"]},
+                {"id":4,"name":"Song","tns":"bad","alia":[false,{},42,null,"null"],"alias":["别名"]},
+                {"id":5,"name":"Song","tns":[" SONG "],"transName":null,"alia":["  "]},
+                {"id":6,"name":"Song (Live)","additionalTitle":"(Live)"}
+            ]}"""
+        )
+
+        assertEquals(listOf("电影主题曲", "译名", "旧译名", "别名", null, null), songs.map { it.subtitle })
+    }
+
+    @Test
     fun `mixed song arrays preserve valid order and retain business field validation`() {
         val songs = parseNeteaseSearchSongs(
             """{"code":200,"result":{"songs":[

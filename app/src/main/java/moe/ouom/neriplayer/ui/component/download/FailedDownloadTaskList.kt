@@ -32,7 +32,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadTask
 import moe.ouom.neriplayer.core.download.presentation.downloadFailureReasonMessageRes
 import moe.ouom.neriplayer.core.download.presentation.visibleFailedDownloadTasks
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -105,7 +105,7 @@ private fun FailedDownloadTaskRow(task: DownloadTask, onRetry: (String) -> Unit)
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = task.song.displayName(),
+                text = songTitleText(task.song),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -99,5 +99,6 @@ data class PlaybackQueueSongEntity(
     @ColumnInfo(name = "lyric_sync_payload_json")
     val lyricSyncPayloadJson: String? = null,
     @ColumnInfo(name = "explicit_local_source_reference")
-    val explicitLocalSourceReference: String? = null
+    val explicitLocalSourceReference: String? = null,
+    val subtitle: String? = null
 )

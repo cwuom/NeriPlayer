@@ -54,5 +54,6 @@ data class DownloadedAudioMetadata(
     val restorableMetadata: ManagedDownloadRestorableMetadata? = null,
     val createdAtConfidence: String? = null,
     val audioPublicationOwnerId: String? = null,
-    val youtubeContentLabel: YouTubeContentLabel? = null
+    val youtubeContentLabel: YouTubeContentLabel? = null,
+    val subtitle: String? = null
 )
