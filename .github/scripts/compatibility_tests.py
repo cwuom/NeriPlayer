@@ -10,6 +10,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+import prebuilt_tests
 from verify_instrumentation import case_is_skipped
 
 
@@ -111,17 +112,21 @@ def run_lane(root: Path, lane: str, env: dict[str, str], command=subprocess.run)
     host.parent.mkdir(parents=True, exist_ok=True)
     host.write_text(json.dumps({"lane": lane, "api_level": expected["api_level"], "serial": serial,
                                 "log_only": False}, indent=2) + "\n", encoding="utf-8")
+
+    def connected(arguments):
+        return prebuilt_tests.command(root, env, arguments) if env.get(prebuilt_tests.APKS_ENV) else command(arguments, cwd=root, env=env)
+
     failures = []
     for target in expected["targets"]:
         methods = ",".join(f"{target['class_name']}#{method}" for method in target["methods"])
-        result = command([
+        result = connected([
             "./gradlew", target["task"],
             f"-Pandroid.testInstrumentationRunnerArguments.class={methods}",
             "-Pandroid.testInstrumentationRunnerArguments.log=false",
             "-Pandroid.testInstrumentationRunnerArguments.notAnnotation=moe.ouom.neriplayer.testing.ManualInstrumentedTest",
             "--no-daemon", "-Pkotlin.compiler.execution.strategy=in-process", "--no-parallel",
             "--warning-mode", "all", "--stacktrace",
-        ], cwd=root, env=env)
+        ])
         if result.returncode != 0:
             failures.append(result)
     # One broken module must not hide what the others would have said
