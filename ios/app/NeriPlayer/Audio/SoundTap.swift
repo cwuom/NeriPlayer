@@ -7,6 +7,11 @@ nonisolated final class SoundTarget: @unchecked Sendable {
     struct Values {
         var params = [Float](repeating: 0, count: Int(NeriSoundParamCount))
         var usesEffects = false
+        /// 正由空间音频铺开的歌用这一份，宽度、环绕和混响不在里面
+        var spreadParams = [Float](repeating: 0, count: Int(NeriSoundParamCount))
+        var usesEffectsWhenSpread = false
+        /// 单声道、左右互换或消除人声：左右声道重新混过，铺不开
+        var remixesChannels = false
         var levels = false
         var balance: Float = 0
         var semitones: Float = 0
@@ -35,12 +40,12 @@ nonisolated final class SoundTarget: @unchecked Sendable {
         }
     }
 
-    /// 有新值就写进 `params` 和 `controls`，返回新的版本号
-    func read(after seen: Int, origin: SoundOrigin, params: UnsafeMutablePointer<Float>, controls: inout NeriSoundControls) -> Int {
+    /// 有新值就写进 `params` 和 `controls`，返回新的版本号。`isSpread` 是这首歌正由空间音频铺开
+    func read(after seen: Int, origin: SoundOrigin, isSpread: Bool, params: UnsafeMutablePointer<Float>, controls: inout NeriSoundControls) -> Int {
         state.withLockIfAvailableUnchecked { state in
             guard state.version != seen else { return seen }
-            for index in 0..<Int(NeriSoundParamCount) { params[index] = state.values.params[index] }
-            controls.usesEffects = state.values.usesEffects
+            for index in 0..<Int(NeriSoundParamCount) { params[index] = isSpread ? state.values.spreadParams[index] : state.values.params[index] }
+            controls.usesEffects = isSpread ? state.values.usesEffectsWhenSpread : state.values.usesEffects
             controls.levels = state.values.levels
             controls.balance = state.values.balance
             controls.semitones = state.values.semitones
@@ -66,6 +71,7 @@ nonisolated final class SoundProcessor {
     private let params: UnsafeMutablePointer<Float>
     private var controls: NeriSoundControls
     private var version = 0
+    private var wasSpread = false
     private var framesPerReport = 48_000
     private var framesSinceReport = 0
 
@@ -84,11 +90,12 @@ nonisolated final class SoundProcessor {
         params.deallocate()
     }
 
-    func prepare(sampleRate: Double, maxFrames: Int, prior: NeriLoudness) {
+    func prepare(sampleRate: Double, maxFrames: Int, prior: NeriLoudness, isSpread: Bool = false) {
         neri_sound_prepare(sound, sampleRate, Int32(maxFrames), prior)
         framesPerReport = Int(sampleRate)
         // 新歌从目标值直接开始，不用再渐变一遍
-        version = target.read(after: 0, origin: origin, params: params, controls: &controls)
+        wasSpread = isSpread
+        version = target.read(after: 0, origin: origin, isSpread: isSpread, params: params, controls: &controls)
         neri_sound_update(sound, controls, true)
         target.chains.join(neri_sound_chain(sound), sampleRate: sampleRate)
     }
@@ -97,7 +104,12 @@ nonisolated final class SoundProcessor {
 
     /// `channels` 里每个指针是一个声道，`stride` 是同一声道相邻两个采样的间隔。有 `stage` 时铺到四周，只认双声道，`frame` 是歌里的第几帧
     func process(channels: UnsafePointer<UnsafeMutablePointer<Float>>, count: Int, stride: Int, frames: Int, spreading stage: SpatialStage? = nil, at frame: Int64 = 0) {
-        let latest = target.read(after: version, origin: origin, params: params, controls: &controls)
+        let isSpread = stage?.isSpreading ?? false
+        if isSpread != wasSpread {
+            // 换成另一份参数，没拿到锁的话下次还会再来取
+            (wasSpread, version) = (isSpread, -1)
+        }
+        let latest = target.read(after: version, origin: origin, isSpread: isSpread, params: params, controls: &controls)
         if latest != version {
             version = latest
             neri_sound_update(sound, controls, false)
@@ -196,7 +208,7 @@ nonisolated enum SoundTap {
             isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
             hasStarted = false
             let rate = format.mSampleRate > 0 ? format.mSampleRate : 48_000
-            processor.prepare(sampleRate: rate, maxFrames: maxFrames, prior: prior)
+            processor.prepare(sampleRate: rate, maxFrames: maxFrames, prior: prior, isSpread: stage?.isSpreading ?? false)
             vocals.prepare(sampleRate: rate, maxFrames: maxFrames)
             pulse.prepare(sampleRate: rate)
             ear.prepare(sampleRate: rate)

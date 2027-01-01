@@ -103533,6 +103533,94 @@
         }
       }
     },
+    "开着单声道、左右声道互换或消除人声，所以现在不会铺开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono, swapped channels or vocal removal is on, so the sound isn't spread out right now."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開著單聲道、左右聲道互換或消除人聲，所以現在不會鋪開。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モノラル、左右の入れ替え、またはボーカル除去がオンなので、今は音を広げません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모노, 좌우 채널 바꾸기 또는 보컬 제거가 켜져 있어 지금은 소리를 펼치지 않습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modo mono, los canales invertidos o la opción de quitar voces está activado, así que ahora el sonido no se reparte."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono, canais trocados ou a remoção de voz está ligado, por isso o som não é espalhado agora."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le mono, l'inversion des canaux ou la suppression des voix est activé, le son n'est donc pas réparti pour le moment."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono, getauschte Kanäle oder „Gesang entfernen“ ist an, deshalb wird der Klang gerade nicht verteilt."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono, canali invertiti o rimozione della voce è attivo, quindi ora il suono non viene distribuito."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включено моно, обмен каналов или удаление вокала, поэтому звук сейчас не распределяется вокруг."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono, kanal değiştirme veya vokal kaldırma açık olduğu için ses şu anda etrafa yayılmıyor."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono, tukar kanal, atau hapus vokal sedang aktif, jadi suara tidak disebarkan saat ini."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang bật mono, đổi trái phải hoặc bỏ giọng hát nên hiện âm thanh không được trải ra."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เปิดโมโน สลับซ้ายขวา หรือตัดเสียงร้องอยู่ ตอนนี้จึงไม่กระจายเสียงออกไป"
+          }
+        }
+      }
+    },
     "开远程房间会先离开现在的 Wi-Fi 房间": {
       "localizations": {
         "zh-Hant": {
@@ -196617,6 +196705,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "รอสักครู่"
+          }
+        }
+      }
+    },
+    "空间音频开着。它铺开的歌由它决定宽度、环绕、混响和低频的位置，所以这几项暂停使用；其他歌仍然用你调好的。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spatial audio is on. In songs it spreads out, it sets the width, surround, reverb and bass position itself, so these are paused. Other songs still use your adjustments."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間音訊開著。它鋪開的歌由它決定寬度、環繞、殘響和低頻的位置，所以這幾項暫停使用；其他歌仍然用你調好的。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空間オーディオがオンです。音を広げる曲では、幅・サラウンド・リバーブ・低音の位置を空間オーディオが決めるため、これらは一時停止します。ほかの曲では今の調整をそのまま使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공간 음향이 켜져 있습니다. 소리를 펼치는 곡에서는 폭, 서라운드, 리버브, 저음 위치를 공간 음향이 정하므로 이 항목들은 잠시 멈춥니다. 다른 곡에는 조절한 값이 그대로 적용됩니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio espacial está activado. En las canciones que reparte, decide la amplitud, el envolvente, la reverberación y la posición de los graves, así que estos ajustes están en pausa. Las demás canciones siguen usando los tuyos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O áudio espacial está ligado. Nas músicas que ele espalha, ele define a largura, o surround, a reverberação e a posição dos graves, por isso estes ajustes estão em pausa. As outras músicas continuam usando os seus."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'audio spatial est activé. Pour les titres qu'il répartit, il règle lui-même la largeur, le surround, la réverbération et la position des basses, donc ces réglages sont en pause. Les autres titres gardent vos réglages."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raumklang ist an. Bei Songs, die er verteilt, bestimmt er Breite, Surround, Hall und Bassposition selbst, deshalb pausieren diese Regler. Andere Songs nutzen weiter deine Einstellungen."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'audio spaziale è attivo. Nei brani che distribuisce decide ampiezza, surround, riverbero e posizione dei bassi, quindi queste regolazioni sono in pausa. Gli altri brani usano ancora le tue."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включён пространственный звук. В песнях, которые он распределяет вокруг, он сам задаёт ширину, объём, реверберацию и положение баса, поэтому эти настройки приостановлены. В остальных песнях они работают как раньше."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzamsal ses açık. Etrafa yaydığı şarkılarda genişliği, surround etkisini, yankıyı ve basın yerini kendisi belirler, bu yüzden bu ayarlar duraklatıldı. Diğer şarkılar sizin ayarlarınızı kullanmaya devam eder."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio spasial aktif. Untuk lagu yang disebarkan, fitur ini mengatur sendiri lebar, surround, reverb, dan posisi bass, jadi pengaturan ini dijeda. Lagu lain tetap memakai penyesuaian Anda."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âm thanh không gian đang bật. Với những bài được trải ra, nó tự quyết định độ rộng, âm vòm, tiếng vang và vị trí bass, nên các mục này tạm dừng. Các bài khác vẫn dùng điều chỉnh của bạn."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เสียงรอบทิศทางเปิดอยู่ เพลงที่กระจายเสียงออกไป ระบบจะกำหนดความกว้าง เซอร์ราวด์ รีเวิร์บ และตำแหน่งเบสเอง ค่าเหล่านี้จึงหยุดใช้ชั่วคราว ส่วนเพลงอื่นยังใช้ค่าที่คุณปรับไว้"
           }
         }
       }

@@ -53,7 +53,7 @@ struct SpatialTests {
     }
 
     /// 像播放时那样一块一块地放，返回两只耳朵听到的。`input` 是空的就放上面那首歌
-    private func play(_ values: SoundTarget.Values = .init(), spreads: Bool, isAllowed: Bool = true, from first: Int = 0, count: Int = frames, input: [[Float]]? = nil) throws -> [[Float]] {
+    private func play(_ values: SoundTarget.Values = .init(), spreads: Bool, isAllowed: Bool = true, turnsOffHalfway: Bool = false, from first: Int = 0, count: Int = frames, input: [[Float]]? = nil) throws -> [[Float]] {
         let scratch = Scratch(), target = SoundTarget(), feed = VocalFeed(target: VocalTarget())
         defer { withExtendedLifetime(scratch) {} }
         target.set(values)
@@ -71,7 +71,12 @@ struct SpatialTests {
         feed.pin(Int64(first * 1000 / Self.rate))
         stage?.wake()
         stage?.settle()
-        return try roll(feed, processor, stage, from: first, count: count, input: input)
+        guard turnsOffHalfway else { return try roll(feed, processor, stage, from: first, count: count, input: input) }
+        let half = count / 2 / Self.block * Self.block
+        let begin = try roll(feed, processor, stage, from: first, count: half + Self.block, input: input)
+        stage?.set(isAllowed: false)
+        let rest = try roll(feed, processor, stage, from: first + half, count: count - half, input: input)
+        return zip(begin, rest).map { $0 + $1 }
     }
 
     /// 从 `first` 起一块一块地放。`isWatched` 为假时后台一次都不来
@@ -116,7 +121,9 @@ struct SpatialTests {
         // 下标见核心里的 neri_dsp_params.h：总开关、限幅、限幅上限和释放、声场宽度
         for (index, value) in [(0, Float(1)), (1, 1), (4, 1), (5, -1), (6, 80), (81, 1)] { values.params[index] = value }
         change(&values.params)
-        values.usesEffects = true
+        // 铺开和不铺开用同一份，只比处理的先后
+        values.spreadParams = values.params
+        (values.usesEffects, values.usesEffectsWhenSpread) = (true, true)
         return values
     }
 
@@ -472,5 +479,69 @@ struct SpatialTests {
         #expect(store.contains("a") && store.contains("d") && !store.contains("c"))
         store.forget("a")
         #expect(store.read("a") == nil)
+    }
+
+    /// 算法改了以后，以前存的不再使用，也不再占地方；同一版的重启以后还在
+    @Test func placementsFromAnOlderAlgorithmAreDeleted() throws {
+        let scratch = Scratch(), folder = scratch.folder.appending(path: "maps")
+        defer { withExtendedLifetime(scratch) {} }
+        let old = SpatialStore(folder: folder, revision: 1)
+        try old.write("a", .map(Data(count: 400)))
+        try old.write("b", .keepsOriginal)
+        old.dropOutdated()
+        #expect(old.contains("a") && old.contains("b"))
+
+        let store = SpatialStore(folder: folder, revision: 2)
+        #expect(store.read("a") == nil, "没清以前也不能用")
+        store.dropOutdated()
+        #expect(store.usedBytes == 0 && !old.contains("a") && !old.contains("b"))
+        try store.write("a", .map(Data(count: 7)))
+        store.dropOutdated()
+        #expect(store.read("a") == .map(Data(count: 7)))
+
+        let fresh = SpatialStore(folder: scratch.folder.appending(path: "new"), revision: 2)
+        fresh.dropOutdated()
+        try fresh.write("a", .keepsOriginal)
+        fresh.dropOutdated()
+        #expect(fresh.contains("a"), "新装的应用第一次存的也要留住")
+    }
+
+    /// 铺开时不再叠加宽度、环绕和混响，均衡器照旧；不铺开的歌照用户调的来
+    @Test func widthAndReverbStepBackWhileTheSongIsSpread() throws {
+        var shape = SoundShape()
+        (shape.stereoWidth, shape.surround, shape.reverb) = (1.8, 0.8, 0.5)
+        let plain = try play(spreads: true), paused = try play(SoundTests.values(shape), spreads: true)
+        #expect(difference(paused, plain) < -60)
+        #expect(difference(try play(SoundTests.values(shape), spreads: false), try play(spreads: false)) > -20)
+
+        shape.bassDb = 9
+        #expect(difference(try play(SoundTests.values(shape), spreads: true), plain) > -20)
+    }
+
+    /// 播到一半关掉空间音频，混响接着就回来，不用等下一首
+    @Test func theEffectsComeBackWhenItIsTurnedOffDuringASong() throws {
+        var shape = SoundShape()
+        shape.reverb = 0.5
+        let wet = try play(SoundTests.values(shape), spreads: true, turnsOffHalfway: true), dry = try play(spreads: true, turnsOffHalfway: true)
+        let half = wet[0].count / 2
+        #expect(difference(wet.map { Array($0[..<half]) }, dry.map { Array($0[..<half]) }) < -60)
+        #expect(difference(wet.map { Array($0[half...]) }, dry.map { Array($0[half...]) }) > -20)
+    }
+
+    @MainActor @Test func monoSwappedAndKaraokeSoundIsNotSpread() async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        try store.write("song", .map(Self.map))
+        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20))
+        engine.setMutedForTesting()
+        engine.apply(placements: store)
+        engine.load(EngineTrack(token: 1, songKey: "song", recording: "song", location: .file(try song(in: scratch.folder))), startMs: 0, autoplay: true)
+        try await wait("接上空间音频") { engine.stageForTesting != nil }
+        var mono = SoundShape()
+        mono.mono = true
+        engine.apply(try SoundTests.values(mono))
+        try await wait("让给单声道") { engine.stageForTesting == nil }
+        engine.apply(try SoundTests.values(SoundShape()))
+        try await wait("又铺开") { engine.stageForTesting != nil }
     }
 }

@@ -14,6 +14,7 @@ final class SpatialModel {
 
     init(settings: AppSettings, bridge: PlaybackBridge) {
         (self.settings, self.bridge) = (settings, bridge)
+        Task.detached(priority: .utility) { [store] in store.dropOutdated() }
         headphones.learn(route)
         bridge.onEarsChanged = { [weak self] now in
             self?.route = now

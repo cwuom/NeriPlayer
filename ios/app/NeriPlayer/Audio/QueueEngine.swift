@@ -101,6 +101,7 @@ final class QueueEngine {
     /// 每首歌的空间摆法。开关开着，而且正接着的耳机放得出来时才有
     private var placements: SpatialStore?
     private var shiftsPitch = false
+    private var remixesChannels = false
     private var pitchFollowsRate = true
 
     /// 想放却没有声音的时候才有，放起来就停
@@ -320,6 +321,7 @@ final class QueueEngine {
         sound.set(values)
         usesSound = !values.isNeutral
         shiftsPitch = values.semitones != 0
+        remixesChannels = values.remixesChannels
         updateStages()
         // 播到一半拆掉会断一下，已经接上的留着当直通，下一首自然就没有了
         attachSound()
@@ -386,8 +388,9 @@ final class QueueEngine {
         }
     }
 
-    /// 铺开的声音是另外解码一份提前算的，变调、卡拉 OK 和模组的效果链改不到它，和它们一起开着时放原来的声音
-    private var canSpread: Bool { placements != nil && !shiftsPitch && !usesChain && !usesVocals }
+    /// 铺开的声音是另外解码一份提前算的，变调、卡拉 OK 和模组的效果链改不到它；单声道、左右互换和消除人声会把铺开的又混到一起。
+    /// 和它们一起开着时放原来的声音
+    private var canSpread: Bool { placements != nil && !shiftsPitch && !usesChain && !usesVocals && !remixesChannels }
 
     /// 接着处理环节时整体低 2 dB，长时间用不上就拆掉
     private func updateStages() {

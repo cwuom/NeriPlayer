@@ -13,6 +13,8 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.effects.AutoEqImportResult
 import moe.ouom.neriplayer.data.model.playback.effects.normalized
 import moe.ouom.neriplayer.data.model.playback.effects.parseAutoEqText
+import moe.ouom.neriplayer.data.model.playback.effects.profileFor
+import moe.ouom.neriplayer.data.model.playback.effects.remixesChannels
 import moe.ouom.neriplayer.data.model.playback.effects.resolveDsp
 import moe.ouom.neriplayer.data.model.playback.effects.responseCurve
 import moe.ouom.neriplayer.data.model.playback.effects.withAutoEqImport
@@ -23,8 +25,8 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
 import kotlinx.serialization.json.Json
 
-/** 交给音效引擎的一组参数。[isActive] 为假时声音原样通过 */
-class SoundPlan(val isActive: Boolean, val params: FloatArray)
+/** 交给音效引擎的一组参数。[isActive] 为假时声音原样通过；[remixesChannels] 是左右声道重新混过，空间音频的摆法对不上 */
+class SoundPlan(val isActive: Boolean, val params: FloatArray, val remixesChannels: Boolean)
 
 /** [category] 是 STYLE、TONE、SCENE 或 DEVICE，[sound] 是完整的参数 */
 class SoundPreset(val id: String, val category: String, val sound: String)
@@ -60,13 +62,18 @@ class SoundStudio internal constructor(private val http: HttpTransport, private 
         AudioEffectsBuiltInPresets.map { SoundPreset(it.id, it.category.name, encode(it.sound)) }
     }
 
-    /** [route] 是 speaker、wired、bluetooth、usb、hdmi 或 other；[device] 是输出设备的名字 */
-    fun plan(settings: String, route: String, device: String?): SoundPlan {
+    /**
+     * [route] 是 speaker、wired、bluetooth、usb、hdmi 或 other；[device] 是输出设备的名字
+     *
+     * [besideSpatialAudio] 是正由空间音频铺开的歌用的：宽度、环绕、混响和低频的位置都交给它
+     */
+    fun plan(settings: String, route: String, device: String?, besideSpatialAudio: Boolean): SoundPlan {
         val output = AudioOutputRoute.fromStorageValue(route) ?: AudioOutputRoute.OTHER
         val key = device?.takeIf { output.supportsDeviceProfiles }?.let { "${output.storageValue}:$it" }
         val parsed = AudioEffectsSettingsCodec.decodeOrNull(settings) ?: AudioEffectsSettings()
-        val result = parsed.resolveDsp(AudioEffectsRuntimeContext(output, deviceKey = key))
-        return SoundPlan(result.active && result.inactiveReason != AudioEffectsInactiveReason.NEUTRAL, result.params)
+        val result = parsed.resolveDsp(AudioEffectsRuntimeContext(output, deviceKey = key, spatialAudio = besideSpatialAudio))
+        val remixes = parsed.profileFor(output, key).let { it.enabled && it.sound.remixesChannels }
+        return SoundPlan(result.active && result.inactiveReason != AudioEffectsInactiveReason.NEUTRAL, result.params, remixes)
     }
 
     /** 20 赫兹到 2 万赫兹按对数取 [points] 个点，每个点放大多少分贝 */

@@ -58,6 +58,8 @@ struct SpatialSwitch: View {
                 }
             } else if !app.spatial.isPlayable {
                 Label("接上耳机后才有效果。", systemImage: "headphones").font(.footnote).foregroundStyle(.secondary)
+            } else if app.sound.remixesChannels {
+                Label("开着单声道、左右声道互换或消除人声，所以现在不会铺开。", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
             }
         }
     }

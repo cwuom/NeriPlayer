@@ -83,6 +83,9 @@ nonisolated final class SpatialStage: @unchecked Sendable {
         neri_sound_spread(sound, core, frame, isPlaced && allowed.load(ordering: .relaxed) && matches.load(ordering: .relaxed), channels, Int32(stride), Int32(frames))
     }
 
+    /// 换地方以后等核对的那一小会儿虽然放着原来的，也算，免得音效来回切
+    var isSpreading: Bool { allowed.load(ordering: .relaxed) && matches.load(ordering: .relaxed) }
+
     // MARK: 主线程
 
     /// 变调、卡拉 OK 和模组的效果链要拿原来的声音去算，开着时放原来的声音
