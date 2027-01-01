@@ -241,10 +241,7 @@ class NeteasePlaylistSourceFetcher internal constructor(
     private fun MutableMap<Long, SongItem>.mergeTrackDetails(tracks: List<SongItem>) {
         for (track in tracks) {
             val known = this[track.id]
-            val detailed = track.withCachedNeteaseSubtitle(known?.subtitle)
-            // 有的回答只给编号和歌名，其余的沿用已经存下的，否则歌手和时长就没了
-            val onlyNamed = track.artist.isBlank() && track.durationMs <= 0L
-            this[track.id] = if (known != null && onlyNamed) known.copy(name = detailed.name, subtitle = detailed.subtitle) else detailed
+            this[track.id] = if (known == null) track else track.filledFrom(known)
         }
     }
 
@@ -455,6 +452,29 @@ private fun httpsUrlOrNull(raw: String): String? = raw
     .trim()
     .replaceFirst("http://", "https://")
     .takeIf { it.isNotEmpty() }
+
+/** 有的回答只给一部分，没给的沿用已经存下的，给了的以新的为准 */
+private fun SongItem.filledFrom(known: SongItem): SongItem {
+    val artistsFrom = if (artist.isBlank()) known else this
+    return withCachedNeteaseSubtitle(known.subtitle).copy(
+        artist = artistsFrom.artist,
+        neteaseArtists = artistsFrom.neteaseArtists,
+        durationMs = if (durationMs > 0L) durationMs else known.durationMs
+    ).withAlbumFrom(known)
+}
+
+/** 换了专辑时旧封面不再适用，只有没说换才补 */
+private fun SongItem.withAlbumFrom(known: SongItem): SongItem {
+    val isUnnamed = album == SongSourceTags.NETEASE
+    if (albumId != known.albumId && !(albumId == 0L && isUnnamed)) return this
+    val cover = coverUrl ?: known.coverUrl
+    return copy(
+        album = if (isUnnamed) known.album else album,
+        albumId = known.albumId,
+        coverUrl = cover,
+        originalCoverUrl = cover
+    )
+}
 
 private fun resolveNeteaseAlbumObject(track: JSONObject): JSONObject =
     track.optJSONObject("al") ?: track.optJSONObject("album") ?: JSONObject()

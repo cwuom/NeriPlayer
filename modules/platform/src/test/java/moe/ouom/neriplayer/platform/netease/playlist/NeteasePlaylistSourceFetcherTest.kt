@@ -611,6 +611,31 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `details that come in part replace only what they name`() = runTest {
+        val old = legacyCache()
+        val artist = CachedNeteaseArtist(id = 5L, name = "Artist")
+        val gateway = FakeNeteaseGateway(
+            cached = old.copy(
+                recentTrackSignature = NETEASE_TRACK_CACHE_PREFIX + old.recentTrackSignature,
+                tracks = old.tracks.map { it.copy(coverUrl = "https://old", artists = listOf(artist)) }
+            ),
+            detailRaw = """{"code":200,"playlist":{"id":88,"trackCount":3,
+                "trackIds":[{"id":10},{"id":20},{"id":30}],"tracks":[
+                {"id":10,"name":"A","al":{"id":9,"name":"New album","picUrl":"http://new"}},
+                {"id":20,"name":"B","al":{"id":9,"name":"New album"},"dt":2000},
+                {"id":30,"name":"C","al":{"id":1},"ar":[{"id":6,"name":"Other"}]}]}}"""
+        )
+        NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L)
+        val saved = checkNotNull(gateway.savedCache).tracks
+        assertEquals(listOf("${SongSourceTags.NETEASE}New album", "${SongSourceTags.NETEASE}New album", "Album"), saved.map { it.album })
+        assertEquals(listOf(9L, 9L, 1L), saved.map { it.albumId })
+        assertEquals("the cover of another album is not kept", listOf("https://new", null, "https://old"), saved.map { it.coverUrl })
+        assertEquals(listOf(1000L, 2000L, 1000L), saved.map { it.durationMs })
+        assertEquals(listOf("Artist", "Artist", "Other"), saved.map { it.artist })
+        assertEquals(listOf(5L, 5L, 6L), saved.map { it.artists.single().id })
+    }
+
+    @Test
     fun `reuses cached tracks, handles empty playlist, and classifies network and api exceptions`() = runTest {
         val cached = CachedNeteasePlaylistDetail(
             playlistId = 88L,
