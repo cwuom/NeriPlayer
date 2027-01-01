@@ -1084,7 +1084,20 @@ The table shows the difference from the 32-bit output of PyTorch for one window 
 | Stand-in for the Dimensity operations | −57.5 dB | −57.0 dB | −61.1 dB | Rounds every step to 16-bit floating point |
 | The same, numbers below $2^{-14}$ become 0 | −55.8 dB | −61.1 dB | −61.7 dB | Imitates some NPUs |
 
-There is only one measurement on a phone so far: on 2027-01-01, a OnePlus 15 on the charger computed 43 windows in a row (a 4-minute song) with the NPU libraries of that time. The difference from PyTorch was −60.2 dB and the memory 44 MB. The median per window was 119 ms with the kernels of `nvs-npu-2` and 180 ms with those of `nvs-npu-3`, but the slowest window took more than 460 ms, and the whole song took 8.6 s and 9.5 s. The cause of the slow windows is not known, and the order of the two was never swapped, so this does not show which one is faster. As a rough comparison under different conditions, the CPU takes about 10.6 s with one thread and 6.3 s with four. **The three new runtimes of this release have not run on a phone yet**; the speed on the GPU and the energy use on all three processors have not been measured.
+The runtimes were then measured on a OnePlus 15 (Snapdragon 8 Elite Gen 5, not charging, battery at 21 to 22 °C) on 2027-01-01. The difference from PyTorch was −59.1, −59.8 and −63.1 dB on the NPU and −62.5, −61.8 and −64.7 dB on the GPU. The check at first use passed on both. The output of the Ultra model is identical byte for byte with the old and the new runtimes.
+
+The speed was measured in three rounds with a different order each time. In each round the NPU and the GPU computed 43 windows in a row, which is a 4-minute song.
+
+| Processor | Median per window, three rounds | A 4-minute song, from the mean | Additional memory |
+|---|---:|---:|---:|
+| GPU | 71 / 71 / 71 ms | 3.0 / 3.6 / 3.0 s | about 42 MB |
+| NPU | 120 / 113 / 128 ms | 5.2 / 5.3 / 5.7 s | about 47 MB |
+| CPU, 4 threads | 127 / 128 / 153 ms | 5.5 / 5.8 / 6.7 s | about 114 MB |
+| CPU, 1 thread | 222 / 267 / 272 ms | 9.6 / 12.9 / 12.0 s | about 114 MB |
+
+The CPU rows cover the network only; the NPU and GPU rows include the steps before and after it, about 10 ms and 17 ms. On all three processors a window occasionally took two to three times as long. When the NPU or the GPU was slow, the steps before and after the network, which run on the CPU, were slow as well, so the phone as a whole probably lowered its clock rates; the rates themselves were not recorded. The first start after installation takes 7.4 s on the GPU, which compiles its kernels and checks the result, and 0.4 s on the NPU.
+
+The energy use of the Standard model has not been measured, and no other phone has been tried.
 
 The check at first use looks at two numbers: the overall error and the worst small block. After one weight of the Standard model was broken on purpose, the overall error was still 54.4 dB below the sound and would have passed on its own; the worst block was only 18.9 dB below, so the check rejected it.
 
@@ -1641,8 +1654,8 @@ The limitations concerning devices are as follows.
 - Only two flagship phones were measured. For mid-range phones there is only a user report for the standard model on a Dimensity 8100 (see Section 7.1), without measurement data. Each energy value rests on two rounds, and there are no data on heat during prolonged use.
 - The cause of the difference between 463 ms without a wake lock and 572 ms with a wake lock for the NPU on the OnePlus 15 has not been determined (Section 8.4).
 - The Dimensity NPU has not run on any Dimensity phone. Whether a real chip supports every operation, the compile time, the speed, the memory and the power consumption are all unknown (Section 5.8).
-- The new runtimes for the Standard model (`nvs-npu-4`, `nvs-gpu-2`, `nvs-mtk-2`) have not run on a phone; their results were checked on computers only (Section 5.8).
-- The GPU mode was measured only with the Ultra model on the OnePlus 15 (Snapdragon 8 Elite Gen 5). It has not run on older chips such as the Snapdragon 8 Gen 1 (Section 5.8).
+- The Standard model has been tried on the NPU and the GPU only on a OnePlus 15, and its energy use has not been measured (Section 5.8).
+- The GPU mode was measured only on the OnePlus 15 (Snapdragon 8 Elite Gen 5). It has not run on older chips such as the Snapdragon 8 Gen 1 (Section 5.8).
 - The NPU paths for v73 and v79 have not been verified on a phone; the app checks them itself at first use. The new kernel for small attention problems has been verified only on a OnePlus 15 (v81) and is not enabled on other chips.
 - The SME package has been tested only on a OnePlus 15 and has not been run on a phone with SME2.
 - On a slow network, collecting 7.7 s of input may take longer; this was not measured.
