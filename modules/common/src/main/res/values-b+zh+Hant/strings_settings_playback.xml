@@ -304,7 +304,7 @@
     <string name="settings_track_insight_source">副歌與情緒來源</string>
     <string name="settings_track_insight_source_desc">每首歌只分析一次，省電模式下暫停</string>
     <string name="settings_track_insight_source_netease">網易雲音樂</string>
-    <string name="settings_track_insight_source_netease_desc">以平台標註為主，用本機分析補充和修正；未收錄的歌曲只用本機分析</string>
+    <string name="settings_track_insight_source_netease_desc">以平台標註為主，本機分析補充</string>
     <string name="settings_track_insight_source_local">本機分析</string>
-    <string name="settings_track_insight_source_local_desc">只分析本機已有或已快取完整的音訊，不連線查詢</string>
+    <string name="settings_track_insight_source_local_desc">只分析已下載或已快取的歌，不連網</string>
 </resources>
