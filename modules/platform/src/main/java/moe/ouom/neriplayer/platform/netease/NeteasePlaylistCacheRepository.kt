@@ -139,6 +139,11 @@ class NeteasePlaylistCacheRepository private constructor(
             found.track.toSongItem()?.let { CachedPlaylistSong(it, found.playlistId, found.playlistTitle) }
         }
 
+    /** 缓存歌单里存过的副标题。几个歌单里写的不一样时，用最近打开过的 */
+    suspend fun findSubtitles(songIds: Collection<Long>): Map<Long, String> =
+        findSongs(songIds, emptyList()).asReversed()
+            .mapNotNull { found -> found.song.subtitle?.takeIf(String::isNotBlank)?.let { found.song.id to it } }.toMap()
+
     private fun PlatformPlaylistCacheTrackRecord.toSongItem(): SongItem? {
         val songId = itemId?.takeIf { it > 0L } ?: return null
         return SongItem(
