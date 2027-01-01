@@ -12,12 +12,15 @@ import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
+import moe.ouom.neriplayer.data.sync.CoverUrlMapper
 import moe.ouom.neriplayer.data.sync.sanitize.SyncDataSanitizer
 import moe.ouom.neriplayer.data.sync.sanitize.SyncSanitizationHost
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.mock
 
@@ -27,6 +30,9 @@ class ComputerPathSongTest {
     private val stale = online.copy(mediaUri = "D:\\cache\\1.flac")
     private val file = song(9L, channelId = null, mediaUri = "local:D:\\Music\\a.flac")
     private val mapper = SyncLocalRestoreMapping(mock(Context::class.java))
+
+    @Before fun installMapper() = CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
+    @After fun removeMapper() = CoverUrlMapper.installForTest(null)
 
     @Test
     fun `an online song with a computer path keeps the key it was stored under`() {

@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.sync.CoverUrlMapper
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
@@ -172,7 +173,12 @@ class NeteaseSourceLinkTest {
         val id = bind()
         assertTrue(manager.setNeteaseTarget(id, 50L, true))
         val path = File(context.cacheDir, "3.mp3").absolutePath
-        local.addSongsToPlaylist(id, listOf(song(3).copy(mediaUri = path, localFilePath = path, sourceStableKey = song(3).stableKey())))
+        CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
+        try {
+            local.addSongsToPlaylist(id, listOf(song(3).copy(mediaUri = path, localFilePath = path, sourceStableKey = song(3).stableKey())))
+        } finally {
+            CoverUrlMapper.installForTest(null)
+        }
         assertEquals(1, records.pending(id).size + sent.size)
     }
 
