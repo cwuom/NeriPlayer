@@ -22,7 +22,7 @@ class PlayHistoryRoomMapperTest {
         val source = SongItem(
             id = 42L, name = "Scanned title", artist = "Artist", album = "Album", albumId = 0L,
             durationMs = 1_000L, coverUrl = null, mediaUri = reference,
-            channelId = "netease", audioId = "42", explicitLocalSourceReference = reference
+            channelId = "netease", audioId = "42", explicitLocalSourceReference = reference, subtitle = "译名"
         )
 
         val restored = mapper.toDomain(mapper.toEntities(listOf(source.toPlayedEntry(100L)))).single().toSongItem()
@@ -31,6 +31,7 @@ class PlayHistoryRoomMapperTest {
         assertEquals(reference, restored.mediaUri)
         assertEquals("netease", restored.channelId)
         assertEquals("42", restored.audioId)
+        assertEquals("译名", restored.subtitle)
     }
 
     @Test

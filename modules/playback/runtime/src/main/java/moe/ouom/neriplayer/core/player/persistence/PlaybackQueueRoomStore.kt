@@ -223,6 +223,7 @@ private fun PersistedSongItem.toEntity(
         position = position,
         id = id,
         name = name,
+        subtitle = subtitle,
         artist = artist,
         album = album,
         albumId = albumId,
@@ -264,6 +265,7 @@ private fun PlaybackQueueSongEntity.toPersistedSong(texts: SongTextPool): Persis
     return PersistedSongItem(
         id = id,
         name = texts.share(name),
+        subtitle = texts.shareOrNull(subtitle),
         artist = texts.share(artist),
         album = texts.share(album),
         albumId = albumId,

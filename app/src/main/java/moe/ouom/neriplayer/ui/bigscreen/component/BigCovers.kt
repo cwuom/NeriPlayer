@@ -39,6 +39,7 @@ import coil.compose.AsyncImage
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 
@@ -85,7 +86,8 @@ internal fun BigCoverCard(
     focusKey: String? = null,
     onLongClick: (() -> Unit)? = null,
     icon: ImageVector = Icons.Rounded.MusicNote,
-    width: Dp = BigMetrics.cardWidth
+    width: Dp = BigMetrics.cardWidth,
+    songSubtitle: String? = null
 ) = BigSurface(
     onClick = onClick,
     onLongClick = onLongClick,
@@ -103,7 +105,11 @@ internal fun BigCoverCard(
         BigCover(coverUrl, width, Modifier.fillMaxWidth().aspectRatio(1f), icon = icon)
         // 名字有长有短，都占一样的高度，同一排的卡片才整齐
         Column(Modifier.padding(start = 3.dp, end = 3.dp, top = 6.dp, bottom = 3.dp).heightIn(min = textHeight)) {
-            Text(title, style = BigText.body, color = LocalContentColor.current, maxLines = CardTitleLines, overflow = TextOverflow.Ellipsis)
+            Text(
+                songTitleText(title, songSubtitle, LocalContentColor.current),
+                style = BigText.body, color = LocalContentColor.current,
+                maxLines = CardTitleLines, overflow = TextOverflow.Ellipsis
+            )
             if (!subtitle.isNullOrBlank()) BigLine(subtitle, BigText.label, scrolling = focused, alpha = 0.62f)
         }
     }
@@ -138,7 +144,7 @@ internal fun BigSongRow(
         if (index != null) BigSongIndex(index, playing, focused)
         BigCover(coverUrl, 48.dp, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
-            BigLine(song.displayName(), BigText.title, scrolling = focused)
+            BigLine(song.displayName(), BigText.title, scrolling = focused, songSubtitle = song.subtitle)
             BigLine(song.displayArtist(), BigText.label, scrolling = focused, alpha = 0.7f)
         }
         if (song.durationMs > 0L) BigLine(formatDuration(song.durationMs), BigText.label, alpha = 0.7f)

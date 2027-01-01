@@ -42,6 +42,7 @@ internal class DownloadedSongAssembler(
         return DownloadedSong(
             id = metadata.songId ?: fallbackDownloadedSongId(file.reference),
             name = displayText(metadata.name, { local.title }, file.parsedTitle),
+            subtitle = metadata.subtitle,
             artist = displayText(metadata.artist, { local.artist }, file.parsedArtist),
             album = resolveAlbum(),
             filePath = file.reference,

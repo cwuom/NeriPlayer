@@ -77,6 +77,7 @@ class NowPlayingTrackIdentityTest {
         val empty = resolveNowPlayingTrackDisplay(null)
         assertNull(empty.name)
         assertNull(empty.artist)
+        assertNull(empty.subtitle)
         val song = SongItem(
             id = 7L,
             name = "Original",
@@ -91,11 +92,12 @@ class NowPlayingTrackIdentityTest {
             resolveNowPlayingTrackDisplay(song)
         )
         assertEquals(
-            NowPlayingTrackDisplay("Edited", "Edited artist"),
+            NowPlayingTrackDisplay("Edited", "Edited artist", "译名"),
             resolveNowPlayingTrackDisplay(
                 song.copy(
                     customName = "Edited",
-                    customArtist = "Edited artist"
+                    customArtist = "Edited artist",
+                    subtitle = "译名"
                 )
             )
         )

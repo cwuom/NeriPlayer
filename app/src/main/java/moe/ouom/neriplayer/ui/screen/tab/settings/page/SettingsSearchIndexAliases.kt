@@ -146,6 +146,9 @@ private val SettingSearchAliases = mapOf(
     "mobile_data_bili_audio_quality" to listOf("cellular bili", "哔哩哔哩流量", "bzhan liuliang"),
     "default_start_destination" to listOf("start page", "home", "tab", "qidongye"),
     "auto_show_keyboard" to listOf("keyboard", "input", "shurufa", "jianpan"),
+    "show_song_subtitles" to listOf(
+        "song subtitles", "translated title", "alias", "副标题", "译名", "别名", "副標題", "譯名", "別名", "fubiaoti"
+    ),
     "home_card_continue" to listOf("continue", "recent", "jixu"),
     "home_card_bilibili" to listOf("bilibili", "bili", "哔哩哔哩", "B站", "音乐榜", "热门视频"),
     "home_card_trending" to listOf(

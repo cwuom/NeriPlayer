@@ -188,6 +188,25 @@ class DownloadedSongAssemblerTest {
     }
 
     @Test
+    fun `Netease subtitle survives a metadata rescan and catalog playback without changing the title`() {
+        val metadata = completeMetadata.copy(
+            stableKey = "123|netease|", songId = 123L, channelId = "netease", audioId = "123",
+            name = "Song", subtitle = "译名"
+        )
+        val codec = ManagedDownloadStorageJsonCodec
+        val json = codec.downloadedAudioMetadataToJson(metadata)
+        val download = assembler(codec.downloadedAudioMetadataFromJsonObject(json)).assemble()
+        val catalog = serializeDownloadedSongsCatalog("root", listOf(download))
+        val playback = requireNotNull(deserializeDownloadedSongsCatalog(catalog, "root")).single().toPlaybackSongItem()
+        assertEquals("Song", playback.name)
+        assertEquals("译名", playback.subtitle)
+        assertEquals(file.playbackUri, playback.mediaUri)
+        json.remove("subtitle")
+        val legacy = assembler(codec.downloadedAudioMetadataFromJsonObject(json)).assemble()
+        assertEquals(playback.copy(subtitle = null), legacy.toPlaybackSongItem())
+    }
+
+    @Test
     fun `downloaded files filter explicit tracks and music videos after rescanning and reopening the catalog`() {
         val labels = listOf(
             null, YouTubeContentLabel.EXPLICIT, YouTubeContentLabel.MUSIC_VIDEO, YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO

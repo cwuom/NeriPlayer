@@ -223,7 +223,7 @@ private fun SongRowMini(
                 .weight(1f)
                 .padding(end = 4.dp)
         ) {
-            SongTitle(song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleSmall)
+            SongTitle(song, MaterialTheme.typography.titleSmall, badges = song.modInfo?.badges)
             Text(
                 text = subtitle,
                 maxLines = 1,

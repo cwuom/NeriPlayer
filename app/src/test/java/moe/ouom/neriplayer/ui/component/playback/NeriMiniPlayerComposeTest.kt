@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.component.playback
 
 import android.content.Context
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -60,28 +61,38 @@ class NeriMiniPlayerComposeTest {
         playPauseEnabled: Boolean = true,
         skipEnabled: Boolean = true,
         coverUrl: String? = null,
-        tabletControls: MiniPlayerTabletControls? = null
+        tabletControls: MiniPlayerTabletControls? = null,
+        subtitle: String? = null
     ) {
         composeRule.setContent {
-            NeriMiniPlayer(
-                title = "Song Title",
-                artist = "Song Artist",
-                coverUrl = coverUrl,
-                isPlaying = isPlaying,
-                modifier = (if (width != null) Modifier.width(width) else Modifier).testTag("mini"),
-                playPauseEnabled = playPauseEnabled,
-                skipEnabled = skipEnabled,
-                onPlayPause = { events += "playPause" },
-                onPrevious = { events += "previous" },
-                onNext = { events += "next" },
-                onExpand = { events += "expand" },
-                enableBlur = false,
-                tabletControls = tabletControls
-            )
+            CompositionLocalProvider(LocalMiniPlayerSubtitle provides subtitle) {
+                NeriMiniPlayer(
+                    title = "Song Title",
+                    artist = "Song Artist",
+                    coverUrl = coverUrl,
+                    isPlaying = isPlaying,
+                    modifier = (if (width != null) Modifier.width(width) else Modifier).testTag("mini"),
+                    playPauseEnabled = playPauseEnabled,
+                    skipEnabled = skipEnabled,
+                    onPlayPause = { events += "playPause" },
+                    onPrevious = { events += "previous" },
+                    onNext = { events += "next" },
+                    onExpand = { events += "expand" },
+                    enableBlur = false,
+                    tabletControls = tabletControls
+                )
+            }
         }
     }
 
     private fun string(id: Int) = context.getString(id)
+
+    @Test
+    fun `mini player keeps the subtitle on the title line and the artist separate`() {
+        setPlayer(subtitle = "译名")
+        composeRule.onNodeWithText("Song Title（译名）").assertExists()
+        composeRule.onNodeWithText("Song Artist").assertExists()
+    }
 
     @Test fun `denied skip ignores horizontal gestures`() {
         setPlayer(skipEnabled = false)

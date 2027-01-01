@@ -122,7 +122,8 @@ data class ManagedLibraryItemEntity(
     @ColumnInfo(name = "artist_preview") val artistPreview: String? = null,
     @ColumnInfo(name = "cover_key_preview") val coverKeyPreview: String? = null,
     @ColumnInfo(name = "metadata_revision") val metadataRevision: Long = 0L,
-    @ColumnInfo(name = "youtube_content_label") val youtubeContentLabel: String? = null
+    @ColumnInfo(name = "youtube_content_label") val youtubeContentLabel: String? = null,
+    val subtitle: String? = null
 ) {
     val libraryId: String
         get() = rootKey

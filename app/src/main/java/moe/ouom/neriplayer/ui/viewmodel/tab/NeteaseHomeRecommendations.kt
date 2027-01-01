@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
 import moe.ouom.neriplayer.platform.netease.api.client.isNeteaseRiskControlCode
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistSummaries
+import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongSubtitle
 import moe.ouom.neriplayer.common.collections.mergeDistinctBy
 import org.json.JSONArray
 import org.json.JSONObject
@@ -252,7 +253,8 @@ private fun parseNeteaseHomeSong(song: JSONObject): SongItem? {
         coverUrl = neteaseHomeAlbumCoverUrl(album),
         channelId = "netease",
         audioId = songId.toString(),
-        neteaseArtists = artistItems
+        neteaseArtists = artistItems,
+        subtitle = parseNeteaseSongSubtitle(song)
     )
 }
 

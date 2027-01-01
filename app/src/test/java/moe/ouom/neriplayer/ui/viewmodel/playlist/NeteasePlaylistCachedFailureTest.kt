@@ -16,6 +16,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -47,6 +48,7 @@ import org.mockito.Answers
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -165,6 +167,83 @@ class NeteasePlaylistCachedFailureTest {
         } finally {
             vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun `empty response preserves cache until an empty playlist is confirmed`() = runBlocking {
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41}}""",
+            """{"code":200,"playlist":{"id":41,"trackCount":0,"tracks":[]}}"""
+        )
+        val vm = viewModel()
+        val scope = checkNotNull(vm.viewModelScope.coroutineContext[Job])
+        val observers = scope.children.toSet()
+        fun writes() = mockingDetails(cacheRepo).invocations.filter { it.method.name == "saveIfNewer" }
+        vm.startPlaylist(playlist())
+        withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
+        assertEquals(listOf(7L), vm.uiState.value.tracks.map { it.id })
+        assertEquals(0, writes().size)
+        vm.retry()
+        withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
+        assertEquals(0, vm.uiState.value.tracks.size)
+        assertEquals(0, writes().single().getArgument<CachedNeteasePlaylistDetail>(0).tracks.size)
+    }
+
+    @Test
+    fun `an unchanged playlist accepts a new translation and a sparse refresh keeps it`() = runBlocking {
+        val cache = cached().copy(recentTrackSignature = "v2:1#0:7|")
+        `when`(cacheRepo.read(41L, null)).thenReturn(cache)
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"trackCount":1,"tracks":[{"id":7,"name":"Song","tns":["译名"]}]}}""",
+            """{"code":200,"playlist":{"id":41,"trackCount":1,"tracks":[{"id":7,"name":"Updated"}]}}"""
+        )
+        val vm = viewModel()
+        val scope = checkNotNull(vm.viewModelScope.coroutineContext[Job])
+        val observers = scope.children.toSet()
+        fun saved() = mockingDetails(cacheRepo).invocations.last { it.method.name == "saveIfNewer" }
+            .getArgument<CachedNeteasePlaylistDetail>(0)
+        vm.startPlaylist(playlist())
+        withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
+        val refreshed = saved()
+        assertEquals("Cached song", refreshed.tracks.single().name)
+        assertEquals("译名", refreshed.tracks.single().subtitle)
+        `when`(cacheRepo.read(41L, null)).thenReturn(refreshed)
+        vm.retry()
+        withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
+        assertEquals("Updated", saved().tracks.single().name)
+        assertEquals("译名", saved().tracks.single().subtitle)
+        assertEquals("译名", vm.uiState.value.tracks.single().subtitle)
+    }
+
+    @Test
+    fun `successful partial refresh keeps listed legacy tracks without overwriting the offline cache`() = runBlocking {
+        val old = cached().tracks.single()
+        `when`(cacheRepo.read(41L, null)).thenReturn(cached().copy(
+            tracks = listOf(old, old.copy(id = 8L), old.copy(id = 10L))
+        ))
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"trackCount":3,
+                "tracks":[{"id":9,"name":"First"}],"trackIds":[{"id":9},{"id":7},{"id":8}]}}"""
+        )
+        `when`(client.getSongDetailCancellable(listOf(7L, 8L))).thenReturn(
+            """{"code":200,"songs":[{"id":8,"name":"New","tns":["译名"]}]}""",
+            """{"code":200,"songs":[{"id":7,"name":"Recovered"},{"id":8,"name":"New","tns":["译名"]}]}"""
+        )
+        val vm = viewModel()
+        val scope = checkNotNull(vm.viewModelScope.coroutineContext[Job])
+        val observers = scope.children.toSet()
+        fun writes() = mockingDetails(cacheRepo).invocations.filter { it.method.name == "saveIfNewer" }
+        vm.startPlaylist(playlist())
+        withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
+        val tracks = vm.uiState.value.tracks
+        assertEquals(listOf("First", "Cached song", "New"), tracks.map { it.name })
+        assertEquals("译名", tracks.last().subtitle)
+        assertEquals(0, writes().size)
+
+        vm.retry()
+        withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
+        val saved = writes().single().getArgument<CachedNeteasePlaylistDetail>(0)
+        assertEquals(listOf("First", "Recovered", "New"), saved.tracks.map { it.name })
     }
 
     @Test

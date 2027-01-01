@@ -21,6 +21,8 @@
     <string name="settings_page_language">Dil ve içerik</string>
     <string name="settings_page_language_desc">Dil, bölge ve içerik</string>
     <string name="settings_page_home_start">Ana sayfa ve kitaplık</string>
+    <string name="settings_show_song_subtitles">Ek şarkı adlarını göster</string>
+    <string name="settings_show_song_subtitles_desc">Şarkı listelerinde ve oynatıcıda NetEase Cloud Music tarafından sağlanan çevrilmiş veya alternatif şarkı adlarını göster</string>
     <string name="settings_page_home_start_desc">Açılış sayfası, Ana sayfa bölümleri ve Kitaplık sekme sırası</string>
     <string name="settings_home_card_bilibili">Bilibili müzik</string>
     <string name="settings_page_now_playing">Şimdi Çalıyor</string>

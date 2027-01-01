@@ -103,8 +103,10 @@ import moe.ouom.neriplayer.data.local.database.migration.download.DownloadBatchM
 import moe.ouom.neriplayer.data.local.database.migration.download.DownloadRecoveryCursorMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.TrackInsightMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.PlaylistSourceSyncMigration
+import moe.ouom.neriplayer.data.local.database.migration.DownloadedSongSubtitleMigration
+import moe.ouom.neriplayer.data.local.database.migration.SongSubtitleMigration
 
-private const val NERI_USER_DATA_FINAL_VERSION = 27
+private const val NERI_USER_DATA_FINAL_VERSION = 29
 
 @TypeConverters(PlaybackHourTotalsCodec::class)
 @Database(
@@ -270,7 +272,9 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
             MIGRATION_23_24,
             MIGRATION_24_25,
             MIGRATION_25_26,
-            MIGRATION_26_27
+            MIGRATION_26_27,
+            MIGRATION_27_28,
+            MIGRATION_28_29
         )
 
         private fun checkMainProcess(context: Context) {
@@ -308,6 +312,8 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
         val MIGRATION_24_25: Migration = TrackInsightMigration
         val MIGRATION_25_26: Migration = PlaybackHeartbeatMigration
         val MIGRATION_26_27: Migration = PlaylistSourceSyncMigration
+        val MIGRATION_27_28: Migration = SongSubtitleMigration
+        val MIGRATION_28_29: Migration = DownloadedSongSubtitleMigration
 
         const val FINAL_DB_VERSION = NERI_USER_DATA_FINAL_VERSION
     }

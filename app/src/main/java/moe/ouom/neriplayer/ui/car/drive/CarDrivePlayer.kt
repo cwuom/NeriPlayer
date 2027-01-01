@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.bigscreen.component.BigCover
 import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
@@ -134,7 +134,7 @@ private fun CarDriveCover(url: String?, size: Dp) =
 @Composable
 private fun CarDriveSong(song: SongItem, align: TextAlign, modifier: Modifier) = BigSwap(song, key = { it.stableKey() }, modifier) { shown ->
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-        Text(shown.displayName(), style = CarDriveTitle, color = LocalContentColor.current, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
+        Text(songTitleText(shown), style = CarDriveTitle, color = LocalContentColor.current, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
         BigLine(shown.displayArtist(), BigText.title, alpha = 0.72f)
     }
 }

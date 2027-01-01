@@ -26,7 +26,7 @@ class DownloadedArtifactIntegrityTest {
             audioId = "1334398712",
             mediaUri = null
         )
-        val metadata = completeMetadata(original)
+        val metadata = completeMetadata(original).copy(subtitle = "译名")
         val audio = StoredEntry(
             name = "メリーメリー - 鹿乃 - rye - netease.mp3" +
                 ".npdl_pending.recovery.pending",
@@ -51,6 +51,7 @@ class DownloadedArtifactIntegrityTest {
         )
 
         assertEquals("rye", recovered.album)
+        assertEquals("译名", recovered.subtitle)
         assertEquals(metadata.stableKey, recovered.stableKey())
         assertTrue(result.issues.toString(), result.isValid)
     }

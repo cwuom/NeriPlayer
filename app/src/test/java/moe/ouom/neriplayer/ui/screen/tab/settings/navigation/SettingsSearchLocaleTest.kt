@@ -66,6 +66,22 @@ class SettingsSearchLocaleTest {
     }
 
     @Test
+    fun songSubtitlesAreSearchableInHomeAndLibraryInBothRegions() {
+        for (language in Language.translated) {
+            val resources = resourcesFor(language.code)
+            val label = resources.getString(CoreCommonR.string.settings_show_song_subtitles)
+            for (international in listOf(false, true)) {
+                val entries = buildSettingsSearchEntries(resources, international)
+                val entry = entries.single { it.id == "setting:show_song_subtitles" }
+                assertEquals(SettingsPage.Personalization, entry.page)
+                assertEquals(2, settingsSearchScrollAnchor(entry.page, entry.targetId).itemIndex)
+                assertTrue(searchSettingsEntries(entries, label).contains(entry))
+                assertTrue(searchSettingsEntries(entries, "译名").contains(entry))
+            }
+        }
+    }
+
+    @Test
     fun languageAndContentSearchFindsEachAvailableControlOnItsCard() {
         val controls = mapOf(
             CoreCommonR.string.language_setting_title to "manual:language",
@@ -120,7 +136,7 @@ class SettingsSearchLocaleTest {
                 assertEquals(label, entry.title)
                 assertEquals(resources.getString(CoreCommonR.string.international_home_feed), entry.description)
                 assertEquals(SettingsPage.Personalization, entry.page)
-                assertEquals(2, settingsSearchScrollAnchor(entry.page, target).itemIndex)
+                assertEquals(3, settingsSearchScrollAnchor(entry.page, target).itemIndex)
                 assertTrue(searchSettingsEntries(international, label).contains(entry))
                 assertTrue(domestic.none { it.targetId == target })
             }

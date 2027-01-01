@@ -44,6 +44,17 @@ class LocalLibraryBrowseModelTest {
     private fun titles(mode: LocalLibrarySortMode) = sortLocalAlbums(albums, mode).map { it.title }
 
     @Test
+    fun `album search finds track titles and translations by text or pinyin`() {
+        val track = song("/m/song.mp3", name = "Moonlight").copy(subtitle = "月光")
+        val record = LocalAlbumSummary("Night", "Night", "Artist", false, null, listOf(LocalAlbumTrack(track, 1, 1)))
+        val chinese = song("/m/chinese.mp3", name = "晴天")
+        val other = LocalAlbumSummary("Day", "Day", "Artist", false, null, listOf(LocalAlbumTrack(chinese, 1, 1)))
+        fun search(term: String) = filterLocalAlbums(albums + record + other, term, { it.title }, { it.artist })
+        for (term in listOf("月光", "yueguang", "yg")) assertEquals(term, listOf(record), search(term))
+        for (term in listOf("晴天", "qingtian", "qt")) assertEquals(term, listOf(other), search(term))
+    }
+
+    @Test
     fun `album sort modes keep the unknown album last`() {
         assertEquals(listOf("Track 2", "Track 10", "Zed", ""), titles(LocalLibrarySortMode.NAME))
         assertEquals(listOf("Track 2", "Track 10", "Zed", ""), titles(LocalLibrarySortMode.ARTIST))

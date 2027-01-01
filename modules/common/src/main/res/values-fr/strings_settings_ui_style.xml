@@ -21,6 +21,8 @@
     <string name="settings_page_language">Langue et contenu</string>
     <string name="settings_page_language_desc">Langue, région et contenu</string>
     <string name="settings_page_home_start">Accueil et bibliothèque</string>
+    <string name="settings_show_song_subtitles">Afficher les titres secondaires</string>
+    <string name="settings_show_song_subtitles_desc">Afficher les titres traduits ou alternatifs de NetEase Cloud Music dans les listes de morceaux et le lecteur</string>
     <string name="settings_page_home_start_desc">Page de démarrage, sections d’accueil et onglets</string>
     <string name="settings_home_card_bilibili">Musique Bilibili</string>
     <string name="settings_page_now_playing">Écran de lecture</string>

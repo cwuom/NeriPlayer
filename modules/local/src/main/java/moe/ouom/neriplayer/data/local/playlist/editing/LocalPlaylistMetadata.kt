@@ -66,6 +66,35 @@ internal class LocalPlaylistMetadata(
 ) {
     private val syncStorage by lazySyncStorage
 
+    /** 只用本机已有的网易云详情补空缺。查询不占提交锁，写回前重新核对成员和来源。 */
+    suspend fun fillMissingFavoriteSubtitles(
+        lookup: suspend (Set<Long>) -> Map<Long, String>
+    ) = withContext(Dispatchers.IO) {
+        bootstrap.requireInitialized()
+        val favorites = FavoritesPlaylist.firstOrNull(state.playlists.value, context) ?: return@withContext
+        val ids = favorites.songs.asSequence().filter { it.subtitle.isNullOrBlank() }
+            .mapNotNull(FavoritesPlaylist::originalNeteaseSongId).toSet()
+        if (ids.isEmpty()) return@withContext
+        val subtitles = lookup(ids).filterValues(String::isNotBlank)
+        if (subtitles.isEmpty()) return@withContext
+        bootstrap.commitPlaylistMutation {
+            val current = state.playlists.value
+            val updated = current.map { playlist ->
+                if (playlist.id == favorites.id) playlist.withFavoriteSubtitles(subtitles) else playlist
+            }
+            if (current != updated) publication.publishLocked(updated, triggerSync = false)
+        }
+    }
+
+    private fun LocalPlaylist.withFavoriteSubtitles(subtitles: Map<Long, String>): LocalPlaylist {
+        val updated = songs.mapTo(mutableListOf()) { song ->
+            if (!song.subtitle.isNullOrBlank()) return@mapTo song
+            val id = FavoritesPlaylist.originalNeteaseSongId(song) ?: return@mapTo song
+            subtitles[id]?.let { song.copy(subtitle = it) } ?: song
+        }
+        return copy(songs = updated)
+    }
+
     suspend fun refreshScannedLocalSongMetadata(
         songs: List<SongItem>,
         includeEmbeddedAssets: Boolean = false,
@@ -582,6 +611,11 @@ internal data class FavoriteMetadataMembershipUpdate(
     val syncMutation: LocalPlaylistSyncMutation = LocalPlaylistSyncMutation()
 )
 
+private fun SongItem.subtitleWithFallback(other: SongItem): String? {
+    if (!subtitle.isNullOrBlank()) return subtitle
+    return other.subtitle?.takeIf { it.isNotBlank() && sameIdentityAs(other) }
+}
+
 internal fun mergeSongMetadataForPersistence(
     currentSong: SongItem,
     newSongInfo: SongItem,
@@ -596,6 +630,7 @@ internal fun mergeSongMetadataForPersistence(
         currentExplicitReference == null && currentSong.sameIdentityAs(newSongInfo)
     val restoreEmptyBaseCover = newSongInfo.originalCoverUrl == "" && newSongInfo.coverUrl == null
     val mergedSong = newSongInfo.copy(
+        subtitle = newSongInfo.subtitleWithFallback(currentSong),
         explicitLocalSourceReference = updatedExplicitReference
             ?: currentExplicitReference?.takeIf { it == updatedPlaybackReference },
         addedAt = currentSong.addedAt,
@@ -654,6 +689,7 @@ internal fun mergeSongMetadataForPersistence(
         explicitLocalSourceReference = currentExplicitReference,
         streamUrl = currentSong.streamUrl,
         neteaseArtists = currentSong.neteaseArtists,
+        subtitle = currentSong.subtitleWithFallback(newSongInfo),
         modInfo = currentSong.modInfo
     )
 }
@@ -669,6 +705,7 @@ fun SongItem.withInfoFrom(updated: SongItem): SongItem {
     // 原始歌词是从各自的来源读出来的，还原时要用自己的，还不知道时也不能拿另一份的来充数
     val originals = if (isAnotherCopy) this else info
     return info.copy(
+        subtitle = info.subtitleWithFallback(this),
         originalLyric = originals.originalLyric,
         originalTranslatedLyric = originals.originalTranslatedLyric,
         originalRomanizedLyric = originals.originalRomanizedLyric,

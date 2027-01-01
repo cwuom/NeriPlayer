@@ -131,6 +131,14 @@ class DownloadManagerContentTest {
         context.resources.getQuantityString(id, count, *args)
 
     @Test
+    fun `offline downloads show the subtitle and play the original item`() {
+        val song = alpha.copy(subtitle = "译名")
+        val callbacks = setContent(listOf(song))
+        composeRule.onNodeWithText("Alpha Track（译名）").assertIsDisplayed().performClick()
+        assertEquals(listOf(song), callbacks.played)
+    }
+
+    @Test
     fun `renders library stats and songs and routes toolbar actions`() {
         val coveredBeta = beta.copy(coverUrl = "https://example.com/beta.jpg")
         val callbacks = setContent(
@@ -375,11 +383,18 @@ class DownloadManagerContentTest {
 
     @Test
     fun `filter matches custom and original metadata ignoring case`() {
-        val renamed = alpha.copy(customName = "Renamed Song", customArtist = "Custom Singer")
+        val renamed = alpha.copy(customName = "Renamed Song", customArtist = "Custom Singer", subtitle = "电影主题曲")
         val songs = listOf(renamed, beta, gamma)
 
         assertEquals(songs, filterDownloadedSongs(songs, "  "))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "renamed"))
+        assertEquals(listOf(renamed), filterDownloadedSongs(songs, "主题曲"))
+        assertEquals(listOf(renamed), filterDownloadedSongs(songs, "zhutiqu"))
+        assertEquals(listOf(renamed), filterDownloadedSongs(songs, "dyztq"))
+        val chinese = beta.copy(name = "晴天", customName = "雨天")
+        for (query in listOf("qingtian", "qt", "yutian", "Yu Tian")) {
+            assertEquals(query, listOf(chinese), filterDownloadedSongs(listOf(renamed, chinese, gamma), query))
+        }
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "custom singer"))
         assertEquals(listOf(renamed), filterDownloadedSongs(songs, "alpha"))
         assertEquals(listOf(beta), filterDownloadedSongs(songs, "BASIL"))

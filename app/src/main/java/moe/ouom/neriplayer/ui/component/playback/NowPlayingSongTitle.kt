@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -44,11 +46,13 @@ internal fun NowPlayingSongTitle(
     marqueeEnabled: Boolean,
     style: TextStyle,
     modifier: Modifier = Modifier,
-    color: Color = Color.Unspecified
+    color: Color = Color.Unspecified,
+    subtitle: String? = null
 ) {
+    val title = songTitleText(text, subtitle, color)
     if (!marqueeEnabled) {
         Text(
-            text = text,
+            text = title,
             style = style,
             color = color,
             maxLines = 1,
@@ -60,7 +64,7 @@ internal fun NowPlayingSongTitle(
     }
 
     BouncingSongTitle(
-        text = text,
+        text = title,
         style = style,
         color = color,
         modifier = modifier
@@ -69,7 +73,7 @@ internal fun NowPlayingSongTitle(
 
 @Composable
 private fun BouncingSongTitle(
-    text: String,
+    text: AnnotatedString,
     style: TextStyle,
     color: Color,
     modifier: Modifier
@@ -82,12 +86,12 @@ private fun BouncingSongTitle(
         viewportWidthPx = viewportWidthPx
     )
     val shouldBounce = bounceDistancePx > 0
-    val scrollOffset = remember(text) { Animatable(0f) }
+    val scrollOffset = remember(text.text) { Animatable(0f) }
     val scrollVelocityPxPerSecond = with(LocalDensity.current) {
         SongTitleBounceVelocityDpPerSecond.dp.toPx()
     }
 
-    LaunchedEffect(text, bounceDistancePx, scrollVelocityPxPerSecond) {
+    LaunchedEffect(text.text, bounceDistancePx, scrollVelocityPxPerSecond) {
         scrollOffset.snapTo(0f)
         if (!shouldBounce) return@LaunchedEffect
 

@@ -33,6 +33,7 @@ internal object ManagedLibraryFastIndexEntryFactory {
             updatedAtMs = updatedAtMs,
             songId = song.id.takeIf { it > 0L },
             title = song.name,
+            subtitle = song.subtitle,
             artist = song.artist,
             album = song.album,
             mediaUri = identity.mediaUri ?: song.mediaUri,

@@ -50,6 +50,7 @@ internal class PlayHistoryRoomMapper {
         return PlayedEntry(
             id = id,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId,
@@ -103,6 +104,7 @@ private fun PlayedEntry.toEntity(): PlayHistoryEntity {
         identityMediaUri = identity.mediaUri,
         id = id,
         name = name,
+        subtitle = subtitle,
         artist = artist,
         album = album,
         albumId = albumId,
