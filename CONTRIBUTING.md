@@ -179,7 +179,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 #### 发布前
 
-CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。发布工作流的摘要里也有同一份清单：
+CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。每个 PR 的 `Change guard` 摘要里有这个 PR 自己的清单，发布工作流的摘要里有完整的一份：
 
 ```bash
 python3 -B tools_pub/quality/device_risks.py
