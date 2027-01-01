@@ -176,10 +176,12 @@ class NeteaseSourceLinkTest {
         CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
         try {
             local.addSongsToPlaylist(id, listOf(song(3).copy(mediaUri = path, localFilePath = path, sourceStableKey = song(3).stableKey())))
+            syncSettled(id)
         } finally {
             CoverUrlMapper.installForTest(null)
         }
-        assertEquals(1, records.pending(id).size + sent.size)
+        assertEquals(listOf(3L), sent)
+        assertTrue(records.pending(id).isEmpty())
     }
 
     @Test
