@@ -301,6 +301,17 @@ A backup from last week has no `theme`. Reading it fails, and the whole backup c
 | a field is gone, or has another name and no alias | its value is lost, which may be meant | only listed |
 | a field has another type, a protobuf number another name, or nobody reads the key of a setting any more | the value may not fit | only listed |
 
+Some songs, playlists, listening history, statistics and the queue are read by Gson. These classes have no `@Serializable` and are named under `reflected` in `[saved]`. Their rules are stricter, because Gson does not know the default values of Kotlin:
+
+```diff
+ data class SongItem(
+     val id: Long,
++    val tags: List<String> = emptyList(),
+ )
+```
+
+The compiler generates a constructor without parameters only when every parameter has a default value, and only then do the defaults reach Gson. `id` has none, so Gson creates the object without a constructor. A song that was stored last week gets `null` for `tags`, although the declaration rules that out, and the app crashes later where it uses the list. With `List<String>? = null` the compiler asks each of these places for an answer. An enum value that is gone or renamed becomes `null` as well. All of these need a decision. A new number that reads as 0 instead of its default is only listed.
+
 Types that read themselves with code of their own (`init(from:)`, a custom serializer) are left alone, because the declaration does not say what they demand. They need a test with a file of an old version.
 
 ### 3.9 The lines that can lose data
@@ -761,7 +772,7 @@ Section 6.1 used the general rules. In practice each repository has a `neriguard
 
 Most of what is gone in the desktop project had one cause. Its regression scripts have a test runner of their own that compiles a component, mounts it and runs it. That used to be taken for a search in the source or for a test without assertions. Of the remaining 59, 29 are fixes without a test.
 
-The rules for data of older versions and the list of Section 3.9 stopped none of 1,302 changes (770 and 532) by mistake. Every new rule is replayed on both repositories, and each additional stop is read.
+The rules for data of older versions and the list of Section 3.9 stopped none of 1,302 changes (770 and 532) by mistake. The rules for Gson stop 2 of the newest 800 Android changes (#475 and #719); in both the code replaced the `null` by hand. Every new rule is replayed on both repositories, and each additional stop is read.
 
 ## 7. Where the rules come from
 
@@ -843,7 +854,7 @@ These conditions apply to all numbers above:
 - **Merged changes only.** Shortcuts that were stopped before a merge are not in the data. The 370 changes without a finding and the 169 with only listed ones were not reviewed, so more than 10 may have weakened something.
 - **The crosswise runs cover JVM unit tests.** Emulator, iOS and Python tests are not included. Some of the 54 fixes that were not reproduced have their evidence in emulator tests or an experiment by hand.
 - **Review load counts changes.** There are no real review times. Comments in the body of CodeRabbit's reviews carry no mark for "settled" and all count as open.
-- **Stored types have to be registered.** A type that is not in `[saved]`, one that is read through reflection, and a field whose meaning changed under the same name are not noticed. Tests with files of older versions cover these.
+- **Stored types have to be registered.** A type that is not in `[saved]` and a field whose meaning changed under the same name are not noticed. Tests with files of older versions cover these.
 - **Not compared:** different models on the same task, and fixes written by people.
 
 ## 10. Reproducibility
