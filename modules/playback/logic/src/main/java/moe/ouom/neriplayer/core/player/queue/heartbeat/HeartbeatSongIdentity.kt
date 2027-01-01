@@ -44,6 +44,10 @@ object HeartbeatSongIdentity {
         return if (legacy != null && legacy != canonical) setOf(canonical, legacy) else setOf(canonical)
     }
 
+    /** 名单里老版本记下的歌曲键换成现在的写法，别的键不变 */
+    internal fun canonicalKey(key: String, target: DislikeTarget): String =
+        if (target == DislikeTarget.SONG) canonicalKeyFromSource(key) ?: key else key
+
     /**
      * 把「数字id|来源|音频标识」形式的稳定键还原成「播放来源:数字id」。
      *

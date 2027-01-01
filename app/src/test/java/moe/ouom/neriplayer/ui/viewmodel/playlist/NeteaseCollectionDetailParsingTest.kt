@@ -120,6 +120,8 @@ class NeteaseCollectionDetailParsingTest {
         assertEquals(listOf(7L, 8L), parsed(2, listOf(7, 7), listOf(7, 8)))
         assertEquals(listOf(9L, 7L, 8L), parsed(3, listOf(9, 9, 7), listOf(7, 8)))
         assertEquals(listOf(8L, 7L), parsed(2, listOf(8, 7), listOf(7, 8)))
+        assertEquals("one row per song", listOf(7L, 8L), parsed(2, listOf(7, 7, 8), listOf(7, 8)))
+        assertEquals(listOf(7L, 8L), parsed(2, emptyList(), listOf(7, 7, 8)))
     }
 
     @Test

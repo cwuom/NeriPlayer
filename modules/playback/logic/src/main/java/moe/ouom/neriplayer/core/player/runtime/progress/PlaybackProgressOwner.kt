@@ -108,7 +108,8 @@ class PlaybackProgressOwner(
      */
     fun persistBeforePlaying(song: SongItem) {
         justPersisted = null
-        if (!sameSong(song, port.currentSong())) return
+        // 刚恢复出来、还没放过的位置可能比别的设备同步来的旧，不能拿它盖掉
+        if (!sameSong(song, port.currentSong()) || port.playerPositionMs() == null) return
         val positionMs = positionToRemember(song, port.reportedPositionMs(), mutableDuration.value) ?: return
         remember(song, positionMs)
         justPersisted = ResumedPlayback(song, positionMs, nowElapsedMs())

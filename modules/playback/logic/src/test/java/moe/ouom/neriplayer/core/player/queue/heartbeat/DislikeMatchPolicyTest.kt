@@ -25,6 +25,17 @@ class DislikeMatchPolicyTest {
     }
 
     @Test
+    fun `a song marked by an older version is still skipped`() {
+        val entry = rule("39175763|netease|", DislikeTarget.SONG)
+        val fromPlaylist = song(id = 39175763L, name = "海鸥", artist = "逃跑计划").copy(channelId = "netease")
+        val fromStats = fromPlaylist.copy(sourceStableKey = "39175763|netease|")
+
+        assertSame(entry, matchBlockingEntry(listOf(entry), fromPlaylist, nowMs = 0L))
+        assertSame(entry, matchBlockingEntry(listOf(entry), fromStats, nowMs = 0L))
+        assertNull(matchBlockingEntry(listOf(entry), fromPlaylist.copy(id = 1L), nowMs = 0L))
+    }
+
+    @Test
     fun `song entry does not match a different id`() {
         val disliked = song(id = 1L, name = "夜空中最亮的星", artist = "逃跑计划")
         val other = song(id = 2L, name = "夜空中最亮的星", artist = "逃跑计划")

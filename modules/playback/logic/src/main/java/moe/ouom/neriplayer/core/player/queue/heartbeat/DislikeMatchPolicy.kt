@@ -67,4 +67,4 @@ class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
 }
 
 private fun <T : DislikeBlockingRule> List<T>.indexFor(target: DislikeTarget): Map<String, List<IndexedValue<T>>> =
-    withIndex().filter { it.value.target == target }.groupBy { it.value.key }
+    withIndex().filter { it.value.target == target }.groupBy { HeartbeatSongIdentity.canonicalKey(it.value.key, target) }

@@ -873,6 +873,22 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     @Test
+    fun `embedding lyrics in a download keeps the name remembered for the online copy`() = runTest {
+        val (online, file) = downloadAndOnlineCopy()
+        configurePlaybackStats()
+        val names = OnlineSongInfoStore(temporaryFolder.newFile(), backgroundScope)
+        `when`(repositories.onlineSongInfo).thenReturn(names)
+        names.remember(online.copy(customName = "My title"))
+        manager.publishCurrentQueue(listOf(online, file), 1)
+        manager.nowPlaying.publishCurrentSong(manager.currentPlaylist[1])
+        withSuccessfulAssetWrite {
+            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, manager.localAssets.embedLocalSongAssetsImpl(file, replacementLyrics()))
+        }
+
+        assertEquals("My title", names.refresh(online).customName)
+    }
+
+    @Test
     fun `a reused MediaStore row cannot redirect an edit to the playing file`() {
         val selected = localSong("/music/A.mp3").copy(mediaUri = "content://media/external/audio/media/7")
         val playing = selected.copy(id = 8L, localFilePath = "/music/B.mp3")
