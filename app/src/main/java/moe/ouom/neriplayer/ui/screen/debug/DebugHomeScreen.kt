@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
@@ -138,6 +139,7 @@ fun DebugHomeScreen(
     onAlwaysRecordLogsChange: (Boolean) -> Unit,
     onOpenListenTogetherDebug: () -> Unit,
     onOpenUsbExclusiveDebug: () -> Unit,
+    onOpenSpatialAudioDebug: () -> Unit,
     onOpenYouTubeDebug: () -> Unit,
     onOpenBiliDebug: () -> Unit,
     onOpenNeteaseDebug: () -> Unit,
@@ -229,6 +231,13 @@ fun DebugHomeScreen(
                     title = stringResource(AppR.string.debug_usb_exclusive_title),
                     description = stringResource(AppR.string.debug_usb_exclusive_desc_short),
                     onClick = onOpenUsbExclusiveDebug
+                )
+                DebugRow(
+                    glyph = rememberVectorPainter(Icons.Rounded.SurroundSound),
+                    hue = DebugBlue,
+                    title = stringResource(AppR.string.debug_spatial_title),
+                    description = stringResource(AppR.string.debug_spatial_desc),
+                    onClick = onOpenSpatialAudioDebug
                 )
                 DebugRow(
                     glyph = rememberVectorPainter(Icons.Rounded.Description),

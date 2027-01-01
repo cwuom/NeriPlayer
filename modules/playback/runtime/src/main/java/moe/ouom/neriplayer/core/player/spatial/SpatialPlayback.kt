@@ -21,18 +21,23 @@ internal class SpatialPlayback(
     private val allowed: () -> Boolean,
     private val createRenderer: (ByteArray, PcmFormat) -> SurroundRenderer?
 ) : SpatialSinkHost {
-    /** 系统说能放、实际却打不开过；重新接上耳机以前不再试，免得每次恢复播放又失败 */
+    /** 系统说能放、实际却打不开的是第几次连接；重新接上耳机以前不再试，免得每次恢复播放又失败 */
     @Volatile
-    private var refused = false
+    private var refusedConnection = NONE
+
+    /** 这次接上的耳机，系统说能放却打不开 */
+    val refused: Boolean get() = refusedConnection == output.disconnections
 
     override val wanted: Boolean
-        get() {
-            if (!output.ready) refused = false
-            return output.ready && !refused && allowed()
-        }
+        get() = output.ready && !refused && allowed()
 
     override fun onRefused() {
-        refused = true
+        refusedConnection = output.disconnections
+    }
+
+    /** 用户关掉再打开，就是想再试一次 */
+    fun tryAgain() {
+        refusedConnection = NONE
     }
 
     override fun canPlay(format: PcmFormat): Boolean = output.canPlay(format)
@@ -58,6 +63,7 @@ internal class SpatialPlayback(
 
     private companion object {
         const val TAG = "SpatialAudio"
+        const val NONE = -1
         const val BYTES_PER_KB = 1_024
     }
 }

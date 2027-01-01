@@ -60,7 +60,7 @@ class DebugInterfaceSectionTest {
 
     @Test
     fun theDebugPageOffersIt() {
-        show { DebugHomeScreen(rememberScrollState(), false, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        show { DebugHomeScreen(rememberScrollState(), false, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
         compose.onNodeWithText(context.getString(AppR.string.debug_interface_switch)).performScrollTo().assertIsDisplayed()
     }
 

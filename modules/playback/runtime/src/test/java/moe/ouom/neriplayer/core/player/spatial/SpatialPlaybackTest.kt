@@ -110,9 +110,17 @@ class SpatialPlaybackTest {
     fun `an output that could not be opened is tried again after the headphones come back`() {
         playback.onRefused()
         assertFalse(playback.wanted)
-        output.state.value = false
-        assertFalse(playback.wanted)
+        // 暂停时断开又接上，中间没有人来问过
+        output.disconnect()
         output.state.value = true
+        assertTrue(playback.wanted)
+    }
+
+    @Test
+    fun `an output that could not be opened is tried again after the switch was moved`() {
+        playback.onRefused()
+        assertFalse(playback.wanted)
+        playback.tryAgain()
         assertTrue(playback.wanted)
     }
 
@@ -129,6 +137,12 @@ class SpatialPlaybackTest {
     private class FakeOutput : SpatialOutput {
         override val supported = true
         override val state = MutableStateFlow(true)
+        override var disconnections = 0
         override fun canPlay(format: PcmFormat) = true
+
+        fun disconnect() {
+            state.value = false
+            disconnections++
+        }
     }
 }

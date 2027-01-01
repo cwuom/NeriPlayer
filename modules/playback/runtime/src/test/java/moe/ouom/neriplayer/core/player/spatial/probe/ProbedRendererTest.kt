@@ -1,0 +1,92 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package moe.ouom.neriplayer.core.player.spatial.probe
+
+import androidx.media3.common.C
+import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
+import moe.ouom.neriplayer.core.player.spatial.sink.SURROUND_CHANNELS
+import moe.ouom.neriplayer.core.player.spatial.sink.SurroundRenderer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class ProbedRendererTest {
+    private var now = 10_000L
+    private val probe = SurroundProbe { now }
+
+    @Test
+    fun `nothing is changed while the circle is off`() {
+        for (encoding in listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)) {
+            val source = Blocks(encoding)
+            val expected = ByteArray(source.next().remaining()).also { source.next().get(it) }
+            val block = checkNotNull(renderer(source).pull())
+            assertEquals(ByteBuffer.wrap(expected), block)
+        }
+    }
+
+    @Test
+    fun `the whole song goes round from one place to the next`() {
+        for (encoding in listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)) {
+            probe.circling = true
+            val renderer = renderer(Blocks(encoding))
+            renderer.start(0.0)
+            val heard = mutableListOf<Int>()
+            val seats = mutableListOf<Int>()
+            // 四个位置各两秒，再回到第一个
+            repeat(RATE * 9 / BLOCK) {
+                val block = checkNotNull(renderer.pull())
+                val middle = block.position() + BLOCK / 2 * block.remaining() / BLOCK
+                val loud = (0 until SURROUND_CHANNELS).filter { channel -> sample(block, encoding, middle, channel) > 0.05f }
+                assertTrue("only one channel at a time: $loud", loud.size <= 1)
+                loud.singleOrNull()?.let { if (heard.lastOrNull() != it) heard += it }
+                if (seats.lastOrNull() != probe.seat) seats += probe.seat
+            }
+            assertEquals(listOf(0, 1, 5, 4, 0), heard)
+            assertEquals(listOf(0, 1, 2, 3, 0), seats)
+        }
+    }
+
+    @Test
+    fun `it is known whether surround is playing`() {
+        val renderer = renderer(Blocks(C.ENCODING_PCM_16BIT))
+        assertFalse(probe.playing)
+        renderer.pull()
+        assertTrue(probe.playing)
+        now += 5_000
+        assertFalse("paused", probe.playing)
+    }
+
+    private fun renderer(source: Blocks) = ProbedRenderer(source, source.format, probe)
+
+    private fun sample(block: ByteBuffer, encoding: Int, start: Int, channel: Int): Float =
+        if (encoding == C.ENCODING_PCM_FLOAT) block.getFloat(start + channel * 4) else block.getShort(start + channel * 2) / 32_768f
+
+    /** 六个声道各放一个固定的值 */
+    private class Blocks(private val encoding: Int) : SurroundRenderer {
+        private val bytes = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+        val format = PcmFormat(RATE, channelCount = 2, encoding, frameBytes = 2 * bytes)
+        override val fits = true
+
+        fun next(): ByteBuffer = ByteBuffer.allocateDirect(BLOCK * SURROUND_CHANNELS * bytes).order(ByteOrder.nativeOrder()).apply {
+            repeat(BLOCK) {
+                for (level in LEVELS) if (encoding == C.ENCODING_PCM_FLOAT) putFloat(level) else putShort((level * 32_768).toInt().toShort())
+            }
+            flip()
+        }
+
+        override fun pull(): ByteBuffer = next()
+        override fun start(songSeconds: Double) = Unit
+        override fun push(input: ByteBuffer) = 0
+        override fun finish() = Unit
+        override fun release() = Unit
+    }
+
+    private companion object {
+        const val RATE = 8_000
+        const val BLOCK = 100
+        val LEVELS = floatArrayOf(0.1f, 0.1f, 0.2f, 0.3f, 0.1f, 0.1f)
+    }
+}

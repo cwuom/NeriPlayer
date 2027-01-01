@@ -40,7 +40,7 @@ internal interface SpatialSinkHost {
     /** 在后台读这首歌的摆法并备好渲染；没有算过，或者这首要放原曲时得到空 */
     fun prepare(item: MediaItem, format: PcmFormat): CompletableFuture<SurroundRenderer?>
 
-    /** 系统答应了，六声道却没能打开；播放器接着会报错重试，那时要放得出原曲 */
+    /** 系统答应了，六声道却没能打开；播放器接着会从原处重试，那时要放得出原曲 */
     fun onRefused()
 }
 
@@ -94,6 +94,9 @@ internal class SpatialAudioSink(
     private var discontinuity = false
     private var endForwarded = false
 
+    /** 正在等下游放完，放完才能换声道数 */
+    private var emptying = false
+
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
         offsetUs = outputStreamOffsetUs.takeUnless { it == C.TIME_UNSET } ?: 0L
         super.setOutputStreamOffsetUs(outputStreamOffsetUs)
@@ -132,18 +135,10 @@ internal class SpatialAudioSink(
 
     /** 在两块之间决定下一块怎么放；还要等一等时返回假 */
     private fun settle(presentationTimeUs: Long): Boolean {
-        renderer?.let { current ->
-            if (!fresh && abs(presentationTimeUs - (startUs + durationUs(taken))) > MAX_GAP_US) discontinuity = true
-            val fits = current.fits
-            if (pendingConfigure != null || discontinuity || ending || !host.wanted || !fits) {
-                if (!drained(current)) return false
-                if (discontinuity) super.handleDiscontinuity()
-                rewind()
-                if (!fits) giveUp()
-            }
-        }
-        pendingConfigure?.let(::applyPending)
+        if (emptying && !emptied()) return false
         val wanted = host.wanted
+        renderer?.let { if (!settleSurround(it, presentationTimeUs, wanted)) return false }
+        pendingConfigure?.let(::applyPending)
         if (wanted == decidedFor) return true
         if (stereo == null || !wanted) {
             decidedFor = wanted
@@ -153,14 +148,45 @@ internal class SpatialAudioSink(
         return enterSurround()
     }
 
+    /** 接不上前一块，或者后面不再铺开时，先把攒着的放完 */
+    private fun settleSurround(current: SurroundRenderer, presentationTimeUs: Long, wanted: Boolean): Boolean {
+        if (!fresh && abs(presentationTimeUs - (startUs + durationUs(taken))) > MAX_GAP_US) discontinuity = true
+        val stays = wanted && current.fits
+        if (stays && pendingConfigure == null && !discontinuity && !ending) return true
+        if (!drained(current)) return false
+        if (!stays && pendingConfigure == null && !emptied()) return false
+        if (discontinuity) super.handleDiscontinuity()
+        rewind()
+        if (!current.fits) giveUp()
+        return true
+    }
+
+    /**
+     * 一首歌中途换声道数以前，让下游把收下的全放完
+     *
+     * 下游扣着结尾的一小段，等着当歌尾的空白裁掉；没放完就换，扣着的音乐就丢了
+     */
+    private fun emptied(): Boolean {
+        // 已经叫它停下的话，这时换了下一首也要等它停完
+        emptying = emptying || begun
+        if (!emptying) return true
+        super.playToEndOfStream()
+        if (!super.isEnded()) return false
+        super.flush()
+        emptying = false
+        return true
+    }
+
     private fun enterSurround(): Boolean {
         val found = loading ?: startLoading()
         if (found != null && !found.isDone && clock() < loadDeadline) return false
-        decidedFor = true
-        val ready = takeLoaded() ?: return true
         val format = stereo
         val base = config
-        if (format == null || base == null || !host.canPlay(format) || !configureSurround(base)) {
+        val usable = format != null && base != null && found.hasRenderer() && host.canPlay(format)
+        if (usable && !emptied()) return false
+        decidedFor = true
+        val ready = takeLoaded() ?: return true
+        if (!usable || !configureSurround(base)) {
             ready.release()
             return true
         }
@@ -276,7 +302,7 @@ internal class SpatialAudioSink(
                 super.handleBuffer(output, startUs + durationUs(given), 1)
             } catch (error: AudioSink.InitializationException) {
                 host.onRefused()
-                throw error
+                throw error.retriable()
             }
             if (!written) return false
             given += pendingFrames
@@ -293,6 +319,8 @@ internal class SpatialAudioSink(
     }
 
     private fun drained(current: SurroundRenderer): Boolean {
+        // 跳转以后还没收下新的，里面剩的是跳转以前的
+        if (fresh) return true
         if (!ending) {
             ending = true
             current.finish()
@@ -310,19 +338,21 @@ internal class SpatialAudioSink(
             drained(current)
         } catch (error: AudioSink.InitializationException) {
             // 播放器在这里只认写入异常，别的受检异常会让播放线程退出
-            throw IllegalStateException("audio output could not be opened", error)
+            throw AudioSink.WriteException(error.audioTrackState, error.format, true).apply { initCause(error) }
         }
         if (!done) return
         endForwarded = true
         super.playToEndOfStream()
     }
 
-    override fun isEnded(): Boolean = if (renderer != null && ending && !endForwarded) false else super.isEnded()
+    /** 手里还有没交给下游的就不算完；下游这时可能还没打开，自己会说已经完了 */
+    override fun isEnded(): Boolean = (renderer == null || fresh || endForwarded) && super.isEnded()
 
     override fun hasPendingData(): Boolean = pendingOutput != null || super.hasPendingData()
 
     override fun flush() {
         rewind()
+        emptying = false
         pendingConfigure?.let(::applyPending)
         super.flush()
     }
@@ -344,6 +374,7 @@ internal class SpatialAudioSink(
         config = null
         stereo = null
         decidedFor = false
+        emptying = false
         staging = null
     }
 
@@ -371,6 +402,14 @@ internal class SpatialAudioSink(
 
     private fun durationUs(frames: Long): Long = frames * C.MICROS_PER_SECOND / (stereo?.sampleRate ?: 1)
 }
+
+/** 播放器遇到能恢复的错误时，会从原处把这首歌重新放一次，不算这首歌放不了 */
+@UnstableApi
+private fun AudioSink.InitializationException.retriable() =
+    AudioSink.InitializationException("surround output could not be opened", audioTrackState, format, true, this)
+
+private fun CompletableFuture<SurroundRenderer?>?.hasRenderer(): Boolean =
+    this != null && isDone && !isCompletedExceptionally && getNow(null) != null
 
 private fun CompletableFuture<SurroundRenderer?>.resultOrNull(): SurroundRenderer? = try {
     get()

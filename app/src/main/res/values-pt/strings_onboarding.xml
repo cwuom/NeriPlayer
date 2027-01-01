@@ -247,5 +247,5 @@
     <string name="onboarding_prepare_desc">Baixadas e calculadas antes de tocar</string>
     <string name="onboarding_prepare_space_ample">%1$s livres. Recomendado.</string>
     <string name="onboarding_prepare_space_low">%1$s livres. Os downloads automáticos precisam de pelo menos %2$d GB.</string>
-    <string name="onboarding_prepare_auto_desc">Ao carregar com Wi-Fi, calcula com antecedência o clima, as letras palavra por palavra e o áudio espacial, conforme o que estiver ativado. Quase não ocupa espaço.</string>
+    <string name="onboarding_prepare_auto_desc">Enquanto o aparelho carrega conectado ao Wi-Fi, calcula com antecedência o clima, as letras palavra por palavra e o áudio espacial, conforme o que estiver ativado. Quase não ocupa espaço.</string>
 </resources>

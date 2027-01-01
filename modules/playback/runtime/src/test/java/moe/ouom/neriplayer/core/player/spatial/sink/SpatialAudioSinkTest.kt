@@ -10,7 +10,6 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SinglePeriodTimeline
-import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -23,7 +22,6 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.CompletableFuture
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -238,11 +236,95 @@ class SpatialAudioSinkTest {
     }
 
     @Test
-    fun `an output that cannot be opened is reported once and not tried again`() {
+    fun `an output that cannot be opened lets the player start the song again in stereo`() {
         output.broken = 6
         play(song("a"))
-        assertThrows(AudioSink.InitializationException::class.java) { feed(0, 5_000) }
+        val error = assertThrows(AudioSink.InitializationException::class.java) { feed(0, 5_000) }
+        assertTrue("the player only tries again when it may", error.isRecoverable)
         assertEquals(1, host.refusals)
+
+        sink.flush()
+        feed(0, 5_000)
+        assertEquals(listOf(2, 6, 2), output.channels)
+        assertEquals((0 until 5_000).toList(), output.lefts())
+    }
+
+    @Test
+    fun `a song that ends before the output is opened can be started again too`() {
+        output.broken = 6
+        play(song("a"))
+        feed(0, HELD / 2)
+        assertFalse("nothing was heard yet", sink.isEnded)
+        val error = assertThrows(AudioSink.WriteException::class.java) { sink.playToEndOfStream() }
+        assertTrue(error.isRecoverable)
+        assertTrue(error.cause is AudioSink.InitializationException)
+        assertEquals(1, host.refusals)
+    }
+
+    @Test
+    fun `the output plays out what it has before the channels change`() {
+        play(song("a"))
+        feed(0, 1_000)
+        output.playout = 3
+        host.wanted = false
+        val next = buffer(1_000, 500)
+        repeat(3) { assertFalse(sink.handleBuffer(next, timeOf(1_000), 1)) }
+        assertEquals("it still plays", listOf(2, 6), output.channels)
+
+        assertTrue(sink.handleBuffer(next, timeOf(1_000), 1))
+        assertEquals(listOf(2, 6, 2), output.channels)
+        assertEquals((0 until 1_500).toList(), output.lefts())
+    }
+
+    @Test
+    fun `it can be switched back while the output plays out`() {
+        play(song("a"))
+        feed(0, 1_000)
+        output.playout = 2
+        host.wanted = false
+        assertFalse(sink.handleBuffer(buffer(1_000, 500), timeOf(1_000), 1))
+        host.wanted = true
+        feed(1_000, 500)
+        sink.playToEndOfStream()
+        assertEquals(listOf(2, 6), output.channels)
+        assertEquals((0 until 1_500).toList(), output.lefts())
+    }
+
+    @Test
+    fun `the next song waits for an output that is playing out`() {
+        host.wanted = false
+        play(song("a"))
+        feed(0, 500)
+        output.playout = 2
+        host.wanted = true
+        assertFalse(sink.handleBuffer(buffer(500, 500), timeOf(500), 1))
+        play(song("b"))
+        feed(500, 500)
+        sink.playToEndOfStream()
+
+        assertEquals(listOf(2, 2, 6), output.channels)
+        assertEquals((0 until 1_000).toList(), output.lefts())
+        assertEquals(listOf("a" to true, "b" to false), host.renderers.map { it.name to it.released })
+    }
+
+    @Test
+    fun `turning it off right after a jump does not play what was before the jump`() {
+        play(song("a"))
+        feed(0, 1_000)
+        sink.flush()
+        host.wanted = false
+        feed(5_000, 500)
+        assertEquals((0 until 1_000 - HELD).toList() + (5_000 until 5_500), output.lefts())
+    }
+
+    @Test
+    fun `a jump to the very end does not play what was before the jump`() {
+        play(song("a"))
+        feed(0, 1_000)
+        sink.flush()
+        sink.playToEndOfStream()
+        assertEquals((0 until 1_000 - HELD).toList(), output.lefts())
+        assertTrue(sink.isEnded)
     }
 
     @Test
@@ -285,83 +367,6 @@ class SpatialAudioSinkTest {
         return data
     }
 
-    private class FakeHost : SpatialSinkHost {
-        override var wanted = true
-        var playable = true
-        var instant = true
-        var failure: IOException? = null
-        val known = mutableSetOf("a", "b")
-        val renderers = mutableListOf<FakeRenderer>()
-        var refusals = 0
-        private var waiting: CompletableFuture<SurroundRenderer?>? = null
-
-        override fun onRefused() {
-            refusals++
-        }
-
-        override fun canPlay(format: PcmFormat): Boolean = playable
-
-        override fun prepare(item: MediaItem, format: PcmFormat): CompletableFuture<SurroundRenderer?> {
-            val future = CompletableFuture<SurroundRenderer?>()
-            failure?.let(future::completeExceptionally)
-            waiting = future
-            name = item.localConfiguration?.tag as String
-            if (instant) finishLoading()
-            return future
-        }
-
-        private var name = ""
-
-        fun finishLoading() {
-            waiting?.complete(if (name in known) FakeRenderer(name).also { renderers += it } else null)
-        }
-    }
-
-    /** 和真的一样：先攒 [HELD] 帧才有输出，攒满了就不再收 */
-    private class FakeRenderer(val name: String) : SurroundRenderer {
-        val starts = mutableListOf<Double>()
-        var released = false
-        override var fits = true
-        private val held = ArrayDeque<Short>()
-        private var ended = false
-
-        override fun start(songSeconds: Double) {
-            held.clear()
-            ended = false
-            starts += songSeconds
-        }
-
-        override fun push(input: ByteBuffer): Int {
-            val count = minOf(input.remaining() / 4, HELD * 2 - held.size)
-            repeat(count) {
-                held += input.getShort()
-                input.getShort()
-            }
-            return count
-        }
-
-        override fun finish() {
-            ended = true
-        }
-
-        override fun pull(): ByteBuffer? {
-            val count = minOf(if (ended) held.size else held.size - HELD, 64)
-            if (count <= 0) return null
-            val out = ByteBuffer.allocate(count * SURROUND_CHANNELS * 2).order(ByteOrder.nativeOrder())
-            repeat(count) {
-                out.putShort(held.removeFirst())
-                repeat(SURROUND_CHANNELS - 1) { out.putShort(0) }
-            }
-            out.flip()
-            return out
-        }
-
-        override fun release() {
-            check(!released) { "released twice" }
-            released = true
-        }
-    }
-
     private class Halving : BaseAudioProcessor() {
         var enabled = false
         var buffers = 0
@@ -386,7 +391,11 @@ class SpatialAudioSinkTest {
         val times = mutableListOf<Long>()
         var flushes = 0
         var discontinuities = 0
+
+        /** 叫它放完以后，还要问几次才真的放完 */
+        var playout = 0
         private val heard = mutableListOf<Int>()
+        private var opened = false
         private var ended = false
 
         fun lefts(): List<Int> = heard
@@ -400,7 +409,9 @@ class SpatialAudioSinkTest {
 
         override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
             if (!accepting) return false
+            check(!ended) { "it was told that nothing follows" }
             if (channels.last() == broken) throw AudioSink.InitializationException(0, RATE, 0, 0, 0, pcm(broken), false, null)
+            opened = true
             times += presentationTimeUs
             while (buffer.hasRemaining()) {
                 heard += buffer.getShort().toInt()
@@ -417,19 +428,20 @@ class SpatialAudioSinkTest {
             ended = true
         }
 
-        override fun isEnded(): Boolean = ended
+        override fun isEnded(): Boolean = !opened || ended && playout-- <= 0
 
         override fun hasPendingData(): Boolean = false
 
         override fun flush() {
             flushes++
+            opened = false
+            ended = false
         }
     }
 
     private companion object {
         /** 播放链最低只认这个采样率，一帧 125 微秒 */
         const val RATE = 8_000
-        const val HELD = 100
 
         fun pcm(channels: Int): Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
             .setPcmEncoding(C.ENCODING_PCM_16BIT).setChannelCount(channels).setSampleRate(RATE).build()

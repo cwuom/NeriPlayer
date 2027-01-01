@@ -11,6 +11,8 @@ import java.util.UUID
 /** 摆法的算法改了就加一，和核心里的版本号一起改；以前存的不再使用 */
 internal const val SPATIAL_REVISION = 1
 
+internal class SpatialUsage(val songs: Int, val bytes: Long)
+
 /** 算过的结果 */
 internal sealed interface SpatialResult {
     class Map(val data: ByteArray) : SpatialResult
@@ -65,6 +67,14 @@ internal class SpatialMapStore(private val directory: File, private val limitByt
     /** 快满时自动预处理不再往里加，免得把更可能听到的挤掉 */
     @Synchronized
     fun hasRoom(): Boolean = files().sumOf(File::length) < limitBytes / 10 * 9
+
+    /** 存着的结果是“放原曲” */
+    @Synchronized
+    fun keepsOriginal(recording: String): Boolean = fileOf(recording).let { it.isFile && it.length() == 0L }
+
+    /** 存了多少首，一共多大 */
+    @Synchronized
+    fun usage(): SpatialUsage = files().let { SpatialUsage(it.size, it.sumOf(File::length)) }
 
     private fun fileOf(recording: String): File {
         val digest = MessageDigest.getInstance("SHA-256").digest("$recording\u0000$SPATIAL_REVISION".toByteArray())

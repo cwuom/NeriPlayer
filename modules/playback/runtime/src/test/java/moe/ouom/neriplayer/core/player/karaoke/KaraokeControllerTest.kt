@@ -4,6 +4,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -1458,6 +1460,88 @@ class KaraokeControllerTest {
         }
     }
 
+    @Test
+    fun `other songs are separated with the standard model even while a chip is free`() = npuTest { controller ->
+        assertNotNull("playback uses the chip", modelInUse().accelerated)
+        val model = checkNotNull(controller.backgroundModel())
+        assertEquals("m", model.id)
+        assertNull(model.accelerated)
+        assertEquals("both can be compared", listOf(false, true), controller.backgroundChoices().map { it.accelerated != null })
+    }
+
+    @Test
+    fun `without the standard model other songs use what there is`() {
+        npuTest(cpuFiles = false) { controller -> assertNotNull(controller.backgroundModel()?.accelerated) }
+        folder.root.resolve("karaoke").deleteRecursively()
+        accelerators = emptyList()
+        heavyOnlyTest { controller -> assertEquals("p", controller.backgroundModel()?.id) }
+    }
+
+    @Test
+    fun `the standard model is added for the preparation and the model for playback stays`() {
+        val requested = serveRelease(mapOf("m.pte" to LIGHT)) {
+            heavyOnlyTest { controller ->
+                controller.addLightModel()
+                runCurrent()
+                assertEquals("m", controller.backgroundModel()?.id)
+                assertEquals("p", modelInUse().id)
+                assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+                assertTrue(controller.state.value.models.single { it.id == "m" }.installed)
+                controller.addLightModel()
+            }
+        }
+        assertEquals("loaded once", listOf("m.pte"), requested)
+    }
+
+    @Test
+    fun `nothing changes when the standard model cannot be added and it is not tried forever`() {
+        var tries = 0
+        serveRelease(emptyMap(), beforeAnswer = { tries++ }) {
+            heavyOnlyTest { controller ->
+                repeat(3) { controller.addLightModel() }
+                val asked = tries
+                controller.addLightModel()
+                assertEquals(asked, tries)
+                assertEquals("p", controller.backgroundModel()?.id)
+                assertEquals("no error for something nobody asked for", KaraokeInstallState.Installed, controller.state.value.install)
+            }
+        }
+        assertTrue(tries > 0)
+    }
+
+    @Test
+    fun `no model is loaded for a user who has none`() {
+        val requested = serveRelease(mapOf("m.pte" to LIGHT)) { controllerTest { controller -> controller.addLightModel() } }
+        assertTrue(requested.isEmpty())
+    }
+
+    @Test
+    fun `an install the user asks for does not wait for the one in the background`() {
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        serveRelease(mapOf("m.pte" to LIGHT), beforeAnswer = { if (it == "m.pte") { asked.countDown(); answer.await(5, TimeUnit.SECONDS) } }) {
+            heavyOnlyTest { controller ->
+                backgroundScope.launch { controller.addLightModel() }
+                assertTrue(asked.await(5, TimeUnit.SECONDS))
+                controller.updateSettings { it.copy(preferredModelId = "m") }
+                controller.install(thenEnable = false)
+                assertTrue("${controller.state.value.install}", controller.state.value.install is KaraokeInstallState.Downloading)
+                answer.countDown()
+                assertEquals("m", controller.state.first { it.install == KaraokeInstallState.Installed }.activeModelId)
+            }
+        }
+    }
+
+    /** 只装了重的那个，轻的可以下载 */
+    private fun heavyOnlyTest(body: suspend TestScope.(KaraokeController) -> Unit) {
+        controllerTest(installed = true, withHeavy = true, cpuFiles = false, light = LIGHT) { controller ->
+            controller.updateSettings { it.copy(preferredModelId = "p") }
+            controller.setEnabled(true)
+            runCurrent()
+            body(controller)
+        }
+    }
+
     private fun modelInUse() = checkNotNull(port.last.model)
 
     private fun cpuWeights(hash: String = "ab".repeat(32)) = File(root, "models/${hash.take(12)}-m.pte")
@@ -1523,12 +1607,16 @@ class KaraokeControllerTest {
         withHeavy: Boolean = false,
         npu: String? = null,
         cpuFiles: Boolean = true,
+        light: ByteArray? = null,
         profile: KaraokeDeviceProfile = profileOf("test"),
         body: suspend TestScope.(KaraokeController) -> Unit
     ) =
         runTest(UnconfinedTestDispatcher()) {
             if (installed) installFakeModel(withHeavy, npu)
             if (!cpuFiles) check(cpuWeights().delete())
+            if (light != null) File(root, "manifest.json").run {
+                writeText(readText().replace("\"size\":5,\"sha256\":\"${"ab".repeat(32)}\"", "\"size\":${light.size},\"sha256\":\"${sha256(light)}\""))
+            }
             val store = KaraokeAssetStore(root, catalog)
             val downloader = KaraokeDownloader(OkHttpClient())
             val controller = KaraokeController(
@@ -1626,5 +1714,6 @@ class KaraokeControllerTest {
 
     private companion object {
         const val ABI = "arm64-v8a"
+        val LIGHT = ByteArray(9) { it.toByte() }
     }
 }

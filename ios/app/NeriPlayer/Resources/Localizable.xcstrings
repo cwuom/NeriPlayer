@@ -34714,19 +34714,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mientras carga con Wi-Fi, calcula por adelantado el ambiente, las letras palabra por palabra y el audio espacial, según lo que tengas activado. Casi no ocupa espacio."
+            "value": "Mientras el teléfono se carga y está conectado a Wi-Fi, calcula por adelantado el ambiente, las letras palabra por palabra y el audio espacial, según lo que tengas activado. Casi no ocupa espacio."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ao carregar com Wi-Fi, calcula com antecedência o clima, as letras palavra por palavra e o áudio espacial, conforme o que estiver ativado. Quase não ocupa espaço."
+            "value": "Enquanto o aparelho carrega conectado ao Wi-Fi, calcula com antecedência o clima, as letras palavra por palavra e o áudio espacial, conforme o que estiver ativado. Quase não ocupa espaço."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pendant la charge en Wi-Fi, calcule à l’avance l’ambiance, les paroles mot à mot et l’audio spatial, selon ce qui est activé. Ne prend presque pas de place."
+            "value": "Pendant la charge, avec une connexion Wi-Fi, calcule à l’avance l’ambiance, les paroles mot à mot et l’audio spatial, selon ce qui est activé. Ne prend presque pas de place."
           }
         },
         "de": {
@@ -34738,13 +34738,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Durante la ricarica con il Wi-Fi calcola in anticipo atmosfera, testi parola per parola e audio spaziale, in base a ciò che è attivo. Occupa pochissimo spazio."
+            "value": "Quando il telefono è in carica e connesso al Wi-Fi, calcola in anticipo atmosfera, testi parola per parola e audio spaziale, in base a ciò che è attivo. Occupa pochissimo spazio."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "При зарядке по Wi-Fi заранее рассчитывает настроение, пословный текст и пространственный звук, если эти функции включены. Почти не занимает места."
+            "value": "Во время зарядки при подключении к Wi-Fi заранее рассчитывает настроение, пословный текст и пространственный звук, если эти функции включены. Почти не занимает места."
           }
         },
         "tr": {
@@ -34756,19 +34756,19 @@
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saat mengisi daya dengan Wi-Fi, menghitung lebih awal suasana lagu, lirik kata per kata, dan audio spasial yang aktif. Hampir tidak memakan ruang."
+            "value": "Saat mengisi daya dan terhubung ke Wi-Fi, menghitung lebih awal suasana lagu, lirik kata per kata, dan audio spasial yang aktif. Hampir tidak memakan ruang."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Khi sạc bằng Wi-Fi, tính trước tâm trạng, lời theo từng từ và âm thanh không gian cho những tính năng đang bật. Gần như không tốn dung lượng."
+            "value": "Khi đang sạc và có kết nối Wi-Fi, tính trước tâm trạng, lời theo từng từ và âm thanh không gian cho những tính năng đang bật. Gần như không tốn dung lượng."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "คำนวณอารมณ์เพลง เนื้อเพลงแบบทีละคำ และเสียงรอบทิศทางไว้ล่วงหน้าขณะชาร์จผ่าน Wi-Fi เฉพาะฟีเจอร์ที่เปิดไว้ แทบไม่ใช้พื้นที่"
+            "value": "คำนวณอารมณ์เพลง เนื้อเพลงแบบทีละคำ และเสียงรอบทิศทางไว้ล่วงหน้าขณะชาร์จและเชื่อมต่อ Wi-Fi เฉพาะฟีเจอร์ที่เปิดไว้ แทบไม่ใช้พื้นที่"
           }
         }
       }

@@ -247,5 +247,5 @@
     <string name="onboarding_prepare_desc">Téléchargés et calculés avant la lecture</string>
     <string name="onboarding_prepare_space_ample">%1$s libres. Recommandé.</string>
     <string name="onboarding_prepare_space_low">%1$s libres. Les téléchargements automatiques demandent au moins %2$d Go.</string>
-    <string name="onboarding_prepare_auto_desc">Pendant la charge en Wi-Fi, calcule à l’avance l’ambiance, les paroles mot à mot et l’audio spatial, selon ce qui est activé. Ne prend presque pas de place.</string>
+    <string name="onboarding_prepare_auto_desc">Pendant la charge, avec une connexion Wi-Fi, calcule à l’avance l’ambiance, les paroles mot à mot et l’audio spatial, selon ce qui est activé. Ne prend presque pas de place.</string>
 </resources>

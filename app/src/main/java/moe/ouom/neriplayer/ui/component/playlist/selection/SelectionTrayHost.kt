@@ -215,6 +215,7 @@ internal fun SelectionTrayScaffold(
     }
 }
 
+/** 常用的在前：每个页面都有的排在一起，位置不随页面变；只有歌单里才有的靠后，删除放最后 */
 private fun trayTools(
     page: SelectionTools,
     songs: List<SongItem>,
@@ -224,18 +225,18 @@ private fun trayTools(
     onPrepare: () -> Unit,
     onPage: (() -> Unit) -> Unit
 ): List<SelectionTool> = buildList {
-    if (page.canFavorite) add(SelectionTool(Icons.Rounded.FavoriteBorder, CoreCommonR.string.favorite_add, onClick = onFavorite))
     add(SelectionTool(Icons.AutoMirrored.Rounded.PlaylistAdd, CoreCommonR.string.playlist_add_to, onClick = onAddToPlaylist))
     if (page.canDownload) {
         val downloadable = songs.any { !it.isLocalSong() }
         add(SelectionTool(Icons.Rounded.Download, CoreCommonR.string.cd_download_selected, downloadable, !page.busy, onDownload))
     }
+    if (page.canFavorite) add(SelectionTool(Icons.Rounded.FavoriteBorder, CoreCommonR.string.favorite_add, onClick = onFavorite))
     add(SelectionTool(Icons.Rounded.AutoFixHigh, CoreCommonR.string.song_prepare_title, onClick = onPrepare))
-    page.onSync?.let {
-        add(SelectionTool(Icons.Rounded.Sync, CoreCommonR.string.local_playlist_sync_netease_playlist, enabled = it.enabled) { onPage(it.onClick) })
-    }
     page.onMove?.let {
         add(SelectionTool(Icons.Rounded.LowPriority, R.string.playlist_insert_action, enabled = it.enabled && !page.busy) { onPage(it.onClick) })
+    }
+    page.onSync?.let {
+        add(SelectionTool(Icons.Rounded.Sync, CoreCommonR.string.local_playlist_sync_netease_playlist, enabled = it.enabled) { onPage(it.onClick) })
     }
     page.removal?.let { add(SelectionTool(it.icon, it.label, enabled = it.enabled && !page.busy) { onPage(it.onRemove) }) }
 }
