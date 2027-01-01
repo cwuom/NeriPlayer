@@ -88,4 +88,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">控制正在播放页面的动态背景效果</string>
     <string name="settings_nowplaying_disable_cover_blur_required">需关闭模糊封面背景</string>
     <string name="settings_nowplaying_dynamic_background_required">需先开启正在播放动态背景</string>
+    <string name="settings_favorite_heart_title">红心标记</string>
+    <string name="settings_favorite_heart_desc">歌曲已收藏时在歌名旁显示红心，可自定义样式与判定口径</string>
+    <string name="settings_favorite_heart_shape_title">形状</string>
+    <string name="settings_favorite_heart_shape_filled">实心</string>
+    <string name="settings_favorite_heart_shape_outlined">空心</string>
+    <string name="settings_favorite_heart_color_title">颜色</string>
+    <string name="settings_favorite_heart_color_custom">自定义颜色</string>
+    <string name="settings_favorite_heart_color_dialog">选择红心颜色</string>
+    <string name="settings_favorite_heart_source_title">判定口径</string>
+    <string name="settings_favorite_heart_source_local">本地</string>
+    <string name="settings_favorite_heart_source_netease">NetEase</string>
+    <string name="settings_favorite_heart_source_both">两者</string>
 </resources>

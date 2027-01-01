@@ -796,6 +796,7 @@ fun DetailScreen(
                                                 isCurrentSong = isCurrent,
                                                 animatePlayingIndicator = isPlaying,
                                                 isFavorite = { favoriteSongLookup.contains(item) },
+                                                liked = favoriteSongLookup.contains(item),
                                                 onFavoriteToggle = ::toggleSongFavorite,
                                                 showCover = ui.header?.isAlbum == false,
                                                 selectionMode = selectionMode,

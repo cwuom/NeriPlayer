@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.combine
 import moe.ouom.neriplayer.common.locale.DeviceLocale
 import moe.ouom.neriplayer.common.locale.DeviceRegion
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartStyleDefaults
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackSourcePreference
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
@@ -151,6 +153,9 @@ private val XIAOMI_SUPER_ISLAND_SETTINGS =
     stringPreferencesKey("xiaomi_super_island_settings")
 private val FAVORITE_SYNC_ACCOUNT = longPreferencesKey("favorite_sync_netease_account")
 private val FAVORITE_SYNC_SHARED_IDS = stringSetPreferencesKey("favorite_sync_netease_shared_ids")
+private val FAVORITE_HEART_FILLED = booleanPreferencesKey("favorite_heart_filled")
+private val FAVORITE_HEART_COLOR = stringPreferencesKey("favorite_heart_color")
+private val FAVORITE_HEART_SOURCE = stringPreferencesKey("favorite_heart_source")
 
 class SettingsRepository private constructor(
     private val context: Context,
@@ -191,6 +196,31 @@ class SettingsRepository private constructor(
 
     val favoriteTargetFlow: Flow<FavoriteTarget> =
         dataStoreSettingFlow { FavoriteTarget.fromStorage(it[AutoSettingsKeys.FAVORITE_TARGET]) }
+
+    /** 红心是实心还是空心。默认实心，和网易云官方一致 */
+    val favoriteHeartFilledFlow: Flow<Boolean> =
+        dataStoreSettingFlow { it[FAVORITE_HEART_FILLED] ?: true }
+
+    /** 红心颜色，6 位大写 HEX（不含 #）。默认经典网易云红 */
+    val favoriteHeartColorFlow: Flow<String> =
+        dataStoreSettingFlow { it[FAVORITE_HEART_COLOR] ?: FavoriteHeartStyleDefaults.DEFAULT_COLOR_HEX }
+
+    /** 红心判定口径：本地收藏、官方网易云红心，还是两者并集 */
+    val favoriteHeartSourceFlow: Flow<FavoriteHeartSource> =
+        dataStoreSettingFlow { FavoriteHeartSource.fromStorage(it[FAVORITE_HEART_SOURCE]) }
+
+    suspend fun setFavoriteHeartFilled(filled: Boolean) {
+        context.dataStore.edit { it[FAVORITE_HEART_FILLED] = filled }
+    }
+
+    suspend fun setFavoriteHeartColor(hex: String) {
+        val normalized = normalizeHex(hex) ?: FavoriteHeartStyleDefaults.DEFAULT_COLOR_HEX
+        context.dataStore.edit { it[FAVORITE_HEART_COLOR] = normalized }
+    }
+
+    suspend fun setFavoriteHeartSource(source: FavoriteHeartSource) {
+        context.dataStore.edit { it[FAVORITE_HEART_SOURCE] = source.storageValue }
+    }
 
     suspend fun setFavoriteTarget(target: FavoriteTarget) {
         context.dataStore.edit { preferences ->

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
@@ -63,6 +64,9 @@ class NeteaseCollectionSongRowTest {
             covers = AndroidLocalMediaCovers,
             crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
         )
+        // 红心标记会读全局的红心样式与口径设置，测试里先建好 AppContainer
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
     }
 
     @Test

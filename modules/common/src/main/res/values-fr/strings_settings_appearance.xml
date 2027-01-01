@@ -87,4 +87,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">Activer un fond animé sur l’écran de lecture</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Désactivez d’abord la pochette floutée</string>
     <string name="settings_nowplaying_dynamic_background_required">Activez d’abord le fond dynamique</string>
+    <string name="settings_favorite_heart_title">Cœur de favori</string>
+    <string name="settings_favorite_heart_desc">Affiche un cœur à côté des chansons aimées et personnalise son style et sa source</string>
+    <string name="settings_favorite_heart_shape_title">Forme</string>
+    <string name="settings_favorite_heart_shape_filled">Rempli</string>
+    <string name="settings_favorite_heart_shape_outlined">Contour</string>
+    <string name="settings_favorite_heart_color_title">Couleur</string>
+    <string name="settings_favorite_heart_color_custom">Couleur personnalisée</string>
+    <string name="settings_favorite_heart_color_dialog">Choisir la couleur du cœur</string>
+    <string name="settings_favorite_heart_source_title">Source des favoris</string>
+    <string name="settings_favorite_heart_source_local">Local</string>
+    <string name="settings_favorite_heart_source_netease">NetEase</string>
+    <string name="settings_favorite_heart_source_both">Les deux</string>
 </resources>

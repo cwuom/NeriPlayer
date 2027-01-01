@@ -87,4 +87,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">再生中画面でアニメーション背景を有効にする</string>
     <string name="settings_nowplaying_disable_cover_blur_required">先にぼかし背景をオフにしてください</string>
     <string name="settings_nowplaying_dynamic_background_required">先に再生中の動く背景をオンにしてください</string>
+    <string name="settings_favorite_heart_title">お気に入りハート</string>
+    <string name="settings_favorite_heart_desc">お気に入りの曲の横にハートを表示し、スタイルと判定元をカスタマイズします</string>
+    <string name="settings_favorite_heart_shape_title">形</string>
+    <string name="settings_favorite_heart_shape_filled">塗りつぶし</string>
+    <string name="settings_favorite_heart_shape_outlined">輪郭</string>
+    <string name="settings_favorite_heart_color_title">色</string>
+    <string name="settings_favorite_heart_color_custom">カスタム色</string>
+    <string name="settings_favorite_heart_color_dialog">ハートの色を選択</string>
+    <string name="settings_favorite_heart_source_title">判定元</string>
+    <string name="settings_favorite_heart_source_local">ローカル</string>
+    <string name="settings_favorite_heart_source_netease">NetEase</string>
+    <string name="settings_favorite_heart_source_both">両方</string>
 </resources>

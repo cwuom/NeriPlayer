@@ -87,4 +87,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">Анимированный фон на экране плеера</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Сначала выключите размытие обложки</string>
     <string name="settings_nowplaying_dynamic_background_required">Сначала включите динамический фон</string>
+    <string name="settings_favorite_heart_title">Сердечко избранного</string>
+    <string name="settings_favorite_heart_desc">Показывать сердечко рядом с понравившимися песнями и настраивать стиль и источник</string>
+    <string name="settings_favorite_heart_shape_title">Форма</string>
+    <string name="settings_favorite_heart_shape_filled">Залитое</string>
+    <string name="settings_favorite_heart_shape_outlined">Контурное</string>
+    <string name="settings_favorite_heart_color_title">Цвет</string>
+    <string name="settings_favorite_heart_color_custom">Свой цвет</string>
+    <string name="settings_favorite_heart_color_dialog">Выбрать цвет сердечка</string>
+    <string name="settings_favorite_heart_source_title">Источник избранного</string>
+    <string name="settings_favorite_heart_source_local">Локально</string>
+    <string name="settings_favorite_heart_source_netease">NetEase</string>
+    <string name="settings_favorite_heart_source_both">Оба</string>
 </resources>

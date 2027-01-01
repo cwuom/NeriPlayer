@@ -39,7 +39,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
 import moe.ouom.neriplayer.ui.component.song.PlayingRowInset
-import moe.ouom.neriplayer.ui.component.song.SongTitle
+import moe.ouom.neriplayer.ui.component.song.SongTitleWithFavoriteHeart
 import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
 import moe.ouom.neriplayer.ui.component.song.disabledReason
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
@@ -77,6 +77,8 @@ internal fun PlaylistModernSongRow(
     /** 第二行最前面的小标签：排序的依据，或者上次听到哪 */
     hint: String? = null,
     caption: SongCaption? = null,
+    /** 已经收藏的歌在歌名旁标红心 */
+    isFavorite: Boolean = false,
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -136,8 +138,8 @@ internal fun PlaylistModernSongRow(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f).dimmedWhenDisabled(song)) {
-                    SongTitle(
-                        song, MaterialTheme.typography.titleMedium,
+                    SongTitleWithFavoriteHeart(
+                        song, isFavorite, MaterialTheme.typography.titleMedium,
                         color = playlistSongTitleColor(current), badges = song.modInfo?.badges
                     )
                     if (compact) {

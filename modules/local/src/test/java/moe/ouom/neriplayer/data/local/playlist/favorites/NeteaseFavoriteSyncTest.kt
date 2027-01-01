@@ -876,6 +876,33 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `reading liked ids for the heart does not depend on the favorite target`() = runBlocking {
+        setLocal()
+        remote += listOf(5L, 6L)
+        val sync = sync(FavoriteTarget.LOCAL)
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refreshLikedIds())
+        assertEquals(setOf(5L, 6L), sync.favorites.first()?.ids)
+        // 只读加载不改变本地收藏，也不向网易云写入
+        assertTrue(addRequests.isEmpty())
+        assertEquals(emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `reading liked ids for the heart is skipped once the account is loaded`() = runBlocking {
+        remote += 5L
+        var reads = 0
+        readRemote = { reads++; remote.toSet() }
+        val sync = sync(FavoriteTarget.LOCAL)
+
+        sync.refreshLikedIds()
+        sync.refreshLikedIds()
+
+        assertEquals(1, reads)
+        assertEquals(setOf(5L), sync.favorites.first()?.ids)
+    }
+
+    @Test
     fun `podcast episodes stay on this device`() = runBlocking {
         songs.value = favorites(listOf(song(1L), episode(2L), downloadedEpisode(3L)))
         val sync = sync()

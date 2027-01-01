@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
-import moe.ouom.neriplayer.ui.component.song.SongTitle
+import moe.ouom.neriplayer.ui.component.song.SongTitleWithFavoriteHeart
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
@@ -112,6 +112,7 @@ internal fun SongRow(
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
+    liked: Boolean = false,
     modifier: Modifier = Modifier,
     hint: String? = null
 ) {
@@ -141,8 +142,9 @@ internal fun SongRow(
         }
 
         Column(Modifier.weight(1f)) {
-            SongTitle(
+            SongTitleWithFavoriteHeart(
                 song = song,
+                liked = liked,
                 style = MaterialTheme.typography.titleMedium,
                 color = playlistSongTitleColor(isCurrentSong)
             )

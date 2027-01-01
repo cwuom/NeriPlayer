@@ -496,6 +496,7 @@ fun NeteaseCloudScreen(
                                 isCurrentSong = isCurrent,
                                 animatePlayingIndicator = isPlaying,
                                 isFavorite = { favoriteLookup.contains(song) },
+                                liked = favoriteLookup.contains(song),
                                 onFavoriteToggle = ::toggleSongFavorite,
                                 showCover = true,
                                 selectionMode = selectionMode,

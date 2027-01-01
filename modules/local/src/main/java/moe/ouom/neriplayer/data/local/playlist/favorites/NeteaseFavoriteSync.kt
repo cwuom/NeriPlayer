@@ -119,6 +119,24 @@ class NeteaseFavoriteSync(
         }
 
     /**
+     * 只读加载网易云红心 ID，供歌曲列表的红心标记使用。
+     *
+     * 收藏写入目标（favoriteTarget）是「只存本地」时 [refresh] 不会读取网易云收藏，
+     * 列表里的红心标记只看歌是否已收藏、跟写到哪里无关，需要一条不依赖写入目标的只读路径。
+     * 这里只加载快照，不改变写入目标，也不触发本地与云端的双向同步。
+     */
+    suspend fun refreshLikedIds(): NeteaseFavoriteSyncResult =
+        reporting<NeteaseFavoriteSyncResult>({ NeteaseFavoriteSyncResult.Failed }) {
+            withContext(Dispatchers.IO) {
+                mutex.withLock {
+                    // 已经读过当前账号的红心就跳过，避免每次回到前台都重新读一遍
+                    if (snapshot.value?.session?.isCurrent != true) loadSnapshot()
+                }
+            }
+            NeteaseFavoriteSyncResult.Synced()
+        }
+
+    /**
      * 点红心。两边都存时先存本机，存好红心就亮，网易云随后跟上；网易云没有收下时本机照样保留，下次同步再发。
      *
      * 点了就做完，中途离开播放页也不会停在一半。[onSavedHere] 在本机存好时调用，只存网易云时不调用

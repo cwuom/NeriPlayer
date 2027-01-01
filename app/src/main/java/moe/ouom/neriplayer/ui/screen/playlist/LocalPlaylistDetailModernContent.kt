@@ -536,6 +536,7 @@ internal fun LocalPlaylistDetailModernContent(
                             downloadPresenceVersion = downloadPresenceVersion,
                             isDragging = isDragging,
                             hint = sortHint ?: lastPlayed?.hintFor(songKey),
+                            isFavorite = isFavoriteSong,
                             modifier = Modifier.graphicsLayer {
                                 scaleX = rowScale
                                 scaleY = rowScale
