@@ -118,6 +118,33 @@ class KaraokeLineDrawingTest {
         assertEquals(4, drawnAgainFor(List(5) { 10_000 + it * 100 }))
     }
 
+    /** 最左边 [x] 列里有多少个点和角上的背景不同 */
+    private fun Bitmap.inkLeftOf(x: Int): Int = (0 until height).sumOf { y -> (0 until x).count { getPixel(it, y) != getPixel(0, 0) } }
+
+    /** “dear運命は” 中间没有空格，长音放大时不能把整句当成一个词往两边推 */
+    @Test
+    fun `a held word next to Japanese stays inside the line`() {
+        val held = listOf("dear", "運", "命", "は", "不", "条", "理").mapIndexed { index, text ->
+            KaraokeSyllable(text, 10_000 + index * 1_200, 11_200 + index * 1_200)
+        }
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.size(320.dp, 160.dp).background(Color.Black)) {
+                    KaraokeLineText(
+                        line = KaraokeLine.MainKaraokeLine(held, null, KaraokeAlignment.Start, 10_000, 18_400),
+                        currentTimeProvider = time::intValue,
+                        normalLineTextStyle = TextStyle(fontSize = 32.sp),
+                        unsungAlpha = unsungAlpha::floatValue
+                    )
+                }
+            }
+        }
+
+        // 行首在 16dp 处，左边留给光晕和轻微放大的只有几个像素
+        val ink = (10_000..18_400 step 200).associateWith { picture(it).inkLeftOf(4) }
+        assertEquals("$ink", 0, ink.values.max())
+    }
+
     /** 时间不一定是 Compose 认得的状态。别的原因要重画时，画的得是现在，不是第一次记下的时间 */
     @Test
     fun `a new picture uses the time of now`() {
