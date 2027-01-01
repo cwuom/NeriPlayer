@@ -224,7 +224,9 @@ open class ReactiveRenderersFactory(
             systemOffload = systemOffload
         )
         usbExclusiveAudioSink = usbSink
-        val effectsSink = AudioEffectsAudioSink(LiveSoundAudioSink(usbSink), usbNativeOutputActive = usbSink::isNativeOutputActive)
+        val effectsSink = AudioEffectsAudioSink(
+            LiveSoundAudioSink(usbSink), usbNativeOutputActive = usbSink::isNativeOutputActive, spatialOutputActive = spatialOutput::get
+        )
         val chainSink = AudioChainSink(effectsSink, AudioChain.link, usbNativeOutputActive = usbSink::isNativeOutputActive)
         return ReplayGainTagAudioSink(KaraokeAudioSink(chainSink, KaraokeRuntime))
     }

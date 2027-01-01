@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">空间音频（实验）</string>
     <string name="settings_spatial_audio_desc">戴耳机时让人声留在前面，其余的声音铺到四周。只对预处理过的歌有效，别的歌照常播放。不是每个人都觉得更好听，可以开关对比一下。</string>
     <string name="settings_spatial_audio_unavailable">现在用不了。要接上支持空间音频的耳机，并在系统设置里开启它。</string>
+    <string name="settings_spatial_audio_remixed">开着单声道、左右声道互换或消除人声，所以现在不会铺开。</string>
     <string name="song_prepare_spatial_desc">算出人声和乐器该放在哪里，几项里最花时间</string>
     <string name="song_prepare_spatial_model">先在设置的人声分离里下载模型。</string>
     <string name="song_prepare_spatial_off">设置里没有开启空间音频，开启后才能听到效果。</string>

@@ -236,6 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">Включить динамику</string>
     <string name="audio_effects_section_switch_speed">Включить скорость и тон</string>
     <string name="audio_effects_section_switch_desc">Выключите, чтобы обойти раздел. Настройки сохранятся.</string>
+    <string name="audio_effects_space_replaced">Включён пространственный звук. В песнях, которые он распределяет вокруг, он сам задаёт ширину, объём, реверберацию и положение баса, поэтому эти настройки приостановлены. В остальных песнях они работают как раньше.</string>
     <string name="audio_effects_section_switch_dynamics_desc">Выключите, чтобы обойти компрессию и усиление. Защита от клиппинга остаётся.</string>
     <string name="audio_effects_section_switch_speed_desc">Выключите для обычной скорости. Скорость и тон сохранятся.</string>
     <string name="audio_effects_status_limiter_idle">Защита от клиппинга наготове</string>

@@ -91,4 +91,40 @@ class AudioEffectsSoundSectionsTest {
         assertEquals(4f, normalized.storedSpeed)
         assertEquals(1f, normalized.storedPitch)
     }
+
+    @Test
+    fun `next to spatial audio only the space section steps back`() {
+        val settings = AudioEffectsSettings(
+            main = AudioEffectsProfile(enabled = true, sound = tuned.copy(surround = 0.5f, crossfeed = 0.3f, monoBassHz = 120f))
+        )
+        val alone = settings.resolveDsp(AudioEffectsRuntimeContext(AudioOutputRoute.BLUETOOTH)).params
+        val beside = settings.resolveDsp(AudioEffectsRuntimeContext(AudioOutputRoute.BLUETOOTH, spatialAudio = true)).params
+
+        val space = setOf(
+            NeriDspParams.STEREO_WIDTH, NeriDspParams.SURROUND_AMOUNT, NeriDspParams.CROSSFEED_AMOUNT, NeriDspParams.REVERB_AMOUNT, NeriDspParams.MONO_BASS_FREQUENCY_HZ
+        )
+        val neutral = neutralDspParams()
+        space.forEach { assertEquals("parameter $it", neutral[it], beside[it]) }
+        alone.indices.filter { alone[it] != beside[it] }.forEach { assertTrue("parameter $it changed", it in space) }
+        assertEquals("the stored settings stay", 1.6f, settings.main.sound.stereoWidth)
+    }
+
+    @Test
+    fun `with nothing but space adjustments the DSP is bypassed next to spatial audio`() {
+        val settings = AudioEffectsSettings(main = AudioEffectsProfile(enabled = true, sound = AudioEffectsSound(reverb = 0.4f)))
+
+        assertTrue(settings.resolveDsp(AudioEffectsRuntimeContext(AudioOutputRoute.BLUETOOTH)).active)
+        assertFalse(settings.resolveDsp(AudioEffectsRuntimeContext(AudioOutputRoute.BLUETOOTH, spatialAudio = true)).active)
+    }
+
+    @Test
+    fun `mono, swapped channels and vocal removal are never taken away`() {
+        listOf(AudioEffectsSound(mono = true), AudioEffectsSound(swapChannels = true), AudioEffectsSound(vocalRemoval = 0.5f)).forEach {
+            val sound = it.copy(stereoWidth = 1.5f)
+            assertTrue(sound.remixesChannels)
+            assertEquals(sound, sound.besideSpatialAudio())
+        }
+        assertFalse(tuned.remixesChannels)
+        assertFalse("its section is off", AudioEffectsSound(mono = true, spaceEnabled = false).remixesChannels)
+    }
 }

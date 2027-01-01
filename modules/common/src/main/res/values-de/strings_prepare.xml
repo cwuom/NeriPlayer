@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">Raumklang (experimentell)</string>
     <string name="settings_spatial_audio_desc">Mit Kopfhörern bleibt der Gesang vorn und der Rest verteilt sich um dich herum. Gilt nur für vorbereitete Songs, alle anderen klingen wie gewohnt. Nicht jeder findet es besser, also hör dir beides an.</string>
     <string name="settings_spatial_audio_unavailable">Geht gerade nicht. Verbinde Kopfhörer, die Raumklang unterstützen, und schalte ihn in den Systemeinstellungen ein.</string>
+    <string name="settings_spatial_audio_remixed">Mono, getauschte Kanäle oder „Gesang entfernen“ ist an, deshalb wird der Klang gerade nicht verteilt.</string>
     <string name="song_prepare_spatial_desc">Berechnet, wo Gesang und Instrumente hingehören. Dauert am längsten.</string>
     <string name="song_prepare_spatial_model">Lade zuerst in den Einstellungen unter „Gesangstrennung“ ein Modell herunter.</string>
     <string name="song_prepare_spatial_off">Raumklang ist in den Einstellungen aus. Schalte ihn ein, um das Ergebnis zu hören.</string>
