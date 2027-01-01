@@ -118,10 +118,7 @@ internal class SongMetadataPublication(
         return infoStored.map { it && playlistsStored.isSuccess }
     }
 
-    /**
-     * 改的是下载好的那一份时，队列里的在线版也跟着变。它的名字和封面也要记住，否则重新打开平台歌单又是旧的。
-     * 下载的那一份本来就没改过的那几样不算还原，在线版自己改过的要留着
-     */
+    /** 改的是下载好的那一份时，队列里的在线版也跟着变。它的名字和封面也要记住，否则重新打开平台歌单又是旧的 */
     private suspend fun rememberForOnlineCopy(before: SongItem, after: SongItem): Boolean {
         val info = repositories().onlineSongInfo ?: return true
         if (!LocalSongSupport.isLocalSong(after, null)) return info.remember(after)
@@ -129,12 +126,15 @@ internal class SongMetadataPublication(
         val known = info.refresh(online)
         return info.remember(
             online.copy(
-                customName = after.customName ?: known.customName.takeIf { before.customName == null },
-                customArtist = after.customArtist ?: known.customArtist.takeIf { before.customArtist == null },
-                customCoverUrl = after.customCoverUrl ?: known.customCoverUrl.takeIf { before.customCoverUrl == null }
+                customName = rememberedDetail(before.customName, after.customName, known.customName),
+                customArtist = rememberedDetail(before.customArtist, after.customArtist, known.customArtist),
+                customCoverUrl = rememberedDetail(before.customCoverUrl, after.customCoverUrl, known.customCoverUrl)
             )
         )
     }
+
+    /** 下载的那一份本来就没改过的不算还原，在线版自己改过的要留着 */
+    private fun rememberedDetail(before: String?, after: String?, known: String?): String? = after ?: known.takeIf { before == null }
 
     /** 队列和正在播放的这首马上换成新的样子 */
     private fun showInPlayer(originalSong: SongItem, updatedSong: SongItem, edited: Boolean) {
