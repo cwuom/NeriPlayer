@@ -345,7 +345,8 @@ internal class SpatialAudioSink(
         super.playToEndOfStream()
     }
 
-    override fun isEnded(): Boolean = if (renderer != null && ending && !endForwarded) false else super.isEnded()
+    /** 手里还有没交给下游的就不算完；下游这时可能还没打开，自己会说已经完了 */
+    override fun isEnded(): Boolean = (renderer == null || fresh || endForwarded) && super.isEnded()
 
     override fun hasPendingData(): Boolean = pendingOutput != null || super.hasPendingData()
 

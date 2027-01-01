@@ -254,6 +254,7 @@ class SpatialAudioSinkTest {
         output.broken = 6
         play(song("a"))
         feed(0, HELD / 2)
+        assertFalse("nothing was heard yet", sink.isEnded)
         val error = assertThrows(AudioSink.WriteException::class.java) { sink.playToEndOfStream() }
         assertTrue(error.isRecoverable)
         assertTrue(error.cause is AudioSink.InitializationException)
