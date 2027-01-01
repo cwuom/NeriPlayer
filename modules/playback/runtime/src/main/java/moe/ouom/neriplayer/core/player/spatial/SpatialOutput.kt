@@ -25,6 +25,9 @@ internal interface SpatialOutput {
     /** 播放线程经常问，只读现成的值 */
     val ready: Boolean get() = state.value
 
+    /** 断开过几次，用来分辨还是原来那次连接，还是重新接上的 */
+    val disconnections: Int
+
     fun canPlay(format: PcmFormat): Boolean
 
     companion object {
@@ -40,6 +43,7 @@ internal interface SpatialOutput {
 private object NoSpatialOutput : SpatialOutput {
     override val supported = false
     override val state = MutableStateFlow(false)
+    override val disconnections = 0
     override fun canPlay(format: PcmFormat) = false
 }
 
@@ -49,6 +53,10 @@ private class SystemSpatialOutput(private val spatializer: Spatializer) : Spatia
 
     override val supported = spatializer.immersiveAudioLevel != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE
     override val state = MutableStateFlow(spatializer.isAvailable && spatializer.isEnabled)
+
+    @Volatile
+    override var disconnections = 0
+        private set
 
     init {
         // 换耳机、在系统设置里开关时系统会通知；回调只记一个值，不用另开线程
@@ -68,7 +76,10 @@ private class SystemSpatialOutput(private val spatializer: Spatializer) : Spatia
 
     override fun onSpatializerEnabledChanged(spat: Spatializer, enabled: Boolean) = refresh()
 
+    @Synchronized
     private fun refresh() {
-        state.value = spatializer.isAvailable && spatializer.isEnabled
+        val now = spatializer.isAvailable && spatializer.isEnabled
+        if (state.value && !now) disconnections++
+        state.value = now
     }
 }

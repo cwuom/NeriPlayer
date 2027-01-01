@@ -58,6 +58,12 @@ object SpatialAudio {
     }
 
     internal val sinkHost: SpatialSinkHost get() = parts.playback
+
+    /** 开关变了；之前打不开过的输出可以再试 */
+    internal fun onSwitched() {
+        if (supported()) parts.playback.tryAgain()
+    }
+
     internal val store: SpatialMapStore get() = parts.store
     internal val preparer: SpatialPreparer get() = parts.preparer
 
