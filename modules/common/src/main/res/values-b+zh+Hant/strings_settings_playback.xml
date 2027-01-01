@@ -298,9 +298,9 @@
     <string name="settings_floating_lyrics_editor_center">置中</string>
     <string name="settings_floating_lyrics_editor_resize_handle">調整寬度</string>
     <string name="settings_track_chorus">副歌點標記</string>
-    <string name="settings_track_chorus_desc">在進度條上標出主副歌與其餘幾處副歌，點一下從那裡開始播放</string>
+    <string name="settings_track_chorus_desc">在進度條上標出副歌，點一下跳過去</string>
     <string name="settings_track_mood">音樂情緒辨識</string>
-    <string name="settings_track_mood_desc">辨識歌曲的多種情緒與標籤，並記錄到播放統計；充電時會順便分析已下載的歌曲</string>
+    <string name="settings_track_mood_desc">用於播放統計，充電時分析已下載的歌</string>
     <string name="settings_track_insight_source">副歌與情緒來源</string>
     <string name="settings_track_insight_source_desc">每首歌只分析一次，省電模式下暫停</string>
     <string name="settings_track_insight_source_netease">網易雲音樂</string>
