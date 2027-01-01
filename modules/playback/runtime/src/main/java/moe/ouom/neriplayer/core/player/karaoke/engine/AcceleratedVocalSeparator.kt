@@ -55,7 +55,7 @@ internal class AcceleratedVocalSeparator private constructor(
         ): AcceleratedVocalSeparator? {
             val buffers = allocate(layout, codecFor) ?: return null
             // prepare 载入运行库，和打开一起记在这次尝试里
-            val bridge = VocalNetworkBridge.of(spec.runtime.accelerator)
+            val bridge = VocalNetworkBridge.of(spec.runtime)
             val handle = guard.open { if (prepare()) bridge.open(spec.networks ?: spec.directory, spec.file, layout.bins, layout.frames) else 0L }
             if (handle == 0L) return null
             val separator = AcceleratedVocalSeparator(bridge, handle, buffers, guard)

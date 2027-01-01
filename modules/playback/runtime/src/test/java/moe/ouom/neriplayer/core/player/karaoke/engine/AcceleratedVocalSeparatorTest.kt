@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorGuard
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeGpuCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +29,18 @@ class AcceleratedVocalSeparatorTest {
 
         assertNull(separator)
         assertFalse(attempts.exists())
+    }
+
+    @Test
+    fun `each generation of the runtime is entered through its own class`() {
+        val phone = KaraokeDeviceProfile(List(8) { 4_000_000 }, 8, 16_000, "SM8850", "arm64-v8a")
+        val gpu = checkNotNull(KaraokeGpuCatalog.runtimeFor(phone, sdk = 31))
+
+        // 两代可能先后载入同一个进程，同名的入口会落到先载入的那一份里
+        assertEquals(
+            listOf(NpuNetworkNativeBridge, NpuVocalNativeBridge, GpuNetworkNativeBridge, GpuVocalNativeBridge),
+            (npu.runtime.versions + gpu.versions).map(VocalNetworkBridge::of)
+        )
     }
 
     @Test
