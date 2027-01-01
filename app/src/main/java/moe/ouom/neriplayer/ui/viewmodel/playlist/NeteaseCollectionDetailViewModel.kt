@@ -293,7 +293,9 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 if (client.hasLogin()) {
                     persistNeteaseSessionCookies(radarCacheContext)
                 }
-                if (!worthSaving || !isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) {
+                if (!worthSaving || losesSavedSongs(parsed, tracks) ||
+                    !isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)
+                ) {
                     return@withContext
                 }
                 playlistCacheRepo.saveIfNewer(
@@ -494,13 +496,17 @@ class NeteaseCollectionDetailViewModel internal constructor(
         val received = fresh.associate { it.id to it.withCachedNeteaseSubtitle(fallback[it.id]?.subtitle) }
         // 接口成功也可能缺歌，有的歌单永远缺几首，所以用缓存补上仍在歌单里的，补完照样存下来
         val songs = ids.mapNotNull { received[it] ?: fallback[it]?.toSongItem() }
-        val losesNothing = if (parsed.completeTrackList) {
-            songs.isNotEmpty() || ids.isEmpty()
-        } else {
-            // 曲目编号本身不全时，少掉的歌不一定是被删了，不能拿它盖掉更全的缓存
-            songs.isNotEmpty() && songs.mapTo(HashSet()) { it.id }.containsAll(fallback.keys)
-        }
-        PlaylistTracks(songs, losesNothing)
+        PlaylistTracks(songs, worthSaving = songs.isNotEmpty() || ids.isEmpty())
+    }
+
+    /**
+     * 曲目编号本身不全时，少掉的歌不一定是被删了，不能拿它盖掉更全的缓存。
+     * 请求期间自动同步可能刚存了新的一份，所以存之前再读一次
+     */
+    private suspend fun losesSavedSongs(parsed: ParsedNeteaseCollectionDetail, songs: List<SongItem>): Boolean {
+        if (parsed.completeTrackList) return false
+        val kept = songs.mapTo(HashSet()) { it.id }
+        return readCompatiblePlaylistCache(parsed.header.id)?.tracks.orEmpty().any { it.id !in kept }
     }
 
     private fun ParsedNeteaseCollectionDetail.recentTrackSignature(): String {

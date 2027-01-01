@@ -265,6 +265,16 @@ class NeteasePlaylistCachedFailureTest {
     }
 
     @Test
+    fun `a cut off list of ids does not replace what a sync saved while it was loading`() = runBlocking {
+        val song = cached().tracks.single()
+        `when`(cacheRepo.read(41L, null)).thenReturn(cached(), cached().copy(tracks = listOf(song, song.copy(id = 8L))))
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"trackCount":2,"tracks":[{"id":7,"name":"Song"}],"trackIds":[{"id":7}]}}"""
+        )
+        assertNull(savedAfterOpening())
+    }
+
+    @Test
     fun `a song the server lists twice is saved and shown once`() = runBlocking {
         `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
             """{"code":200,"playlist":{"id":41,"trackCount":2,"tracks":[{"id":7,"name":"Twice"}],"trackIds":[{"id":7},{"id":7}]}}"""
