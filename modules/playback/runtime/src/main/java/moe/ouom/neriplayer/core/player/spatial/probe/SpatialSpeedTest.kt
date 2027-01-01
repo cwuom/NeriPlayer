@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.core.player.spatial.probe
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.insight.FeatureConsumer
@@ -12,6 +15,7 @@ import moe.ouom.neriplayer.core.player.spatial.SongListener
 import moe.ouom.neriplayer.core.player.spatial.SpatialAnalysis
 import moe.ouom.neriplayer.core.player.spatial.SpatialMapBuilder
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 
 enum class SpatialStep {
@@ -27,10 +31,10 @@ enum class SpatialStep {
     ACCELERATOR
 }
 
-/** 一步用了多久；[seconds] 为空表示没做成 */
+/** 一步用了多久，[threads] 是实际用到的线程数；[seconds] 为空表示没做成 */
 class SpatialSpeed(val step: SpatialStep, val threads: Int, val model: String, val songSeconds: Double, val seconds: Double?)
 
-/** 分离人声的一种办法 */
+/** 分离人声的一种办法；[threads] 是想用的，已经有别的模型载入时要迁就它 */
 internal class VocalWay(val step: SpatialStep, val threads: Int, val model: String, val open: () -> OpenVocals)
 
 /** 拿一首歌把预处理的每一步各做一遍，和平时在同一个后台线程上，量出来的就是平时的速度 */
@@ -42,27 +46,31 @@ internal class SpatialSpeedTest(
 ) {
     suspend fun run(audio: TrackAudio, ways: List<VocalWay>, report: (SpatialSpeed) -> Unit) {
         val counted = Counter()
-        measure(SpatialStep.DECODE, counted, report) { listener.hear(audio) { rate -> counted.also { it.sampleRate = rate } } }
-        measure(SpatialStep.FEATURES, counted, report) { listener.hear(audio) { rate -> Drained(FeatureConsumer(rate)) } }
+        measure(SpatialStep.DECODE, counted, report) { hear(audio) { rate -> counted.also { it.sampleRate = rate } } }
+        measure(SpatialStep.FEATURES, counted, report) { hear(audio) { rate -> Drained(FeatureConsumer(rate)) } }
         for (way in ways) measure(way.step, counted, report, way.threads, way.model) {
             way.open().use { vocals ->
                 var analysis: SpatialAnalysis? = null
                 try {
-                    listener.hear(audio) { rate -> Drained(SpatialAnalysis(rate, vocals.windows, builder).also { analysis = it }) }
+                    hear(audio) { rate -> Drained(SpatialAnalysis(rate, vocals.windows, builder).also { analysis = it }) }
                 } finally {
                     analysis?.close()
                 }
+                // 中途让给播放又换了线程数，量出来的不属于任何一种
+                if (vocals.threads.size > 1) throw IOException("The number of threads changed: ${vocals.threads}")
+                usedThreads = vocals.threads.firstOrNull() ?: way.threads
             }
         }
     }
 
     private suspend fun measure(
-        step: SpatialStep, song: Counter, report: (SpatialSpeed) -> Unit, threads: Int = 1, model: String = "", work: () -> Unit
+        step: SpatialStep, song: Counter, report: (SpatialSpeed) -> Unit, threads: Int = 1, model: String = "", work: Step.() -> Unit
     ) {
+        val current = Step(threads, currentCoroutineContext())
         val seconds = withContext(dispatcher) {
             val began = nanoTime()
             try {
-                work()
+                current.work()
                 (nanoTime() - began) / NANOS_PER_SECOND
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -72,7 +80,7 @@ internal class SpatialSpeedTest(
                 failed(step, error)
             }
         }
-        report(SpatialSpeed(step, threads, model, song.seconds, seconds))
+        report(SpatialSpeed(step, current.usedThreads, model, song.seconds, seconds))
         // 喘口气，别让上一步的热量影响下一步
         delay(REST_MS)
     }
@@ -82,8 +90,13 @@ internal class SpatialSpeedTest(
         return null
     }
 
-    private fun SongListener.hear(audio: TrackAudio, consumer: (Int) -> PcmConsumer<Unit>) {
-        listen(audio, consumer) { true } ?: throw IOException("The decoder was taken away")
+    private inner class Step(var usedThreads: Int, private val job: CoroutineContext) {
+        /** 离开页面就停，不把剩下的半首歌听完：同一个后台线程上还有别的事等着 */
+        fun hear(audio: TrackAudio, consumer: (Int) -> PcmConsumer<Unit>) {
+            val heard = listener.listen(audio, consumer) { job.isActive }
+            job.ensureActive()
+            heard ?: throw IOException("The decoder was taken away")
+        }
     }
 
     /** 只数有多长 */

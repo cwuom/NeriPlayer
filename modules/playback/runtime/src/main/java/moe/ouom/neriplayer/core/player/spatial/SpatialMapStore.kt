@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.spatial
 
+import moe.ouom.neriplayer.common.io.EvictionMark
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.File
 import java.io.IOException
@@ -27,6 +28,8 @@ internal sealed interface SpatialResult {
  * 文件名里看不出是哪首歌；空文件表示这首放原曲。总大小有上限，太多时先删最久没用过的
  */
 internal class SpatialMapStore(private val directory: File, private val limitBytes: Long = DEFAULT_LIMIT_BYTES) {
+    private val evicted = EvictionMark(File(directory, EVICTED_FILE))
+
     @Synchronized
     fun read(recording: String): SpatialResult? {
         val file = fileOf(recording)
@@ -76,6 +79,10 @@ internal class SpatialMapStore(private val directory: File, private val limitByt
     @Synchronized
     fun usage(): SpatialUsage = files().let { SpatialUsage(it.size, it.sumOf(File::length)) }
 
+    /** 存满时删到了哪一天，见 [EvictionMark] */
+    @Synchronized
+    fun evictedUntilDay(): Long? = evicted.untilDay()
+
     private fun fileOf(recording: String): File {
         val digest = MessageDigest.getInstance("SHA-256").digest("$recording\u0000$SPATIAL_REVISION".toByteArray())
         return File(directory, digest.take(KEY_BYTES).joinToString("") { "%02x".format(it) } + EXTENSION)
@@ -88,16 +95,20 @@ internal class SpatialMapStore(private val directory: File, private val limitByt
         var total = files.sumOf(File::length)
         if (total <= limitBytes) return
         // 一次多删一点，不用每首都整理一遍
-        for (file in files.sortedBy(File::lastModified)) {
+        var deletedUntil = 0L
+        for ((file, used) in files.map { it to it.lastModified() }.sortedBy { it.second }) {
             if (total <= limitBytes / 10 * 9) break
             total -= file.length()
             file.delete()
+            deletedUntil = used
         }
+        evicted.note(deletedUntil)
     }
 
     internal companion object {
         private const val TAG = "SpatialAudio"
         private const val EXTENSION = ".map"
+        private const val EVICTED_FILE = "evicted"
         private const val KEY_BYTES = 20
 
         /** 大约 1,700 首四分钟的歌 */

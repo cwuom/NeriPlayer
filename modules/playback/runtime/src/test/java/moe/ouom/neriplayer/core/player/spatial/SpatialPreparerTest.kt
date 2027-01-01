@@ -144,6 +144,31 @@ class SpatialPreparerTest {
         }
     }
 
+    @Test
+    fun `it is known how many threads were really used`() {
+        var threads: Int? = 4
+        var yielding = false
+        val spec = KaraokeModelSpec("small", File("model"), vocals.layout, File("runtime"))
+        val separation = BackgroundVocals(spec, { yielding }) { FakeSeparator(threads = threads) }
+        val layout = vocals.layout
+        val data = FloatArray(layout.windowFrames * 2)
+        val seen = OpenVocals(separation, separation.threads, separation::close).threads
+        assertEquals("not loaded yet", emptySet<Int>(), seen)
+
+        separation.separate(layout, data, 1, data)
+        assertEquals(setOf(4), seen)
+        threads = 2
+        separation.separate(layout, data, 1, data)
+        assertEquals("the same one is still loaded", setOf(4), seen)
+        yielding = true
+        separation.separate(layout, data, 1, data)
+        assertEquals("playback took another number", setOf(4, 2), seen)
+
+        val accelerated = BackgroundVocals(spec, { false }) { FakeSeparator() }
+        accelerated.separate(layout, data, 1, data)
+        assertEquals(emptySet<Int>(), accelerated.threads)
+    }
+
     private fun TestScope.preparer(
         open: suspend () -> OpenVocals? = { OpenVocals(vocals) { vocals.closes++ } }
     ) = SpatialPreparer(store, open, Songs(), StandardTestDispatcher(testScheduler)) { RecordingBuilder(it).also(builders::add) }
@@ -185,7 +210,7 @@ class SpatialPreparerTest {
         }
     }
 
-    private class FakeSeparator(private val accepts: Boolean = true) : VocalSeparator {
+    private class FakeSeparator(private val accepts: Boolean = true, override val threads: Int? = null) : VocalSeparator {
         val layouts = mutableListOf<KaraokeStftLayout>()
         var closed = false
 

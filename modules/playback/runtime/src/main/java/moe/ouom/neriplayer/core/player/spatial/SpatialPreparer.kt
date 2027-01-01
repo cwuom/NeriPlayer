@@ -9,8 +9,8 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.insight.PcmConsumer
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 
-/** 用起来的人声来源，用完要关 */
-internal class OpenVocals(val windows: VocalWindows, private val onClose: () -> Unit) : AutoCloseable {
+/** 用起来的人声来源，用完要关；[threads] 见 [BackgroundVocals.threads] */
+internal class OpenVocals(val windows: VocalWindows, val threads: Set<Int> = emptySet(), private val onClose: () -> Unit) : AutoCloseable {
     override fun close() = onClose()
 }
 

@@ -155,8 +155,8 @@ internal object PlaybackMediaItemFactory {
     }
 
     private fun playingRecording(song: SongItem, url: String, cacheKey: String) = when {
-        isLocalMediaUrl(url) -> PlayingRecording(localUrl = url)
-        isOwnPlatformKey(song, cacheKey) -> PlayingRecording(own = ownRecording(song))
+        isLocalMediaUrl(url) -> PlayingRecording(localUrl = url, song = song.stableKey())
+        isOwnPlatformKey(song, cacheKey) -> PlayingRecording(own = ownRecording(song), song = song.stableKey())
         else -> PlayingRecording()
     }
 

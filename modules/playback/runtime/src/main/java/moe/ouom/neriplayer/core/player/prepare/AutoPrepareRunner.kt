@@ -28,7 +28,7 @@ internal class AutoPrepareRunner(
         if (items.isEmpty()) return AutoPrepareEnd.DONE
         // 看得再远会把前面算好的挤掉
         for (song in candidates.asSequence().distinctBy { it.stableKey() }.take(MAX_SONGS)) {
-            val key = song.stableKey().hashed()
+            val key = logKey(song.stableKey())
             val missing = log.missing(key, items, today())
             if (missing.isEmpty()) continue
             if (log.handledOn(today()) >= DAILY_SONGS) return AutoPrepareEnd.DONE
@@ -68,6 +68,8 @@ internal class AutoPrepareRunner(
 internal fun versionOf(vararg parts: Any): String = parts.joinToString("/").hashed().take(VERSION_LENGTH)
 
 /** 记录里只要能认出是同一首，不必存歌曲的来源 */
+internal fun logKey(song: String): String = song.hashed()
+
 private fun String.hashed(): String =
     MessageDigest.getInstance("SHA-256").digest(toByteArray()).take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 

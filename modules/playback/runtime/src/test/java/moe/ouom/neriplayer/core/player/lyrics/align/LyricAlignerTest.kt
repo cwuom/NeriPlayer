@@ -108,6 +108,23 @@ class LyricAlignerTest {
     }
 
     @Test
+    fun `lyrics that do not match are done but a calculation that failed is tried again later`() = alignerTest { aligner ->
+        engine.trusted = false
+        assertEquals(LyricPreparation.NOT_NEEDED, preparer(aligner).prepare("other song", entries) { TrackAudio.Local("/other") })
+        assertEquals("known after a restart", LyricPreparation.NOT_NEEDED, preparer(aligner).prepare("other song", entries) { null })
+
+        engine.trusted = true
+        engine.alignable = false
+        val busy = preparer(aligner)
+        assertEquals(LyricPreparation.UNAVAILABLE, busy.prepare("a", entries) { TrackAudio.Local("/a") })
+        assertEquals("not listened to again right away", LyricPreparation.UNAVAILABLE, busy.prepare("a", entries) { TrackAudio.Local("/a") })
+        assertEquals(listOf("/other", "/a"), engine.heardAudio.map { it.identity })
+
+        engine.alignable = true
+        assertEquals(LyricPreparation.READY, preparer(aligner).prepare("a", entries) { TrackAudio.Local("/a") })
+    }
+
+    @Test
     fun `a result prepared for another recording is not used`() = alignerTest { aligner ->
         preparer(aligner).prepare(recordingIdentity("netease|2"), entries) { TrackAudio.Local("/lowest") }
         port.recording = recordingIdentity("netease|1")

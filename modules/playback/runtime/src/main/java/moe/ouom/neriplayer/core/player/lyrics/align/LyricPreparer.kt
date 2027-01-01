@@ -13,8 +13,6 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
 import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
 import java.io.IOException
-import java.time.Instant
-import java.time.ZoneId
 
 internal enum class LyricPreparation {
     /** 播放时打开歌词就有 */
@@ -23,7 +21,7 @@ internal enum class LyricPreparation {
     /** 没有歌词，歌词用不着对齐，或者和歌声对不上 */
     NOT_NEEDED,
 
-    /** 模型没装好，取不到音频，或者一直没轮到解码器 */
+    /** 模型没装好，取不到音频，一直没轮到解码器，或者内存不够没算出来；以后还要再试 */
     UNAVAILABLE
 }
 
@@ -67,8 +65,7 @@ internal class LyricPreparer(
     suspend fun revision(): String = "${store.batch()} ${alwaysCalibrate.first()}"
 
     /** 结果存满时删到了哪一天，从 1970 年算起；没有删过时为空 */
-    fun evictedUntilDay(): Long? = store.evictedUntilMs().takeIf { it > 0L }
-        ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay() }
+    fun evictedUntilDay(): Long? = store.evictedUntilDay()
 
     /** 自带逐字时间的歌词，只有打开了始终校准才会换掉 */
     private suspend fun usesAlignment(entries: List<LyricEntry>): Boolean =
@@ -103,7 +100,12 @@ internal class LyricPreparer(
     }
 
     private val StoredAlignment.preparation: LyricPreparation
-        get() = if (alignment.usable) LyricPreparation.READY else LyricPreparation.NOT_NEEDED
+        get() = when {
+            alignment.usable -> LyricPreparation.READY
+            // 一行都没有的是没算出来，不是听过以后发现对不上，见 LyricAlignmentStore.rememberUnmatched
+            alignment.lines.isEmpty() -> LyricPreparation.UNAVAILABLE
+            else -> LyricPreparation.NOT_NEEDED
+        }
 
     internal companion object {
         private const val ASSETS_WAIT_MS = 5_000L

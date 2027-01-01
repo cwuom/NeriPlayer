@@ -21,6 +21,9 @@ private const val NANOS_PER_SECOND = 1_000_000_000.0
 
 /** 把一个窗口的立体声分离出人声；实现不要求线程安全，只在推理线程上使用 */
 internal interface VocalSeparator {
+    /** 用几个线程在处理器上算；交给加速处理器的为空 */
+    val threads: Int? get() = null
+
     /** 换一套频谱布局，不重新载入模型；模型不支持时返回 false */
     fun useLayout(layout: KaraokeStftLayout): Boolean
 

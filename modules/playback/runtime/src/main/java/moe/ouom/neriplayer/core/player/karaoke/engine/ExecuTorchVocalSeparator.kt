@@ -36,6 +36,7 @@ internal class ExecuTorchVocalSeparator private constructor(
     private val module: Module,
     private val codec: SpectrumCodec,
     private val input: Tensor,
+    override val threads: Int,
     private val onDestroyed: () -> Unit
 ) : VocalSeparator {
     private var fallback: FloatBuffer? = null
@@ -86,7 +87,7 @@ internal class ExecuTorchVocalSeparator private constructor(
                 module.loadMethod(FORWARD_METHOD)
                 val codec = SpectrumCodec(layout)
                 val shape = longArrayOf(1L, SPECTRUM_PLANES.toLong(), layout.bins.toLong(), layout.frames.toLong())
-                val separator = ExecuTorchVocalSeparator(module, codec, Tensor.fromBlob(codec.spectrum, shape), onDestroyed)
+                val separator = ExecuTorchVocalSeparator(module, codec, Tensor.fromBlob(codec.spectrum, shape), threads, onDestroyed)
                 ready = separator.useLayout(layout)
                 return if (ready) separator else null
             } finally {

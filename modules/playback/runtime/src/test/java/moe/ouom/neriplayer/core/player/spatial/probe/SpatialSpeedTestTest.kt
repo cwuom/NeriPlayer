@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.spatial.probe
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -19,6 +21,9 @@ class SpatialSpeedTestTest {
     private var nanos = 0L
     private var closes = 0
     private var available = true
+    private var passes = 0
+    private var lastBlock = 0
+    private var leave: (pass: Int, block: Int) -> Unit = { _, _ -> }
 
     @Test
     fun `every step is timed once and everything opened is closed`() = runTest {
@@ -41,19 +46,43 @@ class SpatialSpeedTestTest {
         assertEquals("no decoder", listOf<Double?>(null, null), measure().map { it.seconds })
     }
 
-    private suspend fun TestScope.measure(vararg ways: VocalWay): List<SpatialSpeed> {
-        val speeds = mutableListOf<SpatialSpeed>()
-        SpatialSpeedTest(Listener(), StandardTestDispatcher(testScheduler), { Builder() }, { nanos }).run(TrackAudio.Local("a"), ways.toList(), speeds::add)
-        return speeds
+    @Test
+    fun `the threads that were really used are reported`() = runTest {
+        val resident = way(SpatialStep.PROCESSOR, threads = 2, perWindow = 0L, used = setOf(4))
+        val changed = way(SpatialStep.PROCESSOR, threads = 1, perWindow = 0L, used = setOf(4, 1))
+
+        val speeds = measure(resident, changed).drop(2)
+        assertEquals(4, speeds[0].threads)
+        assertEquals("neither of the two was measured", 1 to null, speeds[1].threads to speeds[1].seconds)
+        assertEquals(4, closes)
     }
 
-    private fun way(step: SpatialStep, threads: Int, perWindow: Long) = VocalWay(step, threads, "m") {
+    @Test
+    fun `leaving the page stops in the middle of the song`() = runTest {
+        val speeds = mutableListOf<SpatialSpeed>()
+        lateinit var page: Job
+        // 第三遍是分离人声，听到第 10 小段时离开
+        leave = { pass, block -> if (pass == 3 && block == 10) page.cancel() }
+        page = launch { measure(way(SpatialStep.PROCESSOR, threads = 2, perWindow = 0L), into = speeds) }
+        page.join()
+
+        assertEquals("nothing is heard after that", 10, lastBlock)
+        assertEquals(listOf(SpatialStep.DECODE, SpatialStep.FEATURES), speeds.map { it.step })
+        assertEquals("the model and the analysis are released", 2, closes)
+    }
+
+    private suspend fun TestScope.measure(vararg ways: VocalWay, into: MutableList<SpatialSpeed> = mutableListOf()): List<SpatialSpeed> {
+        SpatialSpeedTest(Listener(), StandardTestDispatcher(testScheduler), { Builder() }, { nanos }).run(TrackAudio.Local("a"), ways.toList(), into::add)
+        return into
+    }
+
+    private fun way(step: SpatialStep, threads: Int, perWindow: Long, used: Set<Int> = emptySet()) = VocalWay(step, threads, "m") {
         OpenVocals(object : VocalWindows {
             override val layout = KaraokeStftLayout()
             override fun separate(layout: KaraokeStftLayout, input: FloatArray, validFrames: Int, output: FloatArray) {
                 nanos += perWindow
             }
-        }) { closes++ }
+        }, used) { closes++ }
     }
 
     /** 解码一秒的歌用一秒 */
@@ -61,7 +90,15 @@ class SpatialSpeedTestTest {
         override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R? {
             if (!available) return null
             nanos += 1_000_000_000L
-            return consumer(44_100).apply { repeat(100) { push(FloatArray(441), FloatArray(441), 441) } }.finish()
+            passes++
+            val heard = consumer(44_100)
+            for (block in 1..100) {
+                if (!mayContinue()) return null
+                heard.push(FloatArray(441), FloatArray(441), 441)
+                lastBlock = block
+                leave(passes, block)
+            }
+            return heard.finish()
         }
     }
 

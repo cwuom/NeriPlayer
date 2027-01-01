@@ -19,6 +19,8 @@ internal class SpatialPlayback(
     private val executor: Executor,
     /** 开关开着，而且正在用的功能都不冲突 */
     private val allowed: () -> Boolean,
+    /** 这首歌存着的结果坏了，已经删掉 */
+    private val onDamaged: (song: String) -> Unit,
     private val createRenderer: (ByteArray, PcmFormat) -> SurroundRenderer?
 ) : SpatialSinkHost {
     /** 系统说能放、实际却打不开的是第几次连接；重新接上耳机以前不再试，免得每次恢复播放又失败 */
@@ -57,6 +59,7 @@ internal class SpatialPlayback(
         } catch (error: UnreadablePlacementException) {
             NPLogger.w(TAG, "placement has to be made again", error)
             store.forget(identity)
+            recording.song?.let(onDamaged)
             null
         }
     }

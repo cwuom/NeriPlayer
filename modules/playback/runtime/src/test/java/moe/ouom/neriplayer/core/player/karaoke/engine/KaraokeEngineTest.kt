@@ -968,7 +968,7 @@ class KaraokeEngineTest {
         }
     }
 
-    private class FakeSeparator(private val spectrumFrames: Int, val threads: Int) : VocalSeparator {
+    private class FakeSeparator(private val spectrumFrames: Int, override val threads: Int) : VocalSeparator {
         val layouts = ArrayList<KaraokeStftLayout>()
         var closed = false
         var onClose: () -> Unit = {}
