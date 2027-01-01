@@ -65,7 +65,7 @@ struct HeldWordTests {
 
     /// 中文一个字常常不到 0.2 秒，抬起来不能跟着这么快
     @Test func shortWordsRiseAsGentlyAsLongOnes() {
-        func rise(_ length: Double, at time: Double) -> Double { WordHighlighter(time: time).rise(of: WordTime(start: 1_000, end: 1_000 + length)) }
+        func rise(_ length: Double, at time: Double) -> Double { WordHighlighter(time: time).rise(of: WordTime(index: 0, start: 1_000, end: 1_000 + length)) }
         for time in stride(from: 900.0, through: 1_800, by: 16) { #expect(rise(120, at: time) == rise(900, at: time)) }
         #expect(rise(120, at: 1_000) == 0)
         #expect(rise(120, at: 1_700) == 1)
@@ -79,9 +79,14 @@ struct HeldWordTests {
     // MARK: 画出来
 
     @MainActor private func picture(_ texts: [String], at time: Double, width: CGFloat = 340) throws -> CGImage {
-        let words = zip(words(texts), held(texts)).map { word, held in (word, held) }
-        let text = words.reduce(Text(verbatim: "")) { result, item in
-            Text("\(result)\(Text(verbatim: item.0.text).customAttribute(WordTime(start: item.0.start, end: item.0.end, held: item.1)))")
+        try picture(words(texts), at: time, width: width)
+    }
+
+    @MainActor private func picture(_ words: [LyricRow.Word], at time: Double, width: CGFloat) throws -> CGImage {
+        let held = HeldWord.find(in: words)
+        let text = words.enumerated().reduce(Text(verbatim: "")) { result, item in
+            let (index, word) = item
+            return Text("\(result)\(Text(verbatim: word.text).customAttribute(WordTime(index: index, start: word.start, end: word.end, held: held[index])))")
         }
         let view = text.font(.system(size: 27, weight: .bold)).foregroundStyle(.white)
             .textRenderer(WordHighlighter(time: time))
@@ -90,7 +95,7 @@ struct HeldWordTests {
         renderer.scale = 2
         let image = try #require(renderer.cgImage)
         if let folder = ProcessInfo.processInfo.environment["HELD_WORD_PICTURES"] {
-            try UIImage(cgImage: image).pngData()?.write(to: URL(filePath: folder).appending(path: "\(texts.joined())-\(Int(time)).png"))
+            try UIImage(cgImage: image).pngData()?.write(to: URL(filePath: folder).appending(path: "\(words.map(\.text).joined())-\(Int(time)).png"))
         }
         return image
     }
@@ -111,13 +116,22 @@ struct HeldWordTests {
         #expect(luma(try picture(["dear "], at: 11_200)).values == luma(over).values)
     }
 
+    /// 上下两排里最亮的点
+    private func brightest(_ image: CGImage) -> (top: UInt8, bottom: UInt8) {
+        let values = luma(image).values
+        return (values[..<(values.count / 2)].max() ?? 0, values[(values.count / 2)...].max() ?? 0)
+    }
+
+    /// 时间写得一样的两个音节一起亮，不能当成一个音节折成的两排
+    @Test @MainActor func syllablesWithTheSameTimeLightUpTogether() throws {
+        let words = ["今夜月", "色真美"].map { LyricRow.Word(text: $0, start: 10_000, end: 11_200) }
+        let singing = brightest(try picture(words, at: 10_420, width: 100))
+        #expect(singing.top > 200 && singing.bottom > 200, "\(singing)")
+    }
+
     /// 一个音节折成两排时，第二排要等第一排唱完
     @Test(arguments: ["wonderful", "今夜月色真美"]) @MainActor func aSyllableOnTwoRowsLightsUpInOrder(_ text: String) throws {
-        func brightest(at time: Double) throws -> (top: UInt8, bottom: UInt8) {
-            let values = luma(try picture([text], at: time, width: 100)).values
-            return (values[..<(values.count / 2)].max() ?? 0, values[(values.count / 2)...].max() ?? 0)
-        }
-        let early = try brightest(at: 10_420), over = try brightest(at: 20_000)
+        let early = brightest(try picture([text], at: 10_420, width: 100)), over = brightest(try picture([text], at: 20_000, width: 100))
         #expect(early.top > 200 && early.bottom < 120, "\(early)")
         #expect(early.bottom > 60 && over.bottom > 200, "\(early) \(over)")
     }

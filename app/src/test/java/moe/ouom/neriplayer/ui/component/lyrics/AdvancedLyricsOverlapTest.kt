@@ -75,25 +75,25 @@ class AdvancedLyricsOverlapTest {
     }
 
     /**
-     * 屏幕里每一行的上下边，按歌词的先后排。整页也能点，靠文字认出哪些是行；列表提前备好、还没摆出来的行不算。
+     * 屏幕里看得见的每一行的上下边，按歌词的先后排。整页也能点，靠文字认出哪些是行；列表提前备好、还没摆出来的行不算。
      * 刚出现的行也要等下一帧：第一帧读到的是列表给它的位置，还没算上弹簧
      */
-    private fun rows(): List<Pair<Float, Float>> {
+    private fun rows(): Map<Int, Pair<Float, Float>> {
         val rows = composeRule.onAllNodes(hasClickAction() and hasText(TRANSLATION, substring = true)).fetchSemanticsNodes()
             .filter { it.layoutInfo.isPlaced }
             .associateBy { node -> node.config[SemanticsProperties.Text].firstNotNullOf { it.text.substringAfter(TRANSLATION, "").toIntOrNull() } }
         val known = rows.filterKeys { it in rowsBefore }
         rowsBefore = rows.keys
-        return known.toSortedMap().values
-            .map { node -> node.positionInRoot.y.let { it to it + node.size.height } }
-            .filter { (top, bottom) -> bottom > 0f && top < 640f }
+        return known.toSortedMap()
+            .mapValues { (_, node) -> node.positionInRoot.y.let { it to it + node.size.height } }
+            .filterValues { (top, bottom) -> bottom > 0f && top < 640f }
     }
 
     /** 相邻两行最多压住多少。字的上下各有 8dp 空白，两份空白都用完以后就是字压到字 */
     private fun worstOverlapWhile(times: Iterable<Long>): Float = times.maxOf { ms ->
         position = ms
         composeRule.mainClock.advanceTimeByFrame()
-        rows().zipWithNext { (_, bottom), (nextTop, _) -> bottom - nextTop }.maxOrNull() ?: 0f
+        rows().values.zipWithNext { (_, bottom), (nextTop, _) -> bottom - nextTop }.maxOrNull() ?: 0f
     }
 
     @Test
@@ -117,7 +117,8 @@ class AdvancedLyricsOverlapTest {
         for (line in listOf(5, 10, 6, 14, 20, 12, 3)) {
             val overlap = worstOverlapWhile(List(JUMP_FRAMES) { line * LINE_MS + 8L })
             assertTrue("rows overlap by $overlap", overlap <= EMPTY_EDGES)
-            assertTrue("line $line and its neighbours are on the screen", line in rowsBefore && rows().size > 2)
+            val shown = rows().keys
+            assertTrue("line $line and its neighbours are on the screen, not $shown", shown.containsAll(listOf(line - 1, line, line + 1)))
         }
     }
 
@@ -126,7 +127,7 @@ class AdvancedLyricsOverlapTest {
         show(startMs = 0L)
         worstOverlapWhile(0L..12 * LINE_MS step 16L)
         composeRule.mainClock.advanceTimeBy(4_000L)
-        val gaps = rows().zipWithNext { (_, bottom), (nextTop, _) -> nextTop - bottom }
+        val gaps = rows().values.zipWithNext { (_, bottom), (nextTop, _) -> nextTop - bottom }
         assertTrue("$gaps", gaps.size > 3)
         gaps.forEach { assertEquals("$gaps", 0f, it, FOCUS_GROWTH) }
     }

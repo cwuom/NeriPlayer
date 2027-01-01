@@ -446,8 +446,9 @@ private struct LyricRowView: View {
 
     private var text: Text {
         guard !row.words.isEmpty else { return Text(verbatim: row.text) }
-        return row.words.reduce(Text(verbatim: "")) { result, word in
-            Text("\(result)\(Text(verbatim: word.text).customAttribute(WordTime(start: word.start, end: word.end, held: reduceMotion ? nil : word.held)))")
+        return row.words.enumerated().reduce(Text(verbatim: "")) { result, item in
+            let (index, word) = item
+            return Text("\(result)\(Text(verbatim: word.text).customAttribute(WordTime(index: index, start: word.start, end: word.end, held: reduceMotion ? nil : word.held)))")
         }
     }
 
@@ -495,6 +496,8 @@ private struct SungText: View {
 private func aligned(_ text: some View) -> some View { text.frame(maxWidth: .infinity, alignment: .topLeading) }
 
 nonisolated struct WordTime: TextAttribute, Hashable {
+    /// 在这一句里的第几个。有的歌词给好几个音节写了一样的时间，光看时间会当成同一个
+    let index: Int
     let start: Double
     let end: Double
     var held: HeldWord?

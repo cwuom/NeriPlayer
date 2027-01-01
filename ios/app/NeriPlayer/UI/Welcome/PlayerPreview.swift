@@ -53,7 +53,7 @@ enum PlayerSample {
         let word = lineSeconds * 0.82 / Double(line.text.count)
         return line.text.enumerated().reduce(Text(verbatim: "")) { result, item in
             let start = line.start + word * Double(item.offset)
-            return Text("\(result)\(Text(verbatim: String(item.element)).customAttribute(WordTime(start: start, end: start + word)))")
+            return Text("\(result)\(Text(verbatim: String(item.element)).customAttribute(WordTime(index: item.offset, start: start, end: start + word)))")
         }
     }
 }

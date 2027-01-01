@@ -63,7 +63,7 @@ struct SweepDemo: View {
         let step = Self.seconds * 0.72 / Double(max(1, parts.count))
         return parts.enumerated().reduce(Text(verbatim: "")) { result, item in
             let start = step * Double(item.offset)
-            return Text("\(result)\(Text(verbatim: item.element).customAttribute(WordTime(start: start, end: start + step)))")
+            return Text("\(result)\(Text(verbatim: item.element).customAttribute(WordTime(index: item.offset, start: start, end: start + step)))")
         }
     }
 }
