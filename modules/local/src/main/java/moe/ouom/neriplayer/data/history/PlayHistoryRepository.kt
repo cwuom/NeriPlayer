@@ -75,6 +75,7 @@ internal fun SongItem.toPlayedEntry(now: Long): PlayedEntry {
     return PlayedEntry(
         id = id,
         name = name,
+        subtitle = subtitle,
         artist = artist,
         album = album,
         albumId = albumId,
@@ -115,6 +116,7 @@ fun PlayedEntry.toSongItem(): SongItem {
     return SongItem(
         id = id,
         name = name,
+        subtitle = subtitle,
         artist = artist,
         albumId = albumId,
         album = album,
@@ -887,6 +889,7 @@ class PlayHistoryRepository private constructor(
             ?: currentReference?.takeIf { it == preferredLocalMediaReference(song.localFilePath, song.mediaUri) }
         return copy(
             name = song.name,
+            subtitle = song.subtitle ?: subtitle,
             artist = song.artist,
             album = song.album,
             albumId = song.albumId,

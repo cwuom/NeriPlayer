@@ -34,7 +34,8 @@ internal data class ManagedLibraryIndexEntry(
     val logicalCreatedAtMs: Long? = null,
     val createdAtSource: String? = null,
     val createdAtConfidence: String? = null,
-    val youtubeContentLabel: YouTubeContentLabel? = null
+    val youtubeContentLabel: YouTubeContentLabel? = null,
+    val subtitle: String? = null
 )
 
 internal object ManagedLibraryFastIndex {
@@ -152,6 +153,7 @@ internal object ManagedLibraryFastIndex {
             put("updatedAtMs", updatedAtMs)
             put("songId", songId)
             put("title", title)
+            put("subtitle", subtitle)
             put("artist", artist)
             put("album", album)
             put("mediaUri", mediaUri)
@@ -190,6 +192,7 @@ internal object ManagedLibraryFastIndex {
             updatedAtMs = optLong("updatedAtMs"),
             songId = optLong("songId").takeIf { has("songId") && it > 0L },
             title = optString("title").takeIf(String::isNotBlank),
+            subtitle = optString("subtitle").takeUnless { isNull("subtitle") || it.isBlank() },
             artist = optString("artist").takeIf(String::isNotBlank),
             album = optString("album").takeIf(String::isNotBlank),
             mediaUri = optString("mediaUri").takeIf(String::isNotBlank),

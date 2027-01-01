@@ -111,6 +111,7 @@ import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedR
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
+import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.util.rememberLocalArtistDisplayCoverUrl
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
@@ -767,12 +768,7 @@ internal fun LocalArtistSongRow(
         Spacer(Modifier.width(12.dp))
 
         Column(Modifier.weight(1f)) {
-            Text(
-                text = song.displayName(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium
-            )
+            SongTitle(song, MaterialTheme.typography.titleMedium)
             HintedSongLine(hint, current = false) {
                 SongDownloadSubtitle(
                     text = song.displayArtist(),

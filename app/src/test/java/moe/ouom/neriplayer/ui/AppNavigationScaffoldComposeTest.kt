@@ -92,7 +92,9 @@ class AppNavigationScaffoldComposeTest {
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private var showNowPlaying by mutableStateOf(false)
-    private var songTitle by mutableStateOf("IME fixture")
+    private var currentSong by mutableStateOf<SongItem?>(
+        SongItem(7L, "IME fixture", "Artist", "Album", 1L, 60_000L, null)
+    )
     private var scaffoldCompositions = 0
     private var contentCompositions = 0
     private val selectedRoutes = mutableListOf<String>()
@@ -142,10 +144,28 @@ class AppNavigationScaffoldComposeTest {
         val before = composeRule.runOnIdle { scaffoldCompositions to contentCompositions }
         assertTrue(before.second > 0)
 
-        composeRule.runOnIdle { songTitle = "Another song" }
+        composeRule.runOnIdle { currentSong = checkNotNull(currentSong).copy(name = "Another song") }
 
         composeRule.onNodeWithText("Another song", useUnmergedTree = true).assertExists()
         composeRule.runOnIdle { assertEquals(before, scaffoldCompositions to contentCompositions) }
+    }
+
+    @Test
+    fun clearingTheQueueRemovesTheSubtitleWhileTheMiniPlayerExits() {
+        currentSong = checkNotNull(currentSong).copy(name = "Song", subtitle = "译名")
+        showScaffold(UiStyle.Material, hasSong = true)
+        composeRule.onNodeWithText("Song（译名）", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { currentSong = null }
+        repeat(4) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag("appMiniPlayer").assertExists()
+        composeRule.onNodeWithText("译名", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithTag("appMiniPlayer").assertDoesNotExist()
     }
 
     @Test
@@ -408,7 +428,7 @@ class AppNavigationScaffoldComposeTest {
                             backgroundImageUri = null
                         ),
                         miniPlayer = { AppMiniPlayerPresentation(
-                            if (hasSong) SongItem(7L, songTitle, "Artist", "Album", 1L, 60_000L, null) else null,
+                            if (hasSong) currentSong else null,
                             null, null, "ime-fixture", "ime-fixture", false
                         ) },
                         baseBlurRequested = baseBlurRequested,

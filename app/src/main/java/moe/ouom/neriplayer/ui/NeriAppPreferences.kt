@@ -73,6 +73,7 @@ internal class NeriAppPreferences(
     backgroundImageAlpha: State<Float>,
     hapticFeedbackEnabled: State<Boolean>,
     showCoverSourceBadge: State<Boolean>,
+    showSongSubtitles: State<Boolean>,
     nowPlayingKeepScreenOn: State<Boolean>,
     showLyricTranslation: State<Boolean>,
     defaultStartDestination: State<String?>,
@@ -119,6 +120,7 @@ internal class NeriAppPreferences(
     val backgroundImageAlpha by backgroundImageAlpha
     val hapticFeedbackEnabled by hapticFeedbackEnabled
     val showCoverSourceBadge by showCoverSourceBadge
+    val showSongSubtitles by showSongSubtitles
     val nowPlayingKeepScreenOn by nowPlayingKeepScreenOn
     val showLyricTranslation by showLyricTranslation
     val defaultStartDestination by defaultStartDestination
@@ -215,6 +217,9 @@ internal fun rememberNeriAppPreferences(
     val backgroundImageAlpha = repo.backgroundImageAlphaFlow.collectAsStateWithLifecycle(initialValue = 0.3f)
     val hapticFeedbackEnabled = repo.hapticFeedbackEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     val showCoverSourceBadge = repo.showCoverSourceBadgeFlow.collectAsStateWithLifecycle(initialValue = true)
+    val showSongSubtitles = repo.showSongSubtitlesFlow.collectAsStateWithLifecycle(
+        initialValue = AutoSettingsSchema.personalization.showSongSubtitles.defaultValue
+    )
     val nowPlayingKeepScreenOn = repo.nowPlayingKeepScreenOnFlow.collectAsStateWithLifecycle(initialValue = true)
     val showLyricTranslation = repo.showLyricTranslationFlow.collectAsStateWithLifecycle(initialValue = true)
     val defaultStartDestination: State<String?> = repo.defaultStartDestinationFlow
@@ -274,6 +279,7 @@ internal fun rememberNeriAppPreferences(
             backgroundImageAlpha = backgroundImageAlpha,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             showCoverSourceBadge = showCoverSourceBadge,
+            showSongSubtitles = showSongSubtitles,
             nowPlayingKeepScreenOn = nowPlayingKeepScreenOn,
             showLyricTranslation = showLyricTranslation,
             defaultStartDestination = defaultStartDestination,

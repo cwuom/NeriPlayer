@@ -104,6 +104,7 @@ internal class SyncLocalRestoreMapping(
         sourceStableKey = local.sourceStableKey,
         streamUrl = local.streamUrl,
         neteaseArtists = local.neteaseArtists,
+        subtitle = local.subtitle,
         modInfo = local.modInfo,
         logicalCreatedAtMs = local.logicalCreatedAtMs,
         createdAtSource = local.createdAtSource,

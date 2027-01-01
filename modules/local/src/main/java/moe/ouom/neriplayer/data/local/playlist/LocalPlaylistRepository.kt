@@ -391,17 +391,14 @@ class LocalPlaylistRepository private constructor(
         }
     }
 
-    fun filterNeteaseLikeSyncCandidates(songs: List<SongItem>): List<SongItem> {
-        return neteasePlaylistSync.filterNeteaseLikeSyncCandidates(songs)
-    }
+    fun filterNeteaseLikeSyncCandidates(songs: List<SongItem>): List<SongItem> =
+        neteasePlaylistSync.filterNeteaseLikeSyncCandidates(songs)
 
-    fun filterNeteaseLikeSyncCandidatesPreservingDuplicates(songs: List<SongItem>): List<SongItem> {
-        return neteasePlaylistSync.filterNeteaseLikeSyncCandidatesPreservingDuplicates(songs)
-    }
+    fun filterNeteaseLikeSyncCandidatesPreservingDuplicates(songs: List<SongItem>): List<SongItem> =
+        neteasePlaylistSync.filterNeteaseLikeSyncCandidatesPreservingDuplicates(songs)
 
-    suspend fun fetchNeteaseRemotePlaylists(client: NeteaseClient): List<NeteaseRemotePlaylist> {
-        return neteasePlaylistSync.fetchNeteaseRemotePlaylists(client)
-    }
+    suspend fun fetchNeteaseRemotePlaylists(client: NeteaseClient): List<NeteaseRemotePlaylist> =
+        neteasePlaylistSync.fetchNeteaseRemotePlaylists(client)
 
     suspend fun prepareNeteaseLikeSyncPlan(
         client: NeteaseClient,
@@ -417,6 +414,9 @@ class LocalPlaylistRepository private constructor(
     ): NeteaseLikeSyncPlan {
         return neteasePlaylistSync.prepareNeteasePlaylistSyncPlan(client, targetPlaylistId, songs)
     }
+
+    suspend fun fillMissingFavoriteSubtitles(lookup: suspend (Set<Long>) -> Map<Long, String>) =
+        metadata.fillMissingFavoriteSubtitles(lookup)
 
     suspend fun syncFavoritesToNeteaseLiked(client: NeteaseClient): NeteaseLikeSyncResult =
         withContext(Dispatchers.IO) {

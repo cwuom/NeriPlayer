@@ -222,7 +222,7 @@ private fun CarSongText(song: SongItem, align: TextAlign) = BigSwap(song, key = 
     // 暂停以后字也停下，不然便宜的车机会一直在画
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-        BigLine(shown.displayName(), BigText.section, scrolling = playing)
+        BigLine(shown.displayName(), BigText.section, scrolling = playing, songSubtitle = shown.subtitle)
         BigLine(shown.displayArtist(), BigText.body, alpha = 0.72f)
     }
 }

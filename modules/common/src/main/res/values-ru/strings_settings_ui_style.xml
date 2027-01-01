@@ -21,6 +21,8 @@
     <string name="settings_page_language">Язык и контент</string>
     <string name="settings_page_language_desc">Язык, регион и контент</string>
     <string name="settings_page_home_start">Главная и медиатека</string>
+    <string name="settings_show_song_subtitles">Показывать дополнительные названия</string>
+    <string name="settings_show_song_subtitles_desc">Показывать переводы и другие варианты названий из NetEase Cloud Music в списках треков и в плеере</string>
     <string name="settings_page_home_start_desc">Стартовая страница, разделы и порядок вкладок</string>
     <string name="settings_home_card_bilibili">Музыка Bilibili</string>
     <string name="settings_page_now_playing">Сейчас играет</string>

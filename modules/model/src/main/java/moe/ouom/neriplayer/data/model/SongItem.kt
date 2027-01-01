@@ -60,7 +60,9 @@ data class SongItem(
     val explicitLocalSourceReference: String? = null,
     val youtubeContentLabel: YouTubeContentLabel? = null,
     /** 模组音源附带的歌手、专辑编号和小标签，其他来源的歌没有 */
-    val modInfo: ModSongInfo? = null
+    val modInfo: ModSongInfo? = null,
+    /** 平台提供的译名或别名，仅用于展示，不参与歌曲匹配。 */
+    val subtitle: String? = null
 ) : Parcelable {
     @IgnoredOnParcel
     @Transient

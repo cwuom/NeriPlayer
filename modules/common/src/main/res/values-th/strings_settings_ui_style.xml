@@ -21,6 +21,8 @@
     <string name="settings_page_language">ภาษาและเนื้อหา</string>
     <string name="settings_page_language_desc">ภาษา ภูมิภาค และเนื้อหา</string>
     <string name="settings_page_home_start">หน้าแรกและคลังเพลง</string>
+    <string name="settings_show_song_subtitles">แสดงชื่อรองของเพลง</string>
+    <string name="settings_show_song_subtitles_desc">แสดงชื่อเพลงที่แปลแล้วหรือชื่ออื่นจาก NetEase Cloud Music ในรายการเพลงและเครื่องเล่น</string>
     <string name="settings_page_home_start_desc">หน้าเริ่มต้น ส่วนในหน้าแรก และลำดับแท็บคลังเพลง</string>
     <string name="settings_home_card_bilibili">เพลง Bilibili</string>
     <string name="settings_page_now_playing">กำลังเล่น</string>

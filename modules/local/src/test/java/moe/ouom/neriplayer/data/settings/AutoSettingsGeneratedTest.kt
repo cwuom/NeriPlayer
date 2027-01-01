@@ -78,6 +78,26 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun songSubtitlesAreOnByDefaultAndKeepTheChoiceAcrossRepositories() = runBlocking {
+        val key = AutoSettingsKeys.SHOW_SONG_SUBTITLES
+        val metadata = AutoSettingsMetadata.requireSetting(key)
+        assertEquals(SettingUiType.Switch, metadata.ui)
+        assertEquals(AutoSettingsSections.personalization, metadata.section)
+        assertTrue(key in AutoSettingsBackupKeys.booleanKeys)
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            assertTrue(repository.showSongSubtitlesFlow.first())
+            repository.setShowSongSubtitles(false)
+            assertFalse(SettingsRepository(context).showSongSubtitlesFlow.first())
+            repository.setShowSongSubtitles(true)
+            assertTrue(SettingsRepository(context).showSongSubtitlesFlow.first())
+        }
+    }
+
+    @Test
     fun libraryTabOrderIsBackedUpAndDefaultsToTheRegionOrder() = runBlocking {
         val metadata = AutoSettingsMetadata.setting("library_tab_order")
         assertEquals(SettingValueType.String, metadata?.valueType)

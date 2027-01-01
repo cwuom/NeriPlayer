@@ -96,7 +96,8 @@ data class PlatformPlaylistCacheTrackEntity(
     @ColumnInfo(name = "uploader_mid")
     val uploaderMid: Long?,
     @ColumnInfo(name = "added_at")
-    val addedAt: Long
+    val addedAt: Long,
+    val subtitle: String? = null
 )
 
 @Entity(
