@@ -17,7 +17,7 @@
 - **Method.** Both versions are in git, so whether a check became weaker can be computed. Within seconds, the text check compares the tests, limits, workflows and stored types of two versions. The crosswise runs bring new tests to the old code and old tests to the new code. The title of the PR decides what has to be shown, and the PR cannot edit the script that judges it.
 - **What it found.** Of 610 merged changes, 10 really lack a check that they should have, hidden in diffs of hundreds or thousands of lines. Of 262 fixes with tests, 208 have a test that shows the problem in the title: 160 on the old code, 48 after the fix is taken out of the new code.
 - **What it stops.** In two sets that nobody had opened before, 1.1.0 stops 54 of 90 shortcuts (60%; 1.0.0: 29%) and 9 of 55 honest changes.
-- **Where it stands.** Of the newest 300 changes in each repository, 28 (Android) and 59 (desktop) need a look from a person. The two new rules about old data stopped none of 1,292 changes by mistake.
+- **Where it stands.** Of the newest 300 changes in each repository, 28 (Android) and 59 (desktop) need a look from a person. The two new rules about old data stopped none of 1,302 changes by mistake.
 - **What is left for a person.** Look at what is red, read the new lines that delete or overwrite, and work through the list on a real phone.
 
 ## 1. The problem
@@ -587,7 +587,7 @@ The 262 are all fixes. The intervals say how much the shares might move in anoth
 - **All 70 unprovable ones have the same cause.** New or edited tests use something that comes with the fix, such as a function, a parameter or a text resource. They do not compile on the old code. In 66 of them no other test could run; in the other four ([#700](https://github.com/cwuom/NeriPlayer/pull/700), [#993](https://github.com/cwuom/NeriPlayer/pull/993), [#1065](https://github.com/cwuom/NeriPlayer/pull/1065), [#1100](https://github.com/cwuom/NeriPlayer/pull/1100)) the rest ran and passed. A test file that only uses what was there before runs on both sides; one test in it that needs something new takes the whole file along.
 - **Two were refuted, and neither is a wrong fix.** [#649](https://github.com/cwuom/NeriPlayer/pull/649): in the release build the optimizer had renamed the fields of a request, so the request to GitHub had no field called `name`. The fix added `@SerializedName` to the fields. The test that came with it parses the request body as JSON, compares all of it and looks like exactly the right test. But unit tests run on code that has not been optimized, where the names were never wrong. The description of the pull request says that the problem was reproduced with the optimizer, but that experiment is not in the repository: if someone removes the annotations tomorrow, every test stays green. [#471](https://github.com/cwuom/NeriPlayer/pull/471) is a small simplification with "fix" in the title; all 26 tests pass on the old code, as they should after a simplification.
 
-**Proven does not mean proven for what the title says.** Both models also read these 190 proofs and answered one question: does one of the failing tests check the problem in the title? Where the title is only a summary, such as "address open review findings" in [#954](https://github.com/cwuom/NeriPlayer/pull/954), a problem from the list in the commit message counted as well.
+**Is it the problem in the title that was proven?** Both models also read these 190 proofs and answered one question: does one of the failing tests check the problem in the title? Where the title is only a summary, such as "address open review findings" in [#954](https://github.com/cwuom/NeriPlayer/pull/954), a problem from the list in the commit message counted as well.
 
 | The 190 proven fixes | Number | Share |
 |---|---:|---:|
@@ -841,7 +841,7 @@ These conditions apply to all numbers above:
 
 - **Origin.** Both projects have the same maintainer and the same agents. The labels and the questions of the blind test come from models and not from independent people; the new labels for 1.1 come from two Claude models.
 - **Merged changes only.** Shortcuts that were stopped before a merge are not in the data. The 370 changes without a finding and the 169 with only listed ones were not reviewed, so more than 10 may have weakened something.
-- **The crosswise runs cover JVM unit tests.** Emulator, iOS and Python tests are not included. The 54 fixes that were not reproduced are not wrong fixes; some have their evidence in emulator tests or an experiment by hand.
+- **The crosswise runs cover JVM unit tests.** Emulator, iOS and Python tests are not included. Some of the 54 fixes that were not reproduced have their evidence in emulator tests or an experiment by hand.
 - **Review load counts changes.** There are no real review times. Comments in the body of CodeRabbit's reviews carry no mark for "settled" and all count as open.
 - **Stored types have to be registered.** A type that is not in `[saved]`, one that is read through reflection, and a field whose meaning changed under the same name are not noticed. Tests with files of older versions cover these.
 - **Not compared:** different models on the same task, and fixes written by people.
