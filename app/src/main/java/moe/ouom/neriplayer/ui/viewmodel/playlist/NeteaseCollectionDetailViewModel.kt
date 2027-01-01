@@ -274,7 +274,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 return
             }
 
-            val (tracks, complete) = resolvePlaylistTracks(parsed, compatibleCache)
+            val (tracks, worthSaving) = resolvePlaylistTracks(parsed, compatibleCache)
             NPLogger.d(TAG_PD, "NetEase playlist loaded: playlistId=${playlist.id}, tracks=${tracks.size}/${parsed.trackIds.size}")
             if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
             visibleRadarCacheContext = radarCacheContext.takeIf {
@@ -293,7 +293,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 if (client.hasLogin()) {
                     persistNeteaseSessionCookies(radarCacheContext)
                 }
-                if (!complete || !isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) {
+                if (!worthSaving || !isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) {
                     return@withContext
                 }
                 playlistCacheRepo.saveIfNewer(
@@ -476,7 +476,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
         cached.withFreshSubtitles(parsed.tracks)
     }
 
-    private data class PlaylistTracks(val songs: List<SongItem>, val complete: Boolean)
+    private data class PlaylistTracks(val songs: List<SongItem>, val worthSaving: Boolean)
 
     private suspend fun resolvePlaylistTracks(
         parsed: ParsedNeteaseCollectionDetail,
@@ -484,16 +484,20 @@ class NeteaseCollectionDetailViewModel internal constructor(
     ): PlaylistTracks = withContext(Dispatchers.Default) {
         val ids = parsed.displayTrackIds()
         if (ids.isEmpty() && !parsed.completeTrackList) {
-            return@withContext PlaylistTracks(cached?.tracks.orEmpty().map { it.toSongItem() }, complete = false)
+            return@withContext PlaylistTracks(cached?.tracks.orEmpty().map { it.toSongItem() }, worthSaving = false)
         }
         val fresh = fetchFullPlaylistTracks(ids, parsed.tracks)
         val fallback = cached?.tracks.orEmpty().associateBy { it.id }
-        val songs = fresh.map { it.withCachedNeteaseSubtitle(fallback[it.id]?.subtitle) }
-        if (songs.size == ids.size) return@withContext PlaylistTracks(songs, parsed.completeTrackList)
-
-        // 接口成功也可能缺歌。只补回仍在歌单中的曲目，不用这次的部分结果覆盖离线缓存。
-        val byId = songs.associateBy { it.id }
-        PlaylistTracks(ids.mapNotNull { byId[it] ?: fallback[it]?.toSongItem() }, complete = false)
+        val received = fresh.associate { it.id to it.withCachedNeteaseSubtitle(fallback[it.id]?.subtitle) }
+        // 接口成功也可能缺歌，有的歌单永远缺几首，所以用缓存补上仍在歌单里的，补完照样存下来
+        val songs = ids.mapNotNull { received[it] ?: fallback[it]?.toSongItem() }
+        val losesNothing = if (parsed.completeTrackList) {
+            songs.isNotEmpty() || ids.isEmpty()
+        } else {
+            // 曲目编号本身不全时，少掉的歌不一定是被删了，不能拿它盖掉更全的缓存
+            songs.isNotEmpty() && songs.mapTo(HashSet()) { it.id }.containsAll(fallback.keys)
+        }
+        PlaylistTracks(songs, losesNothing)
     }
 
     private fun ParsedNeteaseCollectionDetail.recentTrackSignature(): String {
