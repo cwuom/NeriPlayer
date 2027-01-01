@@ -8,12 +8,13 @@ import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 
-internal fun nextPlaylistSongAddedAt(playlist: LocalPlaylist, now: Long): Long {
+/** 一批 [count] 首歌里最上面那首的时间，往下每首早 1 毫秒 */
+internal fun nextPlaylistSongAddedAt(playlist: LocalPlaylist, now: Long, count: Int): Long {
     val latestExistingMembershipAt = playlist.songs.maxOfOrNull { song ->
         maxOf(song.membershipAddedAtMs ?: 0L, song.addedAt)
     } ?: 0L
-    // membership 时间必须单调递增，即使两次导入落在同一毫秒也不能让新歌沉底
-    return maxOf(now, latestExistingMembershipAt + 1L)
+    // 最下面那首也要比旧歌新。两次导入挨得很近，或者旧歌来自时钟更快的设备时，新歌会夹进旧歌中间
+    return maxOf(now, latestExistingMembershipAt + count)
 }
 
 internal fun stampSongsForDisplayOrder(

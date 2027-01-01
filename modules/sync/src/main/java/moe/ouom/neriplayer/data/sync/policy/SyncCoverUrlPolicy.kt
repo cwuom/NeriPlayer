@@ -3,14 +3,21 @@ package moe.ouom.neriplayer.data.sync.policy
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 
-// 桌面端本地歌曲的编号是 local: 加文件路径，旧桌面版会把它和 Windows 路径写进云端
-private val localUriPrefixes = listOf("content:", "file:", "android.resource:", "local:")
+private val deviceUriPrefixes = listOf("content:", "file:", "android.resource:")
 
-fun isLocalMediaUri(mediaUri: String?): Boolean {
+fun isLocalMediaUri(mediaUri: String?): Boolean = isDeviceMediaUri(mediaUri) || isComputerMediaUri(mediaUri)
+
+/** 手机自己打得开的地址。手机上哪些歌算本地歌曲、歌曲存成哪个键都看它，放宽了旧版存下的歌就对不上了 */
+fun isDeviceMediaUri(mediaUri: String?): Boolean {
     if (mediaUri.isNullOrBlank()) return false
     // 每次同步要检查上万个封面地址，直接看协议前缀，不解析整个地址
-    return mediaUri[0] == '/' || mediaUri[0] == '\\' || hasDriveLetter(mediaUri) ||
-        localUriPrefixes.any { mediaUri.startsWith(it, ignoreCase = true) }
+    return mediaUri[0] == '/' || deviceUriPrefixes.any { mediaUri.startsWith(it, ignoreCase = true) }
+}
+
+/** 旧桌面版写进云端的电脑路径。它的本地歌曲编号是 local: 加文件路径 */
+fun isComputerMediaUri(mediaUri: String?): Boolean {
+    if (mediaUri.isNullOrBlank()) return false
+    return mediaUri[0] == '\\' || hasDriveLetter(mediaUri) || mediaUri.startsWith("local:", ignoreCase = true)
 }
 
 private fun hasDriveLetter(path: String): Boolean =
@@ -36,11 +43,12 @@ private val onlineAlbums = listOf("netease", "bilibili")
 /** 旧桌面版给在线歌曲也写过电脑上的缓存文件，去掉路径还是那首歌；说不出是哪首在线歌曲的才是电脑里的文件，返回 null */
 fun SyncSong.withoutLocalPath(): SyncSong? = when {
     !isLocalMediaUri(mediaUri) -> this
-    hasOnlineSource() -> copy(mediaUri = null)
+    namesOnlineSong(id, album, channelId, audioId) -> copy(mediaUri = null)
     else -> null
 }
 
-private fun SyncSong.hasOnlineSource(): Boolean {
+/** 看得出是哪首在线歌曲，地址写的是什么都不影响 */
+fun namesOnlineSong(id: Long, album: String, channelId: String?, audioId: String?): Boolean {
     val channel = channelId.orEmpty().trim()
     if (channel.isNotEmpty()) return !channel.equals("local", ignoreCase = true)
     // 很早的版本不写来源，看专辑名

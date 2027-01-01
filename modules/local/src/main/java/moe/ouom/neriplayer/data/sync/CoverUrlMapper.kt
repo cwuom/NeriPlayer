@@ -26,8 +26,8 @@ package moe.ouom.neriplayer.data.sync
 import android.content.Context
 import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.sync.cover.missingLocalCoverFile
+import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
 import moe.ouom.neriplayer.data.sync.policy.sanitizeCoverUrlForSync
 import moe.ouom.neriplayer.data.sync.cover.CoverUrlMappingStore
 import moe.ouom.neriplayer.data.sync.cover.InMemoryCoverUrlMappingStore
@@ -88,7 +88,7 @@ class CoverUrlMapper private constructor(
      * 判断是否是本地地址
      */
     private fun isLocalUrl(url: String): Boolean {
-        return LocalSongSupport.isLocalMediaUri(url) ||
+        return isLocalMediaUri(url) ||
                url.contains("/data/") ||
                url.contains("/storage/")
     }
