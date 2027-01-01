@@ -35,6 +35,7 @@ import java.util.concurrent.Executors
 /** 空间音频：提前算好每首歌的摆法，戴耳机播放时再按它把立体声铺开 */
 object SpatialAudio {
     private const val DIRECTORY = "spatial-maps"
+    private const val BACKGROUND_THREADS = 2
 
     private class Parts(context: Context) {
         val output = SpatialOutput.of(context)
@@ -117,7 +118,8 @@ object SpatialAudio {
         val karaoke = Karaoke.controllerOrNull() ?: return null
         if (context.isOnFreeNetwork()) karaoke.addLightModel()
         val model = karaoke.backgroundModel() ?: return null
-        val threads = adviseKaraoke(readKaraokeDeviceProfile(context)).balanced.threads
+        // 两个线程快一半；再加线程几乎不再变快，只会更热
+        val threads = minOf(BACKGROUND_THREADS, adviseKaraoke(readKaraokeDeviceProfile(context)).maxThreads)
         val vocals = BackgroundVocals(model, shouldYield = { model.busyWithPlayback() }) { KaraokeRuntime.openForBackground(it, threads) }
         return OpenVocals(vocals, vocals::close)
     }
