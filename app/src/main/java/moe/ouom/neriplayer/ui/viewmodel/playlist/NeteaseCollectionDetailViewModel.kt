@@ -403,6 +403,9 @@ class NeteaseCollectionDetailViewModel internal constructor(
                     requestedPlaylistId = playlistId,
                     expectedRadarCacheContext = radarCacheContext
                 )
+            }?.let { cached ->
+                // 旧版本可能把同一首歌存了两次，列表里同一首只能有一行
+                cached.copy(tracks = cached.tracks.distinctBy { it.id })
             }
         }
     }
