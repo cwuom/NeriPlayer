@@ -15,7 +15,7 @@
     <string name="settings_page_lyric_offsets">歌词时间校准</string>
     <string name="settings_page_lyric_offsets_desc">某个来源的歌词总是偏早或偏晚时，在这里统一调整</string>
     <string name="settings_page_ai">AI 功能</string>
-    <string name="settings_page_ai_desc">逐字歌词、人声分离和歌曲分析，都在本机运行</string>
+    <string name="settings_page_ai_desc">逐字歌词、人声分离、歌曲分析</string>
 
     <!-- Settings / Playback cards -->
     <string name="settings_card_playback_session">进度与定时</string>
@@ -44,11 +44,11 @@
 
     <!-- Settings / AI cards -->
     <string name="settings_card_ai_word_alignment">逐字歌词</string>
-    <string name="settings_card_ai_word_alignment_desc">歌词只有整行时间时，听着歌给每个字标上时间</string>
+    <string name="settings_card_ai_word_alignment_desc">给整行歌词补上逐字时间</string>
     <string name="settings_card_ai_vocal_separation">人声分离</string>
-    <string name="settings_card_ai_vocal_separation_desc">卡拉 OK 用的模型，下载后在播放页的工具栏里打开。分离在本机完成，不上传音频</string>
+    <string name="settings_card_ai_vocal_separation_desc">卡拉 OK 用的模型</string>
     <string name="settings_card_ai_song_analysis">歌曲分析</string>
-    <string name="settings_card_ai_song_analysis_desc">找出副歌位置，并判断歌曲的情绪</string>
+    <string name="settings_card_ai_song_analysis_desc">副歌位置和歌曲情绪</string>
 
     <!-- Settings / Appearance cards -->
     <string name="settings_card_theme_display">显示</string>

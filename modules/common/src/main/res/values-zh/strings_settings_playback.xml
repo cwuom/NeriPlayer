@@ -305,7 +305,7 @@
     <string name="settings_track_insight_source">高潮与情绪来源</string>
     <string name="settings_track_insight_source_desc">每首歌只分析一次，省电模式下暂停</string>
     <string name="settings_track_insight_source_netease">网易云音乐</string>
-    <string name="settings_track_insight_source_netease_desc">以平台标注为主，用本地分析补充和修正；未收录的歌曲只用本地分析</string>
+    <string name="settings_track_insight_source_netease_desc">以平台标注为主，本地分析补充</string>
     <string name="settings_track_insight_source_local">本地分析</string>
-    <string name="settings_track_insight_source_local_desc">只分析本机已有或已缓存完整的音频，不联网查询</string>
+    <string name="settings_track_insight_source_local_desc">只分析已下载或已缓存的歌，不联网</string>
 </resources>

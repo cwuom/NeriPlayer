@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="song_prepare_channel">歌曲預處理</string>
-    <string name="song_prepare_progress">正在預處理歌曲 %1$d/%2$d</string>
+    <string name="song_prepare_progress">預處理 %1$d/%2$d</string>
     <string name="song_prepare_hold_power_saver">省電模式關閉後繼續</string>
     <string name="song_prepare_hold_hot">手機降溫後繼續</string>
     <string name="song_prepare_title">預處理</string>
-    <string name="song_prepare_intro">現在先算好，播放時直接能用。只儲存結果，不會多存一份歌曲。沒有下載的歌用最低音質來算，不會使用行動數據。</string>
-    <string name="song_prepare_lyrics_desc">讓每個字跟上歌聲</string>
+    <string name="song_prepare_intro">只儲存結果，佔用很少。沒下載的歌用最低音質，只走 Wi-Fi。</string>
+    <string name="song_prepare_lyrics_desc">補上逐字時間</string>
     <string name="song_prepare_mood">情緒和高潮</string>
-    <string name="song_prepare_mood_desc">找出歌曲的情緒和高潮位置</string>
+    <string name="song_prepare_mood_desc">辨識情緒和副歌位置</string>
     <string name="song_prepare_start">開始</string>
     <string name="song_prepare_resume">繼續</string>
     <string name="song_prepare_clear">清空名單</string>
     <string name="song_prepare_waiting_wifi">等待 Wi-Fi：%1$d 首</string>
-    <string name="song_prepare_failed">無法讀取：%1$d 首</string>
-    <string name="song_prepare_limit">一次最多加入前 %1$d 首</string>
-    <string name="song_prepare_partly_added">名單滿了，只排上 %1$d 首</string>
-    <string name="song_prepare_full">名單滿了，等做完一些再來</string>
-    <string name="song_prepare_alignment_off">設定裡沒有開啟逐字歌詞，開啟後才能看到效果。</string>
+    <string name="song_prepare_failed">讀取失敗：%1$d 首</string>
+    <string name="song_prepare_limit">最多加入前 %1$d 首</string>
+    <string name="song_prepare_partly_added">名單已滿，只加了 %1$d 首</string>
+    <string name="song_prepare_full">名單已滿，稍後再加</string>
+    <string name="song_prepare_alignment_off">逐字歌詞未開啟，開啟後生效</string>
     <string name="settings_auto_prepare">充電時自動預處理</string>
-    <string name="settings_auto_prepare_desc">充電並連接 Wi-Fi 時，自動算好最近聽過的、收藏的和歌單裡的歌。每天算一部分，不會一次做完。</string>
-    <string name="settings_auto_prepare_nothing">先開啟自動對齊逐字歌詞，或者副歌、情緒辨識</string>
-    <string name="settings_auto_prepare_count">已自動算好 %1$d 首</string>
-    <string name="settings_card_ai_prepare_desc">提前算好歌詞和情緒，播放時直接能用</string>
+    <string name="settings_auto_prepare_desc">充電並連上 Wi-Fi 時進行，每天一部分</string>
+    <string name="settings_auto_prepare_nothing">先開啟逐字歌詞或歌曲分析</string>
+    <string name="settings_auto_prepare_count">已處理 %1$d 首</string>
+    <string name="settings_card_ai_prepare_desc">提前算好，播放時不用等</string>
 </resources>
