@@ -21,6 +21,8 @@
     <string name="settings_page_language">語言與內容</string>
     <string name="settings_page_language_desc">語言、地區和內容</string>
     <string name="settings_page_home_start">首頁與媒體庫</string>
+    <string name="settings_show_song_subtitles">顯示歌曲副標題</string>
+    <string name="settings_show_song_subtitles_desc">在歌曲清單和播放器中顯示網易雲音樂提供的譯名或別名</string>
     <string name="settings_page_home_start_desc">啟動畫面、首頁分區和媒體庫標籤順序</string>
     <string name="settings_home_card_bilibili">Bilibili 音樂</string>
     <string name="settings_page_now_playing">播放頁</string>

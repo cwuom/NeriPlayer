@@ -6,6 +6,16 @@ import org.junit.Test
 
 class ExploreSearchResultRankingTest {
     @Test
+    fun `translated titles match by text or pinyin and rank after the main title`() {
+        val translation = song(1, "Illusionary Daytime").copy(subtitle = "幻昼")
+        val title = song(2, "幻昼")
+        val other = song(3, "Intro")
+        val candidates = listOf(other, translation, title)
+        assertEquals(listOf(title, translation, other), rankExploreSongSearchResults("幻昼", candidates))
+        assertEquals(translation, rankExploreSongSearchResults("huanzhou", listOf(other, translation)).first())
+    }
+
+    @Test
     fun `pinyin query promotes matching Chinese song title`() {
         val songs = listOf(
             song(id = 1, name = "夜曲"),

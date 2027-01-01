@@ -84,7 +84,7 @@ private fun TvHeroPlaying(song: SongItem) {
         stringResource(if (playing) AppR.string.tv_now_playing else CoreCommonR.string.player_continue),
         BigText.title.copy(color = MaterialTheme.colorScheme.primary)
     )
-    TvHeroTitle(song.displayName())
+    TvHeroTitle(song.displayName(), song.subtitle)
     BigLine(song.displayArtist(), BigText.section, Modifier.padding(top = 2.dp), scrolling = true, alpha = 0.76f)
     TvHeroProgress(song, Modifier.padding(top = 12.dp, bottom = 14.dp))
     TvHeroButtons {
@@ -127,7 +127,8 @@ private fun TvHeroStart() {
 
 /** 长歌名滚动显示，不换行，换首歌时下面的内容不会上下跳 */
 @Composable
-private fun TvHeroTitle(text: String) = BigLine(text, BigText.hero, Modifier.semantics { heading() }, scrolling = true)
+private fun TvHeroTitle(text: String, songSubtitle: String? = null) =
+    BigLine(text, BigText.hero, Modifier.semantics { heading() }, scrolling = true, songSubtitle = songSubtitle)
 
 /** 文字长的语言一行放不下时换行 */
 @Composable

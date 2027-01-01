@@ -338,6 +338,7 @@ class SettingsPageTest {
     @Test
     fun homeAndNowPlayingSearchFindTheMatchingCard() {
         assertCard(SettingsCard.HomeStart, "setting:default_start_destination")
+        assertCard(SettingsCard.HomeSongTitles, "setting:show_song_subtitles")
         assertCard(SettingsCard.HomeSections, "setting:home_card_radar")
         assertCard(SettingsCard.HomeLibrary, "setting:library_tab_order")
         assertCard(SettingsCard.HomeExplore, "setting:explore_source_order")
@@ -618,7 +619,7 @@ class SettingsPageTest {
         assertTrue(international.none { it.id.startsWith("setting:home_") })
         val order = international.single { it.id == "manual:international_home_order" }
         assertEquals("manual:international_home_spotlight", order.targetId)
-        assertEquals(2, settingsSearchScrollAnchor(order.page, order.targetId).itemIndex)
+        assertEquals(3, settingsSearchScrollAnchor(order.page, order.targetId).itemIndex)
     }
 
     @Test

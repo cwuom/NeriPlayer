@@ -521,6 +521,7 @@ internal fun DownloadedSong.toMetadataPersistenceSong(updatedSong: SongItem): So
             ?.toString()
     return updatedSong.copy(
         id = if (remoteSource != null) id else updatedSong.id,
+        subtitle = updatedSong.subtitle ?: subtitle,
         originalName = originalName ?: updatedSong.originalName,
         originalArtist = originalArtist ?: updatedSong.originalArtist,
         originalCoverUrl = originalCoverUrl ?: updatedSong.originalCoverUrl,
@@ -591,6 +592,7 @@ private fun catalogSongToJson(song: DownloadedSong, includeOriginalLyrics: Boole
     return JSONObject().apply {
         put("id", song.id)
         put("name", song.name)
+        put("subtitle", song.subtitle)
         put("artist", song.artist)
         put("album", song.album)
         put("filePath", song.filePath)
@@ -684,6 +686,7 @@ private fun JSONObject.toCatalogSong(includeOriginalLyrics: Boolean): Downloaded
     return DownloadedSong(
         id = optLong("id"),
         name = optString("name"),
+        subtitle = optPresentCatalogString("subtitle"),
         artist = optString("artist"),
         album = optString("album"),
         filePath = optString("filePath"),
@@ -870,6 +873,8 @@ private fun DownloadedSong.listPresentationKey(): String {
         append(filePath)
         append('|')
         append(displayName())
+        append('|')
+        append(subtitle.orEmpty())
         append('|')
         append(displayArtist())
         append('|')

@@ -199,6 +199,7 @@ internal object ManagedDownloadStorageJsonCodec {
             put("identityAlbum", identityAlbum)
             put("album", album)
             put("name", name)
+            put("subtitle", subtitle)
             put("artist", artist)
             put("coverUrl", coverUrl)
             put("matchedLyric", matchedLyric)
@@ -279,6 +280,7 @@ internal object ManagedDownloadStorageJsonCodec {
         return JSONObject().apply {
             put("id", id)
             put("name", name)
+            put("subtitle", subtitle)
             put("artist", artist)
             put("album", album)
             put("albumId", albumId)
@@ -376,6 +378,7 @@ internal object ManagedDownloadStorageJsonCodec {
         return SongItem(
             id = id,
             name = name,
+            subtitle = optPresentString("subtitle"),
             artist = artist,
             album = album,
             albumId = optLong("albumId"),

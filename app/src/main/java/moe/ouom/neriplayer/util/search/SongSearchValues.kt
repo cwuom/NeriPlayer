@@ -25,6 +25,7 @@ fun SongItem.playlistSearchValues(context: Context): List<Any?> {
         add(SearchTextMatcher.value(displayName(), TITLE_BIAS))
         add(SearchTextMatcher.value(name, TITLE_VARIANT_BIAS))
         add(SearchTextMatcher.value(customName, TITLE_VARIANT_BIAS))
+        subtitle?.let { add(SearchTextMatcher.value(it, TITLE_VARIANT_BIAS)) }
         add(SearchTextMatcher.value(displayArtist(), ARTIST_BIAS))
         add(SearchTextMatcher.value(artist, ARTIST_VARIANT_BIAS))
         add(SearchTextMatcher.value(customArtist, ARTIST_VARIANT_BIAS))
@@ -48,6 +49,7 @@ fun SongItem.searchValues(): List<Any?> {
         add(SearchTextMatcher.value(displayName(), TITLE_BIAS))
         add(SearchTextMatcher.value(name, TITLE_VARIANT_BIAS))
         add(SearchTextMatcher.value(customName, TITLE_VARIANT_BIAS))
+        subtitle?.let { add(SearchTextMatcher.value(it, TITLE_VARIANT_BIAS)) }
         add(SearchTextMatcher.value(displayArtist(), ARTIST_BIAS))
         add(SearchTextMatcher.value(artist, ARTIST_VARIANT_BIAS))
         add(SearchTextMatcher.value(customArtist, ARTIST_VARIANT_BIAS))

@@ -46,6 +46,7 @@ internal object ManagedLibraryItemRoomStore {
                 metadataName = "${audio.logicalName}.npmeta.json",
                 locatorHint = audio.reference,
                 titlePreview = song.name,
+                subtitle = song.subtitle,
                 artistPreview = song.artist,
                 coverKeyPreview = null,
                 downloadedAtMs = audio.lastModifiedMs.takeIf { it > 0L },
@@ -103,6 +104,7 @@ internal object ManagedLibraryItemRoomStore {
                 DownloadedSong(
                     id = 0L,
                     name = row.titlePreview ?: row.audioName ?: reference,
+                    subtitle = row.subtitle,
                     artist = row.artistPreview.orEmpty(),
                     album = "",
                     filePath = reference,
@@ -223,6 +225,7 @@ internal object ManagedLibraryItemRoomStore {
             metadataName = null,
             locatorHint = reference,
             titlePreview = song.displayName(),
+            subtitle = song.subtitle,
             artistPreview = song.displayArtist(),
             downloadedAtMs = song.downloadTime.takeIf { it > 0L },
             metadataRevision = metadataRevision
@@ -271,6 +274,7 @@ internal object ManagedLibraryItemRoomStore {
             metadataName = metadataName,
             locatorHint = locatorHint,
             titlePreview = titlePreview,
+            subtitle = item.subtitle,
             artistPreview = artistPreview,
             youtubeContentLabel = item.youtubeContentLabel,
             coverKeyPreview = coverKeyPreview,

@@ -119,6 +119,7 @@ internal fun LazyGridScope.carVoiceSongs(answer: CarVoiceAnswer) {
         val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
         CarDriveTile(
             text = song.displayName(),
+            songSubtitle = song.subtitle,
             detail = song.displayArtist(),
             onClick = { screen.play(answer.songs, index) },
             focusKey = "song/${keys[index]}",

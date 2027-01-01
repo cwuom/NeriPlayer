@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -232,7 +231,7 @@ internal fun queueArtworkUrl(url: String?): String? = url?.takeIf { it.isNotBlan
 @Composable
 private fun QueueRowSongText(song: SongItem, modifier: Modifier = Modifier) {
     Column(modifier) {
-        SongTitle(song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        SongTitle(song, MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, badges = song.modInfo?.badges)
         Spacer(Modifier.height(2.dp))
         Text(
             text = song.displayArtist(),

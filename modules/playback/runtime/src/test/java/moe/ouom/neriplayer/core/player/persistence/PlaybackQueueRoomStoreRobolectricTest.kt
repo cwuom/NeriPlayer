@@ -146,7 +146,7 @@ class PlaybackQueueRoomStoreRobolectricTest {
             id = 7L, name = "Scanned", artist = "Artist", album = "Album", albumId = 0L,
             durationMs = 180_000L, coverUrl = null, mediaUri = reference,
             localFilePath = "/storage/emulated/0/Music/scanned.flac", channelId = "netease", audioId = "7",
-            explicitLocalSourceReference = reference
+            explicitLocalSourceReference = reference, subtitle = "译名"
         )
         store.replaceSnapshot(PersistedState(
             playlist = listOf(scanned.toPersistedSongItem()), index = 0, shuffleEnabled = true,
@@ -158,6 +158,8 @@ class PlaybackQueueRoomStoreRobolectricTest {
         val restored = requireNotNull(store.readIfRoomPrimary())
 
         assertEquals(reference, restored.playlist.single().toSongItem().explicitLocalSourceReference)
+        assertEquals("译名", restored.playlist.single().toSongItem().subtitle)
+        assertEquals("译名", restored.shuffleRestorePlaylist?.single()?.toSongItem()?.subtitle)
         assertEquals(reference, restored.shuffleRestorePlaylist?.single()?.toSongItem()?.explicitLocalSourceReference)
         assertEquals(1_500L, restored.positionMs)
         assertTrue(restored.shouldResumePlayback)

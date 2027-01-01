@@ -21,6 +21,8 @@
     <string name="settings_page_language">언어 및 콘텐츠</string>
     <string name="settings_page_language_desc">언어, 지역, 콘텐츠</string>
     <string name="settings_page_home_start">홈 및 보관함</string>
+    <string name="settings_show_song_subtitles">곡 부제 표시</string>
+    <string name="settings_show_song_subtitles_desc">곡 목록과 플레이어에 NetEase Cloud Music에서 제공하는 번역 제목이나 다른 이름을 표시합니다</string>
     <string name="settings_page_home_start_desc">시작 화면, 홈 섹션, 보관함 탭 순서</string>
     <string name="settings_home_card_bilibili">Bilibili 음악</string>
     <string name="settings_page_now_playing">지금 재생 중</string>

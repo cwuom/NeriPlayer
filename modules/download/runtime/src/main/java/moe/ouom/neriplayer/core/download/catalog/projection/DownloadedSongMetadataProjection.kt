@@ -14,6 +14,7 @@ internal fun projectDownloadedSongEdits(
     return existing.copy(
         id = source.id,
         name = updatedSong.name,
+        subtitle = updatedSong.subtitle ?: existing.subtitle,
         artist = updatedSong.artist,
         album = local.album,
         coverPath = local.coverPath,

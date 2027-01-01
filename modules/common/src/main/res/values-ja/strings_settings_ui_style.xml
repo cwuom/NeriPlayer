@@ -21,6 +21,8 @@
     <string name="settings_page_language">言語とコンテンツ</string>
     <string name="settings_page_language_desc">言語、地域、コンテンツ</string>
     <string name="settings_page_home_start">ホームとライブラリ</string>
+    <string name="settings_show_song_subtitles">曲のサブタイトルを表示</string>
+    <string name="settings_show_song_subtitles_desc">曲一覧とプレーヤーに NetEase Cloud Music の曲名の翻訳や別名を表示します</string>
     <string name="settings_page_home_start_desc">起動画面、ホームの項目、ライブラリのタブ順</string>
     <string name="settings_home_card_bilibili">Bilibiliの音楽</string>
     <string name="settings_page_now_playing">再生画面</string>

@@ -40,6 +40,7 @@ internal fun buildSongFromDurableMetadata(
     return SongItem(
         id = metadata.songId ?: 0L,
         name = metadata.name ?: audio.nameWithoutExtension,
+        subtitle = metadata.subtitle,
         artist = metadata.artist ?: "",
         album = metadata.album ?: metadata.identityAlbum ?: "local",
         albumId = 0L,
@@ -76,6 +77,7 @@ internal fun hasExpectedDownloadedSongMetadata(
     song: SongItem
 ): Boolean {
     return downloadedSong.name == song.name &&
+        (song.subtitle == null || downloadedSong.subtitle == song.subtitle) &&
         downloadedSong.artist == song.artist &&
         downloadedSong.album == song.album &&
         downloadedSong.coverUrl == song.coverUrl &&

@@ -12,6 +12,17 @@ import org.junit.Test
 class NeteaseCloudMappingTest {
 
     @Test
+    fun `cloud subtitle skips a translation matching the resolved title`() {
+        val raw = """{"code":200,"data":[
+          {"songName":"Song","simpleSong":{"id":7,"tns":["SONG"],"alia":["别名"]}},
+          {"fileName":"Track.flac","simpleSong":{"id":8,"tns":[" Track ","译名"]}}
+        ]}"""
+        val songs = parseNeteaseCloudPage(raw, offset = 0).songs
+        assertEquals(listOf("Song", "Track"), songs.map { it.name })
+        assertEquals(listOf("别名", "译名"), songs.map { it.subtitle })
+    }
+
+    @Test
     fun `cloud page converts simple songs into playable netease tracks`() {
         val raw = """
             {

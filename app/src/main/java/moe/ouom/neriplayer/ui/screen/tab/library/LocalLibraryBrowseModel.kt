@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.search.SearchTextQuery
 import moe.ouom.neriplayer.data.local.library.NaturalNameOrder
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -56,16 +57,18 @@ internal fun filterLocalAlbums(
 ): List<LocalAlbumSummary> {
     val term = query.trim()
     if (term.isEmpty()) return albums
+    val songTitleQuery = SearchTextQuery(term)
     return albums.filter { album ->
         titleOf(album).contains(term, ignoreCase = true) ||
             artistOf(album).contains(term, ignoreCase = true) ||
             album.year?.toString() == term ||
-            album.songs.any { it.matchesLocalLibrarySearch(term) }
+            album.songs.any { it.matchesLocalLibrarySearch(term, songTitleQuery) }
     }
 }
 
-private fun SongItem.matchesLocalLibrarySearch(term: String): Boolean =
-    displayName().contains(term, ignoreCase = true) ||
+private fun SongItem.matchesLocalLibrarySearch(term: String, titleQuery: SearchTextQuery): Boolean =
+    titleQuery.matches(displayName()) ||
+        titleQuery.matches(subtitle) ||
         displayArtist().contains(term, ignoreCase = true) ||
         localFileName?.contains(term, ignoreCase = true) == true
 

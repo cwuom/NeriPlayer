@@ -63,6 +63,7 @@ fun SyncSong.toSongItem(existing: SongItem? = null): SongItem {
     val restored = SongItem(
         youtubeContentLabel = existing?.youtubeContentLabel,
         modInfo = existing?.modInfo,
+        subtitle = existing?.subtitle,
         id = id,
         name = name,
         artist = artist,
