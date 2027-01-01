@@ -34,10 +34,12 @@ internal class AutoPrepareLog(
         if (entry.failed && today - entry.day !in 0 until RETRY_DAYS) return wanted
         return wanted.filter { (item, version) ->
             val result = entry.items[item]
-            // 今天刚算好的不再算，删到今天时等明天
-            result?.version != version || result.day < today && result.day <= (evictedUntilDay(item) ?: Long.MIN_VALUE)
+            result?.version != version || evicted(item, result.day, today)
         }
     }
+
+    /** 今天刚算好的不再算，删到今天时等明天 */
+    private fun evicted(item: PrepareItem, day: Long, today: Long): Boolean = day < today && day <= (evictedUntilDay(item) ?: Long.MIN_VALUE)
 
     @Synchronized
     fun remember(song: String, items: Map<PrepareItem, String>, today: Long, failed: Boolean) {
