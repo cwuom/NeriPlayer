@@ -5,6 +5,7 @@ Compares two commits by path only, so nobody has to remember or declare it. Run 
     python3 -B tools_pub/quality/device_risks.py
 
 It starts from the last published release and asks GitHub for it with gh; --base chooses another commit.
+With --title everything between the two commits counts as one change, such as a pull request.
 """
 
 import argparse
@@ -17,6 +18,8 @@ import sys
 
 
 CONFIG = Path(__file__).resolve().parents[2] / "config/quality/device-risks.json"
+# 真机上跑的代码；测试、文档和构建脚本不用拿手机试
+SHIPPED = re.compile(r'/src/main/|^ios/app/NeriPlayer(?:Widgets)?/|^ios/core/src/\w+Main/')
 PULL_REQUEST = re.compile(r'\(#(\d+)\)$')
 REPOSITORY = "cwuom/NeriPlayer"
 SOURCE = f"https://github.com/{REPOSITORY}.git"
@@ -53,12 +56,17 @@ def commits(root, base, head):
     return found
 
 
+def whole(root, base, head, title):
+    """Return the same for everything between two commits at once; their history may be missing."""
+    return [(title, git(root, "diff", "--no-renames", "--name-only", "-z", base, head).strip("\0").split("\0"))]
+
+
 def risks(areas, changes):
     """Return [(area, what to try, [titles])] in the order of the configuration."""
     found = []
     for name, pattern, attempt in areas:
         titles = [title for title, paths in changes
-                  if any(pattern.search(path) and "/src/main/" in path for path in paths)]
+                  if any(pattern.search(path) and SHIPPED.search(path) for path in paths)]
         if titles:
             found.append((name, attempt, titles))
     return found
@@ -81,6 +89,13 @@ def report(found, base, changes, missing=(), update=None):
         numbers = [f"#{match[1]}" if (match := PULL_REQUEST.search(title)) else title for title in titles]
         lines.append(f"- [ ] **{name}** — {attempt} ({len(titles)}: {', '.join(numbers[:12])}{' …' if len(numbers) > 12 else ''})")
     return "\n".join(lines) + "\n"
+
+
+def report_one(found):
+    """Return the list for one pull request; its title stands above it already."""
+    if not found:
+        return "## Try on a real phone\n\nThis change touches none of the parts that only a phone can prove (config/quality/device-risks.json).\n"
+    return "\n".join(["## Try on a real phone", "", *(f"- [ ] **{name}** — {attempt}" for name, attempt, _ in found), ""])
 
 
 def last_release(github):
@@ -140,11 +155,16 @@ def main(argv=None, github=ask_github):
     parser.add_argument("--config", type=Path, default=CONFIG)
     parser.add_argument("--base", help="commit or tag to start from; default: the last published release")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--title", help="take everything since --base as one change with this title")
     parser.add_argument("--update-check", action="store_true",
                         help="also list the update from the last release when Android CI did not try it for this commit")
     arguments = parser.parse_args(argv)
+    if arguments.title and not arguments.base:
+        parser.error("--title needs --base")
     root, update = arguments.root, None
     try:
+        if arguments.title:
+            return publish(report_one(risks(load(arguments.config), whole(root, arguments.base, arguments.head, arguments.title))))
         release = None if arguments.base else last_release(github)
         base = arguments.base or release["tagName"]
         start = arguments.base or commit_of(root, base)
@@ -156,7 +176,10 @@ def main(argv=None, github=ask_github):
         print(f"Cannot list the changes: {(getattr(error, 'stderr', None) or str(error)).strip()}\n"
               "Without GitHub, choose the release with --base.", file=sys.stderr)
         return 2
-    text = report(risks(load(arguments.config), [*changes, *missing]), base, changes, missing, update)
+    return publish(report(risks(load(arguments.config), [*changes, *missing]), base, changes, missing, update))
+
+
+def publish(text):
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:

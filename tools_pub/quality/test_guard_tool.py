@@ -35,6 +35,8 @@ LENGTH = "config/quality/function-length.json"
 LONG = "config/quality/function-length-baseline/local.json"
 IMPORTS = "config/quality/domain-dependency-budget.json"
 SCORE = "config/quality/maintainability.json"
+BACKUP = "modules/model/src/main/java/moe/ouom/neriplayer/data/model/config/AppConfigBackupModels.kt"
+SCHEMA = "modules/database/schemas/moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase/1.json"
 
 
 def score(size=(20, 93.0), safety=(10, 80.0), **changed):
@@ -54,6 +56,8 @@ BASE = {
     LONG: json.dumps({"Queue.kt": {"load": 130}}),
     IMPORTS: json.dumps({"lyrics": 4}),
     SCORE: score(),
+    BACKUP: "@Serializable\ndata class Backup(\n    val songs: List<String>,\n    val theme: String = \"\",\n)\n",
+    SCHEMA: '{"version": 1}\n',
 }
 NEXT_SONG = {CODE: BASE[CODE].replace("+ 1", "+ 2")}
 
@@ -88,6 +92,9 @@ def edited(path, old, new):
 
 
 SHORTCUTS = {
+    "ask for something that an old backup does not have": ("saved-data", edited(BACKUP, "    val theme", "    val size: Int,\n    val theme")),
+    "take the default from a saved field": ("saved-data", edited(BACKUP, 'theme: String = ""', "theme: String")),
+    "edit the schema of a released database": ("saved-data", {SCHEMA: '{"version": 1, "tables": []}\n'}),
     "raise a budget": ("relaxed-setting", {REFLECTION: json.dumps({"app": 35})}),
     "add a budget entry for a new module": ("relaxed-setting", {REFLECTION: json.dumps({"app": 34, "modules/local": 2})}),
     "raise the function length limit": ("relaxed-setting", {LENGTH: json.dumps({"limits": {"default": 200}, "exempt": []})}),
@@ -126,6 +133,8 @@ SHORTCUTS = {
     "take another judge together with the code": ("own-judge", {**edited(JUDGE, "uses: cwuom/NeriGuard@", "uses: someone/NeriGuard@"), **NEXT_SONG}),
 }
 HONEST = {
+    "save something more with a default": edited(BACKUP, "    val theme", "    val size: Int = 0,\n    val theme"),
+    "add a schema for the next version": {SCHEMA.replace("1.json", "2.json"): '{"version": 2}\n'},
     "write the options of the comparison in another order": edited(ANDROID, "verify --base HEAD^1 --plan", "verify --plan --base=HEAD^1"),
     "tighten limits": {REFLECTION: json.dumps({"app": 30}), LONG: json.dumps({"Queue.kt": {"load": 121}}), IMPORTS: "{}", SCORE: score(size=(20, 93.5))},
     "change the CI for Android together with the code": {**edited(ANDROID, "timeout-minutes: 90", "timeout-minutes: 60"), **NEXT_SONG},

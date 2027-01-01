@@ -199,13 +199,15 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: the planned pull
 | Hidden problems | Suppressed lint findings that crash, an empty `catch`, production code that asks whether it runs in a test |
 | A gate edited to fit the code | One pull request changes product code and also a gate script, `neriguard.toml` or `change_guard.yml` |
 | Fixes without a test | The title says `fix` and no test changed |
+| Data of an older version that can no longer be read | A type that is saved in a backup, a playlist or the sync archive gets a field without a default or loses an enum value, or the schema of a released database is edited. `[saved]` in `neriguard.toml` names these types; add a new one there |
 
 - The workflow, the settings and `project_guard.py` come from the default branch, so editing them in a pull request does not change its own result
-- Red means that the maintainer should look; it does not block the merge. "Worth a look" is only a list
+- Red means that the maintainer should look; it does not block the merge. "Worth a look" is only a list. Read "New code deletes data or writes over a file in place" line by line: these are new lines that no test of the change touches
+- The summary ends with **Try on a real phone**: the parts of this pull request that only a device can prove, with the steps to try. When the checks are green, go through it. Areas and steps are in `config/quality/device-risks.json`
 - When it is wrong, or when you find a new way around: general rules are changed in the repository of NeriGuard, followed by a new commit hash here. For `neriguard.toml`, add a failing case to `test_guard_tool.py` first; for the limits that `project_guard.py` looks after, to `test_project_guard.py`
 - A new check in a workflow needs a name that is recognized, or nobody hears about it when it is removed later. Names like `verify…`, `test…UnitTest`, `connected…AndroidTest` and `mutationTest` of `gradlew` or `*_check.py` are known; add others to `[checks]` in `neriguard.toml`
 
-What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.1.0/docs/limits.md). This project adds these:
+What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/main/docs/limits.md). This project adds these:
 
 - Complex logic moved to a new file outside the CRAP scope
 - Sources that move to another package or module without a change of the build script, so that mutation testing no longer covers them

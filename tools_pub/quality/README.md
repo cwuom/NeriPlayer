@@ -199,13 +199,15 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: 打算用的 PR 
 | 掩盖问题 | 会导致崩溃的 lint 抑制、空的 `catch`、正式代码判断自己是否在测试里 |
 | 裁判和选手一起改 | 同一个 PR 既改产品代码，又改门禁脚本、`neriguard.toml` 或 `change_guard.yml` |
 | 没有测试的修复 | 标题是 `fix`，却没有改任何测试 |
+| 读不出旧版本的数据 | 存进备份、歌单或同步盘的类型新增了没有默认值的字段、删掉枚举值，或者改了已经发布的数据库结构文件。哪些类型算，写在 `neriguard.toml` 的 `[saved]` 里；新加要存盘的类型时补进去 |
 
 - 用的是默认分支上的工作流、设置和 `project_guard.py`，PR 里改了也不影响对它自己的判断
-- 红灯表示需要维护者看一眼，不会阻止合并；“Worth a look” 只是列出来
+- 红灯表示需要维护者看一眼，不会阻止合并；“Worth a look” 只是列出来。其中“New code deletes data or writes over a file in place”值得逐行读：它列的是新加的、没有测试碰到的删除和覆盖
+- 作业摘要的最后是 **Try on a real phone**：这个 PR 碰到了哪些只有真机才试得出来的部分，各要试哪几步。检查都绿了以后照着试就行。范围和步骤写在 `config/quality/device-risks.json`
 - 判断错了，或者发现新的绕法：和 NeriGuard 通用规则有关的去它的仓库改，再更新提交号；和 `neriguard.toml` 有关的先在 `test_guard_tool.py` 里加一条会失败的用例，和 `project_guard.py` 管的几种限制有关的加在 `test_project_guard.py`
 - 工作流里新加的检查，名字要认得出来，以后被删掉时才会报告。`gradlew` 的 `verify…`、`test…UnitTest`、`connected…AndroidTest`、`mutationTest` 和 `*_check.py` 这类名字认得，其他的加进 `neriguard.toml` 的 `[checks]`
 
-查不出来的情况见 [NeriGuard 的说明](https://github.com/cwuom/NeriGuard/blob/v1.1.0/docs/limits.md)，本项目还要加上这些：
+查不出来的情况见 [NeriGuard 的说明](https://github.com/cwuom/NeriGuard/blob/main/docs/limits.md)，本项目还要加上这些：
 
 - 把复杂逻辑搬到 CRAP 范围以外的新文件
 - 只给源码换包或换模块，没有动构建脚本，变异测试因此少测了它

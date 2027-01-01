@@ -40,7 +40,7 @@ jobs:
 
       # 写完整的提交号：标签可以被人移走，移走就等于换了裁判。guard_tool.py 也从这一行读版本
       - name: Look for weakened tests and relaxed checks
-        uses: cwuom/NeriGuard@b2bff4f417727b59d69309f45933902e4873a82b # v1.1.0
+        uses: cwuom/NeriGuard@ad2d44f84283ad5913ef1d2117e2bcfa131c6072 # v1.1.0 之后，加上了 saved-data 与 data-at-risk
         with:
           base: ${{ steps.sides.outputs.merge_base }}
           # 这里检出的是默认分支，所以设置也来自默认分支；早就开出去的 PR 里还没有这个文件
@@ -51,3 +51,11 @@ jobs:
         env:
           MERGE_BASE: ${{ steps.sides.outputs.merge_base }}
         run: python3 -B tools_pub/quality/project_guard.py --merge-base "$MERGE_BASE" --head "$HEAD_SHA"
+
+      # 只列出，不会失败：检查都绿了以后，照着这份清单在真机上试就行
+      - name: List what to try on a real phone
+        if: ${{ !cancelled() && steps.sides.outcome == 'success' }}
+        env:
+          MERGE_BASE: ${{ steps.sides.outputs.merge_base }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: python3 -B tools_pub/quality/device_risks.py --base "$MERGE_BASE" --head "$HEAD_SHA" --title="$TITLE"
