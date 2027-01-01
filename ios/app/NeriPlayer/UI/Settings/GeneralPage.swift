@@ -111,7 +111,7 @@ struct RecommendPage: View {
                 }
                 .disabled(!settings.insight.isOn)
                 Toggle("充电时分析下载的歌", isOn: $settings.insight.analyzesDownloads).disabled(!settings.insight.isOn)
-            } header: { Text("高潮与情绪") } footer: { Text("平时先用网易云音乐的标注，没有的歌由这台设备自己听一遍来判断；选本机分析时不再向平台查询。全程不出声，也不上传。") }
+            } header: { Text("高潮与情绪") } footer: { Text("优先用网易云音乐的标注，没有的在本机分析，不上传。选本机分析时不再向平台查询。") }
         }
         .navigationTitle("推荐与情绪")
         .navigationBarTitleDisplayMode(.inline)

@@ -45,7 +45,7 @@ struct SpacePage: View {
         let shape = sound.shape
         Form {
             Section { Toggle("启用空间效果", isOn: $sound.shape.spaceEnabled) } footer: {
-                if isReplaced { Text("空间音频开着。它铺开的歌由它决定宽度、环绕、混响和低频的位置，所以这几项暂停使用；其他歌仍然用你调好的。") } else { SectionSwitchNote() }
+                if isReplaced { Text("空间音频播放时暂停使用") } else { SectionSwitchNote() }
             }
             SoundSection(isOn: shape.spaceEnabled && !isReplaced) {
                 Section {

@@ -13,8 +13,8 @@ struct PreparePage: View {
             if !preparer.progress.isEmpty { Section { PrepareStatus() } }
             Section {
                 Toggle("充电时自动预处理", isOn: $settings.preparing.isAutomatic)
-                if preparer.automaticCount > 0 { Text("已自动算好 \(preparer.automaticCount) 首").foregroundStyle(.secondary) }
-            } footer: { Text("充电并连接 Wi-Fi 时，自动算好最近听过的、收藏的和歌单里的歌。每天算一部分，不会一次做完。") }
+                if preparer.automaticCount > 0 { Text("已处理 \(preparer.automaticCount) 首").foregroundStyle(.secondary) }
+            } footer: { Text("充电并连上 Wi-Fi 时进行，每天一部分。") }
             Section {
                 SpatialSwitch()
                 if settings.preparing.spreadsSound {
@@ -23,8 +23,8 @@ struct PreparePage: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("戴耳机时让人声留在前面，其余的声音铺到四周。只对预处理过的歌有效，别的歌照常播放。不是每个人都觉得更好听，可以开关对比一下。")
-                    Text("变调、卡拉 OK 和模组的音效开着时，放原来的声音。")
+                    Text("人声在前，乐器在四周。只对预处理过的歌有效。")
+                    Text("开着变调、卡拉 OK 或模组音效时不生效。")
                 }
             }
         }
@@ -57,9 +57,9 @@ struct SpatialSwitch: View {
                     }
                 }
             } else if !app.spatial.isPlayable {
-                Label("接上耳机后才有效果。", systemImage: "headphones").font(.footnote).foregroundStyle(.secondary)
+                Label("连接耳机后生效", systemImage: "headphones").font(.footnote).foregroundStyle(.secondary)
             } else if app.sound.remixesChannels {
-                Label("开着单声道、左右声道互换或消除人声，所以现在不会铺开。", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                Label("与单声道、左右互换、消除人声冲突，已暂停", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -86,7 +86,7 @@ private struct PrepareStatus: View {
         let preparer = app.preparer, progress = preparer.progress
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(progress.isDone ? "预处理完成" : "正在预处理歌曲 \(progress.finished)/\(progress.total)").font(.headline).monospacedDigit().contentTransition(.numericText())
+                Text(progress.isDone ? "预处理完成" : "预处理 \(progress.finished)/\(progress.total)").font(.headline).monospacedDigit().contentTransition(.numericText())
                 Spacer()
                 if progress.isDone { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
             }
@@ -95,7 +95,7 @@ private struct PrepareStatus: View {
                 Text(verbatim: title).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
             if let times = preparer.lastTimes { PrepareTimesRow(times: times) }
-            if progress.failed > 0 { Text("读不了：\(progress.failed) 首").font(.footnote).foregroundStyle(.orange) }
+            if progress.failed > 0 { Text("读取失败：\(progress.failed) 首").font(.footnote).foregroundStyle(.orange) }
             HStack(spacing: 20) {
                 if !progress.isDone {
                     Button(progress.isRunning ? "暂停" : "继续") { progress.isRunning ? preparer.pause() : preparer.resume() }
@@ -111,7 +111,7 @@ private struct PrepareStatus: View {
 
     private func text(_ hold: SongPreparer.Hold) -> LocalizedStringKey {
         switch hold {
-        case .heat: "手机凉下来后继续"
+        case .heat: "手机降温后继续"
         case .power: "省电模式关闭后继续"
         case .karaoke: "关闭卡拉 OK 后继续"
         case .network: "连上 Wi‑Fi 后继续"
@@ -173,11 +173,11 @@ struct PrepareSheet: View {
             Form {
                 Section {
                     ForEach(PrepareItem.allCases) { row($0) }
-                } header: { songs.count == 1 ? Text(verbatim: songs[0].title) : Text("\(songs.count) 首") } footer: { Text("现在先算好，播放时直接能用。只保存结果，不会多存一份歌曲。没有下载的歌用最低音质来算，不会使用移动流量。") }
+                } header: { songs.count == 1 ? Text(verbatim: songs[0].title) : Text("\(songs.count) 首") } footer: { Text("只保存结果，不占多少空间。没下载的歌用最低音质，只走 Wi-Fi。") }
                 if usable.contains(.spatial), !app.settings.preparing.spreadsSound {
-                    Section { Text("设置里没有开启空间音频，开启后才能听到效果。").font(.footnote).foregroundStyle(.secondary) }
+                    Section { Text("空间音频未开启，开启后生效").font(.footnote).foregroundStyle(.secondary) }
                 }
-                if songs.count > PrepareQueue.limit { Section { Text("一次最多添加前 \(PrepareQueue.limit) 首").font(.footnote).foregroundStyle(.secondary) } }
+                if songs.count > PrepareQueue.limit { Section { Text("最多添加前 \(PrepareQueue.limit) 首").font(.footnote).foregroundStyle(.secondary) } }
             }
             .animation(Motion.gentle, value: chosen)
             .navigationTitle("预处理")
@@ -207,14 +207,14 @@ struct PrepareSheet: View {
 
     private func detail(_ item: PrepareItem) -> LocalizedStringKey {
         switch item {
-        case .mood: "找出歌曲的情绪和高潮位置"
-        case .lyrics: "让每个字跟上歌声"
-        case .spatial: "算出人声和乐器该放在哪里，几项里最花时间"
+        case .mood: "识别情绪和副歌位置"
+        case .lyrics: "补上逐字时间"
+        case .spatial: "计算声音的位置，最花时间"
         }
     }
 
     private func missing(_ item: PrepareItem) -> LocalizedStringKey {
-        item == .lyrics ? "先在歌词设置里下载模型。" : "先在设置的预处理里下载模型。"
+        item == .lyrics ? "需要先在歌词设置里下载模型" : "需要先在预处理设置里下载模型"
     }
 
     private func start() {
@@ -223,7 +223,7 @@ struct PrepareSheet: View {
         dismiss()
         // 没排上的还选着，等做完一些可以接着排
         guard refused == 0 else {
-            return added > 0 ? app.show("名单满了，只排上 \(added) 首", symbol: "exclamationmark.triangle") : app.show("名单满了，等做完一些再来", symbol: "exclamationmark.triangle")
+            return added > 0 ? app.show("名单已满，只加了 \(added) 首", symbol: "exclamationmark.triangle") : app.show("名单已满，稍后再加", symbol: "exclamationmark.triangle")
         }
         guard added > 0 else { return }
         app.show("开始预处理 \(added) 首歌曲", symbol: "clock.badge.checkmark")

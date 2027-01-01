@@ -66,7 +66,7 @@ struct SoundPage: View {
             SpatialSwitch()
             link("预处理", "clock.badge.checkmark", nil) { PreparePage() }
         } footer: {
-            Text("戴耳机时让人声留在前面，其余的声音铺到四周。只对预处理过的歌有效，别的歌照常播放。不是每个人都觉得更好听，可以开关对比一下。")
+            Text("人声在前，乐器在四周。只对预处理过的歌有效。")
         }
         .animation(Motion.gentle, value: app.settings.preparing.spreadsSound)
     }

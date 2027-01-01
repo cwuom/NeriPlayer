@@ -144,7 +144,7 @@ struct VocalSheet: View {
         } header: { Text("处理") } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("重播同一首歌时直接使用，不再计算，也更省电。最多占用 1 GB 缓存空间，存储空间紧张时会更少，关闭后立即删除。")
-                if vocals.installer.model?.files.chip == .graphics { Text("这台设备只能用图形芯片，锁屏后系统不让它工作，所以会趁打开应用时先把整首歌处理完。") }
+                if vocals.installer.model?.files.chip == .graphics { Text("这台设备锁屏后无法继续处理，会在应用打开时先处理完整首歌。") }
             }
         }
         .monospacedDigit()
@@ -157,7 +157,7 @@ struct VocalSheet: View {
                 .confirmationDialog("删除人声分离模型？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
                     Button("删除", role: .destructive) { app.vocals.installer.remove() }
                 } message: { Text("以后要用时需要重新下载。") }
-        } footer: { Text("分离在本机完成，不上传音频。模型按 CC BY-NC-SA 4.0 提供，只能用于非商业用途。") }
+        } footer: { Text("在本机完成，不上传音频。模型采用 CC BY-NC-SA 4.0，仅限非商业用途。") }
     }
 
     private var setup: some View {
@@ -165,7 +165,7 @@ struct VocalSheet: View {
         return Section {
             VStack(alignment: .leading, spacing: 12) {
                 Text("下载人声分离模型").font(.headline)
-                Text("分离在本机完成，不上传音频。模型只需下载一次，之后离线也能用。").font(.subheadline).foregroundStyle(.secondary)
+                Text("在本机完成，不上传音频。只需下载一次。").font(.subheadline).foregroundStyle(.secondary)
                 ModelDownload(installer: installer, preparing: "正在为这台设备准备模型，第一次要一两分钟", tooSlow: "这台设备算不过来，用不了人声分离")
             }
             .padding(.vertical, 6)

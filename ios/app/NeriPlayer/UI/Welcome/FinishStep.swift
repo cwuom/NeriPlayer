@@ -12,7 +12,7 @@ struct ModelsStep: View {
         VStack(alignment: .leading, spacing: 14) {
             WelcomeCard {
                 Toggle(isOn: $settings.lyrics.alignsWords) {
-                    WelcomeRow(symbol: "text.word.spacing", title: Text("自动对齐逐字歌词").font(.headline), detail: Text("播放时在本机听歌，给没有逐字时间的歌词补上")) {}
+                    WelcomeRow(symbol: "text.word.spacing", title: Text("自动对齐逐字歌词").font(.headline), detail: Text("给整行歌词补上逐字时间")) {}
                 }
                 .onChange(of: settings.lyrics.alignsWords) { app.aligner.settingChanged() }
                 SweepDemo(isWordByWord: settings.lyrics.alignsWords)
@@ -210,11 +210,11 @@ private struct PrepareCard: View {
 
     var body: some View {
         @Bindable var settings = app.settings
-        WelcomeCard(title: "提前准备好歌曲") {
+        WelcomeCard(title: "提前处理歌曲") {
             note.font(.footnote)
             Toggle(isOn: $settings.download.autoFavorites) { row("自动下载喜欢的音乐", "点了喜欢的歌，连着 Wi‑Fi 时自己存下来。") }
             Divider()
-            Toggle(isOn: $settings.preparing.isAutomatic) { row("充电时自动预处理", "充电并连接 Wi-Fi 时，按开着的功能提前算好情绪、逐字歌词和空间音频。几乎不占空间。") }
+            Toggle(isOn: $settings.preparing.isAutomatic) { row("充电时自动预处理", "充电并连上 Wi-Fi 时进行，几乎不占空间。") }
         }
         .task { free = await Task.detached(priority: .utility) { DownloadSettings.freeBytes }.value }
     }
@@ -228,10 +228,10 @@ private struct PrepareCard: View {
             } else if free < DownloadSettings.spareBytes {
                 Text("剩余 \(size)，不足 32 GB 时不会自动下载").foregroundStyle(.secondary)
             } else {
-                Text("先下载好、算好，播放时不用等").foregroundStyle(.secondary)
+                Text("播放时不用等").foregroundStyle(.secondary)
             }
         } else {
-            Text("先下载好、算好，播放时不用等").foregroundStyle(.secondary)
+            Text("播放时不用等").foregroundStyle(.secondary)
         }
     }
 
