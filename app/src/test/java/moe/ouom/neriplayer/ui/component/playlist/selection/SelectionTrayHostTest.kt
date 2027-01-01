@@ -318,6 +318,25 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `the tools used most come first and keep their place on every page`() {
+        val shared = listOf(
+            CoreCommonR.string.playlist_add_to, CoreCommonR.string.cd_download_selected, CoreCommonR.string.favorite_add, CoreCommonR.string.song_prepare_title
+        )
+        val own = listOf(
+            R.string.playlist_insert_action, CoreCommonR.string.local_playlist_sync_netease_playlist, CoreCommonR.string.common_delete_selected
+        )
+        fun leftToRight(labels: List<Int>) = labels.sortedBy {
+            composeRule.onNodeWithContentDescription(resources.getString(it)).getUnclippedBoundsInRoot().left
+        }
+        showPage()
+        composeRule.runOnIdle { selected = listOf(songs[1]) }
+        assertEquals(shared, leftToRight(shared.reversed()))
+
+        composeRule.runOnIdle { tools = SelectionTools(onMove = SelectionAction {}, onSync = SelectionAction {}, removal = SelectionRemoval {}) }
+        assertEquals(shared + own, leftToRight((shared + own).reversed()))
+    }
+
+    @Test
     fun `moving and syncing are the page's own business and the selection stays`() {
         tools = SelectionTools(onMove = SelectionAction { handled += "move" to selected }, onSync = SelectionAction { handled += "sync" to selected })
         showPage()
