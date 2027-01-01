@@ -70,8 +70,13 @@ internal class PrepareQueueFiles(private val directory: File, private val gson: 
         } catch (error: IllegalStateException) {
             return damaged(error)
         }
-        val at = runCatching { position.readText().decoded() }.getOrNull()
-        return tasks to (at?.takeIf { it.next in 0..tasks.size && it.deferred.all(tasks.indices::contains) } ?: PreparePosition())
+        return tasks to readPosition(tasks.size)
+    }
+
+    /** 进度读不出来，或者和名单对不上时，从头做 */
+    private fun readPosition(count: Int): PreparePosition {
+        val at = runCatching { position.readText().decoded() }.getOrNull() ?: return PreparePosition()
+        return if (at.next in 0..count && at.deferred.all { it in 0 until count }) at else PreparePosition()
     }
 
     private fun readTasks(json: JsonReader): List<PrepareTask> = buildList {
