@@ -908,12 +908,12 @@ struct BatchBar<Extra: View>: View {
         BatchLayout {
             BatchButton("接着放", symbol: "text.line.first.and.arrowtriangle.forward") { if app.playNext(songs) { onDone(songs) } }
             BatchButton("加入队列", symbol: "text.append") { if app.enqueue(songs) { onDone(songs) } }
-            if canFavorite { BatchButton("加入收藏", symbol: "heart") { app.favorite(songs) { onDone(songs) } } }
             BatchButton("加到歌单", symbol: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) { onDone(songs) } }
             BatchButton("下载歌曲", symbol: "arrow.down.circle") {
                 app.download(songs)
                 onDone(songs)
             }
+            if canFavorite { BatchButton("加入收藏", symbol: "heart") { app.favorite(songs) { onDone(songs) } } }
             BatchButton("预处理", symbol: "clock.badge.checkmark") { router.preparing = PrepareRequest(songs: songs) { onDone(songs) } }
             extra
             // 有几千首时只拿前两首看看有没有对得上的操作
