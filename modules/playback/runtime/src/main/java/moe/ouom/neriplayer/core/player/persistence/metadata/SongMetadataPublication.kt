@@ -96,8 +96,7 @@ internal class SongMetadataPublication(
     ): List<Boolean> {
         localRepo().recordLyricSyncStates(changes.map { it.second })
         val infoStored = changes.map { (originalSong, updatedSong) ->
-            !triggerSync || sameNameAndCover(originalSong, updatedSong) ||
-                repositories().onlineSongInfo?.remember(onlineCopyOf(originalSong, updatedSong)) != false
+            !triggerSync || rememberForOnlineCopy(originalSong, updatedSong)
         }
         changes.forEach { (originalSong, updatedSong) -> showInPlayer(originalSong, updatedSong, edited = triggerSync) }
 
@@ -119,16 +118,22 @@ internal class SongMetadataPublication(
         return infoStored.map { it && playlistsStored.isSuccess }
     }
 
-    /** 只补了歌词。下载的那一份没有改过的名字，不能拿它的空值盖掉在线版记着的 */
-    private fun sameNameAndCover(before: SongItem, after: SongItem): Boolean =
-        LocalSongSupport.isLocalSong(after, null) && before.customName == after.customName &&
-            before.customArtist == after.customArtist && before.customCoverUrl == after.customCoverUrl
-
-    /** 改的是下载好的那一份时，队列里的在线版也跟着变。它的名字和封面也要记住，否则重新打开平台歌单又是旧的 */
-    private fun onlineCopyOf(originalSong: SongItem, updatedSong: SongItem): SongItem {
-        if (!LocalSongSupport.isLocalSong(updatedSong, null)) return updatedSong
-        val online = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(originalSong) && !LocalSongSupport.isLocalSong(it, null) }
-        return online?.withInfoFrom(updatedSong) ?: updatedSong
+    /**
+     * 改的是下载好的那一份时，队列里的在线版也跟着变。它的名字和封面也要记住，否则重新打开平台歌单又是旧的。
+     * 下载的那一份本来就没改过的那几样不算还原，在线版自己改过的要留着
+     */
+    private suspend fun rememberForOnlineCopy(before: SongItem, after: SongItem): Boolean {
+        val info = repositories().onlineSongInfo ?: return true
+        if (!LocalSongSupport.isLocalSong(after, null)) return info.remember(after)
+        val online = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(before) && !LocalSongSupport.isLocalSong(it, null) } ?: return true
+        val known = info.refresh(online)
+        return info.remember(
+            online.copy(
+                customName = after.customName ?: known.customName.takeIf { before.customName == null },
+                customArtist = after.customArtist ?: known.customArtist.takeIf { before.customArtist == null },
+                customCoverUrl = after.customCoverUrl ?: known.customCoverUrl.takeIf { before.customCoverUrl == null }
+            )
+        )
     }
 
     /** 队列和正在播放的这首马上换成新的样子 */

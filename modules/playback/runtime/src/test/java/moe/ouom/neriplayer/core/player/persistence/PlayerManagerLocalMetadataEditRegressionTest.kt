@@ -889,6 +889,26 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     @Test
+    fun `what a download already has is remembered for the online copy when it is saved again`() = runTest {
+        val (online, file) = downloadAndOnlineCopy()
+        configurePlaybackStats()
+        val names = OnlineSongInfoStore(temporaryFolder.newFile(), backgroundScope)
+        `when`(repositories.onlineSongInfo).thenReturn(names)
+        names.remember(online.copy(customName = "My title"))
+        manager.publishCurrentQueue(listOf(online, file.copy(customArtist = "My artist")), 1)
+        manager.nowPlaying.publishCurrentSong(manager.currentPlaylist[1])
+        val saved = mutableListOf<Pair<String?, String?>>()
+        withSuccessfulAssetWrite {
+            for (artist in listOf("My artist", file.artist)) {
+                assertTrue(manager.updateSongCustomInfo(manager.currentPlaylist[1], null, null, artist, writeLocalMetadata = true))
+                saved += names.refresh(online).run { customName to customArtist }
+            }
+        }
+
+        assertEquals(listOf("My title" to "My artist", "My title" to null), saved)
+    }
+
+    @Test
     fun `a reused MediaStore row cannot redirect an edit to the playing file`() {
         val selected = localSong("/music/A.mp3").copy(mediaUri = "content://media/external/audio/media/7")
         val playing = selected.copy(id = 8L, localFilePath = "/music/B.mp3")
