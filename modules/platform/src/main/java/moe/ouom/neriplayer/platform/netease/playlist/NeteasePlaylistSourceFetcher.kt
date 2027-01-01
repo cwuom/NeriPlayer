@@ -465,16 +465,19 @@ private fun SongItem.filledFrom(known: SongItem): SongItem {
 
 /** 换了专辑时旧封面不再适用，只有没说换才补 */
 private fun SongItem.withAlbumFrom(known: SongItem): SongItem {
-    val isUnnamed = album == SongSourceTags.NETEASE
-    if (albumId != known.albumId && !(albumId == 0L && isUnnamed)) return this
+    if (namesOtherAlbumThan(known)) return this
     val cover = coverUrl ?: known.coverUrl
     return copy(
-        album = if (isUnnamed) known.album else album,
+        album = if (hasAlbumName()) album else known.album,
         albumId = known.albumId,
         coverUrl = cover,
         originalCoverUrl = cover
     )
 }
+
+private fun SongItem.hasAlbumName(): Boolean = album != SongSourceTags.NETEASE
+
+private fun SongItem.namesOtherAlbumThan(known: SongItem): Boolean = albumId != known.albumId && (albumId != 0L || hasAlbumName())
 
 private fun resolveNeteaseAlbumObject(track: JSONObject): JSONObject =
     track.optJSONObject("al") ?: track.optJSONObject("album") ?: JSONObject()
