@@ -118,6 +118,10 @@ add_neri_usb_host_test(
     exclusive/usb_streaming_sync_policy_test.cpp
 )
 add_neri_usb_host_test(
+    usb_implicit_feedback_source_test
+    exclusive/usb_implicit_feedback_source_test.cpp
+)
+add_neri_usb_host_test(
     usb_runtime_report_v2_test
     exclusive/usb_runtime_report_v2_test.cpp
 )
@@ -232,6 +236,14 @@ add_neri_usb_host_test(
 add_neri_usb_host_test(
     usb_explicit_feedback_runtime_test
     feedback/usb_explicit_feedback_runtime_test.cpp
+)
+add_neri_usb_host_test(
+    usb_implicit_feedback_meter_test
+    feedback/usb_implicit_feedback_meter_test.cpp
+)
+add_neri_usb_host_test(
+    usb_implicit_feedback_drift_test
+    feedback/usb_implicit_feedback_drift_test.cpp
 )
 
 add_test(

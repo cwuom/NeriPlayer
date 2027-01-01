@@ -98,10 +98,10 @@ bool feedbackClockCanStream(
 }
 
 neri::usb::UsbRuntimeFeedbackState runtimeFeedbackState(
-    bool explicitFeedbackEnabled,
+    bool feedbackSchedulerEnabled,
     const neri::usb::feedback::ExplicitFeedbackRuntimeSnapshot& snapshot
 ) {
-    if (!explicitFeedbackEnabled) {
+    if (!feedbackSchedulerEnabled) {
         return neri::usb::UsbRuntimeFeedbackState::Disabled;
     }
     if (snapshot.terminalFailure ||
@@ -193,12 +193,12 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         std::lock_guard<std::mutex> apiGuard(holder->apiLock);
         const std::string lastError = getErrorCopy(holder.get());
         const neri::usb::PcmPipelineSnapshot pcm = holder->player.pcmPipeline.snapshot();
-        const bool explicitFeedback = holder->device.explicitFeedbackEnabled;
+        const bool feedbackActive = holder->device.feedbackSchedulerEnabled;
         const neri::usb::feedback::FeedbackInTransferSetSnapshot feedbackTransfers =
             holder->transfer.feedbackInTransferSet.snapshot();
         const neri::usb::feedback::ExplicitFeedbackRuntimeSnapshot feedbackRuntime =
             holder->transfer.feedbackRuntime.snapshot();
-        const bool feedbackTerminalFailure = explicitFeedback &&
+        const bool feedbackTerminalFailure = feedbackActive &&
             feedbackRuntime.terminalFailure;
         const bool terminalFailure = holder->recovery.transportFailed.load() ||
             !holder->recovery.deviceOnline.load() || feedbackTerminalFailure;
@@ -220,18 +220,18 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         );
         const bool pipelineRealPcmReleased = playerPcmSource &&
             outputAfterZeroFill > pausedZeroFillBytes;
-        const bool stoppedFeedbackReusable = explicitFeedback &&
+        const bool stoppedFeedbackReusable = feedbackActive &&
             !feedbackRuntime.running &&
             feedbackRuntime.state ==
                 neri::usb::feedback::ExplicitFeedbackRuntimeState::Stopped &&
             feedbackRuntime.reusableAfterStop &&
             !feedbackRuntime.terminalFailure;
-        const bool feedbackReady = !explicitFeedback ||
+        const bool feedbackReady = !feedbackActive ||
             stoppedFeedbackReusable ||
             (feedbackRuntime.running &&
                 feedbackClockCanStream(feedbackRuntime.gate.clock.state) &&
                 !feedbackRuntime.terminalFailure);
-        const bool feedbackReusable = !explicitFeedback ||
+        const bool feedbackReusable = !feedbackActive ||
             ((stoppedFeedbackReusable ||
                 (feedbackRuntime.running &&
                     (feedbackRuntime.gate.clock.state ==
@@ -239,7 +239,7 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
                      feedbackRuntime.gate.clock.state ==
                         neri::usb::feedback::FeedbackClockState::Holdover))) &&
                 !terminalFailure);
-        const bool realPcmReleased = explicitFeedback
+        const bool realPcmReleased = feedbackActive
             ? playerPcmSource &&
                 (feedbackRuntime.realPcmReleased ||
                     (stoppedFeedbackReusable && pipelineRealPcmReleased))
@@ -279,69 +279,71 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
                 neri::usb::feedback::FeedbackClockFailureReason::AcquireTimeout ||
             feedbackRuntime.gate.clock.failureReason ==
                 neri::usb::feedback::FeedbackClockFailureReason::HoldoverTimeout;
-        v2Snapshot.feedbackMode = explicitFeedback
-            ? neri::usb::UsbRuntimeFeedbackMode::Explicit
-            : neri::usb::UsbRuntimeFeedbackMode::Disabled;
-        v2Snapshot.feedbackEndpointAddress = explicitFeedback
+        v2Snapshot.feedbackMode = !feedbackActive
+            ? neri::usb::UsbRuntimeFeedbackMode::Disabled
+            : holder->device.implicitFeedback.valid()
+                ? neri::usb::UsbRuntimeFeedbackMode::Implicit
+                : neri::usb::UsbRuntimeFeedbackMode::Explicit;
+        v2Snapshot.feedbackEndpointAddress = feedbackActive
             ? static_cast<int>(holder->device.feedbackEndpoint)
             : 0;
         v2Snapshot.feedbackState = runtimeFeedbackState(
-            explicitFeedback,
+            feedbackActive,
             feedbackRuntime
         );
-        v2Snapshot.feedbackPayloadBytes = explicitFeedback
+        v2Snapshot.feedbackPayloadBytes = feedbackActive
             ? static_cast<int>(
                 holder->device.feedbackTimingProfile.decodeProfile.payloadBytesExpected
             )
             : 0;
-        v2Snapshot.feedbackExpectedPeriodUs = explicitFeedback
+        v2Snapshot.feedbackExpectedPeriodUs = feedbackActive
             ? feedbackExpectedPeriodUs
             : 0;
-        v2Snapshot.feedbackRawValue = explicitFeedback &&
+        v2Snapshot.feedbackRawValue = feedbackActive &&
                 feedbackRuntime.validPackets > 0
             ? std::to_string(feedbackRuntime.lastRawValue)
             : "none";
-        v2Snapshot.feedbackRateQ32 = explicitFeedback
+        v2Snapshot.feedbackRateQ32 = feedbackActive
             ? trustedFeedbackRateQ32
             : 0;
-        v2Snapshot.feedbackRateHz = explicitFeedback
+        v2Snapshot.feedbackRateHz = feedbackActive
             ? neri::usb::feedback::feedbackRateHz(
                 trustedFeedbackRateQ32,
                 static_cast<uint32_t>(std::max(0, holder->transfer.intervalsPerSecond))
             )
             : 0.0;
-        v2Snapshot.feedbackRatePpm = explicitFeedback
+        v2Snapshot.feedbackRatePpm = feedbackActive
             ? signedFeedbackRatePpm(
                 trustedFeedbackRateQ32,
                 holder->transfer.feedbackNominalRateQ32
             )
             : 0;
-        v2Snapshot.feedbackValidSamples = explicitFeedback
+        v2Snapshot.feedbackValidSamples = feedbackActive
             ? reportCounter(feedbackRuntime.validPackets)
             : 0;
-        v2Snapshot.feedbackInvalidSamples = explicitFeedback
+        v2Snapshot.feedbackInvalidSamples = feedbackActive
             ? reportCounter(feedbackRuntime.invalidPackets)
             : 0;
-        v2Snapshot.feedbackOutliers = explicitFeedback
+        v2Snapshot.feedbackOutliers = feedbackActive
             ? reportCounter(saturatedCounterSum(
                 feedbackRuntime.estimator.hardRangeRejects,
                 feedbackRuntime.estimator.localOutliers
             ))
             : 0;
-        v2Snapshot.feedbackTimeouts = explicitFeedback && feedbackTimedOut ? 1 : 0;
-        v2Snapshot.feedbackLockCount = explicitFeedback
+        v2Snapshot.feedbackTimeouts = feedbackActive && feedbackTimedOut ? 1 : 0;
+        v2Snapshot.feedbackLockCount = feedbackActive
             ? reportCounter(feedbackRuntime.gate.clock.lockCount)
             : 0;
-        v2Snapshot.feedbackRelockCount = explicitFeedback
+        v2Snapshot.feedbackRelockCount = feedbackActive
             ? reportCounter(feedbackRuntime.gate.clock.relockCount)
             : 0;
-        v2Snapshot.feedbackHoldoverCount = explicitFeedback
+        v2Snapshot.feedbackHoldoverCount = feedbackActive
             ? reportCounter(feedbackRuntime.gate.clock.holdoverCount)
             : 0;
-        uint64_t feedbackHoldoverTotalNs = explicitFeedback
+        uint64_t feedbackHoldoverTotalNs = feedbackActive
             ? feedbackRuntime.gate.clock.holdoverTotalNs
             : 0;
-        const bool feedbackHoldoverActive = explicitFeedback &&
+        const bool feedbackHoldoverActive = feedbackActive &&
             feedbackRuntime.running &&
             !feedbackRuntime.terminalFailure &&
             (feedbackRuntime.gate.clock.state ==
@@ -359,30 +361,30 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
                 )
             );
         }
-        v2Snapshot.feedbackHoldoverTotalMs = explicitFeedback
+        v2Snapshot.feedbackHoldoverTotalMs = feedbackActive
             ? reportCounter(feedbackHoldoverTotalNs / UINT64_C(1000000))
             : 0;
-        v2Snapshot.feedbackLongGapReacquisitions = explicitFeedback
+        v2Snapshot.feedbackLongGapReacquisitions = feedbackActive
             ? reportCounter(feedbackRuntime.longGapReacquisitions)
             : 0;
-        v2Snapshot.feedbackLastAgeMs = explicitFeedback
+        v2Snapshot.feedbackLastAgeMs = feedbackActive
             ? feedbackLastAgeMs
             : 0;
-        v2Snapshot.feedbackClockFailure = explicitFeedback
+        v2Snapshot.feedbackClockFailure = feedbackActive
             ? neri::usb::feedback::feedbackClockFailureReasonName(
                 feedbackRuntime.gate.clock.failureReason
             )
             : "none";
-        v2Snapshot.feedbackInFlight = explicitFeedback
+        v2Snapshot.feedbackInFlight = feedbackActive
             ? static_cast<int>(feedbackTransfers.inFlight)
             : 0;
-        v2Snapshot.feedbackTransferErrors = explicitFeedback
+        v2Snapshot.feedbackTransferErrors = feedbackActive
             ? reportCounter(saturatedCounterSum(
                 feedbackTransfers.transferErrors,
                 feedbackTransfers.cancelErrors
             ))
             : 0;
-        v2Snapshot.feedbackPacketErrors = explicitFeedback
+        v2Snapshot.feedbackPacketErrors = feedbackActive
             ? reportCounter(saturatedCounterSum(
                 feedbackTransfers.packetErrors,
                 feedbackTransfers.invalidLengths

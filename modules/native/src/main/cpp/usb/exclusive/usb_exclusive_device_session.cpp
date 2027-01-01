@@ -511,6 +511,42 @@ int setStreamingAlternateLocked(
     );
 }
 
+void applyFeedbackSelection(UsbDeviceState* device, const StreamingAltSelection& selection) {
+    device->feedbackSchedulerEnabled = selection.feedbackSchedulerEnabled;
+    device->feedbackEndpoint = selection.feedbackEndpoint;
+    device->feedbackEndpointMaxPacketBytes = selection.feedbackEndpointMaxPacketBytes;
+    device->feedbackEndpointInterval = selection.feedbackEndpointInterval;
+    device->feedbackTimingProfile = selection.feedbackTimingProfile;
+    device->implicitFeedback = selection.implicitFeedback;
+}
+
+/** 隐式反馈的录音接口只在播放期间打开；没有使用隐式反馈时什么都不做 */
+int setImplicitFeedbackAlternateLocked(UsbExclusiveHandle* handle, bool active) {
+    const neri::usb::ImplicitFeedbackSource& source = handle->device.implicitFeedback;
+    // 打开时总是重新下发：上次关闭失败的话，标记对应的可能是旧的备用设置
+    if (!source.valid() || (!active && !handle->device.implicitFeedbackAlternateActive)) {
+        return LIBUSB_SUCCESS;
+    }
+    const int alternateSetting = active ? source.alternateSetting : 0;
+    const int rc = libusb_set_interface_alt_setting(
+        handle->device.devh,
+        source.interfaceNumber,
+        alternateSetting
+    );
+    LOGI(
+        "implicit feedback alternate: iface=%d alt=%d rc=%s",
+        source.interfaceNumber,
+        alternateSetting,
+        libusbErrName(rc)
+    );
+    if (rc == LIBUSB_SUCCESS) {
+        handle->device.implicitFeedbackAlternateActive = active;
+    } else if (rc == LIBUSB_ERROR_NO_DEVICE) {
+        requestNoDeviceStop(handle);
+    }
+    return rc;
+}
+
 bool parkStreamingAlternate(
     UsbExclusiveHandle* handle,
     const char* operation
@@ -525,14 +561,21 @@ bool parkStreamingAlternate(
             handle->device.alternateSetting
         )) {
         handle->device.streamingAlternateActive = false;
+        handle->device.implicitFeedbackAlternateActive = false;
         handle->device.streamingAlternateStatus =
             std::string(operation != nullptr ? operation : "park") + ":skipped_offline";
         return true;
     }
-    if (!handle->device.streamingAlternateActive) {
+    if (!handle->device.streamingAlternateActive && !handle->device.implicitFeedbackAlternateActive) {
         return true;
     }
     std::lock_guard<std::mutex> transitionGuard(g_usbInterfaceTransitionLock);
+    if (setImplicitFeedbackAlternateLocked(handle, false) == LIBUSB_ERROR_NO_DEVICE) {
+        return false;
+    }
+    if (!handle->device.streamingAlternateActive) {
+        return true;
+    }
     const int rc = setStreamingAlternateLocked(handle, 0, operation);
     return rc != LIBUSB_ERROR_NO_DEVICE;
 }
@@ -614,6 +657,7 @@ bool activateStreamingAlternate(
     // 重新激活可能改变时钟，上次打开时的回读不能作为本次传输的依据
     handle->device.negotiatedSampleRate = 0;
     handle->device.sampleRateControlStatus = "activation_unverified";
+    setImplicitFeedbackAlternateLocked(handle, false);
     if (handle->device.streamingAlternateActive) {
         const int idleRc = setStreamingAlternateLocked(
             handle,
@@ -650,6 +694,17 @@ bool activateStreamingAlternate(
             }
             return false;
         }
+    }
+    const int implicitFeedbackRc = setImplicitFeedbackAlternateLocked(handle, true);
+    if (implicitFeedbackRc != LIBUSB_SUCCESS) {
+        if (handle->recovery.deviceOnline.load()) {
+            setStreamingAlternateLocked(handle, 0, "implicit_feedback_rollback");
+        }
+        if (error != nullptr) {
+            *error = std::string("implicit_feedback_transfer_failed:set_alt:") +
+                libusbErrName(implicitFeedbackRc);
+        }
+        return false;
     }
     handle->device.streamingAlternateStatus = "stream_start:ready";
     if (error != nullptr) {
@@ -836,11 +891,7 @@ bool reconfigureOpenedPlayerPcmOutput(
     handle->device.outEndpoint = selection.outEndpoint;
     handle->device.endpointMaxPacketBytes = selection.endpointMaxPacketBytes;
     handle->device.endpointInterval = selection.endpointInterval;
-    handle->device.explicitFeedbackEnabled = selection.explicitFeedbackEnabled;
-    handle->device.feedbackEndpoint = selection.feedbackEndpoint;
-    handle->device.feedbackEndpointMaxPacketBytes = selection.feedbackEndpointMaxPacketBytes;
-    handle->device.feedbackEndpointInterval = selection.feedbackEndpointInterval;
-    handle->device.feedbackTimingProfile = selection.feedbackTimingProfile;
+    applyFeedbackSelection(&handle->device, selection);
     handle->device.uacVersion = selection.uacVersion;
     handle->device.uacClockSourceId = selection.uac2.clockSourceId;
     handle->device.uac1Format = selection.uac1.format;
@@ -971,6 +1022,9 @@ void finishClosedUsbResources(UsbExclusiveHandle* handle) {
                 return entry.interfaceNumber == handle->device.audioStreamingInterface;
             }
         );
+        if (streamingInterfaceClaimed) {
+            setImplicitFeedbackAlternateLocked(handle, false);
+        }
         if (streamingInterfaceClaimed && handle->device.alternateSetting > 0) {
             const int idleAltRc = setStreamingAlternateLocked(
                 handle,
@@ -991,6 +1045,7 @@ void finishClosedUsbResources(UsbExclusiveHandle* handle) {
     } else if (handle->device.devh != nullptr) {
         LOGW("skip interface ioctls after physical USB detach");
         handle->device.streamingAlternateActive = false;
+        handle->device.implicitFeedbackAlternateActive = false;
         handle->device.streamingAlternateStatus = "close:detached";
         handle->device.claimedAudioInterfaces.clear();
         releaseFeatureUnits(handle, false);
@@ -1170,12 +1225,7 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         handle->device.outEndpoint = selection.outEndpoint;
         handle->device.endpointMaxPacketBytes = selection.endpointMaxPacketBytes;
         handle->device.endpointInterval = selection.endpointInterval;
-        handle->device.explicitFeedbackEnabled = selection.explicitFeedbackEnabled;
-        handle->device.feedbackEndpoint = selection.feedbackEndpoint;
-        handle->device.feedbackEndpointMaxPacketBytes =
-            selection.feedbackEndpointMaxPacketBytes;
-        handle->device.feedbackEndpointInterval = selection.feedbackEndpointInterval;
-        handle->device.feedbackTimingProfile = selection.feedbackTimingProfile;
+        applyFeedbackSelection(&handle->device, selection);
         handle->device.uacVersion = selection.uacVersion;
         handle->device.subslotBytes = selection.uacVersion == 1
             ? selection.uac1.format.subslotBytes
