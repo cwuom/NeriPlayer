@@ -14,11 +14,12 @@ internal class BiliImportSource(private val client: BiliClient) {
     suspend fun favorite(mediaId: Long): RemoteImportPlaylist? {
         // 只用来起名字，拿不到也照样导入
         val folder = runCatchingNonCancellation { client.getFavFolderInfo(mediaId) }.getOrNull()
-        val entries = client.getAllFavFolderItems(mediaId).mapNotNull { it.toImportEntry() }
+        val firstPage = client.getFavFolderContents(mediaId)
+        val entries = client.getAllFavFolderItemsResult(mediaId, firstPage).items.mapNotNull { it.toImportEntry() }
         return RemoteImportPlaylist(
             name = folder?.title.orEmpty(),
             entries = entries,
-            declaredCount = maxOf(folder?.count ?: 0, entries.size)
+            declaredCount = maxOf(folder?.count ?: 0, firstPage.info.count, entries.size)
         )
     }
 }
