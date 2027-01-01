@@ -252,6 +252,9 @@ internal fun AppDebugTabContent(
         onOpenUsbExclusiveDebug = {
             navController.navigate(Destinations.DebugUsbExclusive.route)
         },
+        onOpenSpatialAudioDebug = {
+            navController.navigate(Destinations.DebugSpatialAudio.route)
+        },
         onOpenYouTubeDebug = {
             navController.navigate(Destinations.DebugYouTube.route)
         },

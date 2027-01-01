@@ -19,6 +19,13 @@ import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
 import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
+import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
+import moe.ouom.neriplayer.core.player.spatial.probe.ProbedRenderer
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeed
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeedTest
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialStep
+import moe.ouom.neriplayer.core.player.spatial.probe.SurroundProbe
+import moe.ouom.neriplayer.core.player.spatial.probe.VocalWay
 import moe.ouom.neriplayer.core.player.spatial.sink.NativeSurroundRenderer
 import moe.ouom.neriplayer.core.player.spatial.sink.SpatialSinkHost
 import java.io.File
@@ -32,18 +39,23 @@ object SpatialAudio {
     private class Parts(context: Context) {
         val output = SpatialOutput.of(context)
         val store = SpatialMapStore(File(context.noBackupFilesDir, DIRECTORY))
-        val playback = SpatialPlayback(store, output, placementReader(), PlayerManagerSpatialPort::allowed, NativeSurroundRenderer::create)
+        val playback = SpatialPlayback(store, output, placementReader(), PlayerManagerSpatialPort::allowed) { map, format ->
+            NativeSurroundRenderer.create(map, format)?.let { ProbedRenderer(it, format, probe) }
+        }
+        val listener = object : SongListener {
+            private val decoder = TrackAudioDecoder(context)
+            override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R? =
+                decoder.decode(audio, consumer, mayContinue)
+        }
         val preparer = SpatialPreparer(
             store = store,
             openVocals = { openVocals(context) },
-            listener = object : SongListener {
-                private val decoder = TrackAudioDecoder(context)
-                override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R? =
-                    decoder.decode(audio, consumer, mayContinue)
-            },
+            listener = listener,
             dispatcher = AppLocalInsightPort.analysisDispatcher
         )
     }
+
+    internal val probe = SurroundProbe()
 
     private val parts by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { Parts(PlayerDependencies.applicationContext) }
 
@@ -67,6 +79,33 @@ object SpatialAudio {
     internal val store: SpatialMapStore get() = parts.store
     internal val preparer: SpatialPreparer get() = parts.preparer
 
+    internal fun statusWith(song: SpatialSongState, stored: SpatialUsage) = SpatialAudioStatus(
+        supported = parts.output.supported,
+        ready = parts.output.ready,
+        allowed = PlayerManagerSpatialPort.allowed(),
+        refused = parts.playback.refused,
+        song = song,
+        playing = probe.playing,
+        storedSongs = stored.songs,
+        storedBytes = stored.bytes,
+        system = parts.output.describe()
+    )
+
+    /** 处理器上从一个线程试到这台手机建议的上限，再试现在用的加速芯片 */
+    internal suspend fun measure(audio: TrackAudio, report: (SpatialSpeed) -> Unit) {
+        val most = adviseKaraoke(readKaraokeDeviceProfile(PlayerDependencies.applicationContext)).maxThreads
+        val ways = Karaoke.controllerOrNull()?.backgroundChoices().orEmpty().flatMap { model ->
+            if (model.accelerated != null) listOf(model.way(SpatialStep.ACCELERATOR, threads = 1))
+            else listOf(1, 2, 4).filter { it <= most }.map { model.way(SpatialStep.PROCESSOR, it) }
+        }
+        SpatialSpeedTest(parts.listener, AppLocalInsightPort.analysisDispatcher, ::NativeSpatialMapBuilder).run(audio, ways, report)
+    }
+
+    private fun KaraokeModelSpec.way(step: SpatialStep, threads: Int) = VocalWay(step, threads, id) {
+        val vocals = BackgroundVocals(this, shouldYield = { busyWithPlayback() }) { KaraokeRuntime.openForBackground(it, threads) }
+        OpenVocals(vocals, vocals::close)
+    }
+
     private fun placementReader(): Executor = Executors.newSingleThreadExecutor { task ->
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
@@ -75,7 +114,9 @@ object SpatialAudio {
     }
 
     private suspend fun openVocals(context: Context): OpenVocals? {
-        val model = Karaoke.controllerOrNull()?.backgroundModel() ?: return null
+        val karaoke = Karaoke.controllerOrNull() ?: return null
+        if (context.isOnFreeNetwork()) karaoke.addLightModel()
+        val model = karaoke.backgroundModel() ?: return null
         val threads = adviseKaraoke(readKaraokeDeviceProfile(context)).balanced.threads
         val vocals = BackgroundVocals(model, shouldYield = { model.busyWithPlayback() }) { KaraokeRuntime.openForBackground(it, threads) }
         return OpenVocals(vocals, vocals::close)

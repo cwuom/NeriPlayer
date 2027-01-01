@@ -30,6 +30,9 @@ internal interface SpatialOutput {
 
     fun canPlay(format: PcmFormat): Boolean
 
+    /** 系统原样的回答，只给调试页看 */
+    fun describe(): String = "none"
+
     companion object {
         /** Android 12L 之前的系统没有这个功能 */
         fun of(context: Context): SpatialOutput {
@@ -64,13 +67,18 @@ private class SystemSpatialOutput(private val spatializer: Spatializer) : Spatia
     }
 
     override fun canPlay(format: PcmFormat): Boolean = ready && deviceSignal("spatial format") {
-        val surround = AudioFormat.Builder()
-            .setEncoding(format.encoding)
-            .setSampleRate(format.sampleRate)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_5POINT1)
-            .build()
-        spatializer.canBeSpatialized(music, surround)
+        spatializer.canBeSpatialized(music, formatOf(format.encoding, format.sampleRate, AudioFormat.CHANNEL_OUT_5POINT1))
     } == true
+
+    override fun describe(): String = deviceSignal("spatializer details") {
+        val tracker = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) spatializer.isHeadTrackerAvailable.toString() else "unknown"
+        val formats = listOf(44_100, 48_000).flatMap { rate -> listOf("5.1" to AudioFormat.CHANNEL_OUT_5POINT1, "2.0" to AudioFormat.CHANNEL_OUT_STEREO).map { Triple(it.first, it.second, rate) } }
+            .joinToString(" ") { (name, mask, rate) -> "$name@$rate=${spatializer.canBeSpatialized(music, formatOf(AudioFormat.ENCODING_PCM_16BIT, rate, mask))}" }
+        "level=${spatializer.immersiveAudioLevel} available=${spatializer.isAvailable} enabled=${spatializer.isEnabled} headTracker=$tracker $formats"
+    } ?: "failed"
+
+    private fun formatOf(encoding: Int, sampleRate: Int, channelMask: Int): AudioFormat =
+        AudioFormat.Builder().setEncoding(encoding).setSampleRate(sampleRate).setChannelMask(channelMask).build()
 
     override fun onSpatializerAvailableChanged(spat: Spatializer, available: Boolean) = refresh()
 

@@ -25,8 +25,11 @@ internal class SpatialPlayback(
     @Volatile
     private var refusedConnection = NONE
 
+    /** 这次接上的耳机，系统说能放却打不开 */
+    val refused: Boolean get() = refusedConnection == output.disconnections
+
     override val wanted: Boolean
-        get() = output.ready && refusedConnection != output.disconnections && allowed()
+        get() = output.ready && !refused && allowed()
 
     override fun onRefused() {
         refusedConnection = output.disconnections

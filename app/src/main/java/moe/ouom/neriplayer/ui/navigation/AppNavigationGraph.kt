@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.ui.screen.debug.ListenTogetherDebugScreen
 import moe.ouom.neriplayer.ui.screen.debug.LogListScreen
 import moe.ouom.neriplayer.ui.screen.debug.NeteaseApiProbeScreen
 import moe.ouom.neriplayer.ui.screen.debug.SearchApiProbeScreen
+import moe.ouom.neriplayer.ui.screen.debug.SpatialAudioDebugScreen
 import moe.ouom.neriplayer.ui.screen.debug.UsbExclusiveDebugScreen
 import moe.ouom.neriplayer.ui.screen.debug.YouTubeApiProbeScreen
 import moe.ouom.neriplayer.ui.viewmodel.debug.LogViewerScreen
@@ -385,6 +386,26 @@ private fun NavGraphBuilder.registerDebugToolRoutes(
     ) {
         renderScene(Destinations.DebugUsbExclusive.route) {
             UsbExclusiveDebugScreen()
+        }
+    }
+
+    composable(
+        route = Destinations.DebugSpatialAudio.route,
+        enterTransition = {
+            debugNavigationEnterTransition(coherentFeedbackEnabled)
+        },
+        exitTransition = {
+            debugNavigationExitTransition(coherentFeedbackEnabled)
+        },
+        popEnterTransition = {
+            debugNavigationEnterTransition(coherentFeedbackEnabled)
+        },
+        popExitTransition = {
+            debugNavigationExitTransition(coherentFeedbackEnabled)
+        }
+    ) {
+        renderScene(Destinations.DebugSpatialAudio.route) {
+            SpatialAudioDebugScreen()
         }
     }
 

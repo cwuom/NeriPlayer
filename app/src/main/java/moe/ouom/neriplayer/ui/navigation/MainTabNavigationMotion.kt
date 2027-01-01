@@ -48,6 +48,7 @@ private val DEBUG_NAVIGATION_DEPTH_BY_ROUTE = mapOf(
     Destinations.Debug.route to 0,
     Destinations.DebugListenTogether.route to 1,
     Destinations.DebugUsbExclusive.route to 1,
+    Destinations.DebugSpatialAudio.route to 1,
     Destinations.DebugYouTube.route to 1,
     Destinations.DebugBili.route to 1,
     Destinations.DebugNetease.route to 1,
