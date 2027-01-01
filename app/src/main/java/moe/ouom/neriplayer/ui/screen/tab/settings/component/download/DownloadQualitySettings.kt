@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualit
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.ModQualityRows
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.QualityOptionsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal const val DOWNLOAD_QUALITY_FOLLOW_PLAYBACK_CARD_TEST_TAG =
@@ -65,26 +67,55 @@ internal fun SettingsDownloadQualityContent() {
     }
 
     Column(Modifier.fillMaxWidth().testTag(DOWNLOAD_QUALITY_FOLLOW_PLAYBACK_CARD_TEST_TAG)) {
-        AutoSettingSpecSwitchItem(
-            setting = followPlaybackSetting,
-            checked = followPlaybackQuality,
-            onCheckedChange = { followsPlaybackQuality ->
-                scope.launch {
-                    setDownloadFollowPlaybackAudioQuality(
-                        context = context,
-                        followsPlaybackQuality = followsPlaybackQuality
-                    )
+        AskDownloadQualitySwitch {
+            AutoSettingSpecSwitchItem(
+                setting = followPlaybackSetting,
+                checked = followPlaybackQuality,
+                onCheckedChange = { followsPlaybackQuality ->
+                    scope.launch {
+                        setDownloadFollowPlaybackAudioQuality(
+                            context = context,
+                            followsPlaybackQuality = followsPlaybackQuality
+                        )
+                    }
                 }
-            }
-        )
+            )
 
-        LazyAnimatedVisibility(visible = !followPlaybackQuality) {
-            Column(Modifier.testTag(DOWNLOAD_QUALITY_PLATFORM_OPTIONS_TEST_TAG)) {
-                DownloadQualityRows()
-                ModQualityRows(ModQualityUse.Download)
+            LazyAnimatedVisibility(visible = !followPlaybackQuality) {
+                Column(Modifier.testTag(DOWNLOAD_QUALITY_PLATFORM_OPTIONS_TEST_TAG)) {
+                    DownloadQualityRows()
+                    ModQualityRows(ModQualityUse.Download)
+                }
             }
         }
     }
+}
+
+/** 下载前会问音质时，[storedQuality] 那几行用不上，收起来 */
+@Composable
+private fun AskDownloadQualitySwitch(storedQuality: @Composable () -> Unit) {
+    val setting = AutoSettingsSchema.download.downloadAskAudioQuality
+    val repository = rememberAutoSettingSpecRepository()
+    val scope = rememberStorageSafeScope()
+    val asks by remember(repository) { repository.flow(setting) }.collectAsState(initial = null)
+    AutoSettingSpecSwitchItem(
+        setting = setting,
+        checked = asks == true,
+        onCheckedChange = { ask -> scope.launch { repository.set(setting, ask) } },
+        modifier = storedQualityHighlight(hidden = asks == true)
+    )
+    // 刚读到设置时直接就位，只有用户拨开关才有动画
+    key(asks != null) {
+        LazyAnimatedVisibility(visible = asks != true) { Column { storedQuality() } }
+    }
+}
+
+/** 从搜索找过来时，收起来的那几项落到开关上 */
+@Composable
+private fun storedQualityHighlight(hidden: Boolean): Modifier = if (hidden) {
+    Modifier.settingsHighlightTarget("setting:${AutoSettingsSchema.download.downloadFollowPlaybackAudioQuality.key}")
+} else {
+    Modifier
 }
 
 /** The level to download each platform in, for people who do not want the one they listen in. */

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityRequest
 import android.content.Context
 import android.content.res.Resources
 import androidx.compose.material3.SnackbarHostState
@@ -66,9 +67,14 @@ internal data class AppSceneTheme(
 internal data class AppGlobalDialogs(
     val trafficRiskRequest: TrafficRiskDownloadRequest?,
     val onTrafficRiskRequestHandled: () -> Unit,
+    val downloadQualityRequest: DownloadQualityRequest?,
     val usbBackgroundPrompt: UsbBackgroundPermissionPromptState,
     val canShow: Boolean
-)
+) {
+    /** 现在该显示的音质选择，流量提醒开着时先等它 */
+    val shownDownloadQualityRequest: DownloadQualityRequest?
+        get() = downloadQualityRequest.takeIf { canShow && trafficRiskRequest == null }
+}
 
 /** 启动时同步读到的快照，只用作首帧和设置页的初值 */
 @Immutable

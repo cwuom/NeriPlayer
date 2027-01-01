@@ -352,8 +352,11 @@ internal class DownloadExecution(
             song = song,
             attemptId = effectiveAttemptId
         )
+        // 前面读出请求以后，用户还可能改选音质，开始传输时以存下来的为准
+        val storedQuality = DownloadExecutionRoomStore.read(appContext, operationId)?.downloadAudioQuality
         return DownloadOperationAdmission.Accepted(
-            persistedRequest, effectiveAttemptId, admittedPreserveStaging, admittedRequestGeneration
+            persistedRequest.copy(downloadAudioQuality = storedQuality ?: persistedRequest.downloadAudioQuality),
+            effectiveAttemptId, admittedPreserveStaging, admittedRequestGeneration
         )
     }
 

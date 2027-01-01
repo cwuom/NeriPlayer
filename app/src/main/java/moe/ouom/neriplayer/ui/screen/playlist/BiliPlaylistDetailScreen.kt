@@ -50,6 +50,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberPlaylistSongSearch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberLocatedLyric
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.playlistLyricStatus
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.ScrollToLocatedLyric
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.*
@@ -286,15 +290,18 @@ fun BiliPlaylistDetailScreen(
         selectedParts = emptySet()
     }
 
-    val displayedVideos = rememberPlaylistSearchResults(
-        query = searchQuery,
-        items = ui.videos,
+    val located = rememberLocatedLyric("bili", playlist.mediaId)
+    val songSearch = rememberPlaylistSongSearch(
+        searchQuery, ui.videos, showSearch, offlineMode, located,
+        complete = !ui.loading && !ui.hasMore, songOf = { it.toSongItem() },
         tokens = { video ->
             val saved = video.toSongItem()
             listOf(video.title, video.uploader, video.bvid, video.id.toString(), saved.customName, saved.customArtist)
         },
-        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery), extra = savedSongInfo
+        extra = savedSongInfo
     )
+    val displayedVideos = songSearch.items
+    ScrollToLocatedLyric(located, displayedVideos, listState, { it.toSongItem() }) { resolvePlaylistSongItemIndex(it) }
 
     fun selectedPartSongs(): List<SongItem> = partsInfo?.let { info ->
         val cover = displayedVideos.find { it.bvid == info.bvid }?.coverUrl.orEmpty()
@@ -490,7 +497,7 @@ fun BiliPlaylistDetailScreen(
                     AutoScrollToLastPlayedOnce(
                         listState, rememberBiliJumpTarget(allSongItems, ui.videos.firstOrNull()?.uploader, lastPlayed, ui.hasMore), allSongItems,
                         itemsBefore = 2, scrollKey = playlist.mediaId,
-                        searching = searchQuery.isNotBlank(), refreshing = ui.loading || !arranged.settled
+                        searching = searchQuery.isNotBlank(), locating = located != null, refreshing = ui.loading || !arranged.settled
                     )
 
                     PlaylistModernVisualColorsProvider(
@@ -674,10 +681,12 @@ fun BiliPlaylistDetailScreen(
                                             onAddToQueueEnd = { PlayerManager.addToQueueEnd(songItem) },
                                             snackbarHostState = snackbarHostState,
                                             offlineMode = offlineMode,
-                                            hint = lastPlayed?.hintFor(songItem.stableKey())
+                                            hint = lastPlayed?.hintFor(songItem.stableKey()),
+                                            lyric = songSearch.lyricOf(songItem)
                                         )
                                     }
                                 }
+                                playlistLyricStatus(songSearch, displayHeaderCoverUrl, offlineMode)
                                 if (
                                     (playlist.kind == BiliPlaylistKind.COLLECTION ||
                                         playlist.kind == BiliPlaylistKind.SERIES) &&

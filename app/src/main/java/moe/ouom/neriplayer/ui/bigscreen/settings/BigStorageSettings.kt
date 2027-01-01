@@ -59,11 +59,14 @@ internal fun BigStorageRows() {
     BigSpecSwitch(AutoSettingsSchema.download.downloadMetadataPostProcessingEnabled)
 }
 
-/** 下载音质不跟着播放走的时候，才分平台来选 */
+/** 下载前会问音质时，下面几项都用不上；下载音质不跟着播放走的时候，才分平台来选 */
 @Composable
 private fun BigDownloadQualityRows() {
     val repo = AppContainer.settingsRepo
     val schema = AutoSettingsSchema.download
+    val asks by remember(repo) { repo.settingFlow(schema.downloadAskAudioQuality) }.collectAsStateWithLifecycle(initialValue = false)
+    BigSpecSwitch(schema.downloadAskAudioQuality)
+    if (asks) return
     val follow by remember(repo) { repo.settingFlow(schema.downloadFollowPlaybackAudioQuality) }.collectAsStateWithLifecycle(initialValue = true)
     BigSpecSwitch(schema.downloadFollowPlaybackAudioQuality)
     if (follow) return

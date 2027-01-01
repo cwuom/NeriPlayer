@@ -14,10 +14,12 @@ import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
 import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
+import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LocalLyricPlaceOpener
+import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.after
 
 /**
  * 媒体库的分页。点开条目前先停在它那一页：平台和收藏页共用回调，宿主按选中的标签分辨来源，返回时也回到这一页。
- * 走回调的入口自己调用 [content] 给的 `stay`；本地的专辑、文件夹和模组的歌单从 CompositionLocal 打开，在这里统一加上。
+ * 走回调的入口自己调用 [content] 给的 `stay`；本地的专辑、文件夹、模组的歌单和歌词结果所在的歌单从 CompositionLocal 打开，在这里统一加上。
  */
 @Composable
 internal fun LibraryPager(
@@ -30,6 +32,7 @@ internal fun LibraryPager(
     val browser = LocalLocalLibraryBrowser.current
     val openModPlaylist = LocalModPlaylistOpener.current
     val podcasts = LocalPodcastOpener.current
+    val openLyricPlace = LocalLyricPlaceOpener.current
     MiniPlayerRevealOnPageChange { pagerState.currentPage }
     HorizontalPager(pagerState, modifier.fillMaxSize()) { page ->
         val currentStay by rememberUpdatedState { tabOrder.stay(page, pagerState, onTabChange) }
@@ -37,7 +40,8 @@ internal fun LibraryPager(
         CompositionLocalProvider(
             LocalLocalLibraryBrowser provides remember(browser) { browser?.after(stay) },
             LocalModPlaylistOpener provides remember(openModPlaylist) { openModPlaylist?.let { open -> { stay(); open(it) } } },
-            LocalPodcastOpener provides remember(podcasts) { podcasts?.after(stay) }
+            LocalPodcastOpener provides remember(podcasts) { podcasts?.after(stay) },
+            LocalLyricPlaceOpener provides remember(openLyricPlace) { openLyricPlace?.after(stay) }
         ) {
             content(tabOrder.tabs[page], stay)
         }

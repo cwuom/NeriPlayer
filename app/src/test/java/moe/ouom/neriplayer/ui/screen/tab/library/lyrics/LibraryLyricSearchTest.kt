@@ -190,6 +190,24 @@ class LibraryLyricSearchTest {
         assertEquals(emptyList<String>(), names())
     }
 
+    @Test
+    fun `an online answer is merged by look in the library and by song in a playlist`() = runTest {
+        cached = listOf(hit(1L, "纸船"))
+        answer = OnlineLyricResult(listOf(hit(1L, "纸船"), hit(2L, "纸船")))
+        suspend fun find(everyVersion: Boolean): List<Long> {
+            search.clear()
+            search.askOnline()
+            val searching = launch { search.search("纸船漂过", sources(everyVersion = everyVersion)) { false } }
+            advanceTimeBy(1_000L)
+            search.askOnline()
+            searching.join()
+            return search.view.hits.map { it.song.id }
+        }
+
+        assertEquals(listOf(1L), find(everyVersion = false))
+        assertEquals(listOf(1L, 2L), find(everyVersion = true))
+    }
+
     private fun TestScope.start(
         words: String,
         online: Boolean = true,
@@ -197,15 +215,16 @@ class LibraryLyricSearchTest {
         otherMatches: suspend () -> Boolean = { false }
     ): Job = launch { search.search(words, sources(online, asksItself), otherMatches) }
 
-    private fun sources(online: Boolean = true, asksItself: Boolean = true) = LyricSearchSources(
+    private fun sources(online: Boolean = true, asksItself: Boolean = true, everyVersion: Boolean = false) = LyricSearchSources(
         cached = { flowOf(CachedLyricResult(cached, finished = true, complete = complete)) },
         online = if (online) { text, _ -> asked += text; answer } else null,
-        asksItself = asksItself
+        asksItself = asksItself,
+        everyVersion = everyVersion
     )
 
     private fun names() = search.view.hits.map { it.song.name }
 
     private fun hit(id: Long, name: String) = LyricHit(
-        SongItem(id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null), null, null
+        SongItem(id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null), emptyList(), null
     )
 }

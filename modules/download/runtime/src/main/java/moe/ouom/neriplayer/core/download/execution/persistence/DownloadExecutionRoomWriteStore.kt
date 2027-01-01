@@ -94,6 +94,8 @@ internal class DownloadExecutionRoomWriteStore(
                 userInitiated = effectiveUserInitiated,
                 requiresFreshTransfer = request.requiresFreshTransfer ||
                     existingRequest?.requiresFreshTransfer == true,
+                // 手里的请求可能是用户重新选音质之前读的。要换音质只走 changeQueuedDownloadQuality
+                downloadAudioQuality = existingRequest?.downloadAudioQuality ?: request.downloadAudioQuality,
                 requiresWifiNetwork = wifiOnly || (request.requiresWifiNetwork && !batchAllowsMobile),
                 wifiOnly = wifiOnly
             )

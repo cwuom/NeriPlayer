@@ -84,6 +84,8 @@ import moe.ouom.neriplayer.core.download.policy.*
 import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoverySummary
 import moe.ouom.neriplayer.core.download.presentation.aggregateBatchDownloadProgress
 import moe.ouom.neriplayer.core.download.presentation.hasActiveDownloadOperations
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityChoice
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityRequest
 import moe.ouom.neriplayer.core.download.reconcile.ManagedLibraryReconciler
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
@@ -112,6 +114,7 @@ import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 
@@ -678,7 +681,7 @@ object GlobalDownloadManager {
         catalogPlayback.findFastCachedDownloadedSongPlaybackUriImpl(context, song)
 
     fun startDownload(context: Context, song: SongItem) = startAllowedByMods(scope, listOf(song), downloadAdmissionGate::ticket) { allowed ->
-        runtimeWiring.downloadUserRequests.scheduleUserDownload(context, allowed.single(), skipTrafficRiskPrompt = false)
+        runtimeWiring.downloadUserRequests.scheduleUserDownload(context, allowed.single(), skipTrafficRiskPrompt = false, quality = DownloadQualityChoice.Ask)
     }
 
     suspend fun startDownload(
@@ -716,20 +719,17 @@ object GlobalDownloadManager {
     ) =
         runtimeWiring.downloadExecution.stopDownloadOperationImpl(context, songKey, expectedAttemptId, rememberForRetry, operationId, knownOperationState)
 
-    internal fun cancelDownloadOperationFromHost(
-        songKey: String,
-        operationId: String? = null
-    ) =
+    internal fun cancelDownloadOperationFromHost(songKey: String, operationId: String? = null) =
         runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
     fun startBatchDownload(context: Context, songs: List<SongItem>, onStarted: () -> Unit = {}) = startAllowedByMods(scope, songs, downloadAdmissionGate::ticket) {
-        runtimeWiring.downloadBatchStartup.startBatchDownload(context, it, skipTrafficRiskPrompt = false, onStarted = onStarted)
+        runtimeWiring.downloadBatchStartup.startBatchDownload(context, it, skipTrafficRiskPrompt = false, onStarted = onStarted, quality = DownloadQualityChoice.Ask)
     }
 
-    fun confirmTrafficRiskDownload(
-        context: Context,
-        request: TrafficRiskDownloadRequest
-    ) =
+    internal fun startWithQuality(context: Context, request: DownloadQualityRequest, quality: DownloadAudioQualitySelection) =
+        runtimeWiring.downloadUserRequests.startWithQuality(context, request, quality)
+
+    fun confirmTrafficRiskDownload(context: Context, request: TrafficRiskDownloadRequest) =
         runtimeWiring.downloadUserRequests.confirmTrafficRiskDownloadImpl(context, request)
 
     fun updateTaskStatus(

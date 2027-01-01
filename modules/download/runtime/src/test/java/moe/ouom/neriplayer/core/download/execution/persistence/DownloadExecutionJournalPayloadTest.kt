@@ -164,7 +164,7 @@ class DownloadExecutionJournalPayloadTest {
         assertEquals(request.requiresWifiNetwork, decoded.requiresWifiNetwork)
         assertEquals(request.userInitiated, decoded.userInitiated)
         assertEquals(
-            DownloadAudioQualitySelection.normalized("Lossless", "High", "192K"),
+            DownloadAudioQualitySelection.normalized("Lossless", "High", "192K", mapOf("com.example.demo" to "mod:master")),
             decoded.downloadAudioQuality
         )
         assertEquals(
@@ -400,7 +400,8 @@ class DownloadExecutionJournalPayloadTest {
             downloadAudioQuality = DownloadAudioQualitySelection(
                 neteaseQuality = "Lossless",
                 youtubeQuality = "High",
-                biliQuality = "192K"
+                biliQuality = "192K",
+                modQualities = mapOf("com.example.demo" to "mod:master")
             ),
             batchId = "batch-1",
             batchGeneration = 2L,

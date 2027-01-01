@@ -105,6 +105,7 @@ private fun LastPlay.hintText(): String =
  * 那首本来就看得见、用户已经自己滑开或者在搜索、或者是打开以后才点的，都留在原处。
  *
  * [itemsBefore] 是列表里歌曲前面有几项。[searching] 时列表里只有搜到的歌，和 [songs] 对不上。
+ * [locating] 时是从歌词结果跳过来找某一首的，要停在那首。
  * [refreshing] 时 [songs] 是以前存下的，新的还在路上：先按旧的跳，不让人干等；新的到了再核对一次，
  * 上次放的换成了另一首、列表也没人动过，就跳到那首
  */
@@ -116,6 +117,7 @@ internal fun AutoScrollToLastPlayedOnce(
     itemsBefore: Int,
     scrollKey: Any?,
     searching: Boolean = false,
+    locating: Boolean = false,
     refreshing: Boolean = false,
     currentSong: StateFlow<SongItem?> = PlayerManager.currentSongFlow
 ) {
@@ -135,8 +137,8 @@ internal fun AutoScrollToLastPlayedOnce(
         loaded.first { it.stableKey() != before }
         settled = true
     }
-    LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, songs, itemsBefore, listState, searching, refreshing) {
-        if (searching) settled = true
+    LaunchedEffect(lastPlayed?.stableKey, lastPlayed?.checked, songs, itemsBefore, listState, searching, locating, refreshing) {
+        if (searching || locating) settled = true
         if (settled || lastPlayed?.checked != true) return@LaunchedEffect
         val index = songs.indexOfFirst { it.stableKey() == lastPlayed.stableKey }
         if (index < 0) return@LaunchedEffect

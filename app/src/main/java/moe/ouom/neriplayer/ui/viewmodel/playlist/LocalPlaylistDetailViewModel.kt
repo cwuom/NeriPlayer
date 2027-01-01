@@ -194,10 +194,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (!repo.awaitInitialized()) return@launch
-                repo.fillMissingFavoriteSubtitles { ids ->
-                    AppContainer.neteasePlaylistCacheRepo.findSongs(ids, emptyList())
-                        .mapNotNull { (song, _) -> song.subtitle?.let { song.id to it } }.toMap()
-                }
+                repo.fillMissingFavoriteSubtitles { ids -> AppContainer.neteasePlaylistCacheRepo.findSubtitles(ids) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
