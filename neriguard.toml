@@ -55,6 +55,8 @@ types = [
     "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift",
 ]
 frozen = ["modules/database/schemas/**/*.json"]
+# 这些设置由 SettingsCoder 读取，缺的字段先用默认值补上。它不进到数组里面，所以带预设列表的 SoundSettings.swift 不在这里
+filled = ["ios/app/NeriPlayer/App/*.swift", "ios/app/NeriPlayer/Support/NetworkRoute.swift", "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift"]
 
 # 下面的数字只能往严的方向改
 [[ratchet.limits]]
