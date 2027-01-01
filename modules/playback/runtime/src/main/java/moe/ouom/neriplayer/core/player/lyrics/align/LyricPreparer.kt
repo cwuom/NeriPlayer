@@ -23,7 +23,7 @@ internal enum class LyricPreparation {
     /** 没有歌词，歌词用不着对齐，或者和歌声对不上 */
     NOT_NEEDED,
 
-    /** 模型没装好，取不到音频，或者一直没轮到解码器 */
+    /** 模型没装好，取不到音频，一直没轮到解码器，或者内存不够没算出来；以后还要再试 */
     UNAVAILABLE
 }
 
@@ -103,7 +103,12 @@ internal class LyricPreparer(
     }
 
     private val StoredAlignment.preparation: LyricPreparation
-        get() = if (alignment.usable) LyricPreparation.READY else LyricPreparation.NOT_NEEDED
+        get() = when {
+            alignment.usable -> LyricPreparation.READY
+            // 一行都没有的是没算出来，不是听过以后发现对不上，见 LyricAlignmentStore.rememberUnmatched
+            alignment.lines.isEmpty() -> LyricPreparation.UNAVAILABLE
+            else -> LyricPreparation.NOT_NEEDED
+        }
 
     internal companion object {
         private const val ASSETS_WAIT_MS = 5_000L
