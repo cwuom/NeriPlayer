@@ -97,8 +97,9 @@ class Instrumentation:
         finished = sum(case.status != STARTED for case in self.cases)
         if self.code == COMPLETED and finished == (self.expected or 0) and not self.result.get("shortMsg"):
             return ""
-        reason = self.result.get("shortMsg") or "; ".join(self.problems) or "the connection ended early"
-        return (f"Test run failed to complete. Instrumentation run failed due to {reason}. "
+        reason = self.result.get("shortMsg") or "; ".join(self.problems) or ("fewer results than tests" if self.code else "")
+        # 恢复逻辑把 Instrumentation run failed due to 当作应用崩溃，断线不能用这句话，否则整道重跑通过了也还是红灯
+        return (f"Test run failed to complete. {f'Instrumentation run failed due to {reason}' if reason else 'The connection to the device ended early'}. "
                 f"Expected {self.expected if self.expected is not None else 'an unknown number of'} tests, received {finished}")
 
 

@@ -50,7 +50,9 @@ class ParsingTest(unittest.TestCase):
         self.assertTrue(lanes.CRASHED.search(run.broken()))
 
     def test_a_lost_connection_is_no_complete_run(self):
-        self.assertIn("the connection ended early", parsed(test_case("first")).broken())
+        run = parsed(test_case("first"))
+        self.assertIn("The connection to the device ended early", run.broken())
+        self.assertFalse(lanes.CRASHED.search(run.broken()))
 
     def test_missing_tests_are_noticed_although_the_runner_says_it_is_done(self):
         self.assertIn("Expected 3 tests, received 1", parsed([*test_case("first", total=3), *DONE]).broken())
@@ -86,6 +88,15 @@ class ReportTest(unittest.TestCase):
         cases = self.written([*test_case("first"), "INSTRUMENTATION_RESULT: shortMsg=Process crashed.", "INSTRUMENTATION_CODE: 0"])
         (class_name, _), record = next((key, case) for key, case in cases.items() if key[0] != "a.ExampleTest")
         self.assertTrue(lanes.has_to_pass_again(class_name, lanes.why(record)))
+
+    def test_a_connection_lost_between_two_tests_may_be_replaced_by_a_complete_second_run(self):
+        cases = self.written(test_case("first"))
+        (class_name, _), record = next((key, case) for key, case in cases.items() if key[0] != "a.ExampleTest")
+        self.assertFalse(lanes.has_to_pass_again(class_name, lanes.why(record)))
+
+    def test_a_test_cut_off_by_a_lost_connection_has_to_pass_again(self):
+        cases = self.written([*test_case("first"), *reported("second", 1)])
+        self.assertTrue(lanes.has_to_pass_again("a.ExampleTest", lanes.why(cases["a.ExampleTest", "second"])))
 
 
 class ArgumentsTest(unittest.TestCase):
