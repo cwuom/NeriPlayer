@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.playlist.lyrics
 
 import android.app.Application
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,22 +35,26 @@ class PlaylistSongSearchRefreshTest {
     }
 
     @Test
-    fun `a song found by name and by its lyric stays one row after the playlist was refreshed`() {
+    fun `a song found by name and by its lyric stays one row while the playlist is refreshed`() {
+        val rows = mutableListOf<List<Long>>()
         compose.setContent {
-            shown = rememberPlaylistSongSearch(
+            val search = rememberPlaylistSongSearch(
                 "paper boats", page.songs, searchVisible = true, offlineMode = true, complete = page.complete
             )
+            shown = search
+            SideEffect { rows += search.items.map { it.id } }
         }
         waitForBoth()
 
         compose.runOnIdle { page = Loaded(songs(), complete = true) }
         waitForBoth()
-        compose.runOnIdle { assertEquals(listOf(1L, 2L), shown?.items?.map { it.id }) }
+        compose.runOnIdle { assertEquals(emptyList<List<Long>>(), rows.filter { it.distinct() != it }) }
     }
 
-    /** 歌词的结果比歌名的晚到，等只有歌词对得上的那首也出来 */
+    /** 歌词的结果比歌名的晚到。要等到列出来的都是这一次读到的歌，刷新前的结果不算 */
     private fun waitForBoth() = compose.waitUntil(20_000L) {
-        shown?.let { it.lyrics.hits.size == 2 && it.items.any { song -> song.id == 2L } } == true
+        val items = shown?.items.orEmpty()
+        items.mapTo(HashSet()) { it.id } == setOf(1L, 2L) && page.songs.any { it === items.last() }
     }
 
     private fun songs() = listOf(
