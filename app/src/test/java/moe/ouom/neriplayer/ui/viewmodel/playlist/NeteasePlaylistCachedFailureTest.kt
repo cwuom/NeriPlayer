@@ -139,7 +139,7 @@ class NeteasePlaylistCachedFailureTest {
             errorThreads += Thread.currentThread()
             "api code 405"
         }
-        val ids = (3001L downTo 1L).toList() + 7L
+        val ids = (3001L downTo 1L) - 7L + 7L
         val trackIds = ids.joinToString(",") { """{"id":$it}""" }
         `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
             """{"code":200,"playlist":{"id":41,"name":"Mix","tracks":[{"id":7,"name":"Existing"}],"trackIds":[$trackIds]}}"""
