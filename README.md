@@ -119,7 +119,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
   卡拉 OK 模式的两档分离模型、流式调度、CPU、NPU 与 GPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
   [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
 - **质量门禁与 NeriGuard**<br>
-  NeriPlayer 的门禁检查模块边界、复杂度和测试覆盖率。独立工具 NeriGuard 检查测试是否变弱、门禁是否放宽，并交叉运行新旧代码和测试。研究涵盖 262 个带单元测试的修复，其中 160 个（61%）有测试在旧代码上复现了 PR 标题所述的问题。未能复现也不代表修错了。<br>
+  NeriPlayer 的门禁检查模块边界、复杂度和测试覆盖率。独立工具 NeriGuard 检查测试是否变弱、门禁是否放宽，并交叉运行新旧代码和测试。研究涵盖 262 个带单元测试的修复，其中 160 个（61%）有测试在旧代码上复现了 PR 标题所述的问题<br>
   [文档](./docs/research/test-integrity.md) · [代码与数据](https://github.com/cwuom/NeriGuard) · [案例](https://github.com/cwuom/NeriGuard/blob/main/docs/case-studies.md)
 
 **其他文档：**

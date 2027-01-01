@@ -119,7 +119,7 @@ The research-relevant parts of NeriPlayer have their own technical documents in 
   The two separation models of karaoke mode, streaming scheduling, CPU, NPU and GPU inference, and measured energy. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (Standard) and 10.90 dB (Ultra)<br>
   [Document](./docs/research/vocal-separation_EN.md) · [Code](https://github.com/cwuom/neri-vocal-separation) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
 - **Quality gates and NeriGuard**<br>
-  NeriPlayer checks module boundaries, complexity and test coverage. NeriGuard, a standalone tool, flags weakened tests and relaxed gates. It also runs each version's tests against the other version's code. For 160 of the 262 fixes with unit tests in the study (61%), the tests reproduced the issue described in the PR title on the old code. The remaining fixes may also be correct.<br>
+  NeriPlayer checks module boundaries, complexity and test coverage. NeriGuard, a standalone tool, flags weakened tests and relaxed gates. It also runs each version's tests against the other version's code. For 160 of the 262 fixes with unit tests in the study (61%), the tests reproduced the issue described in the PR title on the old code.<br>
   [Document](./docs/research/test-integrity_EN.md) · [Code and data](https://github.com/cwuom/NeriGuard) · [Case studies](https://github.com/cwuom/NeriGuard/blob/main/docs/case-studies.md)
 
 **Other documents:**
