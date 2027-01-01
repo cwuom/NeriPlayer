@@ -161,6 +161,73 @@ class SettingsCustomFontImportOwnerTest {
     }
 
     @Test
+    fun `serializes import persist and prune across distinct owners`() = runTest {
+        val uriA = mock(Uri::class.java)
+        val uriB = mock(Uri::class.java)
+        val persistAStarted = CompletableDeferred<Unit>()
+        val releasePersistA = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        var persistedPath: String? = null
+
+        val ownerA = CustomFontImportOwner(
+            importFont = {
+                events += "importA"
+                AppFontImportResult.Success("/managed/font_a.ttf", "FontA.ttf")
+            },
+            onPersist = { path, _ ->
+                events += "persistA"
+                persistAStarted.complete(Unit)
+                releasePersistA.await()
+                persistedPath = path
+            },
+            readPreviousPath = { persistedPath },
+            onPruneOld = { keep, prev -> events += "pruneA:$keep:$prev" },
+            onMessage = { events += "msgA:$it" },
+            formatMessage = { "okA" }
+        )
+        val ownerB = CustomFontImportOwner(
+            importFont = {
+                events += "importB"
+                AppFontImportResult.Success("/managed/font_b.otf", "FontB.otf")
+            },
+            onPersist = { path, _ ->
+                events += "persistB"
+                persistedPath = path
+            },
+            readPreviousPath = { persistedPath },
+            onPruneOld = { keep, prev -> events += "pruneB:$keep:$prev" },
+            onMessage = { events += "msgB:$it" },
+            formatMessage = { "okB" }
+        )
+
+        val jobA = async { ownerA.acceptPickerResult(uriA) }
+        persistAStarted.await()
+
+        val jobB = async { ownerB.acceptPickerResult(uriB) }
+        testScheduler.runCurrent()
+        assertEquals(listOf("importA", "persistA"), events)
+
+        releasePersistA.complete(Unit)
+        jobA.await()
+        jobB.await()
+
+        assertEquals(
+            listOf(
+                "importA",
+                "persistA",
+                "pruneA:/managed/font_a.ttf:null",
+                "importB",
+                "persistB",
+                "pruneB:/managed/font_b.otf:/managed/font_a.ttf"
+            ),
+            events.filterNot { it.startsWith("msg") }
+        )
+        assertTrue("msgA:okA" in events)
+        assertTrue("msgB:okB" in events)
+        assertEquals("/managed/font_b.otf", persistedPath)
+    }
+
+    @Test
     fun `formats feedback messages using provided Resources instance`() {
         val resources = mock(Resources::class.java).also {
             doReturn("Applied: Demo.otf").`when`(it).getString(CoreCommonR.string.settings_custom_font_applied, "Demo.otf")

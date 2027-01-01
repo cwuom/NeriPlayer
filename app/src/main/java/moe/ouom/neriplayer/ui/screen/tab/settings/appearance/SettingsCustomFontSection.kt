@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.font.AppFontImportResult
 import moe.ouom.neriplayer.data.settings.font.AppFontStorage
@@ -44,6 +46,7 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val CustomFontPickerMimeTypes = arrayOf("*/*")
+private val SharedCustomFontTransactionMutex = Mutex()
 
 internal class CustomFontPickerPort(
     val previousPath: String?,
@@ -51,64 +54,119 @@ internal class CustomFontPickerPort(
     val onShowMessage: (String) -> Unit
 )
 
-internal class CustomFontImportOwner(
-    private val importFont: suspend (Uri) -> AppFontImportResult,
-    private val onPersist: suspend (path: String, displayName: String) -> Unit,
-    private val readPreviousPath: () -> String? = { null },
-    private val onPruneOld: suspend (keepPath: String, previousPath: String?) -> Unit = { _, _ -> },
-    private val onRollbackNew: suspend (newPath: String) -> Unit = {},
-    private val onClearPersisted: suspend () -> Unit = {},
-    private val onCleanupAfterReset: suspend (previousPath: String?) -> Unit = {},
+internal class CustomFontImportOwner private constructor(
+    private val executeImport: suspend (Uri) -> AppFontImportResult,
+    private val executeReset: suspend () -> Unit,
     private val onMessage: (String) -> Unit,
     private val formatMessage: (AppFontImportResult) -> String,
-    private val formatResetMessage: () -> String = { "" }
+    private val formatResetMessage: () -> String
 ) {
+    constructor(
+        importFont: suspend (Uri) -> AppFontImportResult,
+        onPersist: suspend (path: String, displayName: String) -> Unit,
+        readPreviousPath: () -> String? = { null },
+        onPruneOld: suspend (keepPath: String, previousPath: String?) -> Unit = { _, _ -> },
+        onRollbackNew: suspend (newPath: String) -> Unit = {},
+        onClearPersisted: suspend () -> Unit = {},
+        onCleanupAfterReset: suspend (previousPath: String?) -> Unit = {},
+        onMessage: (String) -> Unit,
+        formatMessage: (AppFontImportResult) -> String,
+        formatResetMessage: () -> String = { "" },
+        transactionMutex: Mutex = SharedCustomFontTransactionMutex
+    ) : this(
+        executeImport = { uri ->
+            transactionMutex.withLock {
+                runSerializedImport(
+                    uri = uri,
+                    importFont = importFont,
+                    readPreviousPath = readPreviousPath,
+                    onPersist = onPersist,
+                    onPruneOld = onPruneOld,
+                    onRollbackNew = onRollbackNew
+                )
+            }
+        },
+        executeReset = {
+            transactionMutex.withLock {
+                val previousPath = readPreviousPath()
+                onClearPersisted()
+                onCleanupAfterReset(previousPath)
+            }
+        },
+        onMessage = onMessage,
+        formatMessage = formatMessage,
+        formatResetMessage = formatResetMessage
+    )
+
+    companion object {
+        fun transactional(
+            executeImport: suspend (Uri) -> AppFontImportResult,
+            executeReset: suspend () -> Unit,
+            onMessage: (String) -> Unit,
+            formatMessage: (AppFontImportResult) -> String,
+            formatResetMessage: () -> String = { "" }
+        ): CustomFontImportOwner = CustomFontImportOwner(
+            executeImport = executeImport,
+            executeReset = executeReset,
+            onMessage = onMessage,
+            formatMessage = formatMessage,
+            formatResetMessage = formatResetMessage
+        )
+    }
+
     private val busy = AtomicBoolean(false)
 
     suspend fun acceptPickerResult(uri: Uri?) {
         if (uri == null || !busy.compareAndSet(false, true)) return
-        try {
-            val previousPath = readPreviousPath()
-            val result = importFont(uri)
-            if (result !is AppFontImportResult.Success) {
-                onMessage(formatMessage(result))
-                return
-            }
-            val persisted = persistImportedFont(result)
-            if (persisted) {
-                onPruneOld(result.filePath, previousPath)
-                onMessage(formatMessage(result))
-            } else {
-                onRollbackNew(result.filePath)
-                onMessage(formatMessage(AppFontImportResult.IoError))
-            }
+        val result = try {
+            executeImport(uri)
         } finally {
             busy.set(false)
         }
+        onMessage(formatMessage(result))
     }
 
     suspend fun resetFont() {
         if (!busy.compareAndSet(false, true)) return
         try {
-            val previousPath = readPreviousPath()
-            onClearPersisted()
-            onCleanupAfterReset(previousPath)
-            val message = formatResetMessage()
-            if (message.isNotEmpty()) {
-                onMessage(message)
-            }
+            executeReset()
         } finally {
             busy.set(false)
         }
+        val message = formatResetMessage()
+        if (message.isNotEmpty()) {
+            onMessage(message)
+        }
     }
+}
 
-    private suspend fun persistImportedFont(result: AppFontImportResult.Success): Boolean = try {
+private suspend fun runSerializedImport(
+    uri: Uri,
+    importFont: suspend (Uri) -> AppFontImportResult,
+    readPreviousPath: () -> String?,
+    onPersist: suspend (path: String, displayName: String) -> Unit,
+    onPruneOld: suspend (keepPath: String, previousPath: String?) -> Unit,
+    onRollbackNew: suspend (newPath: String) -> Unit
+): AppFontImportResult {
+    val previousPath = readPreviousPath()
+    val result = importFont(uri)
+    if (result !is AppFontImportResult.Success) {
+        return result
+    }
+    val persisted = try {
         onPersist(result.filePath, result.displayName)
         true
     } catch (error: CancellationException) {
         throw error
     } catch (_: Throwable) {
         false
+    }
+    return if (persisted) {
+        onPruneOld(result.filePath, previousPath)
+        result
+    } else {
+        onRollbackNew(result.filePath)
+        AppFontImportResult.IoError
     }
 }
 
@@ -147,38 +205,34 @@ internal fun rememberSettingsCustomFontControls(
     val scope: CoroutineScope = rememberStorageSafeScope()
     val latestPort = rememberUpdatedState(port)
     val owner = remember(appContext) {
-        CustomFontImportOwner(
-            importFont = { sourceUri ->
-                AppFontStorage.importFromUri(
+        CustomFontImportOwner.transactional(
+            executeImport = { sourceUri ->
+                AppFontStorage.importAndPersist(
                     context = appContext,
                     sourceUri = sourceUri,
+                    readPreviousPath = { latestPort.value.previousPath },
+                    onPersist = { path, displayName ->
+                        latestPort.value.onCustomFontChange(path, displayName)
+                    },
+                    onRollback = {
+                        AppFontLoader.invalidateCache()
+                    },
                     onValidated = { file, inspection, typeface ->
                         AppFontLoader.primeCache(file.absolutePath, file, inspection, typeface)
                     }
                 )
             },
-            onPersist = { path, displayName ->
-                latestPort.value.onCustomFontChange(path, displayName)
-            },
-            readPreviousPath = { latestPort.value.previousPath },
-            onPruneOld = { keepPath, previousPath ->
-                AppFontStorage.pruneManagedFontsExcept(
+            executeReset = {
+                AppFontStorage.resetAndClear(
                     context = appContext,
-                    keepPath = keepPath,
-                    extraPreviousPath = previousPath
+                    readPreviousPath = { latestPort.value.previousPath },
+                    onClearPersisted = {
+                        latestPort.value.onCustomFontChange(null, null)
+                    },
+                    onAfterClear = {
+                        AppFontLoader.invalidateCache()
+                    }
                 )
-            },
-            onRollbackNew = { newPath ->
-                AppFontStorage.deleteManagedFont(appContext, newPath)
-                AppFontLoader.invalidateCache()
-            },
-            onClearPersisted = {
-                latestPort.value.onCustomFontChange(null, null)
-            },
-            onCleanupAfterReset = { previousPath ->
-                AppFontStorage.deleteManagedFont(appContext, previousPath)
-                AppFontStorage.clearAllManagedFonts(appContext)
-                AppFontLoader.invalidateCache()
             },
             onMessage = { message ->
                 latestPort.value.onShowMessage(message)

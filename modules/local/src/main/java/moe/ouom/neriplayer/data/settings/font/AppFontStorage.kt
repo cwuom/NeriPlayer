@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,54 +48,50 @@ object AppFontStorage {
         onValidated: ((file: File, inspection: AppFontInspection, typeface: Typeface) -> Unit)? = null
     ): AppFontImportResult = withContext(Dispatchers.IO) {
         storageMutex.withLock {
-            val metadata = querySourceMetadata(context, sourceUri)
-            if (AppFontInspector.hasRejectedExtension(metadata.displayName)) {
-                return@withLock AppFontImportResult.UnsupportedFormat
+            importFromUriLocked(context, sourceUri, typefaceValidator, onValidated)
+        }
+    }
+
+    /**
+     * 在同一把存储互斥锁内串行执行「导入校验 -> 持久化 -> 清理旧文件/失败回滚」，
+     * 避免多窗口或并发调用时某次清理误删另一侧尚未完成持久化的新字体文件。
+     */
+    suspend fun importAndPersist(
+        context: Context,
+        sourceUri: Uri,
+        readPreviousPath: () -> String? = { null },
+        onPersist: suspend (filePath: String, displayName: String) -> Unit,
+        onRollback: suspend (newPath: String) -> Unit = {},
+        typefaceValidator: ((File) -> Boolean)? = null,
+        onValidated: ((file: File, inspection: AppFontInspection, typeface: Typeface) -> Unit)? = null
+    ): AppFontImportResult = withContext(Dispatchers.IO) {
+        storageMutex.withLock {
+            val previousPath = readPreviousPath()
+            val result = importFromUriLocked(context, sourceUri, typefaceValidator, onValidated)
+            if (result !is AppFontImportResult.Success) {
+                return@withLock result
             }
-            if (metadata.sizeBytes != null && metadata.sizeBytes > MAX_CUSTOM_FONT_BYTES) {
-                return@withLock AppFontImportResult.FileTooLarge
-            }
-            val directory = managedDirectory(context).apply { mkdirs() }
-            val tempFile = runCatching {
-                File.createTempFile("${FILE_NAME_PREFIX}_", ".tmp", directory)
-            }.getOrElse { error ->
-                NPLogger.w(TAG, "Failed to allocate temporary custom font file", error)
-                return@withLock AppFontImportResult.IoError
-            }
-            val copyError = copyStreamWithLimit(context, sourceUri, tempFile)
-            if (copyError != null) {
-                tempFile.delete()
-                return@withLock copyError
-            }
-            val inspection = when (val result = AppFontInspector.inspectFontFile(tempFile)) {
-                is AppFontInspectResult.Valid -> result.inspection
-                AppFontInspectResult.UnsupportedFormat -> {
-                    tempFile.delete()
-                    return@withLock AppFontImportResult.UnsupportedFormat
-                }
-                AppFontInspectResult.InvalidFont -> {
-                    tempFile.delete()
-                    return@withLock AppFontImportResult.InvalidFont
-                }
-            }
-            val validatedTypeface = validateTempFont(tempFile, typefaceValidator)
-                ?: run {
-                    tempFile.delete()
-                    return@withLock AppFontImportResult.InvalidFont
-                }
-            val targetFile = promoteTempFont(directory, tempFile, inspection.format.extension)
-                ?: return@withLock AppFontImportResult.IoError
-            if (validatedTypeface is ValidatedFont.Loaded) {
-                runCatching { onValidated?.invoke(targetFile, inspection, validatedTypeface.typeface) }
-                    .onFailure { error -> NPLogger.w(TAG, "Failed to prime custom font cache", error) }
-            }
-            AppFontImportResult.Success(
-                filePath = targetFile.absolutePath,
-                displayName = AppFontInspector.normalizeFontDisplayName(
-                    rawName = metadata.displayName,
-                    fallbackExtension = inspection.format.extension
-                )
-            )
+            commitImportedFontLocked(context, result, previousPath, onPersist, onRollback)
+        }
+    }
+
+    /**
+     * 在同一把存储互斥锁内串行执行「清空持久化设置 -> 删除托管字体文件」，
+     * 避免与并发导入交错导致新导入字体被重置流程误删。
+     */
+    suspend fun resetAndClear(
+        context: Context,
+        readPreviousPath: () -> String? = { null },
+        onClearPersisted: suspend () -> Unit,
+        onAfterClear: suspend () -> Unit = {}
+    ) = withContext(Dispatchers.IO) {
+        storageMutex.withLock {
+            val previousPath = readPreviousPath()
+            onClearPersisted()
+            deleteManagedFontLocked(context, previousPath, keepCanonical = null)
+            clearAllManagedFontsLocked(context)
+            runCatching { onAfterClear() }
+                .onFailure { error -> NPLogger.w(TAG, "Failed post-reset custom font cleanup", error) }
         }
     }
 
@@ -104,12 +101,7 @@ object AppFontStorage {
         extraPreviousPath: String? = null
     ) = withContext(Dispatchers.IO) {
         storageMutex.withLock {
-            val directory = managedDirectory(context)
-            val keepCanonical = keepPath?.let { canonicalPathOrNull(File(it)) }
-            directory.listFiles()
-                ?.filter { it.name.startsWith(FILE_NAME_PREFIX) && canonicalPathOrNull(it) != keepCanonical }
-                ?.forEach(File::delete)
-            deleteManagedFontLocked(context, extraPreviousPath, keepCanonical)
+            pruneManagedFontsExceptLocked(context, keepPath, extraPreviousPath)
         }
     }
 
@@ -126,8 +118,116 @@ object AppFontStorage {
 
     suspend fun clearAllManagedFonts(context: Context) = withContext(Dispatchers.IO) {
         storageMutex.withLock {
-            managedDirectory(context).listFiles()?.forEach(File::delete)
+            clearAllManagedFontsLocked(context)
         }
+    }
+
+    private fun importFromUriLocked(
+        context: Context,
+        sourceUri: Uri,
+        typefaceValidator: ((File) -> Boolean)?,
+        onValidated: ((file: File, inspection: AppFontInspection, typeface: Typeface) -> Unit)?
+    ): AppFontImportResult {
+        val metadata = querySourceMetadata(context, sourceUri)
+        if (AppFontInspector.hasRejectedExtension(metadata.displayName)) {
+            return AppFontImportResult.UnsupportedFormat
+        }
+        if (metadata.sizeBytes != null && metadata.sizeBytes > MAX_CUSTOM_FONT_BYTES) {
+            return AppFontImportResult.FileTooLarge
+        }
+        val directory = managedDirectory(context).apply { mkdirs() }
+        val tempFile = runCatching {
+            File.createTempFile("${FILE_NAME_PREFIX}_", ".tmp", directory)
+        }.getOrElse { error ->
+            NPLogger.w(TAG, "Failed to allocate temporary custom font file", error)
+            return AppFontImportResult.IoError
+        }
+        val copyError = copyStreamWithLimit(context, sourceUri, tempFile)
+        if (copyError != null) {
+            tempFile.delete()
+            return copyError
+        }
+        val inspection = when (val result = AppFontInspector.inspectFontFile(tempFile)) {
+            is AppFontInspectResult.Valid -> result.inspection
+            AppFontInspectResult.UnsupportedFormat -> {
+                tempFile.delete()
+                return AppFontImportResult.UnsupportedFormat
+            }
+            AppFontInspectResult.InvalidFont -> {
+                tempFile.delete()
+                return AppFontImportResult.InvalidFont
+            }
+        }
+        val validatedTypeface = validateTempFont(tempFile, typefaceValidator)
+            ?: run {
+                tempFile.delete()
+                return AppFontImportResult.InvalidFont
+            }
+        val targetFile = promoteTempFont(directory, tempFile, inspection.format.extension)
+            ?: return AppFontImportResult.IoError
+        if (validatedTypeface is ValidatedFont.Loaded) {
+            runCatching { onValidated?.invoke(targetFile, inspection, validatedTypeface.typeface) }
+                .onFailure { error -> NPLogger.w(TAG, "Failed to prime custom font cache", error) }
+        }
+        return AppFontImportResult.Success(
+            filePath = targetFile.absolutePath,
+            displayName = AppFontInspector.normalizeFontDisplayName(
+                rawName = metadata.displayName,
+                fallbackExtension = inspection.format.extension
+            )
+        )
+    }
+
+    private suspend fun commitImportedFontLocked(
+        context: Context,
+        result: AppFontImportResult.Success,
+        previousPath: String?,
+        onPersist: suspend (filePath: String, displayName: String) -> Unit,
+        onRollback: suspend (newPath: String) -> Unit
+    ): AppFontImportResult {
+        val persisted = persistImportedFont(result, onPersist)
+        if (persisted) {
+            pruneManagedFontsExceptLocked(
+                context = context,
+                keepPath = result.filePath,
+                extraPreviousPath = previousPath
+            )
+            return result
+        }
+        deleteManagedFontLocked(context, result.filePath, keepCanonical = null)
+        runCatching { onRollback(result.filePath) }
+            .onFailure { error -> NPLogger.w(TAG, "Failed to run custom font rollback hook", error) }
+        return AppFontImportResult.IoError
+    }
+
+    private suspend fun persistImportedFont(
+        result: AppFontImportResult.Success,
+        onPersist: suspend (filePath: String, displayName: String) -> Unit
+    ): Boolean = try {
+        onPersist(result.filePath, result.displayName)
+        true
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "Failed to persist imported custom font path", error)
+        false
+    }
+
+    private fun pruneManagedFontsExceptLocked(
+        context: Context,
+        keepPath: String?,
+        extraPreviousPath: String?
+    ) {
+        val directory = managedDirectory(context)
+        val keepCanonical = keepPath?.let { canonicalPathOrNull(File(it)) }
+        directory.listFiles()
+            ?.filter { it.name.startsWith(FILE_NAME_PREFIX) && canonicalPathOrNull(it) != keepCanonical }
+            ?.forEach(File::delete)
+        deleteManagedFontLocked(context, extraPreviousPath, keepCanonical)
+    }
+
+    private fun clearAllManagedFontsLocked(context: Context) {
+        managedDirectory(context).listFiles()?.forEach(File::delete)
     }
 
     fun resolveManagedFontFile(context: Context, path: String?): File? {

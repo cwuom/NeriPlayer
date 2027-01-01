@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
@@ -114,6 +115,133 @@ class AppFontStorageTest {
         assertNotEquals(first.filePath, second.filePath)
         assertArrayEquals(payloadA, File(first.filePath).readBytes())
         assertArrayEquals(payloadB, File(second.filePath).readBytes())
+    }
+
+    @Test
+    fun `importAndPersist serializes concurrent imports so final persisted font survives pruning`() = runTest {
+        val payloadA = AppFontInspectorTest.buildSfntHeader(0x00010000, listOf("head", "name"))
+        val payloadB = AppFontInspectorTest.buildSfntHeader(0x4F54544F, listOf("CFF ", "head"))
+        val sourceA = mockSource(bytes = payloadA, displayName = "FontA.ttf", size = payloadA.size.toLong())
+        val sourceB = mockSource(bytes = payloadB, displayName = "FontB.otf", size = payloadB.size.toLong())
+        val firstPersistStarted = CompletableDeferred<Unit>()
+        val releaseFirstPersist = CompletableDeferred<Unit>()
+        var persistedPath: String? = null
+        val order = mutableListOf<String>()
+
+        val firstJob = async {
+            AppFontStorage.importAndPersist(
+                context = context,
+                sourceUri = sourceA,
+                readPreviousPath = { persistedPath },
+                onPersist = { path, _ ->
+                    order += "persistA"
+                    firstPersistStarted.complete(Unit)
+                    releaseFirstPersist.await()
+                    persistedPath = path
+                },
+                typefaceValidator = { true }
+            )
+        }
+        firstPersistStarted.await()
+
+        val secondJob = async {
+            AppFontStorage.importAndPersist(
+                context = context,
+                sourceUri = sourceB,
+                readPreviousPath = { persistedPath },
+                onPersist = { path, _ ->
+                    order += "persistB"
+                    persistedPath = path
+                },
+                typefaceValidator = { true }
+            )
+        }
+        releaseFirstPersist.complete(Unit)
+
+        val first = firstJob.await() as AppFontImportResult.Success
+        val second = secondJob.await() as AppFontImportResult.Success
+
+        assertEquals(listOf("persistA", "persistB"), order)
+        assertEquals(second.filePath, persistedPath)
+        assertFalse(File(first.filePath).exists())
+        assertTrue(File(second.filePath).exists())
+        assertArrayEquals(payloadB, File(second.filePath).readBytes())
+        assertEquals(listOf(File(second.filePath).name), managed.list()!!.toList())
+    }
+
+    @Test
+    fun `importAndPersist rolls back promoted file on persistence failure and skips persist on invalid input`() = runTest {
+        val existing = File(managed, "font_existing.ttf").apply { writeText("keep") }
+        val payload = AppFontInspectorTest.buildSfntHeader(0x00010000, listOf("head", "name"))
+        val source = mockSource(bytes = payload, displayName = "FontA.ttf", size = payload.size.toLong())
+        var rolledBackPath: String? = null
+
+        val failedResult = AppFontStorage.importAndPersist(
+            context = context,
+            sourceUri = source,
+            readPreviousPath = { existing.absolutePath },
+            onPersist = { _, _ -> throw IllegalStateException("disk full") },
+            onRollback = { rolledBackPath = it },
+            typefaceValidator = { true }
+        )
+
+        assertEquals(AppFontImportResult.IoError, failedResult)
+        assertNotNull(rolledBackPath)
+        assertFalse(File(rolledBackPath!!).exists())
+        assertTrue(existing.exists())
+
+        var persistCalled = false
+        val badExtSource = mockSource(bytes = payload, displayName = "collection.ttc", size = payload.size.toLong())
+        val rejected = AppFontStorage.importAndPersist(
+            context = context,
+            sourceUri = badExtSource,
+            onPersist = { _, _ -> persistCalled = true },
+            typefaceValidator = { true }
+        )
+        assertEquals(AppFontImportResult.UnsupportedFormat, rejected)
+        assertFalse(persistCalled)
+    }
+
+    @Test
+    fun `resetAndClear serializes with importAndPersist and leaves storage matching persisted state`() = runTest {
+        val payload = AppFontInspectorTest.buildSfntHeader(0x00010000, listOf("head", "name"))
+        val source = mockSource(bytes = payload, displayName = "FontA.ttf", size = payload.size.toLong())
+        val persistStarted = CompletableDeferred<Unit>()
+        val releasePersist = CompletableDeferred<Unit>()
+        var persistedPath: String? = null
+        var afterClearCalled = false
+
+        val importJob = async {
+            AppFontStorage.importAndPersist(
+                context = context,
+                sourceUri = source,
+                readPreviousPath = { persistedPath },
+                onPersist = { path, _ ->
+                    persistStarted.complete(Unit)
+                    releasePersist.await()
+                    persistedPath = path
+                },
+                typefaceValidator = { true }
+            )
+        }
+        persistStarted.await()
+
+        val resetJob = async {
+            AppFontStorage.resetAndClear(
+                context = context,
+                readPreviousPath = { persistedPath },
+                onClearPersisted = { persistedPath = null },
+                onAfterClear = { afterClearCalled = true }
+            )
+        }
+        releasePersist.complete(Unit)
+
+        importJob.await()
+        resetJob.await()
+
+        assertNull(persistedPath)
+        assertTrue(afterClearCalled)
+        assertEquals(emptyList<String>(), managed.list()!!.toList())
     }
 
     @Test
