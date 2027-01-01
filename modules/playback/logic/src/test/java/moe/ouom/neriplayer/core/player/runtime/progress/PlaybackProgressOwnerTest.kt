@@ -273,6 +273,10 @@ class PlaybackProgressOwnerTest {
         owner.persistBeforePlaying(episode)
         assertEquals(emptyList<Pair<Long, Long>>(), port.persisted)
         assertEquals(120_000L, owner.startPosition(episode, 0L, true))
+
+        port.casting = true
+        owner.persistBeforePlaying(episode)
+        assertEquals("a place reported by the television is a real one", 40_000L, owner.startPosition(episode, 0L, true))
     }
 
     @Test
@@ -410,6 +414,7 @@ class PlaybackProgressOwnerTest {
     private class RecordingPort : PlaybackProgressPort {
         var playerPosition: Long? = null
         var playerHasSong = true
+        var casting = false
         var current: SongItem? = null
         var reportedPosition = 0L
         var playerDuration: Long? = null
@@ -434,6 +439,7 @@ class PlaybackProgressOwnerTest {
         override fun reportedPositionMs(): Long = reportedPosition
         override fun playerPositionMs(): Long? =
             (playerPosition ?: reportedPosition).takeIf { playerHasSong }
+        override fun playsOnRenderer(): Boolean = casting
         override fun playerDurationMs(): Long? = playerDuration
         override fun updateQueuedDurationIfUnknown(song: SongItem, durationMs: Long): Boolean {
             queueUpdates++

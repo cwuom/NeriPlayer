@@ -185,6 +185,9 @@ class PlayerManagerQueueRemovalTest {
                 manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 120_000L, 300_000L)
                 assertEquals("only once when it stops", 95_000L, places[1L])
                 assertEquals("a restarted app does not go on aloud on the phone", listOf(95_000L to false), saved)
+
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = true, 120_000L, 300_000L)
+                assertEquals("played on with the remote", 120_000L to true, saved.last())
             } finally {
                 manager.statePersistence.replaceScheduleForTest(previous)
             }

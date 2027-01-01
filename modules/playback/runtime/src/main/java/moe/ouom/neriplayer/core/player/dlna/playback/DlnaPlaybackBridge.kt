@@ -220,14 +220,16 @@ internal class DlnaPlaybackBridge(
     }
 
     /** 投屏时手机自己没有在放，平时的定时记录不会跑，听到哪在这里记。在电视或音响上按暂停时马上记下 */
-    internal fun rememberRemotePosition(isPlaying: Boolean, positionMs: Long, durationMs: Long) = when {
-        isPlaying -> playbackProgressOwner.persistPeriodicLongFormProgress(positionMs, STATE_PERSIST_INTERVAL_MS)
-        playbackStatus.isPlaying.value -> {
-            port.persistLongFormPlaybackProgress(nowPlaying.currentSong.value, positionMs, durationMs)
-            // 现场里还记着正在放的话，进程被回收后再启动会在手机上接着放出声音
-            persistence.scheduleStatePersist(positionMs = positionMs.coerceAtLeast(0L), shouldResumePlayback = false, debounceMs = 0L)
+    internal fun rememberRemotePosition(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
+        val changed = isPlaying != playbackStatus.isPlaying.value
+        when {
+            isPlaying -> playbackProgressOwner.persistPeriodicLongFormProgress(positionMs, STATE_PERSIST_INTERVAL_MS)
+            changed -> port.persistLongFormPlaybackProgress(nowPlaying.currentSong.value, positionMs, durationMs)
         }
-        else -> Unit
+        // 用遥控器暂停后现场里还记着正在放的话，进程被回收后再启动会在手机上接着放出声音；接着放时也要改回来
+        if (changed) {
+            persistence.scheduleStatePersist(positionMs = positionMs.coerceAtLeast(0L), shouldResumePlayback = isPlaying, debounceMs = 0L)
+        }
     }
 
     override fun onDlnaTrackEnded(generationId: Long) {

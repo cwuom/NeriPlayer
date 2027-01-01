@@ -17,6 +17,8 @@ interface PlaybackProgressPort {
     fun currentSong(): SongItem?
     fun reportedPositionMs(): Long
     fun playerPositionMs(): Long?
+    /** 声音在电视或音响上，手机的播放器是空的，进度由对方报过来 */
+    fun playsOnRenderer(): Boolean = false
     fun playerDurationMs(): Long?
     fun updateQueuedDurationIfUnknown(song: SongItem, durationMs: Long): Boolean
     fun replaceCurrentSong(song: SongItem)
@@ -109,7 +111,7 @@ class PlaybackProgressOwner(
     fun persistBeforePlaying(song: SongItem) {
         justPersisted = null
         // 刚恢复出来、还没放过的位置可能比别的设备同步来的旧，不能拿它盖掉
-        if (!sameSong(song, port.currentSong()) || port.playerPositionMs() == null) return
+        if (!sameSong(song, port.currentSong()) || (port.playerPositionMs() == null && !port.playsOnRenderer())) return
         val positionMs = positionToRemember(song, port.reportedPositionMs(), mutableDuration.value) ?: return
         remember(song, positionMs)
         justPersisted = ResumedPlayback(song, positionMs, nowElapsedMs())
