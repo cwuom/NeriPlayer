@@ -8,17 +8,15 @@ import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
 import moe.ouom.neriplayer.core.player.spatial.sink.SURROUND_CHANNELS
 import moe.ouom.neriplayer.core.player.spatial.sink.SurroundRenderer
 import java.nio.ByteBuffer
+import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** 调试页和播放线程之间传话 */
 internal class SurroundProbe(private val clock: () -> Long = SystemClock::elapsedRealtime) {
     /** 整首歌并成一个声道，绕着头一圈一圈地换位置 */
     @Volatile
     var circling = false
-
-    /** 声音现在在 [SEATS] 里的第几个 */
-    @Volatile
-    var seat = 0
 
     @Volatile
     private var lastHeard = Long.MIN_VALUE / 2
@@ -34,6 +32,10 @@ internal class SurroundProbe(private val clock: () -> Long = SystemClock::elapse
         /** 依次是左前、右前、右后、左后在 5.1 里的声道号 */
         val SEATS = intArrayOf(0, 1, 5, 4)
         private const val IDLE_MS = 2_000L
+        const val SECONDS_PER_SEAT = 2
+
+        /** 放到歌的这一刻时声音在 [SEATS] 里的第几个 */
+        fun seatAt(songSeconds: Double): Int = floor(songSeconds / SECONDS_PER_SEAT).toInt().mod(SEATS.size)
     }
 }
 
@@ -44,13 +46,15 @@ internal class ProbedRenderer(
     private val probe: SurroundProbe
 ) : SurroundRenderer by inner {
     private val blockFrameBytes = SURROUND_CHANNELS * format.frameBytes / format.channelCount
-    private val turn = format.sampleRate * SECONDS_PER_SEAT
+    private val turn = format.sampleRate * SurroundProbe.SECONDS_PER_SEAT
     private val fade = turn / 40
     private val frame = FloatArray(SURROUND_CHANNELS)
-    private var played = 0L
+
+    /** 下一帧在歌里的位置。按歌的进度换位置，页面才能按听到的进度算出同一个答案 */
+    private var at = 0L
 
     override fun start(songSeconds: Double) {
-        played = 0L
+        at = (songSeconds * format.sampleRate).roundToLong()
         inner.start(songSeconds)
     }
 
@@ -59,15 +63,14 @@ internal class ProbedRenderer(
         val frames = block.remaining() / blockFrameBytes
         probe.heard()
         if (probe.circling) repeat(frames) { circle(block, it) }
-        played += frames
+        at += frames
         return block
     }
 
     private fun circle(block: ByteBuffer, index: Int) {
-        val at = played + index
-        val inside = (at % turn).toInt()
-        val seat = (at / turn % SurroundProbe.SEATS.size).toInt()
-        if (index == 0) probe.seat = seat
+        val now = at + index
+        val inside = now.mod(turn)
+        val seat = SurroundProbe.seatAt(now / format.sampleRate.toDouble())
         val start = block.position() + index * blockFrameBytes
         for (channel in frame.indices) frame[channel] = read(block, start, channel)
         // 低音声道不算，它的内容别的声道里都有；换位置的前后淡出淡入，免得有咔嗒声
@@ -92,7 +95,6 @@ internal class ProbedRenderer(
     }
 
     private companion object {
-        const val SECONDS_PER_SEAT = 2
         const val SHORT_SCALE = 32_768f
         const val CENTER = 0.707f
     }
