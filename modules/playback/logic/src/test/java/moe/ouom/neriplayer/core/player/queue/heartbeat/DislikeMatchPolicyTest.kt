@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.queue.heartbeat
 
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.heartbeat.dislikeSongKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -221,7 +222,7 @@ class DislikeMatchPolicyTest {
 
     /** 测试替身：只承载判定需要的字段，与运行时的映射结构等价。 */
     private data class TestRule(
-        override val key: String,
+        override val keys: Set<String>,
         override val target: DislikeTarget,
         override val suppressCount: Int? = null,
         override val suppressUsed: Int = 0,
@@ -237,7 +238,10 @@ class DislikeMatchPolicyTest {
         suppressUsed: Int = 0,
         blockUntilMs: Long? = null,
         permanent: Boolean = false,
-    ) = TestRule(key, target, suppressCount, suppressUsed, blockUntilMs, permanent)
+    ) = TestRule(
+        if (target == DislikeTarget.SONG) dislikeSongKeys(key) else setOf(key),
+        target, suppressCount, suppressUsed, blockUntilMs, permanent
+    )
 
     private fun song(id: Long, name: String, artist: String): SongItem = SongItem(
         id = id,

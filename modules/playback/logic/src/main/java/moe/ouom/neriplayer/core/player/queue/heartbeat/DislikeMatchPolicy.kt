@@ -1,13 +1,13 @@
 package moe.ouom.neriplayer.core.player.queue.heartbeat
 
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.heartbeat.dislikeSongKeys
 
 /**
  * 播放队列判定所需的条目字段，由 runtime 从存储模型映射
  */
 interface DislikeBlockingRule {
-    val key: String
+    /** 这条说的歌或歌手可能用的键，老版本写法不同的也在内 */
+    val keys: Set<String>
     val target: DislikeTarget
 
     /** 按编号记的歌手，另有一个名字键，歌曲没有编号时用它对。其他条目没有 */
@@ -38,8 +38,8 @@ fun DislikeBlockingRule.isBlockingAt(nowMs: Long): Boolean {
  * 一首歌命中好几条时，先后顺序与传入的规则相同
  */
 class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
-    private val songs = rules.indexFor(DislikeTarget.SONG, ::dislikeSongKeys)
-    private val artists = rules.indexFor(DislikeTarget.ARTIST) { setOf(it) }
+    private val songs = rules.indexFor(DislikeTarget.SONG)
+    private val artists = rules.indexFor(DislikeTarget.ARTIST)
 
     /** 按网易云歌手编号记的规则，再按名字查一份 */
     private val numberedArtists = rules.withIndex().filter { it.value.artistNameKey != null }.groupBy { it.value.artistNameKey }
@@ -67,10 +67,7 @@ class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
     fun blocking(song: SongItem, nowMs: Long): T? = matching(song).firstOrNull { it.isBlockingAt(nowMs) }
 }
 
-private fun <T : DislikeBlockingRule> List<T>.indexFor(
-    target: DislikeTarget,
-    keysOf: (String) -> Set<String>
-): Map<String, List<IndexedValue<T>>> =
+private fun <T : DislikeBlockingRule> List<T>.indexFor(target: DislikeTarget): Map<String, List<IndexedValue<T>>> =
     withIndex().filter { it.value.target == target }
-        .flatMap { rule -> keysOf(rule.value.key).map { it to rule } }
+        .flatMap { rule -> rule.value.keys.map { it to rule } }
         .groupBy({ it.first }, { it.second })

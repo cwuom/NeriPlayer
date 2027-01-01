@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.queue.heartbeat
 
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.heartbeat.canonicalSongKeyOrNull
 
 /**
  * 心动模式用的歌曲身份键：队列去重、「不喜欢」名单与插入记录都按它比较同一首歌。
@@ -24,8 +23,7 @@ object HeartbeatSongIdentity {
      */
     fun identityKey(song: SongItem): String {
         song.sourceStableKey?.takeIf { it.isNotBlank() }?.let { sourceKey ->
-            canonicalSongKeyOrNull(sourceKey)?.let { return it }
-            return sourceKey
+            return song.canonicalSourceKey() ?: sourceKey
         }
         if (song.id > 0L) return "${playbackSourceKey(song)}:${song.id}"
         return "${song.name.trim().lowercase()}|${song.artist.trim().lowercase()}"
