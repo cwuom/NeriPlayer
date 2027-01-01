@@ -204,12 +204,16 @@ internal data class ParsedNeteaseCollectionDetail(
  * 是否齐全按不重复的编号算，否则重复的编号会把接口已经给出的别的歌挤掉。
  */
 internal fun ParsedNeteaseCollectionDetail.displayTrackIds(): List<Long> {
-    if (trackIds.isEmpty()) return tracks.map { it.id }
-    val listed = trackIds.toHashSet()
-    if (listed.size == header.trackCount || tracks.isEmpty()) return trackIds
-    val shown = tracks.map { it.id }
-    if (listed.containsAll(shown)) return trackIds
-    return if (shown.toHashSet().containsAll(listed)) shown else (trackIds + shown).distinct()
+    // 列表按歌曲认行，同一个编号留两份会让页面崩溃
+    val shown = tracks.mapTo(LinkedHashSet()) { it.id }
+    val listed = trackIds.toSet()
+    val ids = when {
+        listed.isEmpty() -> shown
+        listed.size == header.trackCount || listed.containsAll(shown) -> listed
+        shown.containsAll(listed) -> shown
+        else -> listed + shown
+    }
+    return ids.toList()
 }
 
 internal fun ParsedNeteaseCollectionDetail.expectedTrackCount(): Int {
