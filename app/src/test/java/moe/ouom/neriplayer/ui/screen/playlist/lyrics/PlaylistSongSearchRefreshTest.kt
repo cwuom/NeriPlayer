@@ -46,6 +46,7 @@ class PlaylistSongSearchRefreshTest {
         compose.waitUntil(20_000L) { shown.lastOrNull()?.finished == true }
 
         val before = compose.runOnIdle { shown.size.also { page = Loaded(songs(), complete = true) } }
+        compose.waitForIdle()
         // 换了歌单会重新搜歌词，要等新的这次也搜完；中途列重了就不用再等
         compose.waitUntil(20_000L) {
             val after = shown.drop(before)
