@@ -1,16 +1,14 @@
 package moe.ouom.neriplayer.ui.screen.tab.library.lyrics
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lyrics
-import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -18,31 +16,29 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
+import moe.ouom.neriplayer.data.local.lyrics.LyricPlace
 import moe.ouom.neriplayer.data.local.media.displayArtist
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.component.song.songTitleText
-import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
-import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.LocalLyricLocator
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryCoverPlaceholder
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPlaylistCoverImage
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 
 /** 歌单下面的歌词结果：对上的歌，最后一行说明进度或者可以联网 */
@@ -56,7 +52,7 @@ internal fun LazyListScope.lyricSearchItems(search: LibraryLyricSearch) {
             LyricHitRow(hit, !search.online) { play?.invoke(view.hits.map { it.song }, index) }
         }
     }
-    item(key = "local_lyric_status") { LyricSearchStatus(view, search::askOnline) }
+    item(key = "local_lyric_status") { LyricSearchStatus(view, libraryLyricLook(), search::askOnline) }
 }
 
 @Composable
@@ -82,78 +78,55 @@ private fun LyricHitRow(hit: LyricHit, offlineMode: Boolean, onClick: () -> Unit
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                LyricHitReason(hit)
+                LyricHitReason(hit, libraryLyricLook())
             }
         },
         leadingContent = {
             if (cover.isNullOrEmpty()) LibraryCoverPlaceholder(icon = Icons.Rounded.MusicNote)
             else LibraryPlaylistCoverImage(cover, offlineMode)
         },
+        trailingContent = { LyricPlaceButton(hit) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.lyricRow().clickable(onClick = onClick)
     )
 }
 
-/** 为什么搜到这首歌：对上的那句歌词；没对上的要说明白，免得以为歌词里真有这一句 */
+/** 打开歌所在的歌单并定位到这首歌。在几个歌单里都有时先选一个，都打不开就不显示 */
 @Composable
-private fun LyricHitReason(hit: LyricHit) {
-    val excerpt = hit.excerpt
-    if (excerpt == null || !hit.sameSong) {
-        val reason = if (hit.sameSong) AppR.string.library_lyric_unchecked else AppR.string.library_lyric_same_title
-        Text(stringResource(reason), color = MaterialTheme.colorScheme.tertiary)
-        return
+private fun LyricPlaceButton(hit: LyricHit) {
+    val opener = LocalLyricPlaceOpener.current ?: return
+    val locator = LocalLyricLocator.current
+    val pages = remember(hit, opener) { hit.places.mapNotNull { place -> opener(place)?.let { place to it } } }
+    if (pages.isEmpty()) return
+    var choosing by remember { mutableStateOf(false) }
+    fun show(page: Pair<LyricPlace, () -> Unit>) {
+        locator.locate(page.first, hit)
+        page.second()
     }
-    val accent = MaterialTheme.colorScheme.primary
-    Text(remember(excerpt, accent) { excerpt.marked(accent) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-}
-
-internal fun LyricExcerpt.marked(accent: Color): AnnotatedString = buildAnnotatedString {
-    append(text.substring(0, start))
-    withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(text.substring(start, end)) }
-    append(text.substring(end))
-}
-
-@Composable
-private fun LyricSearchStatus(view: LyricSearchView, onAskOnline: () -> Unit) {
-    when (view.step) {
-        LyricSearchStep.IDLE -> Unit
-        LyricSearchStep.READING -> LyricStatusRow(AppR.string.library_lyric_reading, icon = null)
-        LyricSearchStep.OFFERING -> LyricStatusRow(AppR.string.library_lyric_ask_online, Icons.Outlined.TravelExplore, onAskOnline)
-        LyricSearchStep.ASKING -> LyricStatusRow(AppR.string.library_lyric_asking, icon = null)
-        LyricSearchStep.FAILED -> LyricStatusRow(AppR.string.library_lyric_failed, Icons.Outlined.TravelExplore, onAskOnline)
-        LyricSearchStep.DONE -> LyricAnswerRow(view)
-    }
-}
-
-/** 联网问过才有话可说：是别的歌，或者没有更多了 */
-@Composable
-private fun LyricAnswerRow(view: LyricSearchView) {
-    val song = view.elsewhere
-    if (song != null) {
-        LyricStatusRow(stringResource(AppR.string.library_lyric_elsewhere, song.title, song.artist), Icons.Outlined.Lyrics)
-    } else if (view.nothingMore) {
-        LyricStatusRow(AppR.string.library_lyric_no_more, Icons.Outlined.Lyrics)
+    Box {
+        HapticIconButton(onClick = { pages.singleOrNull()?.let(::show) ?: run { choosing = true } }) {
+            Icon(
+                Icons.AutoMirrored.Outlined.QueueMusic,
+                contentDescription = stringResource(AppR.string.library_lyric_show_in_playlist),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            pages.forEach { page ->
+                DropdownMenuItem(
+                    text = { Text(page.first.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = { choosing = false; show(page) }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun LyricStatusRow(@StringRes text: Int, icon: ImageVector?, onClick: (() -> Unit)? = null) =
-    LyricStatusRow(stringResource(text), icon, onClick)
-
-/** 没有图标时转圈，表示还在找 */
-@Composable
-private fun LyricStatusRow(text: String, icon: ImageVector?, onClick: (() -> Unit)? = null) {
-    val color = if (onClick == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
-    ListItem(
-        headlineContent = { Text(text, style = MaterialTheme.typography.bodyMedium, color = color) },
-        leadingContent = {
-            if (icon == null) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-            else Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.lyricRow().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
-    )
-}
-
-@Composable
-private fun Modifier.lyricRow(): Modifier = padding(horizontal = 8.dp).clip(neriRoundedShape(12.dp))
+private fun libraryLyricLook() = LyricSearchLook(
+    accent = MaterialTheme.colorScheme.primary,
+    plain = MaterialTheme.colorScheme.onSurfaceVariant,
+    notice = MaterialTheme.colorScheme.tertiary,
+    elsewhere = AppR.string.library_lyric_elsewhere,
+    noMore = AppR.string.library_lyric_no_more
+)

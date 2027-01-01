@@ -29,4 +29,13 @@ class NeteaseCloudPlaybackPolicyTest {
             canQueueNeteaseCloudTracks(hasTracks = false, incomplete = true)
         )
     }
+
+    @Test
+    fun `a list that is loading or being refreshed does not have every track`() {
+        val loaded = NeteaseCloudUiState(loading = false)
+        assertTrue(loaded.hasEveryTrack)
+        assertFalse(loaded.copy(refreshing = true).hasEveryTrack)
+        assertFalse(loaded.copy(incomplete = true).hasEveryTrack)
+        assertFalse(NeteaseCloudUiState().hasEveryTrack)
+    }
 }

@@ -1603,6 +1603,7 @@
       "moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase",
       "moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase$Companion",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheArtistRecord",
+      "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheFoundRecord",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRecord",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord",
@@ -1668,6 +1669,7 @@
       "moe.ouom.neriplayer.platform.netease.insight."
     ],
     "reasons": {
+      "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheFoundRecord": "按歌词找歌时要知道缓存歌单的编号，才能打开那个歌单",
       "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
       "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下",
       "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",

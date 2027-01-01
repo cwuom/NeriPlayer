@@ -10,4 +10,7 @@
     <string name="library_lyric_same_title">Aynı ad, başka bir sürüm olabilir</string>
     <string name="library_lyric_unchecked">Çevrimiçi bulundu, sözler doğrulanmadı</string>
     <string name="library_lyric_empty_hint">Liste, sanatçı, şarkı adı veya bir söz deneyin</string>
+    <string name="library_lyric_show_in_playlist">Çalma listesinde göster</string>
+    <string name="library_lyric_elsewhere_playlist">Bu söz %2$s adlı sanatçının “%1$s” şarkısından ve bu çalma listesinde yok</string>
+    <string name="library_lyric_no_more_playlist">Çevrimiçi aramada bu çalma listesinden başka şarkı bulunamadı</string>
 </resources>

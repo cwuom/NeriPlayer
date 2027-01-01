@@ -98,7 +98,7 @@ class CachedLyricSearch(
         val live = sources.mapTo(HashSet()) { it.key }
         val gone = stored.keys.filterNot(live::contains)
         // 临时看不见的歌单会让一些歌词暂时没有主人，删了又要重算；多到占地方时才清
-        if (files != null && gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
+        if (files != null && !library.onlyThese && gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
         return everyLyric
     }
 
@@ -121,8 +121,12 @@ class CachedLyricSearch(
     /** 已经找到的歌。要显示的那句现读原来的歌词，读不到或对不上的就不要 */
     private inner class Hits(private val library: LyricLibrary, private val key: String) {
         /** 曲库里有的歌按曲库的来：用户换过或清空了歌词的，不能又从缓存的歌单里带着旧歌词回来 */
-        private val owned by lazy { library.entries.mapNotNullTo(HashSet()) { it.item.song.neteaseLyricId() } }
+        private val owned by lazy { library.entries.mapNotNullTo(HashSet()) { it.song.neteaseLyricId() } }
         private var hits = emptyList<LyricHit>()
+
+        /** 结果里的歌各有哪些网易云编号。看起来一样的几首合成了一条，每首的编号都要记着 */
+        private val songIds = HashMap<Pair<String, String>, MutableSet<Long>>()
+        private val cachedPlaces = HashMap<Long, List<LyricPlace>>()
 
         fun shown(): List<LyricHit> = hits
 
@@ -131,6 +135,8 @@ class CachedLyricSearch(
             val before = hits
             val wanted = lyricKeys.toHashSet()
             add(library, wanted)
+            if (library.onlyThese) return hits.size > before.size
+            addCachedPlaces()
             // 常见的词会对上几千首，分批查，够显示了就停
             for (songIds in wanted.mapNotNull(::neteaseIdOfKey).filterNot(owned::contains).chunked(LOOKUP_SIZE)) {
                 if (hits.size >= MAX_HITS) break
@@ -139,16 +145,43 @@ class CachedLyricSearch(
             return hits.size > before.size
         }
 
+        /** 曲库里的歌也可能在缓存的歌单里，比如只播放过、没收藏的。只补上在哪个歌单，歌词不从那里拿 */
+        private suspend fun addCachedPlaces() {
+            val unasked = unaskedIds()
+            if (unasked.isNotEmpty()) cachedPlaces += placesOf(unasked)
+            hits = hits.map(::withCachedPlaces)
+        }
+
+        private fun unaskedIds(): List<Long> = songIds.values.flatten().distinct().filter { it in owned && it !in cachedPlaces }
+
+        private fun withCachedPlaces(hit: LyricHit): LyricHit =
+            hit.alsoIn(songIds[hit.song.shownAs()].orEmpty().flatMap { cachedPlaces[it].orEmpty() })
+
+        private suspend fun placesOf(ids: List<Long>): Map<Long, List<LyricPlace>> {
+            val found = try {
+                cachedPlaylistSongs(ids).groupBy { it.song.neteaseLyricId() }
+            } catch (error: SQLiteException) {
+                NPLogger.w(TAG, "Cached playlists could not be searched", error)
+                emptyMap()
+            }
+            return ids.associateWith { id -> found[id].orEmpty().mapNotNull { it.place } }
+        }
+
         private suspend fun add(songs: LyricLibrary, wanted: Set<String>) {
             for (entry in songs.entries) {
-                if (hits.size >= MAX_HITS) return
+                currentCoroutineContext().ensureActive()
+                if (!hasRoomFor(entry.song)) continue
                 val excerpt = entry.lyrics.firstNotNullOfOrNull { (lyricKey, song) ->
                     if (lyricKey in wanted) excerptOf(lyricKey, song) else null
-                }
-                if (excerpt != null) hits = (hits + entry.toHit(excerpt)).withoutRepeats()
-                currentCoroutineContext().ensureActive()
+                } ?: continue
+                hits = (hits + entry.toHit(excerpt)).withoutRepeats(library.onlyThese)
+                songIds.getOrPut(entry.song.shownAs()) { LinkedHashSet() } += listOfNotNull(entry.song.neteaseLyricId())
             }
         }
+
+        /** 够显示了以后不再加新的歌，只补上已有的歌还在哪些歌单，其余的不用再读歌词 */
+        private fun hasRoomFor(song: SongItem): Boolean =
+            hits.size < MAX_HITS || !library.onlyThese && song.shownAs() in songIds
 
         private fun excerptOf(lyricKey: String, song: SongItem): LyricExcerpt? {
             val tracks = neteaseIdOfKey(lyricKey)?.let { cache.tracksFor(song, it) } ?: song.storedLyricTracks()
