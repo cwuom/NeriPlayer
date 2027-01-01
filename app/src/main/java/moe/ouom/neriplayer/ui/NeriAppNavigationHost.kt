@@ -210,7 +210,8 @@ internal fun NeriAppNavigationHost(
         nowPlayingShown = { nowPlaying.show },
         lifecycleResumed = lifecycleResumed,
         audioReactiveEnabled = backgroundMode.audioReactive,
-        keepScreenOn = prefs.nowPlayingKeepScreenOn
+        keepScreenOn = prefs.nowPlayingKeepScreenOn,
+        overlayMounted = { nowPlaying.overlayMounted }
     )
 
     val onOpenCurrentPlaybackSource = playbackSourceNavigationAction(
