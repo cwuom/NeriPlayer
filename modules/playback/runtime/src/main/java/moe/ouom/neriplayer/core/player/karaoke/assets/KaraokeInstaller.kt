@@ -121,9 +121,10 @@ internal class KaraokeInstaller(
     private fun installedRuntime(accelerator: KaraokeAccelerator, model: KaraokeManifestModel): KaraokeAcceleratorRuntime? =
         accelerators[accelerator]?.versions.orEmpty().firstOrNull { it.computes(model.tier) && store.isAcceleratorInstalled(it) }
 
-    // 和 CPU 的运行库一样，装着的能用就不催着换，反正要下载权重时再一起换成新的
-    private fun needsRuntime(runtime: KaraokeAcceleratorRuntime, model: KaraokeManifestModel, weights: KaraokeRemoteFile): Boolean =
-        if (store.isInstalled(weights)) installedRuntime(runtime.accelerator, model) == null else !store.isAcceleratorInstalled(runtime)
+    // 和 CPU 的运行库一样，装着的能用就不催着换，反正要下载权重时再一起换成新的；清单里没有新的可下时，旧的接着用
+    private fun KaraokeManifest.needsRuntime(runtime: KaraokeAcceleratorRuntime, model: KaraokeManifestModel, weights: KaraokeRemoteFile): Boolean =
+        if (store.isInstalled(weights) || archiveOf(runtime) == null) installedRuntime(runtime.accelerator, model) == null
+        else !store.isAcceleratorInstalled(runtime)
 
     private fun KaraokeManifest.archiveOf(runtime: KaraokeAcceleratorRuntime): KaraokeRemoteFile? =
         runtime.archive ?: npuPackages[runtime.variant]
@@ -236,7 +237,7 @@ internal class KaraokeInstaller(
     fun pendingBytes(accelerator: KaraokeAccelerator, manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
         val runtime = accelerators[accelerator] ?: return 0L
         val weights = model.npu?.file ?: return 0L
-        val archive = manifest.archiveOf(runtime).takeIf { needsRuntime(runtime, model, weights) }
+        val archive = manifest.archiveOf(runtime).takeIf { manifest.needsRuntime(runtime, model, weights) }
         return listOfNotNull(archive, weights.takeUnless(store::isInstalled)).sumOf(store::missingBytes)
     }
 
@@ -256,7 +257,7 @@ internal class KaraokeInstaller(
     ) = guardStorage {
         val runtime = accelerators[accelerator] ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         val weights = model.npu ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        val replacing = needsRuntime(runtime, model, weights.file)
+        val replacing = manifest.needsRuntime(runtime, model, weights.file)
         val compiled = runtime.setup?.takeIf { replacing || !store.isCompiled(runtime, weights.file) }?.storageBytes(weights.file.sizeBytes) ?: 0L
         requireSpace(pendingBytes(accelerator, manifest, model) + compiled)
         if (replacing) {

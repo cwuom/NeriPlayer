@@ -689,6 +689,29 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `deleted weights can be downloaded again for an older runtime while the release page lists no new one`() = runBlocking {
+        importNpuWeights()
+        val old = KaraokeAcceleratorRuntime(NPU, "npu-old", "v81", listOf(KaraokeRuntimeLibrary("old.so", "ab".repeat(32))), firstGeneration = true)
+        val installer = installer(listOf(KaraokeAcceleratorRuntime(NPU, KaraokeNpuCatalog.RUNTIME_ID, "v81", npuRuntime.libraries, previous = old)))
+        File(store.acceleratorDirectory(old), "old.so").apply { parentFile?.mkdirs() }.writeText("old")
+        // 刷新失败时用的是上一版应用存下的清单，里面的 NPU 运行库不是现在要的，读出来是空的
+        val manifest = checkNotNull(installer.cachedManifest()).copy(npuPackages = emptyMap())
+        val standard = manifest.models.single()
+        val ultra = standard.copy(id = "u", tier = KaraokeModelTier.ULTRA)
+        val weights = checkNotNull(ultra.npu).file
+        store.deleteModel(weights)
+
+        assertFalse(installer.canInstall(NPU, manifest, standard))
+        assertTrue(installer.canInstall(NPU, manifest, ultra))
+        assertEquals(weights.sizeBytes, installer.pendingBytes(NPU, manifest, ultra))
+
+        installer.installFor(NPU, manifest, ultra) { _, _, _ -> }
+
+        assertEquals("npu-old", installer.specOf(ultra, NPU)?.accelerated?.runtime?.id)
+        assertTrue(installer.isInstalled(NPU, ultra))
+    }
+
+    @Test
     fun `a gpu runtime imported by hand replaces its half finished download`() = runBlocking {
         importNpuWeights()
         files[KARAOKE_MANIFEST_NAME] = npuManifest("npu.gguf", files.getValue("npu.gguf")).toByteArray()
