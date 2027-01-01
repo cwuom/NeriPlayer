@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.component.lyrics
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -118,20 +119,22 @@ class KaraokeLineDrawingTest {
         assertEquals(4, drawnAgainFor(List(5) { 10_000 + it * 100 }))
     }
 
-    /** 最左边 [x] 列里有多少个点和角上的背景不同 */
-    private fun Bitmap.inkLeftOf(x: Int): Int = (0 until height).sumOf { y -> (0 until x).count { getPixel(it, y) != getPixel(0, 0) } }
+    /** 上面 [bottom] 行、最左边 [x] 列里有多少个看得见的亮点，光晕最外圈淡到看不出的不算 */
+    private fun Bitmap.inkLeftOf(x: Int, bottom: Int): Int =
+        (0 until bottom).sumOf { y -> (0 until x).count { AndroidColor.green(getPixel(it, y)) > 32 } }
 
     /** “dear運命は” 中间没有空格，长音放大时不能把整句当成一个词往两边推 */
     @Test
+    @Config(qualifiers = "w800dp-h400dp-land-mdpi")
     fun `a held word next to Japanese stays inside the line`() {
-        val held = listOf("dear", "運", "命", "は", "不", "条", "理").mapIndexed { index, text ->
+        val held = listOf("dear", "運", "命", "は", "不", "条", "理", "だ", "と", "知", "っ", "て", "い", "る").mapIndexed { index, text ->
             KaraokeSyllable(text, 10_000 + index * 1_200, 11_200 + index * 1_200)
         }
         composeRule.setContent {
             MaterialTheme {
-                Box(Modifier.size(320.dp, 160.dp).background(Color.Black)) {
+                Box(Modifier.size(640.dp, 160.dp).background(Color.Black)) {
                     KaraokeLineText(
-                        line = KaraokeLine.MainKaraokeLine(held, null, KaraokeAlignment.Start, 10_000, 18_400),
+                        line = KaraokeLine.MainKaraokeLine(held, null, KaraokeAlignment.Start, held.first().start, held.last().end),
                         currentTimeProvider = time::intValue,
                         normalLineTextStyle = TextStyle(fontSize = 32.sp),
                         unsungAlpha = unsungAlpha::floatValue
@@ -141,7 +144,7 @@ class KaraokeLineDrawingTest {
         }
 
         // 行首在 16dp 处，左边留给光晕和轻微放大的只有几个像素
-        val ink = (10_000..18_400 step 200).associateWith { picture(it).inkLeftOf(4) }
+        val ink = (held.first().start..held.last().end step 200).associateWith { picture(it).inkLeftOf(4, 160) }
         assertEquals("$ink", 0, ink.values.max())
     }
 

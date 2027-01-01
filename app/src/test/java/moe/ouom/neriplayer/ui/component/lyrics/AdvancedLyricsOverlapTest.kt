@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
@@ -23,24 +25,30 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** 每一行各用一根弹簧跟随滚动，换句比弹簧停下来还快时，字也不能压到别的行上 */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "w400dp-h800dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AdvancedLyricsOverlapTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     private var position by mutableLongStateOf(0L)
+    private var rowsBefore = emptySet<Int>()
 
+    /** 每三句有一句要折成几行：换到它和离开它时，别的行要挪得远得多 */
     private val lyrics = List(LINES) { index ->
         val start = index * LINE_MS
+        val text = if (index % 3 == 1) "A much longer line that needs several rows on a narrow screen" else "Line"
+        val half = text.length / 2
         LyricEntry(
-            "Line",
+            text,
             start,
             start + LINE_MS,
-            listOf(WordTiming(start, start + LINE_MS / 2, 2), WordTiming(start + LINE_MS / 2, start + LINE_MS, 2)),
-            translation = "translated $index"
+            listOf(WordTiming(start, start + LINE_MS / 2, half), WordTiming(start + LINE_MS / 2, start + LINE_MS, text.length - half)),
+            translation = "$TRANSLATION$index"
         )
     }
 
@@ -60,17 +68,28 @@ class AdvancedLyricsOverlapTest {
             }
         }
         composeRule.waitUntil(10_000L) {
-            composeRule.onAllNodesWithText("translated", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(TRANSLATION, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.mainClock.advanceTimeBy(2_000L)
         composeRule.mainClock.autoAdvance = false
     }
 
-    private fun rows() = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-        .map { node -> node.positionInRoot.y.let { it to it + node.size.height } }
-        .filter { (top, bottom) -> bottom > 0f && top < 640f }
+    /**
+     * 屏幕里每一行的上下边，按歌词的先后排。整页也能点，靠文字认出哪些是行；列表提前备好、还没摆出来的行不算。
+     * 刚出现的行也要等下一帧：第一帧读到的是列表给它的位置，还没算上弹簧
+     */
+    private fun rows(): List<Pair<Float, Float>> {
+        val rows = composeRule.onAllNodes(hasClickAction() and hasText(TRANSLATION, substring = true)).fetchSemanticsNodes()
+            .filter { it.layoutInfo.isPlaced }
+            .associateBy { node -> node.config[SemanticsProperties.Text].firstNotNullOf { it.text.substringAfter(TRANSLATION, "").toIntOrNull() } }
+        val known = rows.filterKeys { it in rowsBefore }
+        rowsBefore = rows.keys
+        return known.toSortedMap().values
+            .map { node -> node.positionInRoot.y.let { it to it + node.size.height } }
+            .filter { (top, bottom) -> bottom > 0f && top < 640f }
+    }
 
-    /** 相邻两行最多压住多少，字的上下各有 8dp 空白，超过两份就是字压到字 */
+    /** 相邻两行最多压住多少。字的上下各有 8dp 空白，两份空白都用完以后就是字压到字 */
     private fun worstOverlapWhile(times: Iterable<Long>): Float = times.maxOf { ms ->
         position = ms
         composeRule.mainClock.advanceTimeByFrame()
@@ -91,6 +110,15 @@ class AdvancedLyricsOverlapTest {
         assertTrue("rows overlap by $overlap", overlap <= EMPTY_EDGES)
     }
 
+    /** 拖进度、点歌词会一次跳过好几句，离得远的行跟得慢，最容易压到前面 */
+    @Test
+    fun `jumping over several lines never covers a line`() {
+        show(startMs = 0L)
+        val jumps = listOf(5, 10, 6, 14, 20, 12, 3).flatMap { line -> List(JUMP_FRAMES) { line * LINE_MS + 8L } }
+        val overlap = worstOverlapWhile(jumps)
+        assertTrue("rows overlap by $overlap", overlap <= EMPTY_EDGES)
+    }
+
     @Test
     fun `the rows come to rest next to each other`() {
         show(startMs = 0L)
@@ -98,12 +126,15 @@ class AdvancedLyricsOverlapTest {
         composeRule.mainClock.advanceTimeBy(4_000L)
         val gaps = rows().zipWithNext { (_, bottom), (nextTop, _) -> nextTop - bottom }
         assertTrue("$gaps", gaps.size > 3)
-        gaps.forEach { assertEquals("$gaps", 0f, it, 1f) }
+        gaps.forEach { assertEquals("$gaps", 0f, it, FOCUS_GROWTH) }
     }
 
     private companion object {
+        const val TRANSLATION = "translated "
         const val LINES = 30
         const val LINE_MS = 160L
+        const val JUMP_FRAMES = 60
+        const val FOCUS_GROWTH = 5f
         const val EMPTY_EDGES = 16f
     }
 }

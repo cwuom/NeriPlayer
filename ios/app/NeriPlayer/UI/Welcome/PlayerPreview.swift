@@ -179,7 +179,7 @@ private struct SampleLyrics: View {
                 let line = PlayerSample.line(index), isCurrent = index == turn
                 VStack(alignment: .leading, spacing: 5 * settings.lineSpacing) {
                     PlayerSample.text(line).font(.system(size: 27 * settings.scale, weight: .bold))
-                        .textRenderer(WordHighlighter(time: isCurrent ? time : -1))
+                        .textRenderer(WordHighlighter(time: isCurrent ? time : -1, riseDuration: 0.7))
                     if settings.showsTranslation {
                         Text(verbatim: line.translation).font(.system(size: 17 * settings.scale * settings.translationScale, weight: .medium)).opacity(0.72)
                     }

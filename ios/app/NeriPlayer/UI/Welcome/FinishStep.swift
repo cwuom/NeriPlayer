@@ -46,7 +46,7 @@ struct SweepDemo: View {
     var body: some View {
         Ticking(isRunning: isRunning && isWordByWord && !reduceMotion) { date in
             let time = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.seconds)
-            line.textRenderer(WordHighlighter(time: isWordByWord && !reduceMotion ? time : .infinity))
+            line.textRenderer(WordHighlighter(time: isWordByWord && !reduceMotion ? time : .infinity, riseDuration: 0.7))
         }
         .font(.title2.weight(.bold))
         .lineLimit(1)
