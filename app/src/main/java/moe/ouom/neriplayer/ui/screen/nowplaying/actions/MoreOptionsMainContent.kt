@@ -365,8 +365,8 @@ private fun DownloadAction(viewModel: NowPlayingViewModel, song: SongItem, downl
         onClick = {
             when {
                 running -> viewModel.cancelDownload(download.songKey)
-                task?.status == DownloadStatus.CANCELLED -> viewModel.resumeDownload(context, download.songKey)
-                task?.status == DownloadStatus.FAILED -> viewModel.retryDownload(context, song)
+                task?.status == DownloadStatus.CANCELLED || task?.status == DownloadStatus.FAILED ->
+                    viewModel.resumeDownload(context, download.songKey)
                 else -> viewModel.downloadSong(context, song)
             }
         }

@@ -11,7 +11,9 @@ import moe.ouom.neriplayer.data.local.database.dao.DownloadOperationDao
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.settings.download.normalized
 import org.json.JSONObject
 
 internal fun requestToJson(request: DownloadExecutionRequest): JSONObject {
@@ -36,17 +38,26 @@ internal fun requestToJson(request: DownloadExecutionRequest): JSONObject {
         put("artifactLeaseId", request.artifactLeaseId)
         request.batchId?.let { put("batchId", it) }
         request.batchGeneration?.let { put("batchGeneration", it) }
-        request.downloadAudioQuality?.let { quality ->
-            put(
-                "downloadAudioQuality",
-                JSONObject().apply {
-                    put("neteaseQuality", quality.neteaseQuality)
-                    put("youtubeQuality", quality.youtubeQuality)
-                    put("biliQuality", quality.biliQuality)
-                }
-            )
-        }
+        request.downloadAudioQuality?.let { quality -> put("downloadAudioQuality", quality.toJournalJson()) }
     }
+}
+
+internal fun DownloadAudioQualitySelection.toJournalJson(): JSONObject = JSONObject().apply {
+    put("neteaseQuality", neteaseQuality)
+    put("youtubeQuality", youtubeQuality)
+    put("biliQuality", biliQuality)
+    if (modQualities.isNotEmpty()) put("modQualities", JSONObject(modQualities))
+}
+
+internal fun journalDownloadAudioQuality(root: JSONObject): DownloadAudioQualitySelection? {
+    val quality = root.optJSONObject("downloadAudioQuality") ?: return null
+    val mods = quality.optJSONObject("modQualities")
+    return DownloadAudioQualitySelection.normalized(
+        neteaseQuality = quality.optString("neteaseQuality"),
+        youtubeQuality = quality.optString("youtubeQuality"),
+        biliQuality = quality.optString("biliQuality"),
+        modQualities = mods?.keys()?.asSequence()?.associateWith(mods::optString).orEmpty()
+    )
 }
 
 /** 缺少 schemaVersion 的载荷按 1 读取 */

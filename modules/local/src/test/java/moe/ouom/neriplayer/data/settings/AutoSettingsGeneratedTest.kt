@@ -718,6 +718,17 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun askingForTheDownloadQualityIsOffByDefault() {
+        val setting = AutoSettingsSchema.download.downloadAskAudioQuality
+        val metadata = AutoSettingsMetadata.setting(setting.key)
+
+        assertEquals("download_ask_audio_quality", setting.preferencesKey.name)
+        assertEquals(false, setting.defaultValue)
+        assertEquals(SettingUiType.Switch, metadata?.ui)
+        assertEquals(AutoSettingsSections.download, metadata?.section)
+    }
+
+    @Test
     fun autoDownloadFavoritesDefaultsToDisabledInDownloadSettings() {
         val setting = AutoSettingsSchema.download.autoDownloadFavoritesEnabled
         val metadata = AutoSettingsMetadata.setting(setting.key)

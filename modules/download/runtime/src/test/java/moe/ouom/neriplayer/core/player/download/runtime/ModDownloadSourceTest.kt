@@ -112,8 +112,15 @@ class ModDownloadSourceTest {
         runBlocking {
             resolveModSong(song, "exhigh", mods = mods)
             resolveModSong(song, "exhigh", ModQualityUse.Stream, rejected, mods)
+            resolveModSong(song, "exhigh", mods = mods, chosen = "lossless")
         }
-        assertEquals(listOf("mod:master" to ModUrlRequest(ModUrlReason.Download), "exhigh" to ModUrlRequest(ModUrlReason.Download, rejected)), mods.asked)
+        assertEquals(
+            listOf(
+                "mod:master" to ModUrlRequest(ModUrlReason.Download), "exhigh" to ModUrlRequest(ModUrlReason.Download, rejected),
+                "lossless" to ModUrlRequest(ModUrlReason.Download)
+            ),
+            mods.asked
+        )
     }
 
     @Test

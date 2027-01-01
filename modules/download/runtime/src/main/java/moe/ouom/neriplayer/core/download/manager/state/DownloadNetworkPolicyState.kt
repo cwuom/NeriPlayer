@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 
 /**
@@ -20,8 +21,9 @@ import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
  * 跨多个字段的临界区由调用方持有 [wifiBoundPolicyMutationLock] / [interruptionRequestMutex] 完成
  */
 internal class DownloadNetworkPolicyState {
+    // 界面一个一个问，还没轮到的先放在这里
     private val trafficRiskRequests = MutableSharedFlow<TrafficRiskDownloadRequest>(
-        extraBufferCapacity = 1,
+        extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     // 不用 asSharedFlow()：设备测试 MainActivityTrafficRiskDownloadTest 向这个真实事件流注入请求
@@ -51,7 +53,8 @@ internal class DownloadNetworkPolicyState {
         songs: List<SongItem>,
         networkType: TrafficNetworkType,
         isBatch: Boolean,
-        onStarted: () -> Unit = {}
+        onStarted: () -> Unit = {},
+        quality: DownloadAudioQualitySelection? = null
     ) {
         trafficRiskRequests.emit(
             TrafficRiskDownloadRequest(
@@ -59,7 +62,8 @@ internal class DownloadNetworkPolicyState {
                 songs = songs,
                 networkType = networkType,
                 isBatch = isBatch,
-                onStarted = onStarted
+                onStarted = onStarted,
+                quality = quality
             )
         )
     }

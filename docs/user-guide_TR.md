@@ -163,6 +163,7 @@ Tanıma hizmeti şimdilik NetEase Cloud Music'tir ve oturum açmak gerekmez. Kı
 ### ⬇️ İndirmeler, önbellek ve depolama
 
 - **Uygulama içi indirmeler**: Devam ettirme ve başlangıç kurtarma özellikli çok platformlu ses indirme, varsayılan olarak 6 eşzamanlı indirme (1–8 arası ayarlanabilir).
+- **İndirmeden önce kaliteyi sor**: Ayarlar → İndirmeler bölümünden açın; kendi başlattığınız her indirmeden önce, tek şarkı ya da birden fazla şarkı için, kalite sorulur. Seçim yalnızca o indirme için geçerlidir ve iptal ederseniz hiçbir şey indirilmez. Her kaynağın kalitesi ayrı seçilir; kendi sunucunuzdaki şarkılarda seçenek olmadığından sorulmaz. Varsayılan olarak kapalıdır. Açıkken diğer indirme kalitesi seçenekleri gizlenir, ancak otomatik indirmeler onlara uymaya devam eder.
 - **Favorileri otomatik indir**: **Ayarlar → İndirmeler** bölümünden açılır; “Favori müziklerim” listesine yeni eklenen şarkılar Wi-Fi üzerinden kendiliğinden indirilir. Varsayılan olarak kapalıdır. Açarken listede zaten bulunan şarkıları da indirmeyi seçebilirsiniz.
 - **Özel dizin**: SAF dizini ve dosya adı şablonları; değiştirdiğinizde mevcut indirmeler taşınır.
 - **Önbellek sınırı**: Ses önbelleği varsayılan olarak 1 GB ile sınırlandırılmıştır.

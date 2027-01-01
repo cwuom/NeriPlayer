@@ -25,6 +25,10 @@ import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
 import moe.ouom.neriplayer.core.download.policy.commit.requiresDownloadFinalizationRecovery
 import moe.ouom.neriplayer.core.download.presentation.BatchOperationScheduleAction
 import moe.ouom.neriplayer.core.download.presentation.resolveBatchOperationScheduleAction
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityChoice
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityQuestions
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityRequest
+import moe.ouom.neriplayer.core.download.quality.chosen
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -35,11 +39,12 @@ import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.data.model.server.isServerRadio
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
-private class UserDownloadAdmissionState {
+private class UserDownloadAdmissionState(val chosenAudioQuality: DownloadAudioQualitySelection?) {
     var inFlightRequestToRecover: DownloadExecutionRequest? = null
     var inFlightStateToRecover: String? = null
     var operationPersisted = false
@@ -68,7 +73,8 @@ internal class DownloadUserRequests(
         preserveStaging: Boolean = false,
         replacingAttemptId: Long? = null,
         requestedAdmissionTicket: Long? = null,
-        manualRetry: Boolean = false
+        manualRetry: Boolean = false,
+        quality: DownloadQualityChoice = DownloadQualityChoice.FromSettings
     ) {
         val appContext = context.applicationContext
         // 电台没有结尾，存不成文件
@@ -81,13 +87,16 @@ internal class DownloadUserRequests(
                 stableKey = songKey
             )
         scope.launch {
+            // 问过就先放下，回答以后带着选好的音质重新开始
+            if (DownloadQualityQuestions.ask(appContext, listOf(song), isBatch = false, quality)) return@launch
             val deletionSettled = catalogDeletion.awaitDownloadedSongDeletion(setOf(songKey))
             if (!deletionSettled) {
                 val deferred = deleteWaitingTasks.deferDownloadForDeleteCleanup(
                     context = appContext,
                     songs = listOf(song),
                     userInitiated = true,
-                    admissionTicket = capturedAdmissionTicket
+                    admissionTicket = capturedAdmissionTicket,
+                    chosenAudioQuality = quality.chosen
                 )
                 if (!deferred) {
                     NPLogger.d(
@@ -108,7 +117,7 @@ internal class DownloadUserRequests(
                     context = appContext,
                     stableKey = songKey
                 )
-            val state = UserDownloadAdmissionState()
+            val state = UserDownloadAdmissionState(quality.chosen)
             val admitted = admission.admitDownloadMutation(
                 context = appContext,
                 admissionTicket = admissionTicket,
@@ -117,7 +126,7 @@ internal class DownloadUserRequests(
                 // 流量检查和写入任务用同一次读到的网络：检查完才切到流量时，任务仍只走 WIFI
                 val networkType = appContext.currentDownloadNetworkTypeOrNull()
                 state.requiresWifiNetwork = networkType == null || networkType == TrafficNetworkType.WIFI
-                if (!prepareUserDownloadAdmission(appContext, song, songKey, skipTrafficRiskPrompt, networkType)) {
+                if (!prepareUserDownloadAdmission(appContext, song, songKey, skipTrafficRiskPrompt, networkType, state)) {
                     return@admission
                 }
                 if (reuseInFlightUserDownload(
@@ -172,7 +181,8 @@ internal class DownloadUserRequests(
         song: SongItem,
         songKey: String,
         skipTrafficRiskPrompt: Boolean,
-        networkType: TrafficNetworkType?
+        networkType: TrafficNetworkType?,
+        state: UserDownloadAdmissionState
     ): Boolean {
         if (!cancellationRecovery.clearSongCancellationForFreshStart(appContext, setOf(songKey))) {
             NPLogger.w(
@@ -187,7 +197,8 @@ internal class DownloadUserRequests(
                 songs = listOf(song),
                 isBatch = false,
                 skipTrafficRiskPrompt = skipTrafficRiskPrompt,
-                networkType = networkType
+                networkType = networkType,
+                quality = state.chosenAudioQuality
             )
         ) {
             return false
@@ -254,7 +265,8 @@ internal class DownloadUserRequests(
             context = appContext,
             songs = listOf(song),
             userInitiated = true,
-            requiresWifiNetworkOverride = state.requiresWifiNetwork
+            requiresWifiNetworkOverride = state.requiresWifiNetwork,
+            chosenAudioQuality = state.chosenAudioQuality
         )
         val operationId = stagedQueue.operationIds.singleOrNull()
         if (operationId == null) {
@@ -414,16 +426,25 @@ internal class DownloadUserRequests(
         }
     }
 
+    internal fun startWithQuality(context: Context, request: DownloadQualityRequest, quality: DownloadAudioQualitySelection) =
+        start(context, request.songs, request.isBatch, skipTrafficRiskPrompt = false, DownloadQualityChoice.Chosen(quality), request.onStarted)
+
     internal fun confirmTrafficRiskDownloadImpl(
         context: Context,
         request: TrafficRiskDownloadRequest
     ) {
-        if (request.isBatch) {
-            downloadBatchStartup.startBatchDownload(context, request.songs, skipTrafficRiskPrompt = true, onStarted = request.onStarted)
+        val quality = request.quality?.let(DownloadQualityChoice::Chosen) ?: DownloadQualityChoice.FromSettings
+        start(context, request.songs, request.isBatch, skipTrafficRiskPrompt = true, quality, request.onStarted)
+    }
+
+    private fun start(
+        context: Context, songs: List<SongItem>, isBatch: Boolean, skipTrafficRiskPrompt: Boolean,
+        quality: DownloadQualityChoice, onStarted: () -> Unit
+    ) {
+        if (isBatch) {
+            downloadBatchStartup.startBatchDownload(context, songs, skipTrafficRiskPrompt, onStarted = onStarted, quality = quality)
             return
         }
-        request.songs.firstOrNull()?.let { song ->
-            scheduleUserDownload(context, song, skipTrafficRiskPrompt = true)
-        }
+        songs.firstOrNull()?.let { song -> scheduleUserDownload(context, song, skipTrafficRiskPrompt, quality = quality) }
     }
 }
