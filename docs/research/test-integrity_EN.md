@@ -295,6 +295,7 @@ A backup from last week has no `theme`. Reading it fails, and the whole backup c
 | a new field has no default | the old file does not have it | needs a decision |
 | a field lost its default, or may no longer be empty | the old file may leave it out or hold `null` | needs a decision |
 | an enum value is gone or has another name | the old file still holds the old one | needs a decision |
+| a new value was put into the middle of a Swift enum that is saved as numbers | the old number can still be read and now means something else | needs a decision |
 | a type starts to refuse unknown fields | the old file may have some | needs a decision |
 | a published database schema was edited | new and updated installations get different tables | needs a decision |
 | a field is gone, or has another name and no alias | its value is lost, which may be meant | only listed |
@@ -306,7 +307,7 @@ Types that read themselves with code of their own (`init(from:)`, a custom seria
 
 Code that loses data is right on a good day. It goes wrong when the original is deleted before the copy was complete, when a list is empty because it could not be read and "delete what is not on the list" removes everything, or when the system ends the process after the file was emptied and before it was filled.
 
-`data-at-risk` lists every new line that deletes a file or rows, or overwrites a file in place, unless a test of the same change names that file. It only lists and stops nothing. It named lines in 29 of 760 changes. Those in [#1131](https://github.com/cwuom/NeriPlayer/pull/1131) and [#1153](https://github.com/cwuom/NeriPlayer/pull/1153) were changed later by four fixes for lost songs, lyrics and history.
+`data-at-risk` lists every new line that deletes a file or rows, or overwrites a file in place, unless a test of the same change names that file. It only lists and stops nothing. It named lines in 31 of 770 changes. Those in [#1131](https://github.com/cwuom/NeriPlayer/pull/1131) and [#1153](https://github.com/cwuom/NeriPlayer/pull/1153) were changed later by four fixes for lost songs, lyrics and history.
 
 ```text
 for every new line:
@@ -760,7 +761,7 @@ Section 6.1 used the general rules. In practice each repository has a `neriguard
 
 Most of what is gone in the desktop project had one cause. Its regression scripts have a test runner of their own that compiles a component, mounts it and runs it. That used to be taken for a search in the source or for a test without assertions. Of the remaining 59, 29 are fixes without a test.
 
-The rules for data of older versions and the list of Section 3.9 stopped none of 1,292 changes (760 and 532) by mistake. Every new rule is replayed on both repositories, and each additional stop is read.
+The rules for data of older versions and the list of Section 3.9 stopped none of 1,302 changes (770 and 532) by mistake. Every new rule is replayed on both repositories, and each additional stop is read.
 
 ## 7. Where the rules come from
 
