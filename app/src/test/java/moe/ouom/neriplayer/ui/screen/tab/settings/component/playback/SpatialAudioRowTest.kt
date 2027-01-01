@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,12 +30,13 @@ class SpatialAudioRowTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private var enabled by mutableStateOf(false)
     private var playable by mutableStateOf(false)
+    private var remixed by mutableStateOf(false)
     private val changes = mutableListOf<Boolean>()
 
     private fun render() = rule.setContent {
         MaterialTheme {
             Column {
-                SpatialAudioRow(enabled, playable) {
+                SpatialAudioRow(SpatialAudioUse(enabled, playable, remixed)) {
                     changes += it
                     enabled = it
                 }
@@ -61,5 +64,26 @@ class SpatialAudioRowTest {
         text(CoreCommonR.string.settings_spatial_audio_unavailable).assertExists()
         rule.runOnIdle { playable = true }
         text(CoreCommonR.string.settings_spatial_audio_unavailable).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRemixedStereoPictureIsNamedAsTheReason() {
+        enabled = true
+        remixed = true
+        render()
+        text(CoreCommonR.string.settings_spatial_audio_unavailable).assertExists()
+        text(CoreCommonR.string.settings_spatial_audio_remixed).assertDoesNotExist()
+        rule.runOnIdle { playable = true }
+        text(CoreCommonR.string.settings_spatial_audio_remixed).assertExists()
+        rule.runOnIdle { enabled = false }
+        text(CoreCommonR.string.settings_spatial_audio_remixed).assertDoesNotExist()
+    }
+
+    @Test
+    fun itOnlyTakesOverTheSpaceSectionWhileItCanSpreadSongsOut() {
+        assertTrue(SpatialAudioUse(enabled = true, playable = true, remixesChannels = false).active)
+        assertFalse(SpatialAudioUse(enabled = false, playable = true, remixesChannels = false).active)
+        assertFalse(SpatialAudioUse(enabled = true, playable = false, remixesChannels = false).active)
+        assertFalse(SpatialAudioUse(enabled = true, playable = true, remixesChannels = true).active)
     }
 }

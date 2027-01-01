@@ -64,4 +64,25 @@ class SpatialMapStoreTest {
 
     @Test
     fun `an empty store has room`() = assertTrue(SpatialMapStore(directory).hasRoom())
+
+    @Test
+    fun `placements made by an older algorithm are deleted and made again`() {
+        val old = SpatialMapStore(directory, limitBytes = 1_000, revision = 1)
+        repeat(12) { old.write("song$it", SpatialResult.Map(ByteArray(100))) }
+        old.write("plain", SpatialResult.KeepOriginal)
+        checkNotNull(old.evictedUntilDay())
+
+        val store = SpatialMapStore(directory, limitBytes = 1_000, revision = 2)
+
+        assertEquals(0, store.usage().songs)
+        assertNull(store.read("song11"))
+        assertFalse(store.keepsOriginal("plain"))
+        assertNull("nothing of this revision had to go", store.evictedUntilDay())
+        assertTrue(directory.listFiles().orEmpty().none { it.name.endsWith(".map") })
+
+        store.write("song0", SpatialResult.Map(byteArrayOf(7)))
+        assertTrue("a restart keeps the new ones", SpatialMapStore(directory, revision = 2).contains("song0"))
+        assertFalse("going back to an older app clears them too", SpatialMapStore(directory, revision = 1).contains("song0"))
+        assertEquals(0, SpatialMapStore(directory, revision = 1).usage().songs)
+    }
 }

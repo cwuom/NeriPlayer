@@ -259,6 +259,7 @@
     <string name="audio_effects_section_switch_dynamics">启用动态处理</string>
     <string name="audio_effects_section_switch_speed">启用倍速与音调</string>
     <string name="audio_effects_section_switch_desc">关闭后这一分区按原声处理，已有的调节会保留</string>
+    <string name="audio_effects_space_replaced">空间音频开着。它铺开的歌由它决定宽度、环绕、混响和低频的位置，所以这几项暂停使用；其他歌仍然用你调好的。</string>
     <string name="audio_effects_section_switch_dynamics_desc">关闭后压缩和输出增益按原声处理，仍保留默认的防破音保护</string>
     <string name="audio_effects_section_switch_speed_desc">关闭后按正常速度播放，再次打开会恢复之前的倍速和音调</string>
     <string name="audio_effects_status_limiter_idle">防破音保护待命中</string>

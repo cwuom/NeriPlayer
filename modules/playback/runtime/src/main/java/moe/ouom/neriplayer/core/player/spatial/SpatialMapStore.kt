@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.spatial
 
 import moe.ouom.neriplayer.common.io.EvictionMark
+import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.File
 import java.io.IOException
@@ -9,7 +10,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 
-/** 摆法的算法改了就加一，和核心里的版本号一起改；以前存的不再使用 */
+/** 摆法的算法改了就加一，和核心里的版本号一起改；以前存的不再使用，第一次用到时删掉 */
 internal const val SPATIAL_REVISION = 1
 
 internal class SpatialUsage(val songs: Int, val bytes: Long)
@@ -27,8 +28,11 @@ internal sealed interface SpatialResult {
  *
  * 文件名里看不出是哪首歌；空文件表示这首放原曲。总大小有上限，太多时先删最久没用过的
  */
-internal class SpatialMapStore(private val directory: File, private val limitBytes: Long = DEFAULT_LIMIT_BYTES) {
+internal class SpatialMapStore(
+    private val directory: File, private val limitBytes: Long = DEFAULT_LIMIT_BYTES, private val revision: Int = SPATIAL_REVISION
+) {
     private val evicted = EvictionMark(File(directory, EVICTED_FILE))
+    private var cleaned = false
 
     @Synchronized
     fun read(recording: String): SpatialResult? {
@@ -81,14 +85,42 @@ internal class SpatialMapStore(private val directory: File, private val limitByt
 
     /** 存满时删到了哪一天，见 [EvictionMark] */
     @Synchronized
-    fun evictedUntilDay(): Long? = evicted.untilDay()
+    fun evictedUntilDay(): Long? {
+        dropOutdated()
+        return evicted.untilDay()
+    }
 
     private fun fileOf(recording: String): File {
-        val digest = MessageDigest.getInstance("SHA-256").digest("$recording\u0000$SPATIAL_REVISION".toByteArray())
+        dropOutdated()
+        val digest = MessageDigest.getInstance("SHA-256").digest("$recording\u0000$revision".toByteArray())
         return File(directory, digest.take(KEY_BYTES).joinToString("") { "%02x".format(it) } + EXTENSION)
     }
 
-    private fun files(): List<File> = directory.listFiles().orEmpty().filter { it.name.endsWith(EXTENSION) }
+    private fun files(): List<File> {
+        dropOutdated()
+        return stored()
+    }
+
+    private fun stored(): List<File> = directory.listFiles().orEmpty().filter { it.name.endsWith(EXTENSION) }
+
+    /** 文件名里看不出是哪一版算法存的，所以整个目录记一个版本；对不上就全部删掉，以后重新算 */
+    private fun dropOutdated() {
+        if (cleaned) return
+        cleaned = true
+        val mark = File(directory, REVISION_FILE)
+        try {
+            val made = if (mark.isFile) mark.readText().trim() else FIRST_REVISION
+            if (made == revision.toString()) return
+            val old = stored()
+            old.forEach(File::delete)
+            evicted.clear()
+            directory.mkdirs()
+            mark.writeTextAtomically(revision.toString())
+            if (old.isNotEmpty()) NPLogger.i(TAG, "dropped ${old.size} placements made by another revision")
+        } catch (error: IOException) {
+            NPLogger.w(TAG, "could not clear outdated placements", error)
+        }
+    }
 
     private fun trim() {
         val files = files()
@@ -109,6 +141,10 @@ internal class SpatialMapStore(private val directory: File, private val limitByt
         private const val TAG = "SpatialAudio"
         private const val EXTENSION = ".map"
         private const val EVICTED_FILE = "evicted"
+        private const val REVISION_FILE = "revision"
+
+        /** 第一版没有记版本 */
+        private const val FIRST_REVISION = "1"
         private const val KEY_BYTES = 20
 
         /** 大约 1,700 首四分钟的歌 */

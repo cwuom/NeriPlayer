@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">공간 음향(실험적)</string>
     <string name="settings_spatial_audio_desc">헤드폰으로 들을 때 보컬은 앞에 두고 나머지 소리는 주위로 펼칩니다. 미리 처리한 곡에만 적용되고 다른 곡은 평소처럼 재생됩니다. 모두가 더 좋게 느끼는 것은 아니니 비교해 들어 보세요.</string>
     <string name="settings_spatial_audio_unavailable">지금은 사용할 수 없습니다. 공간 음향을 지원하는 헤드폰을 연결하고 시스템 설정에서 켜세요.</string>
+    <string name="settings_spatial_audio_remixed">모노, 좌우 채널 바꾸기 또는 보컬 제거가 켜져 있어 지금은 소리를 펼치지 않습니다.</string>
     <string name="song_prepare_spatial_desc">보컬과 악기의 위치를 계산합니다. 가장 오래 걸립니다</string>
     <string name="song_prepare_spatial_model">먼저 설정의 보컬 분리에서 모델을 다운로드하세요.</string>
     <string name="song_prepare_spatial_off">설정에서 공간 음향이 꺼져 있습니다. 켜야 효과를 들을 수 있습니다.</string>

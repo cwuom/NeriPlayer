@@ -71,7 +71,9 @@ data class AudioEffectsRuntimeContext(
     val route: AudioOutputRoute,
     val usbExclusiveNative: Boolean = false,
     val usbBitPerfect: Boolean = false,
-    val deviceKey: String? = null
+    val deviceKey: String? = null,
+    /** 正在用空间音频铺开，见 [besideSpatialAudio] */
+    val spatialAudio: Boolean = false
 )
 
 /** active=false 时播放链可直接旁路 native，params 仍携带关闭状态用于平滑淡出 */
@@ -89,10 +91,11 @@ fun AudioEffectsSettings.resolveDsp(context: AudioEffectsRuntimeContext): AudioE
     }
     // 总开关关闭时必须完全原声输出，外放优化也不例外
     if (!profile.enabled) return inactive(AudioEffectsInactiveReason.DISABLED)
-    val soundActive = !profile.sound.isNeutral()
+    val chosen = if (context.spatialAudio) profile.sound.besideSpatialAudio() else profile.sound
+    val soundActive = !chosen.isNeutral()
     val speakerActive = settings.speaker.enabled && context.route == AudioOutputRoute.SPEAKER
     if (!soundActive && !speakerActive) return inactive(AudioEffectsInactiveReason.NEUTRAL)
-    val sound = if (soundActive) profile.sound.effective() else AudioEffectsSound()
+    val sound = if (soundActive) chosen.effective() else AudioEffectsSound()
     val params = neutralDspParams()
     params[NeriDspParams.MASTER_ENABLED] = 1f
     val powerMode = AudioEffectsPowerMode.fromStorageValue(settings.powerMode)

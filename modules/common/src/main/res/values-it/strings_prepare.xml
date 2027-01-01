@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">Audio spaziale (sperimentale)</string>
     <string name="settings_spatial_audio_desc">In cuffia lascia la voce davanti e distribuisce il resto intorno a te. Vale solo per i brani già preparati, gli altri suonano come sempre. Non a tutti piace di più, quindi confronta.</string>
     <string name="settings_spatial_audio_unavailable">Ora non si può usare. Collega cuffie che supportano l\'audio spaziale e attivalo nelle impostazioni di sistema.</string>
+    <string name="settings_spatial_audio_remixed">Mono, canali invertiti o rimozione della voce è attivo, quindi ora il suono non viene distribuito.</string>
     <string name="song_prepare_spatial_desc">Calcola dove vanno la voce e gli strumenti. È la parte più lunga.</string>
     <string name="song_prepare_spatial_model">Prima scarica un modello in Separazione vocale nelle impostazioni.</string>
     <string name="song_prepare_spatial_off">L\'audio spaziale è disattivato nelle impostazioni. Attivalo per sentire il risultato.</string>

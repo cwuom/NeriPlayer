@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">เสียงรอบทิศทาง (ทดลอง)</string>
     <string name="settings_spatial_audio_desc">เมื่อใช้หูฟัง เสียงร้องจะอยู่ด้านหน้าและเสียงอื่นกระจายรอบตัว ใช้ได้เฉพาะเพลงที่เตรียมไว้แล้ว เพลงอื่นเล่นตามปกติ บางคนอาจไม่ชอบ ลองฟังเทียบกันดู</string>
     <string name="settings_spatial_audio_unavailable">ตอนนี้ใช้ไม่ได้ ให้เชื่อมต่อหูฟังที่รองรับเสียงรอบทิศทางและเปิดใช้ในการตั้งค่าระบบ</string>
+    <string name="settings_spatial_audio_remixed">เปิดโมโน สลับซ้ายขวา หรือตัดเสียงร้องอยู่ ตอนนี้จึงไม่กระจายเสียงออกไป</string>
     <string name="song_prepare_spatial_desc">คำนวณตำแหน่งของเสียงร้องและเครื่องดนตรี ใช้เวลานานที่สุด</string>
     <string name="song_prepare_spatial_model">ดาวน์โหลดโมเดลในหัวข้อการแยกเสียงร้องในการตั้งค่าก่อน</string>
     <string name="song_prepare_spatial_off">เสียงรอบทิศทางปิดอยู่ในการตั้งค่า เปิดเพื่อฟังผลลัพธ์</string>

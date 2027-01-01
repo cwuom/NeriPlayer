@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.audio
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,12 +140,33 @@ internal fun AudioEffectsCharacterCard(sound: AudioEffectsSound, editor: AudioEf
     )
 }
 
+/** @param replaced 空间音频开着，由它决定宽度、环绕、混响和低频；单声道和左右互换仍然可以用，打开后就不铺开了 */
 @Composable
-internal fun AudioEffectsSpaceCard(sound: AudioEffectsSound, editor: AudioEffectsEditor) {
+internal fun AudioEffectsSpaceCard(sound: AudioEffectsSound, editor: AudioEffectsEditor, replaced: Boolean) {
     AudioEffectsCardIntro(
         title = stringResource(AppR.string.audio_effects_space_title),
         description = stringResource(AppR.string.audio_effects_space_desc)
     )
+    if (replaced) AudioEffectsNote(stringResource(AppR.string.audio_effects_space_replaced))
+    CompositionLocalProvider(LocalAudioEffectsSectionEnabled provides (LocalAudioEffectsSectionEnabled.current && !replaced)) {
+        AudioEffectsSpaceSliders(sound, editor)
+    }
+    AudioEffectsSwitchRow(
+        title = stringResource(AppR.string.audio_effects_mono),
+        description = stringResource(AppR.string.audio_effects_mono_desc),
+        checked = sound.mono,
+        onCheckedChange = { enabled -> editor.sound { it.copy(mono = enabled) } }
+    )
+    AudioEffectsSwitchRow(
+        title = stringResource(AppR.string.audio_effects_swap),
+        description = null,
+        checked = sound.swapChannels,
+        onCheckedChange = { enabled -> editor.sound { it.copy(swapChannels = enabled) } }
+    )
+}
+
+@Composable
+private fun AudioEffectsSpaceSliders(sound: AudioEffectsSound, editor: AudioEffectsEditor) {
     AudioEffectsSliderRow(
         title = stringResource(AppR.string.audio_effects_width),
         description = stringResource(AppR.string.audio_effects_width_desc),
@@ -226,18 +248,6 @@ internal fun AudioEffectsSpaceCard(sound: AudioEffectsSound, editor: AudioEffect
         formatValue = { if (it < 40f) monoBassOff else formatFrequency(it) },
         input = AudioEffectsInputs.Hz,
         onValueChange = { value -> editor.sound { it.copy(monoBassHz = if (value < 40f) 0f else value) } }
-    )
-    AudioEffectsSwitchRow(
-        title = stringResource(AppR.string.audio_effects_mono),
-        description = stringResource(AppR.string.audio_effects_mono_desc),
-        checked = sound.mono,
-        onCheckedChange = { enabled -> editor.sound { it.copy(mono = enabled) } }
-    )
-    AudioEffectsSwitchRow(
-        title = stringResource(AppR.string.audio_effects_swap),
-        description = null,
-        checked = sound.swapChannels,
-        onCheckedChange = { enabled -> editor.sound { it.copy(swapChannels = enabled) } }
     )
 }
 

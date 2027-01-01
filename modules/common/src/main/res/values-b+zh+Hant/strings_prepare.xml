@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">空間音訊（實驗）</string>
     <string name="settings_spatial_audio_desc">戴耳機時讓人聲留在前面，其餘的聲音鋪到四周。只對預處理過的歌有效，別的歌照常播放。不是每個人都覺得更好聽，可以開關對比一下。</string>
     <string name="settings_spatial_audio_unavailable">現在用不了。要接上支援空間音訊的耳機，並在系統設定裡開啟它。</string>
+    <string name="settings_spatial_audio_remixed">開著單聲道、左右聲道互換或消除人聲，所以現在不會鋪開。</string>
     <string name="song_prepare_spatial_desc">算出人聲和樂器該放在哪裡，幾項裡最花時間</string>
     <string name="song_prepare_spatial_model">先在設定的人聲分離裡下載模型。</string>
     <string name="song_prepare_spatial_off">設定裡沒有開啟空間音訊，開啟後才能聽到效果。</string>

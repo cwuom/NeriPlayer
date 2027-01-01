@@ -79,6 +79,7 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.SpatialAudioCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.rememberSpatialAudioUse
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedButton
@@ -183,7 +184,7 @@ private fun AudioEffectsSectionContent(
             MiuixSettingsSectionCard { AudioEffectsCharacterCard(sound, editor) }
         }
         AudioEffectsSection.SPACE -> {
-            MiuixSettingsSectionCard { AudioEffectsSpaceCard(sound, editor) }
+            MiuixSettingsSectionCard { AudioEffectsSpaceCard(sound, editor, replaced = rememberSpatialAudioUse().active) }
             SpatialAudioCard()
         }
         AudioEffectsSection.DYNAMICS -> MiuixSettingsSectionCard { AudioEffectsDynamicsCard(sound, editor) }

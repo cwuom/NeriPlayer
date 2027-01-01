@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">Audio spasial (eksperimental)</string>
     <string name="settings_spatial_audio_desc">Dengan headphone, vokal tetap di depan dan suara lain disebar di sekeliling. Hanya untuk lagu yang sudah disiapkan, lagu lain diputar seperti biasa. Tidak semua orang lebih suka, jadi bandingkan keduanya.</string>
     <string name="settings_spatial_audio_unavailable">Belum bisa dipakai. Hubungkan headphone yang mendukung audio spasial dan aktifkan di setelan sistem.</string>
+    <string name="settings_spatial_audio_remixed">Mono, tukar kanal, atau hapus vokal sedang aktif, jadi suara tidak disebarkan saat ini.</string>
     <string name="song_prepare_spatial_desc">Menghitung letak vokal dan alat musik. Paling lama prosesnya.</string>
     <string name="song_prepare_spatial_model">Unduh model dulu di Pemisahan vokal dalam setelan.</string>
     <string name="song_prepare_spatial_off">Audio spasial dimatikan di setelan. Aktifkan untuk mendengar hasilnya.</string>

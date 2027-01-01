@@ -10,9 +10,9 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 internal object PlayerManagerSpatialPort {
     val headphones = setOf(AudioOutputRoute.BLUETOOTH, AudioOutputRoute.WIRED, AudioOutputRoute.USB)
 
-    /** 一起听时要和别人对齐，独占输出只认双声道，正在消除人声时摆法对不上 */
+    /** 一起听时要和别人对齐，独占输出只认双声道，正在消除人声或重新混过左右声道时摆法对不上 */
     fun allowed(): Boolean = PlayerManager.playerPreferences.output.spatialAudioEnabled &&
-        AudioEffectsRuntimeState.current().route in headphones &&
+        AudioEffectsRuntimeState.current().let { it.route in headphones && !it.remixesChannels } &&
         !LanPlaybackBinding.active &&
         !KaraokeRuntimeState.current().separates
 }

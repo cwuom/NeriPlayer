@@ -26,6 +26,7 @@
     <string name="settings_spatial_audio">Spatial audio (experimental)</string>
     <string name="settings_spatial_audio_desc">With headphones, keeps the voice in front and spreads the rest around you. Only works for songs you prepared first, all others play as usual. Not everyone finds it better, so listen to both.</string>
     <string name="settings_spatial_audio_unavailable">Can\'t be used right now. Connect headphones that support spatial audio and turn it on in the system settings.</string>
+    <string name="settings_spatial_audio_remixed">Mono, swapped channels or vocal removal is on, so the sound isn\'t spread out right now.</string>
     <string name="song_prepare_spatial_desc">Works out where the voice and the instruments belong. Takes the longest of all.</string>
     <string name="song_prepare_spatial_model">Download a model under Vocal separation in settings first.</string>
     <string name="song_prepare_spatial_off">Spatial audio is off in settings. Turn it on to hear the result.</string>
