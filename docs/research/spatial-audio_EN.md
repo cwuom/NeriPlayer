@@ -8,7 +8,7 @@
 
 | Item | Content |
 |---|---|
-| Document version | 1.1, 2027-01-01 (the iPhone app makes the sound for the two ears itself and uses a smaller voice model) |
+| Document version | 1.2, 2027-01-01 (adds the preparation speed on two phones; Android prefers the small voice model as well) |
 | First implementation | 2026-12-31 |
 | Data format | `NSP1`, algorithm revision 1 |
 | Shared core | `native/spatial` in NeriPlayer-Core (analysis, data format, rendering) |
@@ -215,7 +215,7 @@ Without compression this is $96\times3+5+\frac{64\times3+68\times5}{2}=559$ bits
 
 The data is compressed with adaptive binary range coding: each small integer walks down a tree bit by bit, and the probability at each fork follows the data. The table for a centre value is chosen from the value of the same band one step earlier and the value one band lower, so steady passages take almost no space. Tone and loudness are stored as differences from the previous value. The result is about 0.3 MB per song.
 
-The header has 16 bytes: the mark `NSP1`, the algorithm revision, the number of steps and a checksum, all little-endian. Data with a wrong mark, another revision, a wrong checksum, an early end or a length above about 6 hours is treated as missing. Any change of the algorithm raises the revision, which makes old data invalid.
+The header has 16 bytes: the mark `NSP1`, the algorithm revision, the number of steps and a checksum, all little-endian. Data with a wrong mark, another revision, a wrong checksum, a number of steps that does not end exactly where the data ends, or a length above about 6 hours is treated as missing. Any change of the algorithm raises the revision, which makes old data invalid.
 
 Both apps limit the total to 512 MB, about 1,700 songs of four minutes. Beyond that, the songs not played for the longest time are removed until 90% is left. Automatic preparation stops adding when the space is nearly full.
 
@@ -292,7 +292,7 @@ The equaliser, compressor, reverb and so on run in another engine, which handles
 
 The placement data comes from the "prepare songs" feature and shares a queue with lyric alignment and mood detection. Songs can be chosen by hand, or "prepare songs while charging" does a part of the library every day, only while charging and on Wi-Fi.
 
-- Spatial audio needs a vocal separation model. Android shares it with karaoke and picks the cheapest one that is installed. The iPhone downloads a small model of 26.6 MB for this; the much larger one for karaoke is not needed here (section 7.4).
+- Spatial audio needs a vocal separation model. Android shares it with karaoke and prefers the small one of about 25 MB; when only the large one is installed, the small one is added on an unmetered network. The iPhone downloads a small model of 26.6 MB for this; the much larger one for karaoke is not needed here (section 7.4).
 - The iPhone splits a song in the middle and works on both parts at once, prepares several items at the same time, and downloads the next song in advance.
 - Background work gives way to the song that is playing. It stops when the phone is hot, in power saving mode, and while karaoke is in use.
 - Neither audio nor vocals are kept. Only the placement data remains.
@@ -357,9 +357,16 @@ The target was 0.8, and it was **not reached**. The formula is not the cause: 53
 | Analysis, without vocal separation | about 200 times faster than real time | measured on a Mac |
 | Vocal separation, small model, neural engine | about 252 times faster than real time | measured on a Mac (M5) |
 | Vocal separation, small model, graphics processor | about 432 times faster than real time | measured on a Mac (M5) |
+| iPhone 14 Pro: decoding and analysis | about 184 times faster than real time | measured with a song of 190 seconds |
+| iPhone 14 Pro: the same with vocal separation, two parts at once on the neural engine | about 117 times faster, 1.6 seconds per song | same |
+| iPhone 14 Pro: the same with one part / with the graphics processor added | about 64 / 120 times faster | same |
+| OnePlus 15: vocal separation, small model, processor with 1 / 2 / 4 threads | about 22 / 32 / 38 times faster | measured |
+| OnePlus 15: vocal separation, large model, graphics processor | about 9 times faster | measured |
 | Ring buffer on the iPhone | about 3 seconds of six channels in floating point, about 3 MB | calculated |
 
-The speed of the analysis on a phone, and the processor load and energy use during playback, have **not been measured yet**.
+On the iPhone the graphics processor adds only 2% and can fail, so it is not used. Android uses two threads: more threads hardly help and only make the phone warmer.
+
+The processor load and energy use during playback have **not been measured yet**.
 
 **Is the small model good enough?** For 50 excerpts of MUSDB18-HQ, placement data was made from the true vocals, from the vocals of the small model and from those of the large model. The rendered sound was then compared:
 
