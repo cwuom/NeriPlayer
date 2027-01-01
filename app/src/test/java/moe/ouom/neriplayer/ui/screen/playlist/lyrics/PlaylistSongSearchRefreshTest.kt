@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
+import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LyricSearchStep
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -35,25 +36,30 @@ class PlaylistSongSearchRefreshTest {
 
     @Test
     fun `a song found by name and by its lyric stays one row while the playlist is refreshed`() {
-        val rows = mutableListOf<List<Long>>()
+        val shown = mutableListOf<Shown>()
         compose.setContent {
             val search = rememberPlaylistSongSearch(
                 "paper boats", page.songs, searchVisible = true, offlineMode = true, complete = page.complete
             )
-            SideEffect { rows += search.items.map { it.id } }
+            SideEffect { shown += Shown(search.items.map { it.id }, search.lyrics.step) }
         }
-        compose.waitUntil(20_000L) { rows.lastOrNull()?.toSet() == setOf(1L, 2L) }
+        compose.waitUntil(20_000L) { shown.lastOrNull()?.finished == true }
 
-        val before = compose.runOnIdle { rows.size.also { page = Loaded(songs(), complete = true) } }
-        // 换了歌单会重新搜歌词，先只剩按歌名找到的那首，再一起回来；中途列重了就不用再等
+        val before = compose.runOnIdle { shown.size.also { page = Loaded(songs(), complete = true) } }
+        // 换了歌单会重新搜歌词，要等新的这次也搜完；中途列重了就不用再等
         compose.waitUntil(20_000L) {
-            val after = rows.drop(before)
-            after.any(::repeats) || (listOf(1L) in after && after.last().size == 2)
+            val after = shown.drop(before)
+            after.any { repeats(it.ids) } || (after.any { it.step == LyricSearchStep.READING } && after.last().finished)
         }
         compose.runOnIdle {
-            assertEquals(emptyList<List<Long>>(), rows.filter(::repeats))
-            assertEquals(listOf(1L, 2L), rows.last())
+            assertEquals(emptyList<Shown>(), shown.filter { repeats(it.ids) })
+            assertEquals(listOf(1L, 2L), shown.last().ids)
         }
+    }
+
+    private data class Shown(val ids: List<Long>, val step: LyricSearchStep) {
+        /** 按歌名的搜索可能比歌词的晚一点出来，两首都在才算搜完 */
+        val finished: Boolean get() = step == LyricSearchStep.DONE && ids.size == 2
     }
 
     private fun repeats(ids: List<Long>) = ids.distinct() != ids
