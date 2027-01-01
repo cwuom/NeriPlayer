@@ -188,6 +188,12 @@ class PlayerManagerQueueRemovalTest {
 
                 manager.dlnaPlayback.rememberRemotePosition(isPlaying = true, 120_000L, 300_000L)
                 assertEquals("played on with the remote", 120_000L to true, saved.last())
+
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 130_000L)
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 0L, 0L)
+                assertEquals("stopped on the renderer", 130_000L to false, saved.last())
+                assertEquals(130_000L, places[1L])
             } finally {
                 manager.statePersistence.replaceScheduleForTest(previous)
             }

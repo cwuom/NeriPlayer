@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.queue.heartbeat
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.heartbeat.canonicalSongKeyOrNull
 
 /**
  * 心动模式用的歌曲身份键：队列去重、「不喜欢」名单与插入记录都按它比较同一首歌。
@@ -23,7 +24,7 @@ object HeartbeatSongIdentity {
      */
     fun identityKey(song: SongItem): String {
         song.sourceStableKey?.takeIf { it.isNotBlank() }?.let { sourceKey ->
-            canonicalKeyFromSource(sourceKey)?.let { return it }
+            canonicalSongKeyOrNull(sourceKey)?.let { return it }
             return sourceKey
         }
         if (song.id > 0L) return "${playbackSourceKey(song)}:${song.id}"
@@ -42,42 +43,6 @@ object HeartbeatSongIdentity {
         val canonical = identityKey(song)
         val legacy = song.sourceStableKey?.trim()?.takeIf { it.isNotBlank() }
         return if (legacy != null && legacy != canonical) setOf(canonical, legacy) else setOf(canonical)
-    }
-
-    /** 名单里老版本记下的歌曲键换成现在的写法，别的键不变 */
-    internal fun canonicalKey(key: String, target: DislikeTarget): String =
-        if (target == DislikeTarget.SONG) canonicalKeyFromSource(key) ?: key else key
-
-    /**
-     * 把「数字id|来源|音频标识」形式的稳定键还原成「播放来源:数字id」。
-     *
-     * 识别不出该格式时返回 `null`，由调用方原样透传（例如本地文件的
-     * `local:/music/a.flac`），避免把别的键格式误读成同一首歌。
-     */
-    private fun canonicalKeyFromSource(sourceKey: String): String? {
-        val firstSeparator = sourceKey.indexOf('|')
-        if (firstSeparator <= 0) return null
-        val secondSeparator = sourceKey.indexOf('|', firstSeparator + 1)
-        if (secondSeparator <= firstSeparator) return null
-        val id = sourceKey.substring(0, firstSeparator).toLongOrNull() ?: return null
-        val channel = sourceKey.substring(firstSeparator + 1, secondSeparator).trim().lowercase()
-        if (channel.isEmpty()) return null
-        return "${canonicalSourceName(channel)}:$id"
-    }
-
-    /**
-     * 稳定键里的来源段与 [SongItem.playbackSourceKey] 的取值对齐。
-     *
-     * [SongItem.playbackSourceKey] 只认 `bilibili` / `youtubeMusic` / `netease` / `local`
-     * 四个渠道值，其余一律兜底成本地歌：服务器歌曲的来源段是 `subsonic`、
-     * 本地文件是 `__local_files__`，它们播放时都算 `local`。
-     * 这里必须跟着走同样的兜底，否则同一首歌两侧仍会算出不同的键。
-     */
-    private fun canonicalSourceName(channel: String): String = when (channel) {
-        "bilibili", "bili" -> "bili"
-        "youtube_music", "youtubemusic", "youtube", "ytmusic" -> "youtube"
-        "netease" -> "netease"
-        else -> "local"
     }
 
     /**

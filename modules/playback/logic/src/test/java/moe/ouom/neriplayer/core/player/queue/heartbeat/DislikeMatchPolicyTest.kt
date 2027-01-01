@@ -36,6 +36,13 @@ class DislikeMatchPolicyTest {
     }
 
     @Test
+    fun `a song marked by its name is found when the name is a number`() {
+        val song = song(id = -5L, name = "123", artist = "A|B")
+        val entry = rule(HeartbeatSongIdentity.identityKey(song), DislikeTarget.SONG)
+        assertSame(entry, matchBlockingEntry(listOf(entry), song, nowMs = 0L))
+    }
+
+    @Test
     fun `song entry does not match a different id`() {
         val disliked = song(id = 1L, name = "夜空中最亮的星", artist = "逃跑计划")
         val other = song(id = 2L, name = "夜空中最亮的星", artist = "逃跑计划")
