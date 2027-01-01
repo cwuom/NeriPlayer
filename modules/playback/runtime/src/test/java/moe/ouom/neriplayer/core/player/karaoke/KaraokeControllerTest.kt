@@ -1482,6 +1482,7 @@ class KaraokeControllerTest {
         val requested = serveRelease(mapOf("m.pte" to LIGHT)) {
             heavyOnlyTest { controller ->
                 controller.addLightModel()
+                runCurrent()
                 assertEquals("m", controller.backgroundModel()?.id)
                 assertEquals("p", modelInUse().id)
                 assertEquals(KaraokeInstallState.Installed, controller.state.value.install)

@@ -61,7 +61,7 @@ class SpatialSpeedTestTest {
         override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R? {
             if (!available) return null
             nanos += 1_000_000_000L
-            return consumer(44_100).apply { push(FloatArray(44_100), FloatArray(44_100), 44_100) }.finish()
+            return consumer(44_100).apply { repeat(100) { push(FloatArray(441), FloatArray(441), 441) } }.finish()
         }
     }
 
