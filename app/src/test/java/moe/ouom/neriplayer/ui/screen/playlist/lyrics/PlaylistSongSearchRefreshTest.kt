@@ -44,10 +44,12 @@ class PlaylistSongSearchRefreshTest {
         }
         compose.waitUntil(20_000L) { rows.lastOrNull()?.toSet() == setOf(1L, 2L) }
 
-        compose.runOnIdle { page = Loaded(songs(), complete = true) }
-        // 两种结果各自在后台重新搜，给它们留够时间，中途列重了就不用再等
-        val end = System.nanoTime() + 2_000_000_000L
-        compose.waitUntil(5_000L) { System.nanoTime() > end || rows.any(::repeats) }
+        val before = compose.runOnIdle { rows.size.also { page = Loaded(songs(), complete = true) } }
+        // 换了歌单会重新搜歌词，先只剩按歌名找到的那首，再一起回来；中途列重了就不用再等
+        compose.waitUntil(20_000L) {
+            val after = rows.drop(before)
+            after.any(::repeats) || (listOf(1L) in after && after.last().size == 2)
+        }
         compose.runOnIdle {
             assertEquals(emptyList<List<Long>>(), rows.filter(::repeats))
             assertEquals(listOf(1L, 2L), rows.last())
