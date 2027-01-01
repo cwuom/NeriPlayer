@@ -18,6 +18,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
+import prebuilt_tests
 from verify_instrumentation import (
     EXPECTED_INVENTORY, MODULE_TASKS, case_is_skipped, is_assumption_failure, require_executed_tests, validate_library_routes,
 )
@@ -330,7 +331,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         modules = ["app", *(MODULE_TASKS[task] for task in module_tasks)]
 
         def command(arguments):
-            return subprocess.run(arguments, cwd=root, env=env).returncode
+            return prebuilt_tests.command(root, env, arguments).returncode
 
         def lane():
             if module_tasks:
