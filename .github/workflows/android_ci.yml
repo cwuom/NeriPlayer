@@ -331,6 +331,7 @@ jobs:
           --parallel --max-workers=3 "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
           --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
+          --init-script .github/scripts/jvm_test_forks.init.gradle
           --warning-mode all --stacktrace
 
       - name: List all failures
@@ -508,7 +509,7 @@ jobs:
       && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       INSTRUMENTATION_PREBUILT_APKS: build/test-apks
-    # 普通 app 测试按八个模拟器并行，库模块只在 0 号分片完整运行
+    # 普通 app 测试按八个模拟器并行，功能库单独占一道
     # 用例按哈希取余分组，八分之 n 和八分之 n+4 原是同一组，所以两组用同一种图形后端
     strategy:
       fail-fast: false
@@ -517,9 +518,7 @@ jobs:
           - shard: 0
             test_group: shard 0
             emulator_gpu: swiftshader
-            module_tests: >-
-              :database:connectedDebugAndroidTest :local:connectedDebugAndroidTest :ltwlan:connectedDebugAndroidTest
-              :playback:runtime:connectedDebugAndroidTest :sync:connectedDebugAndroidTest
+            module_tests: ""
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=0
@@ -623,6 +622,14 @@ jobs:
             module_tests: ""
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          # 功能库的用例约十分钟，和 0 号分片挤在一起时整次检查都在等它；全部用例的清单也由这一道列出
+          - shard: 11
+            test_group: Shared modules
+            emulator_gpu: swiftshader
+            module_tests: >-
+              :database:connectedDebugAndroidTest :local:connectedDebugAndroidTest :ltwlan:connectedDebugAndroidTest
+              :playback:runtime:connectedDebugAndroidTest :sync:connectedDebugAndroidTest
+            app_test_arguments: ""
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -677,7 +684,7 @@ jobs:
           ANDROID_SERIAL: emulator-5554
           INSTRUMENTATION_MODULE_TASKS: ${{ matrix.module_tests }}
           INSTRUMENTATION_APP_ARGUMENTS: ${{ matrix.app_test_arguments }}
-          INSTRUMENTATION_COLLECT_FULL_INVENTORY: ${{ matrix.shard == 0 && 'true' || 'false' }}
+          INSTRUMENTATION_COLLECT_FULL_INVENTORY: ${{ matrix.shard == 11 && 'true' || 'false' }}
           # 少量失败用例各自单独重跑一次，必须全部通过并以警告标注为不稳定用例
           # 四个分片时每个限 3 个，全部加起来 12 个；分成八个后每个限 1 个，拆分片不能让更多失败混过去
           # 超出的分片在新模拟器上整道重跑，首轮失败的用例在那里必须真的通过，跳过不算

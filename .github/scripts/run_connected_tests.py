@@ -328,7 +328,10 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
             raise ValueError("Unexpected or duplicate instrumentation module task")
         app_arguments = shlex.split(env.get("INSTRUMENTATION_APP_ARGUMENTS", ""))
         flaky_retry_limit = int(env.get(FLAKY_RETRY_LIMIT_ENV) or 0)
-        modules = ["app", *(MODULE_TASKS[task] for task in module_tasks)]
+        # 没有给 app 的参数就是只跑功能库的那一道，两样都没有说明工作流写漏了
+        modules = [*(["app"] if app_arguments else []), *(MODULE_TASKS[task] for task in module_tasks)]
+        if not modules:
+            raise ValueError("The lane selects neither app tests nor library tests")
 
         def command(arguments):
             return prebuilt_tests.command(root, env, arguments).returncode
@@ -336,7 +339,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         def lane():
             if module_tasks:
                 result = command(["./gradlew", *module_tasks, *GRADLE_FLAGS])
-                if result:
+                if result or not app_arguments:
                     return result, False
             return command(["./gradlew", ":app:connectedDebugAndroidTest", *app_arguments, *GRADLE_FLAGS]), True
 
@@ -344,7 +347,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
             collect_full_inventory(root, module_tasks, command)
         clear_reports(root, modules)
         result, app_ran = lane()
-        if not app_ran:
+        if result and not app_ran:
             return result
         original = read_cases(root, modules)
         if not result:
