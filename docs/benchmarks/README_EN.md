@@ -203,7 +203,7 @@ The rules of 2027-01-01 with the settings of each repository, on its newest 300 
 | NeriPlayer | 29 | 28 |
 | NeriPlayer-Desktop | 96 | 59 |
 
-The check for unreadable old data stopped none of 1,292 changes by mistake.
+The check for unreadable old data stopped none of 1,302 changes by mistake.
 
 Made-up changes, written by models that had never seen the rules; nobody opened these two sets before the rules were finished:
 
