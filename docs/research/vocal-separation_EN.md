@@ -1095,7 +1095,7 @@ The speed was measured in three rounds with a different order each time. In each
 | CPU, 4 threads | 127 / 128 / 153 ms | 5.5 / 5.8 / 6.7 s | about 114 MB |
 | CPU, 1 thread | 222 / 267 / 272 ms | 9.6 / 12.9 / 12.0 s | about 114 MB |
 
-The CPU rows cover the network only; the NPU and GPU rows include the steps before and after it, about 10 ms and 17 ms. On all three processors a window occasionally took two to three times as long. When the NPU or the GPU was slow, the steps before and after the network, which run on the CPU, were slow as well, so the phone as a whole probably lowered its clock rates; the rates themselves were not recorded. The first start after installation takes 7.4 s on the GPU, which compiles its kernels and checks the result, and 0.4 s on the NPU.
+The CPU rows cover the network only; the NPU and GPU rows include the steps before and after it, about 10 ms and 17 ms. On all three processors a window occasionally took two to three times as long. When the NPU or the GPU was slow, the steps before and after the network, which run on the CPU, were slow as well, so this probably depends on the clock rates of the phone at that moment and not on one of the runtimes. The rates were not recorded in this measurement; the end of this section describes a later one. The first start after installation takes 7.4 s on the GPU, which compiles its kernels and checks the result, and 0.4 s on the NPU.
 
 The end of this section explains why the GPU is faster than the NPU. The energy use of the Standard model has not been measured, and no other phone has been tried.
 
@@ -1112,16 +1112,52 @@ The Ultra model is faster on the NPU; for the Standard model it is the other way
 | Ultra | 395.1 G | 507 ms | 779 G | 635 ms | 622 G |
 | Standard | 27.41 G | 111 ms | 247 G | 53 ms | 517 G |
 
-With the Standard model the GPU loses about 17% of its efficiency and the NPU about 68%. The difference therefore comes mainly from the NPU, whose multiplication speed is not fully used by the Standard model. The 507 ms of the Ultra model on the NPU are the median of three windows after the second start; the first start contained slow windows and had a median of 963 ms.
+With the Standard model the GPU loses about 17% of its efficiency and the NPU about 68%. The difference therefore comes mainly from the NPU, whose multiplication speed is not fully used by the Standard model. The 507 ms of the Ultra model on the NPU are the median of three windows after the second start; after the first start the NPU was slower, with a median of 963 ms; the reason is given below.
 
-The structure of the network and the runtime point to two causes.
+The cause shows in where the time goes. The table below gives the time of each operator of the Standard model on the NPU next to its share of the MAC.
 
-1. **Few multiplications, much data movement.** The matrix unit of the NPU multiplies very fast. Additions, activation functions, normalisation and reordering run on the vector units, and the data must be brought from main memory into on-chip memory first and written back afterwards. Counted node by node in the computation graph, the Ultra model performs 49.4 MAC for each intermediate value it reads or writes, the Standard model only 26.4. The faster the multiplications, the more this matters. If the time on the NPU depended only on the number of values read and written, the Standard model would need about 66 ms.
-2. **The small attention problems do not use the new kernel.** Each call of band attention in the Standard model consists of 512 problems (128 time steps × 4 heads) with 42 queries and 42 keys each. That number of keys is within the range of the new kernel, but the kernel needs a head width that is a multiple of 64, and the heads of the Standard model are 48 wide. They therefore still take the existing matrix-unit path, which handles them one after another in a single thread. This agrees with a test in which the new kernel was switched on and off six times in turn: every run took 109 to 110 ms per window. On the existing path one problem of the Ultra model takes about 11.7 µs. At that rate the 2,560 band problems of the Standard model take about 30 ms, and the new kernel would save about half of it. The GPU has no such limit and computes the problems of one call at the same time.
+| Operator | Share of the MAC | Share of the NPU time | Applied to 111 ms per window |
+|---|---:|---:|---:|
+| Matrix multiplication | 93.3% | 29.4% | 33 ms |
+| Attention over bands | 1.6% | 27.8% | 31 ms |
+| Attention over time | 4.8% | 17.4% | 19 ms |
+| Depthwise convolution | 0.3% | 5.8% | 6 ms |
+| Activation, addition, normalisation, position encoding, reordering and others | 0 | 19.6% | 22 ms |
 
-The 66 ms of the first cause and the additional 15 ms or so of the second make about 81 ms, which leaves about 30 ms of the measured 111 ms unexplained. The operators of the Standard model have not been timed one by one on the NPU, and both figures above are estimates. A fixed cost per step can be ruled out as the main cause: the graph of the Standard model has only 511 nodes, 0.22 ms each on average, while that of the Ultra model has 5,360 nodes at 0.09 ms each.
+During this measurement the NPU ran at only 576 MHz (see below) and a window took 335 ms. At the normal clock rate the shares will differ slightly.
 
-According to these estimates, the Standard model would still need about 96 ms per window on the NPU if the new kernel accepted a head width of 48, and would remain slower than on the GPU. Speed is not the only criterion, however. The Ultra model uses about half as much energy on the NPU as on the GPU (see "GPU: ggml OpenCL" above). The Standard model takes about twice as long on the NPU as on the GPU and its energy use has not been measured, so it cannot be said that the NPU saves energy for it as well. Automatic mode still uses the NPU and not the GPU; Section 5.9 gives the rules.
+1. **Attention uses a single thread.** The attention over bands and over time makes up only 6.4% of the MAC but takes 45% of the time. Each call over bands consists of 512 problems (128 time steps × 4 heads) with 42 queries and 42 keys each. That number of keys is within the range of the new kernel, but the kernel needs a head width that is a multiple of 64, and the heads of the Standard model are 48 wide. Each call over time consists of 168 problems with 128 keys each, which is outside the range of the new kernel. Both therefore take the existing matrix-unit path, and with so few keys that path does not use several threads either, so one thread handles hundreds of problems one after another. Switching the new kernel on and off six times in turn made no difference (109 to 110 ms per window), which confirms that it is not used. The GPU has no such limit and computes the problems of one call at the same time.
+2. **Few multiplications, much data movement.** The matrix unit of the NPU multiplies very fast, but the data must be brought from main memory into on-chip memory first and written back afterwards. The same holds for additions, activation functions and normalisation, which run on the vector units. Counted node by node in the computation graph, the Ultra model performs 49.4 MAC for each intermediate value it reads or writes, the Standard model only 26.4. In the matrix multiplications alone, the Ultra model completes about 3.6 T MAC per second and the Standard model only about 0.8 T.
+
+A fixed cost per step is not the main cause: the graph of the Standard model has only 511 nodes, 0.22 ms each on average, while that of the Ultra model has 5,360 nodes at 0.09 ms each.
+
+If the new kernel accepted a head width of 48, the attention over bands would take about half as long; using several threads for the attention over time would save some more. Even with both halved, a window would need about 86 ms (an estimate), still more than on the GPU. Speed is not the only criterion, however. The Ultra model uses about half as much energy on the NPU as on the GPU (see "GPU: ggml OpenCL" above). The energy use of the Standard model has not been measured, so it cannot be said that the NPU saves energy for it as well. Automatic mode still uses the NPU and not the GPU; Section 5.9 gives the rules.
+
+##### The system decides the clock rate of the NPU
+
+Later on the same day the NPU of the same phone stayed at 576 MHz, while all earlier measurements of single operators had run at 2,112 MHz. A window of the Standard model took 345 ms instead of about 111 ms, and one of the Ultra model 1,269 ms instead of about 507 ms. The GPU was only about a tenth slower.
+
+| Checked | Result |
+|---|---|
+| Temperature | Chip at about 37 °C; the thermal status of the system and all its clock limiters at 0; not charging; battery saver off |
+| Clock rate requested by the runtime | The log of the driver shows that the highest rate arrived and was not refused. A request for the most economical level gave 576 MHz as well |
+| A second, idle NPU session | No effect |
+| Closing this app, turning the screen off, switching the app in front | No effect |
+
+The limit is therefore set in the system, below the runtime, and an app cannot lift it. Which component sets it is not known. It also explains the slow windows mentioned above: in the afternoon of that day the time per window of the Ultra model on the NPU dropped from 963 ms to 489 ms in the middle of a run and stayed low. At the low clock rate the Standard model still runs at about 17 times real time and the Ultra model at about 6 times, which is enough for playback.
+
+##### Several processors at the same time
+
+The NPU and GPU runtimes were opened in one process with one thread each, and whichever finished first took the next window. The table gives the time for a 4-minute song. The NPU stayed at 576 MHz during this measurement. The output of each processor was as accurate as when it ran alone.
+
+| Processors | Standard model | Ultra model |
+|---|---:|---:|
+| NPU only | 15.2 s | about 45 s (from the time per window) |
+| GPU only | 3.4 s | 23.3 s |
+| NPU and GPU | 2.9 s | 16.4 s |
+| NPU, GPU and CPU (4 threads) | about 1.9 s (from the speeds of all three while running together; network only on the CPU) | not measured |
+
+Together the NPU and the GPU reached 96% (Standard) and 93% (Ultra) of the sum of their separate speeds, so they hardly slow each other down. With the NPU at its normal clock rate the same ratios give an estimate of about 2.0 s for the Standard model and about 11 s for the Ultra model; this has not been measured. During playback the separation only has to be faster than the sound, and one processor is enough for that, while a second one needs memory for another copy of the weights and the intermediate results. The app therefore does not do this; it would only be useful for processing many songs in advance.
 
 ### 5.9 Downloads, processor choice and fallback
 
@@ -1677,6 +1713,7 @@ The limitations concerning devices are as follows.
 - The Standard model has been tried on the NPU and the GPU only on a OnePlus 15, and its energy use has not been measured (Section 5.8).
 - The GPU mode was measured only on the OnePlus 15 (Snapdragon 8 Elite Gen 5). It has not run on older chips such as the Snapdragon 8 Gen 1 (Section 5.8).
 - The NPU paths for v73 and v79 have not been verified on a phone; the app checks them itself at first use. The new kernel for small attention problems has been verified only on a OnePlus 15 (v81) and is not enabled on other chips.
+- The system of a phone may keep the NPU at a low clock rate for a long time. An app cannot change this, and the cause is not known (Section 5.8).
 - The SME package has been tested only on a OnePlus 15 and has not been run on a phone with SME2.
 - On a slow network, collecting 7.7 s of input may take longer; this was not measured.
 - The actual duration of a model switch, and downloading, fallback and deletion with only the NPU version installed after [#1039](https://github.com/cwuom/NeriPlayer/pull/1039), have not been tested on a phone.
