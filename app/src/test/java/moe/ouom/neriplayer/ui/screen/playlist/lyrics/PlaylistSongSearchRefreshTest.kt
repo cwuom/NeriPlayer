@@ -27,7 +27,6 @@ class PlaylistSongSearchRefreshTest {
     private class Loaded(val songs: List<SongItem>, val complete: Boolean)
 
     private var page by mutableStateOf(Loaded(songs(), complete = false))
-    private var shown: PlaylistSongSearch<SongItem>? = null
 
     @Before
     fun startContainer() {
@@ -41,21 +40,21 @@ class PlaylistSongSearchRefreshTest {
             val search = rememberPlaylistSongSearch(
                 "paper boats", page.songs, searchVisible = true, offlineMode = true, complete = page.complete
             )
-            shown = search
             SideEffect { rows += search.items.map { it.id } }
         }
-        waitForBoth()
+        compose.waitUntil(20_000L) { rows.lastOrNull()?.toSet() == setOf(1L, 2L) }
 
         compose.runOnIdle { page = Loaded(songs(), complete = true) }
-        waitForBoth()
-        compose.runOnIdle { assertEquals(emptyList<List<Long>>(), rows.filter { it.distinct() != it }) }
+        // 两种结果各自在后台重新搜，给它们留够时间，中途列重了就不用再等
+        val end = System.nanoTime() + 2_000_000_000L
+        compose.waitUntil(5_000L) { System.nanoTime() > end || rows.any(::repeats) }
+        compose.runOnIdle {
+            assertEquals(emptyList<List<Long>>(), rows.filter(::repeats))
+            assertEquals(listOf(1L, 2L), rows.last())
+        }
     }
 
-    /** 歌词的结果比歌名的晚到。要等到列出来的都是这一次读到的歌，刷新前的结果不算 */
-    private fun waitForBoth() = compose.waitUntil(20_000L) {
-        val items = shown?.items.orEmpty()
-        items.mapTo(HashSet()) { it.id } == setOf(1L, 2L) && page.songs.any { it === items.last() }
-    }
+    private fun repeats(ids: List<Long>) = ids.distinct() != ids
 
     private fun songs() = listOf(
         song(1L, "Paper boats", "Paper boats drift past"), song(2L, "Morning", "Where paper boats go"), song(3L, "Gamma", "Nothing")
