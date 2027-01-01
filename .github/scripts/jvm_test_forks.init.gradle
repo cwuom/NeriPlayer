@@ -1,7 +1,0 @@
-// CI 专用：单测多的模块分两个进程跑。应用模块排在最后独自运行，只开一个进程时其他处理器都空着。
-// 总数仍受 --max-workers 限制；每个进程最多占 3 GB，开更多会把 16 GB 内存的机器挤满
-allprojects {
-    tasks.withType(Test).configureEach {
-        maxParallelForks = 2
-    }
-}

@@ -331,7 +331,6 @@ jobs:
           --parallel --max-workers=3 "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
           --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
-          --init-script .github/scripts/jvm_test_forks.init.gradle
           --warning-mode all --stacktrace
 
       - name: List all failures
