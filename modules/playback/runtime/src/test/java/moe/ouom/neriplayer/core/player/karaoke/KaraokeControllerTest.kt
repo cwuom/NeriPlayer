@@ -1486,7 +1486,8 @@ class KaraokeControllerTest {
                 assertEquals("m", controller.backgroundModel()?.id)
                 assertEquals("p", modelInUse().id)
                 assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
-                assertTrue(controller.state.value.models.single { it.id == "m" }.installed)
+                val both = controller.state.first { state -> state.models.all { it.installed } }
+                assertEquals("both can be deleted in the settings", listOf("m", "p"), both.models.map { it.id })
                 controller.addLightModel()
             }
         }
