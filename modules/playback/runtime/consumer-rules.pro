@@ -23,7 +23,13 @@
 -keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.NpuVocalNativeBridge {
     native <methods>;
 }
+-keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.NpuNetworkNativeBridge {
+    native <methods>;
+}
 -keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.GpuVocalNativeBridge {
+    native <methods>;
+}
+-keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.GpuNetworkNativeBridge {
     native <methods>;
 }
 

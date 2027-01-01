@@ -6,13 +6,13 @@
 
 | Item | Content |
 |---|---|
-| Document version | 1.3, 2026-12-29: Dimensity NPU added; 1.2, 2026-12-29: GPU mode and its measurements on a phone added; 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
+| Document version | 1.4, 2027-01-01: the Standard model can use the NPU and the GPU; 1.3, 2026-12-29: Dimensity NPU added; 1.2, 2026-12-29: GPU mode and its measurements on a phone added; 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
 | First implemented | First commit authored 2026-12-17 04:47 (UTC+8), merged as `f1d501204` the same day at 13:38, [#973](https://github.com/cwuom/NeriPlayer/pull/973) |
-| Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
+| Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4), [`-v5`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5) |
 | Training and evaluation code | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0; version 5.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) (all versions: [10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)) |
 | Main code | [`vocalsep/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/vocalsep), [`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | Author | cwuom; the network structure and pruning of the Ultra model come from musetric, see Section 5.4 |
-| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` and `nvs-npu-3`, Dimensity NPU runtime `nvs-mtk-1`, GPU runtime `nvs-gpu-1`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (merged on 2026-12-22) |
+| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` to `nvs-npu-4`, Dimensity NPU runtimes `nvs-mtk-1` and `nvs-mtk-2`, GPU runtimes `nvs-gpu-1` and `nvs-gpu-2`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (merged on 2026-12-22) |
 
 ## 1. Abstract
 
@@ -973,7 +973,7 @@ Each call of band attention consists of 384 very small problems (48 time steps �
 | All other operators | — | 288.6 ms | 282.8 ms |
 | Total | | 504 ms | 444 ms |
 
-The new kernel is used only for up to 64 keys. With 128 keys it is slower (57.3 ms against 42.9 ms), so the other attention operators keep the existing path. The difference from PyTorch is unchanged (about 50 dB on random input). In `vocal-separation-v4` only the v81 package contains the new kernel. The packages for v73, v75 and v79 are named `nvs-npu-3` but still hold the files of `nvs-npu-2`, because the new version has not been checked on these chips. The switch in the app is also part of [#1071](https://github.com/cwuom/NeriPlayer/pull/1071).
+The new kernel is used only for up to 64 keys and a head width that is a multiple of 64. With 128 keys it is slower (57.3 ms against 42.9 ms), so the other attention operators keep the existing path. The difference from PyTorch is unchanged (about 50 dB on random input). In `vocal-separation-v4` only the v81 package contains the new kernel. The packages for v73, v75 and v79 are named `nvs-npu-3` but still hold the files of `nvs-npu-2`, because the new version has not been checked on these chips. The switch in the app is also part of [#1071](https://github.com/cwuom/NeriPlayer/pull/1071).
 
 #### GPU: ggml OpenCL
 
@@ -1068,9 +1068,100 @@ The check is necessary. According to public reports, some Dimensity chips return
 
 The stand-ins show that the translation is correct and that half precision is enough. They do not show that a real chip supports every operation, and they say nothing about compile time, speed, memory or power. Auto therefore never uses this mode; it runs only when the user selects the NPU. One more known risk: on some Android 16 systems, apps are denied access to the NPU device ([LiteRT #7080](https://github.com/google-ai-edge/LiteRT/issues/7080)); the app then uses the CPU.
 
+#### The Standard model on the NPU and the GPU
+
+At first the three runtimes above knew only the network of the Ultra model. The Standard model has a different structure: 8 depthwise 3×3 convolutions sit between the attention over time and the attention over bands, the attention heads are 48 wide, and the window is 5.94 s. Its weights in 16-bit floating point are `nvs-m-v1-f16.gguf`, 13.3 MB, shared by all three runtimes. The following was added for it.
+
+- **GPU.** The original backend accepted only a few head widths, and 48 was not one of them. The fast matrix multiplication stores its input in an image as wide as the number of columns; 9 multiplications of the Standard model have 21,504 columns, more than the 16,384 that OpenCL guarantees. A head width of 48 is now accepted, and multiplications that are too wide are computed in two parts. The depthwise convolutions use a dedicated kernel that stores the channels next to each other and computes 4 at a time.
+- **Snapdragon NPU.** The whole graph runs on the NPU without a change to the backend. The check at first use, which only the GPU had before, is now shared by both, because v73 and v79 have not been verified on a phone. The new kernel for small attention problems is still enabled only on v81, and the Standard model does not use it, because its head width does not meet the requirement of the kernel.
+- **Dimensity NPU.** Added: the depthwise convolution, a normalisation that subtracts the mean, matrix multiplications whose weights differ per band, and rotary position encoding without a scaling table. The values before the normalisation are larger in the Standard model (peak 439, against 263 in the Ultra model), so its first pass multiplies by 1/16. The storage and memory needed for the first setup are estimated from the size of the weights: about 20 MB and 244 MB for the Standard model, 316 MB and 900 MB for the Ultra model.
+
+The table shows the difference from the 32-bit output of PyTorch for one window from each of three songs. The result of the Ultra model stays the same: the model that the Dimensity runtime builds for it is identical bit for bit to the one before the change.
+
+| Processor | Song 0 | Song 1 | Song 2 | Note |
+|---|---:|---:|---:|---|
+| GPU backend, generic kernels | −63.2 dB | −63.5 dB | −67.3 dB | Intel UHD graphics of a laptop; the Adreno kernels are not used |
+| Stand-in for the Dimensity operations | −57.5 dB | −57.0 dB | −61.1 dB | Rounds every step to 16-bit floating point |
+| The same, numbers below $2^{-14}$ become 0 | −55.8 dB | −61.1 dB | −61.7 dB | Imitates some NPUs |
+
+The runtimes were then measured on a OnePlus 15 (Snapdragon 8 Elite Gen 5, not charging, battery at 21 to 22 °C) on 2027-01-01. The difference from PyTorch was −59.1, −59.8 and −63.1 dB on the NPU and −62.5, −61.8 and −64.7 dB on the GPU. The check at first use passed on both. The output of the Ultra model is identical byte for byte with the old and the new runtimes.
+
+The speed was measured in three rounds with a different order each time. In each round the NPU and the GPU computed 43 windows in a row, which is a 4-minute song.
+
+| Processor | Median per window, three rounds | A 4-minute song, from the mean | Additional memory |
+|---|---:|---:|---:|
+| GPU | 71 / 71 / 71 ms | 3.0 / 3.6 / 3.0 s | about 42 MB |
+| NPU | 120 / 113 / 128 ms | 5.2 / 5.3 / 5.7 s | about 47 MB |
+| CPU, 4 threads | 127 / 128 / 153 ms | 5.5 / 5.8 / 6.7 s | about 114 MB |
+| CPU, 1 thread | 222 / 267 / 272 ms | 9.6 / 12.9 / 12.0 s | about 114 MB |
+
+The CPU rows cover the network only; the NPU and GPU rows include the steps before and after it, about 10 ms and 17 ms. On all three processors a window occasionally took two to three times as long. When the NPU or the GPU was slow, the steps before and after the network, which run on the CPU, were slow as well, so this probably depends on the clock rates of the phone at that moment and not on one of the runtimes. The rates were not recorded in this measurement; the end of this section describes a later one. The first start after installation takes 7.4 s on the GPU, which compiles its kernels and checks the result, and 0.4 s on the NPU.
+
+The end of this section explains why the GPU is faster than the NPU. The energy use of the Standard model has not been measured, and no other phone has been tried.
+
+The check at first use looks at two numbers: the overall error and the worst small block. After one weight of the Standard model was broken on purpose, the overall error was still 54.4 dB below the sound and would have passed on its own; the worst block was only 18.9 dB below, so the check rejected it.
+
+**Old and new runtimes side by side.** The Standard model needs the new runtimes `nvs-npu-4`, `nvs-gpu-2` and `nvs-mtk-2`. A phone with an older runtime keeps using it for the Ultra model and downloads nothing; the new one is downloaded only when the Standard model is selected, and the old one is then deleted. After an app update both versions may be loaded one after the other in the same process. The new ones therefore use other Java class names, and the library on the DSP has a new name too; otherwise the version loaded second would get the first one.
+
+##### Why the Standard model is faster on the GPU
+
+The Ultra model is faster on the NPU; for the Standard model it is the other way round. The table below takes the network times measured on one phone on the same day, without the steps before and after the network, and divides the amounts of computation of Sections 5.3 and 5.4 by them. The result is the number of multiply-accumulate operations (MAC) actually completed per second.
+
+| Model | MAC per window | NPU, per window | NPU, MAC per second | GPU, per window | GPU, MAC per second |
+|---|---:|---:|---:|---:|---:|
+| Ultra | 395.1 G | 507 ms | 779 G | 635 ms | 622 G |
+| Standard | 27.41 G | 111 ms | 247 G | 53 ms | 517 G |
+
+With the Standard model the GPU loses about 17% of its efficiency and the NPU about 68%. The difference therefore comes mainly from the NPU, whose multiplication speed is not fully used by the Standard model. The 507 ms of the Ultra model on the NPU are the median of three windows after the second start; after the first start the NPU was slower, with a median of 963 ms; the reason is given below.
+
+The cause shows in where the time goes. The table below gives the time of each operator of the Standard model on the NPU next to its share of the MAC.
+
+| Operator | Share of the MAC | Share of the NPU time | Per window |
+|---|---:|---:|---:|
+| Matrix multiplication | 93.3% | 30.8% | 32.6 ms |
+| Attention over bands | 1.6% | 26.1% | 27.5 ms |
+| Attention over time | 4.8% | 15.6% | 16.4 ms |
+| Depthwise convolution | 0.3% | 5.1% | 5.4 ms |
+| Activation, addition, normalisation, position encoding, reordering and others | 0 | 22.4% | 23.7 ms |
+| Total | 100% | 100% | 105.6 ms |
+
+1. **Attention uses a single thread.** The attention over bands and over time makes up only 6.4% of the MAC but takes 42% of the time. Each call over bands consists of 512 problems (128 time steps × 4 heads) with 42 queries and 42 keys each. That number of keys is within the range of the new kernel, but the kernel needs a head width that is a multiple of 64, and the heads of the Standard model are 48 wide. Each call over time consists of 168 problems with 128 keys each, which is outside the range of the new kernel. Both therefore take the existing matrix-unit path, and with so few keys that path does not use several threads either, so one thread handles hundreds of problems one after another. Switching the new kernel on and off six times in turn made no difference (109 to 110 ms per window), which confirms that it is not used. The GPU has no such limit and computes the problems of one call at the same time.
+2. **Few multiplications, much data movement.** The matrix unit of the NPU multiplies very fast, but the data must be brought from main memory into on-chip memory first and written back afterwards. The same holds for additions, activation functions and normalisation, which run on the vector units. Counted node by node in the computation graph, the Ultra model performs 49.4 MAC for each intermediate value it reads or writes, the Standard model only 26.4. In the matrix multiplications alone, the Ultra model completes about 3.6 T MAC per second and the Standard model only about 0.8 T.
+
+A fixed cost per step is not the main cause: the graph of the Standard model has only 511 nodes, 0.22 ms each on average, while that of the Ultra model has 5,360 nodes at 0.09 ms each.
+
+If the new kernel accepted a head width of 48, the attention over bands would take about half as long; using several threads for the attention over time would save some more. Even with both halved, a window would need about 89 ms (an estimate), still more than on the GPU. Speed is not the only criterion, however. The Ultra model uses about half as much energy on the NPU as on the GPU (see "GPU: ggml OpenCL" above). The energy use of the Standard model has not been measured, so it cannot be said that the NPU saves energy for it as well. Automatic mode still uses the NPU and not the GPU; Section 5.9 gives the rules.
+
+##### The system decides the clock rate of the NPU
+
+Later on the same day the NPU of the same phone stayed at 576 MHz instead of its normal 2,112 MHz. A window of the Standard model took 345 ms instead of about 111 ms, and one of the Ultra model 1,269 ms instead of about 507 ms. The GPU was not affected.
+
+| Checked | Result |
+|---|---|
+| Temperature | Chip at about 37 °C; the thermal status of the system and all its clock limiters at 0; not charging; battery saver off |
+| Clock rate requested by the runtime | The log of the driver shows that the highest rate arrived and was not refused. A request for the most economical level gave 576 MHz as well |
+| A second, idle NPU session | No effect |
+| Closing this app, turning the screen off, switching the app in front | No effect |
+| Restarting the phone | Back to 2,112 MHz; the rate did not drop again during about 5 minutes of measurements |
+
+The limit is therefore set in the system, below the runtime, and an app cannot lift it. Which component sets it, and when, is not known. It also explains the slow windows mentioned above: in the afternoon of that day the time per window of the Ultra model on the NPU dropped from 963 ms to 489 ms in the middle of a run and stayed low. At the low clock rate the Standard model still runs at about 17 times real time and the Ultra model at about 6 times, which is enough for playback.
+
+##### Several processors at the same time
+
+The NPU and GPU runtimes were opened in one process with one thread each, and whichever finished first took the next window. The table gives the time for a 4-minute song: at the normal clock rate on the left, and with the NPU at 576 MHz, as described above, on the right. The output of each processor was as accurate as when it ran alone.
+
+| Processors | Standard | Ultra | Standard, NPU at the low rate | Ultra, NPU at the low rate |
+|---|---:|---:|---:|---:|
+| NPU only | 5.4 s | 16.1 s | 15.2 s | about 45 s |
+| GPU only | 3.4 s | 22.8 s | 3.4 s | 23.3 s |
+| NPU and GPU | 2.2 s | 11.3 s | 2.9 s | 16.4 s |
+| NPU, GPU and CPU (4 threads) | about 1.8 s | not measured | about 1.9 s | not measured |
+
+The first three rows are the mean of three rounds for the Standard model; the Ultra model was measured once. The 45 s are derived from the time per window. The row with the CPU is derived from the speed of each processor while all three were running, and covers only the network on the CPU. At the normal clock rate the NPU and the GPU together reached 94% (Standard) and 83% (Ultra) of the sum of their separate speeds. During playback the separation only has to be faster than the sound, and one processor is enough for that, while a second one needs memory for another copy of the weights and the intermediate results. The app therefore does not do this; it would only be useful for processing many songs in advance.
+
 ### 5.9 Downloads, processor choice and fallback
 
-The Ultra model has a CPU version and an NPU version in separate files: 109.2 MB for the CPU, and 210.4 MB for the NPU plus about 2 MB for the NPU runtime. As of 2026-12-21 the Standard model exists only as a CPU version. Initially the NPU version could be installed only after the CPU version, so phones that use the NPU downloaded about 109 MB that they never used. Since [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) was merged, either version suffices. See [`KaraokeAcceleratorChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeAcceleratorChoice.kt), [`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) and [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt). The ExecuTorch runtime package downloaded with a CPU version is determined by the rule of Section 5.8, and the estimate of the required download includes that package.
+The Ultra model has a CPU version and an NPU version in separate files: 109.2 MB for the CPU, and 210.4 MB for the NPU plus about 2 MB for the NPU runtime. The Standard model has 26.6 MB for the CPU and 13.3 MB for the NPU; the NPU version is available from `vocal-separation-v5` on. Initially the NPU version could be installed only after the CPU version, so phones that use the NPU downloaded about 109 MB that they never used. Since [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) was merged, either version suffices. See [`KaraokeAcceleratorChoice.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeAcceleratorChoice.kt), [`KaraokeController.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/KaraokeController.kt) and [`KaraokeInstaller.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke/assets/KaraokeInstaller.kt). The ExecuTorch runtime package downloaded with a CPU version is determined by the rule of Section 5.8, and the estimate of the required download includes that package.
 
 The processor can be set to Auto, NPU, GPU or CPU, and only the choices the phone supports are shown. Auto and NPU are decided in the same way; when the GPU is selected, the rules below apply with GPU in place of NPU. There are two differences: Auto never uses the GPU or the Dimensity NPU, and while they are not selected, files that were installed only for them are not used either, so the CPU version has to be downloaded first. The names, sizes and hashes of the runtimes for the GPU and the Dimensity NPU are built into the app rather than listed in the manifest, because a change to the manifest requires all files to be released again.
 
@@ -1619,8 +1710,10 @@ The limitations concerning devices are as follows.
 - Only two flagship phones were measured. For mid-range phones there is only a user report for the standard model on a Dimensity 8100 (see Section 7.1), without measurement data. Each energy value rests on two rounds, and there are no data on heat during prolonged use.
 - The cause of the difference between 463 ms without a wake lock and 572 ms with a wake lock for the NPU on the OnePlus 15 has not been determined (Section 8.4).
 - The Dimensity NPU has not run on any Dimensity phone. Whether a real chip supports every operation, the compile time, the speed, the memory and the power consumption are all unknown (Section 5.8).
+- The Standard model has been tried on the NPU and the GPU only on a OnePlus 15, and its energy use has not been measured (Section 5.8).
 - The GPU mode was measured only on the OnePlus 15 (Snapdragon 8 Elite Gen 5). It has not run on older chips such as the Snapdragon 8 Gen 1 (Section 5.8).
-- The NPU paths for v73 and v79 have not been verified on a phone; the new kernel of `nvs-npu-3` has been verified only on a OnePlus 15 (v81).
+- The NPU paths for v73 and v79 have not been verified on a phone; the app checks them itself at first use. The new kernel for small attention problems has been verified only on a OnePlus 15 (v81) and is not enabled on other chips.
+- The system of a phone may keep the NPU at a low clock rate for a long time. An app cannot change this. A restart brought the OnePlus 15 back to normal; the cause is not known (Section 5.8).
 - The SME package has been tested only on a OnePlus 15 and has not been run on a phone with SME2.
 - On a slow network, collecting 7.7 s of input may take longer; this was not measured.
 - The actual duration of a model switch, and downloading, fallback and deletion with only the NPU version installed after [#1039](https://github.com/cwuom/NeriPlayer/pull/1039), have not been tested on a phone.
@@ -1644,7 +1737,7 @@ The failure cases that users may encounter are as follows.
 | Item | Public | Location |
 |---|---|---|
 | App code, including STFT, scheduler and cache | Yes | This repository |
-| Models, runtimes, checksums, NOTICE, list of FMA tracks | Yes | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
+| Models, runtimes, checksums, NOTICE, list of FMA tracks | Yes | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4), [`vocal-separation-v5`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5) |
 | Build and instruction-check scripts of the ARM64 compatibility runtime | Yes | Inside the compatibility package |
 | Scripts for training, data preparation, evaluation and export; source of the NPU graph and kernel and of the SME packing function | Yes, GPL-3.0 | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
 | Per-song results, measurements per stage, training logs, track and excerpt lists and blind-test votes of `nvs-p-v5` | Yes | Same, `repro/` |
@@ -1691,6 +1784,7 @@ All times are UTC+8.
 | 2026-12-22 | Training, evaluation, export and runtime code published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)); version 5.0.0 archived on Zenodo |
 | 2026-12-29 | GPU mode and the runtime `nvs-gpu-1` added, with speed, memory, energy and smoothness of the interface on the OnePlus 15 (#1322) |
 | 2026-12-29 | Dimensity NPU and the runtime `nvs-mtk-1` added (#1327) |
+| 2027-01-01 | The Standard model can use the NPU, the GPU and the Dimensity NPU; runtimes updated to `nvs-npu-4`, `nvs-gpu-2` and `nvs-mtk-2`, provided with `vocal-separation-v5` |
 
 ## 13. References
 

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import java.io.File
 import java.nio.FloatBuffer
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorRuntime
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
 
 /**
@@ -17,9 +18,9 @@ internal interface VocalNetworkBridge {
     fun close(handle: Long)
 
     companion object {
-        fun of(accelerator: KaraokeAccelerator): VocalNetworkBridge = when (accelerator) {
-            KaraokeAccelerator.NPU -> NpuVocalNativeBridge
-            KaraokeAccelerator.GPU -> GpuVocalNativeBridge
+        fun of(runtime: KaraokeAcceleratorRuntime): VocalNetworkBridge = when (runtime.accelerator) {
+            KaraokeAccelerator.NPU -> if (runtime.firstGeneration) NpuVocalNativeBridge else NpuNetworkNativeBridge
+            KaraokeAccelerator.GPU -> if (runtime.firstGeneration) GpuVocalNativeBridge else GpuNetworkNativeBridge
         }
     }
 }

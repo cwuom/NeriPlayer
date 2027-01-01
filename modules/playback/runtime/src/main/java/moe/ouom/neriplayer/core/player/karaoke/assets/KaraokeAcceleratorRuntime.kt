@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.karaoke.assets
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import java.io.File
 import java.io.IOException
 
@@ -10,6 +11,8 @@ private const val TAG = "NERI-Karaoke"
 
 /** 连续这么多次没能撑到算完第一段，就不再自动尝试；只有一次时也可能是应用恰好被系统关闭 */
 private const val MAX_UNFINISHED_ATTEMPTS = 2
+
+private const val BYTES_PER_MB = 1024f * 1024f
 
 /**
  * 一种加速处理器的运行库，与 [KaraokeRuntimeCatalog] 一样写死每个文件的 SHA-256
@@ -29,11 +32,27 @@ internal class KaraokeAcceleratorRuntime(
     /** 自动档会不会用它；还没在真机上核对过的，只在用户自己选了它时才用 */
     val automatic: Boolean = accelerator == KaraokeAccelerator.NPU,
     /** 第一次用时要在手机上现场编译网络的，编译需要多少空间和内存 */
-    val setup: KaraokeAcceleratorSetup? = null
-)
+    val setup: KaraokeAcceleratorSetup? = null,
+    /** 第一代只会算极致档，入口类名也不同，所以两代能在同一个进程里先后载入 */
+    val firstGeneration: Boolean = false,
+    /** 以前发布的那一版，已经装着的在新版装好之前接着用 */
+    val previous: KaraokeAcceleratorRuntime? = null
+) {
+    /** 新的排在前面 */
+    val versions: List<KaraokeAcceleratorRuntime> get() = listOfNotNull(this, previous)
 
-/** 编译结果放在运行库的目录里，每份权重、每个系统版本各一个文件夹 */
-internal data class KaraokeAcceleratorSetup(val storageBytes: Long, val memoryMb: Int)
+    /** 各代算出的结果一样，用第一代的名字认，保存过的结果换了新版还能用 */
+    val family: String get() = versions.last().id
+
+    fun computes(tier: KaraokeModelTier): Boolean = !firstGeneration || tier == KaraokeModelTier.ULTRA
+}
+
+/** 编译要多占的空间和内存，随权重大小变化；编译结果放在运行库的目录里，每份权重、每个系统版本各一个文件夹 */
+internal data class KaraokeAcceleratorSetup(val storageRatio: Float, val memoryRatio: Float, val baseMemoryMb: Int) {
+    fun storageBytes(weightBytes: Long): Long = (weightBytes * storageRatio).toLong()
+
+    fun memoryMb(weightBytes: Long): Int = baseMemoryMb + (weightBytes * memoryRatio / BYTES_PER_MB).toInt()
+}
 
 /** 这台设备能用的加速处理器，每种最多一个 */
 internal fun acceleratorRuntimesFor(profile: KaraokeDeviceProfile): List<KaraokeAcceleratorRuntime> =
@@ -42,27 +61,27 @@ internal fun acceleratorRuntimesFor(profile: KaraokeDeviceProfile): List<Karaoke
         KaraokeGpuCatalog.runtimeFor(profile)
     )
 
-/** 把加速处理器的运行库载入当前进程，每种一个进程只载入一次 */
+/** 把加速处理器的运行库载入当前进程，每一版只载入一次 */
 internal object KaraokeAcceleratorLoader {
-    private val loaded = mutableMapOf<KaraokeAccelerator, File>()
-    private val failed = mutableSetOf<KaraokeAccelerator>()
+    private val loaded = mutableMapOf<String, File>()
+    private val failed = mutableSetOf<String>()
 
     @Synchronized
     fun ensureLoaded(directory: File, runtime: KaraokeAcceleratorRuntime): Boolean {
-        val accelerator = runtime.accelerator
-        loaded[accelerator]?.let { return it == directory }
-        if (accelerator in failed) return false
+        val id = runtime.id
+        loaded[id]?.let { return it == directory }
+        if (id in failed) return false
         if (!runtimeDirectoryIsTrusted(directory, runtime.libraries)) {
-            NPLogger.e(TAG, "$accelerator runtime files missing or changed: $directory")
+            NPLogger.e(TAG, "$id runtime files missing or changed: $directory")
             return false
         }
         return try {
             System.load(File(directory, runtime.libraries.first().fileName).absolutePath)
-            loaded[accelerator] = directory
+            loaded[id] = directory
             true
         } catch (error: LinkageError) {
-            failed += accelerator
-            NPLogger.e(TAG, "$accelerator runtime load failed", error)
+            failed += id
+            NPLogger.e(TAG, "$id runtime load failed", error)
             false
         }
     }
