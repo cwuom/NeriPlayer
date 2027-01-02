@@ -195,6 +195,7 @@ internal class AppDetailNavigator(
     }
 
     fun navigateToHeadphoneCalibration() = navigateToPlaybackSourceRoute(Destinations.HeadphoneCalibration.route)
+    fun navigateToHeadFit() = navigateToPlaybackSourceRoute(Destinations.HeadFit.route)
 
     fun navigateToNeteaseArtist(artist: NeteaseArtistSummary) = navController.navigateToNeteaseArtist(artist)
     fun navigateToBiliUploader(uploader: BiliUploaderSummary) = navController.navigateToBiliUploader(uploader)

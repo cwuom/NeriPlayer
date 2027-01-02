@@ -88,7 +88,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     UsbExclusiveOutput(UsbExclusive, "usb_exclusive_playback"),
     UsbExclusiveDevice(UsbExclusive, "usb_device_attach_handling_enabled"),
 
-    SpatialSwitch(SpatialAudio, "spatial_audio_enabled", "spatial_app_render_enabled"),
+    SpatialSwitch(SpatialAudio, "spatial_audio_enabled", "spatial_app_render_enabled", "manual:head_fit"),
     SpatialHeadphones(SpatialAudio, "manual:headphone_calibration"),
     SpatialPlacement(SpatialAudio, "manual:spatial_placement"),
     SpatialStrength(SpatialAudio, "manual:spatial_strength"),

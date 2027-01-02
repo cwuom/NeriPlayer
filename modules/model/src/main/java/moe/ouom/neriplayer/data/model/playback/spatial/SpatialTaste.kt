@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 const val SPATIAL_STRENGTH_DB = 6f
 const val SPATIAL_DEPTH_MAX = 2f
 
+/** 头最多比普通大小大或者小几成 */
+const val SPATIAL_HEAD_APART = 0.15f
+
 /** 乐器怎么摆：自动时按歌选，另外两种所有歌都一样。数值交给核心库，次序不能变 */
 @Serializable
 enum class SpatialWay { AUTO, PLACED, PLAIN }
@@ -37,7 +40,9 @@ data class SpatialTaste(
     /** 右边比左边大多少分贝 */
     val balance: Float = 0f,
     /** 房间感，只在由应用渲染时有 */
-    val room: Float = 1f
+    val room: Float = 1f,
+    /** 头是普通大小的几倍，越大两侧的声音越靠外；只在由应用渲染时起作用 */
+    val head: Float = 1f
 ) {
     fun normalized(): SpatialTaste = copy(
         voice = voice.strength(), drums = drums.strength(), bass = bass.strength(), others = others.strength(),
@@ -47,7 +52,8 @@ data class SpatialTaste(
         drumsBehind = drumsBehind.within(1f, fallback = 0f),
         open = open.within(SPATIAL_DEPTH_MAX, fallback = 1f),
         tone = tone.within(1f, fallback = 1f),
-        room = room.within(SPATIAL_DEPTH_MAX, fallback = 1f)
+        room = room.within(SPATIAL_DEPTH_MAX, fallback = 1f),
+        head = if (head.isNaN()) 1f else head.coerceIn(1 - SPATIAL_HEAD_APART, 1 + SPATIAL_HEAD_APART)
     )
 
     private fun Float.strength(): Float = if (isNaN()) 0f else coerceIn(-SPATIAL_STRENGTH_DB, SPATIAL_STRENGTH_DB)

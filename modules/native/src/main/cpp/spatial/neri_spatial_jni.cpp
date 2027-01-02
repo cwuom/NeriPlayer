@@ -1,5 +1,6 @@
 #include "dsp/neri_dsp_pcm.h"
 #include "spatial/neri_spatial_analyzer.h"
+#include "spatial/neri_spatial_head.h"
 #include "spatial/neri_spatial_renderer.h"
 #include "spatial/neri_spatial_takes.h"
 
@@ -19,6 +20,7 @@ using neri::dsp::bytesPerSample;
 using neri::dsp::readPcmSample;
 using neri::dsp::ScopedDenormalFlush;
 using neri::dsp::writePcmSample;
+using neri::spatial::besideEar;
 using neri::spatial::kFineBands;
 using neri::spatial::kMeasuredParts;
 using neri::spatial::kTakeRate;
@@ -273,7 +275,7 @@ Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererP
 extern "C"
 JNIEXPORT void JNICALL
 Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererSeason(JNIEnv* env, jclass /*clazz*/, jlong handle, jfloatArray values) {
-    std::array<jfloat, 15> from{};
+    std::array<jfloat, 16> from{};
     auto* rendering = renderingFrom(handle);
     if (rendering == nullptr || values == nullptr || env->GetArrayLength(values) != static_cast<jsize>(from.size())) {
         return;
@@ -282,8 +284,8 @@ Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererS
     Taste taste;
     taste.way = from[0] == 1.0f ? Taste::Way::kPlaced : from[0] == 2.0f ? Taste::Way::kPlain : Taste::Way::kAuto;
     taste.calibrate = from[1] != 0.0f;
-    const std::array<float Taste::*, 13> parts{&Taste::voice, &Taste::drums, &Taste::bass, &Taste::others, &Taste::low, &Taste::high,
-                                               &Taste::centre, &Taste::behind, &Taste::drumsBehind, &Taste::open, &Taste::tone, &Taste::balance, &Taste::room};
+    const std::array<float Taste::*, 14> parts{&Taste::voice, &Taste::drums, &Taste::bass, &Taste::others, &Taste::low, &Taste::high,
+                                               &Taste::centre, &Taste::behind, &Taste::drumsBehind, &Taste::open, &Taste::tone, &Taste::balance, &Taste::room, &Taste::head};
     for (size_t i = 0; i < parts.size(); ++i) {
         taste.*parts[i] = from[i + 2];
     }
@@ -425,6 +427,21 @@ Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeTakes(
             env->DeleteLocalRef(file);
         }
         return files;
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    }
+}
+
+extern "C"
+JNIEXPORT jfloatArray JNICALL
+Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeBesideEar(JNIEnv* env, jclass /*clazz*/, jdouble size, jint frames, jint sampleRate) {
+    try {
+        const auto sound = besideEar(size, frames, sampleRate);
+        const jfloatArray out = sound.empty() ? nullptr : env->NewFloatArray(static_cast<jsize>(sound.size()));
+        if (out != nullptr) {
+            env->SetFloatArrayRegion(out, 0, static_cast<jsize>(sound.size()), sound.data());
+        }
+        return out;
     } catch (const std::bad_alloc&) {
         return nullptr;
     }

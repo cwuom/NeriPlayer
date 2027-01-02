@@ -37,13 +37,13 @@ internal class TuningLoop(private val samples: FloatArray, val spatial: Boolean)
 internal class TuningBlock(val samples: ShortArray, val spatial: Boolean)
 
 /** 换一种声音时，旧的淡出、新的淡入，从同一个地方接着放 */
-internal class TuningMixer(private val loops: Map<TuningSound, TuningLoop>) {
+internal class TuningMixer<T>(private val loopOf: (T) -> TuningLoop) {
     private var playing: TuningLoop? = null
     private var at = 0
 
-    fun next(wanted: TuningSound): TuningBlock {
+    fun next(wanted: T): TuningBlock {
         val before = playing
-        val after = loops.getValue(wanted)
+        val after = loopOf(wanted)
         // 两条路不能混在一起放，先把旧的收干净，下一块再开始新的
         val loop = if (before != null && before.spatial != after.spatial) before else after
         val mixed = FloatArray(BLOCK * loop.width)

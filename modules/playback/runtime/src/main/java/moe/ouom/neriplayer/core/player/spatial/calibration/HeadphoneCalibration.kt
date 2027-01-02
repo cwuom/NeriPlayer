@@ -143,7 +143,7 @@ object HeadphoneCalibration {
         if (PlayerManager.isPlayingFlow.value) PlayerManager.pause()
         try {
             val loops = withContext(Dispatchers.Default) { TuningTone.loops(profile.ears, pair, PlayerTone::placed) } ?: return
-            tuningDeck.play(loops, choice)
+            tuningDeck.play(TuningMixer(loops::getValue), choice)
         } catch (error: IOException) {
             NPLogger.w(TAG, "listening stopped", error)
         }

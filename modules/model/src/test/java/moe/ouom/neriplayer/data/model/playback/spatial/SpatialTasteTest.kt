@@ -8,7 +8,7 @@ class SpatialTasteTest {
 
     @Test
     fun everyChoiceSurvivesSaving() {
-        val taste = SpatialTaste(SpatialWay.AUTO, false, 1f, -2f, 3f, -4f, 5f, -6f, 0.5f, 1.5f, 0.3f, 0f, 0.7f, -1f, 2f)
+        val taste = SpatialTaste(SpatialWay.AUTO, false, 1f, -2f, 3f, -4f, 5f, -6f, 0.5f, 1.5f, 0.3f, 0f, 0.7f, -1f, 2f, 1.08f)
         val tastes = SpatialTastes(taste, mapOf("Enco X3" to SpatialTaste(high = -2f), "AirPods \"Pro\"" to SpatialTaste(voice = 1f)))
         assertEquals(tastes, SpatialTastesCodec.decode(SpatialTastesCodec.encode(tastes)))
     }
@@ -34,10 +34,12 @@ class SpatialTasteTest {
     @Test
     fun wildValuesAreBroughtBack() {
         val wild = SpatialTaste(
-            voice = 40f, drums = -40f, low = Float.NaN, centre = 3f, behind = 9f, drumsBehind = -1f, open = Float.NaN, tone = Float.POSITIVE_INFINITY, balance = Float.NEGATIVE_INFINITY, room = Float.NaN
+            voice = 40f, drums = -40f, low = Float.NaN, centre = 3f, behind = 9f, drumsBehind = -1f, open = Float.NaN, tone = Float.POSITIVE_INFINITY, balance = Float.NEGATIVE_INFINITY, room = Float.NaN,
+            head = Float.NaN
         )
         assertEquals(SpatialTaste(voice = 6f, drums = -6f, behind = 2f, tone = 1f, balance = -6f), wild.normalized())
         assertEquals(SpatialTaste(), SpatialTaste(tone = Float.NaN).normalized())
+        assertEquals(listOf(0.85f, 1.15f), listOf(0f, 9f).map { SpatialTaste(head = it).normalized().head })
         assertEquals(SpatialTaste(high = 6f), SpatialTastesCodec.decode("""{"headphones":{"a":{"high":99}}}""").of("a"))
     }
 
@@ -50,6 +52,14 @@ class SpatialTasteTest {
         val shared = tastes.with(null, SpatialTaste(voice = 1f))
         assertEquals("what is shared does not touch the others", quiet, shared.of("Enco X3"))
         assertEquals(SpatialTaste(voice = 1f), shared.of("others"))
+    }
+
+    @Test
+    fun theHeadIsTheSameForEveryPair() {
+        val tastes = SpatialTastes(SpatialTaste(voice = 1f)).with("Enco X3", SpatialTaste(high = -3f)).withHead(1.1f)
+        assertEquals(SpatialTaste(high = -3f, head = 1.1f), tastes.of("Enco X3"))
+        assertEquals(SpatialTaste(voice = 1f, head = 1.1f), tastes.of("AirPods"))
+        assertEquals("what was saved before has the usual size", 1f, sharedOf("""{"voice":2.0}""").head)
     }
 
     @Test

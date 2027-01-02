@@ -200,6 +200,13 @@ internal fun manualSettingsSearchEntries(resources: Resources, internationalEnab
         ),
         entry(
             page = SettingsPage.SpatialAudio,
+            titleRes = CoreCommonR.string.head_fit,
+            descriptionRes = CoreCommonR.string.head_fit_desc,
+            id = "head_fit",
+            aliases = listOf("方位", "头部大小", "左右", "direction", "head size", "fangwei", "jiaozhun")
+        ),
+        entry(
+            page = SettingsPage.SpatialAudio,
             titleRes = CoreCommonR.string.spatial_placement,
             descriptionRes = CoreCommonR.string.spatial_way_placed_desc,
             id = "spatial_placement",

@@ -156,7 +156,8 @@ class SpatialTasteSettingsTest {
         render(placement = false)
         for (use in listOf(
             CoreCommonR.string.spatial_voice_backing_desc, CoreCommonR.string.spatial_drums_desc, CoreCommonR.string.spatial_bass_desc, CoreCommonR.string.spatial_others_desc,
-            CoreCommonR.string.spatial_low_desc, CoreCommonR.string.spatial_high_desc, CoreCommonR.string.spatial_balance_desc, CoreCommonR.string.spatial_room_desc
+            CoreCommonR.string.spatial_low_desc, CoreCommonR.string.spatial_high_desc, CoreCommonR.string.spatial_balance_desc, CoreCommonR.string.spatial_room_desc,
+            CoreCommonR.string.spatial_head_desc
         )) text(use).assertExists()
     }
 
@@ -164,18 +165,18 @@ class SpatialTasteSettingsTest {
     fun everyStrengthSliderChangesItsOwnValueAndAllCanBeReset() {
         render(placement = false)
         text(CoreCommonR.string.spatial_reset).assertIsNotEnabled()
-        listOf(1f, -2f, 3f, -4f, 5f, -6f, 0.5f, 2f).forEachIndexed(::slide)
+        listOf(1f, -2f, 3f, -4f, 5f, -6f, 0.5f, 2f, 1.1f).forEachIndexed(::slide)
         rule.onNode(isToggleable()).performScrollTo().performClick()
         rule.runOnIdle {
             assertEquals(
-                SpatialTaste(calibrate = false, voice = 1f, drums = -2f, bass = 3f, others = -4f, low = 5f, high = -6f, balance = 0.5f, room = 2f), taste
+                SpatialTaste(calibrate = false, voice = 1f, drums = -2f, bass = 3f, others = -4f, low = 5f, high = -6f, balance = 0.5f, room = 2f, head = 1.1f), taste
             )
         }
         text(CoreCommonR.string.spatial_reset).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(SpatialTaste(), taste) }
     }
 
-    /** 由应用渲染时音色总是补足的，房间感也只有这时才有；交给系统时，耳机没校准过就没有音色可调 */
+    /** 由应用渲染时音色总是补足的，房间感和头部大小也只有这时才有；交给系统时，耳机没校准过就没有音色可调 */
     @Test
     fun theLastSliderDependsOnWhoRenders() {
         render(placement = false)
@@ -183,6 +184,7 @@ class SpatialTasteSettingsTest {
         text(CoreCommonR.string.spatial_tone).assertDoesNotExist()
         last = SpatialLastSlider.TONE
         text(CoreCommonR.string.spatial_room).assertDoesNotExist()
+        text(CoreCommonR.string.spatial_head).assertDoesNotExist()
         text(CoreCommonR.string.spatial_tone).assertExists()
         slide(7, 0.5f)
         rule.runOnIdle { assertEquals(SpatialTaste(tone = 0.5f), taste) }

@@ -100,7 +100,7 @@ class SettingsPageTest {
         )
         assertCard(SettingsCard.AiPrepare, "setting:auto_prepare_songs_enabled", "manual:song_prepare_queue")
         assertEquals("the queue comes first", SettingsCard.AiPrepare, SettingsPage.Ai.cards.first())
-        assertCard(SettingsCard.SpatialSwitch, "setting:spatial_audio_enabled", "setting:spatial_app_render_enabled")
+        assertCard(SettingsCard.SpatialSwitch, "setting:spatial_audio_enabled", "setting:spatial_app_render_enabled", "manual:head_fit")
         assertCard(SettingsCard.SpatialPlacement, "manual:spatial_placement")
         assertCard(SettingsCard.SpatialStrength, "manual:spatial_strength")
         assertCard(SettingsCard.LyricSourceOffsets, "setting:cloud_music_lyric_default_offset_ms")

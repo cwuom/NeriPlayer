@@ -73,6 +73,7 @@ import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayBackground
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayCover
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
 import moe.ouom.neriplayer.ui.screen.calibration.HeadphoneCalibrationPrompt
+import moe.ouom.neriplayer.ui.screen.calibration.LocalOpenHeadFit
 import moe.ouom.neriplayer.ui.screen.calibration.LocalOpenHeadphoneCalibration
 import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPageOpener
@@ -140,7 +141,8 @@ internal fun NeriAppScene(
         LocalHasCustomBackground provides prefs.hasCustomBackground,
         LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,
         LocalPageSongPlayer provides remember(playback) { playback.pageSongs() },
-        LocalOpenHeadphoneCalibration provides detail::navigateToHeadphoneCalibration
+        LocalOpenHeadphoneCalibration provides detail::navigateToHeadphoneCalibration,
+        LocalOpenHeadFit provides detail::navigateToHeadFit
     ) {
     ModPageOpener(detail::navigateToModPage)
     HeadphoneCalibrationPrompt({ navigationVisibility.value.currentRoute }, detail::navigateToHeadphoneCalibration)

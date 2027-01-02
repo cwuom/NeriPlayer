@@ -2,11 +2,18 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component.playback
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,12 +24,17 @@ import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.model.playback.effects.profileFor
 import moe.ouom.neriplayer.data.model.playback.effects.remixesChannels
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.ui.screen.calibration.LocalOpenHeadFit
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChevron
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingIcon
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingPageLinkRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal data class SpatialAudioUse(
@@ -110,5 +122,25 @@ internal fun SpatialAppRenderSetting() {
         setting = setting,
         trailingContent = { MiuixSettingsSwitch(checked = enabled, onCheckedChange = change) },
         onClick = { change(!enabled) }
+    )
+}
+
+/** 方位校准的入口。头的大小只在由应用渲染时有用，别的时候不出现 */
+@Composable
+internal fun HeadFitSetting() {
+    val open = LocalOpenHeadFit.current ?: return
+    if (rememberSpatialAudioUse().rendersInApp) HeadFitRow(open)
+}
+
+@Composable
+internal fun HeadFitRow(onClick: () -> Unit) {
+    val title = stringResource(CoreCommonR.string.head_fit)
+    ListItem(
+        modifier = Modifier.settingsHighlightTarget("manual:head_fit").settingsItemClickable(onClick = onClick),
+        leadingContent = { SettingIcon(null, rememberVectorPainter(Icons.Rounded.Hearing), title) },
+        headlineContent = { Text(title) },
+        supportingContent = { Text(stringResource(CoreCommonR.string.head_fit_desc)) },
+        trailingContent = { SettingChevron() },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
 }

@@ -81,7 +81,7 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun KeepScreenOn(on: Boolean) {
+internal fun KeepScreenOn(on: Boolean) {
     val view = LocalView.current
     DisposableEffect(view, on) {
         view.keepScreenOn = on

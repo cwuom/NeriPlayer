@@ -57,6 +57,12 @@ sealed class Destinations(val route: String, val labelResId: Int) {
             get() = ROUTE
     }
 
+    object HeadFit {
+        const val ROUTE = "head_fit"
+        val route: String
+            get() = ROUTE
+    }
+
     object PlaybackStats {
         const val ROUTE = "playback_stats"
         val route: String

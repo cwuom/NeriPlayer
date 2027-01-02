@@ -17,6 +17,9 @@ data class SpatialTastes(val shared: SpatialTaste = SpatialTaste(), val own: Map
         return copy(own = kept.associate { it.key to it.value } + (headphones to taste))
     }
 
+    /** 头的大小和耳机无关，量好以后每一套都用它 */
+    fun withHead(head: Float): SpatialTastes = SpatialTastes(shared.copy(head = head), own.mapValues { it.value.copy(head = head) })
+
     private companion object {
         const val MOST_HEADPHONES = 20
     }

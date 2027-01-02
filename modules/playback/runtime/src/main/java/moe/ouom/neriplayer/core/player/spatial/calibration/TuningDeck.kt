@@ -23,19 +23,19 @@ internal class TuningDeck(context: Context, private val dispatcher: CoroutineDis
     private var lost = false
 
     /** 一直放到取消为止；来电这些把声音抢走了，就抛出来 */
-    suspend fun play(loops: Map<TuningSound, TuningLoop>, choice: StateFlow<TuningSound>) = withContext(dispatcher) {
+    suspend fun <T> play(mixer: TuningMixer<T>, choice: StateFlow<T>) = withContext(dispatcher) {
         lost = false
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(soundAttributes(spatial = false))
             .setOnAudioFocusChangeListener { change -> if (change < 0) lost = true }.build()
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw IOException("something else keeps playing")
         try {
-            run(TuningMixer(loops), choice)
+            run(mixer, choice)
         } finally {
             manager.abandonAudioFocusRequest(focus)
         }
     }
 
-    private suspend fun run(mixer: TuningMixer, choice: StateFlow<TuningSound>) {
+    private suspend fun <T> run(mixer: TuningMixer<T>, choice: StateFlow<T>) {
         var block = mixer.next(choice.value)
         while (true) {
             val spatial = block.spatial

@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.core.player.spatial.SpatialSong
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneCalibration
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.data.model.playback.spatial.SPATIAL_DEPTH_MAX
+import moe.ouom.neriplayer.data.model.playback.spatial.SPATIAL_HEAD_APART
 import moe.ouom.neriplayer.data.model.playback.spatial.SPATIAL_STRENGTH_DB
 import moe.ouom.neriplayer.data.model.playback.spatial.SpatialTaste
 import moe.ouom.neriplayer.data.model.playback.spatial.SpatialTastesCodec
@@ -51,6 +52,7 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal const val STRENGTH_STEP = 0.5f
 internal const val SHARE_STEP = 0.05f
+private const val HEAD_STEP = 0.01f
 
 /** 改一项只动那一项，别的以存着的为准。看到和改到的都是 [headphones] 这一副的，没接耳机时是共用的那套 */
 @Stable
@@ -62,16 +64,18 @@ internal class SpatialTasteEditor(private val scope: CoroutineScope, private val
     fun change(transform: (SpatialTaste) -> SpatialTaste) {
         // 拖动时一下接一下，前一次没存好就读，会把它冲掉
         scope.launch {
-            turn.withLock {
+            inTurn {
                 val tastes = saved.first()
                 repository.set(setting, SpatialTastesCodec.encode(tastes.with(headphones, transform(tastes.of(headphones)))))
             }
         }
     }
 
-    private companion object {
-        /** 摆位和强弱两张卡各有一个，存的是同一份，要一个一个来 */
-        val turn = Mutex()
+    companion object {
+        /** 摆位和强弱两张卡各有一个，方位校准也会改，存的是同一份，要一个一个来 */
+        private val turn = Mutex()
+
+        suspend fun inTurn(write: suspend () -> Unit) = turn.withLock { write() }
     }
 }
 
@@ -199,7 +203,7 @@ internal fun SpatialStrengthSettings() {
     SpatialTasteOf(connected) { taste, change -> SpatialStrengthContent(taste, reach, last, SpatialAudio::downloadModel, change) }
 }
 
-/** 最后一根滑块随谁来渲染而变：应用自己渲染时是房间感；交给系统时是音色，耳机校准过才有得调 */
+/** 最后的滑块随谁来渲染而变：应用自己渲染时是房间感和头部大小；交给系统时是音色，耳机校准过才有得调 */
 internal enum class SpatialLastSlider { ROOM, TONE }
 
 @Composable
@@ -227,7 +231,10 @@ internal fun SpatialStrengthContent(
     StrengthSlider(CoreCommonR.string.spatial_high, CoreCommonR.string.spatial_high_desc, taste.high) { value -> change { it.copy(high = value) } }
     StrengthSlider(CoreCommonR.string.spatial_balance, CoreCommonR.string.spatial_balance_desc, taste.balance) { value -> change { it.copy(balance = value) } }
     when (last) {
-        SpatialLastSlider.ROOM -> ShareSlider(CoreCommonR.string.spatial_room, CoreCommonR.string.spatial_room_desc, taste.room, SPATIAL_DEPTH_MAX) { value -> change { it.copy(room = value) } }
+        SpatialLastSlider.ROOM -> {
+            ShareSlider(CoreCommonR.string.spatial_room, CoreCommonR.string.spatial_room_desc, taste.room, SPATIAL_DEPTH_MAX) { value -> change { it.copy(room = value) } }
+            HeadSlider(taste.head) { value -> change { it.copy(head = value) } }
+        }
         SpatialLastSlider.TONE -> ShareSlider(CoreCommonR.string.spatial_tone, CoreCommonR.string.spatial_tone_desc, taste.tone) { value -> change { it.copy(tone = value) } }
         null -> Unit
     }
@@ -262,6 +269,19 @@ private fun ShareSlider(title: Int, use: Int, value: Float, most: Float = 1f, en
     formatValue = ::formatPercent,
     input = AudioEffectsInputs.Percent,
     enabled = enabled,
+    commitOnRelease = true,
+    onValueChange = onChange
+)
+
+@Composable
+private fun HeadSlider(value: Float, onChange: (Float) -> Unit) = AudioEffectsSliderRow(
+    title = stringResource(CoreCommonR.string.spatial_head),
+    description = stringResource(CoreCommonR.string.spatial_head_desc),
+    value = value,
+    valueRange = 1 - SPATIAL_HEAD_APART..1 + SPATIAL_HEAD_APART,
+    step = HEAD_STEP,
+    formatValue = ::formatPercent,
+    input = AudioEffectsInputs.Percent,
     commitOnRelease = true,
     onValueChange = onChange
 )

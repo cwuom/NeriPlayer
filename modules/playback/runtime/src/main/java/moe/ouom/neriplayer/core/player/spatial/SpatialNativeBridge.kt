@@ -69,6 +69,10 @@ internal object SpatialNativeBridge {
     @JvmStatic
     external fun nativeRendererHear(handle: Long, ears: FloatArray?)
 
+    /** 让人自己调头的大小时放的声音：左耳边一下一下的沙沙声，左右交错，首尾相接；[frames] 是 2 的幂 */
+    @JvmStatic
+    external fun nativeBesideEar(size: Double, frames: Int, sampleRate: Int): FloatArray?
+
     /** 一份校准结果核心库认不认 */
     @JvmStatic
     external fun nativeEarsUsable(ears: FloatArray): Boolean
@@ -93,5 +97,5 @@ internal object SpatialNativeBridge {
 
 /** 交给核心库的顺序，两边要一起改 */
 internal fun SpatialTaste.values(): FloatArray = floatArrayOf(
-    way.ordinal.toFloat(), if (calibrate) 1f else 0f, voice, drums, bass, others, low, high, centre, behind, drumsBehind, open, tone, balance, room
+    way.ordinal.toFloat(), if (calibrate) 1f else 0f, voice, drums, bass, others, low, high, centre, behind, drumsBehind, open, tone, balance, room, head
 )

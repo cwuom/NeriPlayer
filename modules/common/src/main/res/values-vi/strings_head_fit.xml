@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Kích thước đầu</string>
+    <string name="spatial_head_desc">Âm hai bên nằm xa đến đâu. Ngay cạnh tai là tự nhiên nhất</string>
+    <string name="head_fit">Hiệu chỉnh hướng</string>
+    <string name="head_fit_desc">Đặt âm hai bên cho hợp với đầu bạn</string>
+    <string name="head_fit_start">Đã đeo, bắt đầu</string>
+    <string name="head_fit_ready">Đeo cả hai tai nghe. Mất khoảng một phút</string>
+    <string name="head_fit_drag">Kéo âm thanh đến tai</string>
+    <string name="head_fit_drag_text">Kéo chậm sang phải, dừng lại khi âm vừa đến cạnh tai</string>
+    <string name="head_fit_round">Lần %1$d trên %2$d</string>
+    <string name="head_fit_side">Âm thanh ở bên nào?</string>
+    <string name="head_fit_left">Trái</string>
+    <string name="head_fit_right">Phải</string>
+    <string name="head_fit_done">Đã xong</string>
+    <string name="head_fit_out">Âm hai bên đã ra ngoài thêm %1$d%%</string>
+    <string name="head_fit_in">Âm hai bên đã vào trong thêm %1$d%%</string>
+    <string name="head_fit_same">Hiện đã vừa rồi</string>
+    <string name="head_fit_unsteady">Các lần khác nhau quá nhiều</string>
+    <string name="head_fit_unsteady_text">Chưa thay đổi gì. Bạn có thể thử lại</string>
+    <string name="head_fit_reversed">Trái và phải có vẻ bị ngược</string>
+    <string name="head_fit_reversed_text">Kiểm tra xem có đeo ngược tai không</string>
+    <string name="head_fit_stopped">Âm thanh bị ngắt</string>
+    <string name="head_fit_stopped_text">Giữ kết nối tai nghe rồi thử lại</string>
+</resources>

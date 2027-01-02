@@ -192,7 +192,10 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
         else -> TuningEnd.TUNED
     }
 
-    fun hear(sound: TuningSound) { session?.hear(sound) }
+    /** 停下以后按钮还在淡出，这时碰到不能又开始 */
+    fun hear(sound: TuningSound) {
+        if (state.value.tuning != null) session?.hear(sound)
+    }
 
     fun answer(answer: TuningAnswer) { session?.answer(answer) }
 
