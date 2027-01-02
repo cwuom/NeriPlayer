@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
@@ -20,34 +19,33 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SpatialTasteEditorTest {
-    private val headphones = MutableStateFlow<String?>(null)
     private val job = Job()
-    private val editor = SpatialTasteEditor(CoroutineScope(Dispatchers.IO + job), AutoSettingSpecRepository(ApplicationProvider.getApplicationContext<Application>()), headphones)
+    private val repository = AutoSettingSpecRepository(ApplicationProvider.getApplicationContext<Application>())
 
-    private suspend fun change(transform: (SpatialTaste) -> SpatialTaste) {
-        editor.change(transform)
+    private fun editor(headphones: String?) = SpatialTasteEditor(CoroutineScope(Dispatchers.IO + job), repository, headphones)
+
+    private suspend fun change(headphones: String?, transform: (SpatialTaste) -> SpatialTaste) {
+        editor(headphones).change(transform)
         job.children.toList().joinAll()
     }
 
+    private suspend fun taste(headphones: String?) = editor(headphones).taste.first()
+
     @Test
     fun everyPairOfHeadphonesIsTunedOnItsOwn() = runBlocking {
-        change { it.copy(voice = 1f) }
-        headphones.value = "Enco X3"
-        assertEquals("starts from what everyone shares", SpatialTaste(voice = 1f), editor.taste.first())
-        change { it.copy(high = -2f) }
-        headphones.value = "AirPods"
-        assertEquals(SpatialTaste(voice = 1f), editor.taste.first())
-        headphones.value = "Enco X3"
-        assertEquals(SpatialTaste(voice = 1f, high = -2f), editor.taste.first())
-        change { SpatialTaste() }
-        headphones.value = null
-        assertEquals("resetting one pair leaves the rest", SpatialTaste(voice = 1f), editor.taste.first())
+        change(null) { it.copy(voice = 1f) }
+        assertEquals("starts from what everyone shares", SpatialTaste(voice = 1f), taste("Enco X3"))
+        change("Enco X3") { it.copy(high = -2f) }
+        assertEquals(SpatialTaste(voice = 1f), taste("AirPods"))
+        assertEquals(SpatialTaste(voice = 1f, high = -2f), taste("Enco X3"))
+        change("Enco X3") { SpatialTaste() }
+        assertEquals("resetting one pair leaves the rest", SpatialTaste(voice = 1f), taste(null))
     }
 
     /** 拖动时一下接一下地改，哪一下都不能丢 */
     @Test
     fun changesInARowAllCount() = runBlocking {
-        headphones.value = "row"
+        val editor = editor("row")
         repeat(12) { editor.change { it.copy(voice = it.voice + 0.5f) } }
         job.children.toList().joinAll()
         assertEquals(SpatialTaste(voice = 6f), editor.taste.first().copy(high = 0f))

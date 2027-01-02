@@ -138,6 +138,23 @@ class PrepareQueueTest {
         assertEquals(listOf(2, 1, 0), queue.progress.value.let { listOf(it.total, it.finished, it.waitingForNetwork) })
     }
 
+    /** 明明连着 Wi-Fi，不能说在等 Wi-Fi */
+    @Test
+    fun `songs that only lack the model are counted apart and come back too`() {
+        val queue = queue().apply {
+            add(tasks(1, 2, 3))
+            pass(1, PrepareOutcome.NEEDS_MODEL)
+            pass(2, PrepareOutcome.NEEDS_NETWORK)
+            pass(3, PrepareOutcome.READY)
+        }
+        assertEquals(listOf(1, 1, 1), queue.progress.value.let { listOf(it.finished, it.waitingForModel, it.waitingForNetwork) })
+
+        queue.retryDeferred()
+
+        assertEquals(listOf(1, 0, 0), queue.progress.value.let { listOf(it.finished, it.waitingForModel, it.waitingForNetwork) })
+        assertEquals(listOf(1L, 2L), List(2) { requireNotNull(queue.next()).also { task -> queue.finish(task, PrepareOutcome.READY) }.song.id })
+    }
+
     @Test
     fun `a list cleared while a song is being prepared stays empty`() {
         val queue = queue().apply { add(tasks(1, 2)) }

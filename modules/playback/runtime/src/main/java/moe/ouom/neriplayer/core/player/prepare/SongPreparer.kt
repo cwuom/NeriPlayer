@@ -76,10 +76,8 @@ internal class SongPreparer(
             return found
         }
 
-        /** 缺的东西以后才下得到 */
-        fun waitForNetwork() {
-            waitsForNetwork = true
-        }
+        /** 网络没断，模型还是没下成 */
+        var lacksModel = false
 
         override fun close() {
             fetched?.close()
@@ -101,6 +99,7 @@ internal class SongPreparer(
             when {
                 ready -> PrepareOutcome.READY
                 audio.waitsForNetwork -> PrepareOutcome.NEEDS_NETWORK
+                audio.lacksModel -> PrepareOutcome.NEEDS_MODEL
                 else -> PrepareOutcome.FAILED
             }
         }
@@ -128,7 +127,7 @@ internal class SongPreparer(
     private suspend fun placeSounds(recording: String, audio: SharedAudio): Boolean {
         if (spatial.isPrepared(recording)) return true
         // 模型下不来时每首都一样，留着过一阵再做，不算这首歌做不了
-        val model = spatial.model(port::canDownload) ?: return false.also { audio.waitForNetwork() }
+        val model = audio.reading { permitted -> spatial.model(permitted) } ?: return false.also { audio.lacksModel = true }
         return spatial.prepare(recording, model, audio::get)
     }
 

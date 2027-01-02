@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,8 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -30,6 +29,7 @@ import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.core.player.spatial.SpatialModelState
 import moe.ouom.neriplayer.core.player.spatial.SpatialSong
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneCalibration
+import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.data.model.playback.spatial.SPATIAL_DEPTH_MAX
 import moe.ouom.neriplayer.data.model.playback.spatial.SPATIAL_STRENGTH_DB
 import moe.ouom.neriplayer.data.model.playback.spatial.SpatialTaste
@@ -52,19 +52,19 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 internal const val STRENGTH_STEP = 0.5f
 internal const val SHARE_STEP = 0.05f
 
-/** 改一项只动那一项，别的以存着的为准。接着哪副耳机，看到和改到的就是哪副的 */
+/** 改一项只动那一项，别的以存着的为准。看到和改到的都是 [headphones] 这一副的，没接耳机时是共用的那套 */
 @Stable
-internal class SpatialTasteEditor(private val scope: CoroutineScope, private val repository: AutoSettingSpecRepository, headphones: Flow<String?>) {
+internal class SpatialTasteEditor(private val scope: CoroutineScope, private val repository: AutoSettingSpecRepository, private val headphones: String?) {
     private val setting = AutoSettingsSchema.playback.spatialTaste
-    private val saved = combine(repository.flow(setting).map(SpatialTastesCodec::decode), headphones, ::Pair)
-    val taste = saved.map { (tastes, now) -> tastes.of(now) }
+    private val saved = repository.flow(setting).map(SpatialTastesCodec::decode)
+    val taste = saved.map { it.of(headphones) }
 
     fun change(transform: (SpatialTaste) -> SpatialTaste) {
         // 拖动时一下接一下，前一次没存好就读，会把它冲掉
         scope.launch {
             turn.withLock {
-                val (tastes, now) = saved.first()
-                repository.set(setting, SpatialTastesCodec.encode(tastes.with(now, transform(tastes.of(now)))))
+                val tastes = saved.first()
+                repository.set(setting, SpatialTastesCodec.encode(tastes.with(headphones, transform(tastes.of(headphones)))))
             }
         }
     }
@@ -75,11 +75,16 @@ internal class SpatialTasteEditor(private val scope: CoroutineScope, private val
     }
 }
 
+/** 换了耳机就整个重来：打开着的输入框、拖到一半的滑块都是上一副的，不能写给这一副 */
 @Composable
-private fun rememberSpatialTasteEditor(): SpatialTasteEditor {
+internal fun SpatialTasteOf(headphones: HeadphoneStatus?, content: @Composable (SpatialTaste, change: ((SpatialTaste) -> SpatialTaste) -> Unit) -> Unit) {
     val repository = rememberAutoSettingSpecRepository()
     val scope = rememberStorageSafeScope()
-    return remember(repository, scope) { SpatialTasteEditor(scope, repository, HeadphoneCalibration.connected.map { it?.name }) }
+    key(headphones?.name) {
+        val editor = remember(repository, scope) { SpatialTasteEditor(scope, repository, headphones?.name) }
+        val taste by editor.taste.collectAsState(SpatialTaste())
+        content(taste, editor::change)
+    }
 }
 
 /** 现在拖动滑块听不听得出变化；听不出时不能动，并说明为什么 */
@@ -128,10 +133,9 @@ private fun SpatialReason(reach: SpatialReach, way: SpatialWay, retry: () -> Uni
 /** 乐器摆在哪里 */
 @Composable
 internal fun SpatialPlacementSettings() {
-    val editor = rememberSpatialTasteEditor()
-    val taste by editor.taste.collectAsState(SpatialTaste())
     val headphones by HeadphoneCalibration.connected.collectAsStateWithLifecycle(null)
-    SpatialPlacementContent(taste, rememberSpatialReach(), headphones?.title, SpatialAudio::downloadModel, editor::change)
+    val reach = rememberSpatialReach()
+    SpatialTasteOf(headphones) { taste, change -> SpatialPlacementContent(taste, reach, headphones?.title, SpatialAudio::downloadModel, change) }
 }
 
 @Composable
@@ -184,15 +188,15 @@ private val SpatialWay.title: Int
 /** 每种声音多大 */
 @Composable
 internal fun SpatialStrengthSettings() {
-    val editor = rememberSpatialTasteEditor()
-    val taste by editor.taste.collectAsState(SpatialTaste())
+    val connected by HeadphoneCalibration.connected.collectAsStateWithLifecycle(null)
     val headphones by HeadphoneCalibration.headphones.collectAsStateWithLifecycle(null)
+    val reach = rememberSpatialReach()
     val last = when {
         rememberSpatialAudioUse().rendersInApp -> SpatialLastSlider.ROOM
         headphones?.profile != null -> SpatialLastSlider.TONE
         else -> null
     }
-    SpatialStrengthContent(taste, rememberSpatialReach(), last, SpatialAudio::downloadModel, editor::change)
+    SpatialTasteOf(connected) { taste, change -> SpatialStrengthContent(taste, reach, last, SpatialAudio::downloadModel, change) }
 }
 
 /** 最后一根滑块随谁来渲染而变：应用自己渲染时是房间感；交给系统时是音色，耳机校准过才有得调 */

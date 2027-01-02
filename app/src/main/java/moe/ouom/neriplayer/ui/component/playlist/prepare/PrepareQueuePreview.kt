@@ -71,6 +71,9 @@ internal fun PrepareProgressCard(progress: PrepareProgress, actions: SongPrepare
                         MaterialTheme.colorScheme.tertiary
                     )
                 }
+                if (progress.waitingForModel > 0) {
+                    CurationStatPill(stringResource(CoreCommonR.string.spatial_model_failed), MaterialTheme.colorScheme.tertiary)
+                }
                 if (progress.failed > 0) {
                     CurationStatPill(stringResource(CoreCommonR.string.song_prepare_failed, progress.failed), MaterialTheme.colorScheme.error)
                 }

@@ -26,6 +26,8 @@ data class PrepareProgress(
     val failed: Int = 0,
     /** 没有下载，要等不按流量计费的网络 */
     val waitingForNetwork: Int = 0,
+    /** 网络没问题，是空间音频的模型没下成，过一阵自动再试 */
+    val waitingForModel: Int = 0,
     /** 正在处理的歌，停着时为空 */
     val song: SongItem? = null,
     val hold: PrepareHold? = null,
@@ -51,6 +53,12 @@ internal enum class PrepareOutcome {
     /** 没有下载，而现在的网络按流量计费 */
     NEEDS_NETWORK,
 
+    /** 网络可以用，空间音频的模型却没下成 */
+    NEEDS_MODEL,
+
     /** 取不到音频或读不了 */
-    FAILED
+    FAILED;
+
+    /** 不怪这首歌，留着以后再做 */
+    val comesLater: Boolean get() = this == NEEDS_NETWORK || this == NEEDS_MODEL
 }

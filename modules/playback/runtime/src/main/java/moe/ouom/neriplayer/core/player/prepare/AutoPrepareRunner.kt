@@ -43,7 +43,7 @@ internal class AutoPrepareRunner(
         val outcome = whileAllowed(mayGoOn) {
             withTimeoutOrNull(SONG_LIMIT_MS) { prepare(PrepareTask(song, items.keys)) } ?: PrepareOutcome.FAILED
         } ?: return false
-        if (outcome == PrepareOutcome.NEEDS_NETWORK) return false
+        if (outcome.comesLater) return false
         val failed = outcome == PrepareOutcome.FAILED
         // 做到一半开始发热、省电，或者用户自己排的插了进来，不算这首歌做不了
         if (failed && !mayStart()) return false

@@ -11,11 +11,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,9 +28,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.spatial.SpatialModelState
 import moe.ouom.neriplayer.core.player.spatial.SpatialSong
+import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.data.model.playback.spatial.SpatialTaste
 import moe.ouom.neriplayer.data.model.playback.spatial.SpatialWay
 import org.junit.Assert.assertEquals
@@ -118,6 +122,24 @@ class SpatialTasteSettingsTest {
         val before = taste
         drag(Offset(0f, -0.44f), Offset(0f, -0.3f))
         rule.runOnIdle { assertEquals("nothing moves while the song is not taken apart", before, taste) }
+    }
+
+    /** 在一副耳机上打开输入框，换一副以后再确认，曾经会写进后来那副的设置 */
+    @Test
+    fun aNumberBeingTypedForOnePairIsNotKeptForAnother() {
+        var connected by mutableStateOf(HeadphoneStatus("Enco X3", profile = null, skipped = false))
+        rule.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SpatialTasteOf(connected) { taste, change -> SpatialStrengthContent(taste, reach, last, {}, change) }
+                }
+            }
+        }
+        val edit = context.getString(R.string.audio_effects_input_edit)
+        rule.onAllNodes(SemanticsMatcher(edit) { it.config.getOrNull(SemanticsActions.OnClick)?.label == edit })[0].performClick()
+        rule.onNode(isDialog()).assertExists()
+        connected = HeadphoneStatus("AirPods Pro", profile = null, skipped = false)
+        rule.onNode(isDialog()).assertDoesNotExist()
     }
 
     @Test

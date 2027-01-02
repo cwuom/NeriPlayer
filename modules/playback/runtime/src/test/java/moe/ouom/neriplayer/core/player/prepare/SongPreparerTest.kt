@@ -90,7 +90,9 @@ class SongPreparerTest {
         assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(task))
         port.online = true
         model = null
-        assertEquals("the song is not to blame", PrepareOutcome.NEEDS_NETWORK, preparer.prepare(task))
+        assertEquals("the song is not to blame, and the network is fine", PrepareOutcome.NEEDS_MODEL, preparer.prepare(task))
+        port.answers += listOf(true, false)
+        assertEquals("wifi was gone for a moment", PrepareOutcome.NEEDS_NETWORK, preparer.prepare(task))
         assertEquals(0, port.fetches)
         placements.write("recording|1", byteArrayOf(1))
         assertEquals("a finished song needs no model", PrepareOutcome.READY, preparer.prepare(task))

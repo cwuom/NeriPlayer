@@ -129,9 +129,12 @@ class SongPrepareContentTest {
         composeRule.onNodeWithText("晴天").assertIsDisplayed()
         composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_waiting_wifi, 4)).assertIsDisplayed()
         composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_failed, 1)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(CoreCommonR.string.spatial_model_failed)).assertDoesNotExist()
         composeRule.onNodeWithText(text(CoreCommonR.string.player_pause)).performClick()
 
-        composeRule.runOnIdle { progress = PrepareProgress(total = 12, finished = 3) }
+        composeRule.runOnIdle { progress = PrepareProgress(total = 12, finished = 3, waitingForModel = 2) }
+        composeRule.onNodeWithText(text(CoreCommonR.string.spatial_model_failed)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_waiting_wifi, 2)).assertDoesNotExist()
         composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_resume)).performClick()
         composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_clear)).performClick()
         composeRule.runOnIdle { assertEquals(listOf("pause", "resume", "clear"), tapped); progress = PrepareProgress() }
