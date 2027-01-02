@@ -91,6 +91,34 @@ class FeedbackHostsTest {
     }
 
     @Test
+    fun `a notice that waits behind another one moves to the new screen`() {
+        val covered = Screen().open()
+        listOf("showing", "waiting").forEach { AppFeedback.show(message = it) }
+        assertEquals("showing", covered.notice())
+
+        val front = Screen().open()
+        covered.hide()
+
+        assertEquals("waiting", front.notice())
+        assertEquals("showing", covered.notice())
+    }
+
+    @Test
+    fun `a notice that waits on the newer screen comes back with the user`() {
+        val first = Screen().open()
+        val second = Screen().open()
+        first.hide()
+        listOf("showing", "waiting").forEach { AppFeedback.show(message = it) }
+        assertEquals("showing", second.notice())
+
+        second.hide()
+        assertNull(first.notice())
+        first.controller.restart().resume()
+
+        assertEquals("waiting", first.notice())
+    }
+
+    @Test
     fun `notices still waiting when a screen closes go to the next one`() {
         val old = Screen().open()
         AppFeedback.show(message = "showing")

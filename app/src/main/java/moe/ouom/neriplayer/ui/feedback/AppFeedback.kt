@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -459,11 +460,17 @@ fun AppFeedbackHostEffect(snackbarHostState: SnackbarHostState) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val host = remember(lifecycle) { FeedbackHost(lifecycle) }
     DisposableEffect(host) {
+        val observer = LifecycleEventObserver { _, _ -> AppFeedback.hosts.refresh() }
         AppFeedback.hosts.add(host)
-        onDispose { AppFeedback.hosts.remove(host) }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            AppFeedback.hosts.remove(host)
+        }
     }
     LaunchedEffect(host, snackbarHostState) {
-        for (message in host.waiting) {
+        while (true) {
+            val message = AppFeedback.hosts.next(host)
             val result = snackbarHostState.showNeriSnackbar(
                 message = message.text,
                 actionLabel = message.actionLabel,

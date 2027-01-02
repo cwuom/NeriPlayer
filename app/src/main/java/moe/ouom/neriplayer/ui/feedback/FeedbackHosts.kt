@@ -1,49 +1,50 @@
 package moe.ouom.neriplayer.ui.feedback
 
 import androidx.lifecycle.Lifecycle
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 
 private const val WAITING_LIMIT = 32
 
-private fun waitingMessages() = Channel<AppFeedbackMessage>(WAITING_LIMIT, BufferOverflow.DROP_OLDEST)
-
-/** 一个能显示提示条的界面，[waiting] 是已经交给它的提示 */
+/** 一个能显示提示条的界面 */
 internal class FeedbackHost(private val lifecycle: Lifecycle) {
-    val waiting = waitingMessages()
     val state: Lifecycle.State get() = lifecycle.currentState
 }
 
 /**
- * 每条提示交给哪个界面
+ * 等着显示的提示，和能显示它们的界面
  *
  * 从文件管理器打开歌曲会再开一个主界面，旧的留在后面，它的协程照样在跑。
- * 几个界面从同一个队列里取，就有一部分提示显示在看不见的那个上，所以先选好界面，再放进它自己的队列
+ * 所以只有最前面的界面能取提示，不然有一部分会显示在看不见的那个上
  */
 internal class FeedbackHosts {
     private val hosts = mutableListOf<FeedbackHost>()
+    private val waiting = ArrayDeque<AppFeedbackMessage>()
+    private val changes = MutableStateFlow(0)
 
-    /** 界面关掉时还没轮到的提示，留给下一个打开的界面 */
-    private val leftover = waitingMessages()
+    fun add(host: FeedbackHost) = change { hosts += host }
 
-    @Synchronized
-    fun add(host: FeedbackHost) {
-        hosts += host
-        leftover.moveTo(host.waiting)
+    fun remove(host: FeedbackHost) = change { hosts -= host }
+
+    /** 有界面显示出来或收起来，最前面的可能换了 */
+    fun refresh() = change {}
+
+    fun hasFront(): Boolean = synchronized(this) { front() != null }
+
+    /** 没有界面能显示时返回 false。排得太长就丢掉最早的 */
+    fun offer(message: AppFeedbackMessage): Boolean = change {
+        if (front() == null) return@change false
+        if (waiting.size == WAITING_LIMIT) waiting.removeFirst()
+        waiting.add(message)
     }
 
-    @Synchronized
-    fun remove(host: FeedbackHost) {
-        hosts -= host
-        host.waiting.moveTo(front()?.waiting ?: leftover)
-    }
+    /** 等到 [host] 在最前面并且有提示，取走一条 */
+    suspend fun next(host: FeedbackHost): AppFeedbackMessage = changes.mapNotNull { take(host) }.first()
 
-    @Synchronized
-    fun hasFront(): Boolean = front() != null
-
-    /** 没有界面能显示时返回 false */
-    @Synchronized
-    fun offer(message: AppFeedbackMessage): Boolean = front()?.waiting?.trySend(message)?.isSuccess == true
+    private fun take(host: FeedbackHost): AppFeedbackMessage? =
+        synchronized(this) { if (front() === host) waiting.removeFirstOrNull() else null }
 
     /** 换界面的那一小会儿新旧两个都算显示着，能操作的优先，分不出来就选后打开的 */
     private fun front(): FeedbackHost? {
@@ -51,6 +52,9 @@ internal class FeedbackHosts {
         return shown.lastOrNull { it.state == Lifecycle.State.RESUMED } ?: shown.lastOrNull()
     }
 
-    private fun Channel<AppFeedbackMessage>.moveTo(other: Channel<AppFeedbackMessage>) =
-        generateSequence { tryReceive().getOrNull() }.forEach { other.trySend(it) }
+    private inline fun <T> change(block: () -> T): T {
+        val result = synchronized(this, block)
+        changes.update { it + 1 }
+        return result
+    }
 }
