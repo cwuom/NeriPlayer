@@ -8,7 +8,7 @@ package moe.ouom.neriplayer.data.model.settings.appearance
 enum class FavoriteHeartSource(val storageValue: String) {
     LOCAL("local"),
     NETEASE("netease"),
-    BOTH(FavoriteHeartSource.DEFAULT_STORAGE_VALUE);
+    BOTH("both");
 
     companion object {
         const val DEFAULT_STORAGE_VALUE = "both"
