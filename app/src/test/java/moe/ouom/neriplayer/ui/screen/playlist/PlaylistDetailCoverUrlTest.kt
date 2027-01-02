@@ -90,6 +90,8 @@ class PlaylistDetailCoverUrlTest {
         assertTrue(isOwn(owner = 9L, account = 9L))
         assertFalse("somebody else's", isOwn(owner = 8L, account = 9L))
         assertTrue("account not read yet", isOwn(owner = 9L, account = null))
+        assertFalse("signed out", isOwn(owner = 9L, account = 0L))
+        assertFalse("signed out, cached", isOwn(owner = null, account = 0L))
         // 自己建的歌单也能取这样的名字
         assertFalse("ordinary playlist", isOwn(owner = 0L, account = 9L))
         assertFalse("ordinary playlist", isOwn(owner = 0L, account = null))

@@ -81,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -170,16 +171,27 @@ internal fun isNeteaseCollectionHeaderForRoute(
 }
 
 /**
- * 账号 [account] 自己的「我喜欢的音乐」，别人的不算；还不知道是哪个账号时先当作自己的
+ * 账号 [account] 自己的「我喜欢的音乐」，别人的不算。0 是没登录，null 是还不知道，不知道时先当作自己的
  *
  * 网易云把它命名为“昵称喜欢的音乐”。只读到缓存时按名字认，免得红心亮一下又消失
  */
-internal fun isOwnNeteaseLikedPlaylist(header: NeteaseCollectionHeader?, account: Long?): Boolean =
-    when (val owner = header?.likedSongsOf) {
-        null -> header?.name.orEmpty().endsWith("喜欢的音乐")
-        0L -> false
+internal fun isOwnNeteaseLikedPlaylist(header: NeteaseCollectionHeader?, account: Long?): Boolean {
+    val owner = header?.likedSongsOf
+    return when {
+        owner == 0L || account == 0L -> false
+        owner == null -> header?.name.orEmpty().endsWith("喜欢的音乐")
         else -> account == null || owner == account
     }
+}
+
+/** 收藏没读过时不知道登录的是谁，打开的是「喜欢的音乐」才用 [askAccount] 单独问一次；红心关着就不用问 */
+@Composable
+internal fun rememberIsOwnLikedPlaylist(header: NeteaseCollectionHeader?, askAccount: suspend () -> Long?): Boolean {
+    val look = LocalFavoriteHeartLook.current
+    val ask = look.enabled && look.neteaseAccount == null && isOwnNeteaseLikedPlaylist(header, account = null)
+    val asked by produceState<Long?>(initialValue = null, ask) { value = if (ask) askAccount() else null }
+    return isOwnNeteaseLikedPlaylist(header, look.neteaseAccount ?: asked)
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -230,7 +242,7 @@ fun NeteasePlaylistDetailScreen(
         }
     }
 
-    FavoriteHeartScope(allLiked = isOwnNeteaseLikedPlaylist(ui.header, LocalFavoriteHeartLook.current.neteaseAccount)) {
+    FavoriteHeartScope(rememberIsOwnLikedPlaylist(ui.header, AppContainer.neteaseFavoriteSync::signedInAccount)) {
         DetailScreen(
             loaded = ui,
             playlistId = playlist.id,

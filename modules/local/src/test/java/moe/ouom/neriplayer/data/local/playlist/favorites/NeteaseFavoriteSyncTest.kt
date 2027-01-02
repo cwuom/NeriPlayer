@@ -52,6 +52,7 @@ class NeteaseFavoriteSyncTest {
     private var saveHere: () -> Unit = {}
     private var account = 9L
     private var signedIn = true
+    private var readAccount: (Long) -> Long = { it }
     private var heartSource = FavoriteHeartSource.BOTH
     private var heartsOn = true
 
@@ -928,6 +929,37 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `likes that changed while the hearts were off are read when they are turned on again`() = runBlocking {
+        remote += 5L
+        val sync = sync(FavoriteTarget.LOCAL)
+        sync.refresh()
+
+        heartsOn = false
+        remote -= 5L
+        remote += 6L
+        // 回到前台时红心关着，这次读取被跳过
+        sync.refresh()
+        assertEquals(setOf(5L), sync.favorites.first()?.ids)
+
+        heartsOn = true
+        sync.loadForHearts()
+        assertEquals(setOf(6L), sync.favorites.first()?.ids)
+    }
+
+    @Test
+    fun `the signed in account is known without reading the likes`() = runBlocking {
+        readRemote = { error("Not needed") }
+        val sync = sync(FavoriteTarget.LOCAL)
+        assertEquals(9L, sync.signedInAccount())
+
+        readAccount = { error("No network") }
+        assertEquals(null, sync.signedInAccount())
+
+        signedIn = false
+        assertEquals(0L, sync.signedInAccount())
+    }
+
+    @Test
     fun `a signed out account is not a failed refresh`() = runBlocking {
         signedIn = false
         val sync = sync(FavoriteTarget.LOCAL)
@@ -1040,7 +1072,7 @@ class NeteaseFavoriteSyncTest {
         mock(NeteaseClient.FavoriteSession::class.java) { call ->
             when (call.method.name) {
                 "isCurrent" -> owner == account
-                "accountId" -> owner
+                "accountId" -> readAccount(owner)
                 "likedIds" -> readRemote()
                 "setLiked" -> {
                     val id = call.getArgument<Long>(0)
