@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <vector>
 
 namespace neri::usb::uac2 {
@@ -38,6 +39,10 @@ struct ClockFallbackResult {
     ClockFallbackStatus status = ClockFallbackStatus::NotNeeded;
     int previousSourceId = 0;
     int selectedSourceId = 0;
+    /** 设备答复过的引脚，以选择器编号为键；切换成功后是新的引脚 */
+    std::map<int, int> selectorPins;
+    /** 终端到时钟源途中每个选择器的引脚都已确认 */
+    bool routeKnown = false;
 };
 
 /**
@@ -51,5 +56,8 @@ ClockFallbackResult leaveSilentExternalClock(
     const ClockTopology& topology,
     const ClockFallbackIo& io
 );
+
+/** 路由停在外部时钟，但有可写的选择器和内部时钟，认领接口后仍可能改接 */
+bool mayLeaveExternalClock(const ClockTopology& topology, const ClockGraphResult& route);
 
 } // namespace neri::usb::uac2

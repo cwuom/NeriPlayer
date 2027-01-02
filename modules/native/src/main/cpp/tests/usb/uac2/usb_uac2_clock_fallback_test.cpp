@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace {
@@ -30,20 +31,23 @@ constexpr ClockSource kCoaxialClock { kCoaxial, 0x00, 0x05 };
 struct FakeDac {
     std::map<int, int> pins;
     std::map<int, ClockValidityState> validity;
-    bool readable = true;
+    std::set<int> unreadableSelectors;
     bool acceptsWrites = true;
+    bool confirmsWrites = true;
     int writes = 0;
 
     ClockFallbackIo io() {
         return ClockFallbackIo {
-            [this](int selectorId, int) { return readable ? pins.at(selectorId) : -1; },
+            [this](int selectorId, int) {
+                return unreadableSelectors.count(selectorId) == 0 ? pins.at(selectorId) : -1;
+            },
             [this](int selectorId, int pin, int pinCount) {
                 assert(pin >= 0 && pin < pinCount);
                 ++writes;
                 if (acceptsWrites) {
                     pins[selectorId] = pin;
                 }
-                return acceptsWrites;
+                return acceptsWrites && confirmsWrites;
             },
             [this](int sourceId) { return validity.at(sourceId); }
         };
@@ -96,8 +100,11 @@ void workingOrUnknownClocksAreLeftAlone() {
         assert(dac.writes == 0);
     }
     FakeDac unreadable = dacOnOpticalWithoutSignal();
-    unreadable.readable = false;
-    assert(run(threeInputs(), &unreadable).status == ClockFallbackStatus::NotNeeded);
+    unreadable.unreadableSelectors = { kSelector };
+    const ClockFallbackResult guessed = run(threeInputs(), &unreadable);
+    assert(guessed.status == ClockFallbackStatus::NotNeeded);
+    assert(!guessed.routeKnown);
+    assert(guessed.selectorPins.empty());
     assert(unreadable.writes == 0);
 
     ClockTopology noValidityControl = threeInputs();
@@ -135,6 +142,40 @@ void readOnlySelectorsAndFailedWritesAreReported() {
     const ClockFallbackResult result = run(threeInputs(), &dac);
     assert(result.status == ClockFallbackStatus::SwitchFailed);
     assert(result.selectedSourceId == 0);
+    assert(result.routeKnown);
+    assert(result.selectorPins.at(kSelector) == 0);
+}
+
+void writesThatTookEffectCountDespiteAFailedReadback() {
+    FakeDac dac = dacOnOpticalWithoutSignal();
+    dac.confirmsWrites = false;
+    const ClockFallbackResult result = run(threeInputs(), &dac);
+    assert(result.status == ClockFallbackStatus::Switched);
+    assert(result.selectedSourceId == kInternal);
+    assert(result.selectorPins.at(kSelector) == 1);
+}
+
+void unreadableSelectorsMatterOnlyOnTheRoute() {
+    constexpr int kOther = 50;
+    ClockTopology unrelated = threeInputs();
+    unrelated.routings.push_back(ClockRouting { kOther, true, { kOptical, kCoaxial }, 0x03 });
+    FakeDac dac = dacOnOpticalWithoutSignal();
+    dac.unreadableSelectors = { kOther };
+    const ClockFallbackResult switched = run(unrelated, &dac);
+    assert(switched.status == ClockFallbackStatus::Switched);
+    assert(switched.routeKnown);
+    assert(switched.selectorPins.size() == 1U && switched.selectorPins.at(kSelector) == 1);
+
+    // 只能经由读不到的选择器到达内部时钟时，无法确定会接到哪里
+    ClockTopology nested = threeInputs();
+    nested.routings = {
+        ClockRouting { kSelector, true, { kOptical, kOther }, 0x03 },
+        ClockRouting { kOther, true, { kInternal, kCoaxial }, 0x03 }
+    };
+    FakeDac guessing = dacOnOpticalWithoutSignal();
+    guessing.unreadableSelectors = { kOther };
+    assert(run(nested, &guessing).status == ClockFallbackStatus::NoInternalClock);
+    assert(guessing.writes == 0);
 }
 
 void nestedSelectorsMoveOnlyTheOneThatHelps() {
@@ -193,6 +234,8 @@ int main() {
     internalClockThatClaimsToBeInvalidIsKept();
     neverJumpsToAnotherExternalInput();
     readOnlySelectorsAndFailedWritesAreReported();
+    writesThatTookEffectCountDespiteAFailedReadback();
+    unreadableSelectorsMatterOnlyOnTheRoute();
     nestedSelectorsMoveOnlyTheOneThatHelps();
     readsTheTopologyFromDescriptors();
     return 0;

@@ -267,7 +267,7 @@ The selector may rest on an external input such as optical or coaxial while that
 
 ```text
 settle_clock(terminal):                      # once after the claim, and before each reconfiguration
-  pin unreadable                             -> keep everything as it is
+  a pin on the route is unreadable           -> keep everything as it is
   current source is internal                 -> keep   # some internal clocks always report "invalid"
   validity of the external source:
     no validity control, or read fails       -> keep
@@ -278,9 +278,15 @@ settle_clock(terminal):                      # once after the claim, and before 
   none found                                 -> keep, log a warning
 ```
 
-This step has to run after the audio control interface is claimed. Before that, the kernel driver may still hold the interface, control requests fail, and the selection stage can only assume pin 1 (inferred from the interface check in the kernel's usbfs, not verified with a physical device). If the pin can be read after the claim, the output format is therefore selected once more along the real clock route; if this yields an interface other than the claimed one, opening is abandoned.
+This step has to run after the audio control interface is claimed. Before that, the kernel driver may still hold the interface, control requests fail, and the selection stage can only assume pin 1 (inferred from the interface check in the kernel's usbfs, not verified with a physical device). If every pin on the playback route can be read after the claim, the output format is therefore selected once more along the real clock route. Only selectors on the playback route count; a failed read of another selector in the same interface does not prevent the switch.
 
-The selector moves only when the device explicitly reports an invalid clock, and only to an internal clock: moving to another external input would mean guessing the user's signal source. The previous pin is not restored on close, as in Linux `snd-usb-audio`. The result is added to `formatSelection` in the runtime report, for example `clockFallback=42->41`. [`usb_uac2_clock_fallback_test.cpp`](../../modules/native/src/main/cpp/tests/usb/uac2/usb_uac2_clock_fallback_test.cpp) asserts switching, keeping and failed writes with a simulated DAC.
+The second selection follows three rules:
+
+- It stays within the claimed playback interface. Once the pins are known, another interface may score higher, but the claimed one still works, so this is no reason to abandon opening. If the recording interface for implicit feedback is recognised only now, it is claimed in addition.
+- It uses the pins confirmed during the switch and does not read them again. An occasional failure of a second read would fall back to pin 1 and send the sample-rate request to the external clock without a signal. During a reconfiguration, a failed read likewise falls back to the pin the device last reported.
+- When the external clock has no sample-rate control, only its current frequency can be read before the claim, and without a signal that value is meaningless. If a switch to an internal clock is still possible, the format is kept, ranked below all verified formats, and checked after the claim.
+
+The selector moves only when the device explicitly reports an invalid clock, and only to an internal clock: moving to another external input would mean guessing the user's signal source. The previous pin is not restored on close, as in Linux `snd-usb-audio`. The result is added to `formatSelection` in the runtime report, for example `clockFallback=42->41`. [`usb_uac2_clock_fallback_test.cpp`](../../modules/native/src/main/cpp/tests/usb/uac2/usb_uac2_clock_fallback_test.cpp) asserts switching, keeping and failed writes with a simulated DAC, and [`usb_exclusive_device_selection_test.cpp`](../../modules/native/src/main/cpp/tests/usb/exclusive/usb_exclusive_device_selection_test.cpp) asserts the three rules of the second selection.
 
 ### 4.3 Setting and reading back the sample rate
 

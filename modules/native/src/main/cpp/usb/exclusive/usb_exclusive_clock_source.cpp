@@ -167,15 +167,14 @@ Uac2ClockSettlement settleUac2ClockSource(
     if (topology.terminalClockId <= 0 || startsAtClockSource(topology)) {
         return settlement;
     }
-    ClockFallbackIo io = makeClockFallbackIo(deviceHandle, audioControlInterface);
-    io.readPin = [&settlement, readPin = io.readPin](int selectorId, int pinCount) {
-        const int pin = readPin(selectorId, pinCount);
-        settlement.selectorReadable = settlement.selectorReadable || pin >= 0;
-        return pin;
-    };
     const ClockFallbackResult result = neri::usb::uac2::leaveSilentExternalClock(
-        audioControlInterface, terminalLink, topology, io
+        audioControlInterface,
+        terminalLink,
+        topology,
+        makeClockFallbackIo(deviceHandle, audioControlInterface)
     );
+    settlement.routeKnown = result.routeKnown;
+    settlement.selectorPins = result.selectorPins;
     switch (result.status) {
         case ClockFallbackStatus::NotNeeded:
             break;

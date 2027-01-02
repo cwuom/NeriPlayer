@@ -8,6 +8,19 @@ namespace {
 
 constexpr uint8_t kClassSpecificInterface = 0x24;
 
+bool contains(const std::vector<int>& ids, int id) {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
+const ClockSource* findClockSource(const ClockTopology& topology, int id) {
+    const auto found = std::find_if(
+        topology.sources.begin(),
+        topology.sources.end(),
+        [id](const ClockSource& source) { return source.id == id; }
+    );
+    return found == topology.sources.end() ? nullptr : &*found;
+}
+
 struct PinChoice {
     int selectorId = 0;
     int pin = 0;
@@ -35,24 +48,38 @@ public:
     // 选择器的引脚只读一次，之后都按已知的位置推算
     ClockGraphResult currentRoute() {
         return route([this](int selectorId, int pinCount) {
-            const int pin = io_.readPin(selectorId, pinCount);
-            pins_[selectorId] = pin;
-            pinsKnown_ = pinsKnown_ && pin >= 0 && pin < pinCount;
-            return pin;
+            return readPin(selectorId, pinCount);
         });
     }
 
-    [[nodiscard]] bool pinsKnown() const {
-        return pinsKnown_;
+    /** 读不到时保留之前确认过的引脚 */
+    int readPin(int selectorId, int pinCount) {
+        const int pin = io_.readPin(selectorId, pinCount);
+        if (pin < 0 || pin >= pinCount) {
+            return -1;
+        }
+        pins_[selectorId] = pin;
+        return pin;
     }
 
-    [[nodiscard]] const ClockSource* findSource(int id) const {
-        const auto found = std::find_if(
-            topology_.sources.begin(),
-            topology_.sources.end(),
-            [id](const ClockSource& source) { return source.id == id; }
+    void confirmPin(const PinChoice& choice) {
+        pins_[choice.selectorId] = choice.pin;
+    }
+
+    [[nodiscard]] const std::map<int, int>& pins() const {
+        return pins_;
+    }
+
+    // 同一接口里可能还有别的选择器，它们读不到不影响这条路由
+    [[nodiscard]] bool isKnown(const ClockGraphResult& candidate) const {
+        return candidate.status == ClockGraphStatus::Valid && std::none_of(
+            topology_.routings.begin(),
+            topology_.routings.end(),
+            [&candidate](const ClockRouting& routing) {
+                return routing.selector && contains(candidate.assumedEntities, routing.id) &&
+                    contains(candidate.traversedEntities, routing.id);
+            }
         );
-        return found == topology_.sources.end() ? nullptr : &*found;
     }
 
     [[nodiscard]] bool findInternalClock(const ClockGraphResult& current, PinChoice* output) const {
@@ -89,8 +116,8 @@ private:
                 const auto known = pins_.find(selectorId);
                 return known == pins_.end() ? -1 : known->second;
             });
-            if (candidate.status == ClockGraphStatus::Valid &&
-                isUsableInternalClock(findSource(candidate.finalClockSourceId))) {
+            if (isKnown(candidate) &&
+                isUsableInternalClock(findClockSource(topology_, candidate.finalClockSourceId))) {
                 *output = PinChoice { selector.id, pin, pinCount, candidate.finalClockSourceId };
                 return true;
             }
@@ -110,7 +137,6 @@ private:
     const ClockFallbackIo& io_;
     std::vector<int> sourceIds_;
     std::map<int, int> pins_;
-    bool pinsKnown_ = true;
 };
 
 } // namespace
@@ -156,10 +182,12 @@ ClockFallbackResult leaveSilentExternalClock(
     }
     ClockRouteExplorer explorer(audioControlInterface, terminalLink, topology, io);
     const ClockGraphResult current = explorer.currentRoute();
-    if (current.status != ClockGraphStatus::Valid || !explorer.pinsKnown()) {
+    result.routeKnown = explorer.isKnown(current);
+    result.selectorPins = explorer.pins();
+    if (!result.routeKnown) {
         return result;
     }
-    const ClockSource* source = explorer.findSource(current.finalClockSourceId);
+    const ClockSource* source = findClockSource(topology, current.finalClockSourceId);
     // 有些设备的内部时钟总是自称无效，不能据此改动
     if (source == nullptr || source->isInternal() || !source->validityReadable() ||
         io.readValidity(source->id) != ClockValidityState::Invalid) {
@@ -171,13 +199,42 @@ ClockFallbackResult leaveSilentExternalClock(
         result.status = ClockFallbackStatus::NoInternalClock;
         return result;
     }
-    if (!io.writePin(choice.selectorId, choice.pin, choice.pinCount)) {
-        result.status = ClockFallbackStatus::SwitchFailed;
-        return result;
+    if (io.writePin(choice.selectorId, choice.pin, choice.pinCount)) {
+        explorer.confirmPin(choice);
+    } else {
+        // 写入可能已经生效，只是回读失败，以设备再次答复的引脚为准
+        const int pin = explorer.readPin(choice.selectorId, choice.pinCount);
+        result.routeKnown = pin >= 0;
+        result.selectorPins = explorer.pins();
+        if (pin != choice.pin) {
+            result.status = ClockFallbackStatus::SwitchFailed;
+            return result;
+        }
     }
     result.status = ClockFallbackStatus::Switched;
     result.selectedSourceId = choice.clockSourceId;
+    result.selectorPins = explorer.pins();
     return result;
+}
+
+bool mayLeaveExternalClock(const ClockTopology& topology, const ClockGraphResult& route) {
+    const ClockSource* source = findClockSource(topology, route.finalClockSourceId);
+    if (route.status != ClockGraphStatus::Valid || source == nullptr || source->isInternal() ||
+        !source->validityReadable()) {
+        return false;
+    }
+    const bool selectorWritable = std::any_of(
+        topology.routings.begin(),
+        topology.routings.end(),
+        [&route](const ClockRouting& routing) {
+            return routing.selectorWritable() && contains(route.traversedEntities, routing.id);
+        }
+    );
+    return selectorWritable && std::any_of(
+        topology.sources.begin(),
+        topology.sources.end(),
+        [](const ClockSource& candidate) { return candidate.isInternal(); }
+    );
 }
 
 } // namespace neri::usb::uac2

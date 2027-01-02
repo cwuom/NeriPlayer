@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -84,6 +85,8 @@ struct UsbDeviceState {
     int uacVersion = 0;
     int uacClockSourceId = 0;
     int uac2TerminalLink = 0;
+    // 设备最近一次答复的时钟选择器引脚，以选择器编号为键，某次读取失败时沿用
+    std::map<int, int> uac2SelectorPins;
     neri::usb::uac1::TypeIFormat uac1Format;
     neri::usb::uac1::EndpointControls uac1EndpointControls;
     neri::usb::uac2::ControlCapability uac2SampleRateControl =

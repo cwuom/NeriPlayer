@@ -138,6 +138,21 @@ add_neri_usb_host_test(
     exclusive/usb_bus_speed_inference_test.cpp
 )
 add_neri_usb_host_test(
+    usb_exclusive_device_selection_test
+    exclusive/usb_exclusive_device_selection_test.cpp
+)
+target_sources(
+    usb_exclusive_device_selection_test
+    PRIVATE
+    "${NERI_CPP_ROOT}/usb/exclusive/usb_exclusive_clock_source.cpp"
+    "${NERI_CPP_ROOT}/usb/exclusive/usb_exclusive_device_selection.cpp"
+)
+target_include_directories(
+    usb_exclusive_device_selection_test
+    PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/stubs"
+)
+add_neri_usb_host_test(
     usb_iso_transfer_health_test
     iso/usb_iso_transfer_health_test.cpp
 )

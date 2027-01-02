@@ -549,49 +549,25 @@ void applyOutputSelection(UsbDeviceState* device, const StreamingAltSelection& s
     device->completeAudioFunctionClaim = selection.completeClaimPlan;
 }
 
-Uac2ClockSettlement settleClaimedClockSource(const UsbDeviceState& device) {
-    return device.uacVersion == 2
-        ? settleUac2ClockSource(device.devh, device.audioControlInterface, device.uac2TerminalLink)
-        : Uac2ClockSettlement {};
+Uac2ClockSettlement settleClaimedClockSource(UsbDeviceState* device) {
+    if (device->uacVersion != 2) {
+        return {};
+    }
+    Uac2ClockSettlement settlement = settleUac2ClockSource(
+        device->devh, device->audioControlInterface, device->uac2TerminalLink
+    );
+    for (const auto& [selectorId, pin] : settlement.selectorPins) {
+        device->uac2SelectorPins[selectorId] = pin;
+    }
+    return settlement;
 }
 
-bool matchesClaimedFunction(const UsbDeviceState& device, const StreamingAltSelection& selection) {
-    return selection.interfaceNumber == device.audioStreamingInterface &&
-        selection.audioControlInterface == device.audioControlInterface &&
-        sameClaimPlan(device.claimedAudioInterfaces, selection.claimPlan);
-}
-
-/** 认领之后才能读到选择器的真实引脚，经过选择器的设备按它重新选择一次 */
-bool refreshClaimedClockRoute(
-    UsbExclusiveHandle* handle,
-    StreamingAltSelection* selection,
-    std::string* failureReason
+bool usesClaimedStreamingInterface(
+    const UsbDeviceState& device,
+    const StreamingAltSelection& selection
 ) {
-    const Uac2ClockSettlement clock = settleClaimedClockSource(handle->device);
-    if (!clock.selectorReadable) {
-        return true;
-    }
-    StreamingAltSelection refreshed;
-    if (!findStreamingAlt(
-            handle->device.devh,
-            handle->device.sampleRate,
-            handle->device.channelCount,
-            handle->device.bitsPerSample,
-            handle->device.subslotBytes,
-            handle->device.usbSpeed,
-            &refreshed,
-            failureReason
-        )) {
-        return false;
-    }
-    if (!matchesClaimedFunction(handle->device, refreshed)) {
-        *failureReason = "clock_route_changed_interface";
-        return false;
-    }
-    refreshed.reason += clock.note;
-    applyOutputSelection(&handle->device, refreshed);
-    *selection = refreshed;
-    return true;
+    return selection.interfaceNumber == device.audioStreamingInterface &&
+        selection.audioControlInterface == device.audioControlInterface;
 }
 
 /** 隐式反馈的录音接口只在播放期间打开；没有使用隐式反馈时什么都不做 */
@@ -831,7 +807,10 @@ bool reconfigureOpenedPlayerPcmOutput(
         return false;
     }
 
-    const Uac2ClockSettlement clock = settleClaimedClockSource(handle->device);
+    const Uac2ClockSettlement clock = settleClaimedClockSource(&handle->device);
+    const ClaimedSelectionScope claimed {
+        handle->device.audioControlInterface, handle->device.uac2SelectorPins
+    };
     StreamingAltSelection selection;
     std::string selectionFailure;
     if (!findStreamingAlt(
@@ -841,6 +820,7 @@ bool reconfigureOpenedPlayerPcmOutput(
             bitsPerSample,
             subslotBytes,
             handle->device.usbSpeed,
+            &claimed,
             &selection,
             &selectionFailure
         )) {
@@ -849,7 +829,8 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
         return false;
     }
-    if (!matchesClaimedFunction(handle->device, selection)) {
+    if (!usesClaimedStreamingInterface(handle->device, selection) ||
+        !claimCoversPlan(handle->device.claimedAudioInterfaces, selection.claimPlan)) {
         if (error != nullptr) {
             *error = "reconfigure_requires_reopen:claim_or_interface_changed";
         }
@@ -1035,6 +1016,9 @@ bool claimAudioFunction(
         return false;
     }
     for (const ClaimedUsbInterface& planned : claimPlan) {
+        if (claimCoversPlan(handle->device.claimedAudioInterfaces, { planned })) {
+            continue;
+        }
         const int rc = claimAudioInterface(handle, planned.interfaceNumber);
         if (rc != LIBUSB_SUCCESS) {
             if (rc == LIBUSB_ERROR_NO_DEVICE) {
@@ -1064,6 +1048,53 @@ bool claimAudioFunction(
     if (failureReason != nullptr) {
         failureReason->clear();
     }
+    return true;
+}
+
+/**
+ * 认领之后才能读到选择器的真实引脚，经过选择器的设备按它重新选择一次
+ *
+ * 只在已认领的播放接口里选：别的接口即使评分更高，当前接口也仍然可用
+ */
+bool refreshClaimedClockRoute(
+    UsbExclusiveHandle* handle,
+    StreamingAltSelection* selection,
+    std::string* failureReason
+) {
+    const Uac2ClockSettlement clock = settleClaimedClockSource(&handle->device);
+    if (!clock.routeKnown) {
+        return true;
+    }
+    const ClaimedSelectionScope claimed {
+        handle->device.audioControlInterface,
+        handle->device.uac2SelectorPins,
+        handle->device.audioStreamingInterface
+    };
+    StreamingAltSelection refreshed;
+    if (!findStreamingAlt(
+            handle->device.devh,
+            handle->device.sampleRate,
+            handle->device.channelCount,
+            handle->device.bitsPerSample,
+            handle->device.subslotBytes,
+            handle->device.usbSpeed,
+            &claimed,
+            &refreshed,
+            failureReason
+        )) {
+        return false;
+    }
+    if (!usesClaimedStreamingInterface(handle->device, refreshed)) {
+        *failureReason = "clock_route_changed_interface";
+        return false;
+    }
+    // 引脚确认后可能才认出隐式反馈的录音接口，它还没有认领
+    if (!claimAudioFunction(handle, refreshed.claimPlan, failureReason)) {
+        return false;
+    }
+    refreshed.reason += clock.note;
+    applyOutputSelection(&handle->device, refreshed);
+    *selection = refreshed;
     return true;
 }
 
@@ -1263,6 +1294,7 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
                 handle->device.bitsPerSample,
                 handle->device.subslotBytes,
                 handle->device.usbSpeed,
+                nullptr,
                 &selection,
                 &selectionFailure
             )) {
