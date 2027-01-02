@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.hook
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -391,6 +392,33 @@ class ModHookTest {
         assertEquals("""[{"name":"bright","share":0.6,"energy":0.7,"brightness":0.8}]""", analysis.at("moods").toString())
     }
 
+    /** 界面重建、模组重载都不算启动，只有换了进程才说，而且等真的用起来了才说 */
+    @Test
+    fun aStartIsToldOnceTheAppIsInUseAndOnlyToModsThatWereThere() = runBlocking {
+        val script = """
+            neri.on('app.started', ({ startedAt }) => console.log('started ' + startedAt + ' ' + (startedAt === neri.app.startedAt)))
+            """
+        install(script, "device.state")
+        harness.waitFor("the index on disk") { folder.root.resolve("mods/index.json").run { exists() && ID in readText() } }
+        harness.clock.set(2_000_000L)
+        val restarted = harness.create(load = false)
+        harness.clock.set(3_000_000L)
+        val visible = CompletableDeferred<Unit>()
+        val told = async { restarted.reportStart { visible.await() } }
+        restarted.load()
+        restarted.awaitLoaded()
+        fun log() = restarted.logs.of(ID).joinToString("\n") { it.message }
+        assertFalse(told.isCompleted)
+        assertFalse(log(), "started" in log())
+        visible.complete(Unit)
+        told.await()
+        harness.waitFor("the start") { "started 2000000 true" in log() }
+        restarted.setEnabled(ID, false)
+        restarted.setEnabled(ID, true)
+        restarted.report(ModSignal.Visible(true))
+        assertEquals(1, Regex("started \\d+").findAll(log()).count())
+    }
+
     @Test
     fun everyHookCanBeTriedAlone() = runBlocking {
         val events = ModHook.entries.filter { it.id in EVENTS }
@@ -414,7 +442,7 @@ class ModHookTest {
             "player.track", "player.state", "player.finished", "player.completed", "queue.changed", "lyrics.line", "lyrics.word",
             "audio.analysis", "library.changed", "library.favorite", "download.finished",
             "player.error", "player.seeked", "player.mode", "player.quality", "output.changed", "volume.changed", "timer.changed",
-            "network.changed", "power.changed", "app.visible", "app.theme"
+            "network.changed", "power.changed", "app.visible", "app.theme", "app.started"
         )
     }
 }

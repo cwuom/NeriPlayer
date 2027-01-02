@@ -200,7 +200,7 @@ class ModPlaybackAnswersTest {
         install(
             """
             const events = ['player.error', 'player.seeked', 'player.mode', 'player.quality', 'output.changed', 'volume.changed',
-              'timer.changed', 'network.changed', 'power.changed', 'app.visible', 'app.theme']
+              'timer.changed', 'network.changed', 'power.changed', 'app.visible', 'app.theme', 'app.started']
             for (const name of events) {
               neri.on(name, (input) => {
                 delete input.song
@@ -225,7 +225,8 @@ class ModPlaybackAnswersTest {
             ModSignal.Network(ModNetwork.Offline, metered = false) to """network.changed {"network":"offline","metered":false}""",
             ModSignal.Power(charging = true, saver = false) to """power.changed {"charging":true,"saver":false}""",
             ModSignal.Visible(false) to """app.visible {"visible":false}""",
-            ModSignal.Theme(dark = true) to """app.theme {"dark":true}"""
+            ModSignal.Theme(dark = true) to """app.theme {"dark":true}""",
+            ModSignal.Started(1_000) to """app.started {"startedAt":1000}"""
         )
         for ((signal, _) in signals) manager.report(signal)
         for ((_, line) in signals) harness.waitFor(line) { line in harness.log(ModTestHarness.ID) }

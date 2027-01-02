@@ -38,6 +38,7 @@ private fun ModEnvironment.bootJson(mod: InstalledMod, code: ModCode, settings: 
     put("api", manifest.api)
     put("appVersion", appVersion)
     put("language", language())
+    put("startedAt", startedAt)
     put("minimumInterval", ModIsolate.MINIMUM_INTERVAL_MILLIS)
     putJsonObject("mod") {
         put("id", manifest.id)

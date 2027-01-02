@@ -13,7 +13,7 @@
 - [5. 用户看得到什么](#5-用户看得到什么)
 - [6. 限制](#6-限制)
 
-完整的例子见 [quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/quick-notes.js)：给歌曲、歌单、专辑和歌手写一句话，打开它们时就能看到。
+完整的例子见 [quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/quick-notes.js)：给歌曲、歌单、专辑和歌手写一句话，打开它们时就能看到。
 
 ## 1. 卡片
 
@@ -47,7 +47,7 @@ neri.ui.card({ place: 'home', page: 'today', title: '今天听过' })
 
 卡片画出来的时候才运行 `load`，看不见时就停。等着、出错或者没有内容时不占地方，也不会显示转圈，所以没有东西可说时返回空的列表就好。`load` 要快一点，慢了用户可能已经往下滑走了。
 
-内容块、按钮和 `page.refresh()` 都和普通的页面一样。
+内容块、按钮都和普通的页面一样，`load` 收到的 `page` 也一样：`page.show()`、`page.refresh()`、`page.update()` 在卡片里都能用。这一页只给卡片用时，在 `neri.ui.page` 里写 `hidden: true`，它就不会列在模组详情里。
 
 ## 2. 详情页和播放页的按钮
 

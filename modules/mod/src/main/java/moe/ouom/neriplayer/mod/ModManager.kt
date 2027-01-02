@@ -235,6 +235,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     @Volatile
     private var syncedStamp: String? = null
 
+    /** 应用这次启动的时刻 */
+    val startedAt: Long get() = environment.startedAt
+
     /** 同步没做完时，开始以前是什么样 */
     private var unsynced: List<InstalledMod>? = null
 

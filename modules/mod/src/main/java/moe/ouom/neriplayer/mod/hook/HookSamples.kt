@@ -37,7 +37,8 @@ internal class HookSamples(private val book: ModSongBook, private val now: () ->
         ModSignal.Network(ModNetwork.Cellular, metered = true),
         ModSignal.Power(charging = false, saver = true),
         ModSignal.Visible(true),
-        ModSignal.Theme(dark = true)
+        ModSignal.Theme(dark = true),
+        ModSignal.Started(now())
     )
 
     private fun question(hook: ModHook, playing: SongItem, text: String): JsonObject = build {

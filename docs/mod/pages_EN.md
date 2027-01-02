@@ -57,9 +57,9 @@ load: async () => ({
 
 The content keeps 16 from both sides of the screen, like the lists of the app. To line up with the app's own Home write `inset: 24` in `neri.ui.page`. It can be 8 to 64.
 
-A page can be opened without a button: **Settings → Mods**, your mod, then **Pages** lists all of them.
+A page can be opened without a button: **Settings → Mods**, your mod, then **Pages** lists all of them. For a page that only serves a card, a tab or another page, write `hidden: true` to leave it out of the list. It can still be opened, and older versions of the app act as if it were not there.
 
-[listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
+[listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
 
 ## 2. Blocks
 
