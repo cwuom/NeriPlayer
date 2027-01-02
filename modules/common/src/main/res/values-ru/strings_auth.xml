@@ -176,4 +176,16 @@
     </plurals>
     <string name="favorite_netease_sync_reason">Ответ NetEase: %1$s</string>
     <string name="settings_account_more_platforms">Другие платформы</string>
+    <string name="settings_netease_accounts">Аккаунты NetEase</string>
+    <string name="settings_netease_account_fallback">Аккаунт NetEase %1$d</string>
+    <string name="settings_netease_add_account">Добавить аккаунт</string>
+    <string name="settings_netease_primary_badge">Основной</string>
+    <string name="settings_netease_current_badge">Текущий</string>
+    <string name="settings_netease_set_primary">Сделать основным</string>
+    <string name="settings_netease_remove_account">Удалить</string>
+    <string name="settings_netease_switch_account">Сменить аккаунт</string>
+    <string name="settings_netease_account_switch_success">Выполнен переход на %1$s</string>
+    <string name="settings_netease_remove_confirm_title">Удалить аккаунт?</string>
+    <string name="settings_netease_remove_confirm_message">Удалить %1$s с этого устройства? Сохранённые cookie этого аккаунта будут удалены.</string>
+    <string name="favorite_target_all_accounts">Синхронизировать со всеми аккаунтами NetEase</string>
 </resources>

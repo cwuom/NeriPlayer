@@ -105,6 +105,24 @@ class NeteaseCookieRepositoryAndroidTest {
     }
 
     @Test
+    fun updateAccountProfile_keepsTheActiveFreshLoginWhenAnOlderRequestMerges() {
+        val repository = NeteaseCookieRepository(context)
+        val oldId = repository.saveAccount(mapOf("MUSIC_U" to "old-token"), savedAt = 100L)!!
+        val newId = repository.saveAccount(mapOf("MUSIC_U" to "new-token"), savedAt = 200L)!!
+        repository.updateAccountProfile(newId, userId = 7L, nickname = "新账号")
+
+        // 旧账号的资料请求迟到，带着同一个 userId 回来
+        repository.updateAccountProfile(oldId, userId = 7L, nickname = "旧账号")
+
+        assertEquals(newId, repository.getActiveAccountIdOnce())
+        val accounts = repository.getAccountsOnce()
+        assertEquals(1, accounts.size)
+        assertEquals(newId, accounts.single().accountId)
+        assertEquals("new-token", accounts.single().cookies["MUSIC_U"])
+        assertEquals("新账号", accounts.single().nickname)
+    }
+
+    @Test
     fun saveCookiesIfCurrent_rejectsAnObsoleteAccountSnapshot() {
         val repository = NeteaseCookieRepository(context)
         assertTrue(repository.saveCookies(mapOf("MUSIC_U" to "account-a")))

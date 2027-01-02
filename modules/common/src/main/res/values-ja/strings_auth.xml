@@ -170,4 +170,16 @@
     </plurals>
     <string name="favorite_netease_sync_reason">NetEaseからの応答：%1$s</string>
     <string name="settings_account_more_platforms">その他のサービス</string>
+    <string name="settings_netease_accounts">NetEaseアカウント</string>
+    <string name="settings_netease_account_fallback">NetEaseアカウント %1$d</string>
+    <string name="settings_netease_add_account">アカウントを追加</string>
+    <string name="settings_netease_primary_badge">メイン</string>
+    <string name="settings_netease_current_badge">使用中</string>
+    <string name="settings_netease_set_primary">メインアカウントに設定</string>
+    <string name="settings_netease_remove_account">削除</string>
+    <string name="settings_netease_switch_account">アカウントを切り替え</string>
+    <string name="settings_netease_account_switch_success">%1$s に切り替えました</string>
+    <string name="settings_netease_remove_confirm_title">アカウントを削除しますか？</string>
+    <string name="settings_netease_remove_confirm_message">この端末から %1$s を削除しますか？このアカウントの保存済み Cookie は削除されます。</string>
+    <string name="favorite_target_all_accounts">すべての NetEase アカウントに同期</string>
 </resources>

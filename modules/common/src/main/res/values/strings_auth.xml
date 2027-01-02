@@ -107,7 +107,7 @@
     <string name="settings_bili_saved_cookie_title">Saved Bilibili cookie detected</string>
     <string name="settings_bili_saved_cookie_message">You\'re already signed in to Bilibili. Sign out, or continue to refresh your sign-in.</string>
     <string name="settings_netease_saved_cookie_title">Saved NetEase cookie detected</string>
-    <string name="settings_netease_saved_cookie_message">You\'re already signed in to NetEase. Sign out, or continue to refresh your sign-in.</string>
+    <string name="settings_netease_saved_cookie_message">You\'re already signed in to NetEase. Signing out removes only the current account\'s saved cookie, or continue to refresh your sign-in.</string>
     <string name="settings_youtube_login_browser_hint">Opens music.youtube.com and saves your sign-in automatically</string>
     <string name="settings_youtube_saved_cookie_title">Saved YouTube sign-in detected</string>
     <string name="settings_youtube_login_browser_warning">If Google says \"This browser may not be secure\", use the \"Cookie import\" tab instead.</string>
@@ -124,6 +124,17 @@
     <string name="settings_account_sign_in_hint">Sign in to see your playlists</string>
     <string name="settings_account_sign_in_again">Sign in again</string>
     <string name="settings_account_avatar">%1$s account avatar</string>
+    <string name="settings_netease_accounts">NetEase accounts</string>
+    <string name="settings_netease_account_fallback">NetEase account %1$d</string>
+    <string name="settings_netease_add_account">Add account</string>
+    <string name="settings_netease_primary_badge">Primary</string>
+    <string name="settings_netease_current_badge">Current</string>
+    <string name="settings_netease_set_primary">Set as primary</string>
+    <string name="settings_netease_remove_account">Remove</string>
+    <string name="settings_netease_switch_account">Switch account</string>
+    <string name="settings_netease_account_switch_success">Switched to %1$s</string>
+    <string name="settings_netease_remove_confirm_title">Remove account?</string>
+    <string name="settings_netease_remove_confirm_message">Remove %1$s from this device? Saved cookies for this account will be deleted.</string>
     <string name="web_login_webview_unavailable">Web sign-in needs Android System WebView. Turn it on or update it, then try again.</string>
     <string name="web_login_renderer_gone">The sign-in page stopped. Open it again.</string>
     <string name="auth_storage_checking">Checking account storage…</string>
@@ -158,6 +169,7 @@
     <string name="favorite_target_local">Local only</string>
     <string name="favorite_target_netease">NetEase only</string>
     <string name="favorite_target_both">Local and NetEase</string>
+    <string name="favorite_target_all_accounts">Sync to all NetEase accounts</string>
     <string name="favorite_target_sync_description">Merges both lists first, then syncs changes both ways</string>
     <string name="favorite_netease_sync_now">Sync now</string>
     <string name="favorite_netease_sync_in_progress">Syncing favorites</string>

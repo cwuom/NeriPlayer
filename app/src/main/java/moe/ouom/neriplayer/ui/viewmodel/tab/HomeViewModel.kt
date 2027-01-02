@@ -157,11 +157,10 @@ internal fun shouldAcceptYouTubeMusicHomeLoadResult(
         internationalizationEnabled
 }
 
-internal fun shouldHandleInitialNeteaseHomeCookieEmission(
-    isFirstEmission: Boolean,
-    initialCookies: Map<String, String>,
+internal fun neteaseAccountContextChanged(
+    previousCookies: Map<String, String>,
     emittedCookies: Map<String, String>
-): Boolean = !isFirstEmission || initialCookies != emittedCookies
+): Boolean = neteaseRadarCacheContext(previousCookies) != neteaseRadarCacheContext(emittedCookies)
 
 internal enum class HomeSectionLoadGroup {
     PLAYLISTS,
@@ -295,7 +294,7 @@ class HomeViewModel @JvmOverloads constructor(
     private var ytMusicHomeLoadGeneration: Long = 0L
     private val firstHomeSource = CompletableDeferred<Unit>()
     private var homeRecommendationsBootstrapped = false
-    private var lastNeteaseRadarCacheContext = neteaseRadarCacheContext(repo.getCookiesOnce())
+    private var lastNeteaseRadarCacheContext = neteaseRadarCacheContext(initialRecommendCookies)
     private var radarPlaylistLoadGeneration: Long = 0L
     private val podcastFeed = HomePodcastFeed(
         viewModelScope, { hasRecommendLogin },
@@ -530,47 +529,25 @@ class HomeViewModel @JvmOverloads constructor(
             }.distinctUntilChanged().collect(podcastFeed::show)
         }
 
-        // 登录后自动刷新首页推荐歌单
+        // 主页全部跟随当前账号；只有登录身份/账号上下文变化才切换会话并刷新，忽略纯会话 Cookie 变动
         viewModelScope.launch {
-            var isFirstCookieEmission = true
             repo.cookieFlow.collect { raw ->
-                if (!repo.withCurrentCookiesIfMatches(raw) { currentCookies ->
-                        client.setPersistedCookies(currentCookies)
-                    }
-                ) {
-                    return@collect
-                }
-                val shouldHandleEmission = shouldHandleInitialNeteaseHomeCookieEmission(
-                    isFirstEmission = isFirstCookieEmission,
-                    initialCookies = initialRecommendCookies,
-                    emittedCookies = raw
-                )
-                isFirstCookieEmission = false
-                if (!shouldHandleEmission) return@collect
-                NPLogger.d(TAG, "cookieFlow updated: keys=${raw.keys.joinToString()}")
-                val nextHasLogin = !raw["MUSIC_U"].isNullOrBlank()
                 val nextRadarCacheContext = neteaseRadarCacheContext(raw)
-                val accountContextChanged =
-                    lastNeteaseRadarCacheContext != nextRadarCacheContext
+                if (nextRadarCacheContext == lastNeteaseRadarCacheContext) return@collect
+                val applied = repo.withCurrentCookiesIfMatches(raw) { currentCookies ->
+                    client.setPersistedCookies(currentCookies)
+                }
+                if (!applied) return@collect
                 lastNeteaseRadarCacheContext = nextRadarCacheContext
+                val nextHasLogin = !raw["MUSIC_U"].isNullOrBlank()
                 val loginChanged = hasRecommendLogin != nextHasLogin
                 hasRecommendLogin = nextHasLogin
                 if (loginChanged) {
-                    uiState.value = uiState.value.copy(hasLogin = nextHasLogin)
+                    uiState.update { state -> state.copy(hasLogin = nextHasLogin) }
                 }
-                if (accountContextChanged) {
-                    uiState.update { state ->
-                        state.copy(radarPlaylists = HomeSectionState())
-                    }
-                }
-                if (firstHomeSource.isCompleted &&
-                    shouldRefreshNeteaseHome(
-                        loginChanged = loginChanged,
-                        recommendationsBootstrapped = homeRecommendationsBootstrapped,
-                        accountContextChanged = accountContextChanged
-                    )
-                ) {
-                    homeRecommendationsBootstrapped = true
+                uiState.update { state -> state.copy(radarPlaylists = HomeSectionState()) }
+                NPLogger.d(TAG, "NetEase account context updated: keys=${raw.keys.joinToString()}")
+                if (firstHomeSource.isCompleted && homeRecommendationsBootstrapped) {
                     refreshNeteaseHome()
                 }
             }
@@ -1426,13 +1403,7 @@ class HomeViewModel @JvmOverloads constructor(
             persistedCookies = persisted,
             runtimeCookies = client.getNeteaseRequestCookies()
         )
-        if (
-            updated != persisted &&
-                repo.saveCookiesIfCurrent(
-                    expectedCookies = persisted,
-                    cookies = updated
-                )
-        ) {
+        if (updated != persisted && repo.saveCookiesIfCurrent(expectedCookies = persisted, cookies = updated)) {
             NPLogger.d(TAG, "persisted NetEase radar session context")
         }
     }

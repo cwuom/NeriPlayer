@@ -52,6 +52,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,10 +67,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.roaming.NeteaseRoamingState
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingGroup
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingModes
+import moe.ouom.neriplayer.ui.component.account.NeteaseAccountSelectorChips
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -96,6 +100,8 @@ internal fun NeteaseRoamingSheet(
     onDismiss: () -> Unit
 ) {
     val scrollState = rememberScrollState()
+    val accounts by AppContainer.neteaseCookieRepo.accountsFlow
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     // 首页各标签页有自己的返回事件作用域，原生 ModalBottomSheet 在里面收不到返回键
     DensityScaledModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -111,6 +117,10 @@ internal fun NeteaseRoamingSheet(
         ) {
             RoamingSheetHeader(active = state.mode != null, onStop = onStop)
             Spacer(Modifier.height(16.dp))
+            if (accounts.size > 1) {
+                NeteaseAccountSelectorChips()
+                Spacer(Modifier.height(16.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NeteaseRoamingModes.inGroup(NeteaseRoamingGroup.MODE).forEach { mode ->
                     RoamingStrategyCard(

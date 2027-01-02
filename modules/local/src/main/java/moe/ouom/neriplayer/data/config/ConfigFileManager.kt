@@ -6,9 +6,11 @@ import moe.ouom.neriplayer.data.model.config.AppConfigBackup
 import moe.ouom.neriplayer.data.model.config.AppConfigImportResult
 import moe.ouom.neriplayer.data.model.config.AppConfigImportWarning
 import moe.ouom.neriplayer.data.model.config.LanguageConfigSnapshot
+import moe.ouom.neriplayer.data.model.config.NeteaseAccountConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.SavedCookieConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.TypedPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.config.YouTubeAuthConfigSnapshot
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 
 import android.content.Context
 import android.net.Uri
@@ -107,7 +109,9 @@ class ConfigFileManager(
                 neteaseAuth = neteaseRepository.run {
                     SavedCookieConfigSnapshot(
                         cookies = getCookiesOnce(),
-                        savedAt = getAuthHealthOnce().savedAt
+                        savedAt = getAuthHealthOnce().savedAt,
+                        accounts = getAccountsOnce().map { account -> account.toConfigSnapshot() },
+                        activeAccountId = getActiveAccountIdOnce()
                     )
                 },
                 biliAuth = biliRepository.run {
@@ -354,14 +358,23 @@ class ConfigFileManager(
             neteaseRepository.clear()
             return false
         }
-        val saved = neteaseRepository.saveCookies(
-            cookies = snapshot.cookies,
-            savedAt = importedSavedAt(snapshot.savedAt)
-        )
-        if (!saved) {
+        val accounts = if (snapshot.accounts.isNotEmpty()) {
+            snapshot.accounts.map { it.toNeteaseAccount() }
+        } else {
+            listOf(
+                NeteaseAccount(
+                    accountId = "",
+                    cookies = snapshot.cookies,
+                    savedAt = importedSavedAt(snapshot.savedAt),
+                    isPrimary = true
+                )
+            )
+        }
+        val outcome = neteaseRepository.restoreAccountsWithOutcome(accounts, snapshot.activeAccountId)
+        if (!outcome.success || outcome.dropped > 0) {
             warnings.addConfigImportWarning(context, AppConfigImportWarning.NETEASE_COOKIE)
         }
-        return saved
+        return outcome.success
     }
 
     private fun restoreBiliAuth(snapshot: SavedCookieConfigSnapshot): Boolean {
@@ -455,6 +468,26 @@ private fun AppConfigBackup.listenTogetherEntryCount(sections: AppConfigBackupSe
     if (sections.listenTogether) listenTogether.entryCount() else 0
 
 private fun importedSavedAt(savedAt: Long): Long = savedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+
+private fun NeteaseAccount.toConfigSnapshot(): NeteaseAccountConfigSnapshot = NeteaseAccountConfigSnapshot(
+    accountId = accountId,
+    userId = userId,
+    nickname = nickname,
+    avatarUrl = avatarUrl,
+    cookies = cookies,
+    savedAt = savedAt,
+    isPrimary = isPrimary
+)
+
+private fun NeteaseAccountConfigSnapshot.toNeteaseAccount(): NeteaseAccount = NeteaseAccount(
+    accountId = accountId,
+    userId = userId,
+    nickname = nickname,
+    avatarUrl = avatarUrl,
+    cookies = cookies,
+    savedAt = importedSavedAt(savedAt),
+    isPrimary = isPrimary
+)
 
 private fun AppConfigBackup.syncSectionCount(sections: AppConfigBackupSections): Int {
     return listOf(

@@ -170,4 +170,16 @@
     </plurals>
     <string name="favorite_netease_sync_reason">NetEase ตอบกลับ: %1$s</string>
     <string name="settings_account_more_platforms">แพลตฟอร์มอื่น</string>
+    <string name="settings_netease_accounts">บัญชี NetEase</string>
+    <string name="settings_netease_account_fallback">บัญชี NetEase %1$d</string>
+    <string name="settings_netease_add_account">เพิ่มบัญชี</string>
+    <string name="settings_netease_primary_badge">หลัก</string>
+    <string name="settings_netease_current_badge">ปัจจุบัน</string>
+    <string name="settings_netease_set_primary">ตั้งเป็นบัญชีหลัก</string>
+    <string name="settings_netease_remove_account">ลบออก</string>
+    <string name="settings_netease_switch_account">สลับบัญชี</string>
+    <string name="settings_netease_account_switch_success">สลับไปยัง %1$s แล้ว</string>
+    <string name="settings_netease_remove_confirm_title">ลบบัญชีใช่ไหม</string>
+    <string name="settings_netease_remove_confirm_message">ลบ %1$s ออกจากอุปกรณ์นี้ใช่ไหม คุกกี้ที่บันทึกไว้ของบัญชีนี้จะถูกลบ</string>
+    <string name="favorite_target_all_accounts">ซิงค์ไปยังทุกบัญชี NetEase</string>
 </resources>

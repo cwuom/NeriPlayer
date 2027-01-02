@@ -172,4 +172,16 @@
     </plurals>
     <string name="favorite_netease_sync_reason">NetEase yanıtı: %1$s</string>
     <string name="settings_account_more_platforms">Diğer platformlar</string>
+    <string name="settings_netease_accounts">NetEase hesapları</string>
+    <string name="settings_netease_account_fallback">NetEase hesabı %1$d</string>
+    <string name="settings_netease_add_account">Hesap ekle</string>
+    <string name="settings_netease_primary_badge">Ana</string>
+    <string name="settings_netease_current_badge">Geçerli</string>
+    <string name="settings_netease_set_primary">Ana hesap yap</string>
+    <string name="settings_netease_remove_account">Kaldır</string>
+    <string name="settings_netease_switch_account">Hesap değiştir</string>
+    <string name="settings_netease_account_switch_success">%1$s hesabına geçildi</string>
+    <string name="settings_netease_remove_confirm_title">Hesap kaldırılsın mı?</string>
+    <string name="settings_netease_remove_confirm_message">%1$s bu cihazdan kaldırılsın mı? Bu hesap için kayıtlı çerezler silinecek.</string>
+    <string name="favorite_target_all_accounts">Tüm NetEase hesaplarıyla senkronize et</string>
 </resources>

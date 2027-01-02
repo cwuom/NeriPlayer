@@ -51,6 +51,8 @@ import moe.ouom.neriplayer.network.http.parsing.parseRawCookieText
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneLoginClient
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneLoginResult
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneNumber
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.auth.parseNeteaseAccountProfileJson
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.failureReason
 
@@ -84,7 +86,7 @@ sealed interface NeteaseAuthEvent {
 class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
 
     private val cookieRepo by lazy { AppContainer.neteaseCookieRepo }
-    private val cookieStore: MutableMap<String, String> = mutableMapOf()
+
     private val api by lazy { AppContainer.neteaseClient }
     private val phoneLogin by lazy { NeteasePhoneLoginClient(app) }
 
@@ -108,14 +110,17 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             cookieRepo.cookieFlow.collect { saved ->
-                cookieStore.clear()
-                cookieStore.putAll(saved)
                 uiState.update {
                     it.copy(
                         hasSavedCookies = saved.isNotEmpty()
                     )
                 }
             }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            cookieRepo.getAccountsOnce()
+                .filter { it.userId == null && it.nickname == null && it.avatarUrl == null }
+                .forEach { account -> refreshAccountProfile(account.accountId) }
         }
         viewModelScope.launch(Dispatchers.IO) {
             cookieRepo.authHealthFlow.collect { health ->
@@ -147,12 +152,17 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
             NPLogger.i(TAG, "NetEase logout requested: state=${uiState.value.health.state}")
             runCatching { api.logout() }.logFallback(TAG) { "NetEase server logout failed, clearing local session only" }
             try {
-                cookieRepo.clear()
+                val activeId = cookieRepo.getActiveAccountIdOnce()
+                if (activeId != null) {
+                    // 多账号下旧「退出登录」只退出当前账号，其余账号保留
+                    cookieRepo.removeAccount(activeId)
+                } else {
+                    cookieRepo.clear()
+                }
             } catch (_: IOException) {
                 emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_clear_failed))
                 return@launch
             }
-            cookieStore.clear()
             clearWebViewLoginState(
                 context = getApplication(),
                 platform = WebLoginPlatform.NETEASE
@@ -162,6 +172,47 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
                     UiText.Resource(CoreCommonR.string.auth_cookie_cleared)
                 )
             )
+        }
+    }
+
+    /** 切换当前账号；客户端通过 cookieFlow 观察者自动跟随 */
+    fun switchAccount(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val account = cookieRepo.getAccountsOnce().firstOrNull { it.accountId == accountId }
+            if (cookieRepo.switchAccount(accountId)) {
+                NPLogger.i(TAG, "NetEase account switched: ${accountId.take(8)}")
+                val name = account?.nickname?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+                    ?: account?.userId?.takeIf { it > 0L }?.toString()
+                    ?: accountId.take(8)
+                emitSnack(
+                    UiText.Resource(
+                        CoreCommonR.string.settings_netease_account_switch_success,
+                        listOf(name)
+                    )
+                )
+            } else {
+                emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_save_failed))
+            }
+        }
+    }
+
+    /** 移除单个账号，不影响其余账号；移除主账号时第一个剩余账号自动补位 */
+    fun removeAccount(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                cookieRepo.removeAccount(accountId)
+            } catch (_: IOException) {
+                emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_clear_failed))
+            }
+        }
+    }
+
+    /** 把某个账号设为主账号，用于主页个性化内容 */
+    fun setPrimaryAccount(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!cookieRepo.setPrimaryAccount(accountId)) {
+                emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_save_failed))
+            }
         }
     }
 
@@ -287,18 +338,46 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
             return false
         }
 
-        cookieStore.clear()
-        cookieStore.putAll(validation.sanitizedCookies)
-
-        if (!cookieRepo.saveCookies(cookieStore)) {
+        val sanitizedCookies = validation.sanitizedCookies
+        val accountId = cookieRepo.saveAccount(sanitizedCookies)
+        if (accountId == null) {
             emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_save_failed))
             return false
         }
 
         uiState.update { it.copy(isLoggedIn = true) }
-        NPLogger.i(TAG, "NetEase login saved: keys=${cookieStore.keys}")
+        NPLogger.i(TAG, "NetEase login saved: accountId=${accountId.take(8)}, keys=${sanitizedCookies.keys}")
         events.tryEmit(NeteaseAuthEvent.LoginSuccess)
+        refreshAccountProfile(accountId)
         return true
+    }
+
+    /** 登录后异步回填账号资料，让多账号列表能显示昵称与头像 */
+    private fun refreshAccountProfile(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cookies = cookieRepo.getAccountsOnce()
+                .firstOrNull { it.accountId == accountId }
+                ?.cookies
+                .orEmpty()
+            if (cookies.isEmpty()) return@launch
+            // 独立只读会话避免共享客户端尚未切换授权时读到旧账号
+            val client = NeteaseClient.withCookies(cookies)
+            try {
+                val profile = parseNeteaseAccountProfileJson(client.getCurrentUserAccount()) ?: return@launch
+                cookieRepo.updateAccountProfile(
+                    accountId,
+                    userId = profile.userId,
+                    nickname = profile.nickname,
+                    avatarUrl = profile.avatarUrl
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                NPLogger.fallback(TAG, "NetEase account profile refresh failed", error)
+            } finally {
+                client.evictConnections()
+            }
+        }
     }
 
     private fun startCountdown() {

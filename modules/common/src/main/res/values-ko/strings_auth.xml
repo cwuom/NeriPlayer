@@ -170,4 +170,16 @@
     </plurals>
     <string name="favorite_netease_sync_reason">NetEase 응답: %1$s</string>
     <string name="settings_account_more_platforms">다른 플랫폼</string>
+    <string name="settings_netease_accounts">NetEase 계정</string>
+    <string name="settings_netease_account_fallback">NetEase 계정 %1$d</string>
+    <string name="settings_netease_add_account">계정 추가</string>
+    <string name="settings_netease_primary_badge">기본</string>
+    <string name="settings_netease_current_badge">현재</string>
+    <string name="settings_netease_set_primary">기본 계정으로 설정</string>
+    <string name="settings_netease_remove_account">제거</string>
+    <string name="settings_netease_switch_account">계정 전환</string>
+    <string name="settings_netease_account_switch_success">%1$s(으)로 전환됨</string>
+    <string name="settings_netease_remove_confirm_title">계정을 제거할까요?</string>
+    <string name="settings_netease_remove_confirm_message">이 기기에서 %1$s 계정을 제거할까요? 이 계정에 저장된 쿠키가 삭제됩니다.</string>
+    <string name="favorite_target_all_accounts">모든 NetEase 계정에 동기화</string>
 </resources>

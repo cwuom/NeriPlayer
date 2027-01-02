@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,6 +62,9 @@ internal interface RoamingPlayerPort {
 
     /** 当前网易云账号的标识，退出或换号后会变；未登录为 null */
     fun accountKey(): String?
+
+    /** 账号切换信号；非 null 时电台会在切换后主动停下，避免继续用旧账号的队列和请求 */
+    val accountChangeEvents: Flow<Unit>? get() = null
 
     /**
      * 关掉心动模式：它会往当前歌后面插自己的歌，和电台抢同一个队列。
@@ -178,8 +182,16 @@ internal class RoamingStation<Mode : Any>(
         if (stateFlow.value.starting && playing?.let { drop(it.mode) } == true) playing = null
     }
 
-    private suspend fun follow(session: Session<Mode>) {
+    private suspend fun follow(session: Session<Mode>) = coroutineScope {
+        val accountWatcher = port.accountChangeEvents?.let { changes ->
+            launch {
+                changes.collect {
+                    if (accountOf(session.mode) != session.account) stop()
+                }
+            }
+        }
         keepQueueFilled(session)
+        accountWatcher?.cancel()
         show(null)
     }
 

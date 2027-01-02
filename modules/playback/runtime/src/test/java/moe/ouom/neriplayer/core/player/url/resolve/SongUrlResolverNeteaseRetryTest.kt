@@ -435,6 +435,31 @@ class SongUrlResolverNeteaseRetryTest {
         assertSame(SongUrlFailureKind.TRANSIENT, neteaseFailureKind(null))
     }
 
+    @Test
+    fun `a login-required answer tries another saved account and releases its temporary client`() = runTest {
+        respond = { LOGIN_REQUIRED }
+        val alternate = mock(NeteaseClient::class.java, Answer<Any?> { invocation ->
+            if (invocation.method.name == "getSongDownloadUrl") FULL else RETURNS_DEFAULTS.answer(invocation)
+        })
+        val withAlternates = NeteasePlaybackUrls(
+            engine = engine,
+            neteaseClient = { client },
+            trafficAwarePlaybackQuality = quality,
+            neteaseFallbackResolver = fallback,
+            listenTogetherStreams = listenTogetherStreams,
+            events = events,
+            mods = mods,
+            alternateAccountClients = { listOf({ alternate }) }
+        )
+
+        val result = withAlternates.getNeteaseSongUrl(SONG)
+
+        assertTrue(result is SongUrlResult.Success)
+        assertEquals("https://n.test/a.mp3", (result as SongUrlResult.Success).url)
+        org.mockito.Mockito.verify(alternate).evictConnections()
+        assertEquals(0L, currentTime)
+    }
+
     private fun noPermissionMessage() = "res-${CoreCommonR.string.player_netease_no_permission_switch_platform}"
 
     private fun TestScope.prefetchOwner(port: FakeGenericUrlPrefetchPort): GenericUrlPrefetchOwner {
@@ -497,6 +522,8 @@ class SongUrlResolverNeteaseRetryTest {
         )
         const val NO_COPYRIGHT = """{"code":200,"data":[{"id":1,"url":null,"code":404}]}"""
         const val NO_URL = """{"code":200,"data":[{"id":1,"url":null,"code":200}]}"""
+        const val LOGIN_REQUIRED = """{"code":301,"msg":"login"}"""
+        const val FULL = """{"code":200,"data":[{"id":1,"url":"http://n.test/a.mp3","code":200,"time":180000}]}"""
         val SONG = SongItem(
             id = 1L,
             name = "Unavailable",

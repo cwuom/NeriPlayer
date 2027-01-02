@@ -23,6 +23,8 @@ import moe.ouom.neriplayer.data.model.config.AppConfigImportWarning
 import moe.ouom.neriplayer.data.model.config.GitHubSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.SyncPreferencesConfigSnapshot
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
+import moe.ouom.neriplayer.platform.netease.auth.NeteaseAccountRestoreOutcome
 import moe.ouom.neriplayer.data.model.config.WebDavSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
@@ -42,6 +44,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyMap
 import org.mockito.ArgumentMatchers.anyString
@@ -294,7 +297,11 @@ class ConfigFileManagerSectionImportTest {
     @Test
     fun `cookie logins keep their timestamps and a rejected netease login becomes a warning`() = runTest {
         doReturn("netease rejected").`when`(context).getString(CoreCommonR.string.config_import_warning_netease_cookie)
-        doReturn(false).`when`(netease).saveCookies(mapOf("MUSIC_U" to "bad"), 77L)
+        var rejectedAccounts = emptyList<NeteaseAccount>()
+        doAnswer { invocation ->
+            rejectedAccounts = invocation.getArgument(0)
+            NeteaseAccountRestoreOutcome(success = false, restored = 0, dropped = 1)
+        }.`when`(netease).restoreAccountsWithOutcome(anyList(), any())
 
         val result = importSections(
             """"neteaseAuth":{"cookies":{"MUSIC_U":"bad"},"savedAt":77},""" +
@@ -309,14 +316,20 @@ class ConfigFileManagerSectionImportTest {
             result
         )
         verify(bili).saveCookies(mapOf("SESSDATA" to "session"), 88L)
+        assertEquals(77L, rejectedAccounts.single().savedAt)
+        assertEquals(mapOf("MUSIC_U" to "bad"), rejectedAccounts.single().cookies)
+        assertTrue(rejectedAccounts.single().isPrimary)
         verifyNoInteractions(youtube)
     }
 
     @Test
     fun `accepted cookie logins without a timestamp are saved at import time`() = runTest {
         val savedAt = mutableListOf<Long>()
-        doAnswer { savedAt += it.getArgument<Long>(1); true }
-            .`when`(netease).saveCookies(anyMap(), anyLong())
+        doAnswer { invocation ->
+            val accounts = invocation.getArgument<List<NeteaseAccount>>(0)
+            savedAt += accounts.single().savedAt
+            NeteaseAccountRestoreOutcome(success = true, restored = 1, dropped = 0)
+        }.`when`(netease).restoreAccountsWithOutcome(anyList(), any())
         doAnswer { savedAt += it.getArgument<Long>(1); Unit }
             .`when`(bili).saveCookies(anyMap(), anyLong())
         val before = System.currentTimeMillis()
@@ -339,6 +352,7 @@ class ConfigFileManagerSectionImportTest {
         assertFalse(result.isSuccess)
         verifyNoInteractions(listenTogether)
         verify(netease, never()).saveCookies(anyMap(), anyLong())
+        verify(netease, never()).restoreAccountsWithOutcome(anyList(), any())
     }
 
     @Test
@@ -583,6 +597,31 @@ class ConfigFileManagerSectionImportTest {
             """{"kind":"moe.ouom.neriplayer.config","formatVersion":1,$sections}""",
             "fixture password".toCharArray()
         )
+
+    @Test
+    fun `multi account netease backup restores every account and the active id`() = runTest {
+        var restoredAccounts: List<NeteaseAccount> = emptyList()
+        var restoredActiveId: String? = null
+        doAnswer { invocation ->
+            restoredAccounts = invocation.getArgument(0)
+            restoredActiveId = invocation.getArgument(1)
+            NeteaseAccountRestoreOutcome(success = true, restored = restoredAccounts.size, dropped = 0)
+        }.`when`(netease).restoreAccountsWithOutcome(anyList(), any())
+
+        val result = importSections(
+            """"neteaseAuth":{"cookies":{"MUSIC_U":"active"},"savedAt":77,"accounts":[""" +
+                """{"accountId":"id-a","userId":11,"nickname":"甲","cookies":{"MUSIC_U":"token-a"},"savedAt":11,"isPrimary":true},""" +
+                """{"accountId":"id-b","cookies":{"MUSIC_U":"token-b"},"savedAt":22}],"activeAccountId":"id-b"}"""
+        )
+
+        assertEquals(1, result.restoredAuthCount)
+        assertEquals(listOf("id-a", "id-b"), restoredAccounts.map { it.accountId })
+        assertEquals("id-b", restoredActiveId)
+        assertEquals(11L, restoredAccounts.first().userId)
+        assertEquals(mapOf("MUSIC_U" to "token-b"), restoredAccounts.last().cookies)
+        verify(netease, never()).saveCookies(anyMap(), anyLong())
+        verifyNoInteractions(youtube)
+    }
 
     private suspend fun TestScope.importSections(sections: String): AppConfigImportResult {
         return importResult(sections).getOrThrow()
