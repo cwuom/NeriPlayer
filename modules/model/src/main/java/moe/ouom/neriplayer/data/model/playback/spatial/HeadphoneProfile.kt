@@ -34,9 +34,11 @@ data class HeadphoneProfile(
     @EncodeDefault val version: Int = VERSION
 ) {
     val valid: Boolean
-        get() = format == FORMAT && version == VERSION && phone.isNotBlank() && headphones.isNotBlank() && tuned.valid &&
-            ears.size == HEADPHONE_BANDS * HEADPHONE_PARTS && ears.all(Float::isFinite) &&
-            checked.size in setOf(0, HEADPHONE_CURVE) && checked.all(Float::isFinite)
+        get() = known && tuned.valid && ears.complete(HEADPHONE_BANDS * HEADPHONE_PARTS) && (checked.isEmpty() || checked.complete(HEADPHONE_CURVE))
+
+    private val known: Boolean get() = format == FORMAT && version == VERSION && phone.isNotBlank() && headphones.isNotBlank()
+
+    private fun List<Float>.complete(count: Int): Boolean = size == count && all(Float::isFinite)
 
     companion object {
         const val FORMAT = "neriplayer-headphones"

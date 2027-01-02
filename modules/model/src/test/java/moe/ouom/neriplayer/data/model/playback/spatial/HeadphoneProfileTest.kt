@@ -48,4 +48,17 @@ class HeadphoneProfileTest {
         )
         for (other in others) assertNull(other.take(60), HeadphoneProfileCodec.decode(other))
     }
+
+    /** 缺一样都不能用，播放时不再检查 */
+    @Test
+    fun `every part has to be there`() {
+        val checked = List(HEADPHONE_CURVE) { 1f }
+        for (good in listOf(profile, profile.copy(checked = checked))) assertTrue(good.valid)
+        fun List<Float>.broken() = drop(1) + Float.NaN
+        val broken = listOf(
+            profile.copy(format = "other"), profile.copy(version = 2), profile.copy(phone = " "), profile.copy(headphones = ""), profile.copy(tuned = EarTuning(bass = Float.NaN)),
+            profile.copy(ears = emptyList()), profile.copy(ears = profile.ears.broken()), profile.copy(checked = checked.drop(1)), profile.copy(checked = checked.broken())
+        )
+        for ((index, each) in broken.withIndex()) assertFalse("$index", each.valid)
+    }
 }
