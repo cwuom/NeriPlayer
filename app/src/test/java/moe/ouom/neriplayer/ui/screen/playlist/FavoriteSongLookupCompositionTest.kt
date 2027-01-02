@@ -95,7 +95,7 @@ class FavoriteSongLookupCompositionTest {
         }
         composeRule.waitUntil(5_000) { seen.lastOrNull()?.contains(song(1L)) == true }
 
-        playlists = favorites(1L, 2L)
+        composeRule.runOnIdle { playlists = favorites(1L, 2L) }
         composeRule.waitUntil(5_000) { seen.last()?.contains(song(2L)) == true }
 
         // 只有最开始没建好时是空的，之后一直有索引可用
