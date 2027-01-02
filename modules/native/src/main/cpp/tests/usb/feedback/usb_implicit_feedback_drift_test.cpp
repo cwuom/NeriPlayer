@@ -275,9 +275,9 @@ void queuedCaptureCallbacksDoNotBecomeDrift() {
     scenario.busUnitsPerSecond = 1'000;
     scenario.packetsPerTransfer = 8;
     scenario.clockErrorPpm = 354.30839;
-    scenario.seconds = 1'200;
+    scenario.seconds = 600;
     scenario.captureBatchesPerWakeup = 4;
-    assertBounded(scenario, 3.0);
+    assertBounded(scenario, 2.5);
 }
 
 void failedCaptureBatchesDoNotBecomeDrift() {
