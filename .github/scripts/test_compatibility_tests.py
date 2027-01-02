@@ -21,7 +21,7 @@ if SCRIPT.exists():
 EXPECTED = {
     "api28-oldest": (28, [
         ("app", ":app:connectedDebugAndroidTest", "moe.ouom.neriplayer.activity.OldestAndroidJourneyTest",
-         ["mainPagesOpenAndALocalSongPlays"]),
+         ["mainPagesOpenAndALocalSongPlays", "theModManualOpensAndUnderstandsChinese"]),
         ("modules/database", ":database:connectedDebugAndroidTest",
          "moe.ouom.neriplayer.data.local.database.DatabaseUpgradeInstrumentedTest",
          ["everyHistoricalUpgradeReachesTheCurrentRoomSchema",
@@ -78,7 +78,7 @@ class CompatibilityTestsTest(unittest.TestCase):
         self.assertEqual(inventory["api34-wal"]["api_level"], 34)
         self.assertEqual(list(inventory["api35-tablet"]["tests"]), ["app"])
         self.assertEqual({module: len(tests) for module, tests in inventory["api28-oldest"]["tests"].items()},
-                         {"app": 1, "modules/database": 3, "modules/playback/runtime": 2})
+                         {"app": 2, "modules/database": 3, "modules/playback/runtime": 2})
 
     def test_verify_cli_writes_separate_inventory_and_fails_for_missing_artifacts(self):
         output = self.root / "compatibility-inventory.json"
