@@ -14,6 +14,17 @@ struct PickedFileTests {
         #expect(!FileManager.default.fileExists(atPath: copy.path))
     }
 
+    /// 导入音乐时选的是整个文件夹
+    @Test func aFolderIsRemovedWithEverythingInIt() throws {
+        let scratch = Scratch(), folder = scratch.folder.appending(path: "Disc 1", directoryHint: .isDirectory)
+        let inner = folder.appending(path: "附赠", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: inner.appending(path: "a.mp3"))
+        PickedFile.discard(folder)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(FileManager.default.fileExists(atPath: scratch.folder.path))
+    }
+
     @Test func filesOutsideStay() throws {
         let own = URL.documentsDirectory.appending(path: "keep-\(UUID().uuidString).js")
         try Data("/* */".utf8).write(to: own)

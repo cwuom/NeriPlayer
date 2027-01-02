@@ -295,6 +295,30 @@ struct ImportTests {
         #expect(Set(try await core.localSongs().map(\.title)) == ["a", "b"])
     }
 
+    /// 选择器拷到临时目录的那一份进了曲库就删，别处打开的文件要留着
+    @MainActor
+    @Test func pickedCopiesAreGoneOnceTheyAreInTheLibrary() async throws {
+        let core = makeCore(), local = LocalLibrary(core: core, root: library)
+        let disc = try album("Disc 1", ["a.lrc": "words"]), inner = try album("Disc 1/附赠", [:]), single = scratch.folder.appending(path: "b.wav")
+        try sound(1100).write(to: disc.appending(path: "a.wav"))
+        try sound(1200).write(to: inner.appending(path: "c.wav"))
+        try sound(1300).write(to: single)
+        #expect(try await local.importFiles([disc, single], arePicked: true).added == 3)
+        let manager = FileManager.default
+        #expect(!manager.fileExists(atPath: disc.path) && !manager.fileExists(atPath: single.path))
+        #expect(Set(try await core.localSongs().map(\.title)) == ["a", "b", "c"])
+        #expect(read("Music/Disc 1/a.lrc") == "words")
+        // 没拷成的也不留
+        let locked = try album("锁着", ["d.wav": "d"])
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.appending(path: "d.wav").path)
+        await #expect(throws: CocoaError.self) { try await local.importFiles([locked], arePicked: true) }
+        #expect(!manager.fileExists(atPath: locked.path))
+        let opened = try album("别处", [:]).appending(path: "e.wav")
+        try sound(1400).write(to: opened)
+        #expect(try await local.importFiles([opened]).added == 1)
+        #expect(manager.fileExists(atPath: opened.path))
+    }
+
     @MainActor
     @Test func deletionStopsOnScanOrLookupFailure() async throws {
         let original = file("A.mp3", size: 1)
