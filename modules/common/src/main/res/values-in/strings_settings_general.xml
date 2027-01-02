@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Pratinjau: %1$s</string>
     <string name="settings_auto_download_favorites">Unduh favorit otomatis</string>
     <string name="settings_auto_download_favorites_desc">Unduh favorit yang baru ditambahkan lewat Wi-Fi</string>
+    <string name="download_automatic_paused_space">Dijeda: ruang kosong kurang dari %1$d GB. Unduhan manual tetap berjalan.</string>
     <string name="settings_auto_download_favorites_existing_title">Unduh lagu yang sudah ada</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">%1$d lagu favorit belum diunduh. Unduh juga lewat Wi-Fi?</item>

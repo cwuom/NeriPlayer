@@ -98,6 +98,7 @@ class SettingsPageTest {
             SettingsCard.AiWordAlignment,
             "setting:lyric_word_alignment_enabled", "setting:lyric_word_alignment_always_calibrate"
         )
+        assertCard(SettingsCard.AiPrepare, "setting:auto_prepare_songs_enabled")
         assertCard(SettingsCard.LyricSourceOffsets, "setting:cloud_music_lyric_default_offset_ms")
     }
     @Test

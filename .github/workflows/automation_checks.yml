@@ -33,7 +33,10 @@ jobs:
           node-version: 22
 
       - name: Test automation scripts
+        env:
+          PYTHONPATH: ${{ runner.temp }}/python
         run: |
+          python3 -m pip install --quiet --only-binary :all: --target "$RUNNER_TEMP/python" --requirement .github/scripts/requirements.txt
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
           node --test .github/scripts/*.test.cjs
 

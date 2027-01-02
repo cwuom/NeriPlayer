@@ -35,7 +35,7 @@ NeriPlayer aşağıdaki açık kaynaklı projeleri kullanır veya referans alır
 - [TagLib](https://github.com/taglib/taglib) ve [Kyant0/taglib](https://github.com/Kyant0/taglib): ses etiketlerini ve kapak resimlerini okuyup yazar; ikincisi Android sarmalayıcısıdır
 - [ExecuTorch](https://github.com/pytorch/executorch): karaoke vokal ayırma ve söz hizalama modellerini cihaz üzerinde çalıştırır
 - Standart model, [Free Music Archive](https://github.com/mdeff/fma) müzikleri ve [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) ile üretilen vokal hedefleri kullanılarak eğitildi.
-- Ultra modeli [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student) temel alınarak hazırlandı. Ayrıntılar için [model notlarına](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) bakın.
+- Ultra modeli [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student) temel alınarak hazırlandı. Ayrıntılar için [model notlarına](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5) bakın.
 - Söz hizalama modelleri [GTSinger](https://github.com/AaronZ345/GTSinger), [M4Singer](https://github.com/M4Singer/M4Singer), Free Music Archive müzikleri ve RWC, CSD, Common Voice Kantonca gibi diğer verilerle eğitildi; gerçek şarkıların eğitim hedefleri [ZIPA](https://github.com/lingjzhu/zipa) ile üretildi. Tüm kaynaklar [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt) dosyasında listelenir. Ağırlıklar CC BY-NC-SA 4.0 lisanslıdır ve ticari amaçla kullanılamaz.
 
 ## Ağ, Birlikte Dinle ve senkronizasyon

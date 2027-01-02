@@ -242,4 +242,9 @@
     <string name="onboarding_ai_hint">Unduhan berlanjut di latar belakang. Kelola di Setelan → Fitur AI.</string>
     <string name="onboarding_ai_downloading_title">Masih mengunduh</string>
     <string name="onboarding_ai_downloading_desc">Berlanjut di latar belakang</string>
+    <string name="onboarding_prepare_title">Siapkan lagu lebih awal</string>
+    <string name="onboarding_prepare_desc">Diunduh dan dihitung sebelum diputar</string>
+    <string name="onboarding_prepare_space_ample">Tersisa %1$s. Disarankan aktif.</string>
+    <string name="onboarding_prepare_space_low">Tersisa %1$s. Unduhan otomatis butuh minimal %2$d GB.</string>
+    <string name="onboarding_prepare_auto_desc">Menghitung lirik dan suasana saat mengisi daya dan terhubung ke Wi-Fi. Hampir tidak memakan ruang.</string>
 </resources>

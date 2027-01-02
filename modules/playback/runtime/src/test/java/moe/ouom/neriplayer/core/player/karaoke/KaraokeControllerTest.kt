@@ -755,11 +755,12 @@ class KaraokeControllerTest {
             runCurrent()
             val spec = checkNotNull(port.last.model?.accelerated)
             assertEquals(dimensityRuntime.id, spec.runtime.id)
-            assertEquals(900, port.last.model?.loadingMemoryMb)
+            assertEquals(200, spec.setupMemoryMb)
 
             val networks = checkNotNull(spec.networks).apply { mkdirs() }
             val rejected = File(networks, "a.rejected").apply { writeText("wrong results") }
             File(networks, "a.bin").writeText("network")
+            assertEquals(0, spec.setupMemoryMb)
             assertEquals(spec.memoryMb, port.last.model?.loadingMemoryMb)
             port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.FAILED)
             runCurrent()

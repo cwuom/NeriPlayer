@@ -6,7 +6,8 @@ import moe.ouom.neriplayer.data.model.SongItem
  * 播放队列判定所需的条目字段，由 runtime 从存储模型映射
  */
 interface DislikeBlockingRule {
-    val key: String
+    /** 这条说的歌或歌手可能用的键，老版本写法不同的也在内 */
+    val keys: Set<String>
     val target: DislikeTarget
 
     /** 按编号记的歌手，另有一个名字键，歌曲没有编号时用它对。其他条目没有 */
@@ -67,4 +68,6 @@ class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
 }
 
 private fun <T : DislikeBlockingRule> List<T>.indexFor(target: DislikeTarget): Map<String, List<IndexedValue<T>>> =
-    withIndex().filter { it.value.target == target }.groupBy { it.value.key }
+    withIndex().filter { it.value.target == target }
+        .flatMap { rule -> rule.value.keys.map { it to rule } }
+        .groupBy({ it.first }, { it.second })

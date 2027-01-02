@@ -28,6 +28,9 @@ import androidx.core.net.toUri
 import moe.ouom.neriplayer.data.local.media.source.hasConflictingMediaStorePath
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.sync.policy.isComputerMediaUri
+import moe.ouom.neriplayer.data.sync.policy.isDeviceMediaUri
+import moe.ouom.neriplayer.data.sync.policy.namesOnlineSong
 import java.io.File
 import java.util.Locale
 
@@ -79,7 +82,11 @@ object LocalSongSupport {
     }
 
     fun isLocalMediaUri(mediaUri: String?): Boolean =
-        moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri(mediaUri)
+        isDeviceMediaUri(mediaUri)
+
+    /** 旧桌面版传来的电脑文件，手机打不开也不再同步。在线歌曲带着的电脑缓存路径不算 */
+    fun isComputerFile(song: SongItem): Boolean =
+        isComputerMediaUri(song.mediaUri) && !namesOnlineSong(song.id, song.album, song.channelId, song.audioId)
 
     fun validExplicitLocalSourceReference(song: SongItem): String? = validExplicitLocalSourceReference(
         song.localFilePath, song.mediaUri, song.explicitLocalSourceReference
@@ -94,7 +101,7 @@ object LocalSongSupport {
     }
 
     fun sanitizeMediaUriForSync(mediaUri: String?): String? {
-        return mediaUri?.takeUnless { isLocalMediaUri(it) }
+        return mediaUri?.takeUnless { isLocalMediaUri(it) || isComputerMediaUri(it) }
     }
 
     fun identityMediaReference(song: SongItem): String? {

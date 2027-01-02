@@ -104,7 +104,7 @@ internal fun rememberPlaylistSongSearch(
 @Composable
 internal fun <T> rememberPlaylistSongSearch(
     query: String,
-    items: List<T>,
+    latest: List<T>,
     searchVisible: Boolean,
     offlineMode: Boolean,
     located: LocatedLyric?,
@@ -113,6 +113,8 @@ internal fun <T> rememberPlaylistSongSearch(
     tokens: (T) -> Iterable<Any?>,
     extra: Any? = null
 ): PlaylistSongSearch<T> {
+    // 刷新回来内容没变时也会换一批新对象。按歌名搜的和按歌词搜的要用同一批，不然认不出是同一行，会列两次
+    val items = remember(latest, extra) { latest }
     val named = if (shouldBuildPlaylistSearchIndex(searchVisible, query)) {
         rememberPlaylistSearchResultsOrNull(query, items, tokens, extra)
     } else {

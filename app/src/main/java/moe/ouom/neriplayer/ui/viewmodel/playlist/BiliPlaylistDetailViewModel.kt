@@ -122,9 +122,12 @@ internal data class BiliFavoriteFolderRefresh(
 internal fun resolveBiliFavoriteFolderRefresh(
     fetchedVideos: List<BiliVideoItem>,
     missingPages: Int,
-    cachedVideos: List<BiliVideoItem>?
+    cachedVideos: List<BiliVideoItem>?,
+    readFailed: Boolean = false
 ): BiliFavoriteFolderRefresh {
-    if (missingPages == 0) return BiliFavoriteFolderRefresh(fetchedVideos, complete = true)
+    // 该读的页都读了，可总数之外的那几页读到一半断了，比存下来的还少时不能拿它盖掉
+    val shortened = readFailed && fetchedVideos.size < cachedVideos.orEmpty().size
+    if (missingPages == 0 && !shortened) return BiliFavoriteFolderRefresh(fetchedVideos, complete = true)
     return BiliFavoriteFolderRefresh(cachedVideos ?: fetchedVideos, complete = false)
 }
 
@@ -727,7 +730,8 @@ class BiliPlaylistDetailViewModel internal constructor(
         val refresh = resolveBiliFavoriteFolderRefresh(
             fetchedVideos = videos.items,
             missingPages = missingPages,
-            cachedVideos = cached?.videos?.map { it.toVideoItem() }
+            cachedVideos = cached?.videos?.map { it.toVideoItem() },
+            readFailed = items.failure != null
         )
         if (!refresh.complete) {
             NPLogger.w(

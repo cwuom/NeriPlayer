@@ -19,7 +19,7 @@ LANES = {
         "api_level": 28, "targets": [
             {"module": "app", "task": ":app:connectedDebugAndroidTest",
              "class_name": "moe.ouom.neriplayer.activity.OldestAndroidJourneyTest",
-             "methods": ["mainPagesOpenAndALocalSongPlays"]},
+             "methods": ["mainPagesOpenAndALocalSongPlays", "theModManualOpensAndUnderstandsChinese"]},
             {"module": "modules/database", "task": ":database:connectedDebugAndroidTest",
              "class_name": "moe.ouom.neriplayer.data.local.database.DatabaseUpgradeInstrumentedTest",
              "methods": ["everyHistoricalUpgradeReachesTheCurrentRoomSchema",

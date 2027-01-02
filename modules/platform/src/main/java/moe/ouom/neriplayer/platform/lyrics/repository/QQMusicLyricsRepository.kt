@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.platform.search.api.NativeLyricSearchApi
 import moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi
 import moe.ouom.neriplayer.data.model.qqmusic.search.QQMusicSongMetadata
@@ -55,7 +56,7 @@ class QQMusicLyricsRepository(
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "AMLL QQ lyric lookup failed: song=${metadata.details.id}", error)
-            null
+            LoadFailure.note(instead = null)
         }
     }
 

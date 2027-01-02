@@ -446,8 +446,9 @@ private struct LyricRowView: View {
 
     private var text: Text {
         guard !row.words.isEmpty else { return Text(verbatim: row.text) }
-        return row.words.reduce(Text(verbatim: "")) { result, word in
-            Text("\(result)\(Text(verbatim: word.text).customAttribute(WordTime(start: word.start, end: word.end)))")
+        return row.words.enumerated().reduce(Text(verbatim: "")) { result, item in
+            let (index, word) = item
+            return Text("\(result)\(Text(verbatim: word.text).customAttribute(WordTime(index: index, start: word.start, end: word.end, held: reduceMotion ? nil : word.held)))")
         }
     }
 
@@ -494,47 +495,148 @@ private struct SungText: View {
 /// 两份文字要给一样的宽度，折行才会一样
 private func aligned(_ text: some View) -> some View { text.frame(maxWidth: .infinity, alignment: .topLeading) }
 
-nonisolated struct WordTime: TextAttribute {
+nonisolated struct WordTime: TextAttribute, Hashable {
+    /// 在这一句里的第几个。有的歌词给好几个音节写了一样的时间，光看时间会当成同一个
+    let index: Int
     let start: Double
     let end: Double
+    var held: HeldWord?
 }
 
-/// 逐字点亮：没唱到的字压暗，正在唱的字按进度从左往右亮起并轻轻抬高
+/// 逐字点亮：没唱到的字压暗，正在唱的字按进度从左往右亮起并轻轻抬高，拖长音的词逐字放大、发光
 nonisolated struct WordHighlighter: TextRenderer {
     var time: Double
+    /// 一个字抬到位要多久，和 `time` 同一个单位
+    var riseDuration = 700.0
+
+    /// 光晕和放大的字会超出文字自己的范围，不留出来会被裁掉
+    var displayPadding: EdgeInsets { EdgeInsets(top: Self.room, leading: Self.room, bottom: Self.room, trailing: Self.room) }
+
+    private static let room = 14.0
+    private static let lift = 1.8
+
+    /// 抬了多少，1 是到位。每个字用一样久，跟唱多长没关系：中文一个字常常不到 0.2 秒，
+    /// 跟着字长走会一个个往上蹦，用一样久前后的字才接得上。起步和停下都是慢慢的
+    func rise(of word: WordTime) -> Double {
+        let passed = (time - word.start) / riseDuration
+        guard passed > 0 else { return 0 }
+        guard passed < 1 else { return 1 }
+        let x = 7.5 * passed
+        return 1 - (1 + x) * exp(-x)
+    }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let letters = letters(in: layout)
         for line in layout {
+            let spans = spans(of: line)
             for run in line {
                 guard let word = run[WordTime.self] else {
                     context.draw(run)
                     continue
                 }
-                let progress = min(1, max(0, (time - word.start) / max(1, word.end - word.start)))
-                let eased = progress * progress * (3 - 2 * progress)
-                var layer = context
-                layer.translateBy(x: 0, y: -1.8 * eased)
-                if progress >= 1 {
-                    layer.draw(run)
-                    continue
+                let piece = Piece(run, of: letters[word])
+                if let held = word.held, let span = spans[held.id] {
+                    draw(run, word, piece, held, span, in: context)
+                } else {
+                    draw(run, word, piece, in: context)
                 }
-                var dim = layer
-                dim.opacity = 0.36
-                dim.draw(run)
-                guard progress > 0 else { continue }
-                let bounds = run.typographicBounds.rect.insetBy(dx: -2, dy: -6)
-                let isRightToLeft = run.layoutDirection == .rightToLeft
-                // 亮暗交界留一小段渐变，看起来是流过去的而不是一刀切
-                let edge = min(0.5, 14 / max(1, bounds.width))
-                let front = progress * (1 + edge)
-                layer.clipToLayer { mask in
-                    mask.fill(Path(bounds), with: .linearGradient(
-                        Gradient(stops: [.init(color: .white, location: max(0, front - edge)), .init(color: .clear, location: min(1, front))]),
-                        startPoint: CGPoint(x: isRightToLeft ? bounds.maxX : bounds.minX, y: bounds.midY),
-                        endPoint: CGPoint(x: isRightToLeft ? bounds.minX : bounds.maxX, y: bounds.midY)
-                    ))
+            }
+        }
+    }
+
+    // MARK: 折成两排的音节
+
+    private typealias Letters = ClosedRange<Text.Layout.CharacterIndex>
+
+    /// 每个音节从第几个字到第几个字。只有一排时不会断开，不用算
+    private func letters(in layout: Text.Layout) -> [WordTime: Letters] {
+        guard layout.count > 1 else { return [:] }
+        var letters: [WordTime: Letters] = [:]
+        for run in layout.joined() {
+            guard let word = run[WordTime.self], let first = run.characterIndices.min(), let last = run.characterIndices.max() else { continue }
+            let known = letters[word] ?? first...last
+            letters[word] = min(known.lowerBound, first)...max(known.upperBound, last)
+        }
+        return letters
+    }
+
+    /// 一个音节折成两排后的其中一段。前面那段唱完才轮到后面，不能两排一起亮
+    private struct Piece {
+        var lettersBefore = 0
+        var start = 0.0
+        var length = 1.0
+
+        init(_ run: Text.Layout.Run, of syllable: Letters?) {
+            guard let syllable, let first = run.characterIndices.min(), let last = run.characterIndices.max() else { return }
+            let count = Double(syllable.lowerBound.distance(to: syllable.upperBound) + 1)
+            lettersBefore = syllable.lowerBound.distance(to: first)
+            start = Double(lettersBefore) / count
+            length = Double(first.distance(to: last) + 1) / count
+        }
+    }
+
+    private func progress(_ word: WordTime, _ piece: Piece) -> Double {
+        let sung = (time - word.start) / max(1, word.end - word.start)
+        return min(1, max(0, (sung - piece.start) / piece.length))
+    }
+
+    private func draw(_ run: Text.Layout.Run, _ word: WordTime, _ piece: Piece, in context: GraphicsContext) {
+        var layer = context
+        layer.translateBy(x: 0, y: -Self.lift * rise(of: word))
+        light(run, progress(word, piece), in: layer) { layer, _ in layer.draw(run) }
+    }
+
+    /// 暗的一份垫在下面，亮的一份按进度从左往右露出来
+    private func light(_ run: Text.Layout.Run, _ progress: Double, in layer: GraphicsContext, draw: (GraphicsContext, _ isLit: Bool) -> Void) {
+        guard progress < 1 else { return draw(layer, true) }
+        var dim = layer
+        dim.opacity = 0.36
+        draw(dim, false)
+        guard progress > 0 else { return }
+        let bounds = run.typographicBounds.rect.insetBy(dx: -2, dy: -6)
+        let isRightToLeft = run.layoutDirection == .rightToLeft
+        // 亮暗交界留一小段渐变，看起来是流过去的而不是一刀切
+        let edge = min(0.5, 14 / max(1, bounds.width))
+        let front = progress * (1 + edge)
+        var lit = layer
+        lit.clipToLayer { mask in
+            mask.fill(Path(bounds.insetBy(dx: -Self.room, dy: -Self.room)), with: .linearGradient(
+                Gradient(stops: [.init(color: .white, location: max(0, front - edge)), .init(color: .clear, location: min(1, front))]),
+                startPoint: CGPoint(x: isRightToLeft ? bounds.maxX : bounds.minX, y: bounds.midY),
+                endPoint: CGPoint(x: isRightToLeft ? bounds.minX : bounds.maxX, y: bounds.midY)
+            ))
+        }
+        draw(lit, true)
+    }
+
+    // MARK: 拖长音的词
+
+    /// 每个长音词在这一排里占的位置。折成两排的词各放大各的，共用一个中心会上下错开
+    private func spans(of line: Text.Layout.Line) -> [Int: CGRect] {
+        var spans: [Int: CGRect] = [:]
+        for run in line {
+            guard let held = run[WordTime.self]?.held else { continue }
+            let rect = run.typographicBounds.rect
+            spans[held.id] = spans[held.id]?.union(rect) ?? rect
+        }
+        return spans
+    }
+
+    private func draw(_ run: Text.Layout.Run, _ word: WordTime, _ piece: Piece, _ held: HeldWord, _ span: CGRect, in context: GraphicsContext) {
+        let factor = HeldWord.swellFactor(width: span.width, peak: held.swellPeak, maximum: span.height * 0.2)
+        let perGlyph = Double(run.characterIndices.count) / Double(max(1, run.count))
+        light(run, progress(word, piece), in: context) { layer, isLit in
+            for (index, glyph) in run.enumerated() {
+                let motion = held.motion(of: Double(held.offset + piece.lettersBefore) + Double(index) * perGlyph, at: time)
+                var place = layer
+                let scale = 1 + motion.swell * factor
+                place.translateBy(x: span.midX, y: span.maxY)
+                place.scaleBy(x: scale, y: scale)
+                place.translateBy(x: -span.midX, y: -span.maxY + Self.lift * (motion.drop - 1))
+                if isLit, motion.glow > 0.01 {
+                    place.addFilter(.shadow(color: .white.opacity(0.6 * min(1, motion.glow)), radius: 5 * motion.glow))
                 }
-                layer.draw(run)
+                place.draw(glyph)
             }
         }
     }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
+import moe.ouom.neriplayer.core.download.resource.AutomaticDownloadSpace
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -46,16 +48,19 @@ class DownloadStorageRecoveryWorker(
             }
             val promotedCount =
                 GlobalDownloadManager.promoteWaitingStorageMutationsForDownloadPump(appContext)
-            if (promotedCount > 0) {
+            val automaticSongs = DownloadExecutionRoomStore.listQueuedAutomaticSongKeys(appContext).size
+            val automaticResumes = automaticSongs > 0 && !AutomaticDownloadSpace.isShort()
+            if (promotedCount > 0 || automaticResumes) {
                 if (!ForegroundDownloadWorker.schedulePump(appContext)) {
                     return@withContext Result.retry()
                 }
             }
             val hasWaitingOperations =
-                DownloadRecoveryRoomStore(appContext).listWaitingStorageMutations().isNotEmpty()
+                DownloadRecoveryRoomStore(appContext).listWaitingStorageMutations().isNotEmpty() ||
+                    (automaticSongs > 0 && !automaticResumes)
             NPLogger.d(
                 "NERI-DownloadStorageRecovery",
-                "检查等待存储空间的下载: promoted=$promotedCount, stillWaiting=$hasWaitingOperations, attempt=$runAttemptCount"
+                "检查等待存储空间的下载: promoted=$promotedCount, automatic=$automaticSongs, stillWaiting=$hasWaitingOperations, attempt=$runAttemptCount"
             )
             if (hasWaitingOperations) {
                 Result.retry()

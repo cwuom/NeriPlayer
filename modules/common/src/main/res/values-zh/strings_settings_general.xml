@@ -340,6 +340,7 @@
     <string name="settings_download_file_name_format_preview">预览：%1$s</string>
     <string name="settings_auto_download_favorites">自动下载喜欢的音乐</string>
     <string name="settings_auto_download_favorites_desc">新加入「我喜欢的音乐」的歌曲会在 WIFI 下自动下载</string>
+    <string name="download_automatic_paused_space">剩余空间不足 %1$d GB，自动下载已暂停。手动下载不受影响</string>
     <string name="settings_auto_download_favorites_existing_title">下载已有的歌曲</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">「我喜欢的音乐」里还有 %1$d 首歌曲没有下载，要在 WIFI 下一起下载吗？</item>

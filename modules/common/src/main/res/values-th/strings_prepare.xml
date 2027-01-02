@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">การเตรียมเพลง</string>
+    <string name="song_prepare_progress">กำลังเตรียมเพลง %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">รอให้ปิดโหมดประหยัดแบตเตอรี่</string>
+    <string name="song_prepare_hold_hot">รอให้โทรศัพท์เย็นลง</string>
+    <string name="song_prepare_title">เตรียมเพลง</string>
+    <string name="song_prepare_intro">คำนวณไว้ตอนนี้เพื่อให้พร้อมใช้ตอนเล่น บันทึกเฉพาะผลลัพธ์ ไม่เก็บสำเนาเพลง เพลงที่ไม่มีในเครื่องจะอ่านด้วยคุณภาพต่ำสุด และไม่ใช้เน็ตมือถือ</string>
+    <string name="song_prepare_lyrics_desc">จับเวลาทุกคำให้ตรงกับเสียงร้อง</string>
+    <string name="song_prepare_mood">อารมณ์และท่อนฮุก</string>
+    <string name="song_prepare_mood_desc">หาอารมณ์ของเพลงและตำแหน่งท่อนฮุก</string>
+    <string name="song_prepare_start">เริ่ม</string>
+    <string name="song_prepare_resume">ทำต่อ</string>
+    <string name="song_prepare_clear">ล้างรายการ</string>
+    <string name="song_prepare_waiting_wifi">รอ Wi-Fi: %1$d เพลง</string>
+    <string name="song_prepare_failed">อ่านไม่ได้: %1$d เพลง</string>
+    <string name="song_prepare_limit">เพิ่มได้เฉพาะ %1$d เพลงแรกต่อครั้ง</string>
+    <string name="song_prepare_partly_added">รายการเต็มแล้ว เพิ่มได้ %1$d เพลง</string>
+    <string name="song_prepare_full">รายการเต็มแล้ว ลองใหม่เมื่อทำเสร็จบางเพลง</string>
+    <string name="song_prepare_alignment_off">เนื้อเพลงแบบทีละคำปิดอยู่ในการตั้งค่า เปิดเพื่อดูผลลัพธ์</string>
+    <string name="settings_auto_prepare">เตรียมเพลงอัตโนมัติขณะชาร์จ</string>
+    <string name="settings_auto_prepare_desc">ขณะชาร์จและเชื่อมต่อ Wi-Fi จะเตรียมเพลงที่เพิ่งฟัง เพลงโปรด และเพลงในเพลย์ลิสต์ ทำวันละส่วน ไม่ทำทั้งหมดในครั้งเดียว</string>
+    <string name="settings_auto_prepare_nothing">เปิดเนื้อเพลงแบบทีละคำ ท่อนฮุก หรืออารมณ์ก่อน</string>
+    <string name="settings_auto_prepare_count">เตรียมอัตโนมัติแล้ว %1$d เพลง</string>
+    <string name="settings_card_ai_prepare_desc">คำนวณเนื้อเพลงและอารมณ์ไว้ล่วงหน้า พร้อมใช้ตอนเล่น</string>
+</resources>
