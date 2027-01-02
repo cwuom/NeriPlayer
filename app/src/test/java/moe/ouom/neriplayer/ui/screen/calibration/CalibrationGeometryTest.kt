@@ -96,8 +96,8 @@ class CalibrationGeometryTest {
         assertEquals(CalibrationAct.REVEAL, actOf(CalibrationPhase.DONE, CalibrationProgress()))
         assertEquals(CalibrationAct.LISTEN, actOf(CalibrationPhase.MEASURING, CalibrationProgress(round = CalibrationRound.CHECK)))
         assertEquals(
-            listOf(CalibrationAct.LOOP, CalibrationAct.BACK, CalibrationAct.STAY, CalibrationAct.AGAIN, CalibrationAct.FOUND, CalibrationAct.LISTEN),
-            listOf(CalibrationHint.LOOP, CalibrationHint.BACK, CalibrationHint.HOLD, CalibrationHint.AGAIN, CalibrationHint.FOUND, CalibrationHint.TRYING).map(::act)
+            listOf(CalibrationAct.LOOP, CalibrationAct.NUDGE, CalibrationAct.BACK, CalibrationAct.STAY, CalibrationAct.AGAIN, CalibrationAct.FOUND, CalibrationAct.LISTEN),
+            listOf(CalibrationHint.LOOP, CalibrationHint.CLOSER, CalibrationHint.BACK, CalibrationHint.HOLD, CalibrationHint.WRONG_SIDE, CalibrationHint.FOUND, CalibrationHint.TRYING).map(::act)
         )
     }
 

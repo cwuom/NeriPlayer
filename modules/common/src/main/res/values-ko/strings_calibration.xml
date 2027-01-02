@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">다른 휴대폰에서 측정한 파일입니다</string>
     <string name="calibration_exported">내보냈습니다</string>
     <string name="calibration_find">마이크 찾기</string>
-    <string name="calibration_loop">왼쪽 이어버드의 소리 나는 곳을 휴대폰 가장자리를 따라 천천히 한 바퀴 돌리세요</string>
+    <string name="calibration_loop">왼쪽 이어버드의 소리 나는 곳을 마이크에 대세요. 찾기 어려우면 가장자리를 따라 천천히 돌리세요</string>
     <string name="calibration_back">조금 되돌아가세요</string>
     <string name="calibration_back_text">방금 더 크게 들린 곳이 있습니다</string>
     <string name="calibration_hold">거기서 멈추세요</string>
     <string name="calibration_hold_text">바로 여기입니다. 움직이지 마세요</string>
-    <string name="calibration_touch_again">한 번 더 대세요</string>
-    <string name="calibration_touch_again_text">이어버드를 뗐다가 다시 대세요</string>
+    <string name="calibration_closer">조금 더 가까이</string>
+    <string name="calibration_closer_text">좌우로 움직이며 가까이 대고 가장 크게 들리는 곳에서 멈추세요</string>
     <string name="calibration_found">찾았습니다</string>
     <string name="calibration_not_found">마이크를 찾지 못했습니다</string>
     <string name="calibration_listening_text">이어버드를 마이크에 대고 조용히 해 주세요</string>

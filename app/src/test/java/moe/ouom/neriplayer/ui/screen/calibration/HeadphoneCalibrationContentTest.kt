@@ -175,7 +175,7 @@ class HeadphoneCalibrationContentTest {
             CalibrationHint.LOOP to (CoreCommonR.string.calibration_find to CoreCommonR.string.calibration_loop),
             CalibrationHint.BACK to (CoreCommonR.string.calibration_back to CoreCommonR.string.calibration_back_text),
             CalibrationHint.HOLD to (CoreCommonR.string.calibration_hold to CoreCommonR.string.calibration_hold_text),
-            CalibrationHint.AGAIN to (CoreCommonR.string.calibration_touch_again to CoreCommonR.string.calibration_touch_again_text),
+            CalibrationHint.CLOSER to (CoreCommonR.string.calibration_closer to CoreCommonR.string.calibration_closer_text),
             CalibrationHint.FOUND to (CoreCommonR.string.calibration_found to CoreCommonR.string.calibration_hold_text),
             CalibrationHint.TRYING to (CoreCommonR.string.calibration_trying to CoreCommonR.string.calibration_listening_text),
             CalibrationHint.NOT_HEARD to (CoreCommonR.string.calibration_not_heard to CoreCommonR.string.calibration_place),

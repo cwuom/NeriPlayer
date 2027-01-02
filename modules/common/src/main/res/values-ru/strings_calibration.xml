@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">Измерено на другом телефоне</string>
     <string name="calibration_exported">Экспортировано</string>
     <string name="calibration_find">Найдите микрофон</string>
-    <string name="calibration_loop">Медленно ведите звуковым отверстием левого наушника по краю телефона</string>
+    <string name="calibration_loop">Приложите звуковое отверстие левого наушника к микрофону или медленно ведите им по краю, чтобы его найти</string>
     <string name="calibration_back">Вернитесь немного назад</string>
     <string name="calibration_back_text">Только что было громче</string>
     <string name="calibration_hold">Остановитесь здесь</string>
     <string name="calibration_hold_text">Именно здесь, не двигайте</string>
-    <string name="calibration_touch_again">Приложите ещё раз</string>
-    <string name="calibration_touch_again_text">Уберите наушник и снова приложите</string>
+    <string name="calibration_closer">Чуть ближе</string>
+    <string name="calibration_closer_text">Двигайте влево и вправо, поднесите ближе и остановитесь там, где громче всего</string>
     <string name="calibration_found">Найден</string>
     <string name="calibration_not_found">Микрофон не найден</string>
     <string name="calibration_listening_text">Держите наушник у микрофона и не шумите</string>

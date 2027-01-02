@@ -5,6 +5,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -62,25 +63,12 @@ internal class FindingScore : LiveSound(spatial = false) {
  * 这一刻录到的，只算耳机放的那一份
  *
  * @param level 各频段平均有多少分贝
- * @param shape 每个频段比平均高多少分贝，挪了地方就会变
  * @param ours 录到的里面有几成是耳机放的
+ * @param noise 不是耳机放的那一份，各频段平均有多少分贝
  */
-internal class Nearness(val level: Double, private val shape: DoubleArray, val ours: Double) {
-    val heard: Boolean get() = ours >= ENOUGH
-
-    /** 和[passing]滑过去的那次是不是同一个地方：音色一样，也差不多响。滑得快时录到的比停住时小，所以响一些也算 */
-    fun isSameAs(passing: Nearness): Boolean =
-        level - passing.level in -SAME_LEVEL..LOUDER_AT_REST && shape.indices.sumOf { abs(shape[it] - passing.shape[it]) } / shape.size <= SAME_SHAPE
-
-    private companion object {
-        /** 只有周围的声音时不到一成 */
-        const val ENOUGH = 0.4
-
-        /** 两次贴上去的力气和角度总有点不同 */
-        const val SAME_LEVEL = 4.0
-        const val LOUDER_AT_REST = 8.0
-        const val SAME_SHAPE = 4.0
-    }
+internal class Nearness(val level: Double, val ours: Double, val noise: Double) {
+    /** 只有周围的声音时不到一成 */
+    val heard: Boolean get() = ours >= 0.25
 }
 
 /**
@@ -99,28 +87,40 @@ internal object FindingEar {
     /** 再听不清也当作有这么多是耳机的，免得一瞬间听不到时响度一下掉到底 */
     private const val LEAST_SHARE = 0.05
 
+    /** 首尾淡掉以后，补回少掉的能量 */
+    private const val LOUDER = 1.633
+
     private val bands: List<IntRange> = listOf(1_000, 1_400, 2_000, 2_800, 4_000, 5_600, 8_000).map(FindingSound::binAt).zipWithNext { from, until -> from until until }
     private val whole = bands.first().first..bands.last().last
 
     /** [samples] 到第 [until] 帧为止的两遍 */
     fun hear(samples: FloatArray, until: Int): Nearness {
-        val now = spectrumOf(samples, until - FindingSound.PERIOD)
-        val before = spectrumOf(samples, until - NEEDED)
+        val now = spectrumOf(samples, until - FindingSound.PERIOD, window)
+        val before = spectrumOf(samples, until - NEEDED, window)
         val match = match(now, before)
-        val slip = (-SLIP..SLIP).maxBy { match[it.mod(match.size)] }
+        val slip = slipOf(match)
         // 取中间那个：啸叫只占一两个频率，再响也不算数；对不上的有正有负，也就没有了
         val shares = bands.map { band ->
             val all = band.middle { (now.power(it) + before.power(it)) / 2 }
             if (all == 0.0) 0.0 else (band.middle { same(now, before, it, slip) } / all).coerceIn(0.0, 1.0)
         }
         // 多响只看最近的一遍，滑得快时才不会慢半拍
-        val levels = bands.mapIndexed { at, band -> decibels(band.middle(now::power) * maxOf(shares[at], LEAST_SHARE)) }
-        val level = levels.average()
-        return Nearness(level, DoubleArray(levels.size) { levels[it] - level }, shares.average())
+        val levels = bands.map { band -> decibels(band.middle(now::power)) }
+        return Nearness(levels.part { shares[it] }, shares.average(), levels.part { 1 - shares[it] })
+    }
+
+    private fun List<Double>.part(share: (Int) -> Double): Double = indices.sumOf { this[it] + decibels(maxOf(share(it), LEAST_SHARE)) } / size
+
+    /** 晚了几帧，算到小数：差半帧，高音就少算一成，听着像是杂音 */
+    private fun slipOf(match: DoubleArray): Double {
+        val whole = (-SLIP..SLIP).maxBy { match[it.mod(match.size)] }
+        val (before, most, after) = listOf(-1, 0, 1).map { match[(whole + it).mod(match.size)] }
+        val bend = before - 2 * most + after
+        return if (bend < 0) whole + ((before - after) / (2 * bend)).coerceIn(-0.5, 0.5) else whole.toDouble()
     }
 
     /** 这个频率上，两遍里一样的有多少；[slip] 是 [now] 晚了几帧 */
-    private fun same(now: Spectrum, before: Spectrum, bin: Int, slip: Int): Double {
+    private fun same(now: Spectrum, before: Spectrum, bin: Int, slip: Double): Double {
         val turn = 2 * PI * bin * slip / FindingSound.PERIOD
         return (now.re[bin] * before.re[bin] + now.im[bin] * before.im[bin]) * cos(turn) -
             (now.im[bin] * before.re[bin] - now.re[bin] * before.im[bin]) * sin(turn)
@@ -152,9 +152,12 @@ internal object FindingEar {
         return both.re
     }
 
-    private fun spectrumOf(samples: FloatArray, from: Int): Spectrum {
+    /** 首尾淡掉，电流声、啸叫才不会漏到别的频率上，两遍漏得一样就像是耳机放的 */
+    private val window = DoubleArray(FindingSound.PERIOD) { LOUDER * sin(PI * it / FindingSound.PERIOD).pow(2) }
+
+    private fun spectrumOf(samples: FloatArray, from: Int, window: DoubleArray? = null): Spectrum {
         val spectrum = Spectrum(FindingSound.PERIOD)
-        for (i in spectrum.re.indices) spectrum.re[i] = samples[from + i].toDouble()
+        for (i in spectrum.re.indices) spectrum.re[i] = samples[from + i] * (window?.get(i) ?: 1.0)
         spectrum.transform(backwards = false)
         return spectrum
     }

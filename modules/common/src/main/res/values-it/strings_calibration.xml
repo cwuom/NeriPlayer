@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">Misurato su un altro telefono</string>
     <string name="calibration_exported">Esportato</string>
     <string name="calibration_find">Trova il microfono</string>
-    <string name="calibration_loop">Fai scorrere lentamente l\'uscita dell\'auricolare sinistro lungo il bordo del telefono</string>
+    <string name="calibration_loop">Appoggia l\'uscita dell\'auricolare sinistro al microfono, o falla scorrere lentamente lungo il bordo per trovarlo</string>
     <string name="calibration_back">Torna un po\' indietro</string>
     <string name="calibration_back_text">Un attimo fa era più forte</string>
     <string name="calibration_hold">Fermati lì</string>
     <string name="calibration_hold_text">Proprio qui, non muoverlo</string>
-    <string name="calibration_touch_again">Appoggialo ancora una volta</string>
-    <string name="calibration_touch_again_text">Allontana l\'auricolare e riappoggialo</string>
+    <string name="calibration_closer">Un po\' più vicino</string>
+    <string name="calibration_closer_text">Spostalo a sinistra e a destra, avvicinalo e fermati dove il suono è più forte</string>
     <string name="calibration_found">Trovato</string>
     <string name="calibration_not_found">Microfono non trovato</string>
     <string name="calibration_listening_text">Tieni l\'auricolare sul microfono e resta in silenzio</string>

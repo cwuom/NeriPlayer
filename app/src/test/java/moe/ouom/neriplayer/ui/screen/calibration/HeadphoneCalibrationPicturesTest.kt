@@ -152,7 +152,7 @@ class HeadphoneCalibrationPicturesTest {
         state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
         hint("$name-loop", CalibrationHint.LOOP, 0.35f, CoreCommonR.string.calibration_find, after = 2_400)
         hint("$name-hold", CalibrationHint.HOLD, 0.9f, CoreCommonR.string.calibration_hold)
-        hint("$name-again", CalibrationHint.AGAIN, 0.7f, CoreCommonR.string.calibration_touch_again)
+        hint("$name-closer", CalibrationHint.CLOSER, 0.45f, CoreCommonR.string.calibration_closer)
         hint("$name-found", CalibrationHint.FOUND, 1f, CoreCommonR.string.calibration_found)
         hint("$name-hint", CalibrationHint.ONE_CHANNEL, 0f, CoreCommonR.string.calibration_one_channel)
         measurement.at(9.6f)

@@ -46,6 +46,9 @@ internal interface CalibrationDeck {
     /** 媒体音量开到 [volume] 成，先安静地录一会儿再放 [sound]，录到 [LiveRecording.until] 或取消为止 */
     @Throws(IOException::class)
     suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording)
+
+    /** 正在放的时候把音量开到 [volume] 成 */
+    fun turnUp(volume: Float)
 }
 
 /** 录音设备用不了 */

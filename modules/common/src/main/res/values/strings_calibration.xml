@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">This was measured on another phone</string>
     <string name="calibration_exported">Exported</string>
     <string name="calibration_find">Find the microphone</string>
-    <string name="calibration_loop">Slide the sound opening of the left earbud slowly around the edge of the phone</string>
+    <string name="calibration_loop">Hold the sound opening of the left earbud against the microphone, or slide it slowly around the edge to find it</string>
     <string name="calibration_back">Go back a little</string>
     <string name="calibration_back_text">It was louder a moment ago</string>
     <string name="calibration_hold">Hold it there</string>
     <string name="calibration_hold_text">Right here, keep still</string>
-    <string name="calibration_touch_again">Touch it once more</string>
-    <string name="calibration_touch_again_text">Lift the earbud and put it back</string>
+    <string name="calibration_closer">A little closer</string>
+    <string name="calibration_closer_text">Move it left and right, press it closer, and stop where it is loudest</string>
     <string name="calibration_found">Found it</string>
     <string name="calibration_not_found">Could not find the microphone</string>
     <string name="calibration_listening_text">Hold the earbud in place and stay quiet</string>

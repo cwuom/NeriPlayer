@@ -34,7 +34,10 @@ data class HeadphoneStatus(
     val title: String? = name,
     /** 自己没校准过时，先用的是哪一副的 */
     val borrowed: HeadphoneProfile? = null
-)
+) {
+    /** 要不要主动请用户校准；头戴的不问，想校准仍可以自己去设置里点 */
+    val asks: Boolean get() = profile == null && !skipped && !isOverEar(name)
+}
 
 sealed interface HeadphoneResult {
     data class Done(val profile: HeadphoneProfile) : HeadphoneResult
@@ -78,12 +81,12 @@ object HeadphoneCalibration {
     /** 校准过的每一副，最近量的在前面。和现在接着哪副没有关系 */
     val saved: Flow<List<HeadphoneProfile>> by lazy { store.known.map { it.newestFirst }.distinctUntilChanged() }
 
-    /** 该提示校准的耳机：空间音频开着、交给系统渲染，而这副既没校准过，也没说过先不校准 */
+    /** 该提示校准的耳机：空间音频开着、交给系统渲染，这副也还要问 */
     val waiting: Flow<HeadphoneStatus?> by lazy {
         val settings = PlayerDependencies.repositories.settingsRepo
         val enabled = settings.settingFlow(AutoSettingsSchema.playback.spatialAudioEnabled)
         val inApp = settings.settingFlow(AutoSettingsSchema.playback.spatialAppRenderEnabled)
-        combine(enabled, inApp, headphones) { on, app, now -> now?.takeIf { on && !app && it.profile == null && !it.skipped } }.distinctUntilChanged()
+        combine(enabled, inApp, headphones) { on, app, now -> now?.takeIf { on && !app && it.asks } }.distinctUntilChanged()
     }
 
     /** 声音正送到哪副耳机，和 [connected] 是同一副 */

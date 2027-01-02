@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">Başka bir telefonda ölçülmüş</string>
     <string name="calibration_exported">Dışa aktarıldı</string>
     <string name="calibration_find">Mikrofonu bulun</string>
-    <string name="calibration_loop">Sol kulaklığın ses çıkışını telefonun kenarında yavaşça gezdirin</string>
+    <string name="calibration_loop">Sol kulaklığın ses çıkışını mikrofona dayayın; bulamazsanız kenar boyunca yavaşça gezdirin</string>
     <string name="calibration_back">Biraz geri gidin</string>
     <string name="calibration_back_text">Az önce ses daha yüksekti</string>
     <string name="calibration_hold">Orada durun</string>
     <string name="calibration_hold_text">Tam burası, oynatmayın</string>
-    <string name="calibration_touch_again">Bir kez daha dayayın</string>
-    <string name="calibration_touch_again_text">Kulaklığı uzaklaştırıp yeniden dayayın</string>
+    <string name="calibration_closer">Biraz daha yakın</string>
+    <string name="calibration_closer_text">Sağa sola oynatın, yaklaştırın ve sesin en yüksek olduğu yerde durun</string>
     <string name="calibration_found">Bulundu</string>
     <string name="calibration_not_found">Mikrofon bulunamadı</string>
     <string name="calibration_listening_text">Kulaklığı mikrofonda tutun ve sessiz kalın</string>

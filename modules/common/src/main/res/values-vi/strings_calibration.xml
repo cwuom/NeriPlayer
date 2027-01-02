@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">Tệp này đo trên điện thoại khác</string>
     <string name="calibration_exported">Đã xuất</string>
     <string name="calibration_find">Tìm micrô</string>
-    <string name="calibration_loop">Rê chậm lỗ phát âm của tai nghe trái quanh viền điện thoại</string>
+    <string name="calibration_loop">Áp lỗ phát âm của tai nghe trái vào micrô, nếu chưa thấy thì rê chậm quanh viền</string>
     <string name="calibration_back">Lùi lại một chút</string>
     <string name="calibration_back_text">Vừa rồi có chỗ to hơn</string>
     <string name="calibration_hold">Dừng ở đó</string>
     <string name="calibration_hold_text">Đúng chỗ này, đừng di chuyển</string>
-    <string name="calibration_touch_again">Áp lại lần nữa</string>
-    <string name="calibration_touch_again_text">Nhấc tai nghe ra rồi áp lại</string>
+    <string name="calibration_closer">Gần thêm chút nữa</string>
+    <string name="calibration_closer_text">Nhích sang trái và phải, áp sát hơn rồi dừng ở chỗ to nhất</string>
     <string name="calibration_found">Đã tìm thấy</string>
     <string name="calibration_not_found">Không tìm thấy micrô</string>
     <string name="calibration_listening_text">Giữ tai nghe ở micrô và im lặng</string>

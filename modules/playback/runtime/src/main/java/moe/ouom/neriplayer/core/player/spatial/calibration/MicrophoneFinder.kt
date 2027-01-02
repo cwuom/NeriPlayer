@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.spatial.calibration
 
-import kotlin.math.max
+import kotlin.math.log10
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
@@ -8,130 +8,134 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * 耳机的出声口贴着手机边缘绕，听它走到哪里最响
+ * 耳机的出声口贴着手机挪，听它够不够清楚、停没停住
  *
- * 只经过一次不算数：滑得快时，录到的比贴准时小。要离开以后再回来停住，和以前某一次一样响、音色也一样，才算找到
+ * 参照和空间音频在同一个地方量，相除以后位置就没有了，所以不必分毫不差地对准那个孔：听得够清楚又停住，就算找到。
+ * 刚才有一处响得多时先请用户绕回去，一直停在这里不走也算
  */
 internal class MicrophoneTrail {
-    /** 以前每次经过最响的那一刻 */
-    private val visits = mutableListOf<Nearness>()
+    /** 停住以来每一次有多响 */
+    private val held = ArrayDeque<Double>()
 
-    /** 这一次经过最响的那一刻；刚离开时为空 */
-    private var visit: Nearness? = null
-    private val held = ArrayDeque<Nearness>()
-    private var lowest = Double.MAX_VALUE
-    private var latest = 0.0
+    /** 经过的地方最响有多响；一直听不太清时为空 */
+    private var best: Double? = null
+    private var loudest = Double.NEGATIVE_INFINITY
+    private var latest = Double.NEGATIVE_INFINITY
 
-    /** 已经连着几次听起来是离开了 */
-    private var away = 0
+    /** 最近一小会儿，听到的平均有几成是耳机 */
+    private var ours = 0.0
+    private var told = CalibrationHint.LOOP
 
-    /** 离最响的地方有多近，正在那里是 1 */
+    /** 已经连着几次不够清楚 */
+    private var missed = 0
+
+    /** 听得到，却一直不够清楚，已经这么多次 */
+    private var weak = 0
+
+    /** 调响以后离得远也听得清，要停久一点才算 */
+    var patient = false
+
+    /** 正听得清清楚楚 */
+    val clear: Boolean get() = held.isNotEmpty()
+
+    /** 离得有多近：又清楚又不比最响时小，是 1 */
     val near: Float
         get() {
-            val most = loudest ?: return 0f
-            return (1 - (most - latest) / max(most - lowest, USUAL_RANGE)).toFloat().coerceIn(0f, 1f)
+            val share = ours.coerceIn(0.01, 0.99)
+            return minOf(FULL + log10(share / (1 - share)) / 2, 1 - (loudest - latest) / RANGE).toFloat().coerceIn(0f, 1f)
         }
 
-    /** 最响的时候也没比周围大多少：要么还没贴上来，要么放得太轻 */
-    val faint: Boolean get() = loudest.let { it == null || it - lowest < CLEAR }
-
-    /** 经过了最响的地方，又离开了 */
-    val passed: Boolean get() = visits.isNotEmpty()
-
-    /**
-     * 还没听到过耳机的声音时为空
-     *
-     * 有一次特别响，后来两次一样响、却都够不着它：那次是碰巧按得特别紧，不能一直拿它当标准
-     */
-    private val loudest: Double?
-        get() {
-            val before = visits.map { it.level }.sortedDescending()
-            val lucky = before.size >= 3 && before[0] - before[1] > CLOSE && before[1] - before[2] <= NEARLY
-            return listOfNotNull(before.getOrNull(if (lucky) 1 else 0), visit?.level).maxOrNull()
-        }
+    fun describe(): String = "%.2f ours, %.0f dB, best %.0f".format(ours, latest, best ?: Double.NaN)
 
     fun clear() {
-        visits.clear()
-        visit = null
-        held.clear()
-        away = 0
-        lowest = Double.MAX_VALUE
-        latest = 0.0
+        restart()
+        best = null
+        loudest = Double.NEGATIVE_INFINITY
+        latest = Double.NEGATIVE_INFINITY
+        ours = 0.0
+        told = CalibrationHint.LOOP
+        weak = 0
+        patient = false
     }
 
-    /** 声音停下来重新放。不是耳机拿开了，这一次不算数 */
+    /** 声音停下来重新放，要重新停住 */
     fun restart() {
-        visit = null
         held.clear()
+        missed = 0
     }
-
-    fun describe(): String = "${visits.joinToString("/") { "%.0f".format(it.level) }} then ${"%.0f".format(latest)} over ${"%.0f".format(lowest)}"
 
     /** 听到了 [now]，接下来该怎么做 */
     fun add(now: Nearness): CalibrationHint {
         latest = now.level
-        lowest = minOf(lowest, now.level)
-        val most = loudest ?: now.level
-        when {
-            // 比这一次最响时小这么多才算离开，停在界线上来回跳的不会被当成经过了好几次。吵的地方离开以后就听不清了，也算
-            now.level < (visit?.level ?: most) - AWAY -> leave()
-            !now.heard -> held.clear()
-            else -> stay(now, most)
+        ours += (now.ours - ours) * NEWEST
+        if (now.heard) loudest = maxOf(loudest, now.level)
+        // 滑过去的那一下，前后两遍响度不一样，听起来就没有停住时清楚
+        if (now.ours >= GLIMPSED) best = maxOf(best ?: now.level, now.level)
+        // 刚好在界线上时不能一会儿算一会儿不算
+        if (ours >= if (clear) STILL_CLEAR else CLEAR) stay(now.level) else miss(now.heard)
+        told = hint()
+        return told
+    }
+
+    private fun stay(level: Double) {
+        missed = 0
+        weak = 0
+        held += level
+        while (held.size > LONG_HOLD || held.max() - held.min() > STEADY) held.removeFirst()
+    }
+
+    /** 有人说了个字、碰了一下桌子，不算离开 */
+    private fun miss(heard: Boolean) {
+        if (heard) weak++
+        if (++missed >= LEFT) held.clear()
+    }
+
+    private fun hint(): CalibrationHint {
+        val below = best?.let { it - latest } ?: 0.0
+        val passed = below > if (told == CalibrationHint.BACK) CLOSE - STEADY / 2 else CLOSE
+        return when {
+            below < FAR && held.size >= if (passed || patient) LONG_HOLD else HOLD -> CalibrationHint.FOUND
+            passed -> CalibrationHint.BACK
+            held.size >= if (patient) LONG_HOLD / 2 else SETTLED -> CalibrationHint.HOLD
+            told in Arrived -> CalibrationHint.HOLD
+            weak >= WEAK || told == CalibrationHint.CLOSER -> CalibrationHint.CLOSER
+            else -> CalibrationHint.LOOP
         }
-        return hint()
-    }
-
-    /** 一瞬间变小不算，连着几次都小才是真的离开了 */
-    private fun leave() {
-        held.clear()
-        if (++away < LEFT) return
-        visit?.let(visits::add)
-        visit = null
-    }
-
-    private fun stay(now: Nearness, most: Double) {
-        away = 0
-        if (visit.let { it == null || now.level > it.level }) visit = now
-        // 正好在界线上时，提示不能来回跳
-        if (now.level < most - if (held.isEmpty()) CLOSE else CLOSE + STEADY) return held.clear()
-        held += now
-        while (held.size > HOLD || held.maxOf { it.level } - held.minOf { it.level } > STEADY) held.removeFirst()
-    }
-
-    private fun hint(): CalibrationHint = when {
-        visits.isEmpty() -> CalibrationHint.LOOP
-        held.isEmpty() -> CalibrationHint.BACK
-        held.size < HOLD -> CalibrationHint.HOLD
-        isSure(held.sortedBy { it.level }[HOLD / 2]) -> CalibrationHint.FOUND
-        else -> CalibrationHint.AGAIN
-    }
-
-    /** 和以前某一次一样。比最响的那次小一些的，要对得上两次：那次多半是碰巧按得特别紧 */
-    private fun isSure(now: Nearness): Boolean {
-        val most = requireNotNull(loudest)
-        return visits.count(now::isSameAs) >= if (now.level < most - NEARLY) 2 else 1
     }
 
     private companion object {
-        /** 比最响时小这么多分贝，就是离开了；一厘米左右 */
-        const val AWAY = 12.0
+        /** 耳机的声音占到这么多，正式量时就够清楚；八成五是杂音的六倍 */
+        const val CLEAR = 0.85
+        const val STILL_CLEAR = 0.75
+        const val GLIMPSED = 0.6
+        const val NEWEST = 0.4
 
-        /** 连着这么多次，约八分之一秒 */
+        /** 连着这么多次不够清楚，约八分之一秒，才算离开 */
         const val LEFT = 3
 
-        /** 比最响时小不到这么多，才值得停下来 */
-        const val CLOSE = 6.0
-        const val NEARLY = 4.0
+        /** 停住约四分之三秒就算找到；这期间响度不能差这么多分贝，从孔上滑过去时差得比这多 */
+        const val HOLD = 18
+        const val STEADY = 5.0
 
-        /** 贴准时少说也比周围大这么多 */
-        const val CLEAR = 20.0
+        /** 停了四分之一秒，就请用户别动 */
+        const val SETTLED = 6
 
-        /** 停住约半秒，中间响度不能差这么多分贝 */
-        const val HOLD = 12
-        const val STEADY = 3.0
+        /** 比最响的地方小这么多，先请用户绕回去；还是停着不走，两秒以后也算 */
+        const val CLOSE = 8.0
+        const val LONG_HOLD = 47
 
-        /** 一开始还不知道贴准了有多响，先当作要比现在高这么多 */
-        const val USUAL_RANGE = 24.0
+        /** 比最响的地方小这么多，离开好几厘米了，停多久都不算 */
+        const val FAR = 16.0
+
+        /** 听得到却不够清楚，一秒半以后提示左右挪一挪 */
+        const val WEAK = 35
+
+        /** 比最响时小这么多分贝，圆环就空了；刚好够清楚时圆环差一点满 */
+        const val RANGE = 24.0
+        const val FULL = 0.6
+
+        /** 已经请用户停下来了，走过了头又回来也一样 */
+        val Arrived = setOf(CalibrationHint.HOLD, CalibrationHint.BACK)
     }
 }
 
@@ -140,49 +144,54 @@ internal class MicrophoneFinder(
     private val deck: CalibrationDeck, private val analysis: CoroutineDispatcher, private val tell: (CalibrationHint) -> Unit, private val near: (Float) -> Unit
 ) {
     private val trail = MicrophoneTrail()
-
-    /** 每次经过最响时有多响，写进日志 */
-    fun describe(): String = trail.describe()
+    private var loudness = Loudness.USUAL
 
     /** 听没听到耳机的声音 */
     private var heard = false
 
-    /** 听见过以后，一共听了几次，其中几次被周围的声音盖住了 */
-    private var listened = 0
-    private var covered = 0
+    /** 听不清的时候，周围最安静有多少分贝 */
+    private var quiet = Double.MAX_VALUE
 
     /** 贴上来的是右耳机 */
     private var wrong = false
 
+    /** 上一次听清楚或者调响以后，又听了几次 */
+    private var idle = 0
+
+    /** 最后听得有多清楚，写进日志 */
+    fun describe(): String = "at ${loudness.volume} ${trail.describe()}"
+
     /** 找到了返回空 */
     suspend fun run(): CalibrationProblem? {
-        var loudness = Loudness.QUIET
         trail.clear()
+        loudness = Loudness.USUAL
         heard = false
         wrong = false
-        listened = 0
-        covered = 0
+        quiet = Double.MAX_VALUE
+        idle = 0
         near(0f)
         tell(CalibrationHint.LOOP)
         repeat(MOST_PLAYS) {
-            if (play(loudness)) return null
-            trail.restart()
-            val louder = loudness.next()
-            // 还能再响一点就先放响一点，盖过周围的声音
-            if (covered > listened / 2 && (louder == null || !trail.faint)) return CalibrationProblem.TOO_NOISY
-            if (louder == null && !heard) return CalibrationProblem.TOO_QUIET
-            if (trail.faint && louder != null) {
-                loudness = louder
-                trail.clear()
+            when (play()) {
+                true -> return null
+                false -> return problem()
+                null -> trail.restart()
             }
         }
-        return if (wrong) CalibrationProblem.WRONG_SIDE else CalibrationProblem.NOT_FOUND
+        return problem()
     }
 
-    /** 放到找着了为止；没听到声音，或者一直很轻的，提早结束好换响一档 */
-    private suspend fun play(loudness: Loudness): Boolean = coroutineScope {
+    private fun problem(): CalibrationProblem = when {
+        wrong -> CalibrationProblem.WRONG_SIDE
+        quiet in NOISY..<Double.MAX_VALUE -> CalibrationProblem.TOO_NOISY
+        !heard -> CalibrationProblem.TOO_QUIET
+        else -> CalibrationProblem.NOT_FOUND
+    }
+
+    /** 找到了是真，再找下去也没有用是假，录满了还要接着找是空 */
+    private suspend fun play(): Boolean? = coroutineScope {
         val live = LiveRecording(FloatArray(CalibrationSweep.RATE * SECONDS))
-        val end = CompletableDeferred<Boolean>()
+        val end = CompletableDeferred<Boolean?>()
         val playing = launch { deck.play(FindingScore(), loudness.volume, live) }
         val listening = launch(analysis) { end.complete(listen(live)) }
         end.await().also {
@@ -191,40 +200,64 @@ internal class MicrophoneFinder(
         }
     }
 
-    private suspend fun listen(live: LiveRecording): Boolean {
+    private suspend fun listen(live: LiveRecording): Boolean? {
         live.recorded.first { live.start >= 0 && it >= live.start }
         for (until in live.start + FindingEar.NEEDED..live.samples.size step HOP) {
             live.recorded.first { it >= until }
-            val now = FindingEar.hear(live.samples, until)
-            heard = heard || now.heard
-            if (heard) listened++
-            if (heard && !now.heard) covered++
-            val waited = until - live.start
-            val hint = trail.add(now)
-            if (trail.faint && (trail.passed || waited > (if (heard) PATIENT else GIVE_UP))) return false
-            // 另一只耳机也许正放在手机旁边，所以绕回来停住时才分左右
-            if (hint in Returned) wrong = FindingEar.isRight(live.samples, until)
-            near(trail.near)
-            tell(if (wrong) CalibrationHint.WRONG_SIDE else if (!heard && waited > SILENT) CalibrationHint.NOT_HEARD else hint)
-            if (hint == CalibrationHint.FOUND && !wrong) return true
+            if (hear(live.samples, until)) return true
+            if (!keepGoing()) return false
         }
-        return false
+        return null
+    }
+
+    /** 听一次，找到了是真 */
+    private fun hear(samples: FloatArray, until: Int): Boolean {
+        val now = FindingEar.hear(samples, until)
+        val before = heard to wrong
+        heard = heard || now.heard
+        val hint = trail.add(now)
+        if (!trail.clear) quiet = minOf(quiet, now.noise)
+        // 另一只耳机也许正放在手机旁边，所以停住时才分左右
+        if (hint in Settled) wrong = FindingEar.isRight(samples, until)
+        // 刚出声、刚换对耳机时，也从头数
+        if (trail.clear && !wrong || before != heard to wrong) idle = 0 else idle++
+        near(trail.near)
+        tell(if (wrong) CalibrationHint.WRONG_SIDE else if (!heard && idle > SILENT) CalibrationHint.NOT_HEARD else hint)
+        return hint == CalibrationHint.FOUND && !wrong
+    }
+
+    /** 一直听不清楚就边放边调响，不用停下来；已经最响了，再等一阵才放弃 */
+    private fun keepGoing(): Boolean {
+        val louder = loudness.next()
+        if (louder == null || wrong) return idle < if (heard) GIVE_UP else ASLEEP
+        if (idle >= if (heard) PATIENT else ASLEEP) {
+            loudness = louder
+            trail.patient = true
+            deck.turnUp(louder.volume)
+            idle = 0
+        }
+        return true
     }
 
     private companion object {
         /** 一秒听二十几次，跟得上手 */
         const val HOP = FindingSound.PERIOD / 2
+        private const val SECOND = CalibrationSweep.RATE / HOP
 
-        /** 放一次最多这么久，够慢慢绕两三圈；没找着就接着再放 */
-        const val SECONDS = 30
-        const val MOST_PLAYS = 5
+        /** 放一次最多这么久；没找着就接着再放 */
+        const val SECONDS = 60
+        const val MOST_PLAYS = 2
 
-        /** 有的耳机醒过来要三四秒；再等一会儿还没声音，才换响一档 */
-        const val SILENT = CalibrationSweep.RATE * 4
-        const val GIVE_UP = CalibrationSweep.RATE * 6
+        /** 听得到却不够清楚，这么久以后调响一档 */
+        const val PATIENT = SECOND * 5 / 2
 
-        /** 听得到但很轻，也许耳机还没拿过来 */
-        const val PATIENT = CalibrationSweep.RATE * 12
-        val Returned = setOf(CalibrationHint.HOLD, CalibrationHint.AGAIN, CalibrationHint.FOUND)
+        /** 有的耳机醒过来要三四秒；再等一会儿还没声音，才调响一档 */
+        const val SILENT = SECOND * 4
+        const val ASLEEP = SECOND * 6
+        const val GIVE_UP = SECOND * 20
+
+        /** 安静的房间实测是 -44 */
+        const val NOISY = -34.0
+        val Settled = setOf(CalibrationHint.HOLD, CalibrationHint.FOUND)
     }
 }

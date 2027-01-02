@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">別のスマホで測定されたものです</string>
     <string name="calibration_exported">書き出しました</string>
     <string name="calibration_find">マイクを探しています</string>
-    <string name="calibration_loop">左イヤホンの音が出る部分を、スマホの縁に沿ってゆっくり一周させてください</string>
+    <string name="calibration_loop">左イヤホンの音が出る部分をマイクに当ててください。場所が分からなければ、縁に沿ってゆっくり一周させてください</string>
     <string name="calibration_back">少し戻してください</string>
     <string name="calibration_back_text">さっき大きく聞こえた場所があります</string>
     <string name="calibration_hold">そこで止めてください</string>
     <string name="calibration_hold_text">ここです。動かさないでください</string>
-    <string name="calibration_touch_again">もう一度当ててください</string>
-    <string name="calibration_touch_again_text">いったん離して、また当ててください</string>
+    <string name="calibration_closer">もう少し近くに</string>
+    <string name="calibration_closer_text">左右に動かしながら近づけて、いちばん大きく聞こえる所で止めてください</string>
     <string name="calibration_found">見つかりました</string>
     <string name="calibration_not_found">マイクが見つかりません</string>
     <string name="calibration_listening_text">イヤホンをマイクに当てたまま静かに</string>

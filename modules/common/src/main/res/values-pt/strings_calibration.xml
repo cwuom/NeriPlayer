@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">Foi medido em outro telefone</string>
     <string name="calibration_exported">Exportado</string>
     <string name="calibration_find">Encontre o microfone</string>
-    <string name="calibration_loop">Deslize devagar a saída de som do fone esquerdo pela borda do telefone</string>
+    <string name="calibration_loop">Encoste a saída de som do fone esquerdo no microfone ou deslize devagar pela borda para encontrá-lo</string>
     <string name="calibration_back">Volte um pouco</string>
     <string name="calibration_back_text">Há pouco estava mais alto</string>
     <string name="calibration_hold">Pare aí</string>
     <string name="calibration_hold_text">É aqui, não mexa</string>
-    <string name="calibration_touch_again">Encoste mais uma vez</string>
-    <string name="calibration_touch_again_text">Afaste o fone e encoste de novo</string>
+    <string name="calibration_closer">Um pouco mais perto</string>
+    <string name="calibration_closer_text">Mova para a esquerda e para a direita, aproxime e pare onde o som for mais forte</string>
     <string name="calibration_found">Encontrado</string>
     <string name="calibration_not_found">Microfone não encontrado</string>
     <string name="calibration_listening_text">Mantenha o fone no microfone e fique em silêncio</string>

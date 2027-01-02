@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">Mesuré sur un autre téléphone</string>
     <string name="calibration_exported">Exporté</string>
     <string name="calibration_find">Trouver le micro</string>
-    <string name="calibration_loop">Faites glisser lentement la sortie de l\'écouteur gauche le long du bord du téléphone</string>
+    <string name="calibration_loop">Appliquez la sortie de l\'écouteur gauche contre le micro, ou faites-la glisser lentement le long du bord pour le trouver</string>
     <string name="calibration_back">Revenez un peu en arrière</string>
     <string name="calibration_back_text">C\'était plus fort il y a un instant</string>
     <string name="calibration_hold">Restez là</string>
     <string name="calibration_hold_text">C\'est ici, ne bougez plus</string>
-    <string name="calibration_touch_again">Encore une fois</string>
-    <string name="calibration_touch_again_text">Éloignez l\'écouteur, puis reposez-le</string>
+    <string name="calibration_closer">Un peu plus près</string>
+    <string name="calibration_closer_text">Déplacez-le à gauche et à droite, rapprochez-le et arrêtez-vous là où le son est le plus fort</string>
     <string name="calibration_found">Trouvé</string>
     <string name="calibration_not_found">Micro introuvable</string>
     <string name="calibration_listening_text">Gardez l\'écouteur contre le micro et restez silencieux</string>

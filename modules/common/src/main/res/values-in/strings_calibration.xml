@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">Diukur di ponsel lain</string>
     <string name="calibration_exported">Diekspor</string>
     <string name="calibration_find">Cari mikrofon</string>
-    <string name="calibration_loop">Geser lubang suara earbud kiri perlahan mengelilingi tepi ponsel</string>
+    <string name="calibration_loop">Tempelkan lubang suara earbud kiri ke mikrofon, atau geser perlahan di sepanjang tepi untuk menemukannya</string>
     <string name="calibration_back">Mundur sedikit</string>
     <string name="calibration_back_text">Tadi ada bagian yang lebih keras</string>
     <string name="calibration_hold">Tahan di situ</string>
     <string name="calibration_hold_text">Tepat di sini, jangan bergerak</string>
-    <string name="calibration_touch_again">Tempelkan sekali lagi</string>
-    <string name="calibration_touch_again_text">Angkat earbud, lalu tempelkan lagi</string>
+    <string name="calibration_closer">Sedikit lebih dekat</string>
+    <string name="calibration_closer_text">Geser ke kiri dan kanan, dekatkan, lalu berhenti di titik paling keras</string>
     <string name="calibration_found">Ketemu</string>
     <string name="calibration_not_found">Mikrofon tidak ditemukan</string>
     <string name="calibration_listening_text">Tahan earbud di mikrofon dan tetap tenang</string>

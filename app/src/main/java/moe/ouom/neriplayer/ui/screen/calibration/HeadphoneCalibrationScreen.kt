@@ -100,14 +100,14 @@ private fun EndHaptic(phase: CalibrationPhase, failed: Boolean) {
     }
 }
 
-/** 找麦克风时手机拿在手里，不看屏幕也知道该停还是该再贴一次 */
+/** 找麦克风时眼睛不一定看着屏幕，手上也知道该停下来了 */
 @Composable
 private fun FoundHaptic(progress: StateFlow<CalibrationProgress>) {
     val context = LocalContext.current
     LaunchedEffect(progress) {
         progress.map { it.hint }.distinctUntilChanged().drop(1).collect { hint ->
             when (hint) {
-                CalibrationHint.AGAIN -> context.performHapticFeedback(HapticFeedbackEffect.Click)
+                CalibrationHint.HOLD -> context.performHapticFeedback(HapticFeedbackEffect.Click)
                 CalibrationHint.FOUND -> context.performHapticFeedback(HapticFeedbackEffect.Confirm)
                 else -> Unit
             }

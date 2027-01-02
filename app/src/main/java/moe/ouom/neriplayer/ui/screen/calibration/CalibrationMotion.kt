@@ -91,7 +91,7 @@ internal class CalibrationMotion {
 }
 
 /** 画面在演什么 */
-internal enum class CalibrationAct { SHOW, LOOP, BACK, STAY, AGAIN, FOUND, LISTEN, REVEAL }
+internal enum class CalibrationAct { SHOW, LOOP, NUDGE, BACK, STAY, AGAIN, FOUND, LISTEN, REVEAL }
 
 internal fun actOf(phase: CalibrationPhase, progress: CalibrationProgress): CalibrationAct = when {
     phase == CalibrationPhase.READY -> CalibrationAct.SHOW
@@ -101,7 +101,8 @@ internal fun actOf(phase: CalibrationPhase, progress: CalibrationProgress): Cali
         CalibrationHint.LOOP -> CalibrationAct.LOOP
         CalibrationHint.BACK -> CalibrationAct.BACK
         CalibrationHint.HOLD -> CalibrationAct.STAY
-        CalibrationHint.AGAIN, CalibrationHint.WRONG_SIDE -> CalibrationAct.AGAIN
+        CalibrationHint.CLOSER -> CalibrationAct.NUDGE
+        CalibrationHint.WRONG_SIDE -> CalibrationAct.AGAIN
         CalibrationHint.FOUND -> CalibrationAct.FOUND
         CalibrationHint.TRYING, CalibrationHint.NOT_HEARD, CalibrationHint.ONE_CHANNEL -> CalibrationAct.LISTEN
     }
@@ -131,6 +132,7 @@ internal fun rememberCalibrationMotion(
         when (act) {
             CalibrationAct.SHOW -> motion.show()
             CalibrationAct.LOOP -> motion.loop()
+            CalibrationAct.NUDGE -> motion.nudge()
             CalibrationAct.BACK -> motion.comeBack()
             CalibrationAct.STAY -> motion.stay()
             CalibrationAct.AGAIN -> motion.touchAgain()
@@ -156,6 +158,7 @@ private const val DOCKED_MS = 1_800L
 /** 演示时从一头滑到另一头要多久，真的绕也差不多这么慢 */
 private const val SLIDE_MS = 3_000
 private const val FAR = 0.94f
+private const val NUDGE = 0.16f
 
 /** 一遍一遍地演示。每遍之间让出一帧，界面测试就知道它不会停，不用等 */
 private suspend inline fun forever(round: () -> Unit) {
@@ -224,6 +227,19 @@ private suspend fun CalibrationMotion.comeBack() = coroutineScope {
         delay(500)
         edge.animateTo(away, tween(700, easing = NeriMotion.SmoothInOut))
         away = -away
+    }
+}
+
+/** 往左、往右各挪一点，再凑近 */
+private suspend fun CalibrationMotion.nudge() = coroutineScope {
+    launch { quieten() }
+    if (still()) return@coroutineScope snapOn()
+    launch { sliding.animateTo(1f, NeriMotion.smooth()) }
+    forever {
+        dock.animateTo(0.8f, NeriMotion.smooth())
+        for (aside in listOf(-NUDGE, NUDGE, 0f)) edge.animateTo(aside, tween(520, easing = NeriMotion.SmoothInOut))
+        dock.animateTo(1f, NeriMotion.spring(dampingRatio = 0.66f, stiffness = 150f))
+        delay(700)
     }
 }
 

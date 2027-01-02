@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">這是用別的手機量的，無法使用</string>
     <string name="calibration_exported">已匯出</string>
     <string name="calibration_find">尋找麥克風</string>
-    <string name="calibration_loop">讓左耳機的出聲口貼著手機邊緣慢慢繞一圈</string>
+    <string name="calibration_loop">左耳機的出聲口貼住麥克風，找不準就沿著邊緣慢慢繞一圈</string>
     <string name="calibration_back">往回一點</string>
     <string name="calibration_back_text">剛才有一處很響，繞回去</string>
     <string name="calibration_hold">停在這裡</string>
     <string name="calibration_hold_text">就是這裡，別動</string>
-    <string name="calibration_touch_again">再貼一次</string>
-    <string name="calibration_touch_again_text">拿開，再貼回來</string>
+    <string name="calibration_closer">再近一點</string>
+    <string name="calibration_closer_text">往左往右挪一挪，再貼近一點，停在最響的地方</string>
     <string name="calibration_found">找到了</string>
     <string name="calibration_not_found">沒找到麥克風</string>
     <string name="calibration_listening_text">耳機貼好麥克風，保持安靜</string>

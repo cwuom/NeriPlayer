@@ -24,6 +24,7 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
     private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     /** 校准最后一次把音量设成了多少，没设过是负数 */
+    @Volatile
     private var steady = -1
 
     /** 上一次放到一半就停了 */
@@ -35,8 +36,7 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
 
     override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) = withContext(dispatcher) {
         val layout = if (sound.spatial) AudioFormat.CHANNEL_OUT_5POINT1 else AudioFormat.CHANNEL_OUT_STEREO
-        steady = (manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * volume).roundToInt()
-        setVolume(steady)
+        turnUp(volume)
         val input = open { microphone() }
         try {
             val output = open { headphones(attributes(sound.spatial), layout, sound.width) }
@@ -48,6 +48,11 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
         } finally {
             input.release()
         }
+    }
+
+    override fun turnUp(volume: Float) {
+        steady = (manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * volume).roundToInt()
+        setVolume(steady)
     }
 
     private suspend fun run(input: AudioRecord, output: AudioTrack, sound: LiveSound, into: LiveRecording) {

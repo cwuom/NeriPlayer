@@ -227,7 +227,7 @@ private val CalibrationHint.title: Int
         CalibrationHint.LOOP -> CoreCommonR.string.calibration_find
         CalibrationHint.BACK -> CoreCommonR.string.calibration_back
         CalibrationHint.HOLD -> CoreCommonR.string.calibration_hold
-        CalibrationHint.AGAIN -> CoreCommonR.string.calibration_touch_again
+        CalibrationHint.CLOSER -> CoreCommonR.string.calibration_closer
         CalibrationHint.FOUND -> CoreCommonR.string.calibration_found
         CalibrationHint.TRYING -> CoreCommonR.string.calibration_trying
         CalibrationHint.NOT_HEARD -> CoreCommonR.string.calibration_not_heard
@@ -240,7 +240,7 @@ private val CalibrationHint.advice: Int
         CalibrationHint.LOOP -> CoreCommonR.string.calibration_loop
         CalibrationHint.BACK -> CoreCommonR.string.calibration_back_text
         CalibrationHint.HOLD, CalibrationHint.FOUND -> CoreCommonR.string.calibration_hold_text
-        CalibrationHint.AGAIN -> CoreCommonR.string.calibration_touch_again_text
+        CalibrationHint.CLOSER -> CoreCommonR.string.calibration_closer_text
         CalibrationHint.TRYING -> CoreCommonR.string.calibration_listening_text
         CalibrationHint.NOT_HEARD -> CoreCommonR.string.calibration_place
         CalibrationHint.WRONG_SIDE -> CoreCommonR.string.calibration_wrong_side_text

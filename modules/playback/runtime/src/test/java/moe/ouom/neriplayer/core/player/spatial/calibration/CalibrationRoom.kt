@@ -58,6 +58,7 @@ internal class CalibrationRoom(
 ) : CalibrationDeck {
     private val random = Random(1)
     private var played = 0
+    private var volume = 0f
 
     /** 每次放的时候音量开到几成、放了哪几段 */
     val asked = mutableListOf<Pair<Float, List<CalibrationStep>>>()
@@ -72,7 +73,13 @@ internal class CalibrationRoom(
 
     override suspend fun hold(block: suspend () -> Unit) = block()
 
+    override fun turnUp(volume: Float) {
+        this.volume = volume
+        searched += volume
+    }
+
     override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) {
+        this.volume = volume
         val score = sound as? CalibrationScore
         val air = Air(sound, if (score == null) asked.size else asked.size + 1)
         if (score != null) asked += volume to score.steps else if (sound is FindingScore) searched += volume else tried += volume
@@ -86,7 +93,7 @@ internal class CalibrationRoom(
             for (i in at until until) {
                 val seconds = i.toDouble() / CalibrationSweep.RATE
                 val near = if (sound is FindingScore) reach(hand(seconds)).also { searchedFor = seconds } else 1.0
-                into.samples[i] += (gain(volume) * near * air.heardAt(i - into.start)).toFloat()
+                into.samples[i] += (gain(this.volume) * near * air.heardAt(i - into.start)).toFloat()
             }
             score?.steps?.indices?.filter { played + it in knocks }?.forEach { index ->
                 val knock = into.begins + index * CalibrationSweep.SLOT + CalibrationSweep.LENGTH * 3 / 5

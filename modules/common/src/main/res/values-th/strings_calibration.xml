@@ -49,13 +49,13 @@
     <string name="calibration_import_other_phone">ไฟล์นี้วัดจากโทรศัพท์เครื่องอื่น</string>
     <string name="calibration_exported">ส่งออกแล้ว</string>
     <string name="calibration_find">หาไมโครโฟน</string>
-    <string name="calibration_loop">เลื่อนช่องเสียงของหูฟังข้างซ้ายไปตามขอบโทรศัพท์ช้า ๆ ให้ครบรอบ</string>
+    <string name="calibration_loop">แนบช่องเสียงของหูฟังข้างซ้ายกับไมโครโฟน ถ้าหาไม่เจอให้เลื่อนช้า ๆ ไปตามขอบ</string>
     <string name="calibration_back">ย้อนกลับไปเล็กน้อย</string>
     <string name="calibration_back_text">เมื่อครู่มีจุดที่ดังกว่านี้</string>
     <string name="calibration_hold">หยุดตรงนั้น</string>
     <string name="calibration_hold_text">ตรงนี้เลย อย่าขยับ</string>
-    <string name="calibration_touch_again">แนบอีกครั้ง</string>
-    <string name="calibration_touch_again_text">ยกหูฟังออก แล้วแนบกลับเข้าไป</string>
+    <string name="calibration_closer">ใกล้อีกนิด</string>
+    <string name="calibration_closer_text">ขยับซ้ายขวา แนบให้ชิดขึ้น แล้วหยุดตรงที่ดังที่สุด</string>
     <string name="calibration_found">เจอแล้ว</string>
     <string name="calibration_not_found">ไม่พบไมโครโฟน</string>
     <string name="calibration_listening_text">แนบหูฟังไว้กับไมโครโฟนและอยู่เงียบ ๆ</string>

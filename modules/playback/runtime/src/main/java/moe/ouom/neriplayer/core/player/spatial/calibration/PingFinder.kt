@@ -24,7 +24,7 @@ internal class PingFinder(ping: FloatArray) {
     /** 听 [from] 开始的一截；凑够接连的两声就知道第 0 帧在哪里 */
     private fun listen(live: LiveRecording, from: Int): Int? {
         val (place, clear) = ears.find(live.samples, from, STRETCH)
-        if (clear < TryOutRound.HEARD) return null
+        if (clear < HEARD) return null
         add(Heard(place, clear))
         return origin()?.takeIf { it >= live.start }
     }
@@ -54,6 +54,9 @@ internal class PingFinder(ping: FloatArray) {
         private const val STRETCH = CalibrationSweep.RATE / 4
         private const val SAME = CalibrationSweep.RATE / 10
         private const val ECHO = 15.0
+
+        /** 比试音时低：要接连两声、隔得也对才算，不怕碰巧响了一下 */
+        private const val HEARD = 8.0
 
         /** 最后一声放完，再等最慢的耳机几秒 */
         val SEARCH = CalibrationPings.placeOf(CalibrationPings.COUNT) + CalibrationSweep.RATE * 2
