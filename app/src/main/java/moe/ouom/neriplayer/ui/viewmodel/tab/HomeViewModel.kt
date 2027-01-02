@@ -978,9 +978,7 @@ class HomeViewModel @JvmOverloads constructor(
             requestGeneration = loadGeneration,
             activeGeneration = radarPlaylistLoadGeneration,
             requestRadarCacheContext = requestRadarCacheContext,
-            activeRadarCacheContext = neteaseRadarCacheContext(
-                repo.getAccountsOnce().firstOrNull { it.isPrimary }?.cookies ?: emptyMap()
-            )
+            activeRadarCacheContext = neteaseRadarCacheContext(repo.getCookiesOnce())
         )
     }
 

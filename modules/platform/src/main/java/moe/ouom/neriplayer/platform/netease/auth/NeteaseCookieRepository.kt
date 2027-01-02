@@ -371,23 +371,38 @@ class NeteaseCookieRepository(private val context: Context) {
             val duplicate = userId?.let { id ->
                 current.firstOrNull { it.accountId != accountId && it.userId == id }
             }
-            var activeId = _activeAccountIdFlow.value
+            val activeId = _activeAccountIdFlow.value
             val accounts = if (duplicate != null) {
-                val mergedTarget = updatedTarget.copy(
-                    nickname = updatedTarget.nickname ?: duplicate.nickname,
-                    avatarUrl = updatedTarget.avatarUrl ?: duplicate.avatarUrl,
-                    isPrimary = updatedTarget.isPrimary || duplicate.isPrimary
-                )
+                // 保留当前正在使用的账号；都不是当前账号时保留较新的登录，避免迟到的旧资料请求把新登录覆盖掉
+                val keepTarget = when {
+                    activeId == accountId -> true
+                    activeId == duplicate.accountId -> false
+                    else -> updatedTarget.savedAt >= duplicate.savedAt
+                }
+                val survivor = if (keepTarget) {
+                    updatedTarget.copy(
+                        nickname = updatedTarget.nickname ?: duplicate.nickname,
+                        avatarUrl = updatedTarget.avatarUrl ?: duplicate.avatarUrl,
+                        isPrimary = updatedTarget.isPrimary || duplicate.isPrimary
+                    )
+                } else {
+                    duplicate.copy(
+                        userId = duplicate.userId ?: updatedTarget.userId,
+                        nickname = duplicate.nickname ?: updatedTarget.nickname,
+                        avatarUrl = duplicate.avatarUrl ?: updatedTarget.avatarUrl,
+                        isPrimary = duplicate.isPrimary || updatedTarget.isPrimary
+                    )
+                }
+                val removedId = if (keepTarget) duplicate.accountId else accountId
                 val remaining = current.mapNotNull { account ->
                     when (account.accountId) {
-                        accountId -> mergedTarget
-                        duplicate.accountId -> null
+                        removedId -> null
+                        survivor.accountId -> survivor
                         else -> account
                     }
                 }
                 val primaryId = remaining.firstOrNull { it.isPrimary }?.accountId
                     ?: remaining.firstOrNull()?.accountId
-                if (activeId == duplicate.accountId) activeId = accountId
                 remaining.map { it.copy(isPrimary = it.accountId == primaryId) }
             } else {
                 current.map { if (it.accountId == accountId) updatedTarget else it }
