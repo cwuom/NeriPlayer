@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -36,6 +37,7 @@ private const val DockHandoverProgress = 0.5f
 
 /** 键盘等展开走完大半再升起，两段动画不抢同一批帧 */
 private val PlaylistSearchKeyboardDelay = 120.milliseconds
+private const val SearchFocusAttempts = 60
 
 /**
  * 歌单搜索框的展开进度，以及它待在头部还是吸在顶栏下面
@@ -175,10 +177,16 @@ internal fun PlaylistSearchFocusEffects(
         val scrolledToHeader = reveal.open()
         if (!autoKeyboard) return@LaunchedEffect
         if (!scrolledToHeader) delay(PlaylistSearchKeyboardDelay)
-        // 等待期间用户可能已经进了多选
-        if (!searching) return@LaunchedEffect
-        focusRequester.requestFocus()
-        keyboard?.show()
+        // 页面卡顿时输入框会比等待时间更晚放好，逐帧重试到它拿到焦点；期间用户可能已经进了多选
+        repeat(SearchFocusAttempts) {
+            if (!searching) return@LaunchedEffect
+            if (currentInputFocused()) {
+                keyboard?.show()
+                return@LaunchedEffect
+            }
+            focusRequester.requestFocus()
+            withFrameNanos { }
+        }
     }
     LaunchedEffect(reveal, showSearch, selectionMode) {
         if (!shouldShowPlaylistSearch(showSearch, selectionMode)) return@LaunchedEffect
