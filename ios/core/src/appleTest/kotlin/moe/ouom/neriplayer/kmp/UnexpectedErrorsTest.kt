@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.kmp.app.surviveUnexpectedErrors
 
@@ -23,6 +24,11 @@ class UnexpectedErrorsTest {
     @AfterTest
     fun putBack() {
         setUnhandledExceptionHook(null)
+        try {
+            runTest {}
+        } catch (_: IllegalStateException) {
+            // 前面有别的测试用过 runTest 时，这里故意抛的异常会算到下一个 runTest 头上，先在这里领走
+        }
     }
 
     @Test
