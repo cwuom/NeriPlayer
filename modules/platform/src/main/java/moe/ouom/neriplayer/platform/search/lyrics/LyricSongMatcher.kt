@@ -3,14 +3,9 @@ package moe.ouom.neriplayer.platform.search.lyrics
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
 import moe.ouom.neriplayer.lyrics.search.findLyricExcerpt
-import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
-import moe.ouom.neriplayer.platform.completion.readVideoTitle
 import moe.ouom.neriplayer.platform.netease.insight.NeteaseTrackInsightSource
-import moe.ouom.neriplayer.platform.playlistimport.match.compact
-import moe.ouom.neriplayer.platform.playlistimport.match.importArtistSimilarity
-import moe.ouom.neriplayer.platform.playlistimport.match.importTitleCore
-import moe.ouom.neriplayer.platform.playlistimport.match.importTitleWithoutNotes
-import moe.ouom.neriplayer.platform.playlistimport.match.splitImportArtists
+import moe.ouom.neriplayer.platform.search.names.LibrarySongName
+import moe.ouom.neriplayer.platform.search.names.PlatformSongName
 
 /**
  * [sameSong] 为 false 时只有歌名对得上，可能是另一个版本，也可能碰巧同名；[excerpt] 为空表示它的歌词没有核对过。
@@ -49,22 +44,19 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
     }
 
     private fun matchByName(song: SongItem, known: Target?, hasOtherLyrics: Boolean): LyricSongMatch? {
-        val names = listOfNotNull(song.name, song.customName, song.originalName).distinct()
-        val keys = names.map(::compactKey)
-        val near = targetsNamedIn(keys)
-        val same = near.find { !hasOtherLyrics && it.isSameSong(song, names, keys) } ?: known
+        val name = LibrarySongName(song)
+        val near = targets.filter { it.platform.mayBe(name) }
+        val same = near.find { !hasOtherLyrics && it.platform.isSameSong(name) } ?: known
         return when {
             same != null -> LyricSongMatch(excerpt = null, sameSong = true, proven = isProven(same))
-            shareTitle(near, names) -> LyricSongMatch(excerpt = null, sameSong = false)
+            shareTitle(near, name) -> LyricSongMatch(excerpt = null, sameSong = false)
             else -> null
         }
     }
 
     /** 平台没给歌词的编号，看它在平台上的歌名和歌手是不是一首证明过的歌；本机的文件可能没写歌手 */
     private fun isProven(target: Target): Boolean =
-        target.excerpt != null || confirmed.any { it.titleKey == target.titleKey && it.hasArtist(target.candidate.artist) }
-
-    private fun targetsNamedIn(keys: List<String>): List<Target> = targets.filter { target -> keys.any(target::isNamedIn) }
+        target.excerpt != null || confirmed.any { it.titleKey == target.titleKey && it.platform.isBy(target.candidate.artist) }
 
     /**
      * 平台也会给出只是用词相近的歌。哪个平台都证明不了时，看排在前面的几首；
@@ -77,40 +69,13 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
     }
 
     private class Target(val candidate: LyricSongCandidate, val excerpt: LyricExcerpt?) {
-        val titleKey = compactKey(importTitleCore(candidate.title))
-
-        /** [importTitleCore] 把「演唱会」「现场」写成 live，没有经过它的歌名要用原来的写法比 */
-        private val spellings = setOf(titleKey, compactKey(importTitleWithoutNotes(candidate.title))).filter { it.isNotEmpty() }
-        private val artistKeys = splitImportArtists(candidate.artist).map(::compactKey).filter { it.length >= 2 }
-
-        /** 先筛一遍用的便宜比较，对上了也不一定是这首 */
-        fun isNamedIn(nameKey: String): Boolean = spellings.any { it in nameKey }
-
-        fun hasTitle(names: List<String>): Boolean = names.any { compactKey(importTitleCore(it)) == titleKey }
-
-        fun isSameSong(song: SongItem, names: List<String>, keys: List<String>): Boolean =
-            hasTitle(names) && isBySinger(song) || isVideoOf(names, keys)
-
-        private fun isBySinger(song: SongItem): Boolean =
-            listOfNotNull(song.artist, song.customArtist, song.originalArtist).any(::hasArtist)
-
-        fun hasArtist(artist: String): Boolean = artist.isNotBlank() && importArtistSimilarity(candidate.artist, artist) >= ARTIST_MATCH
-
-        /** 视频标题里同时写着歌名和歌手。歌名要占一段的大半，「晴天娃娃」不是「晴天」，长标题里的 me 也不是那首 ME! */
-        private fun isVideoOf(names: List<String>, keys: List<String>): Boolean {
-            if (titleKey.length < 2 || keys.none { name -> artistKeys.any { it in name } }) return false
-            return names.any { name ->
-                val video = readVideoTitle(name, uploader = "")
-                video.names(candidate.title) && video.mostlyIs(importTitleCore(candidate.title).compact()) &&
-                    splitImportArtists(candidate.artist).any(video::mentionsSinger)
-            }
-        }
+        val platform = PlatformSongName(candidate.title, candidate.artist)
+        val titleKey: String get() = platform.titleKey
     }
 
     private companion object {
         const val UNPROVEN_LIMIT = 10
         const val UNCHECKED_LIMIT = 3
-        const val ARTIST_MATCH = 0.75
 
         fun targetsOf(candidates: List<LyricSongCandidate>, key: String): List<Target> =
             candidates.map { Target(it, findLyricExcerpt(it.lines, key)) }.filter { it.titleKey.isNotEmpty() }
@@ -118,12 +83,9 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
         fun otherLyricsIn(found: List<Target>): Set<Long?> = found
             .filter { it.excerpt == null && it.candidate.lines.isNotEmpty() }.mapNotNullTo(HashSet()) { it.candidate.neteaseId }
 
-        fun shareTitle(near: List<Target>, names: List<String>): Boolean = near.any { it.excerpt != null && it.hasTitle(names) }
+        fun shareTitle(near: List<Target>, name: LibrarySongName): Boolean = near.any { it.excerpt != null && it.platform.hasTitleOf(name) }
 
         fun byNeteaseId(targets: List<Target>): Map<Long, Target> =
             targets.mapNotNull { target -> target.candidate.neteaseId?.let { it to target } }.toMap()
     }
 }
-
-/** [importTitleCore] 把 & 写成 and，没有经过它的名字也要一样，否则 Rock & Roll 对不上自己 */
-private fun compactKey(text: String): String = lyricSearchKey(text.replace("&", " and ").replace("＆", " and ")).replace(" ", "")

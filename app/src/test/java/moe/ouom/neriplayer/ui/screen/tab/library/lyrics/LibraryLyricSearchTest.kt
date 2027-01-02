@@ -138,15 +138,24 @@ class LibraryLyricSearchTest {
     }
 
     @Test
-    fun `nothing is sent when offline or when the words are too common`() = runTest {
+    fun `nothing is sent when offline`() = runTest {
         start("纸船漂过", online = false)
-        advanceUntilIdle()
-        start("纸船")
         advanceUntilIdle()
 
         assertEquals(emptyList<String>(), asked)
         assertEquals(LyricSearchStep.DONE, search.view.step)
         assertTrue(search.view.foundNothing)
+    }
+
+    @Test
+    fun `two characters can be a translated title and are looked up too`() = runTest {
+        answer = OnlineLyricResult(listOf(hit(1L, "Paper Boat").copy(otherName = "纸船")))
+
+        start("纸船")
+        advanceUntilIdle()
+
+        assertEquals(listOf("纸船"), asked)
+        assertEquals(listOf("Paper Boat"), names())
     }
 
     @Test
