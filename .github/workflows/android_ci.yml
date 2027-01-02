@@ -82,7 +82,10 @@ jobs:
           node-version: 22
 
       - name: Test automation scripts
+        env:
+          PYTHONPATH: ${{ runner.temp }}/python
         run: |
+          python3 -m pip install --quiet --only-binary :all: --target "$RUNNER_TEMP/python" --requirement .github/scripts/requirements.txt
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
           python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
           python3 -B -m unittest discover -s docs/mod/tools -p 'test_*.py'
@@ -390,11 +393,15 @@ jobs:
       - name: Compare page pictures with the default branch
         id: compare
         continue-on-error: true
+        env:
+          PYTHONPATH: ${{ runner.temp }}/python
         run: |
-          cp .github/scripts/page_pictures.py "$RUNNER_TEMP/page_pictures.py"
+          python3 -m pip install --quiet --only-binary :all: --target "$RUNNER_TEMP/python" --requirement .github/scripts/requirements.txt
+          cp .github/scripts/page_pictures.py .github/scripts/page_picture_crops.py "$RUNNER_TEMP"
           base="$(git rev-parse HEAD^1)"
           echo "BASE_SHA=$base" >> "$GITHUB_ENV"
-          BASE_SHA="$base" python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" --output "$RUNNER_TEMP/report"
+          BASE_SHA="$base" python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" \
+            --output "$RUNNER_TEMP/report" --comment "$RUNNER_TEMP/comment"
 
       # 主线连续合并时，起点那次的检查会被取消，没留下图片。拿更旧的比会把别人的改动算进来，所以现画一份
       - name: Go back to where the change starts
@@ -447,11 +454,12 @@ jobs:
         continue-on-error: true
         env:
           DRAWN: ${{ steps.draw.outcome }}
+          PYTHONPATH: ${{ runner.temp }}/python
         run: |
           # 中途失败会只留下一部分图，缺的那些会被当成新页面，不如退回更旧的那份并写明
           [ "$DRAWN" = success ] || rm -rf app/build/outputs/page-pictures
           python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" \
-            --drawn-base app/build/outputs/page-pictures --output "$RUNNER_TEMP/report"
+            --drawn-base app/build/outputs/page-pictures --output "$RUNNER_TEMP/report" --comment "$RUNNER_TEMP/comment"
 
       # 不压缩，登录后点开就能看
       - name: Upload changed page pictures
@@ -461,6 +469,16 @@ jobs:
           path: ${{ runner.temp }}/report/page-pictures-changes.html
           archive: false
           if-no-files-found: ignore
+
+      # 这里跑的是 PR 的代码，不给写权限；发评论的是主线上的 page_picture_comments.yml
+      - name: Hand over what the comment shows
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-pictures-comment
+          path: ${{ runner.temp }}/comment/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # 和单元测试分开跑：两边的失败都能看到，也缩短最慢的一项
   gradle-lint:

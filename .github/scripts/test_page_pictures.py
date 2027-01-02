@@ -7,6 +7,8 @@ import tempfile
 import unittest
 import zipfile
 
+from PIL import Image
+
 
 SCRIPT = Path(__file__).with_name("page_pictures.py")
 spec = importlib.util.spec_from_file_location("page_pictures", SCRIPT)
@@ -47,7 +49,7 @@ class PagePicturesTest(unittest.TestCase):
         for name, content in pages.items():
             (self.after / f"{name}.png").write_bytes(content)
 
-    def run_main(self, artifacts=(), before=None, drawn=None):
+    def run_main(self, artifacts=(), before=None, drawn=None, more=()):
         calls = []
 
         def api(path):
@@ -60,7 +62,7 @@ class PagePicturesTest(unittest.TestCase):
             "GITHUB_REPOSITORY": "owner/app", "DEFAULT_BRANCH": "master", "BASE_SHA": f"{4:040}",
             "GITHUB_STEP_SUMMARY": str(self.summary), "GITHUB_OUTPUT": str(self.step_output),
         }
-        arguments = ["--after", str(self.after), "--output", str(self.output)]
+        arguments = ["--after", str(self.after), "--output", str(self.output), *more]
         if drawn is not None:
             folder = self.root / "drawn"
             folder.mkdir()
@@ -144,6 +146,22 @@ class PagePicturesTest(unittest.TestCase):
         self.assertIn("may come from someone else", text)
         self.assertIn("**Changed:** `home`", text)
         self.assertFalse(self.step_output.exists())
+
+    def test_hands_over_what_the_comment_shows(self):
+        def picture(color):
+            output = io.BytesIO()
+            Image.new("RGB", (600, 400), color).save(output, "PNG")
+            return output.getvalue()
+
+        (self.root / "comment").mkdir()
+        self.draw(home=picture("white"), fresh=picture("white"), same=picture("white"), close=picture("white"))
+        before = {"home.png": picture("black"), "same.png": picture("white"), "close.png": picture("#fefefe"), "old.png": picture("red")}
+        self.run_main([artifact(4)], before, more=["--comment", str(self.root / "comment")])
+        result = json.loads((self.root / "comment" / "pages.json").read_text(encoding="utf-8"))
+        self.assertEqual((f"{4:040}", True), (result["commit"], result["exact"]))
+        self.assertEqual(
+            [("home", "Changed"), ("fresh", "New"), ("old", "Gone")], [(page["name"], page["kind"]) for page in result["pages"]])
+        self.assertEqual(["fresh.png", "home.png"], sorted(path.name for path in (self.root / "comment").glob("*.png")))
 
     def test_only_tests_that_save_pages_run_for_the_older_commit(self):
         sources = self.root / "tests" / "ui"
