@@ -53,7 +53,7 @@ final class LocalLibrary {
     /// 把选中的文件或文件夹拷进文稿目录，再扫描一次，返回新增数量和这次选中的歌。
     /// `arePicked` 表示是选择器拷到临时目录的，进了文稿目录就不用再留。一起选的歌词跟着同名的歌走
     func importFiles(_ picked: [URL], arePicked: Bool = false) async throws -> (added: Int, songs: [Song]) {
-        let target = root.appending(path: "Music", directoryHint: .isDirectory), urls = picked.filter { $0.pathExtension.lowercased() != "lrc" }
+        let target = root.appending(path: "Music", directoryHint: .isDirectory), urls = picked.filter { !LocalScanner.isLyric($0) }
         importing = (0, urls.count)
         defer { importing = nil }
         var paths: [String] = []
@@ -347,9 +347,8 @@ nonisolated enum LocalScanner {
                 try manager.createDirectory(at: parent, withIntermediateDirectories: true)
                 var neighbors: Neighbors?
                 for file in files {
-                    let lyric = file.deletingPathExtension().appendingPathExtension("lrc")
                     do {
-                        let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent, beside: &neighbors)
+                        let name = try place(file, lyric: lyric(beside: file), in: parent, beside: &neighbors)
                         placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
                     } catch { failure = failure ?? error }
                 }
@@ -359,6 +358,16 @@ nonisolated enum LocalScanner {
         }
         if let error = coordinationError ?? failure { throw error }
         return placed
+    }
+
+    /// 文件夹的名字也可能以 .lrc 结尾，里面的歌照样要导入
+    static func isLyric(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "lrc" && (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
+    }
+
+    /// 要导入的歌旁边的歌词。真机上的文件名分大小写，从别处来的常写成 .LRC，拷进来以后都叫 .lrc
+    private static func lyric(beside song: URL) -> URL? {
+        ["lrc", "LRC", "Lrc"].map { song.deletingPathExtension().appendingPathExtension($0) }.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// 内容一样当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。

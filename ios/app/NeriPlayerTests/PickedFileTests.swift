@@ -43,8 +43,21 @@ struct PickedFileTests {
         PickedFile.discard(first[0])
         #expect(try String(contentsOf: first[1], encoding: .utf8) == "first")
         PickedFile.discard(first[1])
-        #expect(!manager.fileExists(atPath: first[1].deletingLastPathComponent().path))
-        #expect(!manager.fileExists(atPath: second[0].deletingLastPathComponent().path))
+        #expect((first + second).allSatisfy { !manager.fileExists(atPath: $0.path) })
+    }
+
+    /// 上次没删完的清掉，旁边的文件和这次选的都要留着
+    @Test func onlyLeftoversOfEarlierRunsAreCleared() throws {
+        let scratch = Scratch(), manager = FileManager.default, picked = scratch.folder.appending(path: "picked", directoryHint: .isDirectory)
+        let old = picked.appending(path: "old/Disc 1", directoryHint: .isDirectory), neighbor = scratch.folder.appending(path: "picked.mp3")
+        try manager.createDirectory(at: old, withIntermediateDirectories: true)
+        for file in [old.appending(path: "a.mp3"), neighbor] { try Data("a".utf8).write(to: file) }
+        #expect(PickedFile.emptied(picked) == picked && !manager.fileExists(atPath: picked.path))
+        #expect(try String(contentsOf: neighbor, encoding: .utf8) == "a")
+        let mine = PickedFile.claim([neighbor]), later = PickedFile.claim([])
+        defer { mine.forEach(PickedFile.discard) }
+        #expect(later.isEmpty)
+        #expect(try String(contentsOf: mine[0], encoding: .utf8) == "a")
     }
 
     @Test func filesOutsideStay() throws {

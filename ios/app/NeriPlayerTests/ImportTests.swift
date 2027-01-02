@@ -314,12 +314,16 @@ struct ImportTests {
         await #expect(throws: CocoaError.self) { try await local.importFiles([locked], arePicked: true) }
         #expect(!manager.fileExists(atPath: locked.path))
         // 歌词和歌一起选，要跟着同名的那首走
-        let loose = try album("散的", ["f.lrc": "sung", "g.lrc": "nobody"]), song = loose.appending(path: "f.wav")
-        try sound(1500).write(to: song)
-        let picked = PickedFile.claim([loose.appending(path: "f.lrc"), loose.appending(path: "g.lrc"), song])
-        #expect(try await local.importFiles(picked, arePicked: true).added == 1)
-        #expect(read("Music/f.lrc") == "sung" && read("Music/g.lrc") == nil)
-        #expect(!manager.fileExists(atPath: picked[0].deletingLastPathComponent().path))
+        let loose = try album("散的", ["f.lrc": "sung", "g.lrc": "nobody", "h.LRC": "loud"])
+        for (index, name) in ["f.wav", "h.wav"].enumerated() { try sound(1500 + index).write(to: loose.appending(path: name)) }
+        // 名字像歌词的文件夹不是歌词
+        let odd = try album("唱片.lrc", [:])
+        try sound(1700).write(to: odd.appending(path: "i.wav"))
+        let picked = PickedFile.claim(["f.lrc", "g.lrc", "h.LRC", "f.wav", "h.wav"].map { loose.appending(path: $0) } + [odd])
+        #expect(try await local.importFiles(picked, arePicked: true).added == 3)
+        #expect(read("Music/f.lrc") == "sung" && read("Music/g.lrc") == nil && read("Music/h.lrc") == "loud")
+        #expect(manager.fileExists(atPath: library.appending(path: "Music/唱片.lrc/i.wav").path))
+        #expect(picked.allSatisfy { !manager.fileExists(atPath: $0.path) })
         let opened = try album("别处", [:]).appending(path: "e.wav")
         try sound(1400).write(to: opened)
         #expect(try await local.importFiles([opened]).added == 1)
