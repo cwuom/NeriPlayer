@@ -26,13 +26,12 @@ internal class MixedPlaybackFocusLease(
     /** 在主线程调用；申请排在播放器随后的指令前面，出声时已经占住焦点 */
     fun beforePlaybackStart() {
         if (!canHold()) return
-        val ownSounds = if (port.isPlaying()) port.playerSoundCount() else 0
-        port.runInPlayerOrder { if (canHold()) take(ownSounds) }
+        beforePlaybackStart(if (port.isPlaying()) port.playerSoundCount() else 0, port::runInPlayerOrder)
     }
 
-    /** 一起听房间用的是另一个播放器，它起播前先停下了自己的声音；在主线程调用 */
-    fun beforeRoomPlaybackStart() {
-        if (canHold()) take(ownSounds = 0)
+    /** 一起听房间用的是另一个播放器，由它给出自己的声音数和指令顺序 */
+    fun beforePlaybackStart(ownSounds: Int, inPlayerOrder: (() -> Unit) -> Unit) {
+        if (canHold()) inPlayerOrder { if (canHold()) take(ownSounds) }
     }
 
     /** 关掉同时播放后马上交还，不然播放器或 USB 独占随后申请焦点时，会被当成别的应用开始播放 */
@@ -62,7 +61,12 @@ internal class MixedPlaybackFocusLease(
         val lease = Lease()
         if (!held.compareAndSet(null, lease)) return
         val granted = manager.requestAudioFocus(lease.request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        if (!granted) held.compareAndSet(lease, null)
+        if (!granted) {
+            held.compareAndSet(lease, null)
+        } else if (held.get() !== lease) {
+            // 申请途中主线程已经交还，那时系统里还没有这份申请
+            manager.abandonAudioFocusRequest(lease.request)
+        }
         NPLogger.i(TAG, "asked for focus, granted=$granted")
     }
 

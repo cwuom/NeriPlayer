@@ -26,6 +26,8 @@ internal object LanPlaybackBinding {
     var command: ((String, ListenTogetherTrack?, Double) -> Unit)? = null
         set(value) { field = value; mutableActive.value = value != null }
     var interruptAudio: ((String) -> Unit)? = null
+    /** 房间播放器跟着“允许与其他应用同时播放”换焦点策略，不用退房重进 */
+    var followFocusSetting: (() -> Unit)? = null
     var stopped: (() -> Unit)? = null
     var hostTrackEnded: ((ListenTogetherTrack?, Boolean) -> Unit)? = null
     var isHost: () -> Boolean = { false }
@@ -135,7 +137,7 @@ internal object LanPlaybackBinding {
 
     private fun pauseRoomForEmptyQueue(): Boolean = route("PAUSE", PlaybackCommandSource.LOCAL, null, 0.0)
 
-    fun clear() { LanLocalIdentity.clear(); LanSharedPresentationStore.clear(); LanPlayerQueueBinding.clear(); externalAudio = false; interruptAudio = null; command = null; stopped = null; hostTrackEnded = null; isHost = { false }; queueOffers.clear(); guestPlayback = null }
+    fun clear() { LanLocalIdentity.clear(); LanSharedPresentationStore.clear(); LanPlayerQueueBinding.clear(); externalAudio = false; interruptAudio = null; followFocusSetting = null; command = null; stopped = null; hostTrackEnded = null; isHost = { false }; queueOffers.clear(); guestPlayback = null }
 }
 
 private fun String.lanDisplayText(): String {

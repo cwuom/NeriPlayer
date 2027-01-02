@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.audio.focus
 
 import android.app.Application
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +17,7 @@ import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.test.core.app.ApplicationProvider
 import moe.ouom.neriplayer.core.player.MixedPlaybackNotice
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.PlayerManagerLanHostPort
 import moe.ouom.neriplayer.core.player.policy.command.PlaybackStartPlan
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
@@ -30,6 +32,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -225,14 +231,52 @@ class HuaweiMixedPlaybackFocusTest {
 
     @Test
     fun `a nearby room gets the focus and asks again after it was lost for good`() = withPlayer("HUAWEI") {
-        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+        val startRoom = { PlayerManagerLanHostPort.holdFocusForMixedPlayback(ownSounds = 0) { it() } }
+        startRoom()
         val first = checkNotNull(audio.lastAudioFocusRequest)
-        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+        startRoom()
         assertSame(first, audio.lastAudioFocusRequest)
 
         otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS)
-        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+        startRoom()
         assertNotSame(first, audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `a nearby room is told when mixed playback is switched`() = withPlayer("HUAWEI") {
+        val seen = mutableListOf<Boolean>()
+        LanPlaybackBinding.followFocusSetting = { seen += PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled }
+        try {
+            setMixed(false)
+            setMixed(true)
+        } finally {
+            LanPlaybackBinding.clear()
+        }
+        assertEquals(listOf(false, true), seen)
+    }
+
+    @Test
+    fun `focus given back while it is being asked for is not left behind`() {
+        ShadowBuild.setManufacturer("HUAWEI")
+        val port = mock(SystemMixedPlaybackPort::class.java)
+        `when`(port.allowsMixedPlayback()).thenReturn(true)
+        val manager = mock(AudioManager::class.java)
+        val lease = MixedPlaybackFocusLease(port, { manager }, {})
+        val registered = mutableSetOf<Any>()
+        `when`(manager.requestAudioFocus(any(AudioFocusRequest::class.java))).thenAnswer { call ->
+            lease.release()
+            registered += call.getArgument<Any>(0)
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+        `when`(manager.abandonAudioFocusRequest(any(AudioFocusRequest::class.java))).thenAnswer { call ->
+            registered -= call.getArgument<Any>(0)
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+
+        lease.beforePlaybackStart(ownSounds = 0) { it() }
+
+        verify(manager).requestAudioFocus(any(AudioFocusRequest::class.java))
+        assertEquals(emptySet<Any>(), registered)
     }
 
     private fun startAudibly(player: ExoPlayer) {

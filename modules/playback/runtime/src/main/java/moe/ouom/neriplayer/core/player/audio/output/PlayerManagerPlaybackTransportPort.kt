@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -116,6 +117,7 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
         val mixedPlaybackFocus = PlayerManager.runtimeSession.mixedPlaybackFocus
         // USB 独占时关掉同时播放，播放器的属性不会变，要赶在下面返回之前交还
         mixedPlaybackFocus.releaseUnlessAllowed()
+        LanPlaybackBinding.followFocusSetting?.invoke()
         // 重建输出时也会走到这里；属性没变还重设，ExoPlayer 会重新申请焦点，把让给别的应用的声音抢回来
         if (!PlayerManager.engine.recordAudioFocusHandling(handleFocus)) return
         // USB 独占自己持有焦点，切换输出时不能把自己挤掉

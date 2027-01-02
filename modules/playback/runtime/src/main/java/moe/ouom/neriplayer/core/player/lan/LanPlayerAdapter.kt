@@ -87,7 +87,7 @@ internal interface LanPlayerHost {
     fun ensureInitialized()
     fun isPlayerInitialized(): Boolean
     fun pauseLocalPlaybackForRoom()
-    fun holdFocusForMixedPlayback()
+    fun holdFocusForMixedPlayback(ownSounds: Int, inPlayerOrder: (() -> Unit) -> Unit)
     fun stopLocalPlayback()
     fun clearLocalMediaItems()
     fun stopProgressUpdates()
@@ -649,7 +649,8 @@ class LanPlayerAdapter internal constructor(
             presentation::update, ::updateAudioFormat, { LanPlaybackBinding.ended() }, { audioFailure("SOURCE") },
             { audioFailure("AUDIO_SUSPENDED") }, { preparationError = "AUDIO_NOT_SEEKABLE" },
             onRefilled = playbackRefilled, resumeUnseekableLocally = hosting(),
-            beforeStart = playerHost::holdFocusForMixedPlayback)
+            holdFocus = playerHost::holdFocusForMixedPlayback)
+        LanPlaybackBinding.followFocusSetting = { engine?.setHandlesAudioFocus(!playerHost.allowMixedPlaybackEnabled) }
         ntp = LanNtpEstimator()
         LanPlaybackBinding.command = onCommand
         LanPlaybackBinding.stopped = onStop

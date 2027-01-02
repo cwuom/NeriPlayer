@@ -62,7 +62,7 @@ internal class LanMedia3AudioEngine(
     private val onSeekUnavailable: () -> Unit = {},
     private val onRefilled: ((String) -> Unit)? = null,
     private val resumeUnseekableLocally: Boolean = false,
-    private val beforeStart: () -> Unit = {},
+    private val holdFocus: (ownSounds: Int, inPlayerOrder: (() -> Unit) -> Unit) -> Unit = { _, _ -> },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -77,6 +77,7 @@ internal class LanMedia3AudioEngine(
         .setLoadControl(buildLanAudioLoadControl())
         .setAudioAttributes(AudioAttributes.DEFAULT, handleAudioFocus)
         .build()
+    private var handlesAudioFocus = handleAudioFocus
     private var generation = 0L
     private var preparing = false
     private var nudgeJob: Job? = null
@@ -633,8 +634,21 @@ internal class LanMedia3AudioEngine(
     }
 
     private fun startPlayer() {
-        beforeStart()
+        holdMixedPlaybackFocus()
         player.play()
+    }
+
+    /** 播放器自己管焦点时不能再替它申请，否则会把自己挤掉，被当成房间中断 */
+    private fun holdMixedPlaybackFocus() {
+        if (handlesAudioFocus) return
+        holdFocus(if (player.isPlaying) 1 else 0) { request -> Handler(player.playbackLooper).post(request) }
+    }
+
+    fun setHandlesAudioFocus(handle: Boolean) {
+        if (handle == handlesAudioFocus) return
+        handlesAudioFocus = handle
+        player.setAudioAttributes(AudioAttributes.DEFAULT, handle)
+        if (player.playWhenReady) holdMixedPlaybackFocus()
     }
 
     fun release() {
