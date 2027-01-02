@@ -234,7 +234,9 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
         private const val HOOKS = "#hooks"
         private const val MAX_FIXES = 8
         private val OWNERS = listOf("neri.", "lx.")
-        private val WORD = Regex("""[a-z][a-z.]{2,}|\p{IsHan}{2,}""")
+
+        /** 汉字写成编码范围，Android 9 的正则不认识 `\p{IsHan}`，一加载这个类就会崩溃 */
+        private val WORD = Regex("""[a-z][a-z.]{2,}|[\u3400-\u4dbf\u4e00-\u9fff]{2,}""")
         private const val FIRST_WIDE = 0x3000
         private const val COMMON = 4
         private const val MIN_SCORE = 3.0

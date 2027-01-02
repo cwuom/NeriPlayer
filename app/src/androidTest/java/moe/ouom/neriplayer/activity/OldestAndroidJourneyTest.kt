@@ -32,11 +32,14 @@ import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.PreviewThemePromptRepository
+import moe.ouom.neriplayer.mod.authoring.AssistantTask
+import moe.ouom.neriplayer.mod.createModAuthoring
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.grantRuntimePermissions
 import moe.ouom.neriplayer.testutil.playbackRuntimePermissions
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -77,6 +80,15 @@ class OldestAndroidJourneyTest {
             stopPlayback()
             tone.delete()
         }
+    }
+
+    /** 执行轨迹、编辑器和接口说明都要先打开说明书。电脑上的正则和旧系统自带的不一样，只有在这里才看得出来 */
+    @Test
+    fun theModManualOpensAndUnderstandsChinese() {
+        val authoring = createModAuthoring(context) { "zh" }
+        val found = authoring.manual().related("在歌曲菜单里加一项", limit = 8).map { it.name }
+        assertTrue(found.toString(), "neri.menu" in found)
+        assertTrue(authoring.prompt().build(AssistantTask("复制歌名和歌手"), authoring.example()).isNotBlank())
     }
 
     private fun skipFirstStartScreens() = runBlocking {
