@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailViewM
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListState
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerAlbumDetailViewModel
+import moe.ouom.neriplayer.ui.viewmodel.server.isSameCollection
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 
@@ -256,12 +257,14 @@ private fun rememberBigServer(album: ServerAlbum): BigCollectionSource {
     val vm: ServerAlbumDetailViewModel = viewModel()
     LaunchedEffect(vm, album) { vm.start(album) }
     val ui by vm.state.collectAsStateWithLifecycle()
-    val songs = ui.songs.takeIf { ui.album?.id == album.id }.orEmpty()
+    // 专辑和歌单各编各的号，号码相同也不是同一份
+    val current = ui.album?.isSameCollection(album) == true
+    val songs = if (current) ui.songs else emptyList()
     return BigCollectionSource(
         BigCollectionContent(
             songs = songs,
             coverUrl = album.coverUrl,
-            loading = ui.loading || ui.album?.id != album.id,
+            loading = ui.loading || !current,
             error = ui.error?.let { UiText.Resource(it) },
             total = maxOf(album.songCount, songs.size)
         ),

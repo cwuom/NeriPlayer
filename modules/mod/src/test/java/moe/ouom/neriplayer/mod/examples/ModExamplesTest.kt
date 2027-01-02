@@ -150,8 +150,11 @@ class ModExamplesTest {
         harness.waitFor("the hall") { nodes()["room"]?.mix == 0.18f && nodes()["speakers"]?.enabled == false }
         click(mod.id, "compare")
         harness.waitFor("the original sound") { nodes().values.none { it.enabled } }
+        // 示例发出提示就结束，不等它送到，所以点击回来时提示可能还在路上
+        harness.waitFor("the message about the original") { harness.services.calls.size == 1 }
         click(mod.id, "compare")
         harness.waitFor("the effects without the switch the user turned off") { nodes().values.map { it.enabled } == listOf(true, true, true, false) }
+        harness.waitFor("the message about the effects") { harness.services.calls.size == 2 }
         assertEquals(listOf("toast:夜间聆听:正在听原声", "toast:夜间聆听:正在听夜间效果"), harness.services.calls.toList())
         assertNoErrors(mod.id)
     }
