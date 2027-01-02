@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.insight.AppLocalInsightPort
 import moe.ouom.neriplayer.core.player.insight.AppTrackInsightPort
 import moe.ouom.neriplayer.core.player.insight.DownloadedInsightWorker
+import moe.ouom.neriplayer.core.player.prepare.AutoPrepareWorker
 import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.insight.TrackInsightObserver
 import moe.ouom.neriplayer.core.player.insight.TrackInsightOwner
@@ -160,7 +161,8 @@ internal object PlayerManagerLifecycleWiring {
         ),
         nowPlaying,
         { PlayerDependencies.repositories.settingsRepo },
-        { enabled -> DownloadedInsightWorker.schedule(engine.application, enabled) }
+        { enabled -> DownloadedInsightWorker.schedule(engine.application, enabled) },
+        { enabled -> AutoPrepareWorker.schedule(engine.application, enabled) }
     )
 
     fun createRelease(

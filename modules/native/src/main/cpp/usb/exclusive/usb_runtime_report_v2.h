@@ -80,6 +80,9 @@ struct UsbRuntimeReportV2Snapshot {
     std::string errorCode = "None";
 };
 
+/** 把传输失败时的错误文本归类为报告里的 errorCode */
+const char* usbTransportFailureCode(const std::string& lastError);
+
 bool buildUsbRuntimeReportV2Fields(
     const UsbRuntimeReportV2Snapshot& snapshot,
     std::string* output,

@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">미리보기: %1$s</string>
     <string name="settings_auto_download_favorites">즐겨찾기 자동 다운로드</string>
     <string name="settings_auto_download_favorites_desc">새로 추가한 즐겨찾기 곡을 Wi-Fi로 다운로드</string>
+    <string name="download_automatic_paused_space">남은 공간이 %1$d GB 미만이라 자동 다운로드를 멈췄습니다. 직접 받는 곡은 계속됩니다</string>
     <string name="settings_auto_download_favorites_existing_title">기존 곡 다운로드</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">아직 다운로드하지 않은 즐겨찾기가 %1$d곡 있습니다. Wi-Fi로 함께 다운로드할까요?</item>

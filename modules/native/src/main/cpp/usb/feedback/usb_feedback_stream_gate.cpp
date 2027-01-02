@@ -98,6 +98,10 @@ FeedbackMathStatus FeedbackStreamGate::onTick(int64_t nowNs) {
     return status;
 }
 
+void FeedbackStreamGate::addCorrection(int64_t correctionQ32) {
+    scheduler_.addCorrection(correctionQ32);
+}
+
 StreamGatePacket FeedbackStreamGate::next(bool playerPcmAvailable) {
     StreamGatePacket result;
     result.clockState = clock_.snapshot().state;

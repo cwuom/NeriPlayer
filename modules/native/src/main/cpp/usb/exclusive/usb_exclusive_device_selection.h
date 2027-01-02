@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "libusb/libusb.h"
+#include "usb/exclusive/usb_implicit_feedback_source.h"
 #include "usb/uac1/usb_uac1_format.h"
 #include "usb/uac2/usb_uac2_feedback_profile.h"
 #include "usb/uac2/usb_uac2_format.h"
@@ -23,11 +24,12 @@ struct StreamingAltSelection {
     uint8_t outEndpoint = 0;
     int endpointMaxPacketBytes = 0;
     int endpointInterval = 0;
-    bool explicitFeedbackEnabled = false;
+    bool feedbackSchedulerEnabled = false;
     uint8_t feedbackEndpoint = 0;
     int feedbackEndpointMaxPacketBytes = 0;
     int feedbackEndpointInterval = 0;
     neri::usb::uac2::Uac2FeedbackTimingProfile feedbackTimingProfile;
+    neri::usb::ImplicitFeedbackSource implicitFeedback;
     int score = std::numeric_limits<int>::min();
     int uacVersion = 0;
     struct Uac1Details {

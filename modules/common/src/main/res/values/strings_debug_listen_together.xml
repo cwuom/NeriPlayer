@@ -3,8 +3,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="listen_together_debug_probe">Probe</string>
     <string name="listen_together_debug_probe_result">Server probe: %1$s</string>
-    <string name="listen_together_debug_entry_desc">Inspect rooms, connections and messages</string>
-    <string name="listen_together_debug_desc">For testing rooms, connections and sync messages</string>
+    <string name="listen_together_debug_entry_desc">Protocol, rooms, WebSocket</string>
+    <string name="listen_together_debug_desc">Test rooms and sync data</string>
     <string name="listen_together_debug_probe_reachable">Server reachable</string>
     <string name="listen_together_debug_ws_unavailable">WebSocket unavailable</string>
     <string name="listen_together_debug_ping">Ping</string>

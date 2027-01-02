@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">곡 미리 처리</string>
+    <string name="song_prepare_progress">곡을 미리 처리하는 중 %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">절전 모드가 꺼지면 계속합니다</string>
+    <string name="song_prepare_hold_hot">휴대전화가 식으면 계속합니다</string>
+    <string name="song_prepare_title">미리 처리</string>
+    <string name="song_prepare_intro">지금 계산해 두고 재생할 때 바로 사용합니다. 결과만 저장하고 곡의 사본은 만들지 않습니다. 기기에 없는 곡은 가장 낮은 음질로 읽으며 모바일 데이터는 사용하지 않습니다.</string>
+    <string name="song_prepare_lyrics_desc">단어마다 노래에 맞춥니다</string>
+    <string name="song_prepare_mood">분위기와 후렴</string>
+    <string name="song_prepare_mood_desc">곡의 분위기와 후렴 위치를 찾습니다</string>
+    <string name="song_prepare_start">시작</string>
+    <string name="song_prepare_resume">계속</string>
+    <string name="song_prepare_clear">목록 비우기</string>
+    <string name="song_prepare_waiting_wifi">Wi-Fi 대기: %1$d곡</string>
+    <string name="song_prepare_failed">읽을 수 없음: %1$d곡</string>
+    <string name="song_prepare_limit">한 번에 앞의 %1$d곡까지만 추가됩니다</string>
+    <string name="song_prepare_partly_added">목록이 가득 차서 %1$d곡만 추가했습니다</string>
+    <string name="song_prepare_full">목록이 가득 찼습니다. 일부가 끝난 뒤 다시 시도하세요</string>
+    <string name="song_prepare_alignment_off">설정에서 단어별 가사가 꺼져 있습니다. 켜야 결과를 볼 수 있습니다.</string>
+    <string name="settings_auto_prepare">충전 중 자동으로 미리 처리</string>
+    <string name="settings_auto_prepare_desc">충전 중이고 Wi-Fi에 연결되어 있으면 최근 들은 곡, 즐겨찾기, 재생목록의 곡을 자동으로 처리합니다. 한 번에 다 하지 않고 매일 조금씩 합니다.</string>
+    <string name="settings_auto_prepare_nothing">먼저 단어별 가사, 후렴 또는 분위기 인식을 켜세요</string>
+    <string name="settings_auto_prepare_count">자동으로 처리됨: %1$d곡</string>
+    <string name="settings_card_ai_prepare_desc">가사와 분위기를 미리 계산해 재생할 때 바로 사용합니다</string>
+</resources>

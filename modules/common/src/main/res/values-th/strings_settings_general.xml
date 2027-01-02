@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">ตัวอย่าง: %1$s</string>
     <string name="settings_auto_download_favorites">ดาวน์โหลดเพลงโปรดอัตโนมัติ</string>
     <string name="settings_auto_download_favorites_desc">ดาวน์โหลดเพลงโปรดที่เพิ่มใหม่ผ่าน Wi-Fi</string>
+    <string name="download_automatic_paused_space">หยุดชั่วคราว: พื้นที่ว่างน้อยกว่า %1$d GB การดาวน์โหลดด้วยตนเองยังทำงานตามปกติ</string>
     <string name="settings_auto_download_favorites_existing_title">ดาวน์โหลดเพลงที่มีอยู่</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">ยังมีเพลงโปรด %1$d เพลงที่ยังไม่ได้ดาวน์โหลด ดาวน์โหลดผ่าน Wi-Fi ด้วยหรือไม่</item>

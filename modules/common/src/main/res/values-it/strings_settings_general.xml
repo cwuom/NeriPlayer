@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Anteprima: %1$s</string>
     <string name="settings_auto_download_favorites">Scarica i preferiti in automatico</string>
     <string name="settings_auto_download_favorites_desc">Scarica via Wi-Fi i preferiti appena aggiunti</string>
+    <string name="download_automatic_paused_space">In pausa: meno di %1$d GB liberi. I download manuali continuano.</string>
     <string name="settings_auto_download_favorites_existing_title">Scarica i brani esistenti</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d brano preferito non è ancora scaricato. Scaricarlo via Wi-Fi?</item>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Подготовка песен</string>
+    <string name="song_prepare_progress">Подготовка песен %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">Ждём отключения режима энергосбережения</string>
+    <string name="song_prepare_hold_hot">Ждём, пока телефон остынет</string>
+    <string name="song_prepare_title">Подготовить песни</string>
+    <string name="song_prepare_intro">Всё считается сейчас, чтобы было готово при воспроизведении. Сохраняются только результаты, а не копии песен. Песни, которых нет на устройстве, читаются в самом низком качестве и никогда через мобильную сеть.</string>
+    <string name="song_prepare_lyrics_desc">Подгоняет каждое слово под пение</string>
+    <string name="song_prepare_mood">Настроение и припев</string>
+    <string name="song_prepare_mood_desc">Находит настроение и припев</string>
+    <string name="song_prepare_start">Начать</string>
+    <string name="song_prepare_resume">Продолжить</string>
+    <string name="song_prepare_clear">Очистить список</string>
+    <string name="song_prepare_waiting_wifi">Ждут Wi-Fi: %1$d</string>
+    <string name="song_prepare_failed">Не удалось прочитать: %1$d</string>
+    <string name="song_prepare_limit">Добавляются только первые песни, не больше %1$d</string>
+    <string name="song_prepare_partly_added">Список заполнен. Добавлено песен: %1$d</string>
+    <string name="song_prepare_full">Список заполнен. Повторите, когда часть песен будет готова</string>
+    <string name="song_prepare_alignment_off">Пословный текст отключён в настройках. Включите его, чтобы увидеть результат.</string>
+    <string name="settings_auto_prepare">Готовить песни во время зарядки</string>
+    <string name="settings_auto_prepare_desc">При зарядке и подключении к Wi-Fi готовит недавно прослушанные песни, избранное и песни из плейлистов. Каждый день понемногу, а не всё сразу.</string>
+    <string name="settings_auto_prepare_nothing">Сначала включите пословный текст, припев или настроение</string>
+    <string name="settings_auto_prepare_count">Подготовлено автоматически: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Заранее рассчитывает текст и настроение, готово при воспроизведении</string>
+</resources>

@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.platform.lyrics.repository
 
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlLyrics
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouLyricsPayload
@@ -24,6 +26,7 @@ import moe.ouom.neriplayer.platform.search.api.NativeLyricSearchApi
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,6 +136,33 @@ class EditableLyricsMatcherSourceTest {
 
         assertTrue(matches.isEmpty())
         assertEquals(setOf("q-null", "q-blank", ""), detailIds.toSet())
+    }
+
+    @Test
+    fun `a search or a detail that could not be read is reported next to the empty result`() = runTest {
+        fun cloud(songs: List<SongSearchInfo>?, lyric: String?) = object : SearchApi {
+            override suspend fun search(keyword: String, page: Int): List<SongSearchInfo> = songs ?: throw IOException("offline")
+            override suspend fun getSongInfo(id: String): SongDetails = songDetails(id, lyric = lyric ?: throw IOException("offline"))
+        }
+        suspend fun hasFailed(api: SearchApi): Boolean = LoadFailure.attempt {
+            matcher(cloud = api).matchHighConfidenceLyricsForSource(request, EditableLyricMatchSource.CLOUD_MUSIC)
+        }.also { assertTrue(it.result.isEmpty()) }.hasFailed
+
+        assertTrue("search", hasFailed(cloud(songs = null, lyric = "")))
+        assertTrue("detail", hasFailed(cloud(songs = listOf(searchInfo("1")), lyric = null)))
+        assertFalse("no lyrics", hasFailed(cloud(songs = listOf(searchInfo("1")), lyric = "")))
+        assertFalse("no such song", hasFailed(cloud(songs = emptyList(), lyric = "")))
+    }
+
+    @Test
+    fun `a video whose lyrics could not be read is reported`() = runTest {
+        val video = YouTubeMusicSearchResult("yt1", "Signal", "Artist", "", "", "", "3:00", 180_000L, YouTubeMusicSearchResultType.Song)
+        `when`(youtube.search(anyString(), eq(5), eqValue(YouTubeMusicSearchFilter.Song))).thenReturn(listOf(video))
+        `when`(youtube.getLyrics("yt1")).thenAnswer { throw IOException("offline") }
+
+        val attempt = LoadFailure.attempt { matcher().matchHighConfidenceLyricsForSource(everySource, EditableLyricMatchSource.YOUTUBE_MUSIC) }
+
+        assertTrue(attempt.result.isEmpty() && attempt.hasFailed)
     }
 
     @Test
