@@ -70,6 +70,12 @@ class TextSearchTest {
         val songs = listOf(titled("1", "???"), titled("2", "晴天"), titled("3", "为什么?"))
         assertEquals(listOf("1"), songs.found("??"))
         assertEquals(listOf("1", "3"), songs.found("?"))
+        val everywhere = listOf(
+            titled("old", "Night"), titled("subtitle", "Day").copy(subtitle = "!?"), titled("singer", "Duet").copy(artists = listOf(ArtistRef("7", "P!nk"))),
+            titled("file", "未命名").copy(platform = Platform.LOCAL, relativePath = "现场/Help!.flac"), titled("none", "晴天")
+        )
+        val index = SongIndex(everywhere) { if (it.id == "old") it.copy(title = "Night!") else it }
+        assertEquals(listOf(0, 1, 2, 3), index.find("!"), "和打字时比对的是同样几处")
     }
 
     @Test
@@ -90,6 +96,15 @@ class TextSearchTest {
         assertEquals(listOf(1, 0), rankRows("歌词", rows))
         assertEquals(listOf(2), rankRows("equalizer", rows))
         assertEquals(emptyList(), rankRows("网络", rows))
+        assertEquals(listOf(0, 1, 2), rankRows(" ", rows))
+    }
+
+    /** 标点比不出像不像，不能因此把每一行都算上 */
+    @Test
+    fun rowsWithThatPunctuationAreFoundAsTyped() {
+        val rows = listOf(listOf("晴天", "周杰伦"), listOf("为什么?", "某人"), listOf("别问", "谁?"))
+        assertEquals(listOf(1, 2), rankRows(" ? ", rows))
+        assertEquals(emptyList(), rankRows("!", rows))
     }
 
     @Test

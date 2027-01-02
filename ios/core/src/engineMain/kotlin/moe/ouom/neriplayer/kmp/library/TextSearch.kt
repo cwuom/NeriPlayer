@@ -14,11 +14,11 @@ import moe.ouom.neriplayer.kmp.model.Song
  *
  * 平台编号不放进来：编号里什么数字字母都有，搜“19”会带出一大片不相干的歌，由 [SongIndex] 整个比对
  */
-internal fun Song.searchValues(original: Song = this): List<Any?> = buildList {
+internal fun Song.searchValues(original: Song = this): List<SearchTextMatcher.Value> = buildList {
     add(SearchTextMatcher.value(title, SongSearchBias.TITLE))
     add(SearchTextMatcher.value(subtitle, SongSearchBias.TITLE_VARIANT))
     add(SearchTextMatcher.value(artist, SongSearchBias.ARTIST))
-    add(SearchTextMatcher.value(artists.map { it.name }.filter { it != artist }, SongSearchBias.ARTIST))
+    for (singer in artists) if (singer.name != artist) add(SearchTextMatcher.value(singer.name, SongSearchBias.ARTIST))
     add(SearchTextMatcher.value(album, SongSearchBias.ALBUM))
     if (original.title != title) add(SearchTextMatcher.value(original.title, SongSearchBias.TITLE_VARIANT))
     if (original.artist != artist) add(SearchTextMatcher.value(original.artist, SongSearchBias.ARTIST_VARIANT))
@@ -28,27 +28,31 @@ internal fun Song.searchValues(original: Song = this): List<Any?> = buildList {
     }
 }
 
+/** 标点不参与比对，只打了标点时什么都算对得上，这时要按原样找。什么都没打不算，那是要看全部 */
+private fun String.isOnlyPunctuation(): Boolean = isNotBlank() && none(Char::isLetterOrDigit)
+
 /** 一张列表的搜索表：拼音只在建表时算一遍，之后每打一个字只是查表。列表换了就要重新建 */
 class SongIndex internal constructor(private val songs: List<Song>, original: (Song) -> Song) {
-    private val texts = SearchTextMatcher.index(songs.indices.toList()) { songs[it].searchValues(original(songs[it])) }
+    private val values = songs.map { it.searchValues(original(it)) }
+    private val texts = SearchTextMatcher.index(songs.indices.toList(), values::get)
 
     /** 找到的是第几首，越像的越靠前，一样像的不改先后 */
     @Throws(CancellationException::class)
     suspend fun find(query: String): List<Int> = withContext(Dispatchers.Default) { places(query.trim()) }
 
     private fun places(query: String): List<Int> {
-        // 标点不参与比对，只打了标点时所有歌都算对得上，这时按原样找
-        if (query.none(Char::isLetterOrDigit)) {
-            return songs.indices.filter { at -> songs[at].let { song -> listOf(song.title, song.artist, song.album).any { query in it } } }
-        }
+        if (query.isOnlyPunctuation()) return songs.indices.filter { at -> values[at].any { query in it.raw?.toString().orEmpty() } }
         val exact = songs.indices.filter { songs[it].id.equals(query, ignoreCase = true) }
         return (exact + texts.filterAndRank(query)).distinct()
     }
 }
 
 /** 设置项、名单这类不多的条目，每一行的几段文字越靠前越要紧。返回找到的是第几行，越像的越靠前 */
-fun rankRows(query: String, rows: List<List<String>>): List<Int> = SearchTextMatcher.filterAndRank(query, rows.indices.toList()) { row ->
-    rows[row].mapIndexed { place, text -> SearchTextMatcher.value(text, place * SongSearchBias.ARTIST) }
+fun rankRows(query: String, rows: List<List<String>>): List<Int> {
+    if (query.isOnlyPunctuation()) return rows.indices.filter { row -> rows[row].any { query.trim() in it } }
+    return SearchTextMatcher.filterAndRank(query, rows.indices.toList()) { row ->
+        rows[row].mapIndexed { place, text -> SearchTextMatcher.value(text, place * SongSearchBias.ARTIST) }
+    }
 }
 
 /** 只筛选、不改先后的列表用：空格隔开的每个词都要在某一段文字里，不分大小写和音调，中文也认全拼和首字母 */

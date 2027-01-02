@@ -194,7 +194,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var showsTitle = false
     @State private var showsDescription = false
     @State private var filter = ""
-    /// 找到的歌，越像的越靠前；没在找时为空。第一次的结果出来之前页面不动，按钮也就不会用在没筛过的歌上
+    /// 找到的歌，越像的越靠前；没在找时为空。第一次的结果出来之前页面不动
     @State private var found: Found?
     /// 搜索表和它是给哪一版列表建的。几千首要建好一会儿，所以每版只建一次，打字不会从头再来
     @State private var table: (listing: UUID, index: SongIndex)?
@@ -207,6 +207,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var located = Router.shared.locating
     /// 正在列表里找歌。键盘占去半屏，封面和歌名让开，找到的才看得见
     private var isFiltering: Bool { found != nil }
+    /// 打了字，第一次的结果还没出来。这时列着的是没筛过的歌，“全选”“全部下载”不能用在它们身上
+    private var isAwaitingResults: Bool { !words.isEmpty && !isFiltering }
     /// 筛选时从第几页开始往后找的
     @State private var searchedFrom: Int32 = 0
     @State private var order = SongOrder.original
@@ -277,6 +279,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private func find() async {
         let listing = listing
         guard !words.isEmpty, let table, table.listing == listing.id, let places = try? await table.index.find(query: words), !Task.isCancelled else { return }
+        // 等的时候列表换了，这些行号就对不上了，等新的搜索表建好会再找一遍
+        guard self.listing.id == listing.id else { return }
         let next = Found(listing: listing.id, lines: places.map { listing.lines[$0.intValue] })
         if isFiltering { found = next } else { withAnimation(Motion.gentle) { found = next } }
         addSung()
@@ -577,7 +581,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             if Actions.self != EmptyView.self, !isFiltering {
                 Menu { actions } label: { CircleGlyph(symbol: "ellipsis") }.buttonStyle(.borderless).accessibilityLabel("更多操作").padding(.top, 2)
             }
-        } else if !songs.isEmpty || isFiltering || emptyText != nil { playButtons(songs) }
+        } else if !songs.isEmpty || isFiltering || emptyText != nil { playButtons(songs).disabled(isAwaitingResults) }
     }
 
     @ViewBuilder
@@ -795,7 +799,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             // 筛选过的列表只选看得见的，藏起来的不能跟着被移除
             let shown = Set(shown.map(\.id))
             let isAll = !shown.isEmpty && shown.isSubset(of: selection)
-            Button(isAll ? "取消全选" : "全选") { if isAll { selection.subtract(shown) } else { selection.formUnion(shown) } }.disabled(shown.isEmpty)
+            Button(isAll ? "取消全选" : "全选") { if isAll { selection.subtract(shown) } else { selection.formUnion(shown) } }.disabled(shown.isEmpty || isAwaitingResults)
         }
         // 分栏时右边是搜索框，放那边会被收进“…”里
         ToolbarItem(placement: isSplit ? .topBarLeading : .topBarTrailing) { Button("完成") { stopSelecting() } }

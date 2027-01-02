@@ -101,6 +101,16 @@ struct LocalShelf: View {
         } catch { if !error.isCancellation { index = .failed(error.kind) } }
     }
 
+    /// 记下整理的是哪一版，正在搜的词才会在新的结果里重新找一遍
+    private func retry() {
+        app.perform {
+            let revision = app.libraryRevision
+            index = .ready(try await app.core.libraryIndex())
+            sort()
+            indexed = revision
+        }
+    }
+
     private func sort() {
         guard let value = index.value else { return }
         needsSorting = false
@@ -128,7 +138,7 @@ struct LocalShelf: View {
     private func placeholder(isEmpty: Bool, symbol: String) -> some View {
         switch index {
         case .loading: RowPlaceholder()
-        case .failed(let kind): FailureView(kind: kind) { app.perform { index = .ready(try await app.core.libraryIndex()); sort() } }.padding(.top, 30)
+        case .failed(let kind): FailureView(kind: kind, retry: retry).padding(.top, 30)
         case .ready:
             if isEmpty, filter.isEmpty {
                 ContentUnavailableView("媒体库还是空的", systemImage: symbol, description: Text("喜欢的歌、歌单里的歌、本地和下载的歌都会出现在这里")).padding(.top, 30)
@@ -300,7 +310,8 @@ private struct LocalPlaylists: View {
     @State private var found: [LocalPlaylist]?
     @State private var lyrics = LyricFinder()
 
-    private struct Search: Equatable { let words: String; let playlists: [LocalPlaylist]; let isOffline: Bool }
+    /// 里面的歌改了名时，歌单本身的数字可能都没变，所以也看曲库是哪一版
+    private struct Search: Equatable { let words: String; let playlists: [LocalPlaylist]; let revision: Int64; let isOffline: Bool }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -319,7 +330,7 @@ private struct LocalPlaylists: View {
             if let found { LyricShelfResults(finder: lyrics, hasPlaylists: !found.isEmpty) }
             if found?.isEmpty == true, lyrics.hasNothing(for: filter.trimmed) { ContentUnavailableView.search(text: filter).padding(.top, 30) }
         }
-        .task(id: Search(words: filter.trimmed, playlists: app.playlists, isOffline: app.isOffline)) { await find() }
+        .task(id: Search(words: filter.trimmed, playlists: app.playlists, revision: app.libraryRevision, isOffline: app.isOffline)) { await find() }
         .onDisappear { lyrics.pause() }
         .sheet(isPresented: $isManaging) { ManagePlaylistsSheet(playlists: app.playlists.filter { !$0.isSystem }) }
         .sheet(isPresented: $isImporting) { ImportSheet(app: app) }

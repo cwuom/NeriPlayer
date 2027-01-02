@@ -91,13 +91,16 @@ struct SongListTests {
     }
 
     private static func named(_ title: String, by artist: String) -> Song {
-        Song(platform: .netease, id: title, title: title, artist: artist, album: "", durationMs: 200_000, coverUrl: nil, artists: [], albumId: "1",
+        Song(platform: .netease, id: "\(title)-\(artist)", title: title, artist: artist, album: "", durationMs: 200_000, coverUrl: nil, artists: [], albumId: "1",
              partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
     }
 
-    /// 打拼音、首字母，或者漏了字母都找得到。搜着的时候列表变了，结果也要跟着变
+    /// 打拼音、首字母，或者漏了字母都找得到。搜着的时候列表变了，结果也要跟着变。
+    /// 没找到时也有一行提示，和找到一首一样多，所以每次都至少找两首
     @Test func aListIsSearchedByPinyinAndKeepsUpWithItsSongs() async throws {
-        let shelf = Shelf([Self.named("晴天", by: "周杰伦"), Self.named("Quiet", by: "某人"), Self.named("夜曲", by: "周杰伦")])
+        let shelf = Shelf([
+            ("晴天", "周杰伦"), ("晴天", "某人"), ("夜曲", "周杰伦"), ("夜的第七章", "周杰伦"), ("夜航", "某人"), ("Quiet", "某人"), ("Quietly", "某人")
+        ].map { Self.named($0, by: $1) })
         let (window, list) = try await show(ShelfPage(shelf: shelf))
         defer { close(window) }
         let top = if case .split = TrackListLayout(window.bounds.size, isPad: UIDevice.current.userInterfaceIdiom == .pad) { 0 } else { 1 }
@@ -105,15 +108,15 @@ struct SongListTests {
             for _ in 0..<60 where list.numberOfItems(inSection: 0) != songs + top { try await Task.sleep(for: .milliseconds(50)) }
             return list.numberOfItems(inSection: 0) == songs + top
         }
-        #expect(try await settles(at: 3))
-        for (text, count) in [("qingtian", 1), ("zjl", 2), ("zjl yq", 1), ("quet", 1), ("", 3), ("zhoujielun", 2)] {
+        #expect(try await settles(at: 7))
+        for (text, count) in [("qingtian", 2), ("zjl", 3), ("zjl ye", 2), ("ye", 3), ("quet", 2), ("", 7), ("zhoujielun", 3)] {
             try await search(text, in: window)
             #expect(try await settles(at: count + offers(text)), "\(text)")
         }
         shelf.songs.removeFirst()
-        #expect(try await settles(at: 1 + offers("zhoujielun")))
+        #expect(try await settles(at: 2 + offers("zhoujielun")))
         shelf.songs += [Self.named("彩虹", by: "周杰伦"), Self.named("稻香", by: "周杰伦")]
-        #expect(try await settles(at: 3 + offers("zhoujielun")))
+        #expect(try await settles(at: 4 + offers("zhoujielun")))
     }
 
     /// 搜的字够一句歌词时，结果后面有一行可以联网查找。没有网就没有这一行
