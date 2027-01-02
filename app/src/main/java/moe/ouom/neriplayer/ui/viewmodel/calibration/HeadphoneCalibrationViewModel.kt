@@ -190,17 +190,16 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
         session = asking
         listening = viewModelScope.launch {
             before?.join()
-            val asked = asking.run()
-            val kept = asked?.takeUnless { it.unsure }?.let { port.tune(profile, it.found) }
-            if (kept != null) fresh = null
-            mutableState.value = done(kept ?: profile).copy(tuned = if (asked?.unsure == true) TuningEnd.UNSURE else endOf(kept))
+            mutableState.value = finished(profile, asking.run())
         }
     }
 
-    private fun endOf(kept: HeadphoneProfile?): TuningEnd = when (kept?.tuned) {
-        null -> TuningEnd.STOPPED
-        EarTuning() -> TuningEnd.SAME
-        else -> TuningEnd.TUNED
+    /** 听准了才存；没听准、中途断了、存不下，都留着原来的 */
+    private suspend fun finished(profile: HeadphoneProfile, asked: TuningQuestions?): HeadphoneCalibrationState {
+        if (asked?.unsure == true) return done(profile).copy(tuned = TuningEnd.UNSURE)
+        val kept = asked?.let { port.tune(profile, it.found) } ?: return done(profile).copy(tuned = TuningEnd.STOPPED)
+        fresh = null
+        return done(kept).copy(tuned = if (kept.tuned == EarTuning()) TuningEnd.SAME else TuningEnd.TUNED)
     }
 
     /** 停下以后按钮还在淡出，这时碰到不能又开始 */

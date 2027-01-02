@@ -1,13 +1,11 @@
 package moe.ouom.neriplayer.core.player.spatial.tuning
 
-import java.util.Random
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.math.sqrt
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationSweep
-import moe.ouom.neriplayer.core.player.spatial.calibration.Spectrum
+import moe.ouom.neriplayer.core.player.spatial.calibration.softNoise
 import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
 
 /** 一段可以首尾相接、一直循环的声音，各声道交错着放 */
@@ -90,22 +88,14 @@ internal object TuningTone {
         }
     }
 
-    /** 每个八度一样响，平均响度是 1 */
+    /** 平均响度是 1 */
     private fun murmur(seed: Long): DoubleArray {
-        val random = Random(seed)
-        val spectrum = Spectrum(PERIOD)
-        for (bin in (LOW * PERIOD / CalibrationSweep.RATE).toInt()..(HIGH * PERIOD / CalibrationSweep.RATE).toInt()) {
-            val turn = 2 * PI * random.nextDouble()
-            val loud = 1 / sqrt(bin.toDouble())
-            spectrum.re[bin] = loud * cos(turn)
-            spectrum.im[bin] = loud * sin(turn)
-            spectrum.re[PERIOD - bin] = spectrum.re[bin]
-            spectrum.im[PERIOD - bin] = -spectrum.im[bin]
-        }
-        spectrum.transform(backwards = true)
-        val usual = sqrt(spectrum.re.sumOf { it * it } / PERIOD)
-        return DoubleArray(PERIOD) { spectrum.re[it] / usual }
+        val noise = softNoise(PERIOD, binAt(LOW)..binAt(HIGH), seed)
+        val usual = sqrt(noise.sumOf { it * it } / PERIOD)
+        return DoubleArray(PERIOD) { noise[it] / usual }
     }
+
+    private fun binAt(hertz: Double): Int = (hertz * PERIOD / CalibrationSweep.RATE).toInt()
 
     /** 这一组的两种声音，到耳边差不多响；渲染器用不了时为空 */
     fun loops(ears: List<Float>, pair: TuningPair, render: (stereo: FloatArray, ears: List<Float>) -> FloatArray?): Map<TuningSound, TuningLoop>? {
@@ -121,14 +111,18 @@ internal object TuningTone {
     }
 
     /** 耳朵对低音没那么敏感，低音多少差一点，不能让别的声音跟着忽大忽小，所以低音少算一些 */
-    private fun FloatArray.loudness(width: Int): Double = (0 until width).sumOf { channel ->
+    private fun FloatArray.loudness(width: Int): Double = (0 until width).sumOf { loudness(width, channel = it) }
+
+    private fun FloatArray.loudness(width: Int, channel: Int): Double {
         var low = 0.0
         var sum = 0.0
-        for (at in channel until size step width) {
+        var at = channel
+        while (at < size) {
             low += (this[at] - low) * DEEP
             sum += (this[at] - low).let { it * it }
+            at += width
         }
-        sum
+        return sum
     }
 
     private fun FloatArray.scaled(by: Double) = FloatArray(size) { (this[it] * by).toFloat() }

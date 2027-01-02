@@ -92,16 +92,23 @@ internal class MicrophoneTrail {
 
     private fun hint(): CalibrationHint {
         val below = best?.let { it - latest } ?: 0.0
-        val passed = below > if (told == CalibrationHint.BACK) CLOSE - STEADY / 2 else CLOSE
+        val passed = passed(below)
         return when {
-            below < FAR && held.size >= if (passed || patient) LONG_HOLD else HOLD -> CalibrationHint.FOUND
+            found(below, passed) -> CalibrationHint.FOUND
             passed -> CalibrationHint.BACK
-            held.size >= if (patient) LONG_HOLD / 2 else SETTLED -> CalibrationHint.HOLD
-            told in Arrived -> CalibrationHint.HOLD
+            arrived() -> CalibrationHint.HOLD
             weak >= WEAK || told == CalibrationHint.CLOSER -> CalibrationHint.CLOSER
             else -> CalibrationHint.LOOP
         }
     }
+
+    /** 刚才有一处响得多；已经请用户往回走了，要再近一点才算回到 */
+    private fun passed(below: Double): Boolean = below > if (told == CalibrationHint.BACK) CLOSE - STEADY / 2 else CLOSE
+
+    private fun found(below: Double, passed: Boolean): Boolean = below < FAR && held.size >= if (passed || patient) LONG_HOLD else HOLD
+
+    /** 停了一小会儿，或者已经请用户别动了 */
+    private fun arrived(): Boolean = told in Arrived || held.size >= if (patient) LONG_HOLD / 2 else SETTLED
 
     private companion object {
         /** 耳机的声音占到这么多，正式量时就够清楚；八成五是杂音的六倍 */
@@ -171,14 +178,13 @@ internal class MicrophoneFinder(
         idle = 0
         near(0f)
         tell(CalibrationHint.LOOP)
-        repeat(MOST_PLAYS) {
-            when (play()) {
-                true -> return null
-                false -> return problem()
-                null -> trail.restart()
-            }
-        }
-        return problem()
+        return if (play() ?: playAgain() == true) null else problem()
+    }
+
+    /** 录满了还没有结论，从头录，再找最后一次 */
+    private suspend fun playAgain(): Boolean? {
+        trail.restart()
+        return play()
     }
 
     private fun problem(): CalibrationProblem = when {
@@ -214,16 +220,26 @@ internal class MicrophoneFinder(
     private fun hear(samples: FloatArray, until: Int): Boolean {
         val now = FindingEar.hear(samples, until)
         val before = heard to wrong
-        heard = heard || now.heard
+        if (now.heard) heard = true
         val hint = trail.add(now)
         if (!trail.clear) quiet = minOf(quiet, now.noise)
         // 另一只耳机也许正放在手机旁边，所以停住时才分左右
         if (hint in Settled) wrong = FindingEar.isRight(samples, until)
-        // 刚出声、刚换对耳机时，也从头数
-        if (trail.clear && !wrong || before != heard to wrong) idle = 0 else idle++
+        count(changed = before != heard to wrong)
         near(trail.near)
-        tell(if (wrong) CalibrationHint.WRONG_SIDE else if (!heard && idle > SILENT) CalibrationHint.NOT_HEARD else hint)
+        tell(told(hint))
         return hint == CalibrationHint.FOUND && !wrong
+    }
+
+    /** 刚出声、刚换对耳机时，也从头数 */
+    private fun count(changed: Boolean) {
+        if (changed || trail.clear && !wrong) idle = 0 else idle++
+    }
+
+    private fun told(hint: CalibrationHint): CalibrationHint = when {
+        wrong -> CalibrationHint.WRONG_SIDE
+        !heard && idle > SILENT -> CalibrationHint.NOT_HEARD
+        else -> hint
     }
 
     /** 一直听不清楚才边放边调响，不用停下来；已经最响了，再等一阵才放弃 */
@@ -244,9 +260,8 @@ internal class MicrophoneFinder(
         const val HOP = FindingSound.PERIOD / 2
         private const val SECOND = CalibrationSweep.RATE / HOP
 
-        /** 放一次最多这么久；没找着就接着再放 */
+        /** 放一次最多这么久 */
         const val SECONDS = 60
-        const val MOST_PLAYS = 2
 
         /** 听得到却不够清楚，多半只是还没贴准，先等用户挪；这么久还不行，才调响一档 */
         const val PATIENT = SECOND * 10

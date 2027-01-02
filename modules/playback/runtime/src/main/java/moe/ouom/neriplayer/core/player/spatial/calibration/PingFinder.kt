@@ -14,11 +14,15 @@ internal class PingFinder(ping: FloatArray) {
     suspend fun find(live: LiveRecording): Int? {
         live.recorded.first { live.start >= 0 && it >= live.start }
         ears.listenToNoise(live.samples, live.start)
-        for (from in live.start until live.start + SEARCH step STRETCH) {
-            live.recorded.first { it >= from + STRETCH + TryOutEars.AFTER }
-            listen(live, from)?.let { return it }
+        var from = live.start
+        var found: Int? = null
+        while (found == null && from < live.start + SEARCH) {
+            val until = from + STRETCH
+            live.recorded.first { it >= until + TryOutEars.AFTER }
+            found = listen(live, from)
+            from = until
         }
-        return null
+        return found
     }
 
     /** 听 [from] 开始的一截；凑够接连的两声就知道第 0 帧在哪里 */

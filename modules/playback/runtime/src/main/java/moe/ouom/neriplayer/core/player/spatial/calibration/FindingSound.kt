@@ -24,25 +24,32 @@ internal object FindingSound {
     val left = murmur(seed = 1)
     val right = murmur(seed = 2)
 
-    /** 各个频率的起点是打乱的，听起来就是沙沙声；越高越轻，不刺耳 */
     private fun murmur(seed: Long): FloatArray {
-        val random = Random(seed)
-        val spectrum = Spectrum(PERIOD)
-        for (bin in binAt(LOW)..binAt(HIGH)) {
-            val turn = 2 * PI * random.nextDouble()
-            val loud = 1 / sqrt(bin.toDouble())
-            spectrum.re[bin] = loud * cos(turn)
-            spectrum.im[bin] = loud * sin(turn)
-            spectrum.re[PERIOD - bin] = spectrum.re[bin]
-            spectrum.im[PERIOD - bin] = -spectrum.im[bin]
-        }
-        spectrum.transform(backwards = true)
-        val most = spectrum.re.maxOf(::abs)
-        return FloatArray(PERIOD) { (spectrum.re[it] / most * LOUDEST).toFloat() }
+        val noise = softNoise(PERIOD, binAt(LOW)..binAt(HIGH), seed)
+        val most = noise.peak()
+        return FloatArray(PERIOD) { (noise[it] / most * LOUDEST).toFloat() }
     }
 
     fun binAt(hertz: Int): Int = hertz * PERIOD / CalibrationSweep.RATE
 }
+
+/** 首尾接得上的一段沙沙声：只有 [bins] 这些频率，起点是打乱的；每个八度一样响，越高越轻，不刺耳 */
+internal fun softNoise(period: Int, bins: IntRange, seed: Long): DoubleArray {
+    val random = Random(seed)
+    val spectrum = Spectrum(period)
+    for (bin in bins) {
+        val turn = 2 * PI * random.nextDouble()
+        val loud = 1 / sqrt(bin.toDouble())
+        spectrum.re[bin] = loud * cos(turn)
+        spectrum.im[bin] = loud * sin(turn)
+        spectrum.re[period - bin] = spectrum.re[bin]
+        spectrum.im[period - bin] = -spectrum.im[bin]
+    }
+    spectrum.transform(backwards = true)
+    return spectrum.re
+}
+
+private fun DoubleArray.peak(): Double = maxOf(::abs)
 
 /** 沙沙声一直放到没人听为止，开头慢慢响起来 */
 internal class FindingScore : LiveSound(spatial = false) {
@@ -134,7 +141,7 @@ internal object FindingEar {
     /** 听到的是右耳机。左右合成一路时两份一样清楚，不算 */
     fun isRight(samples: FloatArray, until: Int): Boolean {
         val now = spectrumOf(samples, until - FindingSound.PERIOD)
-        return match(now, right).maxOf(::abs) > match(now, left).maxOf(::abs) * CLEARLY
+        return match(now, right).peak() > match(now, left).peak() * CLEARLY
     }
 
     /** 第 n 个是把 [other] 往后挪 n 帧以后，和 [now] 有多像。每个频率一票，哪怕啸叫比耳机还响也盖不过去 */

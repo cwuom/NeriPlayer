@@ -89,7 +89,7 @@ internal class CalibrationScore(val steps: List<CalibrationStep>, private val sw
     /** 响到一半的那一声放完，后面的不再放，接着就是正式的 */
     private fun begin(from: Int) {
         pings = pings.filter { it < from }
-        first = maxOf(from, pings.maxOfOrNull { it + ping.size } ?: 0) + PAUSE
+        first = maxOf(from, pings.lastOrNull()?.plus(ping.size) ?: 0) + PAUSE
         begins.complete(first)
     }
 
