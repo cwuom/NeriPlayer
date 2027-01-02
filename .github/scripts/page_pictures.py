@@ -172,8 +172,9 @@ def main(arguments=None, environment=None, api=github):
     if before is None:
         print("The default branch has no page pictures yet; nothing to compare")
         return 0
-    if not exact and not options.drawn_base and any(differences(before, after).values()):
-        print(f"Some pages differ, but the newest pictures show {commit[:9]} and the change starts from {base[:9]}")
+    # Equal to older pictures proves nothing either: the change may take back what someone else did since
+    if not exact and not options.drawn_base:
+        print(f"The newest pictures show {commit[:9]}, but the change starts from {base[:9]}")
         append(environment.get("GITHUB_OUTPUT"), "draw_base=true\n")
         return 0
     source = f"Compared with {branch} at {commit[:9]}."

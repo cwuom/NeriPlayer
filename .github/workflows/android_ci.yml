@@ -424,7 +424,13 @@ jobs:
           key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
           restore-keys: robolectric-android-sdks-v1-
 
+      - name: Install Android NDK
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/android-ndk
+
       - name: Draw the pages of that commit
+        id: draw
         if: ${{ steps.compare.outputs.draw_base == 'true' }}
         continue-on-error: true
         env:
@@ -439,9 +445,13 @@ jobs:
       - name: Compare with the pages of that commit
         if: ${{ steps.compare.outputs.draw_base == 'true' }}
         continue-on-error: true
-        run: >-
-          python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after"
-          --drawn-base app/build/outputs/page-pictures --output "$RUNNER_TEMP/report"
+        env:
+          DRAWN: ${{ steps.draw.outcome }}
+        run: |
+          # 中途失败会只留下一部分图，缺的那些会被当成新页面，不如退回更旧的那份并写明
+          [ "$DRAWN" = success ] || rm -rf app/build/outputs/page-pictures
+          python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" \
+            --drawn-base app/build/outputs/page-pictures --output "$RUNNER_TEMP/report"
 
       # 不压缩，登录后点开就能看
       - name: Upload changed page pictures

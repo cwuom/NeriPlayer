@@ -85,7 +85,7 @@ class PagePicturesTest(unittest.TestCase):
 
     def test_equal_pages_write_no_report(self):
         self.draw(home=b"1")
-        self.run_main([artifact(5)], {"home.png": b"1"})
+        self.run_main([artifact(4)], {"home.png": b"1"})
         self.assertIn("No drawn page looks different", self.summary.read_text(encoding="utf-8"))
         self.assertFalse(self.output.exists())
 
@@ -124,6 +124,12 @@ class PagePicturesTest(unittest.TestCase):
         self.assertEqual("draw_base=true\n", self.step_output.read_text(encoding="utf-8"))
         self.assertFalse(self.summary.exists())
         self.assertFalse(self.output.exists())
+
+    def test_equal_older_pictures_do_not_hide_what_the_change_takes_back(self):
+        self.draw(home=b"1")
+        self.run_main([artifact(3)], {"home.png": b"1"})
+        self.assertEqual("draw_base=true\n", self.step_output.read_text(encoding="utf-8"))
+        self.assertFalse(self.summary.exists())
 
     def test_the_drawn_pictures_of_the_right_commit_decide(self):
         self.draw(home=b"2")
