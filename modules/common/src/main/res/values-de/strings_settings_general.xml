@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Vorschau: %1$s</string>
     <string name="settings_auto_download_favorites">Favoriten automatisch laden</string>
     <string name="settings_auto_download_favorites_desc">Lädt neue Favoriten über WLAN herunter</string>
+    <string name="download_automatic_paused_space">Pausiert: weniger als %1$d GB frei. Eigene Downloads laufen weiter.</string>
     <string name="settings_auto_download_favorites_existing_title">Vorhandene Songs laden</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d Favorit ist noch nicht heruntergeladen. Auch über WLAN laden?</item>

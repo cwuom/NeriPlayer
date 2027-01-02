@@ -235,11 +235,16 @@
     <string name="disclaimer_section4_bullet6">自動檢查更新預設關閉；開啟後應用程式會在啟動時從 GitHub 讀取版本資訊。手動檢查或你選擇更新時同樣只存取 GitHub，不會上傳裝置或帳號資料。</string>
     <string name="onboarding_action_skip">跳過</string>
     <string name="onboarding_chapter_ai">AI</string>
-    <string name="onboarding_ai_title">讓手機聽懂歌</string>
-    <string name="onboarding_ai_desc">逐字歌詞和人聲分離都在本機執行，歌不會上傳</string>
+    <string name="onboarding_ai_title">歌詞和人聲</string>
+    <string name="onboarding_ai_desc">在本機執行，歌曲不上傳</string>
     <string name="onboarding_ai_demo_line">晚風吹過安靜的街</string>
-    <string name="onboarding_ai_vocal_desc">把人聲調小或關掉，跟著伴奏唱</string>
-    <string name="onboarding_ai_hint">下載在背景進行，不用在這裡等。以後在「設定 - AI 功能」裡開關或刪除</string>
+    <string name="onboarding_ai_vocal_desc">調小或關掉人聲，跟著唱</string>
+    <string name="onboarding_ai_hint">背景下載，可在「設定 - AI 功能」裡管理</string>
     <string name="onboarding_ai_downloading_title">模型還在下載</string>
-    <string name="onboarding_ai_downloading_desc">進入應用程式後會繼續，下載好就能用</string>
+    <string name="onboarding_ai_downloading_desc">進入應用程式後繼續下載</string>
+    <string name="onboarding_prepare_title">提前處理歌曲</string>
+    <string name="onboarding_prepare_desc">播放時不用等</string>
+    <string name="onboarding_prepare_space_ample">還有 %1$s 空間，推薦開啟</string>
+    <string name="onboarding_prepare_space_low">剩餘 %1$s，不足 %2$d GB 時不自動下載</string>
+    <string name="onboarding_prepare_auto_desc">充電並連上 Wi-Fi 時進行，幾乎不佔空間</string>
 </resources>

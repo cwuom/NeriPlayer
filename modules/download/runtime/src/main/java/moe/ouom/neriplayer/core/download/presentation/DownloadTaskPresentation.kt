@@ -646,7 +646,8 @@ fun shouldHideRemoteDownloadAction(
     return task == null || task.status == DownloadStatus.COMPLETED
 }
 
-fun buildDownloadTaskSummary(tasks: List<DownloadTask>): DownloadTaskSummary {
+/** [held] 是因为空间不足停着的歌，它们还在排队，但没有在下载，不该拦着换下载目录 */
+fun buildDownloadTaskSummary(tasks: List<DownloadTask>, held: Set<String> = emptySet()): DownloadTaskSummary {
     var pendingTaskCount = 0
     var failedTaskCount = 0
     var queuedTaskCount = 0
@@ -658,7 +659,7 @@ fun buildDownloadTaskSummary(tasks: List<DownloadTask>): DownloadTaskSummary {
             DownloadStatus.QUEUED -> {
                 pendingTaskCount++
                 queuedTaskCount++
-                hasActiveOperations = true
+                if (!task.isHeld(held)) hasActiveOperations = true
             }
 
             DownloadStatus.DOWNLOADING -> {
@@ -807,15 +808,18 @@ fun hasActiveDownloadTasks(tasks: List<DownloadTask>): Boolean {
 internal fun hasActiveDownloadOperations(
     tasks: List<DownloadTask>,
     isSingleDownloading: Boolean,
-    hasActiveBatchJobs: Boolean
+    hasActiveBatchJobs: Boolean,
+    held: Set<String> = emptySet()
 ): Boolean {
     if (isSingleDownloading || hasActiveBatchJobs) {
         return true
     }
     return tasks.any { task ->
-        task.status == DownloadStatus.QUEUED || task.status == DownloadStatus.DOWNLOADING
+        task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.QUEUED && !task.isHeld(held)
     }
 }
+
+private fun DownloadTask.isHeld(held: Set<String>): Boolean = held.isNotEmpty() && song.stableKey() in held
 
 internal fun hasRecoveryBlockingDownloadOperations(
     tasks: List<DownloadTask>,

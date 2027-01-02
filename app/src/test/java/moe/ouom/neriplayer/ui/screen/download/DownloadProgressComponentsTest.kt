@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearPhase
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearProgress
 import moe.ouom.neriplayer.core.download.presentation.formatDownloadTransferProgress
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
@@ -283,6 +284,23 @@ class DownloadProgressComponentsTest {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(milliseconds)
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `a queued automatic download says that it waits for free space`() {
+        val held = setOf(song.stableKey())
+        val labels = mutableStateOf(emptyList<String?>())
+        composeRule.setContent {
+            labels.value = listOf(
+                heldAutomaticDownloadLabel(task(DownloadStatus.QUEUED), held),
+                heldAutomaticDownloadLabel(task(DownloadStatus.QUEUED), emptySet()),
+                heldAutomaticDownloadLabel(task(DownloadStatus.DOWNLOADING), held)
+            )
+        }
+
+        composeRule.waitForIdle()
+        val paused = context.getString(CoreCommonR.string.download_automatic_paused_space, 32)
+        assertEquals(listOf(paused, null, null), labels.value)
     }
 
     private fun setTaskItem() {

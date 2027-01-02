@@ -31,6 +31,13 @@ class PlaybackDislikesTest {
     }
 
     @Test
+    fun `a song marked by an older version is skipped and an artist key is left as it is`() {
+        val oldKey = DislikeEntry("2|netease|", DislikeKind.SONG, permanent = true)
+        val artist = DislikeEntry("3|netease|", DislikeKind.ARTIST, permanent = true)
+        assertEquals(listOf(1), DislikesFixture(oldKey, artist).skipped(songs))
+    }
+
+    @Test
     fun `nothing is skipped with the switch off or in a queue shared with others`() {
         val fixture = DislikesFixture(dislikedSong(songs[1], count = 1))
         fixture.shared = true

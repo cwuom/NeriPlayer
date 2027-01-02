@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.sync.policy.copyWithNormalizedMembershipTokens
 import moe.ouom.neriplayer.data.sync.policy.hasResolvableSyncIdentity
 import moe.ouom.neriplayer.data.sync.policy.sanitizeCoverUrlForSync
 import moe.ouom.neriplayer.data.sync.policy.sanitizeCoverUrlsForSync
+import moe.ouom.neriplayer.data.sync.policy.isComputerMediaUri
 import moe.ouom.neriplayer.data.sync.policy.withoutLocalPath
 
 class SyncDataSanitizer(private val host: SyncSanitizationHost) {
@@ -103,10 +104,11 @@ class SyncDataSanitizer(private val host: SyncSanitizationHost) {
         if (!deletion.hasResolvableSyncIdentity() || deletion.deletedAt <= 0L) {
             return null
         }
-        if (host.isLocalSong(deletion.album, deletion.mediaUri, 0L)) {
+        val mediaUri = withoutComputerPath(deletion.mediaUri)
+        if (host.isLocalSong(deletion.album, mediaUri, 0L)) {
             return null
         }
-        return deletion.copy(mediaUri = host.sanitizeMediaUri(deletion.mediaUri))
+        return deletion.copy(mediaUri = host.sanitizeMediaUri(mediaUri))
     }
 
     private fun sanitizePlaylistSongDeletion(
@@ -120,13 +122,17 @@ class SyncDataSanitizer(private val host: SyncSanitizationHost) {
         ) {
             return null
         }
-        if (host.isLocalSong(deletion.album, deletion.mediaUri, 0L)) {
+        val mediaUri = withoutComputerPath(deletion.mediaUri)
+        if (host.isLocalSong(deletion.album, mediaUri, 0L)) {
             return null
         }
         return deletion.copyWithNormalizedMembershipTokens(
-            mediaUri = host.sanitizeMediaUri(deletion.mediaUri)
+            mediaUri = host.sanitizeMediaUri(mediaUri)
         )
     }
+
+    /** 旧版把在线歌曲在电脑上的缓存路径也写进了删除记录。整条丢掉的话，删过的歌会从云端回来 */
+    private fun withoutComputerPath(mediaUri: String?): String? = mediaUri?.takeUnless(::isComputerMediaUri)
 
     private fun sanitizeSyncSong(stored: SyncSong): SyncSong? {
         val song = stored.withoutLocalPath() ?: return null

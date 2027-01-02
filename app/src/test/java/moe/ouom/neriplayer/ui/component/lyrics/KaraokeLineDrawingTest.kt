@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.component.lyrics
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -116,6 +117,37 @@ class KaraokeLineDrawingTest {
 
         assertFalse(picture(10_000).sameAs(picture(10_699)))
         assertEquals(4, drawnAgainFor(List(5) { 10_000 + it * 100 }))
+    }
+
+    /** 上面 [bottom] 行、最左边 [x] 列里有多少个看得见的亮点，光晕最外圈淡到看不出的不算 */
+    private fun Bitmap.inkLeftOf(x: Int, bottom: Int): Int =
+        (0 until bottom).sumOf { y -> (0 until x).count { AndroidColor.green(getPixel(it, y)) > 32 } }
+
+    /** “dear運命は” 中间没有空格，长音放大时不能把整句当成一个词往两边推 */
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land-mdpi")
+    fun `a held word next to Japanese stays inside the line`() {
+        val held = listOf("dear", "運", "命", "は", "不", "条", "理", "だ", "と", "知", "っ", "て", "い", "る").mapIndexed { index, text ->
+            KaraokeSyllable(text, 10_000 + index * 1_200, 11_200 + index * 1_200)
+        }
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.size(640.dp, 160.dp).background(Color.Black)) {
+                    KaraokeLineText(
+                        line = KaraokeLine.MainKaraokeLine(held, null, KaraokeAlignment.Start, held.first().start, held.last().end),
+                        currentTimeProvider = time::intValue,
+                        normalLineTextStyle = TextStyle(fontSize = 32.sp),
+                        unsungAlpha = unsungAlpha::floatValue
+                    )
+                }
+            }
+        }
+
+        // 行首在 16dp 处，左边留给光晕和轻微放大的只有几个像素
+        val pictures = (held.first().start..held.last().end step 200).associateWith(::picture)
+        val ink = pictures.mapValues { it.value.inkLeftOf(4, 160) }
+        assertEquals("$ink", 0, ink.values.max())
+        assertTrue("the line itself is drawn", pictures.values.all { it.inkLeftOf(200, 160) > 100 })
     }
 
     /** 时间不一定是 Compose 认得的状态。别的原因要重画时，画的得是现在，不是第一次记下的时间 */

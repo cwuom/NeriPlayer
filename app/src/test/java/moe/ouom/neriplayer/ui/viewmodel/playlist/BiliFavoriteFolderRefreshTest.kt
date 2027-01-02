@@ -45,6 +45,17 @@ class BiliFavoriteFolderRefreshTest {
         assertEquals(partial, refresh.videos)
     }
 
+    @Test
+    fun `a read that broke off past the reported total does not replace a longer cache`() {
+        val shorter = resolveBiliFavoriteFolderRefresh(partial, missingPages = 0, cachedVideos = cached, readFailed = true)
+        assertFalse(shorter.complete)
+        assertEquals(cached, shorter.videos)
+
+        val longer = resolveBiliFavoriteFolderRefresh(cached, missingPages = 0, cachedVideos = partial, readFailed = true)
+        assertTrue(longer.complete)
+        assertEquals(cached, longer.videos)
+    }
+
     private fun video(id: Long) = BiliVideoItem(
         id = id,
         bvid = "BV$id",

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.lyrics.repository
 
 import kotlin.math.max
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlLyrics
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -40,7 +41,7 @@ object AmllLyricsResolver {
             amllTtmlClient.searchLyrics(trackName, artistName)
         }.onFailure { error ->
             NPLogger.fallback("NERI-PlayerManager", "AMLL lyrics search failed: song='$trackName', artist='$artistName'", error)
-        }.getOrDefault(emptyList())
+        }.getOrElse { LoadFailure.note(instead = emptyList()) }
             .take(MAX_SEARCH_CANDIDATES)
         if (results.isEmpty()) {
             NPLogger.d(
@@ -79,7 +80,7 @@ object AmllLyricsResolver {
             amllTtmlClient.getLyrics(result)
         }.onFailure { error ->
             NPLogger.fallback("NERI-PlayerManager", "AMLL raw lyric request failed: song='$trackName', source=search:${result.file}", error)
-        }.getOrNull()
+        }.getOrElse { LoadFailure.note(instead = null) }
         if (lyrics == null) {
             NPLogger.d(
                 "NERI-PlayerManager",

@@ -467,6 +467,15 @@ abstract class PlaybackSettingsSection protected constructor() {
         icon = AutoSettingIcon.Analytics
     )
 
+    @AutoSetting(order = 143)
+    val autoPrepareSongsEnabled = autoSwitchSetting(
+        key = "auto_prepare_songs_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_auto_prepare,
+        descriptionRes = CoreCommonR.string.settings_auto_prepare_desc,
+        icon = AutoSettingIcon.AutoAwesome
+    )
+
     @AutoSetting(
         key = "keep_playback_mode_state",
         type = SettingValueType.Boolean,

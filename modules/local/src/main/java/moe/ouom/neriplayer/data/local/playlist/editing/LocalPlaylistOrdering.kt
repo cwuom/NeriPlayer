@@ -128,7 +128,7 @@ internal class LocalPlaylistOrdering(
 
                 val stampedSong = membership.stampSongsForPlaylistInsert(
                     songs = listOf(hydratedSong),
-                    addedAt = nextPlaylistSongAddedAt(favorites, now)
+                    addedAt = nextPlaylistSongAddedAt(favorites, now, count = 1)
                 ).first()
                 val syncMutation = membership.buildPlaylistSongDeletionRemoval(
                     favorites.id,
@@ -692,7 +692,7 @@ internal class LocalPlaylistOrdering(
             } else {
                 membership.stampSongsForPlaylistInsert(
                     songs = newCandidates,
-                    addedAt = nextPlaylistSongAddedAt(playlist, now)
+                    addedAt = nextPlaylistSongAddedAt(playlist, now, newCandidates.size)
                 )
             }
             if (removed.isNotEmpty()) {
@@ -849,7 +849,7 @@ internal class LocalPlaylistOrdering(
             } else {
                 val toAdd = membership.stampSongsForPlaylistInsert(
                     songs = newSongs,
-                    addedAt = nextPlaylistSongAddedAt(playlist, now),
+                    addedAt = nextPlaylistSongAddedAt(playlist, now, newSongs.size),
                     preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
                 )
                 addedSongs = toAdd
@@ -867,10 +867,17 @@ internal class LocalPlaylistOrdering(
         if (addedSongs.isNotEmpty() && !preserveScannedSourceAddedAt && hint?.fromSync != true &&
             (hint == null || hint.action == LocalPlaylistHistoryAction.ADD_SONGS)
         ) {
-            runCatching { NeteaseLinkRecords.get(context).record(playlistId, addedSongs) }
+            runCatching { NeteaseLinkRecords.get(context).record(playlistId, committedSongs(playlistId, addedSongs)) }
                 .logFailure("LocalPlaylistRepo") { "Could not queue the NetEase playlist addition" }
         }
         return addedSongs
+    }
+
+    /** 已下载的歌写进歌单时换成了在线的那首，要按写进去的样子登记，不然会当成本地文件跳过 */
+    private fun committedSongs(playlistId: Long, added: List<SongItem>): List<SongItem> {
+        val tokens = added.flatMapTo(HashSet()) { it.syncMembershipTokens.orEmpty() }
+        val songs = state.playlists.value.firstOrNull { it.id == playlistId }?.songs.orEmpty()
+        return songs.filter { song -> song.syncMembershipTokens.orEmpty().any(tokens::contains) }
     }
 
     private suspend fun addSongsToLocalFilesPlaylistWithResult(
@@ -911,7 +918,7 @@ internal class LocalPlaylistOrdering(
                     } else {
                         val toAdd = membership.stampSongsForPlaylistInsert(
                             songs = newSongs,
-                            addedAt = nextPlaylistSongAddedAt(playlist, now),
+                            addedAt = nextPlaylistSongAddedAt(playlist, now, newSongs.size),
                             preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
                         )
                         addedSongs = toAdd

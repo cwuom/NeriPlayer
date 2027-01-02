@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Préparation des titres</string>
+    <string name="song_prepare_progress">Préparation des titres %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">En attente de la fin de l\'économiseur de batterie</string>
+    <string name="song_prepare_hold_hot">En attente du refroidissement du téléphone</string>
+    <string name="song_prepare_title">Préparer les titres</string>
+    <string name="song_prepare_intro">Calculé maintenant pour être prêt à la lecture. Seuls les résultats sont enregistrés, pas de copie des titres. Les titres absents de l\'appareil sont lus dans la qualité la plus basse, jamais en données mobiles.</string>
+    <string name="song_prepare_lyrics_desc">Cale chaque mot sur le chant</string>
+    <string name="song_prepare_mood">Ambiance et refrain</string>
+    <string name="song_prepare_mood_desc">Trouve l\'ambiance et le refrain</string>
+    <string name="song_prepare_start">Commencer</string>
+    <string name="song_prepare_resume">Continuer</string>
+    <string name="song_prepare_clear">Vider la liste</string>
+    <string name="song_prepare_waiting_wifi">En attente du Wi-Fi : %1$d</string>
+    <string name="song_prepare_failed">Illisibles : %1$d</string>
+    <string name="song_prepare_limit">Seuls les %1$d premiers titres sont ajoutés</string>
+    <string name="song_prepare_partly_added">La liste est pleine. Titres ajoutés : %1$d</string>
+    <string name="song_prepare_full">La liste est pleine. Réessayez quand quelques titres seront terminés</string>
+    <string name="song_prepare_alignment_off">Les paroles mot à mot sont désactivées dans les réglages. Activez-les pour voir le résultat.</string>
+    <string name="settings_auto_prepare">Préparer les titres pendant la charge</string>
+    <string name="settings_auto_prepare_desc">En charge et en Wi-Fi, prépare les titres écoutés récemment, vos favoris et ceux de vos playlists. Une partie chaque jour, pas tout d\'un coup.</string>
+    <string name="settings_auto_prepare_nothing">Activez d\'abord les paroles mot à mot, le refrain ou l\'ambiance</string>
+    <string name="settings_auto_prepare_count">Préparés automatiquement : %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Calcule les paroles et l\'ambiance à l\'avance, prêtes à la lecture</string>
+</resources>

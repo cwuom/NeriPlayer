@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
+import android.os.Environment
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -19,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowStatFs
 
 @RunWith(AndroidJUnit4::class)
 class DownloadExecutionRoomOperationTransitionTest {
@@ -564,6 +566,27 @@ class DownloadExecutionRoomOperationTransitionTest {
         assertEquals("QUEUED", fixture.state("op-excluded"))
         assertEquals("QUEUED", fixture.state("op-new"))
         assertEquals("QUEUED", fixture.state("op-other"))
+    }
+
+    @Test
+    fun `an automatic song that was already picked does not start once the phone is short of space`() = runTest {
+        fixture.upsert(request(testSong(1L), userInitiated = false).copy(wifiOnly = true), "QUEUED", queueOrder = 1)
+        fixture.upsert(request(testSong(2L)), "QUEUED", queueOrder = 2)
+        fixture.upsert(request(testSong(3L), userInitiated = false).copy(wifiOnly = true), "RUNNING", queueOrder = 3)
+
+        reportFreeSpace(gigabytes = 31)
+        assertFalse(store.tryAcquireHostAdmission(context, "op-1", capacity = 3, nowMs = 1_000L, database = database))
+        assertEquals("it stays in the queue", "QUEUED", fixture.state("op-1"))
+        assertTrue("the user's own download goes past it", store.tryAcquireHostAdmission(context, "op-2", capacity = 3, nowMs = 1_000L, database = database))
+        assertTrue("one that is being written goes on", store.tryAcquireHostAdmission(context, "op-3", capacity = 3, nowMs = 1_000L, database = database))
+
+        reportFreeSpace(gigabytes = 32)
+        assertTrue(store.tryAcquireHostAdmission(context, "op-1", capacity = 3, nowMs = 1_000L, database = database))
+    }
+
+    private fun reportFreeSpace(gigabytes: Int) {
+        val blocks = gigabytes * ((1 shl 30) / ShadowStatFs.BLOCK_SIZE)
+        ShadowStatFs.registerStats(Environment.getDataDirectory().path, 2 * blocks, blocks, blocks)
     }
 
     @Test

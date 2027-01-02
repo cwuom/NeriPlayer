@@ -243,4 +243,9 @@
     <string name="onboarding_ai_hint">Las descargas siguen en segundo plano. Gestiónalas en Ajustes → Funciones de IA.</string>
     <string name="onboarding_ai_downloading_title">Aún descargando</string>
     <string name="onboarding_ai_downloading_desc">Continúa en segundo plano</string>
+    <string name="onboarding_prepare_title">Tener las canciones listas</string>
+    <string name="onboarding_prepare_desc">Descargadas y calculadas antes de reproducir</string>
+    <string name="onboarding_prepare_space_ample">%1$s libres. Recomendado.</string>
+    <string name="onboarding_prepare_space_low">%1$s libres. Las descargas automáticas necesitan al menos %2$d GB.</string>
+    <string name="onboarding_prepare_auto_desc">Calcula letras y ambiente mientras carga y hay Wi-Fi. Casi no ocupa espacio.</string>
 </resources>

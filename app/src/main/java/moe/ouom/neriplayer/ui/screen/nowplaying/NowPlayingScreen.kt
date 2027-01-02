@@ -675,7 +675,7 @@ fun NowPlayingScreen(
             screenScope.launch {
                 saveCoverToPictures(
                     context = context,
-                    imageUrl = actualCoverUrl,
+                    imageUrl = actualCoverUrl, song = song,
                     suggestedName = composeResources.getString(
                         AppR.string.media_cover_file_name, song.displayArtist(), song.displayName()
                     )

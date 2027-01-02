@@ -5,6 +5,7 @@ import android.util.LruCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -123,7 +124,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             throw cancelled
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "online lyrics match failed: id=${song.id}, song=${song.name}", error)
-            return null
+            return LoadFailure.note(instead = null)
         }
         val accepted = PlayerLyricsProvider.selectFirstUsableAutomaticExternalLyrics(
             expectedDurationMs = song.durationMs,

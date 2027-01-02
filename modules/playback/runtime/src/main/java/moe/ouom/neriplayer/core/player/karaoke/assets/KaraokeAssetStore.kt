@@ -21,6 +21,9 @@ private const val REJECTED_SUFFIX = ".rejected"
 private const val TRYING_SUFFIX = ".trying"
 private const val MAX_UNFINISHED_SETUPS = 2L
 
+// 和 neri-vocal-sep/npu/self_check.h 里的命名一致
+private const val CHECK_PREFIX = "checked-"
+
 /** 没通过核对的记录，以及开了头还没有结果的记录 */
 private val SETUP_RECORD_SUFFIXES = listOf(REJECTED_SUFFIX, TRYING_SUFFIX)
 private const val RUNTIME_DIRECTORY = "runtime"
@@ -218,9 +221,10 @@ internal class KaraokeAssetStore(
         directory.filesEndingWith(REJECTED_SUFFIX).isNotEmpty() || directory.filesEndingWith(TRYING_SUFFIX).any { it.length() >= MAX_UNFINISHED_SETUPS }
     }
 
-    /** 忘掉这个记录，下次重新编译再核对一遍 */
-    fun forgetRejection(runtime: KaraokeAcceleratorRuntime) = networksOf(runtime).forEach { directory ->
-        SETUP_RECORD_SUFFIXES.flatMap(directory::filesEndingWith).forEach(File::delete)
+    /** 忘掉这个记录，下次重新编译再核对一遍；不用编译的把核对结果记在运行库的目录里 */
+    fun forgetRejection(runtime: KaraokeAcceleratorRuntime) {
+        networksOf(runtime).forEach { directory -> SETUP_RECORD_SUFFIXES.flatMap(directory::filesEndingWith).forEach(File::delete) }
+        acceleratorDirectory(runtime).listFiles { file -> file.name.startsWith(CHECK_PREFIX) }?.forEach(File::delete)
     }
 
     private fun networksOf(runtime: KaraokeAcceleratorRuntime): List<File> =
@@ -263,8 +267,11 @@ internal class KaraokeAssetStore(
         throw failure
     }
 
+    /** 装好以后不再需要以前的那一版，连同用它编译的网络一起删掉 */
     fun installAccelerator(archive: File, runtime: KaraokeAcceleratorRuntime): Boolean =
-        installLibraries(archive, runtime.libraries, acceleratorDirectory(runtime))
+        installLibraries(archive, runtime.libraries, acceleratorDirectory(runtime)).also { installed ->
+            if (installed) runtime.previous?.let { File(root, "$RUNTIME_DIRECTORY/${it.id}").deleteRecursively() }
+        }
 
     /**
      * 解开运行库压缩包并校验。只取应用认识的那几个文件，其余内容一概忽略；
@@ -305,16 +312,14 @@ internal class KaraokeAssetStore(
     }
 
     /**
-     * 换上新清单后，删掉 [downloads] 以外没下载完的文件，以及旧版应用留下的其他版本运行库
+     * 换上新清单后，删掉 [downloads] 以外没下载完的文件，以及 [accelerators] 以外旧版应用留下的运行库
      *
      * 这个进程只会载入当前这几个版本目录里的库，它们和模型、正在导入的副本都不动
      */
-    fun deleteUnreferenced(downloads: List<KaraokeRemoteFile>) {
+    fun deleteUnreferenced(downloads: List<KaraokeRemoteFile>, accelerators: List<KaraokeAcceleratorRuntime>) {
         val kept = downloads.map { partFile(it).name }.toSet()
         downloadsDirectory.listFiles { file -> file.name.endsWith(PART_SUFFIX) && file.name !in kept }?.forEach(File::delete)
-        val current = setOf(
-            KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID, KaraokeDimensityCatalog.RUNTIME_ID, KaraokeGpuCatalog.RUNTIME_ID
-        )
+        val current = accelerators.map { it.id }.toSet() + KaraokeRuntimeCatalog.RUNTIME_ID
         File(root, RUNTIME_DIRECTORY).listFiles { file -> file.isDirectory && file.name !in current }
             ?.forEach { it.deleteRecursively() }
     }
