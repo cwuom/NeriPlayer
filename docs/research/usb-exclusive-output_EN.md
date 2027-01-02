@@ -1106,6 +1106,7 @@ Results with a physical DAC also depend on the phone's kernel, its USB controlle
 | 2026-12-18 | [#986](https://github.com/cwuom/NeriPlayer/pull/986), [#988](https://github.com/cwuom/NeriPlayer/pull/988), [#989](https://github.com/cwuom/NeriPlayer/pull/989), [#1020](https://github.com/cwuom/NeriPlayer/pull/1020) to [#1023](https://github.com/cwuom/NeriPlayer/pull/1023), [#1031](https://github.com/cwuom/NeriPlayer/pull/1031) |
 | 2027-01-01 | [#1394](https://github.com/cwuom/NeriPlayer/pull/1394), [#1398](https://github.com/cwuom/NeriPlayer/pull/1398): asynchronous DACs without a feedback endpoint at the nominal rate, UAC2 implicit feedback |
 | 2027-01-02 | [#1409](https://github.com/cwuom/NeriPlayer/pull/1409): detects a DAC that stays in the other rate family from its feedback |
+| 2027-01-02 | [#1410](https://github.com/cwuom/NeriPlayer/pull/1410): switches to an internal clock when the external clock has no signal |
 
 [#698](https://github.com/cwuom/NeriPlayer/pull/698) (2026-11-21) changed the buffer of the system AudioTrack and is not part of exclusive output.
 
