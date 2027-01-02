@@ -77,7 +77,7 @@ final class AppSettings {
         sound = SettingsCoder.decode(store.data(forKey: Key.sound), fallback: SoundSettings())
         vocals = SettingsCoder.decode(store.data(forKey: Key.vocals), fallback: VocalSettings())
         let sources = (store.stringArray(forKey: Key.librarySources) ?? []).compactMap(LibrarySource.init)
-        librarySources = sources + LibrarySource.allCases.filter { !sources.contains($0) }
+        librarySources = LibrarySource.completed(sources)
         keepScreenOn = store.bool(forKey: Key.keepScreenOn)
         favoriteTarget = .named(store.string(forKey: Key.favoriteTarget))
         syncsNeteasePlaylists = store.bool(forKey: Key.syncsNeteasePlaylists)

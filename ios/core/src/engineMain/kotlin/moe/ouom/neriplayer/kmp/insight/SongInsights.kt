@@ -184,6 +184,12 @@ class SongInsights internal constructor(
         }
     }
 
+    /** 每首分析过的歌合成以后的情绪。有几千行，另开连接来读 */
+    internal suspend fun moods(): Map<String, TrackMood> = withContext(Dispatchers.Default) {
+        database.readAside { query("SELECT $COLUMNS FROM track_insights", map = ::readRow) }.value.filterNotNull().groupBy { it.key }
+            .mapNotNull { (key, rows) -> mood(rows)?.let { key to it } }.toMap()
+    }
+
     private fun mood(rows: List<Row>): TrackMood? = InsightFusion.mood(
         rows.map { TrackMood(TrackInsights.decodeMoods(it.moods.orEmpty()), TrackInsights.decodeTags(it.tags), it.bpm.takeIf { bpm -> bpm > 0 }, it.source) },
         preferred

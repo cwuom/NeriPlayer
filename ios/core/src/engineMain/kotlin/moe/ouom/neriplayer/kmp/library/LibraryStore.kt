@@ -64,6 +64,9 @@ data class LocalFile(
     val albumArtist: String = "", val year: Int = 0
 )
 
+/** 要存成歌单的一组歌 */
+internal class NamedSongs(val name: String, val songs: List<Song>)
+
 data class PlayedSong(val song: Song, val playCount: Int, val lastPlayedAt: Long)
 
 private fun Database.Session.registeredPath(key: String): String? =
@@ -147,8 +150,11 @@ internal class LibraryStore(private val context: LibraryContext) {
     suspend fun createPlaylist(name: String): Long = context.edit { created(checkedPlaylistName(name, exceptId = 0)) }
 
     /** 把一批歌存成新歌单，返回最后用的名字：太长会截短，重名会加上序号 */
-    suspend fun savePlaylist(name: String, songs: List<Song>): String = context.edit {
-        freePlaylistName(name).also { title -> created(title, songs) }
+    suspend fun savePlaylist(name: String, songs: List<Song>): String = savePlaylists(listOf(NamedSongs(name, songs))).single()
+
+    /** 一次存几张，要么都在要么都不在 */
+    internal suspend fun savePlaylists(lists: List<NamedSongs>): List<String> = context.edit {
+        lists.map { list -> freePlaylistName(list.name).also { title -> created(title, list.songs) } }
     }
 
     /** 导入外部歌单：同名的接着往里加，已有的歌跳过，返回歌单编号和真正加进去的数量 */
@@ -209,6 +215,16 @@ internal class LibraryStore(private val context: LibraryContext) {
                 "UNION ALL SELECT $LOCAL_FILES_ID, song_key FROM local_songs) i JOIN songs s ON s.song_key = i.song_key WHERE json_valid(s.payload)"
         ) { row -> row.getLong(0) to (1..4).filterNot(row::isNull).joinToString("\n", transform = row::getText) }
     }.groupBy({ it.first }, { it.second }).mapValues { it.value.joinToString("\n") }
+
+    /** 每张歌单里有哪些歌，顺序和 [playlistSongs] 一样。同一首歌只解一次；整个曲库都要读，另开连接，不让界面排在后面 */
+    suspend fun songsByPlaylist(): Map<Long, List<Song>> = database.readAside {
+        val songs = query(
+            "SELECT song_key, payload FROM songs WHERE song_key IN (SELECT song_key FROM playlist_items UNION SELECT song_key FROM local_songs)"
+        ) { row -> row.getText(0) to decodeSong(row.getText(1)) }.toMap()
+        val files = query("SELECT l.song_key FROM local_songs l JOIN songs s ON s.song_key = l.song_key ORDER BY l.added_at DESC, s.title") { it.getText(0) }
+        val items = query("SELECT playlist_id, song_key FROM playlist_items ORDER BY playlist_id, position") { it.getLong(0) to it.getText(1) }
+        (items.groupBy({ it.first }, { it.second }) + (LOCAL_FILES_ID to files)).mapValues { (_, keys) -> keys.mapNotNull(songs::get) }
+    }.value
 
     /** 每首歌的加入时间和播放统计 */
     suspend fun songFacts(id: Long): Map<String, SongFacts> = database.use {

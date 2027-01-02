@@ -33,7 +33,7 @@ class ModRadioStation internal constructor(
 
     private val radio = ModRadio(manager)
     private val station: SongStation<Mode> = SongStation(
-        ui, player, dislikes, { onFailure(it.modId, NeriException(ErrorKind.DISLIKED, "every song is on the disliked list")) }, ::accountOf, ::fetch
+        ui, player, dislikes, { onFailure(it.modId, NeriException(ErrorKind.DISLIKED, "every song is on the disliked list")) }, ::accountOf, fetch = ::fetch
     )
 
     fun observe(onChange: (ModRadioState) -> Unit): Subscription = Subscription(ui.launch {

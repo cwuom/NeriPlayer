@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.kmp.library.LocalPlaylist
 import moe.ouom.neriplayer.kmp.library.PlayedSong
 import moe.ouom.neriplayer.kmp.library.PlaylistHistory
 import moe.ouom.neriplayer.kmp.library.RecentCollection
+import moe.ouom.neriplayer.kmp.library.RoamingLibrary
 import moe.ouom.neriplayer.kmp.library.SearchGroup
 import moe.ouom.neriplayer.kmp.library.ShelvedSong
 import moe.ouom.neriplayer.kmp.library.ShownLabels
@@ -318,6 +319,14 @@ class MusicCore internal constructor(
 
     val roaming: RoamingStation = RoamingStation(scope, player, playbackDislikes) { withContext(Dispatchers.Default) { neteaseLibrary.roaming(it) } }
 
+    /** 从分析过的歌里挑着一直放，不用登录 */
+    val localRoaming: LocalRoaming = LocalRoaming(
+        scope, player, playbackDislikes,
+        RoamingLibrary(scope, libraryContext, library, collections, statistics, edits, insights) { content.usesYouTube || it.platform != Platform.YOUTUBE },
+        load = { library.value(KEY_LOCAL_ROAMING) }, save = { library.setValue(KEY_LOCAL_ROAMING, it) },
+        savePlaylists = library::savePlaylists
+    )
+
     /** 让电脑上的 AI 工具查听歌统计 */
     val listeningData: ListeningDataServer = ListeningDataServer(scope, statistics)
 
@@ -339,6 +348,7 @@ class MusicCore internal constructor(
     private fun stopStations() {
         heartbeat.stop()
         roaming.stop()
+        localRoaming.stop()
         mods.radio.stop()
     }
 
@@ -1344,6 +1354,7 @@ class MusicCore internal constructor(
         const val KEY_BILI = "bilibili_cookies"
         const val KEY_YOUTUBE = "youtube_login"
         const val KEY_SERVERS = "music_servers"
+        const val KEY_LOCAL_ROAMING = "local_roaming"
         const val MINUTE_MS = 60_000L
         const val SAME_RECORDING_MS = 5_000L
         const val SHELF_SONGS = 30

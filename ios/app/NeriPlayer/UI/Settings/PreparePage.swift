@@ -121,6 +121,8 @@ private struct PrepareTimesRow: View {
 struct PrepareRequest: Identifiable {
     let id = UUID()
     let songs: [Song]
+    /// 少了就没用的几项，上次没选也先勾上
+    var needs: Set<PrepareItem> = []
     /// 真的排进去了才调用，取消时不调用
     var onStarted: () -> Void = {}
 }
@@ -128,6 +130,7 @@ struct PrepareRequest: Identifiable {
 /// 选要提前做哪几项
 struct PrepareSheet: View {
     let songs: [Song]
+    var needs: Set<PrepareItem> = []
     var onStarted: () -> Void = {}
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -156,7 +159,7 @@ struct PrepareSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .onAppear { chosen = Set(app.settings.preparing.chosen) }
+        .onAppear { chosen = needs.union(app.settings.preparing.chosen) }
     }
 
     private func row(_ item: PrepareItem) -> some View {
