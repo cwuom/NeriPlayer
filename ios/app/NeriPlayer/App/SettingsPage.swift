@@ -97,14 +97,11 @@ struct SettingEntry: Identifiable {
         self.place = place
     }
 
-    /// 名称里出现所有的词就算找到
+    /// 名称越像的越靠前，只是所在的那一页对得上的跟在后面
     static func matching(_ query: String) -> [SettingEntry] {
-        let words = query.split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return [] }
-        return all.filter { entry in
-            let text = String(localized: entry.title) + " " + String(localized: entry.place)
-            return words.allSatisfy { text.localizedStandardContains($0) }
-        }
+        guard !query.trimmed.isEmpty else { return [] }
+        let named = all.ranked(by: query, texts: \.title.everyName), ids = Set(named.map(\.id))
+        return named + all.ranked(by: query) { $0.title.everyName + $0.place.everyName }.filter { !ids.contains($0.id) }
     }
 
     private static let all: [SettingEntry] = SettingsPage.allCases.map { SettingEntry($0.title, $0) } + [

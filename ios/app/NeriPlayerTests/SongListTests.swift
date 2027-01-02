@@ -78,6 +78,43 @@ struct SongListTests {
         #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
     }
 
+    @Observable
+    final class Shelf {
+        var songs: [Song]
+        init(_ songs: [Song]) { self.songs = songs }
+    }
+
+    private struct ShelfPage: View {
+        let shelf: Shelf
+        var body: some View { TrackListPage(header: .init(title: "歌单"), content: .ready(shelf.songs), retry: {}) }
+    }
+
+    private static func named(_ title: String, by artist: String) -> Song {
+        Song(platform: .netease, id: title, title: title, artist: artist, album: "", durationMs: 200_000, coverUrl: nil, artists: [], albumId: "1",
+             partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
+    }
+
+    /// 打拼音、首字母，或者漏了字母都找得到。搜着的时候列表变了，结果也要跟着变
+    @Test func aListIsSearchedByPinyinAndKeepsUpWithItsSongs() async throws {
+        let shelf = Shelf([Self.named("晴天", by: "周杰伦"), Self.named("Quiet", by: "某人"), Self.named("夜曲", by: "周杰伦")])
+        let (window, list) = try await show(ShelfPage(shelf: shelf))
+        defer { close(window) }
+        let top = if case .split = TrackListLayout(window.bounds.size, isPad: UIDevice.current.userInterfaceIdiom == .pad) { 0 } else { 1 }
+        func settles(at songs: Int) async throws -> Bool {
+            for _ in 0..<60 where list.numberOfItems(inSection: 0) != songs + top { try await Task.sleep(for: .milliseconds(50)) }
+            return list.numberOfItems(inSection: 0) == songs + top
+        }
+        #expect(try await settles(at: 3))
+        for (text, count) in [("qingtian", 1), ("zjl", 2), ("zjl yq", 1), ("quet", 1), ("", 3), ("zhoujielun", 2)] {
+            try await search(text, in: window)
+            #expect(try await settles(at: count), "\(text)")
+        }
+        shelf.songs.removeFirst()
+        #expect(try await settles(at: 1))
+        shelf.songs += [Self.named("彩虹", by: "周杰伦"), Self.named("稻香", by: "周杰伦")]
+        #expect(try await settles(at: 3))
+    }
+
     /// 在线歌曲的信息只在本地歌单里一次补全；存在本机的文件在哪张列表里都能补
     @Test func onlyLocalPlaylistsOfferToCompleteOnlineSongs() {
         let file = Song(platform: .local, id: "a", title: "A", artist: "", album: "", durationMs: 1, coverUrl: nil, artists: [], albumId: nil,

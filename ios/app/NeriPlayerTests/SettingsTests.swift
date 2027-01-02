@@ -17,6 +17,31 @@ struct SettingsTests {
         #expect(!AppSettings(store: store).syncsServerLikes)
     }
 
+    /// 打拼音、首字母和英文名都找得到，名称对得上的排在只是同一页的前面
+    @Test func settingsAreFoundByPinyinAndByEnglishName() {
+        func first(_ query: String) -> String? { SettingEntry.matching(query).first?.title.key }
+        #expect(first("均衡器") == "均衡器")
+        #expect(first("junhengqi") == "均衡器" && first("jhq") == "均衡器")
+        #expect(first("equalizer") == "均衡器" && first("equalzer") == "均衡器")
+        #expect(first("lx") == "洛雪音源" && first("luoxue") == "洛雪音源")
+        #expect(first("wifi 音质") == "Wi‑Fi 下的音质")
+        let lyrics = SettingEntry.matching("歌词").map(\.title.key)
+        #expect(lyrics.first == "歌词" && (lyrics.firstIndex(of: "歌词大小") ?? .max) < (lyrics.firstIndex(of: "默认提前显示") ?? .min))
+        #expect(first("lyric size") == "歌词大小")
+        #expect(SettingEntry.matching("  ").isEmpty && SettingEntry.matching("没有这一项").isEmpty)
+    }
+
+    /// 筛选收藏的歌单时每个词都要对得上，先后不变
+    @Test func savedPlaylistsAreFilteredByPinyin() {
+        let lists = [("夜晚的歌", "张三"), ("Café", "李四"), ("晚安", "张三")].map {
+            CollectionRef(platform: .netease, kind: .playlist, id: $0.0, title: $0.0, subtitle: $0.1, coverUrl: nil, trackCount: 0, playCount: 0, highlights: [], ownerId: "", isEditable: false, isPublic: false)
+        }
+        #expect(lists.matching("zs").map(\.title) == ["夜晚的歌", "晚安"])
+        #expect(lists.matching("wanan zhang").map(\.title) == ["晚安"])
+        #expect(lists.matching("cafe").map(\.title) == ["Café"])
+        #expect(lists.matching("").count == 3)
+    }
+
     /// 杜比在这里选不了，一起听时房主放的可能就是它，名字要照实显示
     @Test func aStreamIsNamedByWhatItReallyIs() {
         #expect(AudioQuality.dolby.title(on: .bilibili).key == "杜比全景声")

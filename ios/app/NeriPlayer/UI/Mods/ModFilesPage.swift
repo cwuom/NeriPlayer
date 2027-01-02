@@ -96,8 +96,9 @@ struct ModFilesPage: View {
 
     private var shown: [ModFolder] {
         guard !search.trimmed.isEmpty else { return contents.folders }
+        let filter = TextFilter(query: search)
         return contents.folders.compactMap { folder in
-            let files = folder.files.filter { matches($0.path, search) }
+            let files = folder.files.filter { filter.matches(texts: [$0.path]) }
             return files.isEmpty ? nil : ModFolder(path: folder.path, files: files)
         }
     }

@@ -60,12 +60,15 @@ import moe.ouom.neriplayer.kmp.library.LocalPlaylist
 import moe.ouom.neriplayer.kmp.library.PlayedSong
 import moe.ouom.neriplayer.kmp.library.PlaylistHistory
 import moe.ouom.neriplayer.kmp.library.RecentCollection
+import moe.ouom.neriplayer.kmp.library.SearchGroup
 import moe.ouom.neriplayer.kmp.library.ShelvedSong
 import moe.ouom.neriplayer.kmp.library.ShownLabels
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.SongIndex
 import moe.ouom.neriplayer.kmp.library.VideoSkips
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.library.filterGroups
 import moe.ouom.neriplayer.kmp.library.platformPage
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.WordTimings
@@ -275,7 +278,7 @@ class MusicCore internal constructor(
 
     val catalog: Catalog = Catalog(
         http, netease, neteaseLibrary, podcasts, bili, youtubeCatalog, subsonic, library,
-        neteaseLogin = { neteaseLogin.value }, firstServer = { accounts.value.servers.firstOrNull()?.id }
+        neteaseLogin = { neteaseLogin.value }, firstServer = { accounts.value.servers.firstOrNull()?.id }, unedited = edits::unedited
     )
 
     /** 听歌情绪与高潮 */
@@ -1203,6 +1206,17 @@ class MusicCore internal constructor(
 
     /** 是不是同一个单 P 视频，改过歌名的也认得出 */
     fun isSameVideo(one: Song, other: Song): Boolean = edits.isSameVideo(one, other)
+
+    /** 一张列表的搜索表。改过名的歌，按原来的名字也找得到 */
+    @Throws(CancellationException::class)
+    suspend fun songIndex(songs: List<Song>): SongIndex = withContext(Dispatchers.Default) { SongIndex(songs, edits::unedited) }
+
+    /** 在本地歌单里找，返回的是第几张。[names] 是界面上显示的名字，和 [ids] 一一对应；里面有歌对得上的也算，排在后面 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun findPlaylists(query: String, ids: List<Long>, names: List<String>): List<Int> = guarded {
+        val songs = library.playlistTexts()
+        filterGroups(query, ids.mapIndexed { place, id -> SearchGroup(listOf(names[place]), songs[id].orEmpty()) })
+    }
 
     /** 模组改过的歌名、歌手和封面只拿来显示，下载之前换回原来的 */
     fun originals(songs: List<Song>): List<Song> = songs.map(ShownLabels::original)
