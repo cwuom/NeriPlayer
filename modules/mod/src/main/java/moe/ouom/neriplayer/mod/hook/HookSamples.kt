@@ -21,7 +21,9 @@ import moe.ouom.neriplayer.mod.broker.describe
 import moe.ouom.neriplayer.mod.manifest.ModHook
 
 /** 单独试一个钩子或事件时交给它的内容，和平时应用给的是同样的格式 */
-internal class HookSamples(private val book: ModSongBook, private val now: () -> Long = System::currentTimeMillis) {
+internal class HookSamples(
+    private val book: ModSongBook, private val startedAt: Long, private val now: () -> Long = System::currentTimeMillis
+) {
     /** [text] 是用户在试运行里写的，例如搜索的关键词 */
     fun of(hook: ModHook, playing: SongItem, text: String): JsonObject =
         signals(playing).find { it.hook == hook }?.describe(book) ?: question(hook, playing, text)
@@ -38,7 +40,7 @@ internal class HookSamples(private val book: ModSongBook, private val now: () ->
         ModSignal.Power(charging = false, saver = true),
         ModSignal.Visible(true),
         ModSignal.Theme(dark = true),
-        ModSignal.Started(now())
+        ModSignal.Started(startedAt)
     )
 
     private fun question(hook: ModHook, playing: SongItem, text: String): JsonObject = build {

@@ -45,11 +45,12 @@ class ModHooks internal constructor(
 
     /** 通知，不等待结果 */
     fun emit(hook: ModHook, value: () -> JsonElement) {
-        if (!isActive(hook)) return
-        val payload = value()
-        for (modId in subscribers[hook].orEmpty()) {
-            scope.launch { if (subscribes(modId, hook)) guarded(modId, hook) { runtime.emit(modId, hook.id, payload) } }
-        }
+        if (isActive(hook)) tell(listeners(hook), hook, value())
+    }
+
+    /** 只通知 [modIds] 里还订阅着 [hook] 的 */
+    internal fun tell(modIds: List<String>, hook: ModHook, payload: JsonElement) = modIds.forEach { modId ->
+        scope.launch { if (subscribes(modId, hook)) guarded(modId, hook) { runtime.emit(modId, hook.id, payload) } }
     }
 
     /**

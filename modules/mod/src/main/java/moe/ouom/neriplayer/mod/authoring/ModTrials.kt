@@ -69,7 +69,7 @@ class ModTrials(
     private val songs = ConcurrentHashMap<String, JsonObject>()
     /** 模组标识和种类 → 上一次看到的歌单、专辑、歌手或分区的编号 */
     private val seen = ConcurrentHashMap<Pair<String, String>, String>()
-    private val samples = HookSamples(manager.book)
+    private val samples = HookSamples(manager.book, manager.startedAt)
     private val subjects = SubjectSamples(manager, sampleSong)
 
     fun of(mod: InstalledMod): List<ModTrial> {

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.mod.hook
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -136,5 +138,17 @@ fun ModManager.report(signal: ModSignal) = hooks.emit(signal.hook) { signal.desc
 suspend fun ModManager.reportStart(inUse: suspend () -> Unit) {
     awaitLoaded()
     inUse()
-    report(ModSignal.Started(startedAt))
+    val signal = ModSignal.Started(startedAt)
+    val payload = signal.describe(book)
+    val ready = hooks.listeners(signal.hook)
+    hooks.tell(ready, signal.hook, payload)
+    // 刚更新过的还没说自己听什么，各等各的，谁启动得慢都不耽误别人
+    coroutineScope {
+        (starting - ready.toSet()).forEach { (modId, start) ->
+            launch {
+                start.join()
+                hooks.tell(listOf(modId), signal.hook, payload)
+            }
+        }
+    }
 }

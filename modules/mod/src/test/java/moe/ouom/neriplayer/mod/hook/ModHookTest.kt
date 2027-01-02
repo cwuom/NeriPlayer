@@ -5,9 +5,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.SongLabels
@@ -417,6 +421,34 @@ class ModHookTest {
         restarted.setEnabled(ID, true)
         restarted.report(ModSignal.Visible(true))
         assertEquals(1, Regex("started \\d+").findAll(log()).count())
+    }
+
+    /** 更新写好了、新脚本还没说自己听什么，应用就关了。下次打开时也要收到，而且只收到一次 */
+    @Test
+    fun aStartReachesAModThatHasYetToSayWhatItListensTo() = runBlocking {
+        install("neri.on('app.started', () => console.log('started'))", "device.state")
+        val index = folder.root.resolve("mods/index.json")
+        harness.waitFor("the index on disk") { index.exists() && "app.started" in index.readText() }
+        val records = Json.parseToJsonElement(index.readText()).jsonArray.map { JsonObject(it.jsonObject - "contributions" - "declaredBy") }
+        index.writeText(JsonArray(records).toString())
+        val restarted = harness.create(load = false)
+        restarted.load()
+        restarted.reportStart {}
+        fun log() = restarted.logs.of(ID).joinToString("\n") { it.message }
+        harness.waitFor("the start") { "started" in log() }
+        restarted.report(ModSignal.Visible(true))
+        assertEquals(log(), 1, Regex("started").findAll(log()).count())
+    }
+
+    /** 脚本会拿它和 `neri.app.startedAt` 比，试运行时两个也要一样 */
+    @Test
+    fun aTriedStartIsTheStartOfTheApp() = runBlocking {
+        install("neri.on('app.started', ({ startedAt }) => console.log('same ' + (startedAt === neri.app.startedAt)))", "device.state")
+        val trials = ModTrials(manager)
+        val trial = trials.of(checkNotNull(manager.find(ID))).single()
+        assertNull(trials.run(ID, trial, "", null).error)
+        harness.waitFor("the event") { "same " in harness.log(ID) }
+        assertTrue(harness.log(ID), "same true" in harness.log(ID))
     }
 
     @Test
