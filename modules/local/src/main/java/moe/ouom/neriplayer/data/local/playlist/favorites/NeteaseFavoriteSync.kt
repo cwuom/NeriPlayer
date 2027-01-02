@@ -140,6 +140,8 @@ class NeteaseFavoriteSync(
                     if (accounts.size <= 1) return@withLock synchronize(target, retrySkipped)
                     val repository = requireLocalFavorites()
                     val localIds = localSongs(repository).keys
+                    val report = NeteaseFavoriteSyncReport()
+                    var syncedAccounts = 0
                     for ((_, cookies) in accounts) {
                         val accountClient = newClient(cookies)
                         val session = accountClient.openFavoriteSession() ?: continue
@@ -148,15 +150,20 @@ class NeteaseFavoriteSync(
                             val remote = session.likedIds(account)
                             val toAdd = (localIds - remote).toList()
                             if (toAdd.isNotEmpty()) {
-                                addLikedSongs(accountClient, session, toAdd)
+                                val result = addLikedSongs(accountClient, session, toAdd)
+                                if (result != null) {
+                                    val confirmed = toAdd.toSet() intersect result.addedIds
+                                    report.recordAdded(toAdd.toSet(), confirmed, result)
+                                }
                             }
+                            syncedAccounts++
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
                             NPLogger.w(TAG, "refreshAll: sync to one account failed", error)
                         }
                     }
-                    NeteaseFavoriteSyncResult.Synced()
+                    if (syncedAccounts == 0) NeteaseFavoriteSyncResult.Failed else report.toResult()
                 }
             }
         }

@@ -580,11 +580,23 @@ class HomeViewModel @JvmOverloads constructor(
             }.distinctUntilChanged().collect(podcastFeed::show)
         }
 
-        // 当前账号 Cookie 同步到全局客户端；主页个性化内容由上面的主账号观察负责
+        // 当前账号 Cookie 同步到全局客户端；切换账号后刷新首页（日推跟随当前账号，其余跟随主账号）
         viewModelScope.launch {
+            var isFirstCookieEmission = true
             repo.cookieFlow.collect { raw ->
                 repo.withCurrentCookiesIfMatches(raw) { currentCookies ->
                     client.setPersistedCookies(currentCookies)
+                }
+                val shouldHandle = shouldHandleInitialNeteaseHomeCookieEmission(
+                    isFirstEmission = isFirstCookieEmission,
+                    initialCookies = initialRecommendCookies,
+                    emittedCookies = raw
+                )
+                isFirstCookieEmission = false
+                if (!shouldHandle) return@collect
+                NPLogger.d(TAG, "cookieFlow updated: keys=${raw.keys.joinToString()}")
+                if (firstHomeSource.isCompleted && homeRecommendationsBootstrapped) {
+                    refreshNeteaseHome()
                 }
             }
         }
@@ -1245,7 +1257,7 @@ class HomeViewModel @JvmOverloads constructor(
                 limit = HOME_FULL_PLAYLIST_LIMIT,
                 usePersistedCookies = hasRecommendLogin
             )
-            NeteaseHomePlaylistSource.DAILY_RESOURCE -> homeClient.getDailyRecommendedPlaylists()
+            NeteaseHomePlaylistSource.DAILY_RESOURCE -> client.getDailyRecommendedPlaylists()
             NeteaseHomePlaylistSource.HIGH_QUALITY -> homeClient.getHighQualityPlaylists(
                 cat = "全部",
                 limit = HOME_FULL_PLAYLIST_LIMIT,
@@ -1279,7 +1291,7 @@ class HomeViewModel @JvmOverloads constructor(
                 n = HOME_FULL_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.DAILY_RECOMMEND -> homeClient.getDailyRecommendedSongs(
+            NeteaseHomeSongSource.DAILY_RECOMMEND -> client.getDailyRecommendedSongs(
                 afresh = true
             )
             NeteaseHomeSongSource.PRIVATE_FM -> homeClient.getPersonalFmSongs()
@@ -1323,7 +1335,7 @@ class HomeViewModel @JvmOverloads constructor(
                 n = HOME_NETEASE_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.DAILY_RECOMMEND -> homeClient.getDailyRecommendedSongs(
+            NeteaseHomeSongSource.DAILY_RECOMMEND -> client.getDailyRecommendedSongs(
                 afresh = true
             )
             NeteaseHomeSongSource.PRIVATE_FM -> homeClient.getPersonalFmSongs()
@@ -1377,7 +1389,7 @@ class HomeViewModel @JvmOverloads constructor(
                     limit = HOME_NETEASE_PLAYLIST_LIMIT,
                     usePersistedCookies = hasRecommendLogin
                 )
-                NeteaseHomePlaylistSource.DAILY_RESOURCE -> homeClient.getDailyRecommendedPlaylists()
+                NeteaseHomePlaylistSource.DAILY_RESOURCE -> client.getDailyRecommendedPlaylists()
                 NeteaseHomePlaylistSource.HIGH_QUALITY -> homeClient.getHighQualityPlaylists(
                     cat = "全部",
                     limit = HOME_NETEASE_PLAYLIST_LIMIT,

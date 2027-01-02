@@ -90,7 +90,7 @@ class NeteaseAccountCodecTest {
         assertEquals("小明", NeteaseAccount("id", userId = 1L, nickname = "小明").displayName())
         assertEquals("网易云账号 42", NeteaseAccount("id", userId = 42L, nickname = null).displayName())
         assertEquals("网易云账号", NeteaseAccount("id", userId = null, nickname = null).displayName())
-        assertEquals("网易云账号", NeteaseAccount("id", userId = 1L, nickname = "null").displayName())
+        assertEquals("网易云账号 1", NeteaseAccount("id", userId = 1L, nickname = "null").displayName())
     }
 
     @Test
