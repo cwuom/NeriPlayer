@@ -33,7 +33,7 @@
     <string name="calibration_tune_bass">哪个低音不轰也不薄</string>
     <string name="calibration_tune_bass_text">留意低沉的声音。拿不准，就选更像原声的</string>
     <string name="calibration_tune_harsh">哪个不刺耳</string>
-    <string name="calibration_tune_harsh_text">留意尖、扎耳朵的声音。都不刺耳，就选更像原声的</string>
+    <string name="calibration_tune_harsh_text">留意尖锐的声音。都不刺耳，就选更像原声的</string>
     <string name="calibration_tune_hiss">哪个的嘶嘶声不扎耳</string>
     <string name="calibration_tune_hiss_text">留意最细的高音。都不扎耳，就选更像原声的</string>
     <string name="calibration_tune_last">哪个不刺耳，也不发闷</string>
