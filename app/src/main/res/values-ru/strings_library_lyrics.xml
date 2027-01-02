@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="library_lyric_section">Тексты песен</string>
+    <string name="library_lyric_section">Тексты и другие названия</string>
     <string name="library_lyric_reading">Поиск в сохранённых текстах…</string>
-    <string name="library_lyric_ask_online">Найти эти слова в сети</string>
-    <string name="library_lyric_asking">Ищем эти слова в сети…</string>
+    <string name="library_lyric_ask_online">Найти перевод названия и слова в сети</string>
+    <string name="library_lyric_asking">Ищем в сети…</string>
     <string name="library_lyric_failed">Не удалось найти в сети. Нажмите, чтобы повторить</string>
     <string name="library_lyric_elsewhere">Это слова из песни «%1$s» (%2$s), её нет в ваших плейлистах</string>
     <string name="library_lyric_no_more">В сети не нашлось других песен из ваших плейлистов</string>
     <string name="library_lyric_same_title">То же название, возможно, другая версия</string>
     <string name="library_lyric_unchecked">Найдено в сети, текст не сверен</string>
-    <string name="library_lyric_empty_hint">Введите название плейлиста, трека, имя исполнителя или строку из песни</string>
+    <string name="library_lyric_empty_hint">Введите название плейлиста, трека или его перевод, имя исполнителя или строку из песни</string>
     <string name="library_lyric_show_in_playlist">Показать в плейлисте</string>
     <string name="library_lyric_elsewhere_playlist">Эта строка из песни «%1$s» (%2$s), которой нет в этом плейлисте</string>
     <string name="library_lyric_no_more_playlist">Других песен из этого плейлиста в сети не найдено</string>
+    <string name="library_other_name">Другое название: %1$s</string>
 </resources>

@@ -45,9 +45,16 @@ internal data class LyricSearchLook(
     @param:StringRes val noMore: Int
 )
 
-/** 为什么搜到这首歌：对上的那句歌词；没对上的要说明白，免得以为歌词里真有这一句 */
+/** 为什么搜到这首歌：对上的译名或那句歌词；没对上的要说明白，免得以为歌词里真有这一句 */
 @Composable
 internal fun LyricHitReason(hit: LyricHit, look: LyricSearchLook, style: TextStyle = LocalTextStyle.current) {
+    // 只有歌名一样的可能是另一首歌，译名不一定是它的
+    val otherName = hit.otherName?.takeIf { hit.sameSong }
+    if (otherName != null) {
+        val reason = stringResource(AppR.string.library_other_name, otherName)
+        Text(reason, color = look.plain, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+        return
+    }
     val excerpt = hit.excerpt
     if (excerpt == null || !hit.sameSong) {
         val reason = if (hit.sameSong) AppR.string.library_lyric_unchecked else AppR.string.library_lyric_same_title

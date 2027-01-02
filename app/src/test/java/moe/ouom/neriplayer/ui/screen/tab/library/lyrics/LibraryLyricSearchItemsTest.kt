@@ -115,6 +115,22 @@ class LibraryLyricSearchItemsTest {
     }
 
     @Test
+    fun `a song found by its translated title shows that title`() {
+        show(OnlineLyricResult(listOf(hit(3L, "Kite", "常听", excerpt = null).copy(otherName = "风筝"))))
+
+        composeRule.onNodeWithText(application.getString(AppR.string.library_other_name, "风筝"), substring = true).assertExists()
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_unchecked), substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a song by someone else with the same title does not get the translated title`() {
+        show(OnlineLyricResult(listOf(hit(3L, "Summer", "常听", excerpt = null).copy(otherName = "菊次郎的夏天", sameSong = false))))
+
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_same_title), substring = true).assertExists()
+        composeRule.onNodeWithText("菊次郎的夏天", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `the playlist button opens the playlist and says which song to look for`() {
         val result = hit(1L, "纸船", "", null).copy(places = listOf(LyricPlace("常听", LyricPlace.LOCAL, 5L), LyricPlace("最近播放")))
 

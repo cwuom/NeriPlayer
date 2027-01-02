@@ -11,7 +11,9 @@ data class SongSearchInfo(
     val source: MusicPlatform,
     val albumName: String?,
     val coverUrl: String?,
-    val qqMusicKeys: QQMusicSongKeys? = null
+    val qqMusicKeys: QQMusicSongKeys? = null,
+    /** 平台写明的译名和别名 */
+    val otherNames: List<String> = emptyList()
 )
 
 /** 一首歌在 QQ 音乐里除 mid 以外的几个编号 */

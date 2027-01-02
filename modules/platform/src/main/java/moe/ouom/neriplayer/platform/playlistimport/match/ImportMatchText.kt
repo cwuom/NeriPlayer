@@ -38,6 +38,9 @@ private val versionMarkerRegexes = versionMarkerGroups.map { group ->
     })
 }
 
+/** 这样结尾的，整段都是在说版本 */
+private val versionNoteRegex = Regex("""版$|(?<![a-z0-9])(?:version|ver|edition|edit|(?:re)?mix)$""")
+
 /** 全文归一：简繁合并、全半角合并、去标点、小写 */
 internal fun normalizeImportText(value: String): String = normalizeLyricMatchText(value)
 
@@ -57,6 +60,14 @@ internal fun importVersionMarkers(value: String): Set<Int> {
     // 上面没列到的「抖音版」「治愈版」之类统一算一类，免得把改编版当成原曲
     if (markers.isEmpty() && hasVariantEdition(value)) markers += versionMarkerRegexes.size
     return markers
+}
+
+/** 整段话只是版本说明，比如「Live」「完整版」「feat. 某人」；「钢琴人」里虽然有钢琴，却是歌名 */
+internal fun isImportVersionNote(value: String): Boolean {
+    val text = normalizeImportText(value)
+    if (versionNoteRegex.containsMatchIn(text) || featuringTailRegex.matchesAt(" $value", 0)) return true
+    val rest = versionMarkerRegexes.fold(text) { left, marker -> marker.replace(left, " ") }
+    return rest != text && rest.none(Char::isLetter)
 }
 
 /**
