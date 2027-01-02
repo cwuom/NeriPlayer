@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -81,6 +82,13 @@ private val SideBySideWidth = 720.dp
 private val SideBySideHeight = 480.dp
 private val SideBySideLeastWidth = 600.dp
 
+/** 结果页的字和按钮最多，一共要这么高 */
+private val WordsAndButtons = 320.dp
+
+/** 先让字和按钮放得下，图用剩下的；实在太矮时才要上下滑 */
+internal fun stageHeight(height: Dp, fontScale: Float): Dp =
+    (height - WordsAndButtons * fontScale).coerceIn(height * 0.36f, height * 0.6f)
+
 /** 高是宽的多少倍 */
 private const val STAGE_SHAPE = 1.28f
 
@@ -108,7 +116,7 @@ internal fun HeadphoneCalibrationContent(
             if (sideBySide) {
                 SideBySide(minOf(LargestStage, maxWidth * 0.42f, maxHeight * 0.94f / STAGE_SHAPE), stage, words, controls)
             } else {
-                Stacked(maxHeight, minOf(LargestStage, maxWidth - 48.dp, maxHeight * 0.6f / STAGE_SHAPE), stage, words, controls)
+                Stacked(maxHeight, minOf(LargestStage, maxWidth - 48.dp, stageHeight(maxHeight, LocalDensity.current.fontScale) / STAGE_SHAPE), stage, words, controls)
             }
         }
     }

@@ -3,16 +3,21 @@ package moe.ouom.neriplayer.ui.screen.calibration
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationCurve
@@ -22,9 +27,11 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProblem
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
+import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
 import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,16 +48,17 @@ class HeadphoneCalibrationContentTest {
     private val measurement = SampleMeasurement()
     private val done = mutableListOf<String>()
 
-    private fun show() = rule.setContent {
-        MaterialTheme {
-            HeadphoneCalibrationContent(
-                state, headphones, measurement.progress, measurement.position,
-                HeadphoneCalibrationActions(
-                    onBack = { done += "back" }, onStart = { done += "start" }, onCancel = { done += "cancel" },
-                    onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }
-                )
+    private fun show() = rule.setContent { Page() }
+
+    @Composable
+    private fun Page() = MaterialTheme {
+        HeadphoneCalibrationContent(
+            state, headphones, measurement.progress, measurement.position,
+            HeadphoneCalibrationActions(
+                onBack = { done += "back" }, onStart = { done += "start" }, onCancel = { done += "cancel" },
+                onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }
             )
-        }
+        )
     }
 
     private fun text(id: Int, vararg with: Any): String = rule.activity.getString(id, *with)
@@ -102,6 +110,18 @@ class HeadphoneCalibrationContentTest {
         tap(CoreCommonR.string.calibration_again)
         tap(CoreCommonR.string.action_done)
         assertEquals(listOf("compare true", "compare false", "again", "back"), done)
+    }
+
+    /** 底下有迷你播放器时，以前“完成”要往上滑才点得到 */
+    @Test
+    @Config(qualifiers = "w411dp-h890dp")
+    fun `the result and its buttons fit above the mini player`() {
+        state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = CalibrationEffect(sampleEars(), List(CalibrationCurve.POINTS) { 0.5f }))
+        val mini = 170.dp
+        rule.setContent { CompositionLocalProvider(LocalMiniPlayerHeight provides mini) { Page() } }
+        val last = rule.onNodeWithText(text(CoreCommonR.string.calibration_again)).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val page = rule.onRoot().getUnclippedBoundsInRoot()
+        assertTrue("${last.bottom} is above ${page.bottom - mini}", last.bottom <= page.bottom - mini)
     }
 
     @Test
