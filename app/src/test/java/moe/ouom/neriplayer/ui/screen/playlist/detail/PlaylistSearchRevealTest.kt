@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,10 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -48,6 +46,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernDockedSearchSlot
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -172,10 +171,13 @@ class PlaylistSearchRevealTest {
     @Test
     fun `a box that appears late still gets the focus and the keyboard`() {
         val progress = mutableFloatStateOf(0f)
-        showBareDockedBox(progress)
+        showDockedBox(progress)
         scrollAndSettle(SONG_COUNT / 2)
         composeRule.mainClock.autoAdvance = false
-        showSearch = true
+        composeRule.runOnUiThread {
+            showSearch = true
+            Snapshot.sendApplyNotifications()
+        }
         composeRule.mainClock.advanceTimeBy(LATE_BOX_MS)
         assertEquals("nothing is on the page yet", 0, visibleSearchBoxes())
 
@@ -245,7 +247,11 @@ class PlaylistSearchRevealTest {
         assertTrue("the motion is not front-loaded: $steps", steps.indexOf(steps.max()) <= 5)
     }
 
-    private fun showPage(autoShowKeyboard: Boolean = true) {
+    private fun showPage(autoShowKeyboard: Boolean = true) = showContent {
+        if (onPage.value) Page(autoShowKeyboard)
+    }
+
+    private fun showContent(content: @Composable () -> Unit) {
         composeRule.setContent {
             scope = rememberCoroutineScope()
             view = LocalView.current
@@ -254,7 +260,7 @@ class PlaylistSearchRevealTest {
                     followSystemDark = false, forceDark = false, dynamicColor = false,
                     seedColorHex = "885522", uiStyle = UiStyle.Clean, animateColors = false
                 ) {
-                    if (onPage.value) Page(autoShowKeyboard)
+                    content()
                 }
             }
         }
@@ -283,22 +289,20 @@ class PlaylistSearchRevealTest {
     }
 
     /** 展开进度由测试决定，用来模拟卡顿时输入框晚出现 */
-    private fun showBareDockedBox(progress: State<Float>) = composeRule.setContent {
-        scope = rememberCoroutineScope()
-        CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
-            val requester = remember { FocusRequester() }
-            val reveal = remember { PlaylistSearchReveal(listState, progress, input, dockDistancePx = 100, canDock = true) }
-            PlaylistSearchFocusEffects(reveal, showSearch, false, true, { dockedFocused }, requester, onClose = {})
-            Column {
-                if (reveal.composed && !reveal.focusInHeader) {
-                    BasicTextField(
-                        input.value, { input.value = it },
-                        Modifier.focusRequester(requester).onFocusChanged { dockedFocused = it.isFocused }
-                    )
-                }
-                LazyColumn(state = listState) {
-                    items((1..SONG_COUNT).toList()) { Text("song $it", Modifier.fillMaxWidth().height(64.dp)) }
-                }
+    private fun showDockedBox(progress: State<Float>) = showContent {
+        val requester = remember { FocusRequester() }
+        val reveal = remember { PlaylistSearchReveal(listState, progress, input, dockDistancePx = 100, canDock = true) }
+        PlaylistSearchFocusEffects(reveal, showSearch, false, true, { dockedFocused }, requester, onClose = {})
+        Column {
+            PlaylistModernDockedSearchSlot(
+                revealProgress = { reveal.dockedSlotProgress }, coverUrl = null, offlineMode = true,
+                query = input.value.text, onQueryChange = {}, placeholder = "search",
+                focusRequester = requester.takeUnless { reveal.focusInHeader },
+                dockedProgress = { reveal.dockedVisualProgress },
+                hold = { reveal.holdDocked }, onFocusChanged = { dockedFocused = it }, inputState = input
+            )
+            LazyColumn(state = listState) {
+                items((1..SONG_COUNT).toList()) { Text("song $it", Modifier.fillMaxWidth().height(64.dp)) }
             }
         }
     }
