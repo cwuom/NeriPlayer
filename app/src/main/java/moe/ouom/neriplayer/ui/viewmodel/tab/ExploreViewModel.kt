@@ -323,40 +323,7 @@ internal fun ExploreUiState.withYouTubeDisabled(): ExploreUiState {
 internal fun rankExploreSongSearchResults(
     query: String,
     songs: List<SongItem>
-): List<SongItem> {
-    val normalizedQuery = query.trim()
-    if (normalizedQuery.isBlank() || songs.size <= 1) return songs
-
-    val scoredSongs = songs.mapIndexed { index, song ->
-        RankedSongSearchResult(
-            song = song,
-            index = index,
-            score = SearchTextMatcher.score(normalizedQuery, song.searchTokens())
-        )
-    }
-    val matchedSongs = scoredSongs.filter { it.score != null }
-    if (matchedSongs.isEmpty()) return songs
-
-    return matchedSongs
-        .sortedWith(
-            compareBy<RankedSongSearchResult> { it.score ?: Int.MAX_VALUE }
-                .thenBy { it.index }
-        )
-        .map { it.song } +
-        scoredSongs
-            .filter { it.score == null }
-            .map { it.song }
-}
-
-private data class RankedSongSearchResult(
-    val song: SongItem,
-    val index: Int,
-    val score: Int?
-)
-
-private fun SongItem.searchTokens(): List<Any?> {
-    return searchValues()
-}
+): List<SongItem> = SearchTextMatcher.rankMatchesFirst(query, songs) { it.searchValues() }
 
 internal fun mergeExploreSearchResults(
     existing: List<ExploreSearchResult>,
