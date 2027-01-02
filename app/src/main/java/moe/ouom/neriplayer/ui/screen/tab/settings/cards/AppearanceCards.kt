@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.CoverPageSwitches
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingControlSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingStyleSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsBackgroundImageSection
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsCustomFontSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsUiStyleSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeAutoModeListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeColorSpecSelector
@@ -127,8 +128,9 @@ private fun BackgroundCard(context: SettingsCardContext) {
 
 @Composable
 private fun DisplayCard(context: SettingsCardContext) {
+    val visual = context.bindings.state.appearance.visualBackground
     val scale = rememberUiDensityScaleRange()
-        .normalize(context.bindings.state.appearance.visualBackground.uiDensityScale)
+        .normalize(visual.uiDensityScale)
     MiuixSettingsSectionIntro(
         title = stringResource(CoreCommonR.string.settings_card_theme_display),
         description = stringResource(CoreCommonR.string.settings_card_theme_display_desc)
@@ -138,6 +140,11 @@ private fun DisplayCard(context: SettingsCardContext) {
         value = stringResource(CoreCommonR.string.settings_ui_scale_current, "%.2f".format(scale)),
         icon = rememberVectorPainter(Icons.Outlined.ZoomInMap),
         onClick = { context.dialogs.uiScale = true }
+    )
+    SettingsCustomFontSection(
+        fontPath = visual.customFontPath,
+        fontName = visual.customFontName,
+        controls = context.customFont
     )
     AutoSettingsSwitchItems(
         context.preferences,

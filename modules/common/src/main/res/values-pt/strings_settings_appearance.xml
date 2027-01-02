@@ -87,4 +87,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">Fundo animado em Tocando agora</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Desative antes a capa desfocada</string>
     <string name="settings_nowplaying_dynamic_background_required">Ative antes o fundo dinâmico</string>
+    <string name="settings_custom_font">Fonte personalizada do app</string>
+    <string name="settings_custom_font_desc">Escolha um arquivo de fonte TTF ou OTF local para a interface do app</string>
+    <string name="settings_custom_font_default">Padrão do sistema</string>
+    <string name="settings_custom_font_importing">Importando fonte…</string>
+    <string name="settings_custom_font_reset">Restaurar fonte do sistema</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · Bancos fúteis pagavam-lhe queijo, whisky e xadrez</string>
+    <string name="settings_custom_font_applied">Fonte aplicada: %1$s</string>
+    <string name="settings_custom_font_reset_done">Fonte padrão do sistema restaurada</string>
+    <string name="settings_custom_font_error_format">Apenas arquivos de fonte TTF e OTF são suportados</string>
+    <string name="settings_custom_font_error_too_large">O arquivo de fonte é muito grande (máx. 50 MB)</string>
+    <string name="settings_custom_font_error_invalid">O arquivo de fonte é inválido ou está corrompido</string>
+    <string name="settings_custom_font_error_io">Falha ao ler o arquivo de fonte. Tente novamente.</string>
 </resources>

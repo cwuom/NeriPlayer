@@ -89,11 +89,13 @@ internal fun SettingChoiceRow(
     key: Preferences.Key<*>,
     value: String,
     onClick: () -> Unit,
-    icon: Painter? = null
+    icon: Painter? = null,
+    enabled: Boolean = true
 ) {
     val setting = AutoSettingsMetadata.requireSetting(key)
     AutoSettingsListItem(
         setting = setting,
+        enabled = enabled,
         leadingContent = icon?.let { { SettingIcon(key.name, it, stringResource(setting.titleRes)) } },
         supportingContent = { Text(value) },
         trailingContent = { SettingChevron() },

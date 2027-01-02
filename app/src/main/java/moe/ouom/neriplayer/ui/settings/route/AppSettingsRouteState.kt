@@ -34,7 +34,9 @@ internal data class AppVisualBlurSettingsState(
 internal data class AppVisualBackgroundSettingsState(
     val uiDensityScale: Float,
     val backgroundImageUri: String?,
-    val backgroundImageBlur: Float
+    val backgroundImageBlur: Float,
+    val customFontPath: String? = null,
+    val customFontName: String? = null
 )
 
 internal data class AppLyricPresentationSettingsState(
@@ -204,9 +206,11 @@ private fun visualBackgroundSettingsFlow(repo: SettingsRepository): Flow<AppVisu
     combine(
         repo.uiDensityScaleFlow,
         repo.backgroundImageUriFlow,
-        repo.backgroundImageBlurFlow
-    ) { v0, v1, v2 ->
-        AppVisualBackgroundSettingsState(v0, v1, v2)
+        repo.backgroundImageBlurFlow,
+        repo.customFontPathFlow,
+        repo.customFontNameFlow
+    ) { v0, v1, v2, v3, v4 ->
+        AppVisualBackgroundSettingsState(v0, v1, v2, v3, v4)
     }
 
 private fun lyricPresentationSettingsFlow(repo: SettingsRepository): Flow<AppLyricPresentationSettingsState> =
@@ -473,7 +477,9 @@ internal fun initialAppSettingsRouteState(
         visualBackground = AppVisualBackgroundSettingsState(
             uiDensityScale = 1.0f,
             backgroundImageUri = null,
-            backgroundImageBlur = 0f
+            backgroundImageBlur = 0f,
+            customFontPath = initialThemeSnapshot.customFontPath,
+            customFontName = initialThemeSnapshot.customFontName
         ),
         nowPlayingVisual = AppNowPlayingVisualSettingsState(
             nowPlayingAudioReactiveEnabled = true,

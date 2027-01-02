@@ -87,4 +87,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">Animierten Hintergrund in der Wiedergabeansicht aktivieren</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Deaktiviere zuerst die Coverunschärfe</string>
     <string name="settings_nowplaying_dynamic_background_required">Aktiviere zuerst den dynamischen Hintergrund</string>
+    <string name="settings_custom_font">Benutzerdefinierte App-Schriftart</string>
+    <string name="settings_custom_font_desc">Lokale TTF- oder OTF-Schriftdatei für die App-Oberfläche auswählen</string>
+    <string name="settings_custom_font_default">Systemstandard</string>
+    <string name="settings_custom_font_importing">Schriftart wird importiert…</string>
+    <string name="settings_custom_font_reset">Auf Systemstandard zurücksetzen</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich</string>
+    <string name="settings_custom_font_applied">Schriftart angewendet: %1$s</string>
+    <string name="settings_custom_font_reset_done">Systemstandard-Schriftart wiederhergestellt</string>
+    <string name="settings_custom_font_error_format">Es werden nur TTF- und OTF-Schriftdateien unterstützt</string>
+    <string name="settings_custom_font_error_too_large">Schriftdatei ist zu groß (max. 50 MB)</string>
+    <string name="settings_custom_font_error_invalid">Schriftdatei ist ungültig oder beschädigt</string>
+    <string name="settings_custom_font_error_io">Schriftdatei konnte nicht gelesen werden. Bitte erneut versuchen.</string>
 </resources>

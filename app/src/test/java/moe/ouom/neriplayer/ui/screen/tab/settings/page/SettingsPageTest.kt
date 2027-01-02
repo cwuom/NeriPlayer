@@ -377,7 +377,12 @@ class SettingsPageTest {
     }
     @Test
     fun uiScaleSitsWithTheOtherDisplaySettings() {
-        assertCard(SettingsCard.ThemeDisplay, "setting:ui_density_scale", "setting:prefer_high_refresh_rate")
+        assertCard(
+            SettingsCard.ThemeDisplay,
+            "setting:ui_density_scale",
+            "setting:custom_font_path",
+            "setting:prefer_high_refresh_rate"
+        )
     }
 
     @Test

@@ -131,6 +131,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     ThemeDisplay(
         Theme,
         "ui_density_scale",
+        "custom_font_path",
         "prefer_high_refresh_rate",
         "hide_tablet_navigation_bar",
         "mini_player_auto_hide_on_scroll"
