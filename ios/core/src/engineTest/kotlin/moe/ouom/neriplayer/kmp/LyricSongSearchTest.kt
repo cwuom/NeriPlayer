@@ -293,6 +293,6 @@ class LyricSongSearchTest {
     }
 
     private fun damageIndex() {
-        File(indexPath).listFiles().orEmpty().forEach { it.writeText("this is not a database, only some text that is long enough to be read as a header") }
+        File(indexPath).listFiles().orEmpty().forEach { it.writeBytes("this is not a database, only some text that is long enough to be read as a header".encodeToByteArray()) }
     }
 }
