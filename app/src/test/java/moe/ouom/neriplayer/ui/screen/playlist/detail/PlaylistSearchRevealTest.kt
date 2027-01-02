@@ -3,21 +3,28 @@ package moe.ouom.neriplayer.ui.screen.playlist.detail
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -163,6 +170,24 @@ class PlaylistSearchRevealTest {
     }
 
     @Test
+    fun `a box that appears late still gets the focus and the keyboard`() {
+        val progress = mutableFloatStateOf(0f)
+        showBareDockedBox(progress)
+        scrollAndSettle(SONG_COUNT / 2)
+        composeRule.mainClock.autoAdvance = false
+        showSearch = true
+        composeRule.mainClock.advanceTimeBy(LATE_BOX_MS)
+        assertEquals("nothing is on the page yet", 0, visibleSearchBoxes())
+
+        progress.floatValue = 1f
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertTrue("the box opened without the focus", dockedFocused)
+        assertEquals(1, keyboard.shown)
+    }
+
+    @Test
     fun `coming back to the page or leaving the selection does not open the keyboard`() {
         showPage()
         tapSearch()
@@ -257,6 +282,27 @@ class PlaylistSearchRevealTest {
         )
     }
 
+    /** 展开进度由测试决定，用来模拟卡顿时输入框晚出现 */
+    private fun showBareDockedBox(progress: State<Float>) = composeRule.setContent {
+        scope = rememberCoroutineScope()
+        CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+            val requester = remember { FocusRequester() }
+            val reveal = remember { PlaylistSearchReveal(listState, progress, input, dockDistancePx = 100, canDock = true) }
+            PlaylistSearchFocusEffects(reveal, showSearch, false, true, { dockedFocused }, requester, onClose = {})
+            Column {
+                if (reveal.composed && !reveal.focusInHeader) {
+                    BasicTextField(
+                        input.value, { input.value = it },
+                        Modifier.focusRequester(requester).onFocusChanged { dockedFocused = it.isFocused }
+                    )
+                }
+                LazyColumn(state = listState) {
+                    items((1..SONG_COUNT).toList()) { Text("song $it", Modifier.fillMaxWidth().height(64.dp)) }
+                }
+            }
+        }
+    }
+
     private fun searchButton() = composeRule.onNodeWithContentDescription(
         ApplicationProvider.getApplicationContext<Context>().getString(CoreCommonR.string.cd_search_songs)
     )
@@ -328,5 +374,8 @@ class PlaylistSearchRevealTest {
         const val SONG_COUNT = 60
         const val CREEP_STEP = 24f
         const val CREEP_LIMIT = 60
+
+        /** 比开始要焦点的时间晚，但还在重试的范围里 */
+        const val LATE_BOX_MS = 300L
     }
 }
