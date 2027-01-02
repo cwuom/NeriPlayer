@@ -4,7 +4,9 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.os.SystemClock
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.Image
@@ -54,6 +56,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Velocity
@@ -235,6 +238,45 @@ class LocalPlaylistHeaderScrollRegressionTest {
     @Test
     fun cleanSearchKeepsFocusAndKeyboardWhileFilteringAndClearsThemOnClose() {
         verifySearchFocusAndKeyboard(UiStyle.Clean)
+    }
+
+    @Test
+    fun scrollingDoesNotReopenTheKeyboardOrBringAnEmptySearchBack() {
+        configureAutoShowKeyboard(true)
+        createAndShowPlaylist(UiStyle.Clean, hostedScene = false)
+        searchToggle().performClick()
+        composeRule.waitUntil(UiTimeoutMs) { imeVisible() == true }
+        composeRule.onNode(searchFieldMatcher()).performTextInput("song")
+        hideIme()
+
+        scrollSongsAndWatch(SongCount / 2, expectedFields = 1)
+        scrollSongsAndWatch(0, expectedFields = 1)
+
+        composeRule.onNode(searchFieldMatcher()).performTextClearance()
+        hideIme()
+        scrollSongsAndWatch(SongCount / 2, expectedFields = 0)
+        scrollSongsAndWatch(0, expectedFields = 0)
+    }
+
+    /** 点开的键盘收起后，滑动列表期间一帧都不许再出现 */
+    private fun scrollSongsAndWatch(index: Int, expectedFields: Int) {
+        playlistList().performScrollToIndex(index)
+        val end = SystemClock.uptimeMillis() + KeyboardWatchMs
+        while (SystemClock.uptimeMillis() < end) {
+            composeRule.waitForIdle()
+            assertEquals("scrolling to $index opened the keyboard", false, imeVisible())
+            assertEquals("visible search boxes at $index", expectedFields, searchFields().fetchSemanticsNodes().size)
+        }
+    }
+
+    private fun hideIme() {
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val view = requireNotNull(hostView)
+            requireNotNull(view.context.getSystemService(InputMethodManager::class.java))
+                .hideSoftInputFromWindow(view.windowToken, 0)
+        }
+        composeRule.waitUntil(UiTimeoutMs) { imeVisible() == false }
     }
 
     private fun verifySearchTransitionContinuity(style: UiStyle) {
@@ -1165,6 +1207,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
         const val LazyItemSemanticsStep = 500f
         const val PixelToleranceDp = 2f
         const val UiTimeoutMs = 5_000L
+        const val KeyboardWatchMs = 1_200L
         const val RepositoryTimeoutMs = 10_000L
     }
 }

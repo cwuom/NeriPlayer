@@ -699,7 +699,8 @@ internal fun PlaylistModernDockedSearchSlot(
                 }
                 .height(PlaylistModernDockedSearchSlotHeight)
                 .graphicsLayer {
-                    val shown = resolvePlaylistEasedProgress(currentRevealProgress())
+                    // 进度本身已经是缓动过的，再套一条曲线会在中段突然加速
+                    val shown = currentRevealProgress().coerceIn(0f, 1f)
                     alpha = shown
                     translationY = (1f - shown) * -8.dp.toPx()
                 }
