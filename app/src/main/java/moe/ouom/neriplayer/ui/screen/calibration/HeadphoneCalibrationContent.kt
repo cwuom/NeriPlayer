@@ -84,7 +84,7 @@ private val SideBySideHeight = 480.dp
 private val SideBySideLeastWidth = 600.dp
 
 /** 结果页的字和按钮最多，一共要这么高 */
-private val WordsAndButtons = 320.dp
+private val WordsAndButtons = 380.dp
 
 /** 先让字和按钮放得下，图用剩下的；实在太矮时才要上下滑 */
 internal fun stageHeight(height: Dp, fontScale: Float): Dp =
