@@ -439,6 +439,34 @@ struct SpatialTests {
         #expect(recipe.sources.map(\.name) == ["nvs-m-v1.pte"] && recipe.sources[0].size == 26_636_672)
     }
 
+    @Test func aModelNoChipRunsIsRemovedButNotItsDownload() throws {
+        let scratch = Scratch(), files = FileManager.default
+        defer { withExtendedLifetime(scratch) {} }
+        let built = scratch.folder.appending(path: "network.mlmodelc", directoryHint: .isDirectory)
+        try files.createDirectory(at: built, withIntermediateDirectories: true)
+        for (name, text) in [("network.mlmodelc/coremldata.bin", "model"), ("weights.pte", "download"), ("model.json", "older note")] {
+            try Data(text.utf8).write(to: scratch.folder.appending(path: name))
+        }
+        #expect(throws: CocoaError.self) { try VoicePackage.fastest(built) { _ in throw CocoaError(.featureUnsupported) } }
+        #expect(try files.contentsOfDirectory(atPath: scratch.folder.path).sorted() == ["model.json", "weights.pte"])
+        #expect(try String(contentsOf: scratch.folder.appending(path: "weights.pte"), encoding: .utf8) == "download")
+    }
+
+    @Test func theModelStaysWhenOneChipRunsIt() throws {
+        let scratch = Scratch(), files = FileManager.default
+        defer { withExtendedLifetime(scratch) {} }
+        let built = scratch.folder.appending(path: "network.mlmodelc", directoryHint: .isDirectory)
+        try files.createDirectory(at: built, withIntermediateDirectories: true)
+        let onlyGraphics = try VoicePackage.fastest(built) { chip in
+            guard chip == .graphics else { throw CocoaError(.featureUnsupported) }
+            return 0.3
+        }
+        #expect(onlyGraphics.chip == .graphics && onlyGraphics.cost == 0.3)
+        #expect(try VoicePackage.fastest(built) { $0 == .neural ? 0.5 : 0.2 }.chip == .graphics, "慢的时候挑快的那种")
+        #expect(try VoicePackage.fastest(built) { $0 == .neural ? 0.05 : 0.01 }.chip == .neural, "够快就用最省电的")
+        #expect(files.fileExists(atPath: built.path))
+    }
+
     // MARK: 接的是不是耳机
 
     @Test func speakersNeverPlayTheSpreadSong() throws {
