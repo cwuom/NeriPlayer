@@ -9,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +57,7 @@ internal class BigPaging {
     private val landing = FocusRequester()
     private var known: Set<Any> = emptySet()
 
+    /** 新内容只会接在末尾的列表不用管 */
     var arrivals: BigArrivals? = null
 
     var retries by mutableIntStateOf(0)
@@ -129,9 +129,8 @@ internal class BigPaging {
 
 /** [key] 换了就是另一份内容，重新算 */
 @Composable
-internal fun rememberBigPaging(key: Any?, count: Int, more: BigMore, arrivals: BigArrivals? = null, nearEnd: () -> Boolean): BigPaging {
+internal fun rememberBigPaging(key: Any?, count: Int, more: BigMore, nearEnd: () -> Boolean): BigPaging {
     val paging = remember(key) { BigPaging() }
-    SideEffect { paging.arrivals = arrivals }
     val load by rememberUpdatedState(more.load)
     val failed = more.error != null
     LaunchedEffect(paging, more.available, more.loading, count, failed, more.page, paging.retries) {

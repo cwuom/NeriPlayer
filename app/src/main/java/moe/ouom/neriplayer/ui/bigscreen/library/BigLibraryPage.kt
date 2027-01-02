@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -172,8 +173,9 @@ internal fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: D
     if (content.items.isEmpty()) return BigLibraryEmpty(content)
     val state = rememberLazyGridState()
     val count = content.items.size
-    val arrivals = BigArrivals({ content.items.map { it.collection.key } }, { state.scrollToItem(it) })
-    val paging = rememberBigPaging(tabKey, count, content.more, arrivals, state::nearEnd)
+    val shown by rememberUpdatedState(content.items)
+    val paging = rememberBigPaging(tabKey, count, content.more, state::nearEnd)
+    SideEffect { paging.arrivals = BigArrivals({ shown.map { it.collection.key } }, { state.scrollToItem(it) }) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(BigMetrics.cardWidth - 16.dp),
         state = state,
