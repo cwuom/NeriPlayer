@@ -261,7 +261,34 @@ With the example of section 4.1, terminal 2 names clock 0x28, which is a selecto
 
 Clock multipliers are handled with a simplification. The graph code can reduce multiplier ratios by their greatest common divisor and check for overflow, and tests cover this code, but the production path never reads a multiplier's numerator and denominator, which keep their default of 1/1. For a device with a multiplier, the target rate is therefore sent unchanged to the source clock; if the ratio differs from 1, the readback after setting detects the mismatch and the format is rejected. As of 2026-12-21 the project has received no report of such a device.
 
-If the selector points to an external clock without a signal, the driver does not switch back to the internal clock on the user's behalf. [#502](https://github.com/cwuom/NeriPlayer/pull/502) records this as a known limitation.
+#### External clock without a signal
+
+The selector may rest on an external input such as optical or coaxial while that input carries no signal; the DAC then has no usable clock. [#502](https://github.com/cwuom/NeriPlayer/pull/502) recorded this as a known limitation. [`usb_uac2_clock_fallback.cpp`](../../modules/native/src/main/cpp/usb/uac2/usb_uac2_clock_fallback.cpp) now moves the selector to an internal clock by the following rules:
+
+```text
+settle_clock(terminal):                      # once after the claim, and before each reconfiguration
+  a pin on the route is unreadable           -> keep everything as it is
+  current source is internal                 -> keep   # some internal clocks always report "invalid"
+  validity of the external source:
+    no validity control, or read fails       -> keep
+    valid now, or valid 50 ms later          -> keep
+  for each writable selector on the route, for each of its pins:
+    the pin leads to an internal source that does not report "invalid"
+                                             -> SET_CUR the pin, read it back, done
+       pin unreadable after the write        -> give up, the DAC may use either clock
+                                                this holds for the whole session until the pin is read again
+  none found                                 -> keep, log a warning
+```
+
+This step has to run after the audio control interface is claimed. Before that, the kernel driver may still hold the interface, control requests fail, and the selection stage can only assume pin 1 (inferred from the interface check in the kernel's usbfs, not verified with a physical device). If every pin on the playback route can be read after the claim, the output format is therefore selected once more along the real clock route. Only selectors on the playback route count; a failed read of another selector in the same interface does not prevent the switch.
+
+The second selection follows three rules:
+
+- It stays within the claimed playback interface. Once the pins are known, another interface may score higher, but the claimed one still works, so this is no reason to abandon opening. If the recording interface for implicit feedback is recognised only now, it is claimed in addition.
+- It uses the pins confirmed during the switch and does not read them again. An occasional failure of a second read would fall back to pin 1 and send the sample-rate request to the external clock without a signal. During a reconfiguration, a failed read likewise falls back to the pin the device last reported.
+- When the external clock has no sample-rate control, only its current frequency can be read before the claim, and without a signal that value is meaningless. If a switch to an internal clock is still possible, the format is kept, ranked below all verified formats, and checked after the claim.
+
+The selector moves only when the device explicitly reports an invalid clock, and only to an internal clock: moving to another external input would mean guessing the user's signal source. The previous pin is not restored on close, as in Linux `snd-usb-audio`. The result is added to `formatSelection` in the runtime report, for example `clockFallback=42->41`. [`usb_uac2_clock_fallback_test.cpp`](../../modules/native/src/main/cpp/tests/usb/uac2/usb_uac2_clock_fallback_test.cpp) asserts switching, keeping and failed writes with a simulated DAC, and [`usb_exclusive_device_selection_test.cpp`](../../modules/native/src/main/cpp/tests/usb/exclusive/usb_exclusive_device_selection_test.cpp) asserts the three rules of the second selection.
 
 ### 4.3 Setting and reading back the sample rate
 
@@ -1043,7 +1070,7 @@ The early implementation routed the background anchor track to the speaker. In e
 
 ## 9. Limitations and threats to validity
 
-In terms of function, the driver supports neither implicit feedback on UAC1, Type II/III formats and DSD, nor asynchronous endpoints that depend on feedback on a SuperSpeed bus or at unknown speed; such devices fall back to system output. When a device is marked asynchronous but has no usable feedback endpoint, the host cannot measure its clock and the deviation cannot be corrected. Clock multiplier ratios are not taken into account, and a clock selector that points to an external input without a signal is not switched automatically.
+In terms of function, the driver supports neither implicit feedback on UAC1, Type II/III formats and DSD, nor asynchronous endpoints that depend on feedback on a SuperSpeed bus or at unknown speed; such devices fall back to system output. When a device is marked asynchronous but has no usable feedback endpoint, the host cannot measure its clock and the deviation cannot be corrected. Clock multiplier ratios are not taken into account. The automatic clock switch (section 4.2) needs a device with a readable clock validity control and has not been verified with a physical DAC; devices that expect the host to choose between two internal clocks by sample rate are not supported.
 
 The rate-family check (section 4.7) depends on feedback. When an asynchronous DAC has no feedback endpoint and no reliable sample-rate readback and does not switch its clock as requested, audio still plays at the wrong speed without an error, and only the "unverified" status in the interface indicates the risk. Explicit feedback cannot separate rates that differ by a power of two. The check has not been verified with a physical DAC.
 
@@ -1092,6 +1119,7 @@ Results with a physical DAC also depend on the phone's kernel, its USB controlle
 | 2026-12-18 | [#986](https://github.com/cwuom/NeriPlayer/pull/986), [#988](https://github.com/cwuom/NeriPlayer/pull/988), [#989](https://github.com/cwuom/NeriPlayer/pull/989), [#1020](https://github.com/cwuom/NeriPlayer/pull/1020) to [#1023](https://github.com/cwuom/NeriPlayer/pull/1023), [#1031](https://github.com/cwuom/NeriPlayer/pull/1031) |
 | 2027-01-01 | [#1394](https://github.com/cwuom/NeriPlayer/pull/1394), [#1398](https://github.com/cwuom/NeriPlayer/pull/1398): asynchronous DACs without a feedback endpoint at the nominal rate, UAC2 implicit feedback |
 | 2027-01-02 | [#1409](https://github.com/cwuom/NeriPlayer/pull/1409): detects a DAC that stays in the other rate family from its feedback |
+| 2027-01-02 | [#1410](https://github.com/cwuom/NeriPlayer/pull/1410): switches to an internal clock when the external clock has no signal |
 
 [#698](https://github.com/cwuom/NeriPlayer/pull/698) (2026-11-21) changed the buffer of the system AudioTrack and is not part of exclusive output.
 

@@ -22,6 +22,7 @@ add_library(
     pcm/usb_pcm_pipeline.cpp
     pcm/usb_pcm_resampler.cpp
     uac1/usb_uac1_format.cpp
+    uac2/usb_uac2_clock_fallback.cpp
     uac2/usb_uac2_clock_graph.cpp
     uac2/usb_uac2_feedback_model.cpp
     uac2/usb_uac2_feedback_profile.cpp

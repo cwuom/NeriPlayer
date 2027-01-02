@@ -261,7 +261,34 @@ find_clock_source(terminal ID):
 
 倍频器的处理存在一项简化。图遍历代码能够按最大公约数约分倍频比并检查溢出，测试亦覆盖该部分；但生产路径不读取倍频器的分子与分母，二者保持默认值 1/1。因此，对于经过倍频器的设备，目标采样率被原样发往源时钟；倍频比不为 1 时，设置后的回读将发现不一致并拒绝该格式。截至 2026-12-21，项目未收到此类设备的报告。
 
-若选择器指向无信号的外部时钟，驱动不会代替用户切回内部时钟，此为 [#502](https://github.com/cwuom/NeriPlayer/pull/502) 记录的已知限制。
+#### 外部时钟无信号
+
+选择器可能停留于光纤、同轴等外部输入，而该输入并无信号，此时 DAC 没有可用的时钟。[#502](https://github.com/cwuom/NeriPlayer/pull/502) 曾将此记为已知限制；现由 [`usb_uac2_clock_fallback.cpp`](../../modules/native/src/main/cpp/usb/uac2/usb_uac2_clock_fallback.cpp) 改接内部时钟，规则如下：
+
+```text
+settle_clock(terminal):                      # once after the claim, and before each reconfiguration
+  a pin on the route is unreadable           -> keep everything as it is
+  current source is internal                 -> keep   # some internal clocks always report "invalid"
+  validity of the external source:
+    no validity control, or read fails       -> keep
+    valid now, or valid 50 ms later          -> keep
+  for each writable selector on the route, for each of its pins:
+    the pin leads to an internal source that does not report "invalid"
+                                             -> SET_CUR the pin, read it back, done
+       pin unreadable after the write        -> give up, the DAC may use either clock
+                                                this holds for the whole session until the pin is read again
+  none found                                 -> keep, log a warning
+```
+
+该步骤必须在认领音频控制接口之后执行。认领之前接口可能仍由内核驱动持有，控制请求会失败，选择阶段只能假定引脚 1（推断，依据为内核 usbfs 的接口检查，未经实体设备验证）。因此，认领后若能读到播放路由上的全部引脚，即按真实的时钟路由重新选择一次输出格式。引脚只看播放路由上的选择器，同一接口内其他选择器读取失败不影响切换。
+
+重新选择遵循三条规则：
+
+- 仅在已认领的播放接口内选择。引脚确认后，另一接口的评分可能变高，但已认领的接口仍然可用，不应因此放弃打开。此时若首次认出隐式反馈的录音接口，则补充认领。
+- 使用切换时已确认的引脚，不再读取。再次读取一旦偶发失败，就会退回引脚 1，采样率请求便会发往没有信号的外部时钟。重新配置时若读取失败，同样沿用设备最近一次答复的引脚。
+- 外部时钟没有采样率控制时，认领前只能读到它当前的频率，没有信号时该值无效。若此后仍可能改接内部时钟，则保留该格式并排在所有已核对的格式之后，认领后再核对。
+
+切换只在设备明确答复无效时发生，且仅切往内部时钟：改接另一个外部输入等于替用户猜测信号来源。关闭设备时不恢复原引脚，与 Linux `snd-usb-audio` 一致。切换结果写入运行报告的 `formatSelection`，形如 `clockFallback=42->41`。[`usb_uac2_clock_fallback_test.cpp`](../../modules/native/src/main/cpp/tests/usb/uac2/usb_uac2_clock_fallback_test.cpp) 以模拟的 DAC 断言了切换、保持与写入失败等情形，[`usb_exclusive_device_selection_test.cpp`](../../modules/native/src/main/cpp/tests/usb/exclusive/usb_exclusive_device_selection_test.cpp) 断言了重新选择的三条规则。
 
 ### 4.3 采样率设置与回读
 
@@ -1048,7 +1075,7 @@ otherwise there is no matching system output
 
 ## 9. 局限与对有效性的威胁
 
-功能方面，本驱动不支持 UAC1 的隐式反馈、Type II/III 格式与 DSD，也不支持超高速总线或未知速度下依赖反馈的异步端点，遇到这些设备时回退至系统输出。设备标为异步却没有任何可用的反馈端点时，主机无从测量其时钟，偏差无法校正。时钟倍频比不参与计算，时钟选择器指向无信号的外部输入时不会自动切换。
+功能方面，本驱动不支持 UAC1 的隐式反馈、Type II/III 格式与 DSD，也不支持超高速总线或未知速度下依赖反馈的异步端点，遇到这些设备时回退至系统输出。设备标为异步却没有任何可用的反馈端点时，主机无从测量其时钟，偏差无法校正。时钟倍频比不参与计算。时钟选择器的自动切换（见 4.2 节）要求设备提供可读的时钟有效性控制，且未经实体 DAC 验证；在两个内部时钟之间按采样率选择的设备不受支持。
 
 速率族检查（见 4.7 节）依赖反馈。异步 DAC 没有反馈端点、没有可靠的采样率回读、又未按请求切换时钟时，声音仍将以错误的速度播放而程序不报错，只能从界面的“未验证”状态看出风险。显式反馈无法区分相差 2 的整数次幂的速率；该检查亦未经实体 DAC 验证。
 
@@ -1097,6 +1124,7 @@ tools_pub/usb-async-lab host-test \
 | 2026-12-18 | [#986](https://github.com/cwuom/NeriPlayer/pull/986)、[#988](https://github.com/cwuom/NeriPlayer/pull/988)、[#989](https://github.com/cwuom/NeriPlayer/pull/989)、[#1020](https://github.com/cwuom/NeriPlayer/pull/1020) 至 [#1023](https://github.com/cwuom/NeriPlayer/pull/1023)、[#1031](https://github.com/cwuom/NeriPlayer/pull/1031) |
 | 2027-01-01 | [#1394](https://github.com/cwuom/NeriPlayer/pull/1394)、[#1398](https://github.com/cwuom/NeriPlayer/pull/1398)：无反馈端点的异步 DAC 按标称速率播放、UAC2 隐式反馈 |
 | 2027-01-02 | [#1409](https://github.com/cwuom/NeriPlayer/pull/1409)：由反馈识别停留于另一采样率族的 DAC |
+| 2027-01-02 | [#1410](https://github.com/cwuom/NeriPlayer/pull/1410)：外部时钟无信号时改接内部时钟 |
 
 [#698](https://github.com/cwuom/NeriPlayer/pull/698)（2026-11-21）调整的是系统 AudioTrack 的缓冲，不属于独占输出。
 
