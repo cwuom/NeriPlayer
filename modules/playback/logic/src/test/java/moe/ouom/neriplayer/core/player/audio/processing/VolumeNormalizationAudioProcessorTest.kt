@@ -52,6 +52,61 @@ class VolumeNormalizationAudioProcessorTest {
             assertTrue(processor.isActive)
         }
     }
+    /** 放到一半打开空间音频，调音量的换了一个；接手的第一下就该和前面一样响，关回来也一样 */
+    @Test
+    fun `switching to the other processor keeps the gain`() {
+        val snapshot = PlaybackVolumeNormalizationSnapshot(enabled = true, generation = 7L)
+        val loudness = LoudnessHandOver()
+        var spatial = false
+        val usual = VolumeNormalizationAudioProcessor({ _, _ -> }, { spatial }, loudness) { snapshot }
+        val surround = VolumeNormalizationAudioProcessor({ _, _ -> }, handOver = loudness) { snapshot }
+        val format = AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)
+        fun VolumeNormalizationAudioProcessor.open() {
+            configure(format)
+            flush(StreamMetadata.DEFAULT)
+        }
+        // 很响的歌，要压 8 dB 左右
+        fun VolumeNormalizationAudioProcessor.level(): Float {
+            queueInput(pcm16Buffer(*IntArray(960) { if (it / 2 % 2 == 0) 10_000 else -10_000 }))
+            return output.getShort(0) / 10_000f
+        }
+
+        usual.open()
+        val first = usual.level()
+        repeat(300) { usual.level() }
+        val settled = usual.level()
+        assertTrue("$first to $settled", first > 0.9f && settled < 0.45f)
+
+        spatial = true
+        assertEquals(AudioFormat.NOT_SET, usual.configure(format))
+        surround.open()
+        assertEquals(settled, surround.level(), 0.01f)
+        surround.reset()
+
+        spatial = false
+        usual.open()
+        assertEquals(settled, usual.level(), 0.01f)
+    }
+
+    /** 换了歌就不能再用上一首的 */
+    @Test
+    fun `another song does not inherit the loudness`() {
+        var snapshot = PlaybackVolumeNormalizationSnapshot(enabled = true, generation = 7L)
+        val loudness = LoudnessHandOver()
+        loudness.leave(7L, LoudnessMeasurement(rms = 0.5f, peak = 1f, durationSeconds = 60f))
+        val processor = VolumeNormalizationAudioProcessor({ _, _ -> }, handOver = loudness) { snapshot }
+        val format = AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)
+        fun start(): Float {
+            processor.configure(format)
+            processor.flush(StreamMetadata.DEFAULT)
+            processor.queueInput(pcm16Buffer(*IntArray(960) { 1_000 }))
+            return processor.output.getShort(0) / 1_000f
+        }
+        assertTrue(start() < 0.3f)
+        snapshot = snapshot.copy(generation = 8L)
+        assertEquals(1f, start(), 0.02f)
+    }
+
     @Test
     fun `pcm analysis returns rms peak and sample count`() {
         val buffer = pcm16Buffer(16_384, -16_384, 0, 8_192)

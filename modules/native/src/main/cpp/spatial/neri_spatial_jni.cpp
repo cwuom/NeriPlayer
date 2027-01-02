@@ -1,6 +1,7 @@
 #include "dsp/neri_dsp_pcm.h"
 #include "spatial/neri_spatial_analyzer.h"
 #include "spatial/neri_spatial_renderer.h"
+#include "spatial/neri_spatial_takes.h"
 
 #include <jni.h>
 
@@ -20,6 +21,10 @@ using neri::dsp::ScopedDenormalFlush;
 using neri::dsp::writePcmSample;
 using neri::spatial::kFineBands;
 using neri::spatial::kMeasuredParts;
+using neri::spatial::kTakeRate;
+using neri::spatial::kTakes;
+using neri::spatial::kTunedParts;
+using neri::spatial::makeTakes;
 using neri::spatial::measuredEars;
 using neri::spatial::MeasuredEars;
 using neri::spatial::Room;
@@ -28,6 +33,7 @@ using neri::spatial::SpatialAnalyzer;
 using neri::spatial::SpatialMap;
 using neri::spatial::SpatialRenderer;
 using neri::spatial::Taste;
+using neri::spatial::wavOf;
 
 constexpr int kStereo = 2;
 
@@ -287,12 +293,13 @@ Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererS
 namespace {
 
 std::optional<MeasuredEars> earsFrom(JNIEnv* env, jfloatArray ears) {
-    std::array<jfloat, static_cast<size_t>(kFineBands) * kMeasuredParts> values{};
-    if (ears == nullptr || env->GetArrayLength(ears) != static_cast<jsize>(values.size())) {
+    std::array<jfloat, static_cast<size_t>(kFineBands) * kMeasuredParts + kTunedParts> values{};
+    const jsize count = ears == nullptr ? 0 : env->GetArrayLength(ears);
+    if (count <= 0 || count > static_cast<jsize>(values.size())) {
         return std::nullopt;
     }
-    env->GetFloatArrayRegion(ears, 0, static_cast<jsize>(values.size()), values.data());
-    return measuredEars(values.data(), values.size());
+    env->GetFloatArrayRegion(ears, 0, count, values.data());
+    return measuredEars(values.data(), static_cast<size_t>(count));
 }
 
 } // namespace
@@ -380,4 +387,45 @@ Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeRendererP
         target += sampleBytes;
     }
     return written;
+}
+
+/** 依次是原始立体声、摆好位置的、再加房间反射的三个 WAV 文件；参数不对、没有声音或者内存不够时返回空 */
+extern "C"
+JNIEXPORT jobjectArray JNICALL
+Java_moe_ouom_neriplayer_core_player_spatial_SpatialNativeBridge_nativeTakes(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jbyteArray map,
+    jfloatArray stereo,
+    jint frames,
+    jint sampleRate,
+    jdouble songSeconds,
+    jdouble leadSeconds
+) {
+    if (map == nullptr || stereo == nullptr || frames <= 0 || env->GetArrayLength(stereo) / kStereo < frames) {
+        return nullptr;
+    }
+    try {
+        std::vector<float> sound(static_cast<size_t>(frames) * kStereo);
+        env->GetFloatArrayRegion(stereo, 0, static_cast<jsize>(sound.size()), sound.data());
+        const auto takes = makeTakes(decodePlacement(env, map), sound.data(), frames, sampleRate, songSeconds, leadSeconds);
+        const jclass bytes = env->FindClass("[B");
+        if (!takes || bytes == nullptr) {
+            return nullptr;
+        }
+        const jobjectArray files = env->NewObjectArray(kTakes, bytes, nullptr);
+        for (int take = 0; files != nullptr && take < kTakes; ++take) {
+            const auto wav = wavOf((*takes)[static_cast<size_t>(take)], kTakeRate);
+            const jbyteArray file = env->NewByteArray(static_cast<jsize>(wav.size()));
+            if (file == nullptr) {
+                return nullptr;
+            }
+            env->SetByteArrayRegion(file, 0, static_cast<jsize>(wav.size()), reinterpret_cast<const jbyte*>(wav.data()));
+            env->SetObjectArrayElement(files, take, file);
+            env->DeleteLocalRef(file);
+        }
+        return files;
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    }
 }

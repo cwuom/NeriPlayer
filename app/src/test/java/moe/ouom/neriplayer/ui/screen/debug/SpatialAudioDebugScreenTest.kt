@@ -76,7 +76,7 @@ class SpatialAudioDebugScreenTest {
 
     private fun show() = composeRule.setContent {
         MaterialTheme {
-            SpatialAudioDebugContent(status = null, circling = circling, seat = 0, onCirclingChange = { circling = it }) { report ->
+            SpatialAudioDebugContent(status = null, circling = circling, seat = 0, onCirclingChange = { circling = it }, export = { TakesResult.SAVED }) { report ->
                 if (found) report(SpatialSpeed(SpatialStep.PLACEMENT, 2, 200.0, 4.0))
                 gate.await()
                 if (found) report(SpatialSpeed(SpatialStep.PLACEMENT, 4, 200.0, null))

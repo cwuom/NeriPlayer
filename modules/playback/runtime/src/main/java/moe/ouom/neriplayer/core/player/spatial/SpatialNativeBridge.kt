@@ -73,6 +73,12 @@ internal object SpatialNativeBridge {
     @JvmStatic
     external fun nativeEarsUsable(ears: FloatArray): Boolean
 
+    /** 三个 48 kHz 的 WAV 文件：原始立体声、摆好位置的、再加房间反射的。[stereo] 左右交错，从歌的 [songSeconds] 秒开始，开头 [leadSeconds] 秒只用来热身 */
+    @JvmStatic
+    external fun nativeTakes(
+        map: ByteArray, stereo: FloatArray, frames: Int, sampleRate: Int, songSeconds: Double, leadSeconds: Double
+    ): Array<ByteArray>?
+
     /** 返回收下的帧数，负数表示参数不对 */
     @JvmStatic
     external fun nativeRendererPush(handle: Long, input: ByteBuffer, offset: Int, frames: Int, encoding: Int): Int

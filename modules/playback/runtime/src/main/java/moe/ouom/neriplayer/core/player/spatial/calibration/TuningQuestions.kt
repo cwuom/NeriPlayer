@@ -1,10 +1,7 @@
 package moe.ouom.neriplayer.core.player.spatial.calibration
 
-import kotlin.math.ln
-import kotlin.math.pow
 import kotlin.random.Random
 import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
-import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_PARTS
 
 /** 正在听哪一种；[ORIGINAL] 是没经过空间音频的，拿来对照 */
 enum class TuningSound { ORIGINAL, FIRST, SECOND }
@@ -78,16 +75,5 @@ class TuningQuestions(private val flip: () -> Boolean = Random::nextBoolean) {
     }
 }
 
-/** 播放时按到耳边有多响来压：当成更响，就会多压一点。没微调过的还是原来那一份 */
-internal fun List<Float>.tunedBy(tuning: EarTuning): List<Float> {
-    if (tuning == EarTuning()) return this
-    return mapIndexed { index, power -> (power * 10.0.pow(-tuning.at(CalibrationBands.middle(index / HEADPHONE_PARTS)) / 10)).toFloat() }
-}
-
-/** 1.5 kHz 以下不动，那里没量到，也不会觉得刺耳 */
-private fun EarTuning.at(hertz: Double): Double {
-    val high = between(hertz, 4_800.0, 6_500.0)
-    return presence * between(hertz, 1_500.0, 2_200.0) * (1 - high) + treble * high
-}
-
-private fun between(hertz: Double, from: Double, to: Double): Double = (ln(hertz / from) / ln(to / from)).coerceIn(0.0, 1.0)
+/** 连同微调一起交给核心库：接在量出来的那些数后面，没微调过的还是原来那一份 */
+internal fun List<Float>.tunedBy(tuning: EarTuning): List<Float> = if (tuning == EarTuning()) this else this + tuning.presence + tuning.treble

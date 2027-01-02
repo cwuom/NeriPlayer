@@ -13,6 +13,8 @@ class VolumeNormalizationAudioProcessor(
         PlaybackVolumeNormalizationState::reportMeasurement,
     /** 前面已经调过音量的，这里不再调 */
     private val alreadyLeveled: () -> Boolean = { false },
+    /** 和轮流调音量的另一个处理器共用一个，切换时接着用量到的响度 */
+    private val handOver: LoudnessHandOver = LoudnessHandOver(),
     private val stateProvider: () -> PlaybackVolumeNormalizationSnapshot =
         PlaybackVolumeNormalizationState::current
 ) : BaseAudioProcessor() {
@@ -28,8 +30,11 @@ class VolumeNormalizationAudioProcessor(
     private var nextReportAtSeconds = PERIODIC_REPORT_SECONDS
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
+        if (alreadyLeveled()) {
+            leave()
+            return AudioFormat.NOT_SET
+        }
         if (
-            alreadyLeveled() ||
             inputAudioFormat.channelCount <= 0 ||
             inputAudioFormat.sampleRate <= 0
         ) {
@@ -100,7 +105,7 @@ class VolumeNormalizationAudioProcessor(
     }
 
     private fun applySeed(state: PlaybackVolumeNormalizationSnapshot) {
-        normalizer.reset(state.seed, sampleRate, channelCount)
+        normalizer.reset(handOver.of(state.generation) ?: state.seed, sampleRate, channelCount)
         appliedSeedRevision = state.seedRevision
         nextReportAtSeconds = PERIODIC_REPORT_SECONDS
     }
@@ -109,12 +114,19 @@ class VolumeNormalizationAudioProcessor(
         measurementReporter(appliedTrackKey, normalizer.freshMeasurement())
     }
 
+    /** 后面轮到别的处理器了；再轮回来时，用它量到的接着调 */
+    private fun leave() {
+        if (appliedGeneration == Long.MIN_VALUE) return
+        handOver.leave(appliedGeneration, normalizer.knownLoudness(sampleRate, channelCount))
+        appliedGeneration = Long.MIN_VALUE
+    }
+
     override fun onReset() {
         reportFreshMeasurement()
+        leave()
         sampleRate = 0
         channelCount = 0
         normalizer.reset()
-        appliedGeneration = Long.MIN_VALUE
         appliedSeedRevision = Long.MIN_VALUE
         appliedTrackKey = null
         nextReportAtSeconds = PERIODIC_REPORT_SECONDS

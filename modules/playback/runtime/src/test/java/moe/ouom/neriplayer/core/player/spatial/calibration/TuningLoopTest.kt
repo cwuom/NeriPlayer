@@ -26,7 +26,7 @@ class TuningLoopTest {
 
     private fun heard(block: TuningBlock): Double = sqrt(block.samples.sumOf { (it.toDouble() / Short.MAX_VALUE).let { value -> value * value } } / TuningMixer.BLOCK)
 
-    private fun mixer() = TuningMixer(checkNotNull(TuningTone.loops(ears, pair) { stereo, tuned -> placed(stereo, if (tuned.sum() > ears.sum()) 0.5f else 2f) }))
+    private fun mixer() = TuningMixer(checkNotNull(TuningTone.loops(ears, pair) { stereo, tuned -> placed(stereo, if (tuned.last() < 0f || tuned[tuned.size - 2] < 0f) 0.5f else 2f) }))
 
     /** 更响的总会被当成更好听，所以先调得一样响；原声也跟着系统的空间音频一起变响 */
     @Test

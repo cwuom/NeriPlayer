@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.insight.AppLocalInsightPort
@@ -29,6 +30,8 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneCalibration
 import moe.ouom.neriplayer.core.player.spatial.probe.ProbedRenderer
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeed
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeedTest
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialTakeFile
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialTakes
 import moe.ouom.neriplayer.core.player.spatial.probe.SurroundProbe
 import moe.ouom.neriplayer.core.player.spatial.sink.NativeSurroundRenderer
 import moe.ouom.neriplayer.core.player.spatial.sink.SpatialSinkHost
@@ -166,6 +169,16 @@ object SpatialAudio {
         SpatialSpeedTest(parts.listener, AppLocalInsightPort.analysisDispatcher, { rate, lanes -> NativeSpatialMapBuilder(rate, network, lanes) })
             .run(audio, choices, report)
         return true
+    }
+
+    /** 把这首歌从 [from] 秒起的一段做成三个版本；还没算过摆法时先算。模型没下成、没有声音时为空 */
+    internal suspend fun takes(recording: String, audio: TrackAudio, from: Double): List<SpatialTakeFile>? {
+        val network = parts.model.load() ?: return null
+        if (!preparer.prepare(recording, network) { audio }) return null
+        val placement = withContext(Dispatchers.IO) { store.read(recording) } ?: return null
+        return SpatialTakes(parts.listener, AppLocalInsightPort.analysisDispatcher) { map, excerpt, lead ->
+            SpatialNativeBridge.nativeTakes(map, excerpt.stereo, excerpt.frames, excerpt.sampleRate, excerpt.seconds, lead)?.toList()
+        }.make(audio, placement, from)
     }
 
     private fun placementReader(): Executor = Executors.newSingleThreadExecutor { task ->

@@ -4,8 +4,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.prepare.PlayerManagerSongPreparePort
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeed
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialTakeFile
 import moe.ouom.neriplayer.core.player.spatial.probe.SurroundProbe
 
 /** 现在放的这首歌算过没有 */
@@ -62,14 +64,21 @@ object SpatialAudioDebug {
     }
 
     /** 拿现在放的歌量一遍，每做完一步报告一次；没有在放歌，或者取不到音频、模型时返回假 */
-    suspend fun measure(report: (SpatialSpeed) -> Unit): Boolean {
-        if (!PlayerDependencies.isInitialized()) return false
-        val song = PlayerManager.currentSongFlow.value ?: return false
+    suspend fun measure(report: (SpatialSpeed) -> Unit): Boolean = withSong { _, audio -> SpatialAudio.measure(audio, report) } ?: false
+
+    /** 现在放的歌从正在放的地方起，截一段做成三个版本；没有在放歌，或者取不到音频、模型时为空 */
+    suspend fun takes(): List<SpatialTakeFile>? {
+        val from = PlayerManager.playbackPositionFlow.value / 1_000.0
+        return withSong { recording, audio -> SpatialAudio.takes(recording, audio, from) }
+    }
+
+    private suspend fun <R> withSong(work: suspend (recording: String, audio: TrackAudio) -> R): R? {
+        if (!PlayerDependencies.isInitialized()) return null
+        val song = PlayerManager.currentSongFlow.value ?: return null
         val port = PlayerManagerSongPreparePort(PlayerDependencies.applicationContext)
-        port.source(song)?.audio?.let { audio ->
-            return SpatialAudio.measure(audio, report)
-        }
-        val fetched = port.fetch(song) { true } ?: return false
-        return fetched.use { SpatialAudio.measure(it.audio, report) }
+        val source = port.source(song) ?: return null
+        source.audio?.let { return work(source.identity, it) }
+        val fetched = port.fetch(song) { true } ?: return null
+        return fetched.use { work(source.identity, it.audio) }
     }
 }

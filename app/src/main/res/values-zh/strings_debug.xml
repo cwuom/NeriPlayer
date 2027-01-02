@@ -229,6 +229,12 @@
     <string name="debug_spatial_front_right">右前</string>
     <string name="debug_spatial_back_right">右后</string>
     <string name="debug_spatial_back_left">左后</string>
+    <string name="debug_spatial_takes">同一段音乐的三个版本</string>
+    <string name="debug_spatial_takes_start">从正在放的地方导出</string>
+    <string name="debug_spatial_takes_running">正在导出</string>
+    <string name="debug_spatial_takes_desc">30 秒、48 kHz 的 WAV，一样响：原曲、摆位、摆位加房间反射</string>
+    <string name="debug_spatial_takes_saved">已存好 3 个文件</string>
+    <string name="debug_spatial_takes_failed">没能存进这个文件夹</string>
     <string name="debug_spatial_speed">测速</string>
     <string name="debug_spatial_speed_start">测当前歌曲</string>
     <string name="debug_spatial_speed_running">测速中，约 1 分钟</string>

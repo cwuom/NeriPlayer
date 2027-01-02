@@ -1,12 +1,9 @@
 package moe.ouom.neriplayer.core.player.spatial.calibration
 
 import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
-import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_BANDS
-import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_PARTS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TuningQuestionsTest {
@@ -75,22 +72,11 @@ class TuningQuestionsTest {
         assertEquals(EarTuning(), questions.found)
     }
 
-    /** 播放时按到耳边有多响来压，所以要更柔和，就得把那一段当成更响 */
+    /** 核心库按这个次序认：先是量出来的，最后两个是微调 */
     @Test
-    fun `a softer choice makes playback hold that part back`() {
-        val ears = List(HEADPHONE_BANDS * HEADPHONE_PARTS) { if (it / HEADPHONE_PARTS < 20) 0f else 1f }
+    fun `playback gets the tuning after the measured numbers`() {
+        val ears = listOf(1f, 2f)
         assertSame(ears, ears.tunedBy(EarTuning()))
-
-        val tuned = ears.tunedBy(EarTuning(presence = -3f, treble = 2f))
-        fun near(hertz: Double): Double {
-            val band = (0 until HEADPHONE_BANDS).minBy { kotlin.math.abs(CalibrationBands.middle(it) - hertz) }
-            return decibels(tuned[band * HEADPHONE_PARTS].toDouble())
-        }
-        assertEquals(0.0, near(1_300.0), 1e-3)
-        assertEquals(3.0, near(3_200.0), 1e-3)
-        assertEquals(-2.0, near(9_000.0), 1e-3)
-        assertTrue("${near(5_600.0)}", near(5_600.0) in -2.0..3.0)
-        // 没量到的还是零，核心库靠它认出从哪里开始量到了
-        assertEquals(0f, tuned.first())
+        assertEquals(listOf(1f, 2f, -3f, 1f), ears.tunedBy(EarTuning(presence = -3f, treble = 1f)))
     }
 }

@@ -230,6 +230,12 @@
     <string name="debug_spatial_front_right">front right</string>
     <string name="debug_spatial_back_right">back right</string>
     <string name="debug_spatial_back_left">back left</string>
+    <string name="debug_spatial_takes">Same passage in three versions</string>
+    <string name="debug_spatial_takes_start">Export from the current position</string>
+    <string name="debug_spatial_takes_running">Exporting</string>
+    <string name="debug_spatial_takes_desc">30 seconds, 48 kHz WAV, equally loud: original, placed, placed with room</string>
+    <string name="debug_spatial_takes_saved">Saved 3 files</string>
+    <string name="debug_spatial_takes_failed">Could not save to this folder</string>
     <string name="debug_spatial_speed">Speed</string>
     <string name="debug_spatial_speed_start">Measure the current song</string>
     <string name="debug_spatial_speed_running">Measuring, about 1 minute</string>
