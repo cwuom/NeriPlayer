@@ -77,6 +77,7 @@ app/src/test/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompleti
 
 # 使用地区、代理和加密解析的规则
 modules/common/src/test/java/moe/ouom/neriplayer/common/locale/RegionSignalsTest.kt
+modules/common/src/test/java/moe/ouom/neriplayer/common/search/SearchTextMatcherTest.kt
 modules/network/src/test/java/moe/ouom/neriplayer/network/proxy/NetworkProxyEndpointTest.kt
 modules/network/src/test/java/moe/ouom/neriplayer/network/proxy/DnsProviderTest.kt
 

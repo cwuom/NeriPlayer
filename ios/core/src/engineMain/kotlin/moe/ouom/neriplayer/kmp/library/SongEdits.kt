@@ -184,9 +184,11 @@ internal class SongEditStore(private val context: LibraryContext) {
     }
 
     /** 是不是同一个单 P 视频。认的是原来的歌名，用户改过名字的也认得出 */
-    fun isSameVideo(one: Song, other: Song): Boolean = plain(one).isSameVideo(plain(other))
+    fun isSameVideo(one: Song, other: Song): Boolean = unedited(one).isSameVideo(unedited(other))
 
-    private fun plain(shown: Song): Song = ShownLabels.original(shown).let { song -> renamed.value[song.key]?.let { song.copy(title = it.title) } ?: song }
+    /** 用户和模组改之前的歌名、歌手 */
+    fun unedited(shown: Song): Song =
+        ShownLabels.original(shown).let { song -> renamed.value[song.key]?.let { song.copy(title = it.title, artist = it.artist) } ?: song }
 
     suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.takeUnless { it.isUntouched }?.edit
 

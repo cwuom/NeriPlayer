@@ -237,11 +237,18 @@ private struct SearchContent: View {
 
     private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// 以前搜过的，打拼音或首字母也点得出来。只放三个，平台的联想不能被挤下去
+    private var remembered: [String] {
+        let filter = TextFilter(query: typed)
+        return Array(history.filter { $0 != typed && filter.matches(texts: [$0]) }.prefix(3))
+    }
+
     private var suggestionSection: some View {
-        ForEach([typed] + suggestions.filter { $0 != typed }, id: \.self) { word in
+        let remembered = remembered
+        return ForEach([typed] + remembered + suggestions.filter { $0 != typed && !remembered.contains($0) }, id: \.self) { word in
             Button { submit(word) } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(.secondary)
+                    Image(systemName: remembered.contains(word) ? "clock" : "magnifyingglass").font(.subheadline).foregroundStyle(.secondary)
                     Text(word).lineLimit(1)
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(.tertiary)

@@ -62,8 +62,8 @@ private struct PlaceChoices: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let places = codes.map { (code: $0, name: name($0)) }
-            .filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.code.localizedStandardContains(query) }
+        let filter = TextFilter(query: query), places = codes.map { (code: $0, name: name($0)) }
+            .filter { filter.matches(texts: [$0.name, $0.code]) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         List {
             if query.isEmpty { row("", Text("自动（\(automatic)）")) }

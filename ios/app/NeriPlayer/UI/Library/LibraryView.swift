@@ -217,7 +217,7 @@ private struct SavedShelf: View {
         if let items {
             // 筛着的时候取消收藏，剩得再少也要能把字删掉
             if items.count > 8 || !filter.isEmpty { FilterField(text: $filter).padding(.horizontal, 20) }
-            let shown = items.filter { matches($0.title + " " + $0.subtitle, filter) }
+            let shown = items.matching(filter)
             if items.isEmpty {
                 ContentUnavailableView("还没有收藏", systemImage: symbol, description: Text(empty)).padding(.top, 40)
             } else if shown.isEmpty {
@@ -527,13 +527,20 @@ struct RemoteRows: View {
     }
     private func filtered(_ groups: [RowGroup]) -> [RowGroup] {
         guard !filter.trimmed.isEmpty else { return groups }
-        return groups.map { .init(title: $0.title, items: $0.items.filter { matches($0.title + " " + $0.subtitle, filter) }) }.filter { !$0.items.isEmpty }
+        return groups.map { .init(title: $0.title, items: $0.items.matching(filter)) }.filter { !$0.items.isEmpty }
     }
 }
 
 extension RemoteRows {
     init(key: String, zoom: Namespace.ID, load: @escaping @Sendable (MusicCore) async throws -> [CollectionRef]) {
         self.init(key: key, zoom: zoom) { [RowGroup(items: try await load($0))] }
+    }
+}
+
+extension [CollectionRef] {
+    func matching(_ query: String) -> [CollectionRef] {
+        let filter = TextFilter(query: query)
+        return self.filter { filter.matches(texts: [$0.title, $0.subtitle]) }
     }
 }
 

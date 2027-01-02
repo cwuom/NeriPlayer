@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.kmp.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.search.SearchTextMatcher
 import moe.ouom.neriplayer.engine.links.LinkKind
 import moe.ouom.neriplayer.engine.links.LinkReader
 import moe.ouom.neriplayer.engine.links.LinkTarget
@@ -12,6 +13,8 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
 import moe.ouom.neriplayer.kmp.bilibili.BiliCreators
 import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.SongIndex
+import moe.ouom.neriplayer.kmp.library.searchValues
 import moe.ouom.neriplayer.kmp.mod.ModListEdits
 import moe.ouom.neriplayer.kmp.mod.ModSourceDeeds
 import moe.ouom.neriplayer.kmp.mod.ModSources
@@ -67,7 +70,9 @@ class Catalog internal constructor(
     private val subsonic: SubsonicApi,
     private val library: LibraryStore,
     private val neteaseLogin: () -> NeteaseLogin?,
-    private val firstServer: () -> String?
+    private val firstServer: () -> String?,
+    /** 改过名的歌换回原来的样子 */
+    private val unedited: (Song) -> Song = { it }
 ) {
     /** 模组系统创建得晚一些，建好以后接上 */
     internal lateinit var mods: ModSources
@@ -90,25 +95,26 @@ class Catalog internal constructor(
         modLists.search(Platform.MOD, sourceId, keyword, isFirstPage = cursor == null) { words -> mods.search(sourceId, words, kindId, cursor) }
     }
 
-    private suspend fun find(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage =
+    /** 平台自己给的结果，还没有经过模组 */
+    internal suspend fun find(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage =
         when (platform) {
-            Platform.NETEASE -> netease.search(keyword, kind, page)
-            Platform.BILIBILI -> if (kind == SearchKind.ARTISTS) creators.search(keyword, page) else bili.search(keyword, page)
-            Platform.YOUTUBE -> youtube.search(keyword, kind, cursor)
+            Platform.NETEASE -> netease.search(keyword, kind, page).bestFirst(keyword)
+            Platform.BILIBILI -> if (kind == SearchKind.ARTISTS) creators.search(keyword, page) else bili.search(keyword, page).bestFirst(keyword)
+            Platform.YOUTUBE -> youtube.search(keyword, kind, cursor).bestFirst(keyword)
             Platform.SUBSONIC -> subsonic.search(
                 serverId ?: firstServer() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "no music server"), keyword, kind, page
             )
             Platform.MOD -> serverId?.let { mods.search(it, keyword, kindId = null, cursor) } ?: SearchPage()
             Platform.LOCAL -> {
-                val words = keyword.lowercase().split(' ').filter { it.isNotBlank() }
-                SearchPage(
-                    songs = (library.localSongs() + library.downloads().map { it.song }).distinctBy { it.key }.filter { song ->
-                        val text = "${song.title} ${song.artist} ${song.album}".lowercase()
-                        words.all { it in text }
-                    }
-                )
+                val songs = (library.localSongs() + library.downloads().map { it.song }).distinctBy { it.key }
+                SearchPage(songs = withContext(Dispatchers.Default) { SongIndex(songs, unedited) }.find(keyword).map { songs[it] })
             }
         }
+
+    /** 平台常把不相干的热门歌排在前面。这一页里对得上的先列，与安卓的排法相同 */
+    private suspend fun SearchPage.bestFirst(keyword: String): SearchPage = if (songs.size <= 1) this else withContext(Dispatchers.Default) {
+        copy(songs = SearchTextMatcher.rankMatchesFirst(keyword, songs) { it.searchValues() })
+    }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun detail(ref: CollectionRef): CollectionDetail = guarded {

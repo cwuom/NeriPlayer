@@ -77,10 +77,11 @@ final class ModDialogState {
 
     private func options(_ pick: ModPick?, _ all: [ModChoice], _ wanted: String) -> (rows: [Row], shown: [Int]) {
         var rows: [Row] = [], shown: [Int] = [], start = 0
+        let filter = TextFilter(query: wanted)
         while start < all.count {
             let heading = all[start].isHeading ? all[start] : nil, body = heading == nil ? start : start + 1
             let end = all[body...].firstIndex(where: \.isHeading) ?? all.count
-            let found = all[body..<end].filter { wanted.isEmpty || $0.title.localizedCaseInsensitiveContains(wanted) || $0.detail.localizedCaseInsensitiveContains(wanted) }
+            let found = all[body..<end].filter { filter.matches(texts: [$0.title, $0.detail]) }
             if let heading, !found.isEmpty || wanted.isEmpty { rows.append(.heading(id: "\(pick?.key ?? "") \(start)", title: heading.title)) }
             for (position, choice) in found.enumerated() {
                 rows.append(.option(pick, choice, isFirst: position == 0, isLast: position == found.count - 1))

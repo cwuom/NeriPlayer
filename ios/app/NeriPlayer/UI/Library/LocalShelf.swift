@@ -31,12 +31,15 @@ struct LocalShelf: View {
     @State private var albums: [LibraryGroup] = []
     @State private var folders: [LibraryFolder] = []
     @State private var filter = ""
+    /// 正在找的时候，找到的歌手或专辑。连里面的歌名一起找，几千首放在主线程上会卡住打字
+    @State private var found: [LibraryGroup]?
     /// 上次整理时曲库是哪一版。从歌手页退回来时没有变过，就不用再整理
     @State private var indexed: Int64?
     /// 整理好了还没排先后，等到要看时才排
     @State private var needsSorting = false
 
     private struct Wanted: Equatable { let revision: Int64; let isShown: Bool }
+    private struct Search: Equatable { let section: Section; let words: String; let order: GroupOrder; let indexed: Int64? }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -52,23 +55,32 @@ struct LocalShelf: View {
             case .playlists: LocalPlaylists()
             case .artists:
                 tools(order: $artistOrder)
-                groups(artists.filter { matches($0.name, filter) })
+                groups(found ?? artists)
             case .albums:
                 tools(order: $albumOrder)
-                groups(albums.filter { matches("\($0.name) \($0.albumArtist) \($0.year)\n\($0.songTitles)", filter) })
+                groups(found ?? albums)
             case .folders:
                 tools(order: $folderOrder)
                 folderRows
             }
         }
         .onChange(of: section) {
-            filter = ""
+            (filter, found) = ("", nil)
             if needsSorting, section != .playlists { sort() }
         }
         .onChange(of: artistOrder) { withAnimation(Motion.gentle) { sort() } }
         .onChange(of: albumOrder) { withAnimation(Motion.gentle) { sort() } }
         .onChange(of: folderOrder) { withAnimation(Motion.gentle) { sort() } }
         .task(id: Wanted(revision: app.libraryRevision, isShown: section != .playlists)) { await prepare() }
+        .task(id: Search(section: section, words: filter.trimmed, order: section == .artists ? artistOrder : albumOrder, indexed: indexed)) { await find() }
+    }
+
+    private func find() async {
+        let words = filter.trimmed
+        guard !words.isEmpty, section == .artists || section == .albums else { return found = nil }
+        let all = section == .artists ? artists : albums
+        guard let places = try? await TextSearchKt.filterGroups(query: words, groups: all.map { SearchGroup(names: $0.names, songs: $0.songTitles) }), !Task.isCancelled else { return }
+        found = places.map { all[$0.intValue] }
     }
 
     /// 歌单那一栏用不到。等手上停下来再在后面整理，不和打开页面的动画抢，点过去时已经备好了
@@ -87,6 +99,16 @@ struct LocalShelf: View {
             } else { (index, needsSorting) = (.ready(value), true) }
             indexed = revision
         } catch { if !error.isCancellation { index = .failed(error.kind) } }
+    }
+
+    /// 记下整理的是哪一版，正在搜的词才会在新的结果里重新找一遍
+    private func retry() {
+        app.perform {
+            let revision = app.libraryRevision
+            index = .ready(try await app.core.libraryIndex())
+            sort()
+            indexed = revision
+        }
     }
 
     private func sort() {
@@ -116,7 +138,7 @@ struct LocalShelf: View {
     private func placeholder(isEmpty: Bool, symbol: String) -> some View {
         switch index {
         case .loading: RowPlaceholder()
-        case .failed(let kind): FailureView(kind: kind) { app.perform { index = .ready(try await app.core.libraryIndex()); sort() } }.padding(.top, 30)
+        case .failed(let kind): FailureView(kind: kind, retry: retry).padding(.top, 30)
         case .ready:
             if isEmpty, filter.isEmpty {
                 ContentUnavailableView("媒体库还是空的", systemImage: symbol, description: Text("喜欢的歌、歌单里的歌、本地和下载的歌都会出现在这里")).padding(.top, 30)
@@ -150,7 +172,7 @@ struct LocalShelf: View {
     @ViewBuilder
     private var folderRows: some View {
         let root = index.value?.folderRoot, isSearching = !filter.trimmed.isEmpty
-        let shown = folders.filter { isSearching ? matches($0.displayName, filter) : $0.parent == root && $0.path != root }
+        let words = TextFilter(query: filter), shown = folders.filter { isSearching ? words.matches(texts: [$0.displayName]) : $0.parent == root && $0.path != root }
         placeholder(isEmpty: isSearching ? shown.isEmpty : root == nil, symbol: "folder")
         LazyVStack(spacing: 14) {
             if !isSearching, let top = folders.first(where: { $0.path == root }) {
@@ -167,6 +189,8 @@ extension LibraryGroup {
     var displayName: String { kind == .album && name.isEmpty ? String(localized: "未知专辑") : name }
     /// 合辑没有统一的歌手
     var albumArtist: String { name.isEmpty || !artist.isEmpty ? artist : String(localized: "群星") }
+    /// 看得见、搜得到的名字
+    var names: [String] { kind == .artist ? [name] : [displayName, albumArtist] + (year > 0 ? ["\(year)"] : []) }
 }
 
 extension LibraryFolder {
@@ -281,31 +305,30 @@ private struct LocalPlaylists: View {
     @State private var edit = PlaylistEdit()
     @State private var isManaging = false
     @State private var showsHistory = false
+    @State private var filter = ""
+    /// 正在找的时候，找到的歌单
+    @State private var found: [LocalPlaylist]?
+
+    /// 里面的歌改了名时，歌单本身的数字可能都没变，所以也看曲库是哪一版
+    private struct Search: Equatable { let words: String; let playlists: [LocalPlaylist]; let revision: Int64 }
 
     var body: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                ShelfButton("新建", symbol: "plus") {
-                    name = ""
-                    isNaming = true
-                }
-                .accessibilityLabel("新建歌单")
-                ShelfButton("导入", symbol: "square.and.arrow.down") { isImporting = true }.accessibilityLabel("导入歌单")
-                Menu {
-                    Button("管理歌单", systemImage: "checklist") { isManaging = true }.disabled(app.playlists.allSatisfy(\.isSystem))
-                    Button("歌单操作记录", systemImage: "clock.arrow.circlepath") { showsHistory = true }
-                } label: { ShelfButtonLabel(title: "更多", symbol: "ellipsis") }
-                .buttonStyle(.pressable(0.95))
-            }
-            .padding(.horizontal, 20)
+            // 和歌手、专辑、文件夹三栏放在同一个位置。只有两张系统歌单时没什么可找的
+            if !filter.isEmpty || app.playlists.contains(where: { !$0.isSystem }) { FilterField(text: $filter).padding(.horizontal, 20) }
+            if found == nil { tools }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 0)], spacing: 14) {
-                ForEach(app.playlists, id: \.id) { playlist in row(playlist) }
-                NavigationLink(value: Route.songs) {
-                    ShelfRow(covers: [], symbol: "music.note") { Text("全部歌曲") } detail: { Text("喜欢、歌单、本地和下载合在一起") }
+                ForEach(found ?? app.playlists, id: \.id) { playlist in row(playlist) }
+                if found == nil {
+                    NavigationLink(value: Route.songs) {
+                        ShelfRow(covers: [], symbol: "music.note") { Text("全部歌曲") } detail: { Text("喜欢、歌单、本地和下载合在一起") }
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            if found?.isEmpty == true { ContentUnavailableView.search(text: filter).padding(.top, 30) }
         }
+        .task(id: Search(words: filter.trimmed, playlists: app.playlists, revision: app.libraryRevision)) { await find() }
         .sheet(isPresented: $isManaging) { ManagePlaylistsSheet(playlists: app.playlists.filter { !$0.isSystem }) }
         .sheet(isPresented: $isImporting) { ImportSheet(app: app) }
         .sheet(isPresented: $showsHistory) { PlaylistHistorySheet() }
@@ -318,6 +341,31 @@ private struct LocalPlaylists: View {
             }
         }
         .modifier(PlaylistPrompts(edit: $edit))
+    }
+
+    private var tools: some View {
+        HStack(spacing: 10) {
+            ShelfButton("新建", symbol: "plus") {
+                name = ""
+                isNaming = true
+            }
+            .accessibilityLabel("新建歌单")
+            ShelfButton("导入", symbol: "square.and.arrow.down") { isImporting = true }.accessibilityLabel("导入歌单")
+            Menu {
+                Button("管理歌单", systemImage: "checklist") { isManaging = true }.disabled(app.playlists.allSatisfy(\.isSystem))
+                Button("歌单操作记录", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+            } label: { ShelfButtonLabel(title: "更多", symbol: "ellipsis") }
+            .buttonStyle(.pressable(0.95))
+        }
+        .padding(.horizontal, 20)
+    }
+
+    /// 歌单名对得上的在前，只是里面有这首歌的在后
+    private func find() async {
+        let words = filter.trimmed, all = app.playlists
+        guard !words.isEmpty else { return found = nil }
+        guard let places = try? await app.core.findPlaylists(query: words, ids: all.map(\.kotlinId), names: all.map(\.displayName)), !Task.isCancelled else { return }
+        found = places.map { all[$0.intValue] }
     }
 
     private func row(_ playlist: LocalPlaylist) -> some View {

@@ -130,4 +130,15 @@ class SearchTextMatcherTest {
 
         assertEquals("鹿乃", ranked.first().title)
     }
+
+    @Test
+    fun `rankMatchesFirst keeps every item and the order of the ones that do not match`() {
+        val page = listOf("Popular", "Lofi Girl", "Hit", "Lofi")
+        fun ranked(query: String) = SearchTextMatcher.rankMatchesFirst(query, page) { listOf(it) }
+        assertEquals(listOf("Lofi", "Lofi Girl", "Popular", "Hit"), ranked("lofi"))
+        assertEquals(page, ranked("nothing here"))
+        assertEquals(page, ranked("  "))
+        assertEquals(page, ranked("!!"))
+        assertEquals(listOf("same", "same"), SearchTextMatcher.rankMatchesFirst("same", listOf("same", "same")) { listOf(it) })
+    }
 }

@@ -65,6 +65,8 @@ extension DislikeRule: @retroactive @unchecked Sendable {}
 extension NeteaseRoamingMode: @retroactive @unchecked Sendable {}
 extension LibraryIndex: @retroactive @unchecked Sendable {}
 extension LibraryGroup: @retroactive @unchecked Sendable {}
+extension SearchGroup: @retroactive @unchecked Sendable {}
+extension SongIndex: @retroactive @unchecked Sendable {}
 extension LibraryAlbumPage: @retroactive @unchecked Sendable {}
 extension LibraryFolderPage: @retroactive @unchecked Sendable {}
 extension HiddenSongs: @retroactive @unchecked Sendable {}
