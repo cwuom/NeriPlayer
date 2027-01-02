@@ -25,17 +25,17 @@ internal fun HeadphoneCalibrationPrompt(currentRoute: () -> String?, open: () ->
     val waiting by HeadphoneCalibration.waiting.collectAsStateWithLifecycle(null)
     val settled = rememberSettled(waiting)
     if (settled == null || currentRoute() == Destinations.HeadphoneCalibration.route) return
-    // 点旁边关掉的，这次打开应用期间不再问
-    var later by rememberSaveable { mutableStateOf("") }
-    if (later == settled.name) return
+    // 选了先不校准的，这次打开应用期间不再问
+    var later by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    if (settled.name in later) return
     HeadphoneCalibrationPromptDialog(
         headphones = settled,
         onCalibrate = {
-            later = settled.name
+            later += settled.name
             open()
         },
-        onSkip = { HeadphoneCalibration.skip(settled.name) },
-        onLater = { later = settled.name }
+        onNever = { HeadphoneCalibration.skip(settled.name) },
+        onLater = { later += settled.name }
     )
 }
 
@@ -56,11 +56,12 @@ private fun rememberSettled(waiting: HeadphoneStatus?): HeadphoneStatus? {
 private const val SETTLE_MS = 1_200L
 
 @Composable
-internal fun HeadphoneCalibrationPromptDialog(headphones: HeadphoneStatus, onCalibrate: () -> Unit, onSkip: () -> Unit, onLater: () -> Unit) =
+internal fun HeadphoneCalibrationPromptDialog(headphones: HeadphoneStatus, onCalibrate: () -> Unit, onNever: () -> Unit, onLater: () -> Unit) =
     DensityScaledAlertDialog(
         onDismissRequest = onLater,
         title = { Text(stringResource(CoreCommonR.string.calibration_prompt_title, headphoneTitle(headphones))) },
         text = { Text(stringResource(if (headphones.borrowed == null) CoreCommonR.string.calibration_prompt_text else CoreCommonR.string.calibration_prompt_borrowed)) },
         confirmButton = { HapticTextButton(onClick = onCalibrate) { Text(stringResource(CoreCommonR.string.calibration_now)) } },
-        dismissButton = { HapticTextButton(onClick = onSkip) { Text(skipTitle(headphones)) } }
+        dismissButton = { HapticTextButton(onClick = onLater) { Text(stringResource(CoreCommonR.string.calibration_skip)) } },
+        neutralButton = { HapticTextButton(onClick = onNever) { Text(stringResource(CoreCommonR.string.calibration_never)) } }
     )

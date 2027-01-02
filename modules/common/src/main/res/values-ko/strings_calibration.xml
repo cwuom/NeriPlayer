@@ -9,6 +9,7 @@
     <string name="calibration_prompt_text">공간 음향은 음색을 바꿉니다. 측정은 1분도 걸리지 않습니다. 소리가 크니 먼저 헤드폰을 벗으세요.</string>
     <string name="calibration_now">보정</string>
     <string name="calibration_skip">나중에</string>
+    <string name="calibration_never">보정 안 함, 다시 묻지 않기</string>
     <string name="calibration_take_off">헤드폰을 벗으세요. 소리가 큽니다</string>
     <string name="calibration_place">왼쪽 이어버드의 소리 나는 곳을 휴대폰 마이크에 대세요. 대개 아래쪽에 있습니다</string>
     <string name="calibration_effects_off">헤드 트래킹은 고정, 음향 효과는 끄세요. 소음 제어는 켜 두어도 되지만 도중에 바꾸지 마세요</string>

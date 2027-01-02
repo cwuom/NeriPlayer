@@ -9,6 +9,7 @@
     <string name="calibration_prompt_text">L\'audio spatial modifie le timbre. La mesure dure moins d\'une minute. Retirez d\'abord le casque, le son sera fort.</string>
     <string name="calibration_now">Calibrer</string>
     <string name="calibration_skip">Plus tard</string>
+    <string name="calibration_never">Ne pas calibrer, ne plus demander</string>
     <string name="calibration_take_off">Retirez le casque, le son sera fort</string>
     <string name="calibration_place">Placez la sortie de l\'écouteur gauche contre le micro du téléphone, le plus souvent en bas</string>
     <string name="calibration_effects_off">Suivi de la tête sur fixe, effets désactivés. Le contrôle du bruit peut rester actif, sans en changer</string>

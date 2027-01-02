@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** 两种外观各留一组图：准备、找麦克风、试音时的提示、正在量、量完；另外看看麦克风在别的边上时怎么画 */
 @RunWith(AndroidJUnit4::class)
@@ -72,6 +73,28 @@ class HeadphoneCalibrationPicturesTest {
         state = next
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(after)
+    }
+
+    @Test
+    fun `the prompt is drawn for comparison`() = prompt("clean", UiStyle.Clean, dark = false)
+
+    /** 三个按钮的字都长时也要放得下 */
+    @Test
+    @Config(qualifiers = "de-w360dp-h760dp-port-xhdpi")
+    fun `the prompt with long words is drawn for comparison`() = prompt("material-long", UiStyle.Material, dark = true)
+
+    private fun prompt(name: String, style: UiStyle, dark: Boolean) {
+        rule.setContent {
+            NeriTheme(followSystemDark = false, forceDark = dark, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
+                HeadphoneCalibrationPromptDialog(sampleHeadphones(), {}, {}, {})
+            }
+        }
+        rule.waitForIdle()
+        for (button in listOf(CoreCommonR.string.calibration_now, CoreCommonR.string.calibration_skip, CoreCommonR.string.calibration_never)) {
+            rule.onNodeWithText(rule.activity.getString(button)).assertIsDisplayed()
+        }
+        val window = checkNotNull(ShadowDialog.getLatestDialog().window)
+        rule.runOnUiThread { PagePictures.save("headphone-calibration-prompt-$name", window.decorView) }
     }
 
     private fun hint(name: String, hint: CalibrationHint, near: Float, shown: Int, after: Long = 1_500) {

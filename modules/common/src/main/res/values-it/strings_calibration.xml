@@ -9,6 +9,7 @@
     <string name="calibration_prompt_text">L\'audio spaziale cambia il timbro. La misura dura meno di un minuto. Prima togli le cuffie, il suono sarà forte.</string>
     <string name="calibration_now">Calibra</string>
     <string name="calibration_skip">Non ora</string>
+    <string name="calibration_never">Non calibrare e non chiedere più</string>
     <string name="calibration_take_off">Togli le cuffie, il suono sarà forte</string>
     <string name="calibration_place">Appoggia l\'uscita dell\'auricolare sinistro al microfono del telefono, di solito in basso</string>
     <string name="calibration_effects_off">Rilevamento della testa fisso, effetti disattivati. Il controllo del rumore può restare attivo, senza cambiarlo</string>

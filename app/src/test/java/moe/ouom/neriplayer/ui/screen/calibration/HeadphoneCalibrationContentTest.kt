@@ -73,8 +73,10 @@ class HeadphoneCalibrationContentTest {
         see(CoreCommonR.string.calibration_take_off)
         see(CoreCommonR.string.calibration_loop)
         tap(CoreCommonR.string.calibration_start)
-        tap(CoreCommonR.string.calibration_skip)
+        tap(CoreCommonR.string.calibration_never)
         assertEquals(listOf("start", "skip"), done)
+        headphones = sampleHeadphones().copy(skipped = true)
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_never)).assertDoesNotExist()
     }
 
     @Test
@@ -83,10 +85,10 @@ class HeadphoneCalibrationContentTest {
         show()
         see(CoreCommonR.string.calibration_connect)
         rule.onNodeWithText(text(CoreCommonR.string.calibration_start)).assertIsNotEnabled()
-        rule.onNodeWithText(text(CoreCommonR.string.calibration_skip)).assertDoesNotExist()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_never)).assertDoesNotExist()
         headphones = sampleHeadphones(calibrated = true)
         rule.onNodeWithText(text(CoreCommonR.string.calibration_start)).assertIsEnabled()
-        rule.onNodeWithText(text(CoreCommonR.string.calibration_skip)).assertDoesNotExist()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_never)).assertDoesNotExist()
     }
 
     @Test
@@ -211,10 +213,10 @@ class HeadphoneCalibrationContentTest {
     }
 
     @Test
-    fun `the prompt warns and offers both ways`() {
+    fun `the prompt warns, can wait and can be turned off`() {
         rule.setContent {
             MaterialTheme {
-                HeadphoneCalibrationPromptDialog(sampleHeadphones(title = null), { done += "calibrate" }, { done += "skip" }, { done += "later" })
+                HeadphoneCalibrationPromptDialog(sampleHeadphones(title = null), { done += "calibrate" }, { done += "never" }, { done += "later" })
             }
         }
         val wired = text(CoreCommonR.string.device_wired_headset)
@@ -222,16 +224,17 @@ class HeadphoneCalibrationContentTest {
         rule.onNodeWithText(text(CoreCommonR.string.calibration_prompt_text)).assertIsDisplayed()
         rule.onNodeWithText(text(CoreCommonR.string.calibration_now)).performClick()
         rule.onNodeWithText(text(CoreCommonR.string.calibration_skip)).performClick()
-        assertEquals(listOf("calibrate", "skip"), done)
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_never)).performClick()
+        assertEquals(listOf("calibrate", "later", "never"), done)
     }
 
     @Test
     fun `the prompt says when another result is already in use`() {
         rule.setContent {
-            MaterialTheme { HeadphoneCalibrationPromptDialog(sampleHeadphones(title = "AirPods Pro", borrowed = sampleProfile()), {}, { done += "skip" }, {}) }
+            MaterialTheme { HeadphoneCalibrationPromptDialog(sampleHeadphones(title = "AirPods Pro", borrowed = sampleProfile()), {}, { done += "never" }, {}) }
         }
         rule.onNodeWithText(text(CoreCommonR.string.calibration_prompt_borrowed)).assertIsDisplayed()
-        rule.onNodeWithText(text(CoreCommonR.string.calibration_keep_borrowed, "OPPO Enco X3")).performClick()
-        assertEquals(listOf("skip"), done)
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_never)).performClick()
+        assertEquals(listOf("never"), done)
     }
 }

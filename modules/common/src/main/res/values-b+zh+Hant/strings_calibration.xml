@@ -9,6 +9,7 @@
     <string name="calibration_prompt_text">空間音訊會改變音色，不到一分鐘就能量好。先摘下耳機，聲音會很大。</string>
     <string name="calibration_now">校準</string>
     <string name="calibration_skip">先不校準</string>
+    <string name="calibration_never">不校準，不再提示</string>
     <string name="calibration_take_off">先摘下耳機，聲音會很大</string>
     <string name="calibration_place">把左耳機的出聲口貼住手機的麥克風，多數在底部</string>
     <string name="calibration_effects_off">頭部追蹤選固定，關掉耳機音效；降噪、通透可以開著，中途別切換</string>

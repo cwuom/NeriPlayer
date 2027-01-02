@@ -9,6 +9,7 @@
     <string name="calibration_prompt_text">Uzamsal ses tınıyı değiştirir. Ölçüm bir dakikadan az sürer. Önce kulaklığı çıkarın, ses yüksek olacak.</string>
     <string name="calibration_now">Kalibre et</string>
     <string name="calibration_skip">Şimdi değil</string>
+    <string name="calibration_never">Kalibre etme, bir daha sorma</string>
     <string name="calibration_take_off">Kulaklığı çıkarın, ses yüksek olacak</string>
     <string name="calibration_place">Sol kulaklığın ses çıkışını telefonun mikrofonuna dayayın, genellikle alttadır</string>
     <string name="calibration_effects_off">Baş takibi sabit, efektler kapalı olsun. Gürültü kontrolü açık kalabilir, yalnızca değiştirmeyin</string>

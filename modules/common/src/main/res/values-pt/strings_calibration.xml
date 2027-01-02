@@ -9,6 +9,7 @@
     <string name="calibration_prompt_text">O áudio espacial muda o timbre. A medição leva menos de um minuto. Tire os fones antes, o som será alto.</string>
     <string name="calibration_now">Calibrar</string>
     <string name="calibration_skip">Agora não</string>
+    <string name="calibration_never">Não calibrar nem perguntar de novo</string>
     <string name="calibration_take_off">Tire os fones, o som será alto</string>
     <string name="calibration_place">Encoste a saída de som do fone esquerdo no microfone do telefone, geralmente embaixo</string>
     <string name="calibration_effects_off">Rastreamento de cabeça fixo e sem efeitos. O controle de ruído pode ficar ativo, só não troque</string>

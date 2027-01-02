@@ -184,10 +184,17 @@ private fun DoneWords(title: String, apart: Pair<Float, Float>?) {
     Words(done, stringResource(CoreCommonR.string.calibration_apart, apart.first, apart.second), tryIt)
 }
 
-/** 已经先用着别的耳机的结果时，说清楚用的是哪一副 */
+/** 不校准也行的那个按钮。已经先用着别的耳机的结果时，说清楚用的是哪一副；说过不再提示的就没有可说的了 */
 @Composable
-internal fun skipTitle(headphones: HeadphoneStatus): String =
-    headphones.borrowed?.let { stringResource(CoreCommonR.string.calibration_keep_borrowed, profileTitle(it)) } ?: stringResource(CoreCommonR.string.calibration_skip)
+private fun skipTitle(headphones: HeadphoneStatus): String? {
+    val borrowed = headphones.borrowed
+    return when {
+        headphones.profile != null -> null
+        borrowed != null -> stringResource(CoreCommonR.string.calibration_keep_borrowed, profileTitle(borrowed))
+        headphones.skipped -> null
+        else -> stringResource(CoreCommonR.string.calibration_never)
+    }
+}
 
 /** 有线耳机认不出型号，存的是接口的代号 */
 @Composable
@@ -310,9 +317,8 @@ private fun CalibrationControls(state: HeadphoneCalibrationState, headphones: He
 @Composable
 private fun ReadyControls(state: HeadphoneCalibrationState, headphones: HeadphoneStatus?, actions: HeadphoneCalibrationActions) {
     MainButton(if (state.problem == null) CoreCommonR.string.calibration_start else CoreCommonR.string.spatial_model_retry, headphones != null, actions.onStart)
-    if (headphones != null && headphones.profile == null) {
-        HapticTextButton(onClick = actions.onSkip) { Text(skipTitle(headphones)) }
-    }
+    val skip = headphones?.let { skipTitle(it) } ?: return
+    HapticTextButton(onClick = actions.onSkip) { Text(skip) }
 }
 
 @Composable
