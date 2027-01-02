@@ -50,6 +50,24 @@ class SpatialStageSpotsTest {
         assertEquals(110f, StagePart.DRUMS.spotAt(0f, 0.7f).angle)
     }
 
+    /** 存着的可以是滑块调出来的、图上停不住的位置，只碰一下不能把它吸走 */
+    @Test
+    fun `touching a sound without moving it stores nothing`() {
+        val hand = StageHand()
+        val odd = StageSpot(83f, 1.3f)
+        assertNull(hand.settled())
+        hand.hold(StagePart.OTHERS, odd)
+        assertNull(hand.settled())
+        assertEquals(StagePart.OTHERS, hand.last)
+        hand.move(StageSpot(110f, 3f))
+        assertEquals(StagePart.OTHERS to StagePart.OTHERS.settled(StageSpot(110f, 3f)), hand.settled())
+        hand.release()
+        assertNull("nothing is stored after letting go", hand.settled())
+        assertEquals(StagePart.OTHERS, hand.last)
+        hand.hold(StagePart.OTHERS, odd)
+        assertNull("the next touch starts over", hand.settled())
+    }
+
     @Test
     fun `where a sound is can be told`() {
         assertNull(StagePart.VOICE.sideOf(StageSpot(0f, 0f)))

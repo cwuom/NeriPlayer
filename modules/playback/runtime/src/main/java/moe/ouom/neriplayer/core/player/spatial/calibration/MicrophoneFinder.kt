@@ -73,9 +73,9 @@ internal class MicrophoneTrail {
         lowest = minOf(lowest, now.level)
         val most = loudest ?: now.level
         when {
-            !now.heard -> held.clear()
-            // 比这一次最响时小这么多才算离开，停在界线上来回跳的不会被当成经过了好几次
+            // 比这一次最响时小这么多才算离开，停在界线上来回跳的不会被当成经过了好几次。吵的地方离开以后就听不清了，也算
             now.level < (visit?.level ?: most) - AWAY -> leave()
+            !now.heard -> held.clear()
             else -> stay(now, most)
         }
         return hint()
@@ -147,6 +147,10 @@ internal class MicrophoneFinder(
     /** 听没听到耳机的声音 */
     private var heard = false
 
+    /** 听见过以后，一共听了几次，其中几次被周围的声音盖住了 */
+    private var listened = 0
+    private var covered = 0
+
     /** 贴上来的是右耳机 */
     private var wrong = false
 
@@ -156,12 +160,16 @@ internal class MicrophoneFinder(
         trail.clear()
         heard = false
         wrong = false
+        listened = 0
+        covered = 0
         near(0f)
         tell(CalibrationHint.LOOP)
         repeat(MOST_PLAYS) {
             if (play(loudness)) return null
             trail.restart()
             val louder = loudness.next()
+            // 还能再响一点就先放响一点，盖过周围的声音
+            if (covered > listened / 2 && (louder == null || !trail.faint)) return CalibrationProblem.TOO_NOISY
             if (louder == null && !heard) return CalibrationProblem.TOO_QUIET
             if (trail.faint && louder != null) {
                 loudness = louder
@@ -189,6 +197,8 @@ internal class MicrophoneFinder(
             live.recorded.first { it >= until }
             val now = FindingEar.hear(live.samples, until)
             heard = heard || now.heard
+            if (heard) listened++
+            if (heard && !now.heard) covered++
             val waited = until - live.start
             val hint = trail.add(now)
             if (trail.faint && (trail.passed || waited > (if (heard) PATIENT else GIVE_UP))) return false

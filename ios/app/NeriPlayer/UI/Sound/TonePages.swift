@@ -89,7 +89,7 @@ struct SpacePage: View {
 
 private extension AppModel {
     /// 宽度、环绕、混响和低音都由空间音频决定。单声道和左右互换优先于空间音频，打开时不算
-    var isReplacedBySpatialAudio: Bool { spatial.isSpreading && !sound.remixesChannels }
+    var isReplacedBySpatialAudio: Bool { spatial.isInEffect && !sound.remixesChannels }
 }
 
 struct DynamicsPage: View {

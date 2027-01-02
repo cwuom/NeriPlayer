@@ -11,8 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isToggleable
@@ -75,9 +78,20 @@ class AudioEffectsSpaceCardTest {
 
         rule.runOnIdle { replaced = true }
 
-        // 说明只出现一次；六个滑块里低音两个、虚拟低音两个停用，高音两个照常
+        // 说明只出现一次；低音和虚拟低音停用，高音照常
         reason.assertExists()
-        rule.onAllNodes(sliders and isNotEnabled()).assertCountEquals(4)
-        rule.onAllNodes(sliders and isEnabled()).assertCountEquals(2)
+        val (bass, treble) = listOf(
+            listOf(R.string.audio_effects_bass, R.string.audio_effects_bass_frequency, R.string.audio_effects_virtual_bass, R.string.audio_effects_virtual_bass_frequency),
+            listOf(R.string.audio_effects_treble, R.string.audio_effects_treble_frequency)
+        )
+        for (title in bass) sliderOf(title).assertIsNotEnabled()
+        for (title in treble) sliderOf(title).assertIsEnabled()
+    }
+
+    /** 标题下面最近的那个滑块 */
+    private fun sliderOf(title: Int): SemanticsNodeInteraction {
+        val above = rule.onNodeWithText(context.getString(title)).fetchSemanticsNode().boundsInRoot.top
+        val tops = rule.onAllNodes(sliders).fetchSemanticsNodes().map { it.boundsInRoot.top }
+        return rule.onAllNodes(sliders)[tops.indices.filter { tops[it] >= above }.minBy { tops[it] }]
     }
 }

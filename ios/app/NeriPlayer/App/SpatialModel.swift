@@ -30,8 +30,8 @@ final class SpatialModel {
     private(set) var route = PlaybackBridge.ears
     private var routeName = PlaybackBridge.outputName
     private var headphones = HeadphoneList()
-    /// 正在放的真的铺开了
-    private var isInEffect = false
+    /// 正在放的真的铺开了；没在放时看现在这样放起来会不会铺开。音效里和它冲突的几项这时要暂停
+    private(set) var isInEffect = false
     @ObservationIgnored private lazy var placer = SpatialPlacer(maker: maker, installer: installer, wakeup: wakeup) { [weak self] in
         self?.isFree() == true
     } onPlaced: { [bridge] in bridge.placed($0) }
@@ -93,9 +93,6 @@ final class SpatialModel {
             apply()
         }
     }
-
-    /// 正在把歌铺开，音效里和它冲突的几项要暂停
-    var isSpreading: Bool { renderer != .none }
 
     /// 耳机在系统里的空间音频开着
     var isSystemOn: Bool { if case .bluetooth(_, true) = route { true } else { false } }

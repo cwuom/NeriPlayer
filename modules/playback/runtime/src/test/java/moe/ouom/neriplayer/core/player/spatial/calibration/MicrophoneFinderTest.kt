@@ -174,6 +174,14 @@ class MicrophoneFinderTest {
         assertTrue(first.maxOf { abs(it.toInt()) } < 0.3 * Short.MAX_VALUE * 0.06)
     }
 
+    /** 离得远时被周围盖住不要紧，贴上去听得清就行；一直听不清才是太吵 */
+    @Test
+    fun `a noisy room is only blamed when the headphones cannot be made out`() {
+        assertNull(search(CalibrationRoom(noise = 0.012)))
+        assertNull(search(CalibrationRoom(talking = 0.02)))
+        assertEquals(CalibrationProblem.TOO_NOISY, search(CalibrationRoom(noise = 0.025)))
+    }
+
     @Test
     fun `neither noise nor a steady tone is taken for the headphones`() {
         val random = java.util.Random(1)
