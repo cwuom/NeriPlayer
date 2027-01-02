@@ -12,8 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
@@ -56,8 +54,7 @@ class HeadphoneCalibrationPicturesTest {
         show(UiStyle.Clean, dark = false)
         for ((name, place) in listOf("top" to MicrophonePlace(PhoneEdge.TOP, 0.2f), "left" to MicrophonePlace(PhoneEdge.LEFT), "right" to MicrophonePlace(PhoneEdge.RIGHT, 0.8f))) {
             microphone = place
-            state = HeadphoneCalibrationState()
-            rule.mainClock.advanceTimeBy(1_200)
+            turnTo(HeadphoneCalibrationState(), 1_200)
             save("$name-ready", CoreCommonR.string.calibration_take_off)
             state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
             hint("$name-loop", CalibrationHint.LOOP, 0.35f, CoreCommonR.string.calibration_find, after = 2_400)
@@ -65,10 +62,16 @@ class HeadphoneCalibrationPicturesTest {
             measurement.at(9.6f)
             rule.mainClock.advanceTimeBy(1_500)
             save("$name-measuring", CoreCommonR.string.calibration_measuring)
-            state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect)
-            rule.mainClock.advanceTimeBy(4_000)
+            turnTo(HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect), 4_000)
             save("$name-done", CoreCommonR.string.calibration_after)
         }
+    }
+
+    /** 页面停着不动时不会自己去看状态变没变，要先等它收到，再往前走 */
+    private fun turnTo(next: HeadphoneCalibrationState, after: Long) {
+        state = next
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(after)
     }
 
     private fun hint(name: String, hint: CalibrationHint, near: Float, shown: Int, after: Long = 1_500) {
@@ -104,14 +107,12 @@ class HeadphoneCalibrationPicturesTest {
         measurement.at(9.6f)
         rule.mainClock.advanceTimeBy(1_500)
         save("$name-measuring", CoreCommonR.string.calibration_measuring)
-        state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect)
-        rule.mainClock.advanceTimeBy(4_000)
+        turnTo(HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect), 4_000)
         save("$name-done", CoreCommonR.string.calibration_after)
     }
 
     private fun save(name: String, shown: Int) {
         rule.runOnUiThread { PagePictures.save("headphone-calibration-$name", rule.activity.window.decorView) }
-        println("TREE $name\n" + rule.onRoot().printToString())
         rule.onNodeWithText(rule.activity.getString(shown)).assertIsDisplayed()
     }
 }
