@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,7 +77,7 @@ private class PreloadedAppFont(
     override val weight: FontWeight,
     override val style: FontStyle = FontStyle.Normal,
     private val cacheKey: String
-) : AndroidFont(FontLoadingStrategy.Blocking, PreloadedTypefaceLoader) {
+) : AndroidFont(FontLoadingStrategy.Blocking, PreloadedTypefaceLoader, FontVariation.Settings()) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PreloadedAppFont) return false
