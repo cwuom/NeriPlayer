@@ -184,11 +184,16 @@ internal fun isOwnNeteaseLikedPlaylist(header: NeteaseCollectionHeader?, account
     }
 }
 
-/** 收藏没读过时不知道登录的是谁，打开的是「喜欢的音乐」才用 [askAccount] 单独问一次；红心关着就不用问 */
+/** 收藏没读过时不知道登录的是谁，打开的是「喜欢的音乐」才用 [askAccount] 联网问一次；离线或者红心关着就不问 */
 @Composable
-internal fun rememberIsOwnLikedPlaylist(header: NeteaseCollectionHeader?, askAccount: suspend () -> Long?): Boolean {
+internal fun rememberIsOwnLikedPlaylist(
+    header: NeteaseCollectionHeader?,
+    offlineMode: Boolean,
+    askAccount: suspend () -> Long?
+): Boolean {
     val look = LocalFavoriteHeartLook.current
-    val ask = look.enabled && look.neteaseAccount == null && isOwnNeteaseLikedPlaylist(header, account = null)
+    val unknown = look.neteaseAccount == null && isOwnNeteaseLikedPlaylist(header, account = null)
+    val ask = unknown && look.enabled && !offlineMode
     val asked by produceState<Long?>(initialValue = null, ask) { value = if (ask) askAccount() else null }
     return isOwnNeteaseLikedPlaylist(header, look.neteaseAccount ?: asked)
 }
@@ -242,7 +247,9 @@ fun NeteasePlaylistDetailScreen(
         }
     }
 
-    FavoriteHeartScope(rememberIsOwnLikedPlaylist(ui.header, AppContainer.neteaseFavoriteSync::signedInAccount)) {
+    FavoriteHeartScope(
+        allLiked = rememberIsOwnLikedPlaylist(ui.header, offlineMode, AppContainer.neteaseFavoriteSync::signedInAccount)
+    ) {
         DetailScreen(
             loaded = ui,
             playlistId = playlist.id,

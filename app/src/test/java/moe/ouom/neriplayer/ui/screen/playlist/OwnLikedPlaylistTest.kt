@@ -22,6 +22,7 @@ class OwnLikedPlaylistTest {
     @get:Rule val compose = createComposeRule()
     private var look by mutableStateOf(FavoriteHeartLook())
     private var header by mutableStateOf<NeteaseCollectionHeader?>(null)
+    private var offline by mutableStateOf(false)
     private var account: Long? = 9L
     private var requests = 0
     private var own = false
@@ -63,11 +64,21 @@ class OwnLikedPlaylistTest {
         expect(own = true, requests = 0)
     }
 
+    @Test
+    fun `offline the account is asked only after the connection is back`() {
+        offline = true
+        show(liked(owner = 8L))
+        expect(own = true, requests = 0)
+
+        compose.runOnIdle { offline = false }
+        expect(own = false, requests = 1)
+    }
+
     private fun show(first: NeteaseCollectionHeader) {
         header = first
         compose.setContent {
             CompositionLocalProvider(LocalFavoriteHeartLook provides look) {
-                own = rememberIsOwnLikedPlaylist(header) { requests++; account }
+                own = rememberIsOwnLikedPlaylist(header, offline) { requests++; account }
             }
         }
     }

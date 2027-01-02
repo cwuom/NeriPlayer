@@ -3,7 +3,11 @@ package moe.ouom.neriplayer.data.local.playlist.favorites
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -120,9 +124,15 @@ class NeteaseFavoriteSync(
             withContext(Dispatchers.IO) { mutex.withLock { synchronize(settings.favoriteTargetFlow.first(), retrySkipped) } }
         }
 
-    /** 红心标记打开，或者改成要看网易云以后，收藏没读过或者可能旧了就马上读一次，不用等下次回到前台 */
-    suspend fun loadForHearts() {
-        if (favorites.first() == null || mutex.withLock { snapshotIsStale }) refresh()
+    /**
+     * 一直看着设置：红心标记变成要看网易云时，收藏没读过或者可能旧了就马上读一次，不用等下次回到前台
+     *
+     * 在设置页里改、恢复备份带来的改动都算。刚启动时不读，那时回到前台的同步会读
+     */
+    suspend fun readWhenHeartsNeedIt() {
+        heartsFollowNetease().distinctUntilChanged().drop(1).collect { needed ->
+            if (needed && (favorites.first() == null || mutex.withLock { snapshotIsStale })) refresh()
+        }
     }
 
     /** 现在登录的账号，没登录时为 0，没问到时为 null。只问账号，不读收藏 */
@@ -278,9 +288,12 @@ class NeteaseFavoriteSync(
 
     /** 只收藏到本机时两边都不改，歌单里的红心标记要看网易云、又登录了，才去读一遍 */
     private suspend fun heartsNeedNetease(): Boolean =
-        settings.favoriteHeartEnabledFlow.first() &&
-            settings.favoriteHeartSourceFlow.first() != FavoriteHeartSource.LOCAL &&
-            client().openFavoriteSession() != null
+        heartsFollowNetease().first() && client().openFavoriteSession() != null
+
+    private fun heartsFollowNetease(): Flow<Boolean> =
+        combine(settings.favoriteHeartEnabledFlow, settings.favoriteHeartSourceFlow) { enabled, source ->
+            enabled && source != FavoriteHeartSource.LOCAL
+        }
 
     private fun loadSnapshot(): Snapshot {
         val session = client().openFavoriteSession() ?: error("NetEase login required")
