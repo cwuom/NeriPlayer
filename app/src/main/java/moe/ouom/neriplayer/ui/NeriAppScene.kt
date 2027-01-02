@@ -319,7 +319,8 @@ internal fun AppMainNavigationLayer(
             currentNavigationKey = {
                 val visibility = navigationVisibility.value
                 visibility.currentEntry ?: visibility.currentRoute
-            }
+            },
+            ownerRoute = { mainTabs.selectedRoute }
         ),
         miniPlayer = {
             visuals.visual.miniPlayerPresentation(
