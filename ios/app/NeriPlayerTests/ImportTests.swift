@@ -295,6 +295,41 @@ struct ImportTests {
         #expect(Set(try await core.localSongs().map(\.title)) == ["a", "b"])
     }
 
+    /// 选择器拷到临时目录的那一份进了曲库就删，别处打开的文件要留着
+    @MainActor
+    @Test func pickedCopiesAreGoneOnceTheyAreInTheLibrary() async throws {
+        let core = makeCore(), local = LocalLibrary(core: core, root: library)
+        let disc = try album("Disc 1", ["a.lrc": "words"]), inner = try album("Disc 1/附赠", [:]), single = scratch.folder.appending(path: "b.wav")
+        try sound(1100).write(to: disc.appending(path: "a.wav"))
+        try sound(1200).write(to: inner.appending(path: "c.wav"))
+        try sound(1300).write(to: single)
+        #expect(try await local.importFiles([disc, single], arePicked: true).added == 3)
+        let manager = FileManager.default
+        #expect(!manager.fileExists(atPath: disc.path) && !manager.fileExists(atPath: single.path))
+        #expect(Set(try await core.localSongs().map(\.title)) == ["a", "b", "c"])
+        #expect(read("Music/Disc 1/a.lrc") == "words")
+        // 没拷成的也不留
+        let locked = try album("锁着", ["d.wav": "d"])
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.appending(path: "d.wav").path)
+        await #expect(throws: CocoaError.self) { try await local.importFiles([locked], arePicked: true) }
+        #expect(!manager.fileExists(atPath: locked.path))
+        // 歌词和歌一起选，要跟着同名的那首走
+        let loose = try album("散的", ["f.lrc": "sung", "g.lrc": "nobody", "h.LRC": "loud"])
+        for (index, name) in ["f.wav", "h.wav"].enumerated() { try sound(1500 + index).write(to: loose.appending(path: name)) }
+        // 名字像歌词的文件夹不是歌词
+        let odd = try album("唱片.lrc", [:])
+        try sound(1700).write(to: odd.appending(path: "i.wav"))
+        let picked = PickedFile.claim(["f.lrc", "g.lrc", "h.LRC", "f.wav", "h.wav"].map { loose.appending(path: $0) } + [odd])
+        #expect(try await local.importFiles(picked, arePicked: true).added == 3)
+        #expect(read("Music/f.lrc") == "sung" && read("Music/g.lrc") == nil && read("Music/h.lrc") == "loud")
+        #expect(manager.fileExists(atPath: library.appending(path: "Music/唱片.lrc/i.wav").path))
+        #expect(picked.allSatisfy { !manager.fileExists(atPath: $0.path) })
+        let opened = try album("别处", [:]).appending(path: "e.wav")
+        try sound(1400).write(to: opened)
+        #expect(try await local.importFiles([opened]).added == 1)
+        #expect(manager.fileExists(atPath: opened.path))
+    }
+
     @MainActor
     @Test func deletionStopsOnScanOrLookupFailure() async throws {
         let original = file("A.mp3", size: 1)

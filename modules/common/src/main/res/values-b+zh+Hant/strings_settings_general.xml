@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native 引擎不可用</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">目前版本將保留原有系統播放路徑</string>
     <string name="settings_allow_mixed_playback">允許與其他應用程式同時播放</string>
-    <string name="settings_allow_mixed_playback_desc">不佔用音訊焦點，允許與其他應用程式同時播放</string>
+    <string name="settings_allow_mixed_playback_desc">其他應用程式出聲時，音樂不會暫停</string>
     <string name="settings_preempt_audio_focus">預先取得音訊焦點</string>
     <string name="settings_preempt_audio_focus_desc">開啟主畫面時，若沒有其他音訊在播放，就先取得焦點，讓耳機線控更容易喚起本應用程式</string>
     <string name="settings_lyrics_cover_lyric_font_size">封面頁歌詞字型</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">預覽：%1$s</string>
     <string name="settings_auto_download_favorites">自動下載喜歡的音樂</string>
     <string name="settings_auto_download_favorites_desc">新加入「我喜歡的音樂」的歌曲會在 Wi-Fi 下自動下載</string>
+    <string name="download_automatic_paused_space">剩餘空間不足 %1$d GB，自動下載已暫停。手動下載不受影響</string>
     <string name="settings_auto_download_favorites_existing_title">下載已有的歌曲</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">「我喜歡的音樂」裡還有 %1$d 首歌曲沒有下載，要在 Wi-Fi 下一起下載嗎？</item>
@@ -349,6 +350,10 @@
     <string name="settings_download_metadata_post_processing_desc">寫入標籤、歌詞和封面；關閉後仍可管理</string>
     <string name="settings_standardized_lyric_embedding">標準化歌詞嵌入</string>
     <string name="settings_standardized_lyric_embedding_desc">嵌入其他播放器也能讀取的一般 LRC 歌詞</string>
+    <string name="settings_download_ask_audio_quality">下載前詢問音質</string>
+    <string name="settings_download_ask_audio_quality_desc">有音質可選時先問再下載；自動下載的歌曲仍依原本的設定</string>
+    <string name="download_quality_title">選擇下載音質</string>
+    <string name="download_quality_confirm">下載</string>
     <string name="settings_download_follow_playback_audio_quality">遵循播放音質設定</string>
     <string name="settings_download_follow_playback_audio_quality_desc">開啟後下載使用播放音質；關閉後可分別設定各平台下載音質</string>
     <string name="settings_download_netease_audio_quality">網易雲下載音質</string>

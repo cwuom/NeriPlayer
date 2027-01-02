@@ -70,7 +70,7 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
             mod.manifest.settings, state.settings, running = mod.running, onPress = { AppContainer.mods.pressSetting(mod.id, it) }
         ) { key, value -> state.viewModel.setSetting(mod.id, key, value) }
     }
-    val pages = ModBars.pages(mod)
+    val pages = ModBars.listedPages(mod)
     if (pages.isNotEmpty()) modCard("pages") {
         MiuixSettingsSectionIntro(stringResource(CoreCommonR.string.mod_pages_title))
         pages.forEach { page ->

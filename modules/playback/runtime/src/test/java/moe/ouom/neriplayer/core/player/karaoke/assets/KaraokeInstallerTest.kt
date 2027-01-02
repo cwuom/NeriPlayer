@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator.GPU
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeAccelerator.NPU
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -646,6 +647,71 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `a runtime from before the standard model could use it keeps running the ultra model until the new one is installed`() = runBlocking {
+        importNpuWeights()
+        files["gpu.zip"] = gpuZip
+        val old = KaraokeAcceleratorRuntime(GPU, "gpu-old", ABI, listOf(KaraokeRuntimeLibrary("old.so", "ab".repeat(32))), firstGeneration = true)
+        val current = KaraokeAcceleratorRuntime(GPU, KaraokeGpuCatalog.RUNTIME_ID, ABI, gpuRuntime.libraries, gpuRuntime.archive, previous = old)
+        val installer = installer(listOf(current))
+        val oldLibrary = File(store.acceleratorDirectory(old), "old.so").apply { parentFile?.mkdirs() }
+        oldLibrary.writeText("old")
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu.gguf", files.getValue("npu.gguf")).toByteArray()
+        val manifest = installer.refreshManifest()
+        val standard = manifest.models.single()
+        val ultra = standard.copy(id = "u", tier = KaraokeModelTier.ULTRA)
+
+        // 换上新清单后旧的还在，极致档照常用，也不催着下载
+        assertTrue(oldLibrary.isFile)
+        assertTrue(installer.isInstalled(GPU, ultra))
+        assertEquals(0L, installer.pendingBytes(GPU, manifest, ultra))
+        assertEquals("gpu-old", installer.specOf(ultra, GPU)?.accelerated?.runtime?.id)
+        // 标准档要新的
+        assertFalse(installer.isInstalled(GPU, standard))
+        assertEquals(gpuZip.size.toLong(), installer.pendingBytes(GPU, manifest, standard))
+
+        installer.installFor(GPU, manifest, standard) { _, _, _ -> }
+
+        for (model in listOf(standard, ultra)) assertEquals(current, installer.specOf(model, GPU)?.accelerated?.runtime)
+        assertFalse(oldLibrary.exists())
+    }
+
+    @Test
+    fun `new weights bring the new runtime along even where the old one still works`() = runBlocking {
+        importNpuWeights()
+        val old = KaraokeAcceleratorRuntime(GPU, "gpu-old", ABI, listOf(KaraokeRuntimeLibrary("old.so", "ab".repeat(32))), firstGeneration = true)
+        val current = KaraokeAcceleratorRuntime(GPU, KaraokeGpuCatalog.RUNTIME_ID, ABI, gpuRuntime.libraries, gpuRuntime.archive, previous = old)
+        File(store.acceleratorDirectory(old), "old.so").apply { parentFile?.mkdirs() }.writeText("old")
+        val manifest = checkNotNull(installer().cachedManifest())
+        val newer = KaraokeNpuWeights(KaraokeRemoteFile("newer.gguf", 5_000L, "cd".repeat(32)))
+        val ultra = manifest.models.single().copy(tier = KaraokeModelTier.ULTRA, npu = newer)
+
+        assertEquals(gpuZip.size + 5_000L, installer(listOf(current)).pendingBytes(GPU, manifest, ultra))
+    }
+
+    @Test
+    fun `deleted weights can be downloaded again for an older runtime while the release page lists no new one`() = runBlocking {
+        importNpuWeights()
+        val old = KaraokeAcceleratorRuntime(NPU, "npu-old", "v81", listOf(KaraokeRuntimeLibrary("old.so", "ab".repeat(32))), firstGeneration = true)
+        val installer = installer(listOf(KaraokeAcceleratorRuntime(NPU, KaraokeNpuCatalog.RUNTIME_ID, "v81", npuRuntime.libraries, previous = old)))
+        File(store.acceleratorDirectory(old), "old.so").apply { parentFile?.mkdirs() }.writeText("old")
+        // 刷新失败时用的是上一版应用存下的清单，里面的 NPU 运行库不是现在要的，读出来是空的
+        val manifest = checkNotNull(installer.cachedManifest()).copy(npuPackages = emptyMap())
+        val standard = manifest.models.single()
+        val ultra = standard.copy(id = "u", tier = KaraokeModelTier.ULTRA)
+        val weights = checkNotNull(ultra.npu).file
+        store.deleteModel(weights)
+
+        assertFalse(installer.canInstall(NPU, manifest, standard))
+        assertTrue(installer.canInstall(NPU, manifest, ultra))
+        assertEquals(weights.sizeBytes, installer.pendingBytes(NPU, manifest, ultra))
+
+        installer.installFor(NPU, manifest, ultra) { _, _, _ -> }
+
+        assertEquals("npu-old", installer.specOf(ultra, NPU)?.accelerated?.runtime?.id)
+        assertTrue(installer.isInstalled(NPU, ultra))
+    }
+
+    @Test
     fun `a gpu runtime imported by hand replaces its half finished download`() = runBlocking {
         importNpuWeights()
         files[KARAOKE_MANIFEST_NAME] = npuManifest("npu.gguf", files.getValue("npu.gguf")).toByteArray()
@@ -668,7 +734,7 @@ class KaraokeInstallerTest {
         files["gpu.zip"] = gpuZip
         val runtime = KaraokeAcceleratorRuntime(
             NPU, KaraokeDimensityCatalog.RUNTIME_ID, ABI, gpuRuntime.libraries, gpuRuntime.archive,
-            automatic = false, setup = KaraokeAcceleratorSetup(storageBytes = 1_000L, memoryMb = 900)
+            automatic = false, setup = KaraokeAcceleratorSetup(storageRatio = 1f, memoryRatio = 1f, baseMemoryMb = 900)
         )
         val installer = installer(listOf(runtime))
         val manifest = checkNotNull(installer.cachedManifest())
@@ -683,7 +749,7 @@ class KaraokeInstallerTest {
         assertFalse(spec.needsSetup)
         assertEquals(before + 300, installer.installedFiles(manifest, model).tierBytes.getValue(model.tier))
         // 换清单时不能把它当成旧版本清掉
-        store.deleteUnreferenced(emptyList())
+        store.deleteUnreferenced(emptyList(), listOf(runtime))
         assertTrue(compiled.exists())
 
         // 系统更新以后要重新编译，旧的不再占地方
@@ -700,8 +766,11 @@ class KaraokeInstallerTest {
         assertFalse(installer.isRejected(NPU))
         attempts.writeText("xx")
         assertTrue(installer.isRejected(NPU))
+        // 不用编译的运行库把“算不对”记在自己的目录里，重试时也要忘掉
+        val check = File(store.acceleratorDirectory(runtime), "checked-1-abc").apply { writeText("x") }
         installer.forgetRejection(NPU)
         assertFalse(installer.isRejected(NPU))
+        assertFalse(check.exists())
 
         installer.delete(manifest, model)
         assertFalse(compiled.exists())
@@ -712,7 +781,7 @@ class KaraokeInstallerTest {
     fun `room for the network compiled on the phone is asked for before the download`() {
         val runtime = KaraokeAcceleratorRuntime(
             NPU, KaraokeDimensityCatalog.RUNTIME_ID, ABI, gpuRuntime.libraries, gpuRuntime.archive,
-            automatic = false, setup = KaraokeAcceleratorSetup(storageBytes = Long.MAX_VALUE / 4, memoryMb = 900)
+            automatic = false, setup = KaraokeAcceleratorSetup(storageRatio = 1e14f, memoryRatio = 1f, baseMemoryMb = 900)
         )
         val error = assertThrows(KaraokeInstallException::class.java) {
             runBlocking {

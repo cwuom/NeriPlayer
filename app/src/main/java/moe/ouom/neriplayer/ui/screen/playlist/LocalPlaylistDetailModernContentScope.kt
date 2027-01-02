@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistSongSearch
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import android.content.Context
@@ -61,7 +62,7 @@ internal class LocalPlaylistDetailModernContentScope(
     val keyboardController: SoftwareKeyboardController?,
     val snackbarHostState: SnackbarHostState,
     val maxNameLength: Int,
-    val displayedSongs: List<SongItem>,
+    val songSearch: PlaylistSongSearch<SongItem>,
     val selectedKeysState: MutableState<Set<String>>,
     val selectedSongsForAction: List<SongItem>,
     val selectedDownloadedSongsForAction: List<DownloadedSong>,
@@ -134,6 +135,7 @@ internal class LocalPlaylistDetailModernContentScope(
     private val pendingOrderIdentitiesState: LocalPlaylistDetailMutableValue<List<SongIdentity>?>,
     private val blockSyncState: LocalPlaylistDetailMutableValue<Boolean>
 ) {
+    val displayedSongs: List<SongItem> get() = songSearch.items
     var syncInProgress by syncInProgressState
     var showNeteaseSyncConfirm by showNeteaseSyncConfirmState
     var showNeteaseRemotePlaylistPicker by showNeteaseRemotePlaylistPickerState

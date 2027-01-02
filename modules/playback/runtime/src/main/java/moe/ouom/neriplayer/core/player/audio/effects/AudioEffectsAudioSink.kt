@@ -31,6 +31,8 @@ internal object DefaultAudioEffectsSinkRuntime : AudioEffectsSinkRuntime {
 internal class AudioEffectsAudioSink(
     delegate: AudioSink,
     private val usbNativeOutputActive: () -> Boolean = { false },
+    /** 后面正在把这首歌铺开 */
+    private val spatialOutputActive: () -> Boolean = { false },
     private val engineFactory: () -> AudioEffectsDspEngine? = NativeAudioEffectsDspEngine::createOrNull,
     private val runtime: AudioEffectsSinkRuntime = DefaultAudioEffectsSinkRuntime,
     allocateDirect: (Int) -> ByteBuffer = ByteBuffer::allocateDirect
@@ -76,7 +78,7 @@ internal class AudioEffectsAudioSink(
     }
 
     override fun processIntoPending(buffer: ByteBuffer): Boolean {
-        val snapshot = runtime.snapshot()
+        val snapshot = runtime.snapshot().let { now -> now.besideSpatialAudio?.takeIf { spatialOutputActive() } ?: now }
         val pcm = format
         if (pcm == null) {
             reportPath(if (snapshot.active) AudioEffectsInactiveReason.UNSUPPORTED_FORMAT else null, snapshot)

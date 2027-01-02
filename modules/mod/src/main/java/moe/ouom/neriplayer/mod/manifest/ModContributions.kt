@@ -34,7 +34,9 @@ data class ModContributions(
 data class ModPageSpec(
     val id: String, val title: String, val icon: ModIcon? = null, val description: String = "",
     /** 两边留多宽，为空时和应用的列表一样 */
-    val inset: Float? = null
+    val inset: Float? = null,
+    /** 只给卡片、标签或别的页面用，不列在模组详情里。照样能打开 */
+    val hidden: Boolean = false
 )
 
 /**

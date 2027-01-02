@@ -44,6 +44,7 @@ struct SoundPage: View {
                 link("音量与动态", "waveform.path", changed(\.dynamicsKeys, sound.shape.dynamicsEnabled)) { DynamicsPage() }
                 link("扬声器优化", "speaker.wave.2", sound.settings.effects.speaker.enabled ? "已打开" : "已关闭") { SpeakerPage() }
             }
+            spatial
             SpeedSection()
             Section {
                 BalanceRow()
@@ -58,6 +59,16 @@ struct SoundPage: View {
         }
         .navigationTitle("音效")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var spatial: some View {
+        Section {
+            SpatialSwitch()
+            link("预处理", "clock.badge.checkmark", nil) { PreparePage() }
+        } footer: {
+            Text("人声在前，乐器在四周。只对预处理过的歌有效。")
+        }
+        .animation(Motion.gentle, value: app.settings.preparing.spreadsSound)
     }
 
     private var correction: LocalizedStringResource {

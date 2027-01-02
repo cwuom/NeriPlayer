@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Motore nativo non disponibile</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Questa build mantiene la riproduzione di sistema</string>
     <string name="settings_allow_mixed_playback">Consenti audio misto</string>
-    <string name="settings_allow_mixed_playback_desc">Non richiede il focus audio, così altre app possono suonare</string>
+    <string name="settings_allow_mixed_playback_desc">La musica continua quando altre app emettono suoni</string>
     <string name="settings_preempt_audio_focus">Prendi il focus audio</string>
     <string name="settings_preempt_audio_focus_desc">I tasti delle cuffie controllano NeriPlayer appena lo apri, se non suona altro</string>
     <string name="settings_lyrics_cover_lyric_font_size">Testo sulla copertina</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Anteprima: %1$s</string>
     <string name="settings_auto_download_favorites">Scarica i preferiti in automatico</string>
     <string name="settings_auto_download_favorites_desc">Scarica via Wi-Fi i preferiti appena aggiunti</string>
+    <string name="download_automatic_paused_space">In pausa: meno di %1$d GB liberi. I download manuali continuano.</string>
     <string name="settings_auto_download_favorites_existing_title">Scarica i brani esistenti</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d brano preferito non è ancora scaricato. Scaricarlo via Wi-Fi?</item>
@@ -350,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">Salva tag, testi e copertine con i download</string>
     <string name="settings_standardized_lyric_embedding">Incorporazione testo standard</string>
     <string name="settings_standardized_lyric_embedding_desc">Incorpora testi LRC semplici leggibili da altri player</string>
+    <string name="settings_download_ask_audio_quality">Chiedi la qualità prima di scaricare</string>
+    <string name="settings_download_ask_audio_quality_desc">I download automatici mantengono la loro qualità</string>
+    <string name="download_quality_title">Scegli la qualità del download</string>
+    <string name="download_quality_confirm">Scarica</string>
     <string name="settings_download_follow_playback_audio_quality">Segui la qualità di riproduzione</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Disattiva per scegliere per ogni piattaforma</string>
     <string name="settings_download_netease_audio_quality">Qualità download NetEase</string>

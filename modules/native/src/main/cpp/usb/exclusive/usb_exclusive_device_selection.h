@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "libusb/libusb.h"
+#include "usb/exclusive/usb_implicit_feedback_source.h"
 #include "usb/uac1/usb_uac1_format.h"
 #include "usb/uac2/usb_uac2_feedback_profile.h"
 #include "usb/uac2/usb_uac2_format.h"
@@ -23,11 +25,12 @@ struct StreamingAltSelection {
     uint8_t outEndpoint = 0;
     int endpointMaxPacketBytes = 0;
     int endpointInterval = 0;
-    bool explicitFeedbackEnabled = false;
+    bool feedbackSchedulerEnabled = false;
     uint8_t feedbackEndpoint = 0;
     int feedbackEndpointMaxPacketBytes = 0;
     int feedbackEndpointInterval = 0;
     neri::usb::uac2::Uac2FeedbackTimingProfile feedbackTimingProfile;
+    neri::usb::ImplicitFeedbackSource implicitFeedback;
     int score = std::numeric_limits<int>::min();
     int uacVersion = 0;
     struct Uac1Details {
@@ -46,6 +49,14 @@ struct StreamingAltSelection {
     std::vector<ClaimedUsbInterface> claimPlan;
     bool completeClaimPlan = false;
 };
+/** 认领音频控制接口之后选择格式的依据 */
+struct ClaimedSelectionScope {
+    int audioControlInterface = -1;
+    /** 已确认的时钟选择器引脚，以选择器编号为键，优先于再次读取 */
+    std::map<int, int> selectorPins;
+    /** 非负时只在这个已认领的播放接口里选择 */
+    int streamingInterface = -1;
+};
 uint8_t makeClassEndpointRequestType(uint8_t direction);
 uint8_t makeClassInterfaceRequestType(uint8_t direction);
 uint16_t makeClockEntityIndex(int clockSourceId, int interfaceNumber);
@@ -56,8 +67,9 @@ bool readUac2CurrentSampleRate(
     int* currentSampleRate,
     std::string* status
 );
-bool sameClaimPlan(
-    const std::vector<ClaimedUsbInterface>& current,
+/** 所需的接口是否都已认领，多认领的接口不影响使用 */
+bool claimCoversPlan(
+    const std::vector<ClaimedUsbInterface>& claimed,
     const std::vector<ClaimedUsbInterface>& requested
 );
 int computeIntervalsPerSecond(int usbSpeed, int interval);
@@ -67,6 +79,7 @@ int computeMaxPacketBytes(
     int frameBytes,
     int endpointMaxPacketBytes
 );
+/** 认领接口之前 claimed 传空，此时读不到选择器引脚，只能按第一个引脚假定 */
 bool findStreamingAlt(
     libusb_device_handle* devh,
     int sampleRate,
@@ -74,6 +87,7 @@ bool findStreamingAlt(
     int bitsPerSample,
     int subslotBytes,
     int usbSpeed,
+    const ClaimedSelectionScope* claimed,
     StreamingAltSelection* output,
     std::string* failureReason
 );

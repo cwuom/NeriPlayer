@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native Engine nicht verfügbar</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Dieser Build behält die Systemwiedergabe</string>
     <string name="settings_allow_mixed_playback">Gemischte Wiedergabe erlauben</string>
-    <string name="settings_allow_mixed_playback_desc">Keinen Audiofokus nehmen, damit andere Apps spielen können</string>
+    <string name="settings_allow_mixed_playback_desc">Musik läuft weiter, wenn andere Apps Ton abspielen</string>
     <string name="settings_preempt_audio_focus">Audiofokus übernehmen</string>
     <string name="settings_preempt_audio_focus_desc">Headset-Tasten steuern NeriPlayer direkt nach dem Öffnen, sofern nichts anderes läuft</string>
     <string name="settings_lyrics_cover_lyric_font_size">Schrift Cover-Songtext</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Vorschau: %1$s</string>
     <string name="settings_auto_download_favorites">Favoriten automatisch laden</string>
     <string name="settings_auto_download_favorites_desc">Lädt neue Favoriten über WLAN herunter</string>
+    <string name="download_automatic_paused_space">Pausiert: weniger als %1$d GB frei. Eigene Downloads laufen weiter.</string>
     <string name="settings_auto_download_favorites_existing_title">Vorhandene Songs laden</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d Favorit ist noch nicht heruntergeladen. Auch über WLAN laden?</item>
@@ -350,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">Tags, Songtexte und Cover mit Downloads speichern</string>
     <string name="settings_standardized_lyric_embedding">Standardisierte Songtext-Einbettung</string>
     <string name="settings_standardized_lyric_embedding_desc">Einfache LRC-Texte einbetten, die andere Player lesen</string>
+    <string name="settings_download_ask_audio_quality">Vor dem Laden nach Qualität fragen</string>
+    <string name="settings_download_ask_audio_quality_desc">Automatische Downloads behalten ihre Qualität</string>
+    <string name="download_quality_title">Downloadqualität wählen</string>
+    <string name="download_quality_confirm">Herunterladen</string>
     <string name="settings_download_follow_playback_audio_quality">Wiedergabequalität übernehmen</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Ausschalten, um Qualität je Plattform zu wählen</string>
     <string name="settings_download_netease_audio_quality">NetEase-Downloadqualität</string>

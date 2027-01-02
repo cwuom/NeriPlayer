@@ -62,7 +62,7 @@ One libusb isochronous transfer contains several consecutive packets and corresp
 
 ### 2.3 Synchronisation types and explicit feedback
 
-The `bmAttributes` field of the endpoint descriptor defines the clock relationship between DAC and host. An adaptive endpoint makes its own clock follow the incoming data and a synchronous endpoint locks to the USB frame clock; in both cases the host only needs to send at the nominal rate. An asynchronous endpoint runs from its own crystal and reports to the host, through a feedback endpoint in the IN direction, the number of samples it consumes per interval. Section 5.12.4.2 of the USB 2.0 specification [4] defines the explicit feedback format: full-speed devices report samples per 1 ms frame as a 10.14 fixed-point number, and high-speed devices report samples per 125 µs microframe as a 16.16 fixed-point number, where "10.14" denotes 10 integer bits and 14 fractional bits. Implicit feedback, in which the device indicates its rate through the amount of data on a recording endpoint, also exists; this driver does not support it.
+The `bmAttributes` field of the endpoint descriptor defines the clock relationship between DAC and host. An adaptive endpoint makes its own clock follow the incoming data and a synchronous endpoint locks to the USB frame clock; in both cases the host only needs to send at the nominal rate. An asynchronous endpoint runs from its own crystal and reports to the host, through a feedback endpoint in the IN direction, the number of samples it consumes per interval. Section 5.12.4.2 of the USB 2.0 specification [4] defines the explicit feedback format: full-speed devices report samples per 1 ms frame as a 10.14 fixed-point number, and high-speed devices report samples per 125 µs microframe as a 16.16 fixed-point number, where "10.14" denotes 10 integer bits and 14 fractional bits. Implicit feedback, in which the device indicates its rate through the amount of data on a recording endpoint, also exists; this driver supports it for UAC2 devices that declare it in their descriptors, see section 4.7.
 
 ### 2.4 Reference implementations
 
@@ -195,13 +195,19 @@ The driver first requires an exact match of channel count, valid bits, subslot b
 
 1. An isochronous OUT endpoint with data usage exists.
 2. The endpoint capacity suffices, i.e. $\lceil f_s / N \rceil \cdot b \le P_{max}$, where $f_s$ is the sample rate, $b$ the number of bytes per frame (channels × subslot bytes), and $P_{max}$ the endpoint's maximum packet size rounded down to whole frames.
-3. The synchronisation type is supported. Adaptive and synchronous endpoints are accepted directly; an asynchronous endpoint requires a valid explicit feedback profile; an endpoint relying on implicit feedback is always rejected.
+3. The synchronisation type is supported. Adaptive and synchronous endpoints are accepted directly; an asynchronous endpoint requires either a valid explicit feedback profile or a matching recording endpoint for implicit feedback (UAC2 only), and is sent at the nominal rate when it has no feedback endpoint at all (see below); an endpoint that declares implicit feedback without a usable recording endpoint is always rejected.
 
 The interval count follows from the bus speed and `bInterval`, which is first clamped to the range 1 to 16:
 
 $$N = \frac{N_0}{2^{bInterval-1}},\qquad N_0 = \begin{cases}8000 & \text{high speed and above}\cr 1000 & \text{full speed, low speed or unknown}\end{cases}$$
 
-A feedback endpoint must satisfy three conditions together: IN direction, isochronous transfer and feedback usage. Older UAC1 descriptors leave the usage field empty and give the feedback endpoint address only in `bSynchAddress` of the data endpoint; this form is accepted as well. Exactly one endpoint must match; zero or several matches lead to rejection, since the wrong feedback endpoint would yield a meaningless rate. A feedback profile additionally requires a definite full or high speed; at unknown speed or SuperSpeed, asynchronous endpoints are rejected for the reason given in section 4.9. The selection procedure is given in the following pseudocode.
+A feedback endpoint must satisfy three conditions together: IN direction, isochronous transfer and feedback usage. Older UAC1 descriptors leave the usage field empty and give the feedback endpoint address only in `bSynchAddress` of the data endpoint; this form is accepted as well. Exactly one endpoint must match; zero or several matches lead to rejection, since the wrong feedback endpoint would yield a meaningless rate. A feedback profile additionally requires a definite full or high speed; at unknown speed or SuperSpeed, asynchronous endpoints are rejected for the reason given in section 4.9.
+
+Some DACs mark the data endpoint as asynchronous but leave `bSynchAddress` empty and have no isochronous IN endpoint in the same alternate setting, so the host cannot learn their actual rate. Linux snd-usb-audio sets up no sync endpoint for such devices and sends at the nominal rate; this driver does the same and uses the scheduling without feedback of section 4.5 ([#1391](https://github.com/cwuom/NeriPlayer/issues/1391)). If the device really runs from its own crystal, the deviation cannot be corrected and long playback may show an occasional gap, as it would with system output. If the alternate setting contains an isochronous IN endpoint of unclear usage, that endpoint may be an unlabelled feedback endpoint and the candidate is still rejected. For UAC2 devices the driver first looks for implicit feedback by the rules below and does the same when none is found.
+
+The recording endpoint used for implicit feedback belongs to another audio streaming interface. A candidate must meet all of these conditions: IN direction, isochronous transfer, usage field marked as implicit feedback (0x20) and not adaptive; Type I PCM format; enough capacity for the current sample rate; and, when traced through the clock graph, a rate that is certain to equal that of the playback endpoint: both belong to the same audio control interface, their routes meet at some entity, and neither route has a clock multiplier or a selector with an unreadable pin before that point. The playback interval must not exceed 8 bus units (1 ms at high speed). When the clocks differ, the number of recorded frames is no usable feedback. Among several candidates the one with the smallest maximum packet size is chosen, because the driver only counts frames and need not occupy more bus bandwidth. A recording endpoint without the usage mark is not used even if it shares the clock, which is also the default of snd-usb-audio. UAC1 has no clock graph to prove that both directions run at the same rate, so implicit feedback is still rejected there. The rules are implemented in [`usb_implicit_feedback_source.cpp`](../../modules/native/src/main/cpp/usb/exclusive/usb_implicit_feedback_source.cpp).
+
+The selection procedure is given in the following pseudocode.
 
 ```text
 select_alternate(configuration descriptor, target format):
@@ -255,7 +261,34 @@ With the example of section 4.1, terminal 2 names clock 0x28, which is a selecto
 
 Clock multipliers are handled with a simplification. The graph code can reduce multiplier ratios by their greatest common divisor and check for overflow, and tests cover this code, but the production path never reads a multiplier's numerator and denominator, which keep their default of 1/1. For a device with a multiplier, the target rate is therefore sent unchanged to the source clock; if the ratio differs from 1, the readback after setting detects the mismatch and the format is rejected. As of 2026-12-21 the project has received no report of such a device.
 
-If the selector points to an external clock without a signal, the driver does not switch back to the internal clock on the user's behalf. [#502](https://github.com/cwuom/NeriPlayer/pull/502) records this as a known limitation.
+#### External clock without a signal
+
+The selector may rest on an external input such as optical or coaxial while that input carries no signal; the DAC then has no usable clock. [#502](https://github.com/cwuom/NeriPlayer/pull/502) recorded this as a known limitation. [`usb_uac2_clock_fallback.cpp`](../../modules/native/src/main/cpp/usb/uac2/usb_uac2_clock_fallback.cpp) now moves the selector to an internal clock by the following rules:
+
+```text
+settle_clock(terminal):                      # once after the claim, and before each reconfiguration
+  a pin on the route is unreadable           -> keep everything as it is
+  current source is internal                 -> keep   # some internal clocks always report "invalid"
+  validity of the external source:
+    no validity control, or read fails       -> keep
+    valid now, or valid 50 ms later          -> keep
+  for each writable selector on the route, for each of its pins:
+    the pin leads to an internal source that does not report "invalid"
+                                             -> SET_CUR the pin, read it back, done
+       pin unreadable after the write        -> give up, the DAC may use either clock
+                                                this holds for the whole session until the pin is read again
+  none found                                 -> keep, log a warning
+```
+
+This step has to run after the audio control interface is claimed. Before that, the kernel driver may still hold the interface, control requests fail, and the selection stage can only assume pin 1 (inferred from the interface check in the kernel's usbfs, not verified with a physical device). If every pin on the playback route can be read after the claim, the output format is therefore selected once more along the real clock route. Only selectors on the playback route count; a failed read of another selector in the same interface does not prevent the switch.
+
+The second selection follows three rules:
+
+- It stays within the claimed playback interface. Once the pins are known, another interface may score higher, but the claimed one still works, so this is no reason to abandon opening. If the recording interface for implicit feedback is recognised only now, it is claimed in addition.
+- It uses the pins confirmed during the switch and does not read them again. An occasional failure of a second read would fall back to pin 1 and send the sample-rate request to the external clock without a signal. During a reconfiguration, a failed read likewise falls back to the pin the device last reported.
+- When the external clock has no sample-rate control, only its current frequency can be read before the claim, and without a signal that value is meaningless. If a switch to an internal clock is still possible, the format is kept, ranked below all verified formats, and checked after the claim.
+
+The selector moves only when the device explicitly reports an invalid clock, and only to an internal clock: moving to another external input would mean guessing the user's signal source. The previous pin is not restored on close, as in Linux `snd-usb-audio`. The result is added to `formatSelection` in the runtime report, for example `clockFallback=42->41`. [`usb_uac2_clock_fallback_test.cpp`](../../modules/native/src/main/cpp/tests/usb/uac2/usb_uac2_clock_fallback_test.cpp) asserts switching, keeping and failed writes with a simulated DAC, and [`usb_exclusive_device_selection_test.cpp`](../../modules/native/src/main/cpp/tests/usb/exclusive/usb_exclusive_device_selection_test.cpp) asserts the three rules of the second selection.
 
 ### 4.3 Setting and reading back the sample rate
 
@@ -285,7 +318,7 @@ negotiate_rate(target f):
 
 The worst case adds 35 ms; a code comment states that these waits allow the clock to lock. Playback continues when no readback is available, for the reason given in #988: some devices have no reliable readback, and rejecting them would deprive DACs that otherwise work of exclusive mode. The user interface can then only report "unverified".
 
-After a rejection, [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) in the Kotlin layer may retry with another rate: it removes the rejected rate from the candidates and moves the rate reported by the DAC to the front. A retry is allowed once per device within 30 s, which prevents oscillation between two rates that both fail to lock.
+After a rejection, [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) in the Kotlin layer may retry with another rate: it removes the rejected rate from the candidates and moves the rate reported by the DAC to the front. A retry is allowed once per device within 30 s, which prevents oscillation between two rates that both fail to lock. A rate-family mismatch measured from the feedback after the start (section 4.7) uses the same mechanism.
 
 When the track changes during playback, the open device is reused where possible: leftover transfers are drained, the interface returns to alternate setting 0, the rate is negotiated again and a new stream starts. The device is closed and reopened only when the new format requires a different interface. Reactivation discards the previous negotiation result, because switching alternate settings may cause the DAC to change its clock.
 
@@ -483,13 +516,35 @@ The median window suppresses isolated spikes and the quarter step provides furth
 
 With a report period of 1 ms, the error falls below 6% after 12 ms. The frequency of a real crystal drifts slowly with temperature, so this response is more than sufficient; its main purpose is fast convergence at the start of playback. [`usb_feedback_estimator_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_feedback_estimator_test.cpp) asserts that a 1000 ppm step is approached monotonically and without overshoot within 24 samples.
 
-The hard range of ±100,000 ppm has a gap. 48 kHz deviates from 44.1 kHz by +88,435 ppm, and the reverse deviation is −81,250 ppm; both lie inside the range (calculated). If the DAC in fact remains at 48 kHz while the player assumes 44.1 kHz, the estimator accepts the rate and locks to the 48 kHz pace, and playback runs fast and high. Only the readback in section 4.3 can intercept this case; for an asynchronous DAC without a reliable readback there is no second check. An error by a factor of two, such as 96 kHz against 48 kHz, is treated as a shift by the format correction.
+The hard range of ±100,000 ppm cannot separate the two rate families. 48 kHz deviates from 44.1 kHz by +88,435 ppm, and the reverse deviation is −81,250 ppm; both lie inside the range (calculated). If the DAC in fact remains at 48 kHz while the player assumes 44.1 kHz, the estimator accepts the rate and playback runs fast and high; without a reliable readback, the check in section 4.3 does not notice it either. A rate-family check therefore runs before the first lock, as described below. Errors by a factor of two (for example 96 kHz instead of 48 kHz) are still treated as a shift by the format correction and remain invisible with explicit feedback.
+
+#### Rate-family check
+
+A real crystal is off by a few hundred ppm at most. A feedback value that matches the ratio of the other family therefore shows that the DAC does not run on the requested clock. The check applies only while acquiring and only to a stable estimate; see [`usb_feedback_rate_family.cpp`](../../modules/native/src/main/cpp/usb/feedback/usb_feedback_rate_family.cpp).
+
+```text
+check_family(stable estimate R, nominal R0, requested rate f):
+  f is a multiple of 11025 -> other = 160/147
+  f is a multiple of 12000 -> other = 147/160
+  anything else            -> no check, lock as usual
+  |R / (R0 * other) - 1| <= 3,000 ppm
+      -> wait for the switch: restart the acquisition, keep sending silence
+  already waiting          -> keep waiting, unless R is within 3,000 ppm of R0
+  R is not within 3,000 ppm of R0, for the first time
+                           -> discard the samples and measure once more
+  otherwise                -> lock as usual
+
+while waiting, max(1 s, 16 T) after the first such estimate, with or without feedback:
+  fail feedback_rate_mismatch, report f * other
+```
+
+The wait of 1 s allows for DACs that switch their clock late: as soon as the requested rate is measured, the stream locks and plays as usual. Only the requested rate completes the switch, so a rate passed on the way does not lock. Missing or jittering feedback neither ends the wait early nor extends it. With a long report period $T$ the limit is 16 periods. Only silence is sent while waiting, so the listener never hears audio at the wrong pitch. After a failure, the retry described in section 4.3 reopens the device at its actual rate and the audio is resampled. A deviation that does not match the other family is left alone, because some DACs use the feedback value to adjust their own buffer at the start. The first time it appears, however, the samples are discarded and the rate is measured once more, with the acquire timeout restarted this one time, because the average of old and new samples also lies between the families when the clock switches right at the start. A sudden change before the lock discards the old samples as well; otherwise the new rate would be treated as an outlier for ever. [`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) asserts these cases with synthetic feedback: a DAC stuck in the other family, a late switch, missing or jittering feedback during the switch, a rate passed on the way, and an ordinary deviation.
 
 #### State machine
 
 | Parameter | Value | Note |
 |---|---|---|
-| Acquire timeout | $\max(250\ \text{ms}, 64T)$ | $T$ is the nominal feedback period |
+| Acquire timeout | $\max(250\ \text{ms}, 64T)$ | $T$ is the nominal feedback period; during the wait for a clock switch not shorter than that wait |
 | Soft miss | $\max(32\ \text{ms}, 8T)$ | Holdover starts after this |
 | Hard holdover | $\max(500\ \text{ms}, 64T)$ | Counted from the start of holdover |
 | Relock | 3 consecutive stable samples, error at most 1,000 ppm | Each sample moves the rate by at most 2,000 ppm |
@@ -502,7 +557,8 @@ The code combines an absolute lower bound with a lower bound in periods: the for
 stateDiagram-v2
     [*] --> Acquiring: stream starts
     Acquiring --> Locked: estimate stable
-    Acquiring --> Failed: acquire timeout
+    Acquiring --> Acquiring: rate of the other family
+    Acquiring --> Failed: acquire timeout or lasting mismatch
     Locked --> Holdover: soft miss
     Holdover --> Relocking: valid sample
     Relocking --> Locked: 3 stable in a row within tolerance
@@ -557,13 +613,37 @@ next_packet(music available or not):
 
 If any packet of a transfer is silent, the entire transfer is filled with zeros, and the music data stays in the ring buffer until lock and is then played from the beginning. The lock time therefore appears as a start-up delay; the beginning of the track is not lost and no pitch error occurs. At start-up all 16 transfers are filled with silence before the first feedback report can arrive, which at high speed means at least 128 ms of silence. [#502](https://github.com/cwuom/NeriPlayer/pull/502) enlarged each transfer from 1 ms to 8 ms and the duration in flight from about 16 ms to about 128 ms, which for this reason delays the first sound by up to about 110 ms.
 
-The limit on silent packets is 4096 plus one full window: 5120 packets, i.e. 640 ms, at high speed (64×16), and 4224 packets, i.e. about 4.2 s, at full speed (8×16) (calculated). With a period of 1 ms the acquire timeout of 250 ms fires first, so the limit serves only as a backstop.
+The limit on silent packets is based on time: the longest acquire timeout, including the wait for a clock switch, plus 500 ms and one full window of packets. With a period of 1 ms this gives 13,024 packets at high speed (64×16) and 1,628 packets at full speed (8×16), about 1.63 s in both cases (calculated). A longer period raises the limit, so the acquire timeout always fires first and the limit serves only as a backstop.
 
 After lock, the packet length is obtained from a Q32 phase accumulator:
 
 $$\phi \leftarrow \phi + R,\quad n = \lfloor \phi/2^{32} \rfloor,\quad \phi \leftarrow \phi \bmod 2^{32}$$
 
 This is the integer-remainder scheme of section 4.5 with a rate that can change at any time. $\phi$ is preserved when $R$ changes, so an update neither adds nor drops a frame. The rounding error of $R$ is at most half of the lowest bit, which at 8000 intervals per second takes at least about 12 days to accumulate to 1 frame (calculated); as feedback continuously corrects the rate, this error is negligible. With $R$ = 23677173760 from the worked example above, one second carries 44102 frames, with 4102 packets of 6 frames, 2 more than nominal. A new rate whose packet length would exceed the endpoint capacity is refused.
+
+#### Implicit feedback
+
+An implicit feedback device does not report a rate, but recording and playback run from the same crystal, so the number of frames that the recording endpoint delivers over a period equals the number that the DAC consumes over the same period. During playback the driver opens the recording interface, requests about 4 ms of data at a time and divides the actual length of each packet by the bytes per frame. Only packet lengths are read; the recorded audio is neither read nor stored. When playback stops, the recording interface returns to alternate setting 0, which transfers no data.
+
+The rate is the ratio of total frames to total intervals over at most the last 256 batches. It reaches the estimator and state machine above only after 64 ms have accumulated, and the acquire timeout is extended to 1 s to allow for empty packets while the recording converter starts. A batch that deviates from nominal by more than 25 % plus 2 frames is treated as invalid.
+
+The rate alone would still drift: each batch holds a whole number of frames, and the small error of the estimate keeps accumulating. After lock the driver therefore also passes the frame difference of each batch to the packet scheduler:
+
+$$c = N - R \cdot k$$
+
+where $N$ is the number of frames received in the batch, $k$ the number of intervals of known length (converted to playback intervals) and $R$ the sending rate before the batch. Once $c$ has accumulated to a whole frame, the scheduler sends one frame more or fewer in one packet, at most one frame per packet. When the batch changes the rate by $\Delta R$, the driver adds $\Delta R \cdot D$, where $D$ is the number of playback packets already scheduled minus the number of intervals already recorded: packets scheduled at the old rate are corrected, and $D$ is negative when recording callbacks arrive first. The difference therefore depends neither on when a callback arrives nor on the order of recording and playback callbacks. Without this term, a simulation that handles four recording batches before each refill drifts by 6.6 frames in 40 minutes in an unfavourable case (88.2 kHz, +354 ppm, full speed); with it the level stays within 2.3 frames in all combinations tried. Lost packets count towards neither $N$ nor $k$; the driver sends at the current rate in the meantime. The same holds when a whole batch fails, but its duration still counts in $D$. How many frames the lost packets contained cannot be known, so losses make the level wander randomly; the range grows slowly with the number of losses but does not keep building up in one direction.
+
+[`usb_implicit_feedback_drift_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_implicit_feedback_drift_test.cpp) simulates a DAC running from its own crystal, with callback jitter and lost recording packets, and records the range of the DAC's buffer level after lock (simulated, not measured).
+
+| Scenario | Implicit feedback | Sent at the nominal rate |
+|---|---:|---:|
+| Full speed, 44.1 kHz, +100 ppm, 10 minutes | 2.08 frames | 2,646.9 frames |
+| High speed, 48 kHz, +80 ppm, 1 % of recording packets lost, 40 seconds | 3.82 frames | 153.6 frames |
+| High speed, 384 kHz, −500 ppm, 5 seconds | 1.99 frames | 960.0 frames |
+
+Extended to 1 hour, the first scenario gives 2.12 and 15,876.9 frames. With the rate alone and without the difference correction above, the level shifts by 50.1 frames within 10 minutes.
+
+The simulation assumes that recording and playback run at exactly the same rate, and includes neither the buffering policy of DAC firmware nor the behaviour of a phone's USB controller. The feature has not been verified on a physical DAC.
 
 #### Test coverage
 
@@ -990,9 +1070,9 @@ The early implementation routed the background anchor track to the speaker. In e
 
 ## 9. Limitations and threats to validity
 
-In terms of function, the driver supports neither implicit feedback, Type II/III formats and DSD, nor asynchronous endpoints on a SuperSpeed bus or at unknown speed; such devices fall back to system output. Clock multiplier ratios are not taken into account, and a clock selector that points to an external input without a signal is not switched automatically.
+In terms of function, the driver supports neither implicit feedback on UAC1, Type II/III formats and DSD, nor asynchronous endpoints that depend on feedback on a SuperSpeed bus or at unknown speed; such devices fall back to system output. When a device is marked asynchronous but has no usable feedback endpoint, the host cannot measure its clock and the deviation cannot be corrected. Clock multiplier ratios are not taken into account. The automatic clock switch (section 4.2) needs a device with a readable clock validity control and has not been verified with a physical DAC; devices that expect the host to choose between two internal clocks by sample rate are not supported.
 
-The hard range of the feedback estimator is ±100,000 ppm, while the deviation between 48 kHz and 44.1 kHz (+88,435 ppm and −81,250 ppm) lies inside this range, so the estimator cannot distinguish the two rate families. When an asynchronous DAC has no reliable sample-rate readback and does not switch its clock as requested, audio plays at the wrong speed without an error, and only the "unverified" status in the user interface indicates the risk.
+The rate-family check (section 4.7) depends on feedback. When an asynchronous DAC has no feedback endpoint and no reliable sample-rate readback and does not switch its clock as requested, audio still plays at the wrong speed without an error, and only the "unverified" status in the interface indicates the risk. Explicit feedback cannot separate rates that differ by a power of two. The check has not been verified with a physical DAC.
 
 The endpoint scoring function depends on libusb device objects and has no direct test.
 
@@ -1037,6 +1117,9 @@ Results with a physical DAC also depend on the phone's kernel, its USB controlle
 | 2026-12-15 | [#936](https://github.com/cwuom/NeriPlayer/pull/936) to [#940](https://github.com/cwuom/NeriPlayer/pull/940), [#949](https://github.com/cwuom/NeriPlayer/pull/949): output with system routing disabled, channel balance, speed inference, teardown |
 | 2026-12-16 | [#954](https://github.com/cwuom/NeriPlayer/pull/954), [#956](https://github.com/cwuom/NeriPlayer/pull/956): review fixes |
 | 2026-12-18 | [#986](https://github.com/cwuom/NeriPlayer/pull/986), [#988](https://github.com/cwuom/NeriPlayer/pull/988), [#989](https://github.com/cwuom/NeriPlayer/pull/989), [#1020](https://github.com/cwuom/NeriPlayer/pull/1020) to [#1023](https://github.com/cwuom/NeriPlayer/pull/1023), [#1031](https://github.com/cwuom/NeriPlayer/pull/1031) |
+| 2027-01-01 | [#1394](https://github.com/cwuom/NeriPlayer/pull/1394), [#1398](https://github.com/cwuom/NeriPlayer/pull/1398): asynchronous DACs without a feedback endpoint at the nominal rate, UAC2 implicit feedback |
+| 2027-01-02 | [#1409](https://github.com/cwuom/NeriPlayer/pull/1409): detects a DAC that stays in the other rate family from its feedback |
+| 2027-01-02 | [#1410](https://github.com/cwuom/NeriPlayer/pull/1410): switches to an internal clock when the external clock has no signal |
 
 [#698](https://github.com/cwuom/NeriPlayer/pull/698) (2026-11-21) changed the buffer of the system AudioTrack and is not part of exclusive output.
 

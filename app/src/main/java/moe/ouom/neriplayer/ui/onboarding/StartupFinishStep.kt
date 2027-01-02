@@ -87,6 +87,7 @@ internal fun StartupFinishStepBody(
             }
         }
         StartupModelDownloads()
+        StartupPrepareCard()
         Text(
             text = stringResource(AppR.string.onboarding_learning_title),
             style = MaterialTheme.typography.titleMedium,

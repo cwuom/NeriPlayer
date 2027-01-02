@@ -274,6 +274,17 @@ class DislikedSongRepositoryTest {
     }
 
     @Test
+    fun `a song marked by an older version is shown as marked and can be unmarked`() = runTest {
+        withRepository { repository, _ ->
+            repository.toggle("39175763|netease|")
+            assertTrue("netease:39175763" in repository.dislikedKeysFlow.first())
+            assertFalse(repository.toggle("netease:39175763"))
+            assertTrue(repository.snapshotEntries().isEmpty())
+            assertEquals("39175763|netease|", repository.syncSnapshot().deletions.single().key)
+        }
+    }
+
+    @Test
     fun `concurrent toggles alternate and end in the original state`() = runTest {
         withRepository { repository, store ->
             val results = List(12) { async { repository.toggle("same") } }.awaitAll()

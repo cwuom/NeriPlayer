@@ -12,7 +12,7 @@
     <string name="settings_page_lyric_offsets">歌詞時間校準</string>
     <string name="settings_page_lyric_offsets_desc">某個來源的歌詞總是偏早或偏晚時，在這裡統一調整</string>
     <string name="settings_page_ai">AI 功能</string>
-    <string name="settings_page_ai_desc">逐字歌詞、人聲分離和歌曲分析，都在本機執行</string>
+    <string name="settings_page_ai_desc">逐字歌詞、人聲分離、歌曲分析</string>
     <string name="settings_card_playback_session">進度與定時</string>
     <string name="settings_card_playback_session_desc">下次開啟時從上次的位置繼續播放</string>
     <string name="settings_card_playback_transitions">切歌過渡</string>
@@ -33,11 +33,11 @@
     <string name="settings_card_external_devices">藍牙與外部裝置</string>
     <string name="settings_card_external_devices_desc">把歌詞發給車機、耳機或其他歌詞應用程式</string>
     <string name="settings_card_ai_word_alignment">逐字歌詞</string>
-    <string name="settings_card_ai_word_alignment_desc">歌詞只有整行時間時，聽著歌給每個字標上時間</string>
+    <string name="settings_card_ai_word_alignment_desc">為整行歌詞補上逐字時間</string>
     <string name="settings_card_ai_vocal_separation">人聲分離</string>
-    <string name="settings_card_ai_vocal_separation_desc">卡拉 OK 用的模型，下載後在播放頁的工具列裡開啟。分離在本機完成，不上傳音訊</string>
+    <string name="settings_card_ai_vocal_separation_desc">卡拉 OK 用的模型</string>
     <string name="settings_card_ai_song_analysis">歌曲分析</string>
-    <string name="settings_card_ai_song_analysis_desc">找出副歌位置，並判斷歌曲的情緒</string>
+    <string name="settings_card_ai_song_analysis_desc">副歌位置和歌曲情緒</string>
     <string name="settings_card_theme_display">顯示</string>
     <string name="settings_card_theme_display_desc">介面大小、更新率和系統欄</string>
     <string name="settings_card_now_playing_cover">封面與標題</string>

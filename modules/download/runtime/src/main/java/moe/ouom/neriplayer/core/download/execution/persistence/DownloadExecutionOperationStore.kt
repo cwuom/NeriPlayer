@@ -24,7 +24,9 @@ internal data class DownloadExecutionPumpPage(
     /** 没有 ready 行时用于安排一次性唤醒，不把 retry 变成固定轮询 */
     val nextRetryAtMs: Long? = null,
     /** 有自动下载的歌曲因为没有 WIFI 而没列出来，需要登记 WIFI 唤醒 */
-    val waitsForWifi: Boolean = false
+    val waitsForWifi: Boolean = false,
+    /** 有自动下载的歌曲因为手机空间不足而没列出来，需要低频检查空间 */
+    val waitsForSpace: Boolean = false
 )
 
 internal val INTERRUPTED_DOWNLOAD_OPERATION_STATES: Set<String>

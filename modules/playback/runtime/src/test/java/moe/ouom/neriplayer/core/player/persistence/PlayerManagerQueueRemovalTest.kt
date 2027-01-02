@@ -175,12 +175,28 @@ class PlayerManagerQueueRemovalTest {
             assertEquals(90_000L, places[1L])
 
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
-            manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 95_000L, 300_000L)
-            assertEquals(95_000L, places[1L])
+            val saved = mutableListOf<Pair<Long, Boolean>>()
+            val previous = manager.statePersistence.replaceScheduleForTest { positionMs, resumes, _ -> saved += positionMs to resumes }
+            try {
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 95_000L, 300_000L)
+                assertEquals(95_000L, places[1L])
 
-            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
-            manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 120_000L, 300_000L)
-            assertEquals("only once when it stops", 95_000L, places[1L])
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 120_000L, 300_000L)
+                assertEquals("only once when it stops", 95_000L, places[1L])
+                assertEquals("a restarted app does not go on aloud on the phone", listOf(95_000L to false), saved)
+
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = true, 120_000L, 300_000L)
+                assertEquals("played on with the remote", 120_000L to true, saved.last())
+
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 130_000L)
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 0L, 0L)
+                assertEquals("stopped on the renderer", 130_000L to false, saved.last())
+                assertEquals(130_000L, places[1L])
+            } finally {
+                manager.statePersistence.replaceScheduleForTest(previous)
+            }
         }
     }
 

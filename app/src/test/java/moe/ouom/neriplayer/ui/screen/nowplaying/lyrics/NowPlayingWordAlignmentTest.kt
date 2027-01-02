@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignController
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAligner
@@ -315,9 +316,15 @@ class NowPlayingWordAlignmentTest {
 
     @Test
     fun `the row is hidden while the player is not running`() {
-        composeRule.setContent { LyricWordAlignmentToggle() }
+        // 同一个进程里先跑的测试可能已经把播放器装上了
+        val previousPlayer = PlayerDependencies.replaceForTest(null)
+        try {
+            composeRule.setContent { LyricWordAlignmentToggle() }
 
-        composeRule.onNode(isToggleable()).assertDoesNotExist()
+            composeRule.onNode(isToggleable()).assertDoesNotExist()
+        } finally {
+            PlayerDependencies.replaceForTest(previousPlayer)
+        }
     }
 
     private fun alignerOf(updates: (() -> Long) -> Flow<LyricAlignUpdate>): LyricAligner =

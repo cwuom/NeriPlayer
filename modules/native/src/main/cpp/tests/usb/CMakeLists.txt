@@ -118,6 +118,10 @@ add_neri_usb_host_test(
     exclusive/usb_streaming_sync_policy_test.cpp
 )
 add_neri_usb_host_test(
+    usb_implicit_feedback_source_test
+    exclusive/usb_implicit_feedback_source_test.cpp
+)
+add_neri_usb_host_test(
     usb_runtime_report_v2_test
     exclusive/usb_runtime_report_v2_test.cpp
 )
@@ -132,6 +136,21 @@ add_neri_usb_host_test(
 add_neri_usb_host_test(
     usb_bus_speed_inference_test
     exclusive/usb_bus_speed_inference_test.cpp
+)
+add_neri_usb_host_test(
+    usb_exclusive_device_selection_test
+    exclusive/usb_exclusive_device_selection_test.cpp
+)
+target_sources(
+    usb_exclusive_device_selection_test
+    PRIVATE
+    "${NERI_CPP_ROOT}/usb/exclusive/usb_exclusive_clock_source.cpp"
+    "${NERI_CPP_ROOT}/usb/exclusive/usb_exclusive_device_selection.cpp"
+)
+target_include_directories(
+    usb_exclusive_device_selection_test
+    PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/stubs"
 )
 add_neri_usb_host_test(
     usb_iso_transfer_health_test
@@ -168,6 +187,10 @@ add_neri_usb_host_test(
 add_neri_usb_host_test(
     usb_uac2_clock_graph_test
     uac2/usb_uac2_clock_graph_test.cpp
+)
+add_neri_usb_host_test(
+    usb_uac2_clock_fallback_test
+    uac2/usb_uac2_clock_fallback_test.cpp
 )
 add_neri_usb_host_test(
     usb_uac2_feedback_model_test
@@ -232,6 +255,14 @@ add_neri_usb_host_test(
 add_neri_usb_host_test(
     usb_explicit_feedback_runtime_test
     feedback/usb_explicit_feedback_runtime_test.cpp
+)
+add_neri_usb_host_test(
+    usb_implicit_feedback_meter_test
+    feedback/usb_implicit_feedback_meter_test.cpp
+)
+add_neri_usb_host_test(
+    usb_implicit_feedback_drift_test
+    feedback/usb_implicit_feedback_drift_test.cpp
 )
 
 add_test(

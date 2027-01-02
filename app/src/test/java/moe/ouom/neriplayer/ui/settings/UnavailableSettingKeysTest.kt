@@ -21,6 +21,13 @@ class UnavailableSettingKeysTest {
     }
 
     @Test
+    fun `spatial audio is only offered on phones that have it`() {
+        val key = "spatial_audio_enabled"
+        assertTrue(key in unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true, spatialAudioSupported = false))
+        assertTrue(key !in unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true, spatialAudioSupported = true))
+    }
+
+    @Test
     fun `status bar lyrics stays available on devices that support it`() {
         assertTrue(
             resolveUnavailableSettingKeys(statusBarLyricsSupported = true).isEmpty()

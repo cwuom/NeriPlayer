@@ -41,6 +41,8 @@ final class WordAligner {
     @ObservationIgnored private let wakeup: Wakeup
     @ObservationIgnored private let sound: (Song) -> PlayingSound?
     @ObservationIgnored private let listener = SongListener()
+    /// 模型删掉以后，以前算好的都不在了
+    @ObservationIgnored var onCleared: () -> Void = {}
     /// 移动网络上不为对齐多花流量
     @ObservationIgnored private var isOnCellular = false
 
@@ -62,6 +64,8 @@ final class WordAligner {
     }
 
     private struct Skip: Error { var reason: Reason }
+    /// 没算出来，多半是当时内存不够。和对不上不一样，以后还要再试
+    private struct Unfinished: Error {}
 
     init(core: MusicCore, player: PlayerModel, settings: AppSettings, lyrics: LyricsModel, cache: StreamCache, wakeup: Wakeup, sound: @escaping (Song) -> PlayingSound?) {
         self.core = core
@@ -129,9 +133,7 @@ final class WordAligner {
         guard let job else { return }
         stop()
         task = Task {
-            if let song = sound(job.song)?.source.identity(), let revision = installer.model?.revision {
-                try? await core.wordTimings.forgetOffset(request: job.request, song: song, model: revision)
-            }
+            await forgetOffsets(job)
             try? await core.wordTimings.choose(request: job.request, retimed: retimed)
             guard !Task.isCancelled else { return }
             lyrics.showOriginal()
@@ -171,6 +173,7 @@ final class WordAligner {
             listener.forget()
             lyrics.showOriginal()
             Task { try? await core.wordTimings.clear() }
+            onCleared()
             return
         }
         restart()
@@ -228,6 +231,10 @@ final class WordAligner {
     private func times(_ job: Job, _ files: LyricModelFiles, report: @escaping @MainActor @Sendable (Phase) -> Void) async throws -> (WordTimes, String) {
         var playing = try await playingSound(of: job.song), song = playing.name
         if let known = try await core.wordTimings.stored(request: job.request, song: song, model: files.revision) { return (try usable(known), song) }
+        // 预处理听的是另一种音质，时间是一样的
+        if let early = sound(job.song)?.recording, let known = try await core.wordTimings.stored(request: job.request, song: early, model: files.revision) {
+            return (try usable(known), early)
+        }
         if unreadable == song { throw Skip(reason: .audio) }
         // 读音先查好，读不了的歌词不用白听一遍
         guard let plan = try await core.wordTimings.plan(request: job.request, reader: listener.readings(files)) else { throw Skip(reason: .language) }
@@ -334,8 +341,33 @@ final class WordAligner {
     private func offsetMoved() {
         calibration?.cancel()
         sync = .idle
-        guard !lyrics.isRetimed, let job, let revision = installer.model?.revision, let song = sound(job.song)?.source.identity() else { return }
-        Task { try? await core.wordTimings.forgetOffset(request: job.request, song: song, model: revision) }
+        guard !lyrics.isRetimed, let job else { return }
+        Task { await forgetOffsets(job) }
+    }
+
+    /// 这首歌的结果可能存在两个名字下面：自己听的和预处理的
+    private func forgetOffsets(_ job: Job) async {
+        guard let revision = installer.model?.revision, let sound = sound(job.song) else { return }
+        for name in [sound.source.identity(), sound.recording].compactMap(\.self) {
+            try? await core.wordTimings.forgetOffset(request: job.request, song: name, model: revision)
+        }
+    }
+
+    // MARK: 预处理
+
+    /// 不用播放，提前把这首歌的逐字时间对好。歌词不用对、对不了的也算做完
+    func prepare(_ song: Song, lyrics: Lyrics, recording: String, audio: () async throws -> (source: SongSource, seconds: Double)) async throws {
+        guard !lyrics.lines.isEmpty, let files = installer.model else { return }
+        let timings = core.wordTimings, request = timings.request(lyrics: lyrics)
+        guard try await timings.calibration(request: request, always: settings.lyrics.alwaysCalibrates) != SyncWordCalibration.none,
+              try await timings.stored(request: request, song: recording, model: files.revision) == nil,
+              let plan = try await timings.plan(request: request, reader: listener.readings(files)) else { return }
+        let (source, seconds) = try await audio()
+        let own = source.identity() ?? recording
+        // 本地的歌放的时候已经对过，结果存在文件自己的名字下
+        if recording != song.key, try await timings.stored(request: request, song: own, model: files.revision) != nil { return }
+        let heard = try await listener.hear(source, song: own, seconds: seconds, files: files) { _ in }
+        guard try await timings.align(request: request, plan: plan, heard: heard, song: recording, model: files.revision) != nil else { throw Unfinished() }
     }
 }
 
@@ -343,6 +375,8 @@ final class WordAligner {
 struct PlayingSound {
     var source: SongSource
     var seconds: Double
+    /// 不分音质的名字，提前对好的按它存
+    var recording: String?
 }
 
 /// 每往前走 2% 才报一次

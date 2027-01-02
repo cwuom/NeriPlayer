@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.align
 
+import moe.ouom.neriplayer.common.io.EvictionMark
+import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
 import moe.ouom.neriplayer.lyrics.align.LyricAlignment
@@ -10,6 +12,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * 一次对齐的结果
@@ -25,21 +28,35 @@ internal fun alignmentKey(audioIdentity: String, lyricFingerprint: String, model
         .digest(listOf(audioIdentity, lyricFingerprint, modelVersion, ALIGNER_REVISION).joinToString("\u0000").toByteArray())
         .take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 
+/** 预处理的结果不分音质，按录音存；开头不会和播放时的缓存键混淆 */
+internal fun recordingIdentity(ownRecording: String): String = "recording|$ownRecording"
+
 /** 对齐的规则改了就加一，以前存的结果不再使用 */
-private const val ALIGNER_REVISION = 10
+internal const val ALIGNER_REVISION = 10
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
+private const val BATCH_FILE = "batch"
+private const val EVICTED_FILE = "evicted"
 private const val FORMAT = 2
 private const val MAX_LINES = 20_000
 private const val MAX_UNITS = 4_096
 
-/** 放在缓存目录里，一首歌几 KB；太多时先删最久没用过的 */
+/** 以前放在缓存目录里，系统会清掉；搬过来接着用。搬不动时从头存，只是要重算 */
+internal fun keptAlignments(directory: File, cached: File): File = directory.also {
+    if (it.exists() || !cached.isDirectory) return@also
+    it.parentFile?.mkdirs()
+    if (!cached.renameTo(it)) NPLogger.w("LyricAlign", "stored alignments could not be moved")
+}
+
+/** 听过的音频不留，只留这里的结果，一首歌几 KB；太多时先删最久没用过的 */
 internal class LyricAlignmentStore(private val directory: File, private val limit: Int = DEFAULT_LIMIT) {
     /** 没能写进磁盘的，这次运行里照样要读得到：丢了 [StoredAlignment.lyricOffsetMs]，用户调过的偏移就会被当成刚换上时的 */
     private val unsaved = LinkedHashMap<String, StoredAlignment>()
 
     /** 怎么都对不上的，只在这次运行里记着；音频、歌词或模型变了，键也跟着变 */
     private val unmatched = LinkedHashSet<String>()
+
+    private val evicted = EvictionMark(File(directory, EVICTED_FILE))
 
     @Synchronized
     fun read(key: String): StoredAlignment? {
@@ -57,6 +74,10 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
             null
         }
     }
+
+    /** 记下刚算出来的结果，对不上的也记，省得再听一遍 */
+    fun remember(key: String, alignment: LyricAlignment?): StoredAlignment =
+        if (alignment == null) rememberUnmatched(key) else StoredAlignment(alignment).also { write(key, it) }
 
     /** 不写进磁盘：原生层内存不够时也是这个结果，重启以后值得再试 */
     @Synchronized
@@ -90,17 +111,37 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     fun clear() {
         unsaved.clear()
         unmatched.clear()
+        evicted.clear()
         directory.listFiles()?.forEach(File::delete)
     }
+
+    /** 这一批结果的编号，清空以后会换；靠它才知道记录里“做过”的那些还在不在 */
+    @Synchronized
+    fun batch(): String {
+        val file = File(directory, BATCH_FILE)
+        return try {
+            if (!file.isFile) file.writeTextAtomically(UUID.randomUUID().toString())
+            file.readText()
+        } catch (error: IOException) {
+            NPLogger.w(TAG, "alignment batch is unreadable", error)
+            ""
+        }
+    }
+
+    /** 存满时删到了哪一天，见 [EvictionMark] */
+    @Synchronized
+    fun evictedUntilDay(): Long? = evicted.untilDay()
 
     private fun fileOf(key: String) = File(directory, key + EXTENSION)
 
     private fun trim() {
-        val (files, unfinished) = (directory.listFiles() ?: return).partition { it.name.endsWith(EXTENSION) }
+        val (files, unfinished) = (directory.listFiles() ?: return).filter { it.name != BATCH_FILE && it.name != EVICTED_FILE }.partition { it.name.endsWith(EXTENSION) }
         unfinished.forEach(File::delete)
         if (files.size <= limit) return
         // 多删一成，不用每存一首都来排一次；先取出时间，排序时不再反复读文件信息
-        files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - limit + limit / 10).forEach { it.first.delete() }
+        val oldest = files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - limit + limit / 10)
+        oldest.forEach { it.first.delete() }
+        oldest.lastOrNull()?.let { evicted.note(it.second) }
     }
 
     private fun encode(stored: StoredAlignment, output: DataOutputStream) {
@@ -143,7 +184,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
 
     private companion object {
         const val TAG = "LyricAlign"
-        const val DEFAULT_LIMIT = 2_000
+        const val DEFAULT_LIMIT = 10_000
         const val MAX_UNSAVED = 16
         const val MAX_UNMATCHED = 256
         val NOTHING_MATCHED = StoredAlignment(LyricAlignment(emptyList(), offsetMs = null, timed = false))

@@ -16,11 +16,9 @@
 ## 清单 / Checklist
 
 - [ ] 我已阅读并遵循贡献指南 / I have read and followed the contribution guidelines
-- [ ] 我已在本地测试这些更改 / I have tested these changes locally
-- [ ] 我已运行必要的构建、测试或静态检查 / I have run the required build, tests, or static checks
+- [ ] 已按 `Change guard` 摘要里的清单在真机上试过，没试的写在下方 / The list in the `Change guard` summary was tried on a real phone; what was not tried is named below
 - [ ] 我已更新相关文档或注释（如适用）/ I have updated relevant documentation or comments (if applicable)
-- [ ] 本次更改没有破坏原有行为 / This change does not break existing behavior
-- [ ] 本次更改向下兼容（如适用）/ This change is backward compatible (if applicable)
+- [ ] 旧版本的数据仍能读取，旧版本的客户端仍能同步（如适用）/ Data of older versions can still be read, and older clients can still sync (if applicable)
 - [ ] 改动只包含一个可独立审查的主题；超过 50 个文件或新增 1000 行时已拆分，或在下方说明无法拆分的原因 / The change covers one independently reviewable topic; above 50 files or 1,000 added lines it is split, or the reason it cannot be split is explained below
 - [ ] 没有提交密钥、Token 或其他敏感信息 / No secrets, tokens, or other sensitive information are committed
 - [ ] UI 变更已附截图或录屏（如适用）/ UI changes include screenshots or recordings (if applicable)

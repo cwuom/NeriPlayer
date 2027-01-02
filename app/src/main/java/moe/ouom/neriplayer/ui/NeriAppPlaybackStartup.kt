@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui
 
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityRequest
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -74,14 +75,15 @@ internal class UsbBackgroundPermissionPromptState(dialogVisible: MutableState<Bo
                 prefs.usbExclusiveBackgroundPermissionPromptSuppressed == false &&
                 !handledInSession)
 
-    /** 提示可见、检查未完成或有流量风险确认待处理时，外层启动弹窗需要让路 */
+    /** 提示可见、检查未完成，或者有流量风险确认、下载音质等着回答时，外层启动弹窗需要让路 */
     fun blocksGlobalDialogs(
         prefs: NeriAppPreferences,
         lifecycleResumed: Boolean,
-        trafficRiskRequest: TrafficRiskDownloadRequest?
+        trafficRiskRequest: TrafficRiskDownloadRequest?,
+        downloadQualityRequest: DownloadQualityRequest?
     ): Boolean {
         val checkPending = isCheckPending(prefs, lifecycleResumed)
-        return dialogVisible || checkPending || trafficRiskRequest != null
+        return dialogVisible || checkPending || trafficRiskRequest != null || downloadQualityRequest != null
     }
 }
 

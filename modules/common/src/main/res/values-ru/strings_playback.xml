@@ -46,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">Очень высокий риск</string>
     <string name="player_usb_exclusive_blocked_hint">Проверьте устройство и повторите попытку или выключите эксклюзивный USB, чтобы слушать через системный выход.</string>
     <string name="player_usb_exclusive_turn_off_and_play">Выключить и продолжить</string>
+    <string name="player_mixed_playback_notice_title">Другое приложение тоже играет</string>
+    <string name="player_mixed_playback_notice_message">Выключите смешанное воспроизведение, чтобы слышать только музыку.</string>
+    <string name="player_mixed_playback_turn_off">Выключить</string>
     <string name="player_shuffle_play">Перемешать</string>
     <string name="player_play_all">Слушать все</string>
     <string name="player_play_selected">Играть выбранное</string>

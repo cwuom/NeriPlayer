@@ -22,6 +22,7 @@ FeedbackMathStatus FeedbackPacketScheduler::configure(
     maximumPacketFrames_ = 0;
     rateUpdates_ = 0;
     capacityRejects_ = 0;
+    correctionQ32_ = 0;
     if (frameBytes == 0 || frameBytes > 32U || endpointCapacityBytes == 0) {
         return FeedbackMathStatus::InvalidArgument;
     }
@@ -72,6 +73,23 @@ FeedbackMathStatus FeedbackPacketScheduler::updateRate(FeedbackRateQ32 rateQ32) 
     return FeedbackMathStatus::Ok;
 }
 
+void FeedbackPacketScheduler::addCorrection(int64_t correctionQ32) {
+    correctionQ32_ += correctionQ32;
+}
+
+uint64_t FeedbackPacketScheduler::applyCorrection(uint64_t frames) {
+    constexpr auto kOneFrame = static_cast<int64_t>(kQ32One);
+    if (correctionQ32_ >= kOneFrame && frames < endpointCapacityFrames_) {
+        correctionQ32_ -= kOneFrame;
+        return frames + 1;
+    }
+    if (correctionQ32_ <= -kOneFrame && frames > 0) {
+        correctionQ32_ += kOneFrame;
+        return frames - 1;
+    }
+    return frames;
+}
+
 FeedbackPacketPlan FeedbackPacketScheduler::next() {
     FeedbackPacketPlan result;
     if (!configured_) {
@@ -90,7 +108,8 @@ FeedbackPacketPlan FeedbackPacketScheduler::next() {
         }
         return result;
     }
-    const uint64_t bytes = projection.totalFrames * frameBytes_;
+    const uint64_t packetFrames = applyCorrection(projection.totalFrames);
+    const uint64_t bytes = packetFrames * frameBytes_;
     if (bytes > endpointCapacityBytes_ || bytes > std::numeric_limits<uint32_t>::max()) {
         result.status = FeedbackMathStatus::CapacityExceeded;
         if (capacityRejects_ != std::numeric_limits<uint64_t>::max()) {
@@ -99,16 +118,15 @@ FeedbackPacketPlan FeedbackPacketScheduler::next() {
         return result;
     }
     if (scheduledPackets_ == std::numeric_limits<uint64_t>::max() ||
-        projection.totalFrames >
-            std::numeric_limits<uint64_t>::max() - scheduledFrames_) {
+        packetFrames > std::numeric_limits<uint64_t>::max() - scheduledFrames_) {
         result.status = FeedbackMathStatus::Overflow;
         return result;
     }
 
     phaseQ32_ = projection.remainderQ32;
     ++scheduledPackets_;
-    scheduledFrames_ += projection.totalFrames;
-    const auto frames = static_cast<uint32_t>(projection.totalFrames);
+    scheduledFrames_ += packetFrames;
+    const auto frames = static_cast<uint32_t>(packetFrames);
     minimumPacketFrames_ = scheduledPackets_ == 1
         ? frames
         : std::min(minimumPacketFrames_, frames);
@@ -142,7 +160,8 @@ FeedbackPacketSchedulerSnapshot FeedbackPacketScheduler::snapshot() const {
         minimumPacketFrames_,
         maximumPacketFrames_,
         rateUpdates_,
-        capacityRejects_
+        capacityRejects_,
+        correctionQ32_
     };
 }
 

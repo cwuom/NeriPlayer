@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistRowLyric
+import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,6 +79,7 @@ internal fun PlaylistModernSongRow(
     /** 第二行最前面的小标签：排序的依据，或者上次听到哪 */
     hint: String? = null,
     caption: SongCaption? = null,
+    lyric: LyricHit? = null,
     /** 已经收藏的歌在歌名旁标红心 */
     isFavorite: Boolean = false,
     trailing: @Composable RowScope.() -> Unit
@@ -161,6 +164,7 @@ internal fun PlaylistModernSongRow(
                     } else {
                         SongSecondLine(song, caption, downloaded)
                     }
+                    PlaylistRowLyric(lyric)
                 }
             }
             if (selectionMode) {

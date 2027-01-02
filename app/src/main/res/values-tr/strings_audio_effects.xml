@@ -236,6 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">Dinamik işlemeyi aç</string>
     <string name="audio_effects_section_switch_speed">Hız ve perdeyi aç</string>
     <string name="audio_effects_section_switch_desc">Bu bölümü atlamak için kapatın. Ayarlarınız korunur.</string>
+    <string name="audio_effects_space_replaced">Uzamsal ses açık. Etrafa yaydığı şarkılarda genişliği, surround etkisini, yankıyı ve basın yerini kendisi belirler, bu yüzden bu ayarlar duraklatıldı. Diğer şarkılar sizin ayarlarınızı kullanmaya devam eder.</string>
     <string name="audio_effects_section_switch_dynamics_desc">Sıkıştırma ve kazancı atlamak için kapatın. Kırpılma koruması açık kalır.</string>
     <string name="audio_effects_section_switch_speed_desc">Normal hız için kapatın. Hız ve perde ayarınız korunur.</string>
     <string name="audio_effects_status_limiter_idle">Kırpılma koruması beklemede</string>

@@ -1,0 +1,3 @@
+add_library(neri_spatial_android OBJECT neri_spatial_jni.cpp)
+neri_configure_owned_native_target(neri_spatial_android)
+target_link_libraries(neri_spatial_android PRIVATE neri_spatial_core neri_dsp_core)

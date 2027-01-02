@@ -236,6 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">다이내믹 처리 사용</string>
     <string name="audio_effects_section_switch_speed">속도 및 음정 사용</string>
     <string name="audio_effects_section_switch_desc">끄면 이 섹션을 건너뜁니다. 조정값은 유지됩니다.</string>
+    <string name="audio_effects_space_replaced">공간 음향이 켜져 있습니다. 소리를 펼치는 곡에서는 폭, 서라운드, 리버브, 저음 위치를 공간 음향이 정하므로 이 항목들은 잠시 멈춥니다. 다른 곡에는 조절한 값이 그대로 적용됩니다.</string>
     <string name="audio_effects_section_switch_dynamics_desc">끄면 압축과 게인을 건너뜁니다. 클리핑 방지는 계속 켜져 있습니다.</string>
     <string name="audio_effects_section_switch_speed_desc">끄면 보통 속도로 재생됩니다. 속도와 음정 설정은 유지됩니다.</string>
     <string name="audio_effects_status_limiter_idle">클리핑 방지 대기 중</string>

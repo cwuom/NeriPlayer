@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,6 +96,8 @@ class SelectionTrayHostTest {
     private var accept = true
     private var agree: () -> Unit = {}
     private var favoriteWritten: (Boolean) -> Unit = {}
+    private var preparing: SongsToAdd? = null
+    private var closePreparing: () -> Unit = {}
     private var startAtEnd = true
     private var leftColumn by mutableStateOf(0.dp)
     private var onScreen by mutableStateOf(true)
@@ -302,9 +305,35 @@ class SelectionTrayHostTest {
         assertEquals(listOf("playlist" to chosen), handled)
         assertTrue("the page asks before removing", tap(CoreCommonR.string.common_delete_selected))
         assertEquals(listOf("remove" to chosen), handled)
+        assertTrue("what to prepare is chosen first", tap(CoreCommonR.string.song_prepare_title))
+        assertEquals("the sheet is open with them", chosen, preparing?.songs)
+        composeRule.runOnIdle { closePreparing() }
+        composeRule.runOnIdle { assertEquals(null to true, preparing to selecting) }
+        tap(CoreCommonR.string.song_prepare_title)
+        composeRule.runOnIdle { preparing?.onAdded?.invoke() }
+        composeRule.runOnIdle { assertEquals("they are in the list now", false, selecting); closePreparing() }
         assertEquals(false, tap(CoreCommonR.string.cd_download_selected))
         assertEquals("a local file is here already", listOf("download" to listOf(songs[1], songs[2])), handled)
         assertEquals(emptyList<Any>(), queued)
+    }
+
+    @Test
+    fun `the tools used most come first and keep their place on every page`() {
+        val shared = listOf(
+            CoreCommonR.string.playlist_add_to, CoreCommonR.string.cd_download_selected, CoreCommonR.string.favorite_add, CoreCommonR.string.song_prepare_title
+        )
+        val own = listOf(
+            R.string.playlist_insert_action, CoreCommonR.string.local_playlist_sync_netease_playlist, CoreCommonR.string.common_delete_selected
+        )
+        fun leftToRight(labels: List<Int>) = labels.sortedBy {
+            composeRule.onNodeWithContentDescription(resources.getString(it)).getUnclippedBoundsInRoot().left
+        }
+        showPage()
+        composeRule.runOnIdle { selected = listOf(songs[1]) }
+        assertEquals(shared, leftToRight(shared.reversed()))
+
+        composeRule.runOnIdle { tools = SelectionTools(onMove = SelectionAction {}, onSync = SelectionAction {}, removal = SelectionRemoval {}) }
+        assertEquals(shared + own, leftToRight((shared + own).reversed()))
     }
 
     @Test
@@ -547,7 +576,14 @@ class SelectionTrayHostTest {
                         agree = onLater
                         if (accept) chosen.size else 0
                     },
-                    favorite = { _, chosen, onResult -> favorited += chosen; favoriteWritten = onResult }
+                    favorite = { _, chosen, onResult -> favorited += chosen; favoriteWritten = onResult },
+                    prepare = { request, onDismiss ->
+                        DisposableEffect(request) {
+                            preparing = request
+                            closePreparing = onDismiss
+                            onDispose { preparing = null }
+                        }
+                    }
                 ) {
                     val list = rememberLazyListState()
                     LaunchedEffect(Unit) { if (startAtEnd) list.scrollToItem(songs.lastIndex) }

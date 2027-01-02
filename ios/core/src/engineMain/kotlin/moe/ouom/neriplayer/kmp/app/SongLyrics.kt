@@ -55,6 +55,10 @@ class SongLyrics internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun load(song: Song, embedded: LyricTexts?): Lyrics = guarded { fromRoom(song) ?: shown(song, embedded) }
 
+    /** 刚找过、找出来是空的，但途中有一步没读到，以后还值得再找 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun isUnanswered(song: Song): Boolean = guarded { repository.isUnanswered(song) }
+
     /** 不看房间里传来的 */
     internal suspend fun shown(song: Song, embedded: LyricTexts?): Lyrics = change(song, repository.load(song, embedded))
 

@@ -63,6 +63,23 @@ class UsbActivationClockRetryTest {
     }
 
     @Test
+    fun `a rate measured while streaming reopens at the measured rate`() {
+        val measured = failed.copy(
+            streaming = true,
+            outputSampleRate = 44_100,
+            runtimeReport = "deviceOnline=true running=true transportFailed=true " +
+                "lastError=feedback_rate_mismatch_requested=44100/actual=48000"
+        )
+        for (state in listOf(
+            measured.copy(transitioning = true),
+            measured.copy(outputSampleRate = 48_000),
+            measured.copy(runtimeReport = measured.runtimeReport.replace("transportFailed=true", "transportFailed=false"))
+        )) assertFalse(retry.request(5, state, dac, 10))
+        assertTrue(retry.request(5, measured, dac, 100))
+        assertEquals(listOf(rates[2], rates[0]), retry.select(dac, "input", rates, 900))
+    }
+
+    @Test
     fun `stale or unrelated errors cannot request a clock retry`() {
         for (state in listOf(
             failed.copy(handle = 3),

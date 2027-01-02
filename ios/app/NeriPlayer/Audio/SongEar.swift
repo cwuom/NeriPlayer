@@ -5,9 +5,6 @@ import Synchronization
 /// 听歌识曲的耳朵：录周围的声音，也读用户挑的文件。
 /// 核心只在主线程上叫它，声音从后台线程一块块交回去
 final class SongEar: RecognitionDevice {
-    /// 用户从“文件”里挑的那一个，读它要先向系统要权限
-    var picked: URL?
-
     /// 声音设置换成能录音的，返回空表示换好了
     private let begin: () async -> String?
     private let end: () async -> Void
@@ -70,13 +67,13 @@ final class SongEar: RecognitionDevice {
         }
     }
 
+    /// 给的是选择器拷到临时目录的那一份，读完、读不了都删掉
     func readFile(path: String, seconds: Int32, sink: RecognitionSink) {
-        let url = picked ?? URL(filePath: path)
         Task.detached(priority: .userInitiated) {
-            let hasAccess = url.startAccessingSecurityScopedResource()
-            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+            let url = URL(filePath: path)
+            defer { PickedFile.discard(url) }
             do {
-                try await FileHearing.read(FileHearing.arrive(url), seconds: Double(seconds)) { samples in
+                try await FileHearing.read(url, seconds: Double(seconds)) { samples in
                     var samples = samples
                     return samples.withUnsafeMutableBufferPointer { sink.hear(samples: $0.baseAddress!, count: Int32($0.count)) }
                 }
@@ -88,14 +85,6 @@ final class SongEar: RecognitionDevice {
 
 /// 读音频文件，也读视频里的声音。一块块交给 `take`，它说够了就停
 nonisolated enum FileHearing {
-    /// iCloud 里还没下载到手机上的文件，这样要一次会先下载
-    static func arrive(_ url: URL) throws -> URL {
-        var refusal: NSError?, arrived: URL?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &refusal) { arrived = $0 }
-        if let refusal { throw refusal }
-        return arrived ?? url
-    }
-
     @concurrent
     static func read(_ url: URL, seconds: Double, into take: @Sendable ([Float]) -> Bool) async throws {
         let asset = AVURLAsset(url: url)

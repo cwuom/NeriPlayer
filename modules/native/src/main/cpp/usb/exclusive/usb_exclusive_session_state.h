@@ -11,6 +11,7 @@
 #include "libusb/libusb.h"
 #include "usb/control/usb_feature_unit.h"
 #include "usb/control/usb_hardware_volume.h"
+#include "usb/exclusive/usb_exclusive_clock_source.h"
 #include "usb/exclusive/usb_exclusive_device_selection.h"
 #include "usb/exclusive/usb_player_replay_buffer.h"
 #include "usb/exclusive/usb_player_startup_preroll.h"
@@ -63,11 +64,13 @@ struct UsbDeviceState {
     std::atomic<int> frameBytes { 0 };
     int endpointMaxPacketBytes = 0;
     int endpointInterval = 0;
-    bool explicitFeedbackEnabled = false;
+    bool feedbackSchedulerEnabled = false;
     uint8_t feedbackEndpoint = 0;
     int feedbackEndpointMaxPacketBytes = 0;
     int feedbackEndpointInterval = 0;
     neri::usb::uac2::Uac2FeedbackTimingProfile feedbackTimingProfile;
+    neri::usb::ImplicitFeedbackSource implicitFeedback;
+    bool implicitFeedbackAlternateActive = false;
     int usbSpeed = LIBUSB_SPEED_UNKNOWN;
     // libusb、bcd_usb、iso_endpoint、ep0_size、feedback_endpoint、device_qualifier、
     // other_speed_config 或 unknown，排查旧内核速度推断用
@@ -81,6 +84,8 @@ struct UsbDeviceState {
     bool completeAudioFunctionClaim = false;
     int uacVersion = 0;
     int uacClockSourceId = 0;
+    int uac2TerminalLink = 0;
+    neri::usb::exclusive::Uac2ClockRouteMemory uac2ClockRoute;
     neri::usb::uac1::TypeIFormat uac1Format;
     neri::usb::uac1::EndpointControls uac1EndpointControls;
     neri::usb::uac2::ControlCapability uac2SampleRateControl =

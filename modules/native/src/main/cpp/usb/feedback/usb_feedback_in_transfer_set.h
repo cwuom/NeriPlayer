@@ -35,6 +35,16 @@ struct FeedbackInTransferConfig {
     uint32_t packetCapacityBytes = 0;
     uint32_t transferCount = 0;
     uint64_t generation = 0;
+    uint32_t packetsPerTransfer = 1;
+    /** 大于 0 时只按包长统计录音帧数，不把录音内容交给使用者 */
+    uint32_t captureFrameBytes = 0;
+};
+
+/** 一批录音包的计数；lostPackets 的长度未知，只知道时间过去了 */
+struct FeedbackCaptureCount {
+    uint64_t frames = 0;
+    uint32_t measuredPackets = 0;
+    uint32_t lostPackets = 0;
 };
 
 struct FeedbackInCompletion {
@@ -45,6 +55,7 @@ struct FeedbackInCompletion {
     size_t payloadBytes = 0;
     int64_t receivedAtNs = 0;
     uint64_t sequence = 0;
+    FeedbackCaptureCount capture;
 };
 
 struct FeedbackInTransferSetSnapshot {
@@ -126,6 +137,15 @@ private:
     ) noexcept;
 
     bool submitSlotLocked(Slot* slot, std::string* error);
+    void readPacketsLocked(
+        const Slot& slot,
+        const libusb_transfer& transfer,
+        FeedbackInCompletion* completion
+    );
+    void countCaptureLocked(
+        const libusb_transfer& transfer,
+        FeedbackInCompletion* completion
+    );
     void releaseSlotsLocked();
     static void assignError(std::string* error, const char* value);
 

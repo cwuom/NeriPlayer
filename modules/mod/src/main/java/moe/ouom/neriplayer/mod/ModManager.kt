@@ -4,7 +4,9 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -235,6 +237,14 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     @Volatile
     private var syncedStamp: String? = null
 
+    /** 应用这次启动的时刻 */
+    val startedAt: Long get() = environment.startedAt
+
+    /** 这次打开应用时要先运行一遍的模组。跑完以前还不知道它们现在听什么 */
+    @Volatile
+    internal var starting: Map<String, Job> = emptyMap()
+        private set
+
     /** 同步没做完时，开始以前是什么样 */
     private var unsynced: List<InstalledMod>? = null
 
@@ -264,10 +274,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }
         refreshToday()
         val changed = syncOrKeep { syncedStamp = store.bundleStamp }
-        loaded.complete(Unit)
         // 更新写好了、新脚本还没说自己有什么，应用就关了。不再启动一次的话，它的标签和页面就一直不在
         val undeclared = registry.mods.value.filter(InstalledMod::awaitsStart).map(InstalledMod::id)
-        (changed + undeclared).distinct().forEach { id -> scope.launch { activate(id) } }
+        starting = (changed + undeclared).distinct().associateWith { id -> scope.launch(start = CoroutineStart.LAZY) { activate(id) } }
+        loaded.complete(Unit)
+        starting.values.forEach(Job::start)
     }
 
     /** 名称、说明和设置项的文字跟着界面语言走。语言没变时只比较一次字符串 */

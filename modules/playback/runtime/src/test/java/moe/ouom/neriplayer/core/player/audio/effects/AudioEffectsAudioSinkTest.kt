@@ -100,6 +100,25 @@ class AudioEffectsAudioSinkTest {
     }
 
     @Test
+    fun `the parameters follow whether the song is really spread out`() {
+        runtime.activateWithWidth()
+        var spread = false
+        val sink = AudioEffectsAudioSink(
+            delegate, spatialOutputActive = { spread }, engineFactory = { engine }, runtime = runtime
+        ).also { it.configure(sinkConfig(format())) }
+        val width = { engine.lastParams?.get(NeriDspParams.STEREO_WIDTH) }
+
+        assertTrue(sink.handleBuffer(pcm(1, 2, 3, 4), 0L, 1))
+        assertEquals(1.5f, width())
+        spread = true
+        assertTrue(sink.handleBuffer(pcm(1, 2, 3, 4), 0L, 1))
+        assertEquals(1f, width())
+        spread = false
+        assertTrue(sink.handleBuffer(pcm(1, 2, 3, 4), 0L, 1))
+        assertEquals(1.5f, width())
+    }
+
+    @Test
     fun `heap buffers are staged before reaching native code`() {
         runtime.activate()
         val sink = sink()
@@ -388,6 +407,11 @@ class AudioEffectsAudioSinkTest {
             current = snapshot(active = true, usbNativeAllowed = usbNativeAllowed, generation = current.generation + 1)
         }
 
+        fun activateWithWidth() {
+            val beside = snapshot(active = true, usbNativeAllowed = false, generation = current.generation + 2)
+            current = snapshot(active = true, usbNativeAllowed = false, generation = current.generation + 1, width = 1.5f, beside = beside)
+        }
+
         fun deactivate() {
             current = snapshot(active = false, usbNativeAllowed = false, generation = current.generation + 1)
         }
@@ -400,13 +424,19 @@ class AudioEffectsAudioSinkTest {
         }
         override fun elapsedRealtimeMs(): Long = 0L
 
-        private fun snapshot(active: Boolean, usbNativeAllowed: Boolean, generation: Long) = AudioEffectsRuntimeSnapshot(
+        private fun snapshot(
+            active: Boolean, usbNativeAllowed: Boolean, generation: Long, width: Float = 1f, beside: AudioEffectsRuntimeSnapshot? = null
+        ) = AudioEffectsRuntimeSnapshot(
             generation = generation,
             active = active,
-            params = neutralDspParams().also { it[NeriDspParams.MASTER_ENABLED] = if (active) 1f else 0f },
+            params = neutralDspParams().also {
+                it[NeriDspParams.MASTER_ENABLED] = if (active) 1f else 0f
+                it[NeriDspParams.STEREO_WIDTH] = width
+            },
             usbNativeAllowed = usbNativeAllowed,
             route = AudioOutputRoute.WIRED,
-            inactiveReason = if (active) null else AudioEffectsInactiveReason.DISABLED
+            inactiveReason = if (active) null else AudioEffectsInactiveReason.DISABLED,
+            besideSpatialAudio = beside
         )
     }
 }

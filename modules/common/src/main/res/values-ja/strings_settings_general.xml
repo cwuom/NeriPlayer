@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">ネイティブエンジンを利用不可</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">このビルドは従来のシステム再生を使います</string>
     <string name="settings_allow_mixed_playback">他のアプリと同時再生を許可</string>
-    <string name="settings_allow_mixed_playback_desc">音声フォーカスを取らず、他アプリも再生できます</string>
+    <string name="settings_allow_mixed_playback_desc">他のアプリが音を出しても音楽は止まりません</string>
     <string name="settings_preempt_audio_focus">音声フォーカスを先に取得</string>
     <string name="settings_preempt_audio_focus_desc">他が再生中でなければ、起動直後からヘッドセットのボタンでNeriPlayerを操作できます</string>
     <string name="settings_lyrics_cover_lyric_font_size">アートワーク画面の歌詞フォント</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">プレビュー：%1$s</string>
     <string name="settings_auto_download_favorites">お気に入りを自動ダウンロード</string>
     <string name="settings_auto_download_favorites_desc">新しく追加したお気に入りをWi-Fiでダウンロード</string>
+    <string name="download_automatic_paused_space">空き容量が %1$d GB 未満のため自動ダウンロードを停止中です。手動のダウンロードは続けられます</string>
     <string name="settings_auto_download_favorites_existing_title">既存の曲をダウンロード</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">お気に入りの%1$d曲がまだダウンロードされていません。Wi-Fiで一緒にダウンロードしますか？</item>
@@ -349,6 +350,10 @@
     <string name="settings_download_metadata_post_processing_desc">ダウンロードにタグ、歌詞、アートワークを保存</string>
     <string name="settings_standardized_lyric_embedding">標準形式で歌詞を埋め込む</string>
     <string name="settings_standardized_lyric_embedding_desc">他のプレーヤーで読める素のLRCで埋め込みます</string>
+    <string name="settings_download_ask_audio_quality">ダウンロード前に音質を選ぶ</string>
+    <string name="settings_download_ask_audio_quality_desc">自動ダウンロードの音質は今の設定のままです</string>
+    <string name="download_quality_title">ダウンロードする音質</string>
+    <string name="download_quality_confirm">ダウンロード</string>
     <string name="settings_download_follow_playback_audio_quality">再生の音質設定に合わせる</string>
     <string name="settings_download_follow_playback_audio_quality_desc">オフにするとサービスごとに音質を選べます</string>
     <string name="settings_download_netease_audio_quality">NetEaseのダウンロード音質</string>

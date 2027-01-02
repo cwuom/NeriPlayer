@@ -13,6 +13,7 @@ verification = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verification)
 
 GLASS_CLASS = "moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest"
+LIBRARY_LANE = 11
 GLASS_CASES = {
     "productionGraphMatchesFrozenGraphForOpaqueAndTransparentInputs",
     "sameSessionUpdatesDoNotPollutePreviouslyBoundEffects",
@@ -62,7 +63,7 @@ class InstrumentationReportsTest(unittest.TestCase):
         for shard in range(8):
             self.write(shard, "app", [("ExampleTest", f"case{shard}")])
         for module in verification.LIBRARY_MODULES:
-            self.write(0, module, [(f"{module}.Test", "libraryCase")])
+            self.write(LIBRARY_LANE, module, [(f"{module}.Test", "libraryCase")])
         self.write(8, "app", [(verification.LYRICS_CLASS, name) for name in verification.LYRICS_CASES])
         self.write(9, "app", [(verification.ROTATION_CLASS, name) for name in verification.ROTATION_CASES])
         self.write(10, "app", [(GLASS_CLASS, name) for name in GLASS_CASES])
@@ -76,7 +77,7 @@ class InstrumentationReportsTest(unittest.TestCase):
             ]),
             "libraries": sorted(f"{module}:{module}.Test#libraryCase" for module in verification.LIBRARY_MODULES),
         }
-        self.inventory = self.root / "android-instrumented-test-reports-0/build/reports/emulator-host/expected-instrumentation.json"
+        self.inventory = self.root / f"android-instrumented-test-reports-{LIBRARY_LANE}/build/reports/emulator-host/expected-instrumentation.json"
         self.inventory.parent.mkdir(parents=True, exist_ok=True)
         self.inventory.write_text(json.dumps(self.expected))
 
@@ -113,7 +114,7 @@ class InstrumentationReportsTest(unittest.TestCase):
 
     def test_accepts_sync_cases_in_the_library_lane(self):
         cases = [("SyncTransportTest", f"syncCase{index}") for index in range(7)]
-        self.write(0, "modules/sync", cases)
+        self.write(LIBRARY_LANE, "modules/sync", cases)
         self.expected["libraries"].remove("modules/sync:modules/sync.Test#libraryCase")
         self.expected["libraries"].extend(f"modules/sync:{name}#{method}" for name, method in cases)
         self.inventory.write_text(json.dumps(self.expected))
@@ -149,8 +150,8 @@ class InstrumentationReportsTest(unittest.TestCase):
                 with self.assertRaises((OSError, ValueError)):
                     verification.validate_reports(self.root)
 
-    def test_requires_lan_library_cases_on_shard_zero(self):
-        self.write(0, "modules/ltwlan", [])
+    def test_requires_lan_library_cases_in_the_library_lane(self):
+        self.write(LIBRARY_LANE, "modules/ltwlan", [])
         with self.assertRaisesRegex(ValueError, "Missing library tests:.*modules/ltwlan"):
             verification.validate_reports(self.root)
 
@@ -158,7 +159,7 @@ class InstrumentationReportsTest(unittest.TestCase):
         self.write(0, "app", [("ExampleTest", "case0")], result_tag="failure",
                    result_text="org.junit.AssumptionViolatedException: 需要至少 600dp 可用宽度的平板宿主\n\tat org.junit.Assume.assumeTrue(Assume.java:68)",
                    passed=[("ExampleTest", "ran")])
-        self.write(0, "modules/local", [("modules/local.Test", "libraryCase")], result_tag="failure",
+        self.write(LIBRARY_LANE, "modules/local", [("modules/local.Test", "libraryCase")], result_tag="failure",
                    result_text="org.junit.internal.AssumptionViolatedException: got: <false>, expected: is <true>\n\tat org.junit.Assume.assumeTrue(Assume.java:50)",
                    passed=[("LocalTest", "ran")])
         self.list_cases("app", "ExampleTest#ran")
@@ -213,14 +214,14 @@ class InstrumentationReportsTest(unittest.TestCase):
     def test_rejects_library_failures_and_errors(self):
         for result_tag in ["failure", "error"]:
             with self.subTest(result_tag=result_tag):
-                self.write(0, "modules/local", [("LocalTest", "case")], result_tag=result_tag,
+                self.write(LIBRARY_LANE, "modules/local", [("LocalTest", "case")], result_tag=result_tag,
                            result_text="java.lang.AssertionError: data mismatch")
                 with self.assertRaisesRegex(ValueError, "did not pass"):
                     verification.validate_reports(self.root)
 
     def test_counts_explicit_shared_and_library_skips(self):
         self.write(1, "app", [("ExampleTest", "case1")], skipped=True, passed=[("ExampleTest", "ran")])
-        self.write(0, "modules/local", [("modules/local.Test", "libraryCase")], skipped=True, passed=[("LocalTest", "ran")])
+        self.write(LIBRARY_LANE, "modules/local", [("modules/local.Test", "libraryCase")], skipped=True, passed=[("LocalTest", "ran")])
         self.list_cases("app", "ExampleTest#ran")
         self.list_cases("libraries", "modules/local:LocalTest#ran")
         inventory = verification.validate_reports(self.root)
@@ -242,7 +243,7 @@ class InstrumentationReportsTest(unittest.TestCase):
         self.write(3, "app", known["app"] + [tuple(case.split("#")) for case in few], skipped=True, passed=[("ExampleTest", "case3")])
         self.list_cases("app", *SKIPPED_IN_CI["app"], *few)
         for module in ("modules/local", "modules/playback/runtime"):
-            self.write(0, module, known[module], skipped=True, passed=[(f"{module}.Test", "libraryCase")])
+            self.write(LIBRARY_LANE if module != "app" else 0, module, known[module], skipped=True, passed=[(f"{module}.Test", "libraryCase")])
             self.list_cases("libraries", *(f"{module}:{case}" for case in SKIPPED_IN_CI[module]))
         self.assertEqual(sum(map(len, known.values())) + len(few), len(verification.validate_reports(self.root)["skipped"]))
 
@@ -333,7 +334,17 @@ class InstrumentationReportsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete dedicated host"):
             verification.validate_reports(self.root)
 
-    def test_rejects_library_tests_outside_first_shard(self):
+    def test_the_library_lane_runs_no_app_test(self):
+        self.write(LIBRARY_LANE, "app", [("ExampleTest", "again")])
+        with self.assertRaisesRegex(ValueError, "Unexpected app tests"):
+            verification.validate_reports(self.root)
+
+    def test_a_dark_screen_in_the_library_lane_is_no_success(self):
+        self.write(LIBRARY_LANE, "modules/database", [("DatabaseTest", f"case{index}") for index in range(8)], skipped=True)
+        with self.assertRaisesRegex(ValueError, f"Shard {LIBRARY_LANE}: .*Rerun the job of this shard"):
+            verification.validate_reports(self.root)
+
+    def test_rejects_library_tests_outside_their_lane(self):
         self.write(2, "modules/database", [("DatabaseTest", "case")])
         with self.assertRaisesRegex(ValueError, "library tests"):
             verification.validate_reports(self.root)
@@ -343,6 +354,9 @@ class InstrumentationReportsTest(unittest.TestCase):
         lanes = [(int(count), int(index)) for count, index in
                  re.findall(r"numShards=(\d+)\s+-P\S+\.shardIndex=(\d+)", workflow)]
         self.assertEqual(8, len(lanes))
+        libraries = re.findall(r"module_tests: >-\n((?: +:\S.*\n)+) +app_test_arguments: (.*)\n", workflow)
+        self.assertEqual([(set(verification.MODULE_TASKS), '""')], [(set(tasks.split()), arguments) for tasks, arguments in libraries])
+        self.assertIn(f"FULL_INVENTORY: ${{{{ matrix.shard == {LIBRARY_LANE} ", workflow)
         for case in range(840):
             self.assertEqual(1, sum(case % count == index for count, index in lanes), case)
         shared, retries = map(int, re.search(r"FLAKY_RETRY_LIMIT: \$\{\{ matrix\.shard < (\d+) && (\d+) ", workflow).groups())

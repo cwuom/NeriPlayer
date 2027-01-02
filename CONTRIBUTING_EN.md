@@ -179,7 +179,7 @@ Release builds ship the baseline / startup profiles in `app/src/release/generate
 
 #### Before a release
 
-CI cannot plug in a DAC or behave like a vendor's system. This command lists what has changed since the last release and needs a real phone, with the steps to try and the pull requests behind it. The release workflow writes the same list to its summary:
+CI cannot plug in a DAC or behave like a vendor's system. This command lists what has changed since the last release and needs a real phone, with the steps to try and the pull requests behind it. The `Change guard` summary of each pull request holds the list for that pull request, and the release workflow writes the full one to its summary:
 
 ```bash
 python3 -B tools_pub/quality/device_risks.py
@@ -1011,7 +1011,8 @@ adb logcat | grep NeriPlayer
 Automatic CI:
 
 - Candidate APKs build in parallel with tests. All three Native USB host profiles and DSP checks with and without ASan/UBSan run before packaging.
-- Final publication waits for the JVM, lint, Worker, and emulator jobs, then verifies candidate artifact identity and test reports. Shard zero validates library routes against actual sources under `modules/**/src/androidTest/{java,kotlin}`, then independently discovers all non-manual app and library tests; the union of executed cases must match that inventory exactly. A new instrumented library fails when unregistered or omitted from the lane; `baselineprofile` is a separate performance collection target.
+- Final publication waits for the JVM, lint, Worker, and emulator jobs, then verifies candidate artifact identity and test reports. The `Shared modules` lane runs only library tests and validates their routes against actual sources under `modules/**/src/androidTest/{java,kotlin}`, then independently discovers all non-manual app and library tests; the union of executed cases must match that inventory exactly. A new instrumented library fails when unregistered or omitted from the lane; `baselineprofile` is a separate performance collection target.
+- `Build the test APKs` builds the test packages once, and every emulator job installs them instead of compiling again. JVM tests of up to three modules run at the same time, so a unit test must not write to a fixed path that another module uses.
 - Inventory discovery batches the app and all selected library connected tasks into one Gradle invocation with `log=true` and `--no-parallel`, using the same emulator serially. It clears all target reports first and archives them together. Every module must produce a nonempty report; successful discovery removes those reports so they cannot count as executed tests.
 - Separate compatibility jobs start the app, open the main pages, play a local song and upgrade old databases on an API 28 phone, execute the legacy WAL frozen fallback case on an API 34 phone, and the first-start layout case on an API 35 tablet. All three lanes use `log=false` and require exactly the target cases to pass; skipped cases and unmet assumptions fail. Their reports stay outside the regular shard union and receive a separate check in the final aggregate gate.
 
@@ -1093,7 +1094,7 @@ Complete at least the following checks before submitting.
    - Protocol or room-state changes also need real create / join / ws flow verification.
 9. Where tests go:
    - Unit tests go in `src/test/` of the module under test, and host integration tests in `app/src/test/`.
-   - To show reviewers a page before and after a change, call `PagePictures.save(name, view)` in a test. CI on a pull request compares the pictures with the latest ones from the default branch, lists the pages that look different in the run summary, and puts them side by side in the `page-pictures-changes` artifact. It never fails the build. The page must not change with time or with each build.
+   - To show reviewers a page before and after a change, call `PagePictures.save(name, view)` in a test. CI on a pull request compares the pictures with those of the commit the change starts from, and draws them first if there are none. It lists the pages that look different in the run summary and shows them side by side in the `page-pictures-changes.html` artifact, which opens in the browser. Once all checks have finished, a comment on the pull request shows the changed parts with a red frame, before and after; a later run replaces it. It never fails the build. The page must not change with time or with each build; cover dates, greetings and the like with `changing`.
    - Device or Compose UI tests go in `src/androidTest/` of the matching module, and app-host integration tests in `app/src/androidTest/`.
 10. When a behavior change touches the README, the user guide, settings copy, user flows, or sync formats, update the docs too.
 

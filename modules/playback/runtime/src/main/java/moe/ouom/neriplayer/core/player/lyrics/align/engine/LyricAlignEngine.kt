@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.core.player.inference.InferenceThreadPoolGate
+import moe.ouom.neriplayer.core.player.insight.PcmConsumer
+import moe.ouom.neriplayer.core.player.insight.SharedPcm
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.insight.TrackAudioDecoder
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNativeRuntime
@@ -33,11 +35,14 @@ internal interface LyricAlignEngine {
      *
      * 装了 [LyricAlignAssets.second] 就再让它听一遍，放歌词时两边互相核对
      *
+     * 同一次解码的声音还能顺便交给 [alongside]，省得别的分析再解码一遍；它收到的数组可以随便改写
+     *
      * @throws IOException 这份音频读不了，或者模型文件有问题
      */
     suspend fun hear(
         audio: TrackAudio,
         assets: LyricAlignAssets,
+        alongside: ((sampleRate: Int) -> PcmConsumer<*>)? = null,
         onProgress: suspend (Float) -> Unit
     ): AlignableSong?
 
@@ -69,6 +74,7 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
     override suspend fun hear(
         audio: TrackAudio,
         assets: LyricAlignAssets,
+        alongside: ((sampleRate: Int) -> PcmConsumer<*>)?,
         onProgress: suspend (Float) -> Unit
     ): AlignableSong? {
         if (!KaraokeNativeRuntime.ensureLoaded(assets.runtimeDirectory, assets.abi)) {
@@ -81,7 +87,10 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
             return listenWhileDecoding(
                 decoding = Dispatchers.IO,
                 decode = { started, mayContinue ->
-                    val open = { rate: Int -> HeardSong(rate, models.size).also { opened = it }.also(started) }
+                    val open = { rate: Int ->
+                        val song = HeardSong(rate, models.size).also { opened = it }.also(started)
+                        alongside?.let { SharedPcm(song, it(rate)) } ?: song
+                    }
                     decoder.decode(audio, open, mayContinue)
                 },
                 listen = { song -> listen(song, models, assets.scores, onProgress) }

@@ -42,6 +42,33 @@ names = [
     '(?:[a-z]+_)*(?:check|gates|guard|boundaries|budget|score|objects|ratchets|length|tests)\.py\b',
 ]
 
+# 旧版本写进手机、备份和同步盘，新版本还要读的类型。新加的字段没有默认值、字段改了名，都会让升级的用户丢数据
+# 只描述服务器回答的类型不算。数据库已经发布的结构文件只许增加
+[saved]
+types = [
+    "modules/model/**/config/AppConfigBackupModels.kt", "modules/model/**/heartbeat/Dislike*.kt", "modules/model/**/bilibili/skip/*.kt",
+    "modules/model/**/playback/effects/*.kt", "modules/model/**/playback/karaoke/*.kt", "modules/model/**/sync/**.kt",
+    "modules/sync/src/main/**/archive/**.kt", "modules/sync/src/main/**/codec/*.kt", "modules/local/src/main/**.kt",
+    "modules/platform/src/main/**/bilibili/skip/*.kt", "modules/mod/src/main/**/store/*.kt", "modules/mod/src/main/**/manifest/*.kt",
+    "ios/core/src/*Main/**.kt", "ios/app/NeriPlayer/App/*.swift", "ios/app/NeriPlayer/Library/*.swift", "ios/app/NeriPlayer/Support/*.swift",
+    "ios/app/NeriPlayer/Audio/LoudnessMemory.swift", "ios/app/NeriPlayer/Audio/SoundSettings.swift", "ios/app/NeriPlayer/Audio/StreamCache.swift",
+    "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift", "ios/sync/src/*Main/**/store/**.kt", "modules/mod/src/main/**/source/LikeSync.kt",
+]
+frozen = ["modules/database/schemas/**/*.json"]
+# 这些类由 Gson 直接按字段读取：只要有一个字段没有默认值，旧文件里缺的字段就是 null 或 0，写了默认值也没用
+reflected = [
+    "modules/model/**/data/model/SongItem.kt", "modules/model/**/data/model/NeteaseArtistSummary.kt", "modules/model/**/extension/ModSongInfo.kt", "modules/model/**/music/MusicPlatform.kt",
+    "modules/model/**/history/PlayedEntry.kt", "modules/model/**/lyrics/LyricSyncPersistence.kt", "modules/model/**/playback/PersistedPlayerState.kt",
+    "modules/model/**/playlist/*Playlist.kt", "modules/model/**/stats/*.kt", "modules/model/**/traffic/TrafficStatsModels.kt", "modules/model/**/cache/**.kt",
+    "modules/model/**/youtube/music/YouTubeContentLabel.kt", "modules/local/**/playlist/history/LocalPlaylistHistoryModels.kt", "modules/sync/**/remote/WebDavArchiveGcJournal.kt",
+]
+# 这些设置由 SettingsCoder 读取，缺的字段先用默认值补上。它不进到数组里面，所以带预设列表的 SoundSettings.swift 不在这里
+filled = ["ios/app/NeriPlayer/App/*.swift", "ios/app/NeriPlayer/Support/NetworkRoute.swift", "ios/app/NeriPlayer/UI/Lyrics/LyricCardStyle.swift"]
+
+# 新加的删除和覆盖写入要有测试碰到，没有就是红灯。以前只列出来，得有人去读那几行代码
+[rules]
+data-at-risk = "decide"
+
 # 下面的数字只能往严的方向改
 [[ratchet.limits]]
 file = "config/quality/function-length.json"

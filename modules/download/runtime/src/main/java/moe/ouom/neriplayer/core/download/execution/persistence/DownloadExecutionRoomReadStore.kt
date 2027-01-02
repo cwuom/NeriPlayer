@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 import android.content.Context
 import androidx.room.withTransaction
 import moe.ouom.neriplayer.core.download.execution.retry.isRetryDeadlineReady
+import moe.ouom.neriplayer.core.download.resource.AutomaticDownloadSpace
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.DownloadOperationDao
@@ -11,10 +12,8 @@ import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
-import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
-import moe.ouom.neriplayer.data.settings.download.normalized
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import org.json.JSONObject
 
@@ -167,14 +166,7 @@ internal class DownloadExecutionRoomReadStore(
                         } else {
                             false
                         },
-                        downloadAudioQuality = root.optJSONObject("downloadAudioQuality")
-                            ?.let { quality ->
-                                DownloadAudioQualitySelection.normalized(
-                                    neteaseQuality = quality.optString("neteaseQuality"),
-                                    youtubeQuality = quality.optString("youtubeQuality"),
-                                    biliQuality = quality.optString("biliQuality")
-                                )
-                            }
+                        downloadAudioQuality = journalDownloadAudioQuality(root)
                     )
                 }
             }
@@ -451,6 +443,12 @@ internal class DownloadExecutionRoomReadStore(
         )
     }
 
+    /** 还没开始的自动下载 */
+    suspend fun listQueuedAutomaticSongKeys(
+        context: Context,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ): Set<String> = database.downloadOperationDao().findWifiOnlyStableKeys(access.PUMP_OPERATION_STATES).toSet()
+
     /** 给全局下载泵提供有界 keyset 页面，避免 grace 过滤把后续可运行任务饿死 */
     suspend fun listSchedulableForPumpPage(
         context: Context,
@@ -461,9 +459,10 @@ internal class DownloadExecutionRoomReadStore(
     ): DownloadExecutionPumpPage {
         val boundedLimit = limit.coerceIn(1, access.PUMP_QUERY_MAX_ITEMS)
         var blockedByRetry = false
-        // 没有 WIFI 时自动下载的歌曲不参与排队，否则会一直占着队首，挡住用户点的下载
+        // 没有 WIFI 或空间不足时自动下载的歌曲不参与排队，否则会一直占着队首，挡住用户点的下载
         val onWifi = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI
-        var waitsForWifi = false
+        val shortOfSpace = AutomaticDownloadSpace.isShort()
+        var skipsAutomatic = false
         val (headers, decodedRequests, nextRetryAtMs) = database.withTransaction {
             val dao = database.downloadOperationDao()
             var page = dao.findSchedulableForPumpAfterCursorHeaders(
@@ -479,11 +478,11 @@ internal class DownloadExecutionRoomReadStore(
                 .map { header -> header to access.readRequestFromHeader(dao, header) }
             var decoded = decodeReady()
             // 先看这一页有没有自动下载的歌曲，没有就不用为了筛选读完整个队列的载荷
-            waitsForWifi = !onWifi && (
+            skipsAutomatic = (!onWifi || shortOfSpace) && (
                 decoded.any { (_, row) -> row.request?.wifiOnly == true } ||
                     page.getOrNull(decoded.size)?.let { dao.isWifiOnly(it.operationId) } == true
                 )
-            if (waitsForWifi) {
+            if (skipsAutomatic) {
                 page = dao.findSchedulableWithoutWifiAfterCursorHeaders(
                     states = access.PUMP_OPERATION_STATES,
                     afterQueueOrder = afterCursor?.queueOrder,
@@ -533,7 +532,8 @@ internal class DownloadExecutionRoomReadStore(
             requests = requests,
             nextCursor = nextCursor,
             nextRetryAtMs = nextRetryAtMs,
-            waitsForWifi = waitsForWifi
+            waitsForWifi = skipsAutomatic && !onWifi,
+            waitsForSpace = skipsAutomatic && shortOfSpace
         )
     }
 

@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
 import moe.ouom.neriplayer.core.player.audio.focus.SystemMixedPlaybackGuard
+import moe.ouom.neriplayer.core.player.audio.focus.appMixedPlaybackFocus
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackSoundOwner
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackQualityPort
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackSoundPort
@@ -106,6 +107,7 @@ internal class PlayerRuntimeSession(
         AndroidUsbPlaybackNativeRoutePort
     )
         private set
+    val mixedPlaybackFocus = appMixedPlaybackFocus()
     val playbackQualityOwner = PlaybackQualityOwner(ioScope, PlayerManagerPlaybackQualityPort)
     var sleepTimerManager: SleepTimerManager = newSleepTimerManager()
         private set

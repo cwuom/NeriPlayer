@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Engine native tidak tersedia</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Build ini tetap memakai jalur pemutaran sistem asli</string>
     <string name="settings_allow_mixed_playback">Izinkan pemutaran bersamaan</string>
-    <string name="settings_allow_mixed_playback_desc">Tidak mengambil fokus audio agar aplikasi lain bisa memutar</string>
+    <string name="settings_allow_mixed_playback_desc">Musik tetap diputar saat aplikasi lain bersuara</string>
     <string name="settings_preempt_audio_focus">Ambil fokus audio</string>
     <string name="settings_preempt_audio_focus_desc">Tombol headset mengontrol NeriPlayer begitu dibuka, kecuali ada yang lain sedang diputar</string>
     <string name="settings_lyrics_cover_lyric_font_size">Font lirik sampul</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Pratinjau: %1$s</string>
     <string name="settings_auto_download_favorites">Unduh favorit otomatis</string>
     <string name="settings_auto_download_favorites_desc">Unduh favorit yang baru ditambahkan lewat Wi-Fi</string>
+    <string name="download_automatic_paused_space">Dijeda: ruang kosong kurang dari %1$d GB. Unduhan manual tetap berjalan.</string>
     <string name="settings_auto_download_favorites_existing_title">Unduh lagu yang sudah ada</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">%1$d lagu favorit belum diunduh. Unduh juga lewat Wi-Fi?</item>
@@ -349,6 +350,10 @@
     <string name="settings_download_metadata_post_processing_desc">Simpan tag, lirik, dan sampul bersama unduhan</string>
     <string name="settings_standardized_lyric_embedding">Sematkan lirik standar</string>
     <string name="settings_standardized_lyric_embedding_desc">Sematkan lirik LRC polos yang bisa dibaca pemutar lain</string>
+    <string name="settings_download_ask_audio_quality">Tanya kualitas sebelum mengunduh</string>
+    <string name="settings_download_ask_audio_quality_desc">Unduhan otomatis tetap memakai kualitasnya sekarang</string>
+    <string name="download_quality_title">Pilih kualitas unduhan</string>
+    <string name="download_quality_confirm">Unduh</string>
     <string name="settings_download_follow_playback_audio_quality">Ikuti setelan kualitas putar</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Matikan untuk memilih kualitas tiap platform</string>
     <string name="settings_download_netease_audio_quality">Kualitas unduhan NetEase</string>

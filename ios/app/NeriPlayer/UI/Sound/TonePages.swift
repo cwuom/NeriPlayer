@@ -44,8 +44,10 @@ struct SpacePage: View {
         @Bindable var sound = app.sound
         let shape = sound.shape
         Form {
-            Section { Toggle("启用空间效果", isOn: $sound.shape.spaceEnabled) } footer: { SectionSwitchNote() }
-            SoundSection(isOn: shape.spaceEnabled) {
+            Section { Toggle("启用空间效果", isOn: $sound.shape.spaceEnabled) } footer: {
+                if isReplaced { Text("空间音频播放时暂停使用") } else { SectionSwitchNote() }
+            }
+            SoundSection(isOn: shape.spaceEnabled && !isReplaced) {
                 Section {
                     SoundSlider(title: "立体声宽度", note: "100% 是原来的宽度，0% 是单声道", value: $sound.shape.stereoWidth, range: 0...2, standard: 1)
                     SoundSlider(title: "3D 环绕", note: "让声音延伸到头部以外，更有包围感", value: $sound.shape.surround)
@@ -64,6 +66,10 @@ struct SpacePage: View {
                         title: "低频居中", note: "把这个频率以下的低音合到中间，低音更集中有力",
                         value: .init(get: { sound.shape.monoBassHz }, set: { sound.shape.monoBassHz = $0 < 40 ? 0 : $0 }), range: 0...250, step: 10
                     ) { $0 < 40 ? String(localized: "已关闭") : SoundFormat.frequency($0) }
+                }
+            }
+            SoundSection(isOn: shape.spaceEnabled) {
+                Section {
                     Toggle("单声道", isOn: $sound.shape.mono)
                     Toggle("左右声道互换", isOn: $sound.shape.swapChannels)
                 } footer: { Text("只戴一只耳机时可以打开单声道，两边的声音都听得到。") }
@@ -73,6 +79,9 @@ struct SpacePage: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(Motion.gentle, value: shape.reverb > 0)
     }
+
+    /// 单声道和左右互换优先于空间音频，一直能用
+    private var isReplaced: Bool { app.settings.preparing.spreadsSound && app.spatial.isPlayable && !app.sound.remixesChannels }
 }
 
 struct DynamicsPage: View {

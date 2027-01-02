@@ -120,6 +120,13 @@ internal class CompletePlaybackCache(
         }
     }
 
+    /** 整首缓存在本机、确定是这首歌自己平台那份录音的缓存键，不管哪种音质；只查看，不影响播放 */
+    suspend fun ownRecordingKey(song: SongItem): String? {
+        val primary = playbackMediaItems.computeCacheKey(song)
+        val keys = listOf(primary) + playbackMediaItems.reusableCacheKeys(song, primary, lowerToo = true)
+        return firstOwnRecording(song, keys) { false }?.first
+    }
+
     /** 早期版本可能把换源得到的音频也记在这些键下，那不是同一份录音 */
     private suspend fun firstOwnRecording(
         song: SongItem,

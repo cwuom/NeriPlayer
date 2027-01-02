@@ -295,7 +295,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native 引擎不可用</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">当前构建将保留原有系统播放链路</string>
     <string name="settings_allow_mixed_playback">允许与其他应用同时播放</string>
-    <string name="settings_allow_mixed_playback_desc">不占用音频焦点，允许与其他应用同时播放</string>
+    <string name="settings_allow_mixed_playback_desc">其他应用出声时，音乐不会暂停</string>
     <string name="settings_preempt_audio_focus">预抢占音频焦点</string>
     <string name="settings_preempt_audio_focus_desc">打开主界面且本应用未播放时，仅在没有其他音频播放的情况下提前占用焦点，让耳机线控更容易唤起本应用</string>
     <string name="settings_lyrics_cover_lyric_font_size">封面页歌词字体</string>
@@ -340,6 +340,7 @@
     <string name="settings_download_file_name_format_preview">预览：%1$s</string>
     <string name="settings_auto_download_favorites">自动下载喜欢的音乐</string>
     <string name="settings_auto_download_favorites_desc">新加入「我喜欢的音乐」的歌曲会在 WIFI 下自动下载</string>
+    <string name="download_automatic_paused_space">剩余空间不足 %1$d GB，自动下载已暂停。手动下载不受影响</string>
     <string name="settings_auto_download_favorites_existing_title">下载已有的歌曲</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">「我喜欢的音乐」里还有 %1$d 首歌曲没有下载，要在 WIFI 下一起下载吗？</item>
@@ -350,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">写入标签、歌词和封面；关闭后仍可管理</string>
     <string name="settings_standardized_lyric_embedding">标准化歌词嵌入</string>
     <string name="settings_standardized_lyric_embedding_desc">开启后写入音频标签的歌词会转成通用 LRC，应用内部分场景保留逐字体验</string>
+    <string name="settings_download_ask_audio_quality">下载前询问音质</string>
+    <string name="settings_download_ask_audio_quality_desc">有音质可选时先问再下载；自动下载的歌曲仍按原来的设置</string>
+    <string name="download_quality_title">选择下载音质</string>
+    <string name="download_quality_confirm">下载</string>
     <string name="settings_download_follow_playback_audio_quality">遵循播放音质设置</string>
     <string name="settings_download_follow_playback_audio_quality_desc">开启后下载使用播放音质；关闭后可分别设置各平台下载音质</string>
     <string name="settings_download_netease_audio_quality">网易云下载音质</string>

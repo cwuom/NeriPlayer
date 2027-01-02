@@ -15,16 +15,18 @@ import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
 import moe.ouom.neriplayer.data.model.extension.ModUrlReason
 import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 
-/** [use] 说明用户在哪里给模组选的音质，没有单独选过时用 [quality] */
+/** [use] 说明用户在哪里给模组选的音质，没有单独选过时用 [quality]。[chosen] 是下载前挑好的那一档，有就只听它的 */
 internal suspend fun resolveModSong(
     song: SongItem,
     quality: String,
     use: ModQualityUse = ModQualityUse.Download,
     rejected: ModRejectedUrl? = null,
-    mods: ModAudioProvider? = DownloadHosts.sources.modAudio
+    mods: ModAudioProvider? = DownloadHosts.sources.modAudio,
+    chosen: String? = null
 ): ResolvedDownloadSource = try {
     val provider = mods ?: throw ModUnavailableException()
-    provider.resolve(song, provider.qualityFor(song, quality, use), ModUrlRequest(ModUrlReason.Download, rejected)).toDownloadSource()
+    val level = chosen ?: provider.qualityFor(song, quality, use)
+    provider.resolve(song, level, ModUrlRequest(ModUrlReason.Download, rejected)).toDownloadSource()
 } catch (error: ModUnavailableException) {
     // 模组不在时重试没有意义，直接告诉用户来源不可用
     throw DownloadSourceUnavailableException(error.message.orEmpty())

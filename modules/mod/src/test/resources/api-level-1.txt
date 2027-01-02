@@ -3,6 +3,7 @@ neri.api
 neri.app
 neri.app.version
 neri.app.language
+neri.app.startedAt
 neri.mod
 neri.mod.id
 neri.mod.name
@@ -193,6 +194,7 @@ feature network.changed
 feature power.changed
 feature app.visible
 feature app.theme
+feature app.started
 feature playback.resolve
 feature lyrics.load
 feature search.results

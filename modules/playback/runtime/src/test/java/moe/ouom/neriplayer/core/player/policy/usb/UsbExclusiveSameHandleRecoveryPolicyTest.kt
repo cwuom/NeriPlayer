@@ -63,6 +63,21 @@ class UsbExclusiveSameHandleRecoveryPolicyTest {
     }
 
     @Test
+    fun `asynchronous endpoint without feedback needs a fresh open after a stall`() {
+        val decision = UsbExclusiveSameHandleRecoveryPolicy().evaluate(
+            handle = 3L,
+            metrics = stalledNoFeedbackReport(
+                syncType = "asynchronous",
+                errorCode = "TransferCompletionStalled"
+            ).usbRuntimeMetrics(),
+            nowMs = 1_000L
+        )
+
+        assertFalse(decision.shouldAttempt)
+        assertEquals("no_feedback_endpoint_requires_fresh_open", decision.reason)
+    }
+
+    @Test
     fun `device detach and io failures never reuse handle`() {
         val policy = UsbExclusiveSameHandleRecoveryPolicy()
         val detached = stalledNoFeedbackReport(

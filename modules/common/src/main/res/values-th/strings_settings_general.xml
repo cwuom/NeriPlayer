@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">เอนจิน Native ใช้ไม่ได้</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">บิลด์นี้ใช้เส้นทางการเล่นของระบบตามเดิม</string>
     <string name="settings_allow_mixed_playback">อนุญาตให้เล่นเสียงร่วมกัน</string>
-    <string name="settings_allow_mixed_playback_desc">ไม่ยึดโฟกัสเสียง เพื่อให้แอปอื่นเล่นได้</string>
+    <string name="settings_allow_mixed_playback_desc">เพลงเล่นต่อแม้แอปอื่นมีเสียง</string>
     <string name="settings_preempt_audio_focus">ยึดโฟกัสเสียง</string>
     <string name="settings_preempt_audio_focus_desc">ปุ่มหูฟังควบคุม NeriPlayer ทันทีที่เปิดแอป เว้นแต่มีเสียงอื่นเล่นอยู่</string>
     <string name="settings_lyrics_cover_lyric_font_size">ตัวอักษรเนื้อเพลงหน้าปก</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">ตัวอย่าง: %1$s</string>
     <string name="settings_auto_download_favorites">ดาวน์โหลดเพลงโปรดอัตโนมัติ</string>
     <string name="settings_auto_download_favorites_desc">ดาวน์โหลดเพลงโปรดที่เพิ่มใหม่ผ่าน Wi-Fi</string>
+    <string name="download_automatic_paused_space">หยุดชั่วคราว: พื้นที่ว่างน้อยกว่า %1$d GB การดาวน์โหลดด้วยตนเองยังทำงานตามปกติ</string>
     <string name="settings_auto_download_favorites_existing_title">ดาวน์โหลดเพลงที่มีอยู่</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">ยังมีเพลงโปรด %1$d เพลงที่ยังไม่ได้ดาวน์โหลด ดาวน์โหลดผ่าน Wi-Fi ด้วยหรือไม่</item>
@@ -349,6 +350,10 @@
     <string name="settings_download_metadata_post_processing_desc">บันทึกแท็ก เนื้อเพลง และปกพร้อมการดาวน์โหลด</string>
     <string name="settings_standardized_lyric_embedding">ฝังเนื้อเพลงแบบมาตรฐาน</string>
     <string name="settings_standardized_lyric_embedding_desc">ฝังเนื้อเพลง LRC ธรรมดาที่เครื่องเล่นอื่นอ่านได้</string>
+    <string name="settings_download_ask_audio_quality">ถามคุณภาพก่อนดาวน์โหลด</string>
+    <string name="settings_download_ask_audio_quality_desc">การดาวน์โหลดอัตโนมัติจะใช้คุณภาพเดิม</string>
+    <string name="download_quality_title">เลือกคุณภาพการดาวน์โหลด</string>
+    <string name="download_quality_confirm">ดาวน์โหลด</string>
     <string name="settings_download_follow_playback_audio_quality">ใช้การตั้งค่าคุณภาพการเล่น</string>
     <string name="settings_download_follow_playback_audio_quality_desc">ปิดเพื่อเลือกคุณภาพของแต่ละแพลตฟอร์ม</string>
     <string name="settings_download_netease_audio_quality">คุณภาพดาวน์โหลด NetEase</string>

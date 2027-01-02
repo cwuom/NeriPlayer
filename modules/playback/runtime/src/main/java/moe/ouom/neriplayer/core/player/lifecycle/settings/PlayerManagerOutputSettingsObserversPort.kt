@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 
 internal object PlayerManagerOutputSettingsObserversPort : OutputSettingsObserversPort {
@@ -20,4 +21,8 @@ internal object PlayerManagerOutputSettingsObserversPort : OutputSettingsObserve
         PlayerManager.applyAudioFocusPolicy()
 
     override fun applyCompatiblePlayback() = PlayerManager.applyCompatiblePlayback()
+    override fun applySpatialAudio() {
+        SpatialAudio.onSwitched()
+        PlayerManager.updateAudioOffloadPreferences("spatial_audio")
+    }
 }

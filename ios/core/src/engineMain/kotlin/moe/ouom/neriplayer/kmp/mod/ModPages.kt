@@ -131,7 +131,7 @@ internal fun InstalledMod.info(): ModInfo = manifest.info(
     isBundled = bundled, isEdited = edited, isRunning = running, haltReason = if (halt == null) null else haltMessage,
     updateNotice = updateNotice?.log, updateLink = updateNotice?.url, hosts = manifest.networkHosts + serverHosts, login = login(),
     asksScriptsFirst = lxMode == LxMode.Always, muted = muted.mapNotNull { ModWish.find(manifest, it) }.map(::mutedWish),
-    pages = ModBars.pages(this).map { ModPageEntry(ModPageLink(id, ModPageTarget(it.id)), it.title, it.description, it.icon?.shapes().orEmpty()) },
+    pages = ModBars.listedPages(this).map { ModPageEntry(ModPageLink(id, ModPageTarget(it.id)), it.title, it.description, it.icon?.shapes().orEmpty()) },
     syncs = syncChoices(), fileCount = files.size, sizeBytes = sizeBytes
 )
 

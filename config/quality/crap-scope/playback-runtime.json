@@ -1,6 +1,16 @@
 {
   "source_patterns": [
+    "moe/ouom/neriplayer/core/player/prepare/AutoPrepareLog.kt",
+    "moe/ouom/neriplayer/core/player/prepare/AutoPrepareRunner.kt",
+    "moe/ouom/neriplayer/core/player/prepare/PrepareModels.kt",
+    "moe/ouom/neriplayer/core/player/prepare/PrepareQueue.kt",
+    "moe/ouom/neriplayer/core/player/prepare/PrepareQueueFiles.kt",
+    "moe/ouom/neriplayer/core/player/prepare/PrepareRunner.kt",
     "moe/ouom/neriplayer/core/player/prefetch/YouTubeWarmupTargets.kt",
+    "moe/ouom/neriplayer/core/player/spatial/SpatialMapStore.kt",
+    "moe/ouom/neriplayer/core/player/spatial/SpatialPlayback.kt",
+    "moe/ouom/neriplayer/core/player/spatial/probe/ProbedRenderer.kt",
+    "moe/ouom/neriplayer/core/player/spatial/probe/SpatialSpeedTest.kt",
     "moe/ouom/neriplayer/core/player/presentation/command/LocalRoomControlPresentation.kt",
     "moe/ouom/neriplayer/core/player/session/PlayerQueueSessionBindings.kt",
     "moe/ouom/neriplayer/core/player/persistence/PlaybackStatePersistenceSnapshot.kt",

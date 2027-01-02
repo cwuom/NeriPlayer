@@ -73,6 +73,9 @@ object ModBars {
     fun pages(mod: InstalledMod): List<ModPageSpec> =
         if (mod.running && mod.isGranted(ModPermission.Page)) mod.contributions.pages else emptyList()
 
+    /** 模组详情里列出来的页面，标了隐藏的不在里面 */
+    fun listedPages(mod: InstalledMod): List<ModPageSpec> = pages(mod).filterNot(ModPageSpec::hidden)
+
     /** 写了却没有这一页的入口，它们不会出现。写进模组的日志，不然作者只能猜 */
     internal fun problems(declared: ModContributions): List<String> {
         val pages = declared.pages.mapTo(HashSet(), ModPageSpec::id)
