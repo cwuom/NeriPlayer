@@ -28,6 +28,8 @@ import moe.ouom.neriplayer.lyrics.parser.calculateLineProgress
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import moe.ouom.neriplayer.ui.theme.LocalAppCustomFont
+import moe.ouom.neriplayer.ui.theme.inAppFont
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -335,11 +337,25 @@ private fun measureLyricInkMetrics(
     )
 }
 
-private fun resolveLyricFontTypeface(fontWeight: FontWeight): Typeface {
+private val DefaultLyricMediumTypeface: Typeface by lazy {
+    Typeface.create("sans-serif-medium", Typeface.NORMAL)
+}
+
+private val DefaultLyricNormalTypeface: Typeface by lazy {
+    Typeface.create("sans-serif", Typeface.NORMAL)
+}
+
+private fun resolveLyricFontTypeface(
+    fontWeight: FontWeight,
+    customTypeface: Typeface? = null
+): Typeface {
+    if (customTypeface != null) {
+        return customTypeface
+    }
     return if (fontWeight >= FontWeight.Medium) {
-        Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        DefaultLyricMediumTypeface
     } else {
-        Typeface.create("sans-serif", Typeface.NORMAL)
+        DefaultLyricNormalTypeface
     }
 }
 
@@ -432,23 +448,28 @@ private fun LyricTranslationText(
     isLyricsPage: Boolean
 ) {
     val density = LocalDensity.current
+    val customFont = LocalAppCustomFont.current
+    val lyricTypeface = customFont.mediumTypeface
+    val translationTypeface = customFont.normalTypeface
     val translationGap = remember(
         lyricText,
         text,
         lyricFontSize,
         fontSize,
         isLyricsPage,
-        density.fontScale
+        density.fontScale,
+        lyricTypeface,
+        translationTypeface
     ) {
         val lyricMetrics = measureLyricInkMetrics(
             text = lyricText,
             fontSize = lyricFontSize,
-            typeface = resolveLyricFontTypeface(FontWeight.Medium)
+            typeface = resolveLyricFontTypeface(FontWeight.Medium, lyricTypeface)
         )
         val translationMetrics = measureLyricInkMetrics(
             text = text,
             fontSize = fontSize,
-            typeface = resolveLyricFontTypeface(FontWeight.Normal)
+            typeface = resolveLyricFontTypeface(FontWeight.Normal, translationTypeface)
         )
         resolveLyricTranslationGap(
             lyricFontSize = lyricFontSize,
@@ -478,7 +499,7 @@ private fun LyricTranslationText(
                         LYRIC_TRANSLATION_LINE_HEIGHT_MULTIPLIER, LocalLyricLineSpacingScale.current
                     )
                 )
-            ),
+            ).inAppFont(),
             maxLines = Int.MAX_VALUE,
             softWrap = true
         )
@@ -729,7 +750,7 @@ fun SyncedLyricsActiveLine(
         lineHeight = resolveLyricLineHeight(
             fontSize, spacedLyricLineHeight(LYRIC_LINE_HEIGHT_MULTIPLIER, LocalLyricLineSpacingScale.current)
         )
-    )
+    ).inAppFont()
 
     val effectiveFadeWidth = if (line.words.isNullOrEmpty()) fadeWidth else 0.dp
     val revealHorizontalPadding = resolveActiveLyricRevealHorizontalPadding()

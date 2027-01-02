@@ -27,6 +27,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,15 +57,23 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.song.songTitleText
+import moe.ouom.neriplayer.ui.theme.inAppFont
 
-/** 电视上最小也要 14sp，正文 16sp 起 */
+/** 电视上最小也要 14sp，正文 16sp 起；用户选了自定义字体时一起换 */
 internal object BigText {
-    val hero = TextStyle(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold)
-    val page = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold)
-    val section = TextStyle(fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
-    val title = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
-    val body = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
-    val label = TextStyle(fontSize = 14.sp, lineHeight = 19.sp)
+    private val Hero = TextStyle(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold)
+    private val Page = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold)
+    private val Section = TextStyle(fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold)
+    private val Title = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
+    private val Body = TextStyle(fontSize = 16.sp, lineHeight = 22.sp)
+    private val Label = TextStyle(fontSize = 14.sp, lineHeight = 19.sp)
+
+    val hero: TextStyle @Composable @ReadOnlyComposable get() = Hero.inAppFont()
+    val page: TextStyle @Composable @ReadOnlyComposable get() = Page.inAppFont()
+    val section: TextStyle @Composable @ReadOnlyComposable get() = Section.inAppFont()
+    val title: TextStyle @Composable @ReadOnlyComposable get() = Title.inAppFont()
+    val body: TextStyle @Composable @ReadOnlyComposable get() = Body.inAppFont()
+    val label: TextStyle @Composable @ReadOnlyComposable get() = Label.inAppFont()
 }
 
 @Composable

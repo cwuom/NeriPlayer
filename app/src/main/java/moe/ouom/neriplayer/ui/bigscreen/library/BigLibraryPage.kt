@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -28,14 +29,17 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -50,6 +54,7 @@ import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.PlacedButton
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
+import moe.ouom.neriplayer.ui.bigscreen.component.BigArrivals
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigCoverCard
 import moe.ouom.neriplayer.ui.bigscreen.component.BigLoading
@@ -164,15 +169,23 @@ internal fun BigLibraryPage() {
 }
 
 @Composable
-private fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: Dp) {
+internal fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: Dp) {
     if (content.items.isEmpty()) return BigLibraryEmpty(content)
     val state = rememberLazyGridState()
     val count = content.items.size
+    val shown by rememberUpdatedState(content.items)
     val paging = rememberBigPaging(tabKey, count, content.more, state::nearEnd)
+    SideEffect {
+        paging.arrivals = BigArrivals(
+            keys = { shown.map { it.collection.key } },
+            topRow = { state.layoutInfo.visibleItemsInfo.let { all -> all.takeWhile { it.row == all.first().row }.map { it.key } } },
+            scrollTo = { state.scrollToItem(it) }
+        )
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(BigMetrics.cardWidth - 16.dp),
         state = state,
-        modifier = Modifier.fillMaxSize().focusRestorer(),
+        modifier = Modifier.fillMaxSize().stayAtTop(state, content.items.first().collection.key).focusRestorer(),
         contentPadding = PaddingValues(start = start - 6.dp, end = BigMetrics.edge, top = BigMetrics.top, bottom = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -180,10 +193,27 @@ private fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: Dp
         itemsIndexed(content.items, key = { _, item -> item.collection.key }) { index, item ->
             BigLibraryCard(item, focusKey = "$tabKey/${item.collection.key}", modifier = with(paging) { Modifier.fillMaxWidth().landing(index) })
         }
-        if (paging.stalled && content.more.available) item(key = "retry_more", span = { GridItemSpan(maxLineSpan) }) {
+        if (paging.showsButton(content.more)) item(key = "retry_more", span = { GridItemSpan(maxLineSpan) }) {
             BigRetryMore(paging, count, content.more)
         }
     }
+}
+
+/**
+ * 停在最上面时，晚到的内容排到了前面也要看得到，不然会跟着原来的第一项往下跑，新来的全在屏幕外
+ *
+ * 焦点已经走进来的不动，正要按的那一格不能从眼前移走
+ */
+@Composable
+private fun Modifier.stayAtTop(state: LazyGridState, firstKey: String): Modifier {
+    val drawn = remember(state) { arrayOf(firstKey) }
+    val focused = remember(state) { booleanArrayOf(false) }
+    SideEffect {
+        if (drawn[0] == firstKey) return@SideEffect
+        drawn[0] = firstKey
+        if (!focused[0] && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0)
+    }
+    return onFocusChanged { focused[0] = it.hasFocus }
 }
 
 /** 本地歌单和专辑的封面要从里面的歌去找，别的直接用平台给的 */

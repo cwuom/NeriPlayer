@@ -36,7 +36,8 @@ private val PageSearchAliases = mapOf(
     ),
     SettingsPage.Theme to listOf(
         "theme", "dark", "light", "color", "palette", "zhuti", "yanse",
-        "background", "wallpaper", "image", "beijing", "bizhi"
+        "background", "wallpaper", "image", "beijing", "bizhi",
+        "font", "ttf", "otf", "typeface", "ziti", "字体"
     ),
     SettingsPage.Accounts to listOf(
         "account",
@@ -292,6 +293,10 @@ private val SettingSearchAliases = mapOf(
     "lyrics_page_lyric_font_scale" to listOf("lyrics page font", "full screen lyric", "geciye"),
     "lyrics_page_translation_font_scale" to listOf("lyrics page translation", "translation", "fanyi"),
     "ui_density_scale" to listOf("dpi", "scale", "zoom", "suofang"),
+    "custom_font_path" to listOf(
+        "font", "custom font", "app font", "ttf", "otf", "typeface",
+        "ziti", "zidingyi ziti", "字体", "自定义字体", "应用字体", "外部字体"
+    ),
     "background_image_uri" to listOf("wallpaper", "custom background", "beijingtu"),
     "background_image_blur" to listOf("wallpaper blur", "mohu", "gaosi"),
     "background_image_alpha" to listOf("opacity", "transparent", "touming"),

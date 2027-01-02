@@ -3,11 +3,14 @@ package moe.ouom.neriplayer.ui.bigscreen.library
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
+import moe.ouom.neriplayer.ui.bigscreen.component.BigMore
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreSection
+import moe.ouom.neriplayer.ui.viewmodel.server.ServerPlaylistSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,5 +57,52 @@ class BigServerPagingTest {
         assertTrue(servers.next().available)
         assertFalse(servers.next(offline = true).available)
         assertFalse(listOf(server("a", hasMore = false)).next().available)
+    }
+
+    private fun playlists(loading: Boolean = false, failed: Boolean = false) = listOf(
+        ServerPlaylistSection(
+            SubsonicProfile("a", "a", "https://a.example.com", "neri"), loading = loading,
+            error = if (failed) CoreCommonR.string.server_error_load_accounts else null
+        )
+    )
+
+    private var playlistRetries = 0
+
+    private fun BigMore.with(playlists: List<ServerPlaylistSection>, offline: Boolean = false) = withPlaylists(playlists, offline) { playlistRetries++ }
+
+    @Test
+    fun `missing playlists wait until the albums are all there`() {
+        val more = listOf(server("a", hasMore = true)).next()
+        assertSame(more, more.with(playlists(failed = true)))
+
+        val end = listOf(server("a", hasMore = false)).next().with(playlists(failed = true))
+        assertTrue(end.available)
+        assertNotNull(end.error)
+        end.load()
+        assertEquals(1, playlistRetries)
+        assertTrue("no album is asked again", asked.isEmpty() && retried.isEmpty())
+    }
+
+    @Test
+    fun `one press gets missing playlists and albums together`() {
+        val more = listOf(server("a", hasMore = false, failed = true)).next().with(playlists(failed = true))
+        more.load()
+        assertEquals(listOf("a"), retried)
+        assertEquals(1, playlistRetries)
+    }
+
+    @Test
+    fun `the last row stays while the playlists are asked again`() {
+        val more = listOf(server("a", hasMore = false)).next().with(playlists(loading = true))
+        assertTrue(more.available)
+        assertTrue(more.loading)
+        assertNull(more.error)
+    }
+
+    @Test
+    fun `playlists that arrived or cannot be asked leave the albums alone`() {
+        val more = listOf(server("a", hasMore = false)).next()
+        assertSame(more, more.with(playlists()))
+        assertSame(more, more.with(playlists(failed = true), offline = true))
     }
 }

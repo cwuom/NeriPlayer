@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +49,14 @@ import moe.ouom.neriplayer.ui.car.CarTransport
 import moe.ouom.neriplayer.ui.car.carPlayerWidth
 import moe.ouom.neriplayer.ui.car.playFirst
 import moe.ouom.neriplayer.ui.component.common.CoverSwap
+import moe.ouom.neriplayer.ui.theme.inAppFont
 
 /** 驾驶时的按钮再大一档，余光扫一眼就能按准 */
 internal val CarDriveButtons = CarButtonSizes(play = 104.dp, skip = 80.dp, side = 72.dp)
 
 /** 驾驶时要看清的字，歌名、歌单名和提示都用它 */
-internal val CarDriveTitle = TextStyle(fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
+internal val CarDriveTitle: TextStyle @Composable @ReadOnlyComposable get() = DriveTitle.inAppFont()
+private val DriveTitle = TextStyle(fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
 
 private const val PaneShare = 0.46f
 private val PaneMaxWidth = 420.dp

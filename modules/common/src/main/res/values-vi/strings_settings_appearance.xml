@@ -87,4 +87,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">Bật nền chuyển động ở Đang phát</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Hãy tắt làm mờ ảnh bìa trước</string>
     <string name="settings_nowplaying_dynamic_background_required">Hãy bật nền động của Đang phát trước</string>
+    <string name="settings_custom_font">Phông chữ tùy chỉnh của ứng dụng</string>
+    <string name="settings_custom_font_desc">Chọn tệp phông chữ TTF hoặc OTF trên thiết bị để hiển thị trong ứng dụng</string>
+    <string name="settings_custom_font_default">Mặc định hệ thống</string>
+    <string name="settings_custom_font_importing">Đang nhập phông chữ…</string>
+    <string name="settings_custom_font_reset">Khôi phục phông chữ hệ thống</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · Âm nhạc và con chữ theo phong cách của bạn</string>
+    <string name="settings_custom_font_applied">Đã áp dụng phông chữ: %1$s</string>
+    <string name="settings_custom_font_reset_done">Đã khôi phục phông chữ mặc định hệ thống</string>
+    <string name="settings_custom_font_error_format">Chỉ hỗ trợ tệp phông chữ TTF và OTF</string>
+    <string name="settings_custom_font_error_too_large">Tệp phông chữ quá lớn (tối đa 50 MB)</string>
+    <string name="settings_custom_font_error_invalid">Tệp phông chữ không hợp lệ hoặc bị hỏng</string>
+    <string name="settings_custom_font_error_io">Không thể đọc tệp phông chữ. Vui lòng thử lại.</string>
 </resources>

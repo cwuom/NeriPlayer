@@ -443,7 +443,9 @@ internal fun Preferences.toThemePreferenceSnapshot() = ThemePreferenceSnapshot(
     dynamicColor = this[SettingsKeys.DYNAMIC_COLOR] ?: true,
     forceDark = this[SettingsKeys.FORCE_DARK] ?: false,
     followSystemDark = this[SettingsKeys.FOLLOW_SYSTEM_DARK] ?: true,
-    uiStyle = UiStyle.fromStorage(this[SettingsKeys.UI_STYLE])
+    uiStyle = UiStyle.fromStorage(this[SettingsKeys.UI_STYLE]),
+    customFontPath = this[SettingsKeys.CUSTOM_FONT_PATH]?.takeIf { it.isNotBlank() },
+    customFontName = this[SettingsKeys.CUSTOM_FONT_NAME]?.takeIf { it.isNotBlank() }
 )
 
 private val AppConfigBackupSections.touchesSyncTargets: Boolean

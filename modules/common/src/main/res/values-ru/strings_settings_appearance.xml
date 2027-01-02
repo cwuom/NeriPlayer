@@ -87,4 +87,16 @@
     <string name="settings_nowplaying_dynamic_background_desc">Анимированный фон на экране плеера</string>
     <string name="settings_nowplaying_disable_cover_blur_required">Сначала выключите размытие обложки</string>
     <string name="settings_nowplaying_dynamic_background_required">Сначала включите динамический фон</string>
+    <string name="settings_custom_font">Пользовательский шрифт приложения</string>
+    <string name="settings_custom_font_desc">Выберите локальный файл шрифта TTF или OTF для интерфейса приложения</string>
+    <string name="settings_custom_font_default">Системный по умолчанию</string>
+    <string name="settings_custom_font_importing">Импорт шрифта…</string>
+    <string name="settings_custom_font_reset">Сбросить на системный шрифт</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · Съешь же ещё этих мягких французских булок, да выпей чаю</string>
+    <string name="settings_custom_font_applied">Применён шрифт: %1$s</string>
+    <string name="settings_custom_font_reset_done">Системный шрифт восстановлен</string>
+    <string name="settings_custom_font_error_format">Поддерживаются только файлы шрифтов TTF и OTF</string>
+    <string name="settings_custom_font_error_too_large">Файл шрифта слишком большой (макс. 50 МБ)</string>
+    <string name="settings_custom_font_error_invalid">Файл шрифта повреждён или не поддерживается</string>
+    <string name="settings_custom_font_error_io">Не удалось прочитать файл шрифта. Попробуйте снова.</string>
 </resources>
