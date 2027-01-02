@@ -70,6 +70,7 @@ class LastPlayedSongTest {
     private var last by mutableStateOf<LastPlayedSong?>(null)
     private var list by mutableStateOf(LazyListState())
     private var searching by mutableStateOf(false)
+    private var locating by mutableStateOf(false)
     private var refreshing by mutableStateOf(false)
     private var visit by mutableIntStateOf(1)
     private var open by mutableStateOf(true)
@@ -88,7 +89,7 @@ class LastPlayedSongTest {
             if (open) pages.SaveableStateProvider("page") {
                 AutoScrollToLastPlayedOnce(
                     list, lastPlayed(), shown, itemsBefore = 1, scrollKey = "page $visit",
-                    searching = searching, refreshing = refreshing, currentSong = current
+                    searching = searching, locating = locating, refreshing = refreshing, currentSong = current
                 )
                 LazyColumn(Modifier.testTag("list").fillMaxWidth().height(500.dp), list, contentPadding = PaddingValues(bottom = 100.dp)) {
                     item { Box(Modifier.height(50.dp)) }
@@ -323,6 +324,20 @@ class LastPlayedSongTest {
         assertEquals(0, firstShown())
         searching = false
         assertEquals("nor after the search is cleared", 0, firstShown())
+    }
+
+    /** 转屏以后要找的歌已经取走了，也不能再跳到上次放的那首 */
+    @Test
+    fun `a page opened to find another song leaves the place to it`() {
+        val restoration = StateRestorationTester(rule)
+        locating = true
+        last = played(30)
+        page(restoration)
+        assertEquals(0, firstShown())
+
+        rule.runOnIdle { locating = false }
+        restoration.emulateSavedInstanceStateRestore()
+        assertEquals(0, firstShown())
     }
 
     @Test

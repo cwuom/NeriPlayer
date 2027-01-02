@@ -8,13 +8,20 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityQuestions
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityRequest
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
@@ -246,10 +253,21 @@ internal fun rememberTrafficRiskDownloadRequestState(): MutableState<TrafficRisk
     }
     LaunchedEffect(Unit) {
         GlobalDownloadManager.trafficRiskDownloadRequests.collect { request ->
+            // 上一个还没回答就先等着。直接换掉的话，前一次下载会悄悄没了
+            snapshotFlow { pendingTrafficRiskDownloadRequest.value }.first { it == null }
             pendingTrafficRiskDownloadRequest.value = request
         }
     }
     return pendingTrafficRiskDownloadRequest
+}
+
+/** 等用户选音质的下载，一个一个来 */
+@Composable
+internal fun rememberDownloadQualityRequest(repo: SettingsRepository): DownloadQualityRequest? {
+    LaunchedEffect(repo) {
+        DownloadQualityQuestions.followSetting(repo.settingFlow(AutoSettingsSchema.download.downloadAskAudioQuality))
+    }
+    return DownloadQualityQuestions.requests.collectAsStateWithLifecycle().value.firstOrNull()
 }
 
 /** 拖动透明度滑块时先用预览值，写入落盘前不回跳 */

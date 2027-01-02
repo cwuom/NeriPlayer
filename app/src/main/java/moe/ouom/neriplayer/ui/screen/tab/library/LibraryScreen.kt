@@ -124,6 +124,9 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.screen.mod.place.ModCardColumn
 import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabStates
+import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LocalLyricPlaceOpener
+import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LyricPlacePages
+import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.rememberLyricPlaceOpener
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
 internal const val NETEASE_CATEGORY_ALBUM = 1
@@ -395,7 +398,11 @@ fun LibraryScreen(
 
     LibraryPagerTabSync(pagerState, tabOrder, initialTab, onTabChange)
 
-    CompositionLocalProvider(LocalLibraryPullGate provides pullGate) {
+    val lyricPlaces = rememberLyricPlaceOpener(
+        localPlaylists,
+        LyricPlacePages(onLocalPlaylistClick, onNeteasePlaylistClick, onNeteaseAlbumClick, onYouTubeMusicPlaylistClick, onBiliPlaylistClick)
+    )
+    CompositionLocalProvider(LocalLibraryPullGate provides pullGate, LocalLyricPlaceOpener provides lyricPlaces) {
     Column(
         Modifier
             .fillMaxSize()

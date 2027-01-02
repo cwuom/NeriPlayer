@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.queue.heartbeat
 
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.heartbeat.dislikeSongKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -21,6 +22,24 @@ class DislikeMatchPolicyTest {
         val song = song(id = 1L, name = "夜空中最亮的星", artist = "逃跑计划")
         val entry = rule(identityKeyOf(song), DislikeTarget.SONG)
 
+        assertSame(entry, matchBlockingEntry(listOf(entry), song, nowMs = 0L))
+    }
+
+    @Test
+    fun `a song marked by an older version is still skipped`() {
+        val entry = rule("39175763|netease|", DislikeTarget.SONG)
+        val fromPlaylist = song(id = 39175763L, name = "海鸥", artist = "逃跑计划").copy(channelId = "netease")
+        val fromStats = fromPlaylist.copy(sourceStableKey = "39175763|netease|")
+
+        assertSame(entry, matchBlockingEntry(listOf(entry), fromPlaylist, nowMs = 0L))
+        assertSame(entry, matchBlockingEntry(listOf(entry), fromStats, nowMs = 0L))
+        assertNull(matchBlockingEntry(listOf(entry), fromPlaylist.copy(id = 1L), nowMs = 0L))
+    }
+
+    @Test
+    fun `a song marked by its name is found when the name is a number`() {
+        val song = song(id = -5L, name = "123", artist = "A|B")
+        val entry = rule(HeartbeatSongIdentity.identityKey(song), DislikeTarget.SONG)
         assertSame(entry, matchBlockingEntry(listOf(entry), song, nowMs = 0L))
     }
 
@@ -203,7 +222,7 @@ class DislikeMatchPolicyTest {
 
     /** 测试替身：只承载判定需要的字段，与运行时的映射结构等价。 */
     private data class TestRule(
-        override val key: String,
+        override val keys: Set<String>,
         override val target: DislikeTarget,
         override val suppressCount: Int? = null,
         override val suppressUsed: Int = 0,
@@ -219,7 +238,10 @@ class DislikeMatchPolicyTest {
         suppressUsed: Int = 0,
         blockUntilMs: Long? = null,
         permanent: Boolean = false,
-    ) = TestRule(key, target, suppressCount, suppressUsed, blockUntilMs, permanent)
+    ) = TestRule(
+        if (target == DislikeTarget.SONG) dislikeSongKeys(key) else setOf(key),
+        target, suppressCount, suppressUsed, blockUntilMs, permanent
+    )
 
     private fun song(id: Long, name: String, artist: String): SongItem = SongItem(
         id = id,

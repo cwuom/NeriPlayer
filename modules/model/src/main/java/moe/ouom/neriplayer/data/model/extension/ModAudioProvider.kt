@@ -87,6 +87,9 @@ interface ModAudioProvider {
     /** 这首模组歌曲现在该用哪一档。用户没有为这个模组单独选过时就是 [general]，也就是应用的网易云音质档位。只读内存 */
     fun qualityFor(song: SongItem, general: String, use: ModQualityUse): String = general
 
+    /** 这首歌所属的模组有哪些档位可以挑，[general] 和 [use] 同 [qualityFor]。没得挑或者模组没在运行时是 null。应用刚启动时会等模组读完 */
+    suspend fun levelsFor(song: SongItem, general: String, use: ModQualityUse): ModSourceLevels? = null
+
     /** 用户在播放页上给这首歌所属的模组换了一档，以后都用它 */
     fun chooseQuality(song: SongItem, key: String, use: ModQualityUse) = Unit
 

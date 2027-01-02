@@ -30,7 +30,8 @@ fun SyncSong.Companion.fromSongItem(song: SongItem, context: Context? = null, op
         albumId = song.albumId,
         durationMs = song.durationMs,
         coverUrl = syncCoverUrl,
-        mediaUri = LocalSongSupport.sanitizeMediaUriForSync(song.mediaUri),
+        // 电脑路径留给 SyncDataSanitizer 处理，它要靠路径分清是电脑文件还是在线歌曲
+        mediaUri = song.mediaUri?.takeUnless(LocalSongSupport::isLocalMediaUri),
         addedAt = song.addedAt.coerceAtLeast(0L),
         matchedLyric = song.matchedLyric,
         matchedTranslatedLyric = song.matchedTranslatedLyric,

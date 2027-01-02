@@ -182,7 +182,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "advanced_blur_enabled", "liquid_glass_enabled", "advanced_blur_quality", "enhanced_advanced_blur_enabled"
     ),
 
-    DownloadQuality(Downloads, "download_follow_playback_audio_quality"),
+    DownloadQuality(Downloads, "download_ask_audio_quality", "download_follow_playback_audio_quality"),
     DownloadTasks(
         Downloads,
         "auto_download_favorites_enabled", "download_metadata_post_processing_enabled", "download_parallelism"

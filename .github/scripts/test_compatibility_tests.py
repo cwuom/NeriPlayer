@@ -8,6 +8,8 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
+from verify_instrumentation import MODULE_TASKS
+
 
 SCRIPT = Path(__file__).with_name("compatibility_tests.py")
 compatibility = None
@@ -189,10 +191,12 @@ class CompatibilityTestsTest(unittest.TestCase):
         workflow = (SCRIPT.parents[1] / "workflows/android_ci.yml").read_text(encoding="utf-8")
         lanes = dict(re.findall(r"- lane: (\S+)\n\s+api_level: (\d+)", workflow))
         self.assertEqual(lanes, {lane: str(api) for lane, (api, _) in EXPECTED.items()})
-        for lane, (_, targets) in EXPECTED.items():
-            tasks = re.search(rf'- lane: {lane}\n(?:\s+\w+: .*\n)*?\s+build_tasks: "(.*)"', workflow)[1].split()
-            for _, task, _, _ in targets:
-                self.assertIn(task.replace("connectedDebugAndroidTest", "assembleDebugAndroidTest"), tasks)
+        # 测试包由一个作业统一编译，少编一个模块，用到它的作业就没有东西可跑
+        job = workflow.partition("\n  android-test-apks:\n")[2].partition("\n  android-instrumented-tests:\n")[0]
+        built = set(re.findall(r"(?<=\s):\S+(?=\s)", job))
+        connected = {task for _, targets in EXPECTED.values() for _, task, _, _ in targets} | {":app:connectedDebugAndroidTest", *MODULE_TASKS}
+        self.assertEqual({":app:assembleDebug"} | {task.replace("connected", "assemble") for task in connected}, built)
+        self.assertEqual(2, workflow.count("INSTRUMENTATION_PREBUILT_APKS: build/test-apks"))
 
     def test_wrong_sdk_or_physical_device_never_starts_gradle(self):
         for serial, sdk in [("physical-device", "34"), ("", "34"), ("emulator-5554", "35")]:

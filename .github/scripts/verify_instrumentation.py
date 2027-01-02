@@ -133,7 +133,8 @@ def validate_reports(root: Path, shared_shards: int = 8) -> dict[str, set[str]]:
         (ROTATION_CLASS, ROTATION_CASES),
         (GLASS_CLASS, GLASS_CASES),
     ]
-    for shard in range(shared_shards + len(dedicated_hosts)):
+    library_lane = shared_shards + len(dedicated_hosts)
+    for shard in range(library_lane + 1):
         lane = root / f"android-instrumented-test-reports-{shard}"
         app_cases = []
         shared_cases = {}
@@ -149,7 +150,7 @@ def validate_reports(root: Path, shared_shards: int = 8) -> dict[str, set[str]]:
             if module == "app":
                 app_cases.extend(cases)
             elif cases:
-                if shard != 0 or module not in LIBRARY_MODULES:
+                if shard != library_lane or module not in LIBRARY_MODULES:
                     raise ValueError(f"Unexpected library tests in shard {shard}: {module}")
                 library_modules.add(module)
                 for case in cases:
@@ -159,11 +160,14 @@ def validate_reports(root: Path, shared_shards: int = 8) -> dict[str, set[str]]:
                     if case_is_skipped(case, allow_skipped=True):
                         inventory["skipped"].add(key)
                     inventory["libraries"].add(key)
-        if not app_cases:
+        if shard == library_lane:
+            if app_cases:
+                raise ValueError("Unexpected app tests in the library lane")
+            if library_modules != LIBRARY_MODULES:
+                raise ValueError(f"Missing library tests: {LIBRARY_MODULES - library_modules}")
+        elif not app_cases:
             raise ValueError(f"Shard {shard} has no app test results")
-        if shard == 0 and library_modules != LIBRARY_MODULES:
-            raise ValueError(f"Missing library tests: {LIBRARY_MODULES - library_modules}")
-        if shard >= shared_shards:
+        elif shard >= shared_shards:
             expected_class, expected_names = dedicated_hosts[shard - shared_shards]
             if len(app_cases) != len(expected_names) or {
                 case.get("name") for case in app_cases
@@ -183,13 +187,13 @@ def validate_reports(root: Path, shared_shards: int = 8) -> dict[str, set[str]]:
                 inventory["skipped"].add(key)
                 app_skipped += 1
             inventory["app"].add(key)
-        if shard < shared_shards:
+        if shard < shared_shards or shard == library_lane:
             try:
                 require_executed_tests(shared_cases)
             except ValueError as failure:
                 raise ValueError(f"Shard {shard}: {failure}. Rerun the job of this shard") from None
-        print(f"Shard {shard}: {len(app_cases)} app test cases ({app_skipped} skipped)")
-    expected_file = root / "android-instrumented-test-reports-0" / EXPECTED_INVENTORY
+        print(f"Shard {shard}: {len(shared_cases)} test cases ({app_skipped} app tests skipped)")
+    expected_file = root / f"android-instrumented-test-reports-{library_lane}" / EXPECTED_INVENTORY
     expected = json.loads(expected_file.read_text(encoding="utf-8"))
     if not isinstance(expected, dict):
         raise ValueError("Independent instrumentation inventory must be an object")

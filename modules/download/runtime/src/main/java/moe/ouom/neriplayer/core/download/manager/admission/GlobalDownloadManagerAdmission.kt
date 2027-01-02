@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongDeleteState
 import moe.ouom.neriplayer.core.download.manager.state.PostponedArtifactRecovery
 import moe.ouom.neriplayer.core.download.policy.isWifiBoundNetworkPolicyObservationCurrent
 import moe.ouom.neriplayer.core.download.policy.nextDownloadOperationCreatedAtMs
+import moe.ouom.neriplayer.core.download.quality.changeReusedDownloadQuality
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.core.player.download.network.currentDownloadParallelism
@@ -407,6 +408,7 @@ internal class DownloadAdmission(
         userInitiated: Boolean,
         batchIdentity: DownloadBatchIdentity? = null,
         requiresWifiNetworkOverride: Boolean? = null,
+        chosenAudioQuality: DownloadAudioQualitySelection? = null,
         onPageReady: suspend (pageIndex: Int, page: StagedPendingDownloadQueue) -> Unit =
             { _, _ -> }
     ): StagedPendingDownloadQueue {
@@ -436,7 +438,7 @@ internal class DownloadAdmission(
         val requiresWifiNetwork = requiresWifiNetworkOverride ?: (
             !userInitiated || currentNetworkType == null || currentNetworkType == TrafficNetworkType.WIFI
             )
-        val downloadAudioQuality = resolveDownloadAudioQualitySelection(appContext)
+        val downloadAudioQuality = chosenAudioQuality ?: resolveDownloadAudioQualitySelection(appContext)
         val waitingBatch = stageBatchWaitingRequests(
             appContext,
             database,
@@ -446,6 +448,7 @@ internal class DownloadAdmission(
             userInitiated,
             requiresWifiNetwork,
             downloadAudioQuality,
+            chosenAudioQuality,
             excludedOperationIds,
             forceNewOperationForStableKeys
         )
@@ -517,6 +520,7 @@ internal class DownloadAdmission(
         userInitiated: Boolean,
         requiresWifiNetwork: Boolean,
         downloadAudioQuality: DownloadAudioQualitySelection,
+        chosenAudioQuality: DownloadAudioQualitySelection?,
         excludedOperationIds: Set<String>,
         forceNewOperationForStableKeys: Set<String>
     ): DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult {
@@ -528,6 +532,12 @@ internal class DownloadAdmission(
                     identity = batchIdentity,
                     stableKeys = distinctSongs.map(SongItem::stableKey),
                     database = database
+                )
+            }
+            if (chosenAudioQuality != null) {
+                changeReusedDownloadQuality(
+                    appContext, database, distinctSongs.map(SongItem::stableKey) - forceNewOperationForStableKeys,
+                    chosenAudioQuality, excludedOperationIds
                 )
             }
             val waiting = DownloadRecoveryRoomStore(appContext, database)

@@ -60,7 +60,10 @@ data class NeteaseCloudUiState(
     val totalCount: Int = 0,
     val usedBytes: Long = 0L,
     val maxBytes: Long = 0L
-)
+) {
+    /** 刷新时先留着旧列表，新上传的歌还没在里面 */
+    val hasEveryTrack: Boolean get() = !incomplete && !loading && !refreshing
+}
 
 /**
  * 网易云云盘列表状态：分页拉取、容量/总数、登录与离线处理。

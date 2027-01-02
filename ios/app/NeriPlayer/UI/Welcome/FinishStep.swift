@@ -46,7 +46,7 @@ struct SweepDemo: View {
     var body: some View {
         Ticking(isRunning: isRunning && isWordByWord && !reduceMotion) { date in
             let time = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.seconds)
-            line.textRenderer(WordHighlighter(time: isWordByWord && !reduceMotion ? time : .infinity))
+            line.textRenderer(WordHighlighter(time: isWordByWord && !reduceMotion ? time : .infinity, riseDuration: 0.7))
         }
         .font(.title2.weight(.bold))
         .lineLimit(1)
@@ -63,7 +63,7 @@ struct SweepDemo: View {
         let step = Self.seconds * 0.72 / Double(max(1, parts.count))
         return parts.enumerated().reduce(Text(verbatim: "")) { result, item in
             let start = step * Double(item.offset)
-            return Text("\(result)\(Text(verbatim: item.element).customAttribute(WordTime(start: start, end: start + step)))")
+            return Text("\(result)\(Text(verbatim: item.element).customAttribute(WordTime(index: item.offset, start: start, end: start + step)))")
         }
     }
 }

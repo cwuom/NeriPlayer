@@ -13,6 +13,8 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.manager.runtime.DownloadRuntime
 import moe.ouom.neriplayer.core.download.manager.runtime.DownloadUserRequests
 import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityChoice
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityQuestions
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -67,6 +69,8 @@ internal class DownloadTaskInteraction(
         val requestedAdmissionTicket = downloadAdmissionGate.openTicketOrNull()
         scope.launch {
             if (task.status == DownloadStatus.CANCELLED) {
+                // 等于重新下载，先问音质。没选之前旧记录一点不动，选好以后走的是在歌单里再点一次下载的流程
+                if (DownloadQualityQuestions.ask(appContext, listOf(task.song), isBatch = false, DownloadQualityChoice.Ask)) return@launch
                 DownloadExecutionHosts.default.cancelForSong(
                     context = appContext,
                     songKey = songKey
@@ -91,7 +95,8 @@ internal class DownloadTaskInteraction(
                 preserveStaging = task.status != DownloadStatus.CANCELLED,
                 replacingAttemptId = task.attemptId,
                 requestedAdmissionTicket = requestedAdmissionTicket,
-                manualRetry = true
+                manualRetry = true,
+                quality = DownloadQualityQuestions.previousChoice(appContext, songKey)
             )
         }
     }

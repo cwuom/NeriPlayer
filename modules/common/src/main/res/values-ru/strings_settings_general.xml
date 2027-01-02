@@ -353,6 +353,10 @@
     <string name="settings_download_metadata_post_processing_desc">Сохранять теги, тексты и обложки с загрузками</string>
     <string name="settings_standardized_lyric_embedding">Стандартное встраивание текста</string>
     <string name="settings_standardized_lyric_embedding_desc">Встраивать обычный LRC, понятный другим плеерам</string>
+    <string name="settings_download_ask_audio_quality">Спрашивать качество перед загрузкой</string>
+    <string name="settings_download_ask_audio_quality_desc">Автозагрузка сохранит текущее качество</string>
+    <string name="download_quality_title">Выберите качество загрузки</string>
+    <string name="download_quality_confirm">Скачать</string>
     <string name="settings_download_follow_playback_audio_quality">Как качество воспроизведения</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Выключите, чтобы задать качество для каждой платформы</string>
     <string name="settings_download_netease_audio_quality">Качество загрузки NetEase</string>

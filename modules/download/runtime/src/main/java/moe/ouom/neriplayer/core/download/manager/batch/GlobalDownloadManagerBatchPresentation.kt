@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloade
 import moe.ouom.neriplayer.core.download.presentation.downloadProgressFraction
 import moe.ouom.neriplayer.core.download.presentation.hasRecoveryBlockingDownloadOperations
 import moe.ouom.neriplayer.core.download.presentation.resumeBatchDownloadPresentationForRetry
+import moe.ouom.neriplayer.core.download.quality.changeQueuedDownloadQuality
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
@@ -49,6 +50,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 
 /** 首次选择只对有限索引窗口做同步 Present 校验，余量交给共享泵对账 */
 internal const val BATCH_FAST_COMPLETION_PROBE_CHUNK_SIZE = 64
@@ -88,7 +90,8 @@ internal class DownloadBatchPresentation(
         songs: Collection<SongItem>,
         initiallyCompletedSongKeys: Set<String> = emptySet(),
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
-        excludedOperationIds: Set<String> = emptySet()
+        excludedOperationIds: Set<String> = emptySet(),
+        chosenAudioQuality: DownloadAudioQualitySelection? = null
     ): DownloadBatchSnapshotSelection? {
         if (presentationId <= 0L || songs.isEmpty()) return null
         batchPresentations.durableIdentity(presentationId)?.let { identity ->
@@ -120,6 +123,7 @@ internal class DownloadBatchPresentation(
                                 appContext, request.operationId, request.song.stableKey(), states, database
                             )
                     }
+                    .map { request -> chosenAudioQuality?.let { changeQueuedDownloadQuality(database, request, it) } ?: request }
                 val reusedKeys = reusedRequests.mapTo(hashSetOf()) { it.song.stableKey() }
                 val newSongs = selectedSongs.filterNot { it.stableKey() in reusedKeys }
                 val identity = if (newSongs.isEmpty()) null else {
