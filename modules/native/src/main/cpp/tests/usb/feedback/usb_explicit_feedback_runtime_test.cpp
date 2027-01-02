@@ -540,7 +540,8 @@ ExplicitFeedbackRuntimeConfig rateCheckedConfig(uint32_t sampleRate) {
     config.expectedReportPeriodNs = 1'000'000;
     config.frameBytes = 8;
     config.endpointCapacityBytes = 128;
-    config.bootstrapPacketLimit = 16'384;
+    // 与实际播放相同，每毫秒 8 个包时只够半秒
+    config.bootstrapPacketLimit = 4'096;
     config.requestedSampleRate = sampleRate;
     return config;
 }
@@ -578,7 +579,9 @@ void dacStuckInTheOtherFamilyIsReportedBeforeAnyMusic() {
         int64_t milliseconds = 0;
         while (report(&runtime, &milliseconds, item.raw)) {
             assert(milliseconds < 1'100);
-            assert(runtime.nextPacket(true).allZero);
+            for (int packet = 0; packet < 8; ++packet) {
+                assert(runtime.nextPacket(true).allZero);
+            }
         }
         assert(milliseconds >= 1'000);
         const auto snapshot = runtime.snapshot();
