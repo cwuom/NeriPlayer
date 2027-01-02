@@ -169,6 +169,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     HomeStart(Personalization, "default_start_destination", "auto_show_keyboard", "explore_search_history_enabled", "netease_podcast_enabled"),
     HomeSongTitles(Personalization, "show_song_subtitles"),
+    FavoriteHeart(Personalization, "favorite_heart_filled"),
     HomeSections(
         Personalization,
         "home_card_continue", "home_card_trending", "home_card_radar", "home_card_recommended",

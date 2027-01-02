@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,7 +57,7 @@ import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 /**
  * 正在输入的一行
  *
- * 出现时自己弹出键盘。按键盘上的完成、按上下键或确定键、收起键盘、点到别处，都算输完，
+ * 出现时自己弹出键盘。按键盘上的完成、按上下键或确定键、收起键盘、点到别处、被播放页盖住，都算输完，
  * 交给 [onDone] 之后由调用方换回普通按钮，方向键就不会困在输入框里
  */
 @Composable
@@ -72,14 +74,22 @@ internal fun BigTextInput(
 ) {
     val requester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
     val scheme = MaterialTheme.colorScheme
     var value by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
     val done by rememberUpdatedState(onDone)
     // 收起键盘、失去焦点和按键可能接连发生，只算一次
-    val finish = remember { FinishOnce { done(value.text) } }
+    val finish = remember(view) {
+        FinishOnce {
+            view.dismissKeyboard()
+            done(value.text)
+        }
+    }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (requester.requestWhenLaidOut()) keyboard?.show() }
-    LocalBigKeyboard.current.TrackField()
+    LocalBigKeyboard.current.TrackField(finish::run)
+    // 车机打开歌词时整页直接换掉，没有机会先输完
+    DisposableEffect(view) { onDispose { view.dismissKeyboard() } }
     BigKeyboardClosedEffect(finish::run)
     BackHandler(enabled = !LocalBigLeaving.current) { finish.run() }
     BasicTextField(

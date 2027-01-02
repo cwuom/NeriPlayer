@@ -19,6 +19,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -68,14 +69,19 @@ internal class BigPanelContent(val title: String, val subtitle: String?, val bod
 /**
  * 可能被面板或播放页挡住的一层
  *
- * 挡住时方向键进不来；露出来时焦点回到原来那一项
+ * 挡住时先结束输入，方向键进不来；露出来时焦点回到原来那一项
  */
 @Composable
 internal fun BigFocusLayer(covered: Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val requester = remember { FocusRequester() }
     val outer = LocalBigFocusTrail.current
     val trail = remember(outer) { BigFocusTrail(outer) }
+    val keyboard = LocalBigKeyboard.current
     var wasCovered by remember { mutableStateOf(false) }
+    DisposableEffect(covered) {
+        if (covered) keyboard.finishInput()
+        onDispose { }
+    }
     LaunchedEffect(covered) {
         if (covered) {
             wasCovered = true

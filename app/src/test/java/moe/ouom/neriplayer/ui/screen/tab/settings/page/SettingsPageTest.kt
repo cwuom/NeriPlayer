@@ -628,7 +628,7 @@ class SettingsPageTest {
         assertTrue(international.none { it.id.startsWith("setting:home_") })
         val order = international.single { it.id == "manual:international_home_order" }
         assertEquals("manual:international_home_spotlight", order.targetId)
-        assertEquals(3, settingsSearchScrollAnchor(order.page, order.targetId).itemIndex)
+        assertEquals(4, settingsSearchScrollAnchor(order.page, order.targetId).itemIndex)
     }
 
     @Test

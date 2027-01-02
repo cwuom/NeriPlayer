@@ -136,7 +136,7 @@ class SettingsSearchLocaleTest {
                 assertEquals(label, entry.title)
                 assertEquals(resources.getString(CoreCommonR.string.international_home_feed), entry.description)
                 assertEquals(SettingsPage.Personalization, entry.page)
-                assertEquals(3, settingsSearchScrollAnchor(entry.page, target).itemIndex)
+                assertEquals(4, settingsSearchScrollAnchor(entry.page, target).itemIndex)
                 assertTrue(searchSettingsEntries(international, label).contains(entry))
                 assertTrue(domestic.none { it.targetId == target })
             }

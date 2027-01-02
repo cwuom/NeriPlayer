@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.bigscreen.component
 
 import android.app.Application
+import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
@@ -14,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -28,9 +31,11 @@ import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
@@ -43,22 +48,32 @@ class BigKeyboardTest {
     private val finished = mutableStateListOf<String>()
     private var typing by mutableStateOf(true)
     private var bar by mutableStateOf(40.dp)
+    private var covered by mutableStateOf(false)
     private lateinit var back: OnBackPressedDispatcher
+    private lateinit var view: View
+
+    /** 系统是不是还记着要显示键盘 */
+    private val keyboardWanted: Boolean get() = shadowOf(view.context.getSystemService(InputMethodManager::class.java)).isSoftInputVisible
+    private val wantedWhenDone = ArrayList<Boolean>()
 
     @Composable
-    private fun Field() = BigTextInput(
-        "old",
-        onDone = {
-            finished += it
-            typing = false
-        },
-        modifier = Modifier.testTag("field")
-    )
+    private fun Field() {
+        view = LocalView.current
+        BigTextInput(
+            "old",
+            onDone = {
+                wantedWhenDone += keyboardWanted
+                finished += it
+                typing = false
+            },
+            modifier = Modifier.testTag("field")
+        )
+    }
 
     private fun showField() {
         rule.setContent {
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
-            BigKeyboardHost { if (typing) Field() }
+            BigKeyboardHost { BigFocusLayer(covered) { if (typing) Field() } }
         }
         rule.onNodeWithTag("field").assertIsFocused()
         rule.onNodeWithTag("field").performTextReplacement("new")
@@ -83,6 +98,25 @@ class BigKeyboardTest {
         showField()
         rule.runOnUiThread { back.onBackPressed() }
         rule.runOnIdle { assertEquals(listOf("new"), finished.toList()) }
+    }
+
+    /** 有的电视键盘自己收起时不告诉系统。等焦点走了再说就晚了，键盘会在别的页面上又弹出来 */
+    @Test
+    fun theKeyboardIsDismissedBeforeTheTextIsHandedOver() {
+        showField()
+        rule.runOnIdle { assertTrue(keyboardWanted) }
+        rule.onNodeWithTag("field").performKeyInput { pressKey(Key.DirectionDown) }
+        rule.runOnIdle { assertEquals(listOf(false), wantedWhenDone) }
+    }
+
+    @Test
+    fun aPlayerThatCoversThePageEndsTheInput() {
+        showField()
+        rule.runOnIdle { covered = true }
+        rule.runOnIdle {
+            assertEquals(listOf("new"), finished.toList())
+            assertEquals(listOf(false), wantedWhenDone)
+        }
     }
 
     @Test
