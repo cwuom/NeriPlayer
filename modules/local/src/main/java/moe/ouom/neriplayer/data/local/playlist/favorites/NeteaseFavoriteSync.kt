@@ -120,7 +120,7 @@ class NeteaseFavoriteSync(
             withContext(Dispatchers.IO) { mutex.withLock { synchronize(settings.favoriteTargetFlow.first(), retrySkipped) } }
         }
 
-    /** 红心标记改成要看网易云以后，还没读过收藏就马上读一次，不用等下次回到前台 */
+    /** 红心标记打开，或者改成要看网易云以后，还没读过收藏就马上读一次，不用等下次回到前台 */
     suspend fun loadForHearts() {
         if (favorites.first() == null) refresh()
     }
@@ -273,7 +273,9 @@ class NeteaseFavoriteSync(
 
     /** 只收藏到本机时两边都不改，歌单里的红心标记要看网易云、又登录了，才去读一遍 */
     private suspend fun heartsNeedNetease(): Boolean =
-        settings.favoriteHeartSourceFlow.first() != FavoriteHeartSource.LOCAL && client().openFavoriteSession() != null
+        settings.favoriteHeartEnabledFlow.first() &&
+            settings.favoriteHeartSourceFlow.first() != FavoriteHeartSource.LOCAL &&
+            client().openFavoriteSession() != null
 
     private fun loadSnapshot(): Snapshot {
         val session = client().openFavoriteSession() ?: error("NetEase login required")

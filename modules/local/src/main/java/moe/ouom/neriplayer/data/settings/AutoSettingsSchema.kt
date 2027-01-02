@@ -590,23 +590,32 @@ object AutoSettingsSchema {
 
         // 红心标记的几项在同一张卡片里改，搜索里只出现一条
         @AutoSetting(
-            key = "favorite_heart_filled",
+            key = "favorite_heart_enabled",
             type = SettingValueType.Boolean,
             defaultBoolean = true,
             order = 26,
             ui = SettingUiType.Custom
         )
-        val favoriteHeartFilled = autoSetting(
+        val favoriteHeartEnabled = autoSetting(
             titleRes = CoreCommonR.string.settings_favorite_heart_title,
             descriptionRes = CoreCommonR.string.settings_favorite_heart_desc,
             iconRes = CoreCommonR.drawable.ic_baseline_favorite_24
         )
 
         @AutoSetting(
+            key = "favorite_heart_filled",
+            type = SettingValueType.Boolean,
+            defaultBoolean = true,
+            order = 27,
+            ui = SettingUiType.None
+        )
+        val favoriteHeartFilled = autoSetting(titleRes = CoreCommonR.string.settings_favorite_heart_shape_title)
+
+        @AutoSetting(
             key = "favorite_heart_color",
             type = SettingValueType.String,
             defaultString = FavoriteHeartColors.DEFAULT,
-            order = 27,
+            order = 28,
             ui = SettingUiType.None,
             normalizer = FavoriteHeartColorPreference::class
         )
@@ -616,7 +625,7 @@ object AutoSettingsSchema {
             key = "favorite_heart_source",
             type = SettingValueType.String,
             defaultString = FavoriteHeartSource.DEFAULT_STORAGE_VALUE,
-            order = 28,
+            order = 29,
             ui = SettingUiType.None,
             access = SettingAccessMode.KeyOnly
         )

@@ -18,6 +18,18 @@ class NeteaseCollectionDetailParsingTest {
     )
 
     @Test
+    fun `playlist detail knows whose liked songs it holds`() {
+        fun owner(fields: String) = parseNeteasePlaylistDetailResponse(
+            """{"code":200,"playlist":{"id":42,"name":"Mix",$fields}}""", errors
+        ).header.likedSongsOf
+
+        assertEquals(9L, owner(""""specialType":5,"creator":{"userId":9}"""))
+        assertEquals(0L, owner(""""specialType":0,"creator":{"userId":9}"""))
+        assertEquals(0L, owner(""""creator":{"userId":9}"""))
+        assertEquals(0L, owner(""""specialType":5"""))
+    }
+
+    @Test
     fun `playlist detail parses header tracks and track ids`() {
         val parsed = parseNeteasePlaylistDetailResponse(
             raw = """

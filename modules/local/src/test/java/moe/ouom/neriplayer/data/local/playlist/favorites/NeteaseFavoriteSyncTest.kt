@@ -8,6 +8,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -52,6 +53,7 @@ class NeteaseFavoriteSyncTest {
     private var account = 9L
     private var signedIn = true
     private var heartSource = FavoriteHeartSource.BOTH
+    private var heartsOn = true
 
     /** 不改 remote 就是网易云说接受了、但云端收藏里还读不到 */
     private var like: (Long) -> Unit = { remote += it }
@@ -908,6 +910,24 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `hearts that are off contact NetEase only after they are turned on`() = runBlocking {
+        heartsOn = false
+        remote += 5L
+        var reads = 0
+        readRemote = { reads++; remote.toSet() }
+        val sync = sync(FavoriteTarget.LOCAL)
+
+        sync.refresh()
+        assertEquals(0, reads)
+        assertEquals(null, sync.favorites.first())
+
+        heartsOn = true
+        sync.loadForHearts()
+        assertEquals(1, reads)
+        assertEquals(setOf(5L), sync.favorites.first()?.ids)
+    }
+
+    @Test
     fun `a signed out account is not a failed refresh`() = runBlocking {
         signedIn = false
         val sync = sync(FavoriteTarget.LOCAL)
@@ -1049,6 +1069,7 @@ class NeteaseFavoriteSyncTest {
             when (call.method.name) {
                 "getFavoriteTargetFlow" -> stored
                 "getFavoriteHeartSourceFlow" -> flowOf(heartSource)
+                "getFavoriteHeartEnabledFlow" -> flow { emit(heartsOn) }
                 "setFavoriteTarget" -> {
                     stored.value = call.getArgument(0)
                     Unit

@@ -28,7 +28,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
-private const val SPECIAL_TYPE_LIKED = 5
+/** 账号自带的「我喜欢的音乐」，每个账号只有一个 */
+const val NETEASE_LIKED_PLAYLIST_TYPE = 5
 
 fun parseNeteaseRemotePlaylists(
     raw: String,
@@ -84,7 +85,7 @@ private fun parseOwnedNeteaseRemotePlaylist(
         name = name,
         trackCount = playlist.optInt("trackCount", 0),
         coverUrl = playlist.optString("coverImgUrl", "").trim().replaceFirst("http://", "https://").ifBlank { null },
-        liked = playlist.optInt("specialType") == SPECIAL_TYPE_LIKED
+        liked = playlist.optInt("specialType") == NETEASE_LIKED_PLAYLIST_TYPE
     )
 }
 

@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistSummaries
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongSubtitle
+import moe.ouom.neriplayer.platform.netease.playlist.NETEASE_LIKED_PLAYLIST_TYPE
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseRadarPlaylistDefinitions
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.isNeteaseRadarPlaylist
@@ -245,12 +246,16 @@ internal fun parseNeteasePlaylistDetailResponse(
         coverUrl = pl.optString("coverImgUrl", "").replaceFirst(Regex("^http://"), "https://"),
         playCount = pl.optLong("playCount", 0L),
         trackCount = pl.optInt("trackCount", 0),
-        isAlbum = false
+        isAlbum = false,
+        likedSongsOf = pl.likedSongsOwner()
     )
     val tracks = parseNeteaseCollectionTracks(pl.optJSONArray("tracks"))
     val ids = parseNeteaseTrackIds(pl.optJSONArray("trackIds"))
     return ParsedNeteaseCollectionDetail(header, tracks, ids, pl.hasCompleteTrackList(ids, tracks))
 }
+
+private fun JSONObject.likedSongsOwner(): Long =
+    if (optInt("specialType") == NETEASE_LIKED_PLAYLIST_TYPE) optJSONObject("creator")?.optLong("userId") ?: 0L else 0L
 
 /** 缺失的曲目数据不能当作空歌单。原始条数也要核对，避免把解析时跳过的条目当成删除。 */
 private fun JSONObject.hasCompleteTrackList(ids: List<Long>, tracks: List<SongItem>): Boolean {

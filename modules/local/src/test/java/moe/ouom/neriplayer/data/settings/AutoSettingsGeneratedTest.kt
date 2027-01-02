@@ -101,6 +101,7 @@ class AutoSettingsGeneratedTest {
 
     @Test
     fun favoriteHeartChoicesAreBackedUpAndUnreadableOnesFallBack() = runBlocking {
+        assertTrue(AutoSettingsKeys.FAVORITE_HEART_ENABLED in AutoSettingsBackupKeys.booleanKeys)
         assertTrue(AutoSettingsKeys.FAVORITE_HEART_FILLED in AutoSettingsBackupKeys.booleanKeys)
         assertTrue(AutoSettingsKeys.FAVORITE_HEART_COLOR in AutoSettingsBackupKeys.stringKeys)
         assertTrue(AutoSettingsKeys.FAVORITE_HEART_SOURCE in AutoSettingsBackupKeys.stringKeys)
@@ -109,6 +110,7 @@ class AutoSettingsGeneratedTest {
         )
         IsolatedSettingsDataStore.withEmptySettings(context) {
             val repository = SettingsRepository(context)
+            assertTrue(repository.favoriteHeartEnabledFlow.first())
             assertTrue(repository.favoriteHeartFilledFlow.first())
             assertEquals(FavoriteHeartColors.DEFAULT, repository.favoriteHeartColorFlow.first())
             assertEquals(FavoriteHeartSource.BOTH, repository.favoriteHeartSourceFlow.first())

@@ -126,6 +126,8 @@ import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
+import moe.ouom.neriplayer.ui.component.song.FavoriteHeartScope
+import moe.ouom.neriplayer.ui.component.song.LocalFavoriteHeartLook
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
@@ -166,6 +168,18 @@ internal fun isNeteaseCollectionHeaderForRoute(
     return header?.id == playlistId &&
         header.isAlbum == (playlistSource == "neteaseAlbum")
 }
+
+/**
+ * 账号 [account] 自己的「我喜欢的音乐」，别人的不算；还不知道是哪个账号时先当作自己的
+ *
+ * 网易云把它命名为“昵称喜欢的音乐”。只读到缓存时按名字认，免得红心亮一下又消失
+ */
+internal fun isOwnNeteaseLikedPlaylist(header: NeteaseCollectionHeader?, account: Long?): Boolean =
+    when (val owner = header?.likedSongsOf) {
+        null -> header?.name.orEmpty().endsWith("喜欢的音乐")
+        0L -> false
+        else -> account == null || owner == account
+    }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -216,25 +230,27 @@ fun NeteasePlaylistDetailScreen(
         }
     }
 
-    DetailScreen(
-        loaded = ui,
-        playlistId = playlist.id,
-        playlistSource = "netease",
-        initialCoverUrl = playlist.picUrl,
-        onRetry = {
-            if (isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
-                vm.retry(offlineMode = offlineMode, owner = pageOwner)
-            }
-        },
-        onRefresh = {
-            if (!offlineMode && isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
-                vm.retry(offlineMode = offlineMode, owner = pageOwner)
-            }
-        },
-        onBack = { vm.stop(pageOwner); onBack() },
-        onSongClick = onSongClick,
-        offlineMode = offlineMode
-    )
+    FavoriteHeartScope(allLiked = isOwnNeteaseLikedPlaylist(ui.header, LocalFavoriteHeartLook.current.neteaseAccount)) {
+        DetailScreen(
+            loaded = ui,
+            playlistId = playlist.id,
+            playlistSource = "netease",
+            initialCoverUrl = playlist.picUrl,
+            onRetry = {
+                if (isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
+                    vm.retry(offlineMode = offlineMode, owner = pageOwner)
+                }
+            },
+            onRefresh = {
+                if (!offlineMode && isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
+                    vm.retry(offlineMode = offlineMode, owner = pageOwner)
+                }
+            },
+            onBack = { vm.stop(pageOwner); onBack() },
+            onSongClick = onSongClick,
+            offlineMode = offlineMode
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
