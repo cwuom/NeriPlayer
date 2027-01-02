@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_roaming_tab">Rádio</string>
+    <string name="local_roaming_title">Rádio local</string>
+    <string name="local_roaming_mood">Como você se sente hoje?</string>
+    <string name="local_roaming_kind">Tipo</string>
+    <string name="local_roaming_any">Qualquer um</string>
+    <string name="local_roaming_study">Estudo</string>
+    <string name="local_roaming_instrumental">Instrumental</string>
+    <string name="local_roaming_pop">Pop</string>
+    <string name="local_roaming_chinese">Chinês</string>
+    <string name="local_roaming_korean">Coreano</string>
+    <string name="local_roaming_scope">Tocar de</string>
+    <string name="local_roaming_scope_all">Todas as músicas</string>
+    <string name="local_roaming_scope_count">Playlists: %1$d</string>
+    <string name="local_roaming_matches">Músicas compatíveis: %1$d</string>
+    <string name="local_roaming_empty">Nenhuma música corresponde. Tente outra opção.</string>
+    <string name="local_roaming_failed">Não foi possível iniciar a rádio. Tente novamente.</string>
+    <string name="local_roaming_locked">Ainda há poucas músicas analisadas</string>
+    <string name="local_roaming_too_small">Poucas músicas. São necessárias pelo menos %1$d.</string>
+    <string name="local_roaming_analyzed">Analisadas: %1$d/%2$d</string>
+    <string name="local_roaming_prepare">Escolher playlists para preparar</string>
+    <string name="local_roaming_mixes">Playlists automáticas</string>
+    <string name="local_roaming_save">Salvar como playlist local</string>
+    <plurals name="local_roaming_saved">
+        <item quantity="one">%d playlist salva</item>
+        <item quantity="other">%d playlists salvas</item>
+    </plurals>
+</resources>

@@ -25,7 +25,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 
-/** 歌单多选时的操作栏，放不下时按钮整体换到第二行，已选数量始终完整显示 */
+/** 歌单多选时的操作栏，放不下时按钮整体换到第二行，已选数量始终完整显示。[onAction] 对选中的歌单做 [action] */
 @Composable
 internal fun LibrarySelectionHeader(
     selectedCount: Int,
@@ -33,7 +33,10 @@ internal fun LibrarySelectionHeader(
     toggleEnabled: Boolean,
     onExit: () -> Unit,
     onToggleAll: () -> Unit,
-    onDeleteSelected: () -> Unit
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+    action: String = stringResource(CoreCommonR.string.common_delete_selected),
+    actionEnabled: Boolean = true
 ) {
     Card(
         shape = neriRoundedShape(12.dp),
@@ -41,7 +44,7 @@ internal fun LibrarySelectionHeader(
             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        modifier = modifier
     ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 24.dp),
@@ -64,7 +67,7 @@ internal fun LibrarySelectionHeader(
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
-            // 两个按钮要能各自换行，否则较长的“取消全选”会把删除按钮挤没
+            // 两个按钮要能各自换行，否则较长的“取消全选”会把后一个按钮挤没
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically
@@ -76,9 +79,7 @@ internal fun LibrarySelectionHeader(
                         )
                     )
                 }
-                HapticTextButton(enabled = selectedCount > 0, onClick = onDeleteSelected) {
-                    Text(stringResource(CoreCommonR.string.common_delete_selected))
-                }
+                HapticTextButton(enabled = actionEnabled && selectedCount > 0, onClick = onAction) { Text(action) }
             }
         }
     }

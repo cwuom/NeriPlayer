@@ -381,6 +381,25 @@ class TrackInsightRepositoryTest {
         assertEquals(0.6f, all.moods.first().share, 1e-4f)
     }
 
+    @Test
+    fun `every analyzed song can be read at once`() = withRepository { database, repository ->
+        repository.save("both", record(InsightSource.Netease, null, mood(null, InsightSource.Netease, "流行")))
+        repository.save("both", record(InsightSource.Local, null, mood(MusicMood.Sad, InsightSource.Local)))
+        repository.save("tags only", record(InsightSource.Netease, null, mood(null, InsightSource.Netease, "爵士")))
+        repository.save("no answer", record(InsightSource.Netease))
+        repository.save("chorus only", record(InsightSource.Local, chorus(50_000, InsightSource.Local)))
+
+        val moods = repository.readAllMoods(InsightSource.Netease)
+        assertEquals(setOf("both", "tags only"), moods.keys)
+        assertEquals(MusicMood.Sad, moods.getValue("both").moods.single().mood)
+        assertEquals(listOf("流行"), moods.getValue("both").tags)
+
+        database.playbackStatsDao().upsertStats(
+            listOf(track("both", 1_000, monday), track("tags only", 1_000, monday + day), track("no answer", 1_000, monday)).map { it.toEntity() }
+        )
+        assertEquals(listOf("tags only" to "tags only", "both" to "both"), repository.readPlayedWithMood().map { (key, song) -> key to song.name })
+    }
+
     private fun track(key: String, listenMs: Long, at: Long) = TrackStat(
         identityKey = key, id = key.hashCode().toLong(), name = key, artist = "artist", album = "album", albumId = 1L,
         coverUrl = null, durationMs = 200_000L, totalListenMs = listenMs, playCount = 1, lastPlayedAt = at, firstPlayedAt = at,

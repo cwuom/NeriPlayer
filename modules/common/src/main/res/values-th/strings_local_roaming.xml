@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_roaming_tab">วิทยุ</string>
+    <string name="local_roaming_title">วิทยุในเครื่อง</string>
+    <string name="local_roaming_mood">วันนี้รู้สึกอย่างไร</string>
+    <string name="local_roaming_kind">ประเภท</string>
+    <string name="local_roaming_any">อะไรก็ได้</string>
+    <string name="local_roaming_study">อ่านหนังสือ</string>
+    <string name="local_roaming_instrumental">เพลงบรรเลง</string>
+    <string name="local_roaming_pop">ป๊อป</string>
+    <string name="local_roaming_chinese">ภาษาจีน</string>
+    <string name="local_roaming_korean">ภาษาเกาหลี</string>
+    <string name="local_roaming_scope">เล่นจาก</string>
+    <string name="local_roaming_scope_all">เพลงทั้งหมด</string>
+    <string name="local_roaming_scope_count">เพลย์ลิสต์: %1$d</string>
+    <string name="local_roaming_matches">เพลงที่ตรงกัน: %1$d</string>
+    <string name="local_roaming_empty">ไม่มีเพลงที่ตรงกัน ลองเลือกอย่างอื่น</string>
+    <string name="local_roaming_failed">เริ่มวิทยุไม่ได้ ลองอีกครั้ง</string>
+    <string name="local_roaming_locked">เพลงที่วิเคราะห์แล้วยังไม่พอ</string>
+    <string name="local_roaming_too_small">เพลงน้อยเกินไป ต้องมีอย่างน้อย %1$d เพลง</string>
+    <string name="local_roaming_analyzed">วิเคราะห์แล้ว %1$d/%2$d</string>
+    <string name="local_roaming_prepare">เลือกเพลย์ลิสต์เพื่อเตรียม</string>
+    <string name="local_roaming_mixes">เพลย์ลิสต์อัตโนมัติ</string>
+    <string name="local_roaming_save">บันทึกเป็นเพลย์ลิสต์ในเครื่อง</string>
+    <plurals name="local_roaming_saved">
+        <item quantity="other">บันทึกแล้ว %d เพลย์ลิสต์</item>
+    </plurals>
+</resources>

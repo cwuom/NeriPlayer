@@ -11,7 +11,7 @@ The Heartbeat dislike list grows from a list of song keys into entries that carr
 - Rules: block forever, or block for a while — by skips (1–10), by days (1–90), or both. With both on, whichever runs out first lifts the block.
 - Default behaviour is unchanged: **new marks and entries migrated from older versions are blocked forever**. Users can change the default for new marks on the management page.
 - Limits: 1000 songs and 200 artists, each trimmed oldest-first by mark time.
-- The list works in three places: Heartbeat refill, radio refill (Private Radio and radios of mod sources) and moving through the play queue. Heartbeat always follows it. The other two follow the playback setting "Skip disliked songs when playing" (`dislike_list_in_playback_enabled`, on by default), see section 6.
+- The list works in three places: Heartbeat refill, radio refill (Private Radio, Local Radio and radios of mod sources) and moving through the play queue. Heartbeat always follows it. The other two follow the playback setting "Skip disliked songs when playing" (`dislike_list_in_playback_enabled`, on by default), see section 6.
 
 ## 2. Data contract
 
@@ -75,7 +75,7 @@ The next batch comes when three or fewer recommendations can still play; those t
 
 The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackDislikes()`. It merges the list and the switch into one set of rules kept in memory, so changing songs never reads the disk. With the switch off the set is empty.
 
-**Radio refill** (`RoamingStation`, shared by Private Radio and mod radios)
+**Radio refill** (`RoamingStation`, shared by Private Radio, Local Radio and mod radios)
 
 - Fetched songs are first compared with what already played, then screened. A blocked song does not enter the queue and is not remembered as played, so it can come back once it is allowed again.
 - Every song is screened with the list as it is when the song arrives, so a change made while waiting for the network counts.

@@ -35,6 +35,24 @@ internal fun CoroutineScope.showPlaylistBatchExportCreatedResult(
     }
 }
 
+/** 一次新建了几个歌单，撤销时一起去掉 */
+internal fun CoroutineScope.showPlaylistsCreatedResult(
+    context: Context,
+    snackbarHostState: SnackbarHostState?,
+    repository: LocalPlaylistRepository,
+    result: Result<List<LocalPlaylist>>
+) {
+    val playlists = result.getOrElse { return showPlaylistBatchExportFailure(context, snackbarHostState) }
+    playlists.singleOrNull()?.let { return showPlaylistBatchExportCreatedPlaylist(context, snackbarHostState, repository, it) }
+    showUndoableExport(
+        context = context,
+        snackbarHostState = snackbarHostState,
+        message = context.resources.getQuantityString(CoreCommonR.plurals.local_roaming_saved, playlists.size, playlists.size),
+        undoneMessage = context.getString(AppR.string.playlist_history_result_done),
+        undoOperation = { playlists.map { repository.undoCreatedPlaylist(it) }.all { it } }
+    )
+}
+
 internal fun CoroutineScope.showPlaylistBatchExportAddedResult(
     context: Context,
     snackbarHostState: SnackbarHostState?,
@@ -110,18 +128,30 @@ private fun CoroutineScope.showPlaylistBatchExportSnackbar(
     targetPlaylistName: String,
     addedSongs: List<SongItem>,
     undoOperation: suspend () -> Boolean
-) {
-    val addedCount = addedSongs.size
-    val message = context.resources.getQuantityString(
+) = showUndoableExport(
+    context = context,
+    snackbarHostState = snackbarHostState,
+    message = context.resources.getQuantityString(
         AppR.plurals.playlist_batch_export_success,
-        addedCount,
-        addedCount,
+        addedSongs.size,
+        addedSongs.size,
         targetPlaylistName
-    )
+    ),
+    undoneMessage = context.getString(CoreCommonR.string.playlist_batch_export_undone, targetPlaylistName),
+    undoOperation = undoOperation
+)
+
+private fun CoroutineScope.showUndoableExport(
+    context: Context,
+    snackbarHostState: SnackbarHostState?,
+    message: String,
+    undoneMessage: String,
+    undoOperation: suspend () -> Boolean
+) {
     val undoLabel = context.getString(CoreCommonR.string.playlist_batch_export_undo)
     if (snackbarHostState == null) {
         AppFeedback.showWithAction(context = context, message = message, actionLabel = undoLabel) {
-            AppFeedback.show(context, undoPlaylistBatchExport(context, targetPlaylistName, undoOperation))
+            AppFeedback.show(context, undoPlaylistBatchExport(context, undoneMessage, undoOperation))
         }
         return
     }
@@ -133,20 +163,16 @@ private fun CoroutineScope.showPlaylistBatchExportSnackbar(
             duration = SnackbarDuration.Long
         )
         if (result != SnackbarResult.ActionPerformed) return@launch
-        snackbarHostState.showNeriSnackbar(undoPlaylistBatchExport(context, targetPlaylistName, undoOperation))
+        snackbarHostState.showNeriSnackbar(undoPlaylistBatchExport(context, undoneMessage, undoOperation))
     }
 }
 
 /** 返回撤销结果的提示文字 */
 private suspend fun undoPlaylistBatchExport(
     context: Context,
-    targetPlaylistName: String,
+    undoneMessage: String,
     undoOperation: suspend () -> Boolean
 ): String {
     val undone = runLocalPlaylistMutationSafely("undoPlaylistBatchExport", undoOperation).getOrDefault(false)
-    return if (undone) {
-        context.getString(CoreCommonR.string.playlist_batch_export_undone, targetPlaylistName)
-    } else {
-        context.getString(CoreCommonR.string.playlist_batch_export_undo_failed)
-    }
+    return if (undone) undoneMessage else context.getString(CoreCommonR.string.playlist_batch_export_undo_failed)
 }

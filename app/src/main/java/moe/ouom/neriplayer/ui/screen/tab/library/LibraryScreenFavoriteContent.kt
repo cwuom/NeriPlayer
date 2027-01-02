@@ -319,7 +319,7 @@ internal fun FavoritePlaylistList(
                     toggleEnabled = !selection.pending,
                     onExit = { exitEditMode() },
                     onToggleAll = { selectedKeys = selection.toggleAll() },
-                    onDeleteSelected = { showDeleteSelectedConfirm = true }
+                    onAction = { showDeleteSelectedConfirm = true }
                 )
             }
         }

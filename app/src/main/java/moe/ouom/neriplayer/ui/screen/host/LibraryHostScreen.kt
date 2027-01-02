@@ -69,6 +69,7 @@ import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
 import moe.ouom.neriplayer.ui.screen.podcast.toSaveMap
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryScreen
+import moe.ouom.neriplayer.ui.screen.tab.library.roaming.LocalRoamingMixScreen
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
@@ -196,6 +197,13 @@ sealed class LibrarySelectedItem : Parcelable {
     @Parcelize
     data class Hot(val monthly: Boolean) : LibrarySelectedItem() {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "hot", "monthly" to monthly)
+    }
+    /** 漫游分区里的自动歌单，[sources] 是打开它时的漫游范围 */
+    @Parcelize
+    data class RoamingMix(val feeling: String?, val scene: String?, val kinds: List<String>, val sources: List<String>) : LibrarySelectedItem() {
+        override fun saveState() = hashMapOf(
+            SAVED_TYPE_KEY to "roamingMix", "feeling" to feeling, "scene" to scene, "kinds" to ArrayList(kinds), "sources" to ArrayList(sources)
+        )
     }
     @Parcelize
     data class Netease(val playlist: PlaylistSummary) : LibrarySelectedItem() {
@@ -774,6 +782,9 @@ internal fun LibraryHostScreen(
                                 offlineMode = offlineMode
                             )
                         }
+
+                        is LibrarySelectedItem.RoamingMix ->
+                            LocalRoamingMixScreen(remember(current) { current.choice() }, { closeSelectedDetail() }, onSongClick, offlineMode)
 
                         is LibrarySelectedItem.NeteaseAlbum -> {
                             NeteaseAlbumDetailScreen(

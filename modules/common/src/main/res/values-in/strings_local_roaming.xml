@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_roaming_tab">Radio</string>
+    <string name="local_roaming_title">Radio Lokal</string>
+    <string name="local_roaming_mood">Bagaimana perasaanmu hari ini?</string>
+    <string name="local_roaming_kind">Jenis</string>
+    <string name="local_roaming_any">Apa saja</string>
+    <string name="local_roaming_study">Belajar</string>
+    <string name="local_roaming_instrumental">Instrumental</string>
+    <string name="local_roaming_pop">Pop</string>
+    <string name="local_roaming_chinese">Mandarin</string>
+    <string name="local_roaming_korean">Korea</string>
+    <string name="local_roaming_scope">Putar dari</string>
+    <string name="local_roaming_scope_all">Semua lagu</string>
+    <string name="local_roaming_scope_count">Playlist: %1$d</string>
+    <string name="local_roaming_matches">Lagu yang cocok: %1$d</string>
+    <string name="local_roaming_empty">Tidak ada lagu yang cocok. Coba pilihan lain.</string>
+    <string name="local_roaming_failed">Radio gagal dimulai. Coba lagi.</string>
+    <string name="local_roaming_locked">Lagu yang dianalisis belum cukup</string>
+    <string name="local_roaming_too_small">Lagunya terlalu sedikit. Perlu minimal %1$d.</string>
+    <string name="local_roaming_analyzed">Dianalisis: %1$d/%2$d</string>
+    <string name="local_roaming_prepare">Pilih playlist untuk disiapkan</string>
+    <string name="local_roaming_mixes">Playlist otomatis</string>
+    <string name="local_roaming_save">Simpan sebagai playlist lokal</string>
+    <plurals name="local_roaming_saved">
+        <item quantity="other">%d playlist disimpan</item>
+    </plurals>
+</resources>

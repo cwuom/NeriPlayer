@@ -330,7 +330,7 @@ private fun localFolderStorageIcon(path: String): ImageVector = when {
 }
 
 /** 内容滚出去的那一侧渐隐，提示还能往那边滑 */
-private fun Modifier.horizontalFadingEdges(scrollState: ScrollState, width: Dp = 24.dp): Modifier =
+internal fun Modifier.horizontalFadingEdges(scrollState: ScrollState, width: Dp = 24.dp): Modifier =
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()

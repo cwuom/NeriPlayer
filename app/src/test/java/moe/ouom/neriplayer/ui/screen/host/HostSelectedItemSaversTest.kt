@@ -55,6 +55,8 @@ class HostSelectedItemSaversTest {
             LibrarySelectedItem.Local(playlistId = 11L),
             LibrarySelectedItem.LocalArtist(artistName = "Local Artist"),
             LibrarySelectedItem.LocalImport,
+            LibrarySelectedItem.RoamingMix(feeling = "CALM", scene = null, kinds = emptyList(), sources = emptyList()),
+            LibrarySelectedItem.RoamingMix(feeling = null, scene = "STUDY", kinds = listOf("instrumental", "genre:流行"), sources = listOf("local:1", "saved:netease:2")),
             LibrarySelectedItem.ServerAlbum("server-a", "album / 中文", "Album", "Artist", "opaque-cover", 12),
             LibrarySelectedItem.ServerArtist("server-a", "artist / 中文", "Artist", "opaque-cover", 3),
             LibrarySelectedItem.ServerArtist("server-a", "artist / 中文", "Artist", null, 3, "last-song-cover"),

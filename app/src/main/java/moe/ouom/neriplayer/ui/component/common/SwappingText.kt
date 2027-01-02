@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 /** 一句会变的说明，[text] 为空时收起来不占地方 */
@@ -29,7 +30,8 @@ internal fun SwappingText(
     style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
-    textAlign: TextAlign = TextAlign.Start
+    textAlign: TextAlign = TextAlign.Start,
+    maxLines: Int = Int.MAX_VALUE
 ) {
     AnimatedContent(
         targetState = text,
@@ -38,7 +40,7 @@ internal fun SwappingText(
         contentAlignment = if (textAlign == TextAlign.Center) Alignment.TopCenter else Alignment.TopStart,
         label = "swapping-text"
     ) { shown ->
-        if (shown != null) Text(shown, style = style, color = color, textAlign = textAlign)
+        if (shown != null) Text(shown, style = style, color = color, textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 

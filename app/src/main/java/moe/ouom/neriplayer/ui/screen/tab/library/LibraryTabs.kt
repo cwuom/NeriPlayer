@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastSetting
 sealed class LibraryTab(@StringRes val labelResId: Int, override val storageKey: String) : StoredTab {
     data object LOCAL : LibraryTab(CoreCommonR.string.library_tab_local, "local")
     data object FAVORITE : LibraryTab(CoreCommonR.string.library_tab_favorite, "favorite")
+    data object ROAMING : LibraryTab(CoreCommonR.string.local_roaming_tab, "roaming")
     data object MY_MUSIC : LibraryTab(CoreCommonR.string.server_my_music, "my_music")
     data object YTMUSIC : LibraryTab(CoreCommonR.string.library_tab_youtube_music, "youtube_music")
     data object NETEASE : LibraryTab(CoreCommonR.string.library_tab_netease, "netease")
@@ -42,7 +43,7 @@ sealed class LibraryTab(@StringRes val labelResId: Int, override val storageKey:
     data class Mod(val tab: String) : LibraryTab(CoreCommonR.string.mod_source, MOD_TAB_PREFIX + tab)
 
     companion object {
-        val entries: List<LibraryTab> get() = listOf(LOCAL, FAVORITE, MY_MUSIC, YTMUSIC, NETEASE, PODCAST, NETEASEALBUM, BILI, QQMUSIC)
+        val entries: List<LibraryTab> get() = listOf(LOCAL, FAVORITE, ROAMING, MY_MUSIC, YTMUSIC, NETEASE, PODCAST, NETEASEALBUM, BILI, QQMUSIC)
 
         fun of(key: String): LibraryTab? =
             if (key.startsWith(MOD_TAB_PREFIX)) Mod(key.removePrefix(MOD_TAB_PREFIX)) else entries.firstOrNull { it.storageKey == key }
@@ -83,7 +84,7 @@ internal fun libraryTabDisplayOrder(
         LibraryTab.PODCAST.takeUnless { podcastEnabled }
     )
     val shown = (defaultLibraryTabs(isInternational) - hidden + mods).associateBy { it.storageKey }
-    return tabOrder(customOrder, defaultTabKeys(isInternational), mods.map { it.storageKey }).mapNotNull(shown::get)
+    return tabOrder(customOrder.withRoaming(), defaultTabKeys(isInternational), mods.map { it.storageKey }).mapNotNull(shown::get)
 }
 
 /**
@@ -99,7 +100,7 @@ internal fun libraryTabOrderAfterReorder(
     reorderedVisibleTabs: List<LibraryTab>,
     installedMods: Set<String> = emptySet()
 ): List<String>? = customOrder?.let {
-    tabOrderAfterReorder(it, defaultTabKeys(isInternational), reorderedVisibleTabs.map { tab -> tab.storageKey }, installedMods)
+    tabOrderAfterReorder(it.withRoaming(), defaultTabKeys(isInternational), reorderedVisibleTabs.map { tab -> tab.storageKey }, installedMods)
 }
 
 /** 只听本地音乐时收起来的标签。自己的音乐服务器和装的模组不算在线平台 */
@@ -110,7 +111,15 @@ private val OnlinePlatformTabs = setOf(
 private fun defaultLibraryTabs(isInternational: Boolean): List<LibraryTab> {
     val netease = listOf(LibraryTab.NETEASE, LibraryTab.PODCAST)
     val platforms = if (isInternational) listOf(LibraryTab.YTMUSIC) + netease else netease + LibraryTab.YTMUSIC
-    return listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE) + platforms + listOf(LibraryTab.BILI, LibraryTab.MY_MUSIC)
+    return listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE, LibraryTab.ROAMING) + platforms + listOf(LibraryTab.BILI, LibraryTab.MY_MUSIC)
+}
+
+/** 漫游是后来加的：在它之前排过顺序的，把它放在收藏旁边，而不是最后 */
+private fun List<String>.withRoaming(): List<String> {
+    val key = LibraryTab.ROAMING.storageKey
+    val favorite = indexOf(LibraryTab.FAVORITE.storageKey)
+    if (favorite < 0 || key in this) return this
+    return take(favorite + 1) + key + drop(favorite + 1)
 }
 
 /** 最后的 [MOD_TAB_ANCHOR] 是没排过的模组标签的位置 */

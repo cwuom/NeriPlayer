@@ -37,6 +37,10 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
+import moe.ouom.neriplayer.data.roaming.RoamingChoice
+import moe.ouom.neriplayer.data.roaming.RoamingFeeling
+import moe.ouom.neriplayer.data.roaming.RoamingKind
+import moe.ouom.neriplayer.data.roaming.RoamingScene
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
@@ -48,6 +52,7 @@ import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
 import moe.ouom.neriplayer.ui.screen.podcast.recordPodcastOpen
 import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastRadio
+import moe.ouom.neriplayer.ui.screen.tab.library.roaming.LocalRoamingMixOpener
 import moe.ouom.neriplayer.ui.util.restoreSavedByType
 import moe.ouom.neriplayer.ui.util.savedMap
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
@@ -149,6 +154,7 @@ internal fun LibraryBrowserProviders(
     CompositionLocalProvider(
         LocalLocalLibraryBrowser provides localLibraryBrowser(open),
         LocalModPlaylistOpener provides { open(LibrarySelectedItem.ModSongs(it)) },
+        LocalRoamingMixOpener provides { open(roamingMixItem(it)) },
         LocalPodcastOpener provides PodcastOpener({ recordPodcastOpen(it); open(LibrarySelectedItem.NeteasePodcast(it)) }, play),
         content = content
     )
@@ -190,10 +196,20 @@ internal fun LibrarySelectedItem.Hot.period(): PlaybackStatsPeriod {
     return if (monthly) PlaybackStatsPeriod.MONTH else PlaybackStatsPeriod.WEEK
 }
 
+internal fun roamingMixItem(choice: RoamingChoice) =
+    LibrarySelectedItem.RoamingMix(choice.feeling?.name, choice.scene?.name, choice.kinds.map { it.key }, choice.sources.toList())
+
+internal fun LibrarySelectedItem.RoamingMix.choice() = RoamingChoice(
+    RoamingFeeling.entries.firstOrNull { it.name == feeling }, RoamingScene.entries.firstOrNull { it.name == scene },
+    RoamingKind.of(kinds), sources.toSet()
+)
+
 internal val librarySelectedItemSaver = mapSaver<LibrarySelectedItem?>(
     save = { item -> item?.saveState().orEmpty() },
     restore = { saved -> restoreSavedByType(saved, librarySelectedItemRestorers) }
 )
+
+private fun Map<String, Any?>.savedStrings(key: String): List<String> = (this[key] as? List<*>).orEmpty().filterIsInstance<String>()
 
 private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> LibrarySelectedItem?> = mapOf(
     "local" to { saved -> saved.savedNumber("playlistId")?.toLong()?.let(LibrarySelectedItem::Local) },
@@ -208,6 +224,11 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     "serverArtist" to ::restoreServerArtistItem,
     "modPlaylist" to ::restoreModPlaylistItem,
     "hot" to { saved -> LibrarySelectedItem.Hot(saved["monthly"] == true) },
+    "roamingMix" to { saved ->
+        LibrarySelectedItem.RoamingMix(
+            saved.savedString("feeling"), saved.savedString("scene"), saved.savedStrings("kinds"), saved.savedStrings("sources")
+        )
+    },
     "neteaseAlbum" to { saved -> restoreAlbumSummary(saved.savedMap("album"))?.let(LibrarySelectedItem::NeteaseAlbum) },
     "neteaseCloud" to { LibrarySelectedItem.NeteaseCloud },
     "neteasePodcast" to { saved -> restorePodcastRadio(saved.savedMap("podcast"))?.let(LibrarySelectedItem::NeteasePodcast) },

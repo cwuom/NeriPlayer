@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASEALBUM
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.PODCAST
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.QQMUSIC
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.ROAMING
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.YTMUSIC
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,7 +28,7 @@ class LibraryTabOrderTest {
     @Test
     fun `international users see YouTube Music before Netease`() {
         assertEquals(
-            listOf(LOCAL, FAVORITE, YTMUSIC, NETEASE, PODCAST, BILI, MY_MUSIC),
+            listOf(LOCAL, FAVORITE, ROAMING, YTMUSIC, NETEASE, PODCAST, BILI, MY_MUSIC),
             libraryTabDisplayOrder(isInternational = true, youtubeEnabled = true)
         )
     }
@@ -35,14 +36,14 @@ class LibraryTabOrderTest {
     @Test
     fun `domestic users see Netease before YouTube Music`() {
         assertEquals(
-            listOf(LOCAL, FAVORITE, NETEASE, PODCAST, YTMUSIC, BILI, MY_MUSIC),
+            listOf(LOCAL, FAVORITE, ROAMING, NETEASE, PODCAST, YTMUSIC, BILI, MY_MUSIC),
             libraryTabDisplayOrder(isInternational = false, youtubeEnabled = true)
         )
     }
 
     @Test
     fun `disabled YouTube removes its tab for every region`() {
-        val expected = listOf(LOCAL, FAVORITE, NETEASE, PODCAST, BILI, MY_MUSIC)
+        val expected = listOf(LOCAL, FAVORITE, ROAMING, NETEASE, PODCAST, BILI, MY_MUSIC)
 
         assertEquals(expected, libraryTabDisplayOrder(isInternational = true, youtubeEnabled = false))
         assertEquals(expected, libraryTabDisplayOrder(isInternational = false, youtubeEnabled = false))
@@ -51,7 +52,7 @@ class LibraryTabOrderTest {
     @Test
     fun `saved order goes first and tabs it does not know keep their default order`() {
         assertEquals(
-            listOf(FAVORITE, BILI, LOCAL, NETEASE, PODCAST, YTMUSIC, MY_MUSIC),
+            listOf(FAVORITE, ROAMING, BILI, LOCAL, NETEASE, PODCAST, YTMUSIC, MY_MUSIC),
             libraryTabDisplayOrder(
                 isInternational = false,
                 youtubeEnabled = true,
@@ -63,7 +64,7 @@ class LibraryTabOrderTest {
     @Test
     fun `saved order drops YouTube Music while it is disabled`() {
         assertEquals(
-            listOf(BILI, LOCAL, FAVORITE, NETEASE, PODCAST, MY_MUSIC),
+            listOf(BILI, LOCAL, FAVORITE, ROAMING, NETEASE, PODCAST, MY_MUSIC),
             libraryTabDisplayOrder(
                 isInternational = true,
                 youtubeEnabled = false,
@@ -112,7 +113,18 @@ class LibraryTabOrderTest {
             reorderedVisibleTabs = listOf(FAVORITE) + (visible - FAVORITE)
         )
 
-        assertEquals(listOf("youtube_music", "favorite", "local", "netease", "podcast", "bilibili", "my_music", "mods"), reordered)
+        assertEquals(listOf("youtube_music", "favorite", "local", "roaming", "netease", "podcast", "bilibili", "my_music", "mods"), reordered)
+    }
+
+    @Test
+    fun `an order saved before roaming existed shows it next to the favorites`() {
+        val saved = listOf("bilibili", "favorite", "local", "netease", "podcast", "youtube_music", "my_music")
+        val shown = libraryTabDisplayOrder(isInternational = false, customOrder = saved)
+        assertEquals(listOf(BILI, FAVORITE, ROAMING, LOCAL, NETEASE, PODCAST, YTMUSIC, MY_MUSIC), shown)
+
+        // 用户自己挪过以后就按用户的来
+        val moved = libraryTabOrderAfterReorder(isInternational = false, customOrder = saved, reorderedVisibleTabs = shown - ROAMING + ROAMING)
+        assertEquals(ROAMING, libraryTabDisplayOrder(isInternational = false, customOrder = moved.orEmpty()).last())
     }
 
     @Test
@@ -150,7 +162,7 @@ class LibraryTabOrderTest {
 
     @Test
     fun `local tabs and a missing tab are not refreshable`() {
-        listOf(LOCAL, FAVORITE, QQMUSIC, MY_MUSIC, null).forEach { tab ->
+        listOf(LOCAL, FAVORITE, ROAMING, QQMUSIC, MY_MUSIC, null).forEach { tab ->
             assertFalse("$tab should not be refreshable", tab.isRefreshable())
         }
     }
@@ -160,15 +172,15 @@ class LibraryTabOrderTest {
         val signedOut = setOf(NETEASE, PODCAST, BILI)
 
         assertEquals(
-            listOf(LOCAL, FAVORITE, YTMUSIC, MY_MUSIC),
+            listOf(LOCAL, FAVORITE, ROAMING, YTMUSIC, MY_MUSIC),
             libraryTabDisplayOrder(isInternational = true, signedOutTabs = signedOut)
         )
         assertEquals(
-            listOf(LOCAL, FAVORITE, YTMUSIC, NETEASE, PODCAST, MY_MUSIC),
+            listOf(LOCAL, FAVORITE, ROAMING, YTMUSIC, NETEASE, PODCAST, MY_MUSIC),
             libraryTabDisplayOrder(isInternational = true, signedOutTabs = setOf(BILI))
         )
         assertEquals(
-            listOf(LOCAL, FAVORITE, NETEASE, PODCAST, YTMUSIC, BILI, MY_MUSIC),
+            listOf(LOCAL, FAVORITE, ROAMING, NETEASE, PODCAST, YTMUSIC, BILI, MY_MUSIC),
             libraryTabDisplayOrder(isInternational = false, signedOutTabs = signedOut)
         )
     }
@@ -183,7 +195,7 @@ class LibraryTabOrderTest {
         )
 
         val signedIn = libraryTabDisplayOrder(isInternational = true, customOrder = saved.orEmpty())
-        assertEquals(listOf(MY_MUSIC, YTMUSIC, FAVORITE, NETEASE, PODCAST, BILI, LOCAL), signedIn)
+        assertEquals(listOf(MY_MUSIC, YTMUSIC, ROAMING, FAVORITE, NETEASE, PODCAST, BILI, LOCAL), signedIn)
     }
 
     @Test
@@ -204,11 +216,11 @@ class LibraryTabOrderTest {
     @Test
     fun `disabled podcast hides its tab while keeping the saved slot`() {
         assertEquals(
-            listOf(LOCAL, FAVORITE, NETEASE, YTMUSIC, BILI, MY_MUSIC),
+            listOf(LOCAL, FAVORITE, ROAMING, NETEASE, YTMUSIC, BILI, MY_MUSIC),
             libraryTabDisplayOrder(isInternational = false, youtubeEnabled = true, podcastEnabled = false)
         )
         assertEquals(
-            listOf(LOCAL, FAVORITE, YTMUSIC, NETEASE, BILI, MY_MUSIC),
+            listOf(LOCAL, FAVORITE, ROAMING, YTMUSIC, NETEASE, BILI, MY_MUSIC),
             libraryTabDisplayOrder(isInternational = true, youtubeEnabled = true, podcastEnabled = false)
         )
 
@@ -216,7 +228,7 @@ class LibraryTabOrderTest {
         val visible = libraryTabDisplayOrder(
             isInternational = false, youtubeEnabled = true, customOrder = saved, podcastEnabled = false
         )
-        assertEquals(listOf(LOCAL, FAVORITE, NETEASE, YTMUSIC, BILI, MY_MUSIC), visible)
+        assertEquals(listOf(LOCAL, FAVORITE, ROAMING, NETEASE, YTMUSIC, BILI, MY_MUSIC), visible)
 
         val reordered = libraryTabOrderAfterReorder(
             isInternational = false,
@@ -224,7 +236,7 @@ class LibraryTabOrderTest {
             reorderedVisibleTabs = visible.reversed()
         )
         assertEquals(
-            listOf("my_music", "bilibili", "youtube_music", "podcast", "netease", "favorite", "local", "mods"),
+            listOf("my_music", "bilibili", "youtube_music", "netease", "podcast", "roaming", "favorite", "local", "mods"),
             reordered
         )
     }
@@ -233,7 +245,7 @@ class LibraryTabOrderTest {
     fun `local music only keeps the tabs that do not belong to a platform`() {
         for (international in listOf(false, true)) {
             assertEquals(
-                listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE, LibraryTab.MY_MUSIC, LibraryTab.Mod("lab")),
+                listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE, LibraryTab.ROAMING, LibraryTab.MY_MUSIC, LibraryTab.Mod("lab")),
                 libraryTabDisplayOrder(
                     isInternational = international, youtubeEnabled = false, modTabs = listOf("lab"), localOnly = true
                 )

@@ -340,7 +340,7 @@ internal fun LocalPlaylistList(
                     toggleEnabled = !selection.pending,
                     onExit = { exitSelection() },
                     onToggleAll = { selectedIds = selection.toggleAll() },
-                    onDeleteSelected = { showDeleteSelectedConfirm = true }
+                    onAction = { showDeleteSelectedConfirm = true }
                 )
             }
         }
