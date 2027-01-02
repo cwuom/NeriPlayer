@@ -295,7 +295,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native engine unavailable</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">This build keeps the original system playback path</string>
     <string name="settings_allow_mixed_playback">Allow mixed playback</string>
-    <string name="settings_allow_mixed_playback_desc">Don\'t take audio focus so other apps can play</string>
+    <string name="settings_allow_mixed_playback_desc">Music keeps playing while other apps play sound</string>
     <string name="settings_preempt_audio_focus">Take audio focus</string>
     <string name="settings_preempt_audio_focus_desc">Headset buttons control NeriPlayer as soon as you open it, unless something else is playing</string>
     <string name="settings_lyrics_cover_lyric_font_size">Cover lyric font</string>

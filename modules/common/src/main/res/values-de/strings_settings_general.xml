@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native Engine nicht verfügbar</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Dieser Build behält die Systemwiedergabe</string>
     <string name="settings_allow_mixed_playback">Gemischte Wiedergabe erlauben</string>
-    <string name="settings_allow_mixed_playback_desc">Keinen Audiofokus nehmen, damit andere Apps spielen können</string>
+    <string name="settings_allow_mixed_playback_desc">Musik läuft weiter, wenn andere Apps Ton abspielen</string>
     <string name="settings_preempt_audio_focus">Audiofokus übernehmen</string>
     <string name="settings_preempt_audio_focus_desc">Headset-Tasten steuern NeriPlayer direkt nach dem Öffnen, sofern nichts anderes läuft</string>
     <string name="settings_lyrics_cover_lyric_font_size">Schrift Cover-Songtext</string>

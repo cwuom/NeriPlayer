@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native motor kullanılamıyor</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Bu derleme özgün sistem çalma yolunu kullanır</string>
     <string name="settings_allow_mixed_playback">Aynı anda çalmaya izin ver</string>
-    <string name="settings_allow_mixed_playback_desc">Ses odağını almaz, diğer uygulamalar da çalabilir</string>
+    <string name="settings_allow_mixed_playback_desc">Diğer uygulamalar ses çalarken müzik devam eder</string>
     <string name="settings_preempt_audio_focus">Ses odağını al</string>
     <string name="settings_preempt_audio_focus_desc">Başka bir şey çalmıyorsa kulaklık düğmeleri NeriPlayer açılır açılmaz onu yönetir</string>
     <string name="settings_lyrics_cover_lyric_font_size">Kapak sayfası söz yazısı</string>
