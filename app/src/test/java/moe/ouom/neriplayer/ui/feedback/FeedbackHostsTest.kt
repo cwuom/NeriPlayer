@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -30,8 +31,12 @@ class FeedbackHostsTest {
 
     private val opened = mutableListOf<ActivityController<ComponentActivity>>()
 
+    /** 前台界面的计数是全局的，少关一个就会影响后面的测试 */
     @After
-    fun closeScreens() = opened.forEach { if (!it.get().isDestroyed) it.close() }
+    fun closeScreens() {
+        opened.forEach { if (!it.get().isDestroyed) it.close() }
+        assertFalse(AppFeedback.isAppVisible)
+    }
 
     @Test
     fun `every notice shows on the screen in front`() {
@@ -65,7 +70,7 @@ class FeedbackHostsTest {
         val second = Screen().open()
         first.hide()
         second.controller.close()
-        first.controller.restart().start().resume()
+        first.controller.restart().resume()
 
         AppFeedback.show(message = "back again")
 
