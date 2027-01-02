@@ -117,4 +117,4 @@ The app remembers what your page looked like last. The next time the app opens i
 | `homeSections` | Needs `ui.home` |
 | Older versions of the app | Check with `neri.has('ui.home')` first |
 
-Two complete examples: [my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/my-home.js) replaces Home with a page of its own, and [home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/home-order.js) arranges the app's own Home by the time of day.
+Two complete examples: [my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/my-home.js) replaces Home with a page of its own, and [home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/home-order.js) arranges the app's own Home by the time of day.

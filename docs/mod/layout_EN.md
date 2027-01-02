@@ -119,4 +119,4 @@ The app draws the motion. Do not send an update for every frame with `page.inter
 
 ## 6. Where to use it
 
-Blocks are written the same way in pages and tabs, on [Home](./home_EN.md), in [cards on the pages of the app](./places_EN.md) and in [dialogs](./guide_EN.md#blocks-inside-a-dialog). [block-gallery.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/block-gallery.js) is a complete example with free layouts, rich text, charts, cards and swiping, ready to copy from.
+Blocks are written the same way in pages and tabs, on [Home](./home_EN.md), in [cards on the pages of the app](./places_EN.md) and in [dialogs](./guide_EN.md#blocks-inside-a-dialog). [block-gallery.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/block-gallery.js) is a complete example with free layouts, rich text, charts, cards and swiping, ready to copy from.

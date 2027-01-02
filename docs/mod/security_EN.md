@@ -120,7 +120,7 @@ So please ask only for the permissions you really use, and explain what they are
 
 ## The safe template
 
-Please start new mods from [safe-template.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/safe-template.js). It does not use the network, asks for only three low-risk permissions, and includes a few helper functions that you can keep as they are:
+Please start new mods from [safe-template.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/safe-template.js). It does not use the network, asks for only three low-risk permissions, and includes a few helper functions that you can keep as they are:
 
 | Function | Problem it solves |
 |---|---|
@@ -131,11 +131,11 @@ Please start new mods from [safe-template.js](https://github.com/cwuom/NeriPlaye
 
 ### Safe ways to handle common cases
 
-**Ask before you change the user's playlists.** Before removing songs or replacing the queue, say in a `neri.ui.dialog` what will be changed, and go on only after the user confirms. When many songs are affected, let the user pick them with a `choice`. The tidy-up in [playlist-helper.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/playlist-helper.js) shows how.
+**Ask before you change the user's playlists.** Before removing songs or replacing the queue, say in a `neri.ui.dialog` what will be changed, and go on only after the user confirms. When many songs are affected, let the user pick them with a `choice`. The tidy-up in [playlist-helper.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/playlist-helper.js) shows how.
 
-**Write only the differences to platform accounts.** Read both sides, work out which songs are missing, show them to the user, and write after the user agrees. Then read again to confirm, and do not repeat the whole batch after an error. Leave removals off by default and let the user turn them on. See [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/playlist-sync.js) for how this is written.
+**Write only the differences to platform accounts.** Read both sides, work out which songs are missing, show them to the user, and write after the user agrees. Then read again to confirm, and do not repeat the whole batch after an error. Leave removals off by default and let the user turn them on. See [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/playlist-sync.js) for how this is written.
 
-**Keep mods that see private data offline.** Statistics and tidying up downloads work without `network`, and users can tell at a glance that nothing can be sent away. See [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/listening-report.js).
+**Keep mods that see private data offline.** Statistics and tidying up downloads work without `network`, and users can tell at a glance that nothing can be sent away. See [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/listening-report.js).
 
 **List only the hosts you need.** A domain can include a port. `*.example.com` matches all subdomains but not `example.com` itself.
 
@@ -159,7 +159,7 @@ login: {
 
 **Renew instead of storing passwords.** If the credentials of a platform expire, write `refresh` and trade the old ones for new ones, see the [guide](./guide_EN.md#renewing-by-itself). A password kept in `session` in order to sign in again cannot be taken back once it leaks. If the platform supports signing in on a web page or with a QR code, prefer those, so that users do not have to give their password to the mod.
 
-Some services only support sending the username and password with every request (for example, Basic authentication in WebDAV). In that case `session` can only hold something derived from the password. Use `hint` to tell users to create a dedicated app password. See [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/webdav.js) for how this is written.
+Some services only support sending the username and password with every request (for example, Basic authentication in WebDAV). In that case `session` can only hold something derived from the password. Use `hint` to tell users to create a dedicated app password. See [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/webdav.js) for how this is written.
 
 **Let the user enter the address of a self-hosted server.** Do not write `network *` to support self-hosted servers. Leave `@permission network` empty and add a field with `type: 'server'` to the sign-in form. The app then allows only the host and port that the user typed in.
 

@@ -44,7 +44,7 @@ neri.ui.effect('bars', {
 
 `level` (volume) and `beat` keep working next to it.
 
-`spectrum` has 64 points and blends smoothly between them. For separate bars, round down and add 0.5 as above. A complete example is [spectrum-bars.js](https://github.com/cwuom/NeriPlayer-Core/blob/afa26d5f8de5a25c8f44b2162d2ae7534cbb584a/mod/examples/spectrum-bars.js).
+`spectrum` has 64 points and blends smoothly between them. For separate bars, round down and add 0.5 as above. A complete example is [spectrum-bars.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/spectrum-bars.js).
 
 No song is playing in the preview pictures of the editor and the AI tools. They use a made-up sound that follows the seconds, the volume and the beat of the preview.
 

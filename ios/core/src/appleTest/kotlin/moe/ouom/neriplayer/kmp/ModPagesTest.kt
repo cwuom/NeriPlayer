@@ -47,7 +47,7 @@ internal class ModPagesTest : ModPlayerCase() {
         assertEquals("统计" to "3", bar.single().title to bar.single().badge)
         core.mods.places.press(bar.single(), null)
         val link = surface.pages.single()
-        assertEquals(listOf("统计"), mod(id).pages.map { it.title })
+        assertEquals(listOf("统计", "细节"), mod(id).pages.map { it.title })
 
         opened(link) { session ->
             until("the page is loaded") { look?.isReady == true }
@@ -223,7 +223,8 @@ internal class ModPagesTest : ModPlayerCase() {
                 ] }
               },
             })
-            neri.ui.page({ id: 'detail', title: '细节', hidden: true, load: ({ row }) => ['第 ' + row + ' 行的细节'] })
+            neri.ui.page({ id: 'detail', title: '细节', load: ({ row }) => ['第 ' + row + ' 行的细节'] })
+            neri.ui.page({ id: 'inner', title: '只给卡片用', hidden: true, load: () => [] })
             neri.ui.button({ id: 'main', place: 'library.top', title: '统计', badge: 3, page: 'main' })
             neri.ui.tab({ id: 'charts', place: 'library', title: '榜单', page: 'main' })
         """.trimIndent()

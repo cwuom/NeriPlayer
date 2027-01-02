@@ -39,7 +39,6 @@ internal class ModSignalsTest : ModPlayerCase() {
                 neri.on('network.changed', (event) => console.log('network ' + JSON.stringify(event)))
                 neri.on('power.changed', (event) => console.log('power ' + JSON.stringify(event)))
                 neri.on('app.theme', (event) => console.log('theme ' + JSON.stringify(event)))
-                neri.on('app.started', ({ startedAt }) => console.log('started ' + (startedAt === neri.app.startedAt)))
                 """
             ), "player.read", "device.state"
         )
@@ -56,17 +55,39 @@ internal class ModSignalsTest : ModPlayerCase() {
             core.player.seekTo(30_000)
             core.player.sleepAfter(1, finishesSong = false)
         }
-        until("everything was heard") { listOf("mode one", "seeked", "timer countdown 60000", "output", "volume", "network", "power", "theme", "started").all { wanted -> said(id).any { it.startsWith(wanted) } } }
+        until("everything was heard") { listOf("mode one", "seeked", "timer countdown 60000", "output", "volume", "network", "power", "theme").all { wanted -> said(id).any { it.startsWith(wanted) } } }
         assertTrue("seeked 甲 30000" in said(id))
         assertTrue(said(id).last { it.startsWith("output") }.contains("wired"))
         assertTrue(said(id).last { it.startsWith("network") }.contains("cellular"))
         assertTrue(said(id).last { it.startsWith("power") }.contains("true"))
-        assertEquals(listOf("started true"), said(id).filter { it.startsWith("started") })
         withContext(main) { core.mods.device.volumeChanged(0.75) }
         until("the new volume is told") { said(id).count { it.startsWith("volume") } == 2 }
         core.mods.setOn(id, false)
         until("nothing is watched any more") { needs == ModNeeds() }
         watching.cancel()
+    }
+
+    /** 装上时应用早就开着，不算赶上了这次启动 */
+    @Test
+    fun aModHearsThatTheAppWasOpenedAnew() {
+        var id = ""
+        withMods {
+            id = install(
+                script(
+                    "opened", listOf("device.state"),
+                    """
+                    neri.on('app.started', ({ startedAt }) => console.log('started ' + (startedAt === neri.app.startedAt)))
+                    neri.on('app.visible', ({ visible }) => console.log('visible ' + visible))
+                    """
+                ), "device.state"
+            )
+            until("the current state was told") { "visible true" in said(id) }
+            assertFalse(said(id).any { it.startsWith("started") })
+        }
+        withMods {
+            until("the start was told") { "started true" in said(id) }
+            assertEquals(1, said(id).count { it.startsWith("started") })
+        }
     }
 
     @Test
