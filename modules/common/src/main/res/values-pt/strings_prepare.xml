@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Preparação de músicas</string>
+    <string name="song_prepare_progress">Preparando músicas %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">Aguardando a economia de bateria ser desativada</string>
+    <string name="song_prepare_hold_hot">Aguardando o celular esfriar</string>
+    <string name="song_prepare_title">Preparar músicas</string>
+    <string name="song_prepare_intro">Calcula agora para já estar pronto na hora de tocar. Só os resultados são salvos, não cópias das músicas. As que não estão no aparelho são lidas na qualidade mais baixa e nunca com dados móveis.</string>
+    <string name="song_prepare_lyrics_desc">Ajusta cada palavra ao canto</string>
+    <string name="song_prepare_mood">Clima e refrão</string>
+    <string name="song_prepare_mood_desc">Encontra o clima e o refrão</string>
+    <string name="song_prepare_start">Começar</string>
+    <string name="song_prepare_resume">Continuar</string>
+    <string name="song_prepare_clear">Limpar lista</string>
+    <string name="song_prepare_waiting_wifi">Aguardando Wi-Fi: %1$d</string>
+    <string name="song_prepare_failed">Não foi possível ler: %1$d</string>
+    <string name="song_prepare_limit">Só as primeiras %1$d músicas são adicionadas</string>
+    <string name="song_prepare_partly_added">A lista está cheia. Músicas adicionadas: %1$d</string>
+    <string name="song_prepare_full">A lista está cheia. Tente de novo quando algumas músicas terminarem</string>
+    <string name="song_prepare_alignment_off">As letras palavra por palavra estão desativadas nas configurações. Ative para ver o resultado.</string>
+    <string name="settings_auto_prepare">Preparar músicas ao carregar</string>
+    <string name="settings_auto_prepare_desc">Ao carregar e com Wi-Fi, prepara as músicas ouvidas há pouco, as favoritas e as das playlists. Faz uma parte por dia, não tudo de uma vez.</string>
+    <string name="settings_auto_prepare_nothing">Ative antes as letras palavra por palavra, o refrão ou o clima</string>
+    <string name="settings_auto_prepare_count">Preparadas automaticamente: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Calcula letras e clima com antecedência, prontos na hora de tocar</string>
+</resources>

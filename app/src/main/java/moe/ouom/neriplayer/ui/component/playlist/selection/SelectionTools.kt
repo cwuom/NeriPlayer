@@ -81,6 +81,7 @@ internal class SelectionToolSheets {
     var choosingPlaylist by mutableStateOf<SongsToAdd?>(null)
     var confirmingFavorite by mutableStateOf<List<SongItem>?>(null)
     var showingDownloads by mutableStateOf(false)
+    var preparing by mutableStateOf<SongsToAdd?>(null)
 
     /** [scope] 要活得比面板久，选好歌单面板就关了，写入和提示还没做完 */
     @Composable

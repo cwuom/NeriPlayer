@@ -29,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 import moe.ouom.neriplayer.data.model.netease.search.CloudMusicLyricResponse
@@ -91,7 +92,7 @@ class CloudMusicSearchApi(
                 throw error
             } catch (error: Exception) {
                 NPLogger.w(TAG, "网易云歌词获取失败，继续使用歌曲详情: id=$id", error)
-                null to null
+                LoadFailure.note(instead = null to null)
             }
             metadata.copy(
                 lyric = lyric,

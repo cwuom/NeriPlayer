@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.metadata
 
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 import moe.ouom.neriplayer.data.model.server.isServerRadio
@@ -46,7 +47,6 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfiden
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.lyrics.repository.LrcLibLyricsRepository
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
-import moe.ouom.neriplayer.platform.lyrics.matching.editableLyricMatchSourcePriority
 import moe.ouom.neriplayer.platform.lyrics.matching.extractPlainLyricsFromCollapsedTimedLyrics
 import moe.ouom.neriplayer.lyrics.parser.hasEditableLyricWordTiming
 import moe.ouom.neriplayer.platform.lyrics.matching.hasLrcTimestamp
@@ -690,9 +690,11 @@ object PlayerLyricsProvider {
         neteaseClient: NeteaseClient,
         neteaseLyricsCache: LruCache<Long, NeteaseLyricsCacheEntry>
     ): NeteaseLyricsCacheEntry {
-        return getOrLoadNeteaseLyricsCacheEntry(songId, neteaseLyricsCache) { id ->
+        val entry = getOrLoadNeteaseLyricsCacheEntry(songId, neteaseLyricsCache) { id ->
             neteaseClient.getLyricNew(id)
         }
+        // 限流和登录失效不会抛出异常，里面没有歌词不代表这首没有
+        return if (isNeteaseLyricReply(entry.rawResponse)) entry else LoadFailure.note(instead = entry)
     }
 
     internal fun parseLocalLyricOverride(
@@ -789,7 +791,7 @@ object PlayerLyricsProvider {
                     .preferredLyricEntries
             } catch (error: Exception) {
                 logNeteaseLyricLoadFailure("getNeteaseLyrics", error)
-                emptyList()
+                LoadFailure.note(instead = emptyList())
             }
         }
     }
@@ -1329,7 +1331,7 @@ object PlayerLyricsProvider {
             throw cancelled
         } catch (error: Exception) {
             NPLogger.fallback("NERI-PlayerManager", "Bilibili CC 字幕歌词读取失败: id=${song.id}, song=${song.name}", error)
-            BiliSubtitleLyrics()
+            LoadFailure.note(instead = BiliSubtitleLyrics())
         }
         withLyricsCacheWriteLock {
             if (lyricsCacheGeneration.get() != cacheGeneration) return@withLyricsCacheWriteLock
@@ -1487,7 +1489,7 @@ object PlayerLyricsProvider {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback("NERI-PlayerManager", "默认歌词源匹配失败: source=$matchSource, id=${song.id}, song=${song.name}", error)
-            emptyList()
+            LoadFailure.note(instead = emptyList())
         }
         val selected = selectFirstUsableAutomaticExternalLyrics(
             expectedDurationMs = song.durationMs,
@@ -1590,7 +1592,7 @@ object PlayerLyricsProvider {
                     throw error
                 } catch (error: Exception) {
                     NPLogger.fallback("NERI-PlayerManager", "LRCLIB lookup failed: id=${song.id}, song=${song.name}", error)
-                    null
+                    LoadFailure.note(instead = null)
                 }
 
                 val syncedLyrics = lrcLibResult?.syncedLyrics?.takeIf { it.isNotBlank() }
@@ -1653,7 +1655,7 @@ object PlayerLyricsProvider {
                             "NERI-PlayerManager",
                             "YouTube Music lyric lookup failed: " + error.message
                         )
-                        null
+                        LoadFailure.note(instead = null)
                     }
                     val lyricsText = youtubeLyrics?.lyrics.orEmpty()
                     if (lyricsText.isNotBlank()) {
@@ -1707,7 +1709,7 @@ object PlayerLyricsProvider {
                 throw error
             } catch (error: Exception) {
                 NPLogger.e("NERI-PlayerManager", "getYouTubeMusicLyrics failed: id=${song.id}, song=${song.name}", error)
-                emptyList()
+                LoadFailure.note(instead = emptyList())
             }
         }
     }
@@ -1977,23 +1979,4 @@ object PlayerLyricsProvider {
         }
         return null
     }
-}
-
-private val automaticYouTubeExternalLyricSourceOrder = listOf(
-    EditableLyricMatchSource.KUGOU,
-    EditableLyricMatchSource.CLOUD_MUSIC,
-    EditableLyricMatchSource.QQ_MUSIC,
-    EditableLyricMatchSource.LRCLIB
-)
-
-private val automaticYouTubeExternalLyricSources = automaticYouTubeExternalLyricSourceOrder.toSet()
-
-private fun automaticExternalLyricMatchComparator(): Comparator<RankedEditableLyricMatch> {
-    return compareByDescending<RankedEditableLyricMatch> {
-        editableLyricMatchSourcePriority(it.candidate.source)
-    }
-        .thenByDescending { it.confidence.rank }
-        .thenBy { it.durationDeltaMs ?: Long.MAX_VALUE }
-        .thenByDescending { it.score }
-        .thenBy { it.candidate.title }
 }

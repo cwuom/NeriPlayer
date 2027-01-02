@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LowPriority
@@ -47,6 +48,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playback.lan.lanPlaybackControls
+import moe.ouom.neriplayer.ui.component.playlist.prepare.SongPrepareSheet
 import moe.ouom.neriplayer.ui.component.song.disabledReason
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -74,6 +76,9 @@ internal fun SelectionTrayHost(
     modifier: Modifier = Modifier,
     queue: (Context, List<SongItem>, QueueInsertPlacement, onLater: () -> Unit) -> Int = ::queueSelectedSongs,
     favorite: (Context, List<SongItem>, onResult: (Boolean) -> Unit) -> Unit = ::favoriteSelectedSongs,
+    prepare: @Composable (SongsToAdd, onDismiss: () -> Unit) -> Unit = { request, onDismiss ->
+        SongPrepareSheet(request.songs, onStarted = request.onAdded, onDismissRequest = onDismiss)
+    },
     content: @Composable BoxScope.() -> Unit
 ) {
     val chosen by remember(selecting, songs) { derivedStateOf { if (selecting) songs() else emptyList() } }
@@ -127,6 +132,7 @@ internal fun SelectionTrayHost(
                                 playlistDownloadCandidates(songs).takeIf { it.isNotEmpty() }?.let { download(it, finishLater(songs)) }
                             }
                         },
+                        onPrepare = { handover.offer { songs -> sheets.preparing = SongsToAdd(songs, finishLater(songs)) } },
                         onPage = { act -> handover.offer { act() } }
                     )
                 },
@@ -136,6 +142,7 @@ internal fun SelectionTrayHost(
             )
         }
     }
+    sheets.preparing?.let { prepare(it) { sheets.preparing = null } }
     sheets.Show(scope, onPickFavorites = ::favoriteOrAsk, onFavorite = ::save)
 }
 
@@ -208,25 +215,28 @@ internal fun SelectionTrayScaffold(
     }
 }
 
+/** 常用的在前：每个页面都有的排在一起，位置不随页面变；只有歌单里才有的靠后，删除放最后 */
 private fun trayTools(
     page: SelectionTools,
     songs: List<SongItem>,
     onFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onDownload: () -> Unit,
+    onPrepare: () -> Unit,
     onPage: (() -> Unit) -> Unit
 ): List<SelectionTool> = buildList {
-    if (page.canFavorite) add(SelectionTool(Icons.Rounded.FavoriteBorder, CoreCommonR.string.favorite_add, onClick = onFavorite))
     add(SelectionTool(Icons.AutoMirrored.Rounded.PlaylistAdd, CoreCommonR.string.playlist_add_to, onClick = onAddToPlaylist))
     if (page.canDownload) {
         val downloadable = songs.any { !it.isLocalSong() }
         add(SelectionTool(Icons.Rounded.Download, CoreCommonR.string.cd_download_selected, downloadable, !page.busy, onDownload))
     }
-    page.onSync?.let {
-        add(SelectionTool(Icons.Rounded.Sync, CoreCommonR.string.local_playlist_sync_netease_playlist, enabled = it.enabled) { onPage(it.onClick) })
-    }
+    if (page.canFavorite) add(SelectionTool(Icons.Rounded.FavoriteBorder, CoreCommonR.string.favorite_add, onClick = onFavorite))
+    add(SelectionTool(Icons.Rounded.AutoFixHigh, CoreCommonR.string.song_prepare_title, onClick = onPrepare))
     page.onMove?.let {
         add(SelectionTool(Icons.Rounded.LowPriority, R.string.playlist_insert_action, enabled = it.enabled && !page.busy) { onPage(it.onClick) })
+    }
+    page.onSync?.let {
+        add(SelectionTool(Icons.Rounded.Sync, CoreCommonR.string.local_playlist_sync_netease_playlist, enabled = it.enabled) { onPage(it.onClick) })
     }
     page.removal?.let { add(SelectionTool(it.icon, it.label, enabled = it.enabled && !page.busy) { onPage(it.onRemove) }) }
 }

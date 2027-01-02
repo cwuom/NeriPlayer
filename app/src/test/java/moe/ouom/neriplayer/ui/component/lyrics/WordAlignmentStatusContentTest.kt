@@ -109,7 +109,8 @@ class WordAlignmentStatusContentTest {
         }
         assertTrue(rowHeight() < threeLineRow)
 
-        status = WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc)
+        // 换成任意一段三行的说明就行，这里借用一条别的设置
+        status = WordAlignmentStatus(CoreCommonR.string.settings_live_update_lyric_enabled_desc)
         composeRule.waitForIdle()
         assertTrue(rowHeight() >= threeLineRow)
 

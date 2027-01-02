@@ -122,6 +122,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     AiWordAlignment(Ai, "lyric_word_alignment_enabled", "lyric_word_alignment_always_calibrate"),
     AiVocalSeparation(Ai, "karaoke_settings"),
     AiSongAnalysis(Ai, "track_chorus_enabled", "track_mood_enabled", "track_insight_source"),
+    AiPrepare(Ai, "auto_prepare_songs_enabled"),
 
     ThemeStyle(Theme, "ui_style"),
     ThemeMode(Theme, "manual:theme_mode"),

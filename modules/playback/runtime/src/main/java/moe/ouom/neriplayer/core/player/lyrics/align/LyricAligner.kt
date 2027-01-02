@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
 import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
 import moe.ouom.neriplayer.lyrics.align.measureLyricShift
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 
 /** 对齐过程需要从外面读取的状态 */
 internal interface LyricAlignPort {
@@ -53,6 +54,9 @@ internal interface LyricAlignPort {
 
     /** [song] 不是当前歌曲时返回 null */
     suspend fun playingAudio(song: SongItem): PlayingAudio?
+
+    /** [playing] 是这首歌自己平台上的录音时，返回它不分音质的名字，见 [recordingIdentity] */
+    fun recordingOf(song: SongItem, playing: PlayingAudio): String?
 
     /** 联网另取一份最低音质，录音和 [playing] 相同；取不到时返回 null。用完必须关闭 */
     suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio?
@@ -98,6 +102,12 @@ class LyricAligner internal constructor(
 
     /** 以下状态只在持有它时读写 */
     private val turn = Mutex()
+
+    /** 正在播放的歌排队等着用模型的次数 */
+    private val waiting = AtomicInteger()
+
+    /** 正在播放的歌等着用模型，后台借去用的应当尽快还回来 */
+    internal val wantedByPlayback: Boolean get() = waiting.get() > 0
     private var heard: Heard? = null
     private var unreadable: Pair<String, String>? = null
     private var forgetJob: Job? = null
@@ -238,7 +248,7 @@ class LyricAligner internal constructor(
                 continue
             }
             val key = alignmentKey(playing.identity, request.fingerprint, assets.version)
-            store.read(key)?.let { return emit(Step.Done(key, it)) }
+            readStored(key, request, playing, assets)?.let { return emit(Step.Done(key, it)) }
             // 刚换歌时先等一轮：很快切走的歌不用下载，播放器也能先把开头缓冲好
             if (playing.ready == null && (!patient || playing.identity == unreachable)) {
                 patient = true
@@ -249,6 +259,15 @@ class LyricAligner internal constructor(
             if (playing.identity != unreachable) delay(DECODER_RETRY_MS)
         }
     }
+
+    /**
+     * 预处理时不知道以后用哪种音质播放，结果记在录音名下；用到时抄一份到正在播放的这份音频名下，
+     * 用户给它调的偏移只记在抄来的那份里
+     */
+    private fun readStored(key: String, request: Request, playing: PlayingAudio, assets: LyricAlignAssets): StoredAlignment? =
+        store.read(key) ?: port.recordingOf(request.song, playing)
+            ?.let { store.read(alignmentKey(it, request.fingerprint, assets.version)) }
+            ?.also { store.write(key, it) }
 
     private suspend fun FlowCollector<Step>.waitForAudio() {
         emit(Step.Progress(LyricAlignUpdate.WaitingForAudio))
@@ -261,13 +280,13 @@ class LyricAligner internal constructor(
         assets: LyricAlignAssets,
         playing: PlayingAudio,
         key: String
-    ): Step? = turn.withLock {
+    ): Step? = takeTurn {
         // 排队时另一个界面可能刚算完同一首
-        store.read(key)?.let { return Step.Done(key, it) }
-        if (unreadable == playing.identity to assets.version) return Step.Progress(LyricAlignUpdate.Failed)
+        store.read(key)?.let { return@takeTurn Step.Done(key, it) }
+        if (unreadable == playing.identity to assets.version) return@takeTurn Step.Progress(LyricAlignUpdate.Failed)
         try {
-            val plan = engine.plan(request.entries, assets) ?: return Step.Progress(LyricAlignUpdate.UnsupportedLyrics)
-            val song = hear(request.song, Listening(playing, assets)) ?: return null
+            val plan = engine.plan(request.entries, assets) ?: return@takeTurn Step.Progress(LyricAlignUpdate.UnsupportedLyrics)
+            val song = hear(request.song, Listening(playing, assets)) ?: return@takeTurn null
             alignNow(song, plan, key)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -279,6 +298,20 @@ class LyricAligner internal constructor(
             fail(playing, assets, error)
         } finally {
             forgetLater()
+        }
+    }
+
+    private suspend fun <T> takeTurn(work: suspend () -> T): T {
+        waiting.incrementAndGet()
+        try {
+            turn.lock()
+        } finally {
+            waiting.decrementAndGet()
+        }
+        try {
+            return work()
+        } finally {
+            turn.unlock()
         }
     }
 
@@ -303,7 +336,7 @@ class LyricAligner internal constructor(
     }
 
     private suspend fun Listening.hear(audio: TrackAudio, onProgress: suspend (Float) -> Unit): AlignableSong? =
-        engine.hear(audio, assets, onProgress)
+        engine.hear(audio, assets, onProgress = onProgress)
 
     private suspend fun hearFetched(
         song: SongItem,
@@ -340,9 +373,8 @@ class LyricAligner internal constructor(
 
     private fun alignNow(song: AlignableSong, plan: LyricAlignPlan, key: String): Step {
         // 记下来，以后再放这首歌不用重新下载、重新听一遍
-        val alignment = song.align(plan) ?: return Step.Done(key, store.rememberUnmatched(key))
-        val stored = StoredAlignment(alignment)
-        store.write(key, stored)
+        val stored = store.remember(key, song.align(plan))
+        val alignment = stored.alignment
         NPLogger.d(
             TAG,
             "aligned ${alignment.trustedLines}/${alignment.lines.size} lines, " +

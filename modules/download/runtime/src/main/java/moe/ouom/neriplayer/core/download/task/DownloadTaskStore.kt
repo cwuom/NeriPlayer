@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -26,6 +25,7 @@ import moe.ouom.neriplayer.core.download.presentation.mergeDownloadProgress
 import moe.ouom.neriplayer.core.download.presentation.shouldApplyTaskMutation
 import moe.ouom.neriplayer.core.download.presentation.shouldApplyTaskProgressMutation
 import moe.ouom.neriplayer.core.download.presentation.stabilizeDownloadTaskSummary
+import moe.ouom.neriplayer.core.download.resource.AutomaticDownloadSpace
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 
@@ -53,8 +53,7 @@ internal class DownloadTaskStore(
     private var activeClearPresentation: ClearPresentationToken? = null
     @Volatile private var songKeyIndex = emptyMap<String, Int>()
 
-    private val rawDownloadTaskSummary: StateFlow<DownloadTaskSummary> = downloadTasks
-        .map(::buildDownloadTaskSummary)
+    private val rawDownloadTaskSummary: StateFlow<DownloadTaskSummary> = combine(downloadTasks, AutomaticDownloadSpace.heldSongKeys, ::buildDownloadTaskSummary)
         .distinctUntilChanged()
         .stateIn(
             scope = scope,
@@ -215,7 +214,8 @@ internal class DownloadTaskStore(
         return hasActiveDownloadOperations(
             tasks = downloadTasks.value,
             isSingleDownloading = _isSingleDownloading.value,
-            hasActiveBatchJobs = _activeBatchDownloadJobCount.value > 0
+            hasActiveBatchJobs = _activeBatchDownloadJobCount.value > 0,
+            held = AutomaticDownloadSpace.heldSongKeys.value
         )
     }
 

@@ -151,6 +151,8 @@ class LibraryLyricAlignerTest {
         override val alwaysCalibrate = MutableStateFlow(false)
         override val media = MutableSharedFlow<Any?>()
 
+        override fun recordingOf(song: SongItem, playing: PlayingAudio): String? = null
+
         override suspend fun playingAudio(song: SongItem): PlayingAudio? = null
 
         override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? = null

@@ -44,11 +44,11 @@
 
     <!-- Settings / AI cards -->
     <string name="settings_card_ai_word_alignment">Word-timed lyrics</string>
-    <string name="settings_card_ai_word_alignment_desc">Listens to the song and times every word</string>
+    <string name="settings_card_ai_word_alignment_desc">Adds word timing to plain lyrics</string>
     <string name="settings_card_ai_vocal_separation">Vocal separation</string>
-    <string name="settings_card_ai_vocal_separation_desc">Used by karaoke on Now Playing. Runs on this device.</string>
+    <string name="settings_card_ai_vocal_separation_desc">The models karaoke uses</string>
     <string name="settings_card_ai_song_analysis">Song analysis</string>
-    <string name="settings_card_ai_song_analysis_desc">Finds the chorus and tells the mood of a song</string>
+    <string name="settings_card_ai_song_analysis_desc">Chorus and mood</string>
 
     <!-- Settings / Appearance cards -->
     <string name="settings_card_theme_display">Display</string>

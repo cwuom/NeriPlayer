@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">曲の事前処理</string>
+    <string name="song_prepare_progress">曲を事前処理中 %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">バッテリーセーバーがオフになったら再開します</string>
+    <string name="song_prepare_hold_hot">端末の温度が下がったら再開します</string>
+    <string name="song_prepare_title">事前処理</string>
+    <string name="song_prepare_intro">先に計算しておき、再生時にすぐ使えるようにします。保存するのは結果だけで、曲のコピーは作りません。端末にない曲は最低音質で読み込み、モバイルデータは使いません。</string>
+    <string name="song_prepare_lyrics_desc">一語ずつ歌声に合わせます</string>
+    <string name="song_prepare_mood">雰囲気とサビ</string>
+    <string name="song_prepare_mood_desc">曲の雰囲気とサビの位置を調べます</string>
+    <string name="song_prepare_start">開始</string>
+    <string name="song_prepare_resume">再開</string>
+    <string name="song_prepare_clear">リストを消去</string>
+    <string name="song_prepare_waiting_wifi">Wi-Fi 待ち：%1$d 曲</string>
+    <string name="song_prepare_failed">読み込めない曲：%1$d 曲</string>
+    <string name="song_prepare_limit">一度に追加できるのは先頭の %1$d 曲までです</string>
+    <string name="song_prepare_partly_added">リストがいっぱいです。追加できたのは %1$d 曲です</string>
+    <string name="song_prepare_full">リストがいっぱいです。いくつか終わってからもう一度お試しください</string>
+    <string name="song_prepare_alignment_off">設定で単語ごとの歌詞がオフです。オンにすると結果が表示されます。</string>
+    <string name="settings_auto_prepare">充電中に自動で事前処理</string>
+    <string name="settings_auto_prepare_desc">充電中で Wi-Fi に接続しているとき、最近聴いた曲、お気に入り、プレイリストの曲を自動で処理します。毎日少しずつ進めます。</string>
+    <string name="settings_auto_prepare_nothing">先に単語ごとの歌詞、サビ、雰囲気のいずれかをオンにしてください</string>
+    <string name="settings_auto_prepare_count">自動で処理済み：%1$d 曲</string>
+    <string name="settings_card_ai_prepare_desc">歌詞と雰囲気を先に計算し、再生時にすぐ使えます</string>
+</resources>

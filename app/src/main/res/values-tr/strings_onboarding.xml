@@ -243,4 +243,9 @@
     <string name="onboarding_ai_hint">İndirmeler arka planda sürer. Ayarlar → Yapay zeka özellikleri\'nden yönetin.</string>
     <string name="onboarding_ai_downloading_title">İndirme sürüyor</string>
     <string name="onboarding_ai_downloading_desc">Arka planda sürer</string>
+    <string name="onboarding_prepare_title">Şarkıları önceden hazırla</string>
+    <string name="onboarding_prepare_desc">Çalmadan önce indirilir ve hesaplanır</string>
+    <string name="onboarding_prepare_space_ample">%1$s boş alan var. Önerilir.</string>
+    <string name="onboarding_prepare_space_low">%1$s boş. Otomatik indirme için en az %2$d GB gerekir.</string>
+    <string name="onboarding_prepare_auto_desc">Şarj olurken Wi-Fi ile sözleri ve ruh halini hesaplar. Neredeyse yer kaplamaz.</string>
 </resources>

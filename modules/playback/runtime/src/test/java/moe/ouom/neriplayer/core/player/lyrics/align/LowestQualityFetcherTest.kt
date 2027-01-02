@@ -114,6 +114,19 @@ class LowestQualityFetcherTest {
     }
 
     @Test
+    fun `a caller can be stricter about the network, also during the download`() = runBlocking<Unit> {
+        assertNull(fetcher.fetch(song, KEY) { false })
+        assertTrue(requests.isEmpty())
+
+        var reads = 0
+        var wifi = true
+        respond = { FakeSource(AUDIO, onRead = { if (++reads == 2) wifi = false }) }
+        assertNull(fetcher.fetch(song, KEY) { wifi })
+        assertEquals(2, reads)
+        assertEquals(emptyList<String>(), directory.list().orEmpty().toList())
+    }
+
+    @Test
     fun `half a song is not kept when the network becomes metered`() = runBlocking<Unit> {
         var reads = 0
         respond = { FakeSource(AUDIO, onRead = { if (++reads == 2) unmetered = false }) }

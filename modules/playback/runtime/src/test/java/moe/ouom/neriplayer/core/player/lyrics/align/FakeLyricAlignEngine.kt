@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.align
 
 import kotlinx.coroutines.CompletableDeferred
+import moe.ouom.neriplayer.core.player.insight.PcmConsumer
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.ScoreLayout
@@ -26,6 +27,9 @@ internal class FakeEngine : LyricAlignEngine {
     var trustedLines = Int.MAX_VALUE
     var alignable = true
 
+    /** 顺便听同一份声音的有几次 */
+    var shared = 0
+
     override fun plan(entries: List<LyricEntry>, assets: LyricAlignAssets): LyricAlignPlan? =
         planLyricAlignment(entries) { _, ends, _ -> List(ends.size) { intArrayOf(1) } }
             .takeUnless { entries.all { entry -> entry.text == "♪" } }
@@ -33,6 +37,7 @@ internal class FakeEngine : LyricAlignEngine {
     override suspend fun hear(
         audio: TrackAudio,
         assets: LyricAlignAssets,
+        alongside: ((sampleRate: Int) -> PcmConsumer<*>)?,
         onProgress: suspend (Float) -> Unit
     ): AlignableSong? {
         if (busy > 0) return null.also { busy-- }
@@ -43,11 +48,20 @@ internal class FakeEngine : LyricAlignEngine {
         onProgress(0.5f)
         gate.await()
         onProgress(1f)
+        alongside?.invoke(SAMPLE_RATE)?.let {
+            shared++
+            it.push(FloatArray(SAMPLE_RATE), FloatArray(SAMPLE_RATE), SAMPLE_RATE)
+            it.finish()
+        }
         return FakeSong(this).also(songs::add)
     }
 
     override fun rest() {
         rests++
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 16_000
     }
 }
 
