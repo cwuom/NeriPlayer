@@ -67,6 +67,29 @@ internal class ModSignalsTest : ModPlayerCase() {
         watching.cancel()
     }
 
+    /** 装上时应用早就开着，不算赶上了这次启动 */
+    @Test
+    fun aModHearsThatTheAppWasOpenedAnew() {
+        var id = ""
+        withMods {
+            id = install(
+                script(
+                    "opened", listOf("device.state"),
+                    """
+                    neri.on('app.started', ({ startedAt }) => console.log('started ' + (startedAt === neri.app.startedAt)))
+                    neri.on('app.visible', ({ visible }) => console.log('visible ' + visible))
+                    """
+                ), "device.state"
+            )
+            until("the current state was told") { "visible true" in said(id) }
+            assertFalse(said(id).any { it.startsWith("started") })
+        }
+        withMods {
+            until("the start was told") { "started true" in said(id) }
+            assertEquals(1, said(id).count { it.startsWith("started") })
+        }
+    }
+
     @Test
     fun aModKeepsAnEndingQueueGoing() = withPlayer {
         install(

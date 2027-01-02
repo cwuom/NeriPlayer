@@ -30,5 +30,7 @@ class ModEnvironment internal constructor(
     val now: () -> Long,
     val clock: () -> Clock = Clock::systemDefaultZone,
     val tunnelled: () -> Boolean = { false },
-    val ports: ModPorts = ModPorts.Local
+    val ports: ModPorts = ModPorts.Local,
+    /** 应用这次启动的时刻，模组拿它和存下来的比，就知道应用是不是重新打开过 */
+    val startedAt: Long = now()
 )

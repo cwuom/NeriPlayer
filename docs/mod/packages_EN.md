@@ -192,7 +192,7 @@ The app looks for the full language first (`zh-TW`), then for the main language 
 
 When the user changes the language of the app, your mod runs again and its texts follow. You do not have to do anything.
 
-The app comes in 15 languages. Chinese and English are enough for everybody to understand your mod. Somebody who would like to help with a translation only copies a JSON file and needs no knowledge of code. [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/share-words) is a complete example.
+The app comes in 15 languages. Chinese and English are enough for everybody to understand your mod. Somebody who would like to help with a translation only copies a JSON file and needs no knowledge of code. [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/share-words) is a complete example.
 
 ## 5. Pictures, data and large files
 
@@ -203,7 +203,7 @@ The app comes in 15 languages. Chinese and English are enough for everybody to u
 { type: 'covers', items: [{ title: neri.t('moods.calm'), coverUrl: 'assets/calm.webp', open: 'calm' }] }
 ```
 
-Each picture shown this way may have up to 4 MB. Use WebP for photos and drawings. A width of 1080 pixels is sharp enough on a phone and usually takes 100 to 200 KB. Covers of songs and playlists still need an address: they are saved in the playlists of the user and have to work after the mod is gone. [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/mood-diary) is a complete example.
+Each picture shown this way may have up to 4 MB. Use WebP for photos and drawings. A width of 1080 pixels is sharp enough on a phone and usually takes 100 to 200 KB. Covers of songs and playlists still need an address: they are saved in the playlists of the user and have to work after the mod is gone. [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/mood-diary) is a complete example.
 
 **Data.** Use `import` for small things you always need. What you import is read into memory when the mod starts, so read large things, or things you may not need, with `neri.assets` at the moment you use them:
 
@@ -225,7 +225,7 @@ These paths start at the root of the package, whichever file you write them in. 
 | What it reads | Code, texts and JSON up to 256 KB | Any file of the package up to 4 MB |
 | Good for | Shaders, web pages, small data | Large data, bytes |
 
-**Sounds.** A short sound plays by its path with the permission `ui.sound`, see [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/favorite-chime):
+**Sounds.** A short sound plays by its path with the permission `ui.sound`, see [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/favorite-chime):
 
 ```js
 await neri.ui.sound('assets/bell.ogg', { volume: 0.6 })
@@ -250,7 +250,7 @@ If you have a `.js` that has grown long, split it in this order. You can install
 5. **Move functions into `lib`.** Start with those that need no others, such as the ones that turn answers into songs. Put `export` in front of them and add an `import` line where they came from.
 6. **Leave only the registration in `mod.js`.** Source, menus and pages are registered there, each function comes from `lib`.
 
-[internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/internet-archive.js) and [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/archive-shelves) are the same kind of source written both ways. Compare them to see how to split.
+[internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/internet-archive.js) and [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/archive-shelves) are the same kind of source written both ways. Compare them to see how to split.
 
 The editor on the phone can do this too: when you add the first file to a single script it asks whether to turn it into a package, and checks for the problems of step 2 first.
 
@@ -260,7 +260,7 @@ How small should files be? One file that explains one thing is enough. Twenty fi
 
 Open the folder of the mod in VS Code and add two files for completion and type checks. They are only for your computer and are passed over when the mod is installed:
 
-- [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/assets/mod/neri-mod.d.ts), types and explanations for the whole API,
+- [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/assets/mod/neri-mod.d.ts), types and explanations for the whole API,
 - [jsconfig.json](./tools/jsconfig.json), which tells VS Code how to read the files.
 
 Then save [pack.py](./tools/pack.py) next to the folder. It needs Python 3.9 or later and nothing else:
@@ -292,7 +292,7 @@ export async function overviewPage() {
 }
 ```
 
-After `Neri.` you can write any type from [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/assets/mod/neri-mod.d.ts), such as `Neri.Song`, `Neri.Login` or `Neri.AudioNode[]`.
+After `Neri.` you can write any type from [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/assets/mod/neri-mod.d.ts), such as `Neri.Song`, `Neri.Login` or `Neri.AudioNode[]`.
 
 You can also continue on the computer with what you wrote on the phone: export a ZIP from the editor or from the details of the mod and unpack it. That is the source.
 
@@ -377,10 +377,10 @@ Errors and logs write places as `lib/api.js:12`. Tap one in the editor to go the
 
 | Folder | What it shows |
 |---|---|
-| [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/archive-shelves) | A source you can use as it is, with requests, items and formats in separate files and the shelves as data |
-| [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/mood-diary) | Two pages, with pictures in the package and three languages |
-| [wave-background](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/wave-background) | The shader and its colors in files of their own, switched by a setting |
-| [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/share-words) | Four languages, without a single text for users in the code |
-| [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/favorite-chime) | Three small sounds in the package, one rings when a song becomes a favorite |
+| [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/archive-shelves) | A source you can use as it is, with requests, items and formats in separate files and the shelves as data |
+| [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/mood-diary) | Two pages, with pictures in the package and three languages |
+| [wave-background](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/wave-background) | The shader and its colors in files of their own, switched by a setting |
+| [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/share-words) | Four languages, without a single text for users in the code |
+| [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/favorite-chime) | Three small sounds in the package, one rings when a song becomes a favorite |
 
 All of them are packed, installed and run in the automatic tests. Download a folder and compress it, or pack it with `pack.py`, and it is ready to install.

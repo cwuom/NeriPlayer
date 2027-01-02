@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.broker.ModSnackbarEnd
 import moe.ouom.neriplayer.mod.broker.ModSnackbarTone
+import moe.ouom.neriplayer.mod.hook.ModSignal
+import moe.ouom.neriplayer.mod.hook.report
 import moe.ouom.neriplayer.mod.manifest.ModHomeSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -185,6 +187,51 @@ class ModSurfacesTest {
         view.load()
         assertTrue(view.state.value.error != null && !view.state.value.ready)
         assertTrue("no luck" in harness.log(ID))
+        view.close()
+    }
+
+    /** 有人报告卡片里的 page 只有 update，这里把每种叫法都走一遍 */
+    @Test
+    fun aCardHandsItsPageEveryWayToChange() = run(
+        """
+        let loads = 0
+        neri.ui.page({ id: 'facts', title: 'Facts', hidden: true, load: (params, page) => {
+          loads += 1
+          console.log('has ' + ['show', 'refresh', 'update', 'open', 'back', 'interval', 'cleanup'].map((name) => typeof page[name]).join())
+          if (loads === 1) {
+            neri.on('app.visible', ({ visible }) => visible ? page.refresh() : page.show(['shown']))
+            return []
+          }
+          return ['load ' + loads]
+        } })
+        neri.ui.card({ place: 'home', page: 'facts' })
+        """, "permission ui.page", "permission ui.bar", "permission device.state"
+    ) { harness ->
+        val manager = harness.manager
+        val card = ModBars.cards(manager.mods.value, "home").single()
+        val view = manager.pages.open(ID, manager.pageFor(card.target, null)).also { it.load() }
+        fun text() = (view.state.value.blocks.singleOrNull() as? TextBlock)?.text
+        assertTrue("a card may start out empty", view.state.value.ready && view.state.value.blocks.isEmpty())
+        assertTrue(harness.log(ID), "has " + List(7) { "function" }.joinToString(",") in harness.log(ID))
+        manager.report(ModSignal.Visible(false))
+        harness.waitFor("page.show in a card") { text() == "shown" }
+        manager.report(ModSignal.Visible(true))
+        harness.waitFor("page.refresh in a card") { text() == "load 2" }
+        view.close()
+    }
+
+    @Test
+    fun aHiddenPageStillOpensButIsNotListed() = run(
+        """
+        neri.ui.page({ id: 'main', title: 'Main', load: () => [] })
+        neri.ui.page({ id: 'card', title: 'Card', hidden: true, load: () => ['inside'] })
+        neri.ui.page({ id: 'odd', title: 'Odd', hidden: 'yes', load: () => [] })
+        """, "permission ui.page"
+    ) { harness ->
+        assertEquals(listOf("main", "card", "odd"), ModBars.pages(harness.mod).map { it.id })
+        assertEquals(listOf("main", "odd"), ModBars.listedPages(harness.mod).map { it.id })
+        val view = harness.manager.pages.open(ID, ModPageTarget("card")).also { it.load() }
+        assertEquals("inside", (view.state.value.blocks.single() as TextBlock).text)
         view.close()
     }
 

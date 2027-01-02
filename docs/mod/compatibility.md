@@ -13,7 +13,7 @@
 3. **读到不认识的内容不出错。** 应用给模组的数据会增加新字段，请忽略不认识的；模组多返回的字段，应用也会忽略。
 4. **界面改动只影响那一处。** 换文字用的是文字的名字，换图标用的是位置的名字，某个版本删掉了其中一个，就只有这一处不起作用。
 5. **着色器用到的变量按声明提供。** 声明了哪个就给哪个，以后增加新的变量不影响旧的着色器。
-6. **自动测试守着。** [公开名字的清单](../../modules/mod/src/test/resources/api-level-1.txt)和[全部示例](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples)在每次代码改动时都会在真正的引擎里运行，改坏了就合并不进去。
+6. **自动测试守着。** [公开名字的清单](../../modules/mod/src/test/resources/api-level-1.txt)和[全部示例](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples)在每次代码改动时都会在真正的引擎里运行，改坏了就合并不进去。
 
 ### 作者可以做的事
 
