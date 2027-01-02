@@ -100,6 +100,9 @@ sealed class Destinations(val route: String, val labelResId: Int) {
     // 本地歌单详情路由
     data object LocalPlaylistDetail : Destinations("local_playlist_detail/{playlistId}", moe.ouom.neriplayer.common.R.string.playlist_local_detail)
 
+    // 本地歌手详情路由
+    data object LocalArtistDetail : Destinations("local_artist_detail/{artistName}", moe.ouom.neriplayer.common.R.string.artist_detail)
+
     // 下载管理器路由
     data object DownloadManager : Destinations("download_manager", moe.ouom.neriplayer.common.R.string.download_manager)
 

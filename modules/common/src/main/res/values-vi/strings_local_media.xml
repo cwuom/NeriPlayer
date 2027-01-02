@@ -63,6 +63,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d bài hát</string>
     <string name="local_playlist_play_next">Phát tiếp theo…</string>
     <string name="local_artist_detail_empty">Nghệ sĩ này không có bài cục bộ phát được</string>
+    <string name="local_artist_not_available">Không tìm thấy tác phẩm của nghệ sĩ này trong thư viện cục bộ</string>
     <string name="local_song_details_title">Chi tiết bài cục bộ</string>
     <string name="local_song_details_loading">Đang đọc thông tin bài…</string>
     <string name="local_song_details_failed">Không đọc được thông tin bài: %1$s</string>

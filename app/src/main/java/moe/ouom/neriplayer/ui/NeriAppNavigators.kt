@@ -200,6 +200,7 @@ internal class AppDetailNavigator(
         navController.navigateToYouTubeMusicCreator(creator)
     fun navigateToYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) =
         navController.navigateToYouTubeMusicPlaylist(playlist)
+    fun navigateToLocalArtist(artistName: String) = navController.navigateToLocalArtist(artistName)
 }
 
 /** 主标签页与详情页之间的背景交接进度；绘制阶段通过返回的函数读取 */

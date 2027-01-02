@@ -142,6 +142,7 @@ import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
 import moe.ouom.neriplayer.ui.component.playback.SleepTimerSheet
 import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.NeteaseCollectionFeedbackHost
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricSeekPosition
@@ -766,6 +767,13 @@ fun NowPlayingScreen(
     var resolvingArtistNavigation by remember { mutableStateOf(false) }
     var resolvingBiliUploader by remember { mutableStateOf(false) }
     var resolvingYouTubeCreator by remember { mutableStateOf(false) }
+    val localArtistNavigation = rememberLocalArtistNavigationState(
+        playback = pagePlayback,
+        currentSongKey = currentSong?.stableKey(),
+        onNavigateUp = onNavigateUp,
+        snackbarHostState = snackbarHostState,
+        scope = screenScope
+    )
 
     fun openResolvedArtist(artist: NeteaseArtistSummary) {
         onEnterArtist(artist)
@@ -892,20 +900,23 @@ fun NowPlayingScreen(
         }
     }
 
+    val localOnlyMode = rememberLocalOnlySetting()
     val openCurrentArtist: () -> Unit = {
-        when {
-            currentSong?.let { openModArtist(it) } == true -> Unit
-
-            currentSong?.let(::isBiliUploaderNavigationSource) == true -> {
-                openCurrentBiliUploader()
-            }
-
-            currentSong?.let(::isYouTubeMusicArtistNavigationSource) == true -> {
-                openCurrentYouTubeCreator()
-            }
-
-            else -> {
-                openCurrentNeteaseArtist()
+        val song = currentSong
+        val preferLocalArtist = (offlineMode || localOnlyMode) && song?.isLocalSong() == true
+        if (preferLocalArtist || song == null || !openModArtist(song)) {
+            when (
+                resolveArtistNavigationTarget(
+                    song = song,
+                    offlineMode = offlineMode,
+                    localOnlyMode = localOnlyMode
+                )
+            ) {
+                ArtistNavigationTarget.BILI_UPLOADER -> openCurrentBiliUploader()
+                ArtistNavigationTarget.YOUTUBE_CREATOR -> openCurrentYouTubeCreator()
+                ArtistNavigationTarget.NETEASE_ARTIST -> openCurrentNeteaseArtist()
+                ArtistNavigationTarget.LOCAL_ARTIST -> song?.let(localArtistNavigation::open)
+                ArtistNavigationTarget.NONE -> Unit
             }
         }
     }
@@ -1789,6 +1800,14 @@ fun NowPlayingScreen(
                                     youtubeCreatorPickerCandidates = emptyList()
                                     openResolvedYouTubeCreator(creator)
                                 }
+                            )
+                        }
+
+                        if (localArtistNavigation.pickerCandidates.isNotEmpty()) {
+                            LocalArtistPickerSheet(
+                                artists = localArtistNavigation.pickerCandidates,
+                                onDismiss = localArtistNavigation::dismiss,
+                                onSelect = localArtistNavigation::select
                             )
                         }
 

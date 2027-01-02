@@ -66,6 +66,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d brani</string>
     <string name="local_playlist_play_next">Riproduci dopo…</string>
     <string name="local_artist_detail_empty">Questo artista non ha brani locali riproducibili</string>
+    <string name="local_artist_not_available">Nessun brano di questo artista trovato nella libreria locale</string>
     <string name="local_song_details_title">Dettagli brano locale</string>
     <string name="local_song_details_loading">Lettura info del brano…</string>
     <string name="local_song_details_failed">Impossibile leggere le info del brano: %1$s</string>

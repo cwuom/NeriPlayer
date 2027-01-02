@@ -66,6 +66,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d Songs</string>
     <string name="local_playlist_play_next">Als Nächstes spielen…</string>
     <string name="local_artist_detail_empty">Keine abspielbaren lokalen Songs dieses Künstlers</string>
+    <string name="local_artist_not_available">Keine Titel dieses Künstlers in der lokalen Mediathek gefunden</string>
     <string name="local_song_details_title">Details des lokalen Songs</string>
     <string name="local_song_details_loading">Songinfos werden gelesen…</string>
     <string name="local_song_details_failed">Songinfos nicht gelesen: %1$s</string>

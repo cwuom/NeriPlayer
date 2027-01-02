@@ -36,6 +36,7 @@ private val TRANSPARENT_MAIN_TAB_DETAIL_ROUTES = setOf(
     Destinations.YouTubeMusicCreatorDetail.route,
     Destinations.YouTubeMusicPlaylistDetail.route,
     Destinations.LocalPlaylistDetail.route,
+    Destinations.LocalArtistDetail.route,
     Destinations.Recent.route,
     Destinations.PlaylistImport.route,
     Destinations.SongRecognition.route,

@@ -63,6 +63,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d เพลง</string>
     <string name="local_playlist_play_next">เล่นถัดไป…</string>
     <string name="local_artist_detail_empty">ศิลปินคนนี้ไม่มีเพลงในเครื่องที่เล่นได้</string>
+    <string name="local_artist_not_available">ไม่พบผลงานของศิลปินนี้ในคลังเพลงในเครื่อง</string>
     <string name="local_song_details_title">รายละเอียดเพลงในเครื่อง</string>
     <string name="local_song_details_loading">กำลังอ่านข้อมูลเพลงในเครื่อง…</string>
     <string name="local_song_details_failed">อ่านข้อมูลเพลงในเครื่องไม่ได้: %1$s</string>

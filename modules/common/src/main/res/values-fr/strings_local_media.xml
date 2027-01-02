@@ -66,6 +66,7 @@
     <string name="local_artist_total_duration" formatted="false">%1$s · %2$d titres</string>
     <string name="local_playlist_play_next">Lire ensuite…</string>
     <string name="local_artist_detail_empty">Cet artiste n’a aucun titre local lisible</string>
+    <string name="local_artist_not_available">Aucun titre de cet artiste trouvé dans la bibliothèque locale</string>
     <string name="local_song_details_title">Détails du titre local</string>
     <string name="local_song_details_loading">Lecture des infos du titre…</string>
     <string name="local_song_details_failed">Impossible de lire les infos du titre : %1$s</string>
