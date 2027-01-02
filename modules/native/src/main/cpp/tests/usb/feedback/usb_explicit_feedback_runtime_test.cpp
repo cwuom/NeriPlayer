@@ -48,7 +48,8 @@ void configureRuntime(
         1024,
         true,
         false,
-        {}
+        {},
+        0
     });
     assert(configured);
 }
@@ -525,6 +526,120 @@ void implicitFeedbackSendsExactlyTheExtraCapturedFrames() {
     assert(frames >= 194U && frames <= 195U);
 }
 
+// 48 kHz 在高速总线上每微帧 6 帧，44.1 kHz 为 5.5125 帧（16.16 格式）
+constexpr uint32_t kFrames48k = 0x00060000;
+constexpr uint32_t kFrames44k = 0x00058333;
+
+ExplicitFeedbackRuntimeConfig rateCheckedConfig(uint32_t sampleRate) {
+    ExplicitFeedbackRuntimeConfig config;
+    config.generation = 7;
+    config.decodeProfile = {
+        4, 16, FeedbackRawUnit::FramesPerMicroframe, 8000, 8000, 1, 1, UINT64_C(0xF0000000)
+    };
+    config.nominalRateQ32 = q32(sampleRate) / 8'000U;
+    config.expectedReportPeriodNs = 1'000'000;
+    config.frameBytes = 8;
+    config.endpointCapacityBytes = 128;
+    config.bootstrapPacketLimit = 16'384;
+    config.requestedSampleRate = sampleRate;
+    return config;
+}
+
+/** 每 1 ms 送一份反馈，返回运行时是否仍在工作 */
+bool report(ExplicitFeedbackRuntime* runtime, int64_t* milliseconds, uint32_t raw) {
+    ++*milliseconds;
+    const std::array<uint8_t, 4> payload {
+        static_cast<uint8_t>(raw),
+        static_cast<uint8_t>(raw >> 8U),
+        static_cast<uint8_t>(raw >> 16U),
+        static_cast<uint8_t>(raw >> 24U)
+    };
+    return runtime->onFeedbackInCompletion(completion(
+        7,
+        static_cast<uint64_t>(*milliseconds),
+        *milliseconds * 1'000'000,
+        payload.data(),
+        payload.size()
+    ));
+}
+
+void dacStuckInTheOtherFamilyIsReportedBeforeAnyMusic() {
+    struct Case { uint32_t requested; uint32_t raw; uint32_t actual; };
+    for (const Case& item : {
+        Case { 44'100, kFrames48k, 48'000 },
+        Case { 48'000, kFrames44k, 44'100 },
+        // 双倍速率与 200 ppm 的晶振误差
+        Case { 88'200, 2U * kFrames48k + 157U, 96'000 }
+    }) {
+        ExplicitFeedbackRuntime runtime;
+        const bool configured = runtime.configure(rateCheckedConfig(item.requested));
+        assert(configured);
+        assert(runtime.start(0));
+        int64_t milliseconds = 0;
+        while (report(&runtime, &milliseconds, item.raw)) {
+            assert(milliseconds < 1'100);
+            assert(runtime.nextPacket(true).allZero);
+        }
+        assert(milliseconds >= 1'000);
+        const auto snapshot = runtime.snapshot();
+        assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+        assert(snapshot.mismatchedSampleRate == item.actual);
+        assert(!snapshot.realPcmReleased);
+    }
+}
+
+void dacThatSwitchesItsClockLateStillPlays() {
+    ExplicitFeedbackRuntime runtime;
+    const bool configured = runtime.configure(rateCheckedConfig(44'100));
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t milliseconds = 0;
+    while (milliseconds < 700) {
+        assert(report(&runtime, &milliseconds, kFrames48k));
+    }
+    assert(!runtime.snapshot().feedbackReady);
+    while (milliseconds < 710) {
+        assert(report(&runtime, &milliseconds, kFrames44k));
+    }
+    const auto snapshot = runtime.snapshot();
+    assert(snapshot.feedbackReady);
+    assert(snapshot.mismatchedSampleRate == 0U);
+    assert(snapshot.longGapReacquisitions == 0U);
+    assert(runtime.nextPacket(true).status == StreamGatePacketStatus::PlayerPacket);
+}
+
+void otherLargeDeviationsStillLock() {
+    ExplicitFeedbackRuntime runtime;
+    const bool configured = runtime.configure(rateCheckedConfig(48'000));
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t milliseconds = 0;
+    // 偏低 5%，不属于任何常见采样率，可能是 DAC 在调整缓冲
+    while (milliseconds < 5) {
+        assert(report(&runtime, &milliseconds, kFrames48k / 100U * 95U));
+    }
+    assert(runtime.snapshot().feedbackReady);
+}
+
+void implicitFeedbackReportsTheCaptureFamily() {
+    ExplicitFeedbackRuntime runtime;
+    ExplicitFeedbackRuntimeConfig config = rateCheckedConfig(44'100);
+    config.expectedReportPeriodNs = kCapturePeriodNs;
+    config.implicitFeedback = true;
+    config.implicitMeter = { 8'000, 1, 1 };
+    const bool configured = runtime.configure(config);
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t batch = 1;
+    while (runtime.onFeedbackInCompletion(capture(batch, 192))) {
+        assert(++batch < 320);
+    }
+    const auto snapshot = runtime.snapshot();
+    assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+    assert(snapshot.mismatchedSampleRate == 48'000U);
+    assert(!snapshot.realPcmReleased);
+}
+
 } // namespace
 
 int main() {
@@ -543,5 +658,9 @@ int main() {
     implicitFeedbackFailsWhenCaptureNeverStarts();
     implicitFeedbackHoldsThroughShortLossThenFails();
     implicitFeedbackSendsExactlyTheExtraCapturedFrames();
+    dacStuckInTheOtherFamilyIsReportedBeforeAnyMusic();
+    dacThatSwitchesItsClockLateStillPlays();
+    otherLargeDeviationsStillLock();
+    implicitFeedbackReportsTheCaptureFamily();
     return 0;
 }

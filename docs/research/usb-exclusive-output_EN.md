@@ -291,7 +291,7 @@ negotiate_rate(target f):
 
 The worst case adds 35 ms; a code comment states that these waits allow the clock to lock. Playback continues when no readback is available, for the reason given in #988: some devices have no reliable readback, and rejecting them would deprive DACs that otherwise work of exclusive mode. The user interface can then only report "unverified".
 
-After a rejection, [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) in the Kotlin layer may retry with another rate: it removes the rejected rate from the candidates and moves the rate reported by the DAC to the front. A retry is allowed once per device within 30 s, which prevents oscillation between two rates that both fail to lock.
+After a rejection, [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) in the Kotlin layer may retry with another rate: it removes the rejected rate from the candidates and moves the rate reported by the DAC to the front. A retry is allowed once per device within 30 s, which prevents oscillation between two rates that both fail to lock. A rate-family mismatch measured from the feedback after the start (section 4.7) uses the same mechanism.
 
 When the track changes during playback, the open device is reused where possible: leftover transfers are drained, the interface returns to alternate setting 0, the rate is negotiated again and a new stream starts. The device is closed and reopened only when the new format requires a different interface. Reactivation discards the previous negotiation result, because switching alternate settings may cause the DAC to change its clock.
 
@@ -489,7 +489,24 @@ The median window suppresses isolated spikes and the quarter step provides furth
 
 With a report period of 1 ms, the error falls below 6% after 12 ms. The frequency of a real crystal drifts slowly with temperature, so this response is more than sufficient; its main purpose is fast convergence at the start of playback. [`usb_feedback_estimator_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_feedback_estimator_test.cpp) asserts that a 1000 ppm step is approached monotonically and without overshoot within 24 samples.
 
-The hard range of ±100,000 ppm has a gap. 48 kHz deviates from 44.1 kHz by +88,435 ppm, and the reverse deviation is −81,250 ppm; both lie inside the range (calculated). If the DAC in fact remains at 48 kHz while the player assumes 44.1 kHz, the estimator accepts the rate and locks to the 48 kHz pace, and playback runs fast and high. Only the readback in section 4.3 can intercept this case; for an asynchronous DAC without a reliable readback there is no second check. An error by a factor of two, such as 96 kHz against 48 kHz, is treated as a shift by the format correction.
+The hard range of ±100,000 ppm cannot separate the two rate families. 48 kHz deviates from 44.1 kHz by +88,435 ppm, and the reverse deviation is −81,250 ppm; both lie inside the range (calculated). If the DAC in fact remains at 48 kHz while the player assumes 44.1 kHz, the estimator accepts the rate and playback runs fast and high; without a reliable readback, the check in section 4.3 does not notice it either. A rate-family check therefore runs before the first lock, as described below. Errors by a factor of two (for example 96 kHz instead of 48 kHz) are still treated as a shift by the format correction and remain invisible with explicit feedback.
+
+#### Rate-family check
+
+A real crystal is off by a few hundred ppm at most. A feedback value that matches the ratio of the other family therefore shows that the DAC does not run on the requested clock. The check applies only while acquiring and only to a stable estimate; see [`usb_feedback_rate_family.cpp`](../../modules/native/src/main/cpp/usb/feedback/usb_feedback_rate_family.cpp).
+
+```text
+check_family(stable estimate R, nominal R0, requested rate f):
+  f is a multiple of 11025 -> other = 160/147
+  f is a multiple of 12000 -> other = 147/160
+  anything else            -> no check, lock as usual
+  |R / (R0 * other) - 1| > 3,000 ppm -> lock as usual
+  otherwise: restart the acquisition and keep sending silence
+  still the other family 1 s after the first such estimate
+                           -> fail feedback_rate_mismatch, report f * other
+```
+
+The wait of 1 s allows for DACs that switch their clock late: as soon as the requested rate is measured, the stream locks and plays as usual. Only silence is sent while waiting, so the listener never hears audio at the wrong pitch. After a failure, the retry described in section 4.3 reopens the device at its actual rate and the audio is resampled. A deviation that does not match the other family is left alone, because some DACs use the feedback value to adjust their own buffer at the start. [`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) asserts three cases with synthetic feedback: a DAC stuck in the other family, a late switch and an ordinary deviation.
 
 #### State machine
 
@@ -508,7 +525,8 @@ The code combines an absolute lower bound with a lower bound in periods: the for
 stateDiagram-v2
     [*] --> Acquiring: stream starts
     Acquiring --> Locked: estimate stable
-    Acquiring --> Failed: acquire timeout
+    Acquiring --> Acquiring: rate of the other family
+    Acquiring --> Failed: acquire timeout or lasting mismatch
     Locked --> Holdover: soft miss
     Holdover --> Relocking: valid sample
     Relocking --> Locked: 3 stable in a row within tolerance
@@ -1022,7 +1040,7 @@ The early implementation routed the background anchor track to the speaker. In e
 
 In terms of function, the driver supports neither implicit feedback on UAC1, Type II/III formats and DSD, nor asynchronous endpoints that depend on feedback on a SuperSpeed bus or at unknown speed; such devices fall back to system output. When a device is marked asynchronous but has no usable feedback endpoint, the host cannot measure its clock and the deviation cannot be corrected. Clock multiplier ratios are not taken into account, and a clock selector that points to an external input without a signal is not switched automatically.
 
-The hard range of the feedback estimator is ±100,000 ppm, while the deviation between 48 kHz and 44.1 kHz (+88,435 ppm and −81,250 ppm) lies inside this range, so the estimator cannot distinguish the two rate families. When an asynchronous DAC has no reliable sample-rate readback and does not switch its clock as requested, audio plays at the wrong speed without an error, and only the "unverified" status in the user interface indicates the risk.
+The rate-family check (section 4.7) depends on feedback. When an asynchronous DAC has no feedback endpoint and no reliable sample-rate readback and does not switch its clock as requested, audio still plays at the wrong speed without an error, and only the "unverified" status in the interface indicates the risk. Explicit feedback cannot separate rates that differ by a power of two. The check has not been verified with a physical DAC.
 
 The endpoint scoring function depends on libusb device objects and has no direct test.
 

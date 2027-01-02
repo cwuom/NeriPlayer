@@ -291,7 +291,7 @@ negotiate_rate(target f):
 
 最坏情况下额外等待 35 ms，代码注释说明该等待用于时钟锁定。回读失败时仍继续播放，理由见 #988：部分设备没有可靠的回读，若一律拒绝，原本可用的 DAC 将无法使用独占模式；相应地，界面只能显示“未验证”。
 
-请求被拒后，Kotlin 层的 [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) 可改用其他速率重试，即从候选中移除被拒速率，并将 DAC 报告的速率排至首位。同一设备在 30 s 内仅允许重试一次，以免在两个均无法锁定的频率之间往复切换。
+请求被拒后，Kotlin 层的 [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) 可改用其他速率重试，即从候选中移除被拒速率，并将 DAC 报告的速率排至首位。同一设备在 30 s 内仅允许重试一次，以免在两个均无法锁定的频率之间往复切换。起播后由反馈测得的速率族不符（见 4.7 节）沿用同一机制。
 
 播放中切换曲目时，优先复用已打开的设备：先排空遗留传输，切回 0 号备用设置，重新协商，再启动新的流；仅当新格式需要不同的接口时才关闭并重新打开设备。重新激活会清除旧的协商结果，因为切换备用设置可能使 DAC 改变时钟。
 
@@ -489,7 +489,24 @@ ingest(sample x in Q32, sequence, timestamp):
 
 报告周期为 1 ms 时，12 ms 后误差降至 6% 以下。真实晶振的频率随温度缓慢变化，该响应速度绰绰有余，其主要作用在于起播时的快速收敛。[`usb_feedback_estimator_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_feedback_estimator_test.cpp) 断言 1000 ppm 的阶跃在 24 个样本内单调逼近且无过冲。
 
-±100,000 ppm 的硬范围存在一个缺口。48 kHz 相对 44.1 kHz 的偏差为 +88,435 ppm，反方向为 −81,250 ppm，二者均在范围之内（计算）。因此，若 DAC 实际停留于 48 kHz 而播放器认定为 44.1 kHz，估计器会接受该速率并锁定于 48 kHz 的节拍，播放速度与音高均偏高。能够拦截此情形的只有 4.3 节的回读；对于没有可靠回读的异步 DAC，不存在第二道检查。相差两倍的错误（例如 96 kHz 对 48 kHz）则会被格式修正当作移位处理。
+±100,000 ppm 的硬范围无法区分两个速率族。48 kHz 相对 44.1 kHz 的偏差为 +88,435 ppm，反方向为 −81,250 ppm，二者均在范围之内（计算）。若 DAC 实际停留于 48 kHz 而播放器认定为 44.1 kHz，估计器会接受该速率，播放速度与音高均偏高；DAC 没有可靠的回读时，4.3 节的检查也无法发现。因此，在首次锁定之前另有一道速率族检查，见下文。相差两倍的错误（例如 96 kHz 对 48 kHz）仍会被格式修正当作移位处理，显式反馈无法发现。
+
+#### 速率族检查
+
+真实晶振的误差不超过数百 ppm，故反馈值若恰好落在另一族的比例上，即说明 DAC 的时钟不是所请求的时钟。检查仅在捕获状态且估计稳定时进行，实现见 [`usb_feedback_rate_family.cpp`](../../modules/native/src/main/cpp/usb/feedback/usb_feedback_rate_family.cpp)。
+
+```text
+check_family(stable estimate R, nominal R0, requested rate f):
+  f is a multiple of 11025 -> other = 160/147
+  f is a multiple of 12000 -> other = 147/160
+  anything else            -> no check, lock as usual
+  |R / (R0 * other) - 1| > 3,000 ppm -> lock as usual
+  otherwise: restart the acquisition and keep sending silence
+  still the other family 1 s after the first such estimate
+                           -> fail feedback_rate_mismatch, report f * other
+```
+
+等待 1 s 是为了容许 DAC 延迟切换时钟：期间一旦测得所请求的速率，即照常锁定并开始播放。等待期间只发送静音，用户不会听到变调的声音。判定失败后，由 4.3 节所述的重试机制以 DAC 的实际速率重新打开设备，音频随之重采样。速率偏离但不符合另一族比例时不作处理，因为部分 DAC 起播时会借助反馈值调整自身缓冲。[`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) 以合成反馈断言了停留于另一族、延迟切换与普通偏离三种情形。
 
 #### 状态机
 
@@ -513,7 +530,8 @@ stateDiagram-v2
     state "失败（Failed）" as Failed
     [*] --> Acquiring: 流开始
     Acquiring --> Locked: 估计稳定
-    Acquiring --> Failed: 捕获超时
+    Acquiring --> Acquiring: 速率属于另一族
+    Acquiring --> Failed: 捕获超时或速率持续不符
     Locked --> Holdover: 软丢失
     Holdover --> Relocking: 有效样本
     Relocking --> Locked: 连续 3 次稳定且在容差内
@@ -1027,7 +1045,7 @@ otherwise there is no matching system output
 
 功能方面，本驱动不支持 UAC1 的隐式反馈、Type II/III 格式与 DSD，也不支持超高速总线或未知速度下依赖反馈的异步端点，遇到这些设备时回退至系统输出。设备标为异步却没有任何可用的反馈端点时，主机无从测量其时钟，偏差无法校正。时钟倍频比不参与计算，时钟选择器指向无信号的外部输入时不会自动切换。
 
-反馈估计器的硬范围为 ±100,000 ppm，而 48 kHz 与 44.1 kHz 之间的偏差（+88,435 ppm 与 −81,250 ppm）位于该范围之内，因此估计器无法区分这两个速率族。异步 DAC 没有可靠的采样率回读、又未按请求切换时钟时，声音将以错误的速度播放而程序不报错，只能从界面的“未验证”状态看出风险。
+速率族检查（见 4.7 节）依赖反馈。异步 DAC 没有反馈端点、没有可靠的采样率回读、又未按请求切换时钟时，声音仍将以错误的速度播放而程序不报错，只能从界面的“未验证”状态看出风险。显式反馈无法区分相差 2 的整数次幂的速率；该检查亦未经实体 DAC 验证。
 
 端点打分函数依赖 libusb 的设备对象，没有直接的测试。
 

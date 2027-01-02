@@ -1,5 +1,7 @@
 #include "usb/feedback/usb_explicit_feedback_runtime.h"
 
+#include "usb/feedback/usb_feedback_rate_family.h"
+
 #include <algorithm>
 #include <limits>
 
@@ -12,6 +14,8 @@ constexpr uint32_t kMaximumConsecutiveCaptureErrors = 64;
 constexpr int64_t kMinimumAcquireTimeoutNs = 250'000'000;
 // 录音端要先启动转换器，第一批数据比反馈值来得晚
 constexpr int64_t kMinimumImplicitAcquireTimeoutNs = 1'000'000'000;
+// 有些 DAC 收到采样率请求后要过几百毫秒才真正切换时钟
+constexpr int64_t kMaximumRateSwitchNs = 1'000'000'000;
 constexpr uint16_t kMinimumAcquireTimeoutPeriods = 64;
 constexpr int64_t kMinimumSoftMissNs = 32'000'000;
 constexpr uint16_t kMinimumSoftMissPeriods = 8;
@@ -127,6 +131,8 @@ bool ExplicitFeedbackRuntime::configure(
     lastRawValue_ = 0;
     lastPayloadBytes_ = 0;
     formatShift_.reset();
+    rateMismatchSinceNs_ = -1;
+    mismatchedSampleRate_ = 0;
     hasTerminalGateSnapshot_ = false;
     terminalGateSnapshot_ = {};
 
@@ -340,11 +346,29 @@ bool ExplicitFeedbackRuntime::handleCaptureLocked(const FeedbackInCompletion& co
 
 bool ExplicitFeedbackRuntime::acceptSampleLocked(const NormalizedFeedbackSample& sample) {
     const FeedbackEstimateResult estimate = estimator_.ingest(sample);
+    const bool acquiring = gate_.snapshot().clock.state == FeedbackClockState::Acquiring;
     if (estimate.status != FeedbackEstimateStatus::Accepted) {
         incrementSaturated(&invalidPackets_);
+        // 等待期间的突变说明 DAC 正在切换时钟，旧样本会让新速率一直被当作异常值
+        if (acquiring && mismatchedSampleRate_ != 0 &&
+            estimate.status == FeedbackEstimateStatus::LocalOutlier) {
+            return resetAcquisitionLocked(sample.receivedAtNs) ||
+                failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
+        }
         return handleRejectedSampleLocked(sample.receivedAtNs);
     }
     incrementSaturated(&validPackets_);
+    if (acquiring && estimate.stable) {
+        mismatchedSampleRate_ = otherFamilySampleRate(
+            config_.requestedSampleRate,
+            estimate.trustedRateQ32,
+            config_.nominalRateQ32
+        );
+        if (mismatchedSampleRate_ != 0) {
+            return holdForRateSwitchLocked(sample.receivedAtNs);
+        }
+        rateMismatchSinceNs_ = -1;
+    }
     const FeedbackMathStatus status = gate_.onEstimate(estimate, sample.receivedAtNs);
     if (gate_.snapshot().terminalFailure ||
         (status != FeedbackMathStatus::Ok && status != FeedbackMathStatus::NotReady)) {
@@ -352,6 +376,18 @@ bool ExplicitFeedbackRuntime::acceptSampleLocked(const NormalizedFeedbackSample&
     }
     updateStateLocked();
     return true;
+}
+
+// 锁定前只发静音，所以在这里等待不会让用户听到变调的声音
+bool ExplicitFeedbackRuntime::holdForRateSwitchLocked(int64_t receivedAtNs) {
+    if (rateMismatchSinceNs_ < 0) {
+        rateMismatchSinceNs_ = receivedAtNs;
+    }
+    if (receivedAtNs - rateMismatchSinceNs_ >= kMaximumRateSwitchNs) {
+        return failLocked(ExplicitFeedbackRuntimeFailure::RateMismatch);
+    }
+    return resetAcquisitionLocked(receivedAtNs) ||
+        failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
 }
 
 void ExplicitFeedbackRuntime::settleCaptureLocked(const FeedbackCaptureCount& capture) {
@@ -389,7 +425,8 @@ ExplicitFeedbackRuntimeSnapshot ExplicitFeedbackRuntime::snapshot() const {
         lastPayloadBytes_,
         formatShift_.shift(),
         estimator_.snapshot(),
-        gate
+        gate,
+        mismatchedSampleRate_
     };
 }
 
@@ -424,6 +461,16 @@ bool ExplicitFeedbackRuntime::shouldReacquireAfterLongGapLocked(
 }
 
 bool ExplicitFeedbackRuntime::restartAcquisitionLocked(int64_t startedAtNs) {
+    rateMismatchSinceNs_ = -1;
+    mismatchedSampleRate_ = 0;
+    if (!resetAcquisitionLocked(startedAtNs)) {
+        return false;
+    }
+    incrementSaturated(&longGapReacquisitions_);
+    return true;
+}
+
+bool ExplicitFeedbackRuntime::resetAcquisitionLocked(int64_t startedAtNs) {
     estimator_.reset();
     implicitMeter_.reset();
     gate_.stop();
@@ -436,7 +483,6 @@ bool ExplicitFeedbackRuntime::restartAcquisitionLocked(int64_t startedAtNs) {
         ) || gate_.start(startedAtNs) != FeedbackMathStatus::Ok) {
         return false;
     }
-    incrementSaturated(&longGapReacquisitions_);
     consecutiveTransferErrors_ = 0;
     reusableAfterStop_ = false;
     hasTerminalGateSnapshot_ = false;
@@ -501,6 +547,8 @@ const char* explicitFeedbackRuntimeFailureName(
             return "device_detached";
         case ExplicitFeedbackRuntimeFailure::FeedbackClock:
             return "feedback_clock";
+        case ExplicitFeedbackRuntimeFailure::RateMismatch:
+            return "rate_mismatch";
         case ExplicitFeedbackRuntimeFailure::PacketCapacity:
             return "packet_capacity";
         case ExplicitFeedbackRuntimeFailure::InternalInvariant:

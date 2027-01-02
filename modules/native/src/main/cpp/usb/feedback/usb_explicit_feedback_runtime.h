@@ -27,6 +27,8 @@ enum class ExplicitFeedbackRuntimeFailure {
     TransferFailed,
     DeviceDetached,
     FeedbackClock,
+    /** DAC 一直按另一族采样率运行，继续播放会变调 */
+    RateMismatch,
     PacketCapacity,
     InternalInvariant
 };
@@ -43,6 +45,8 @@ struct ExplicitFeedbackRuntimeConfig {
     /** 为真时不解码反馈值，改用录音端的帧数作为时钟 */
     bool implicitFeedback = false;
     ImplicitFeedbackMeterConfig implicitMeter;
+    /** 向 DAC 请求的采样率，为 0 时不检查实际采样率 */
+    uint32_t requestedSampleRate = 0;
 };
 
 struct ExplicitFeedbackRuntimeSnapshot {
@@ -67,6 +71,8 @@ struct ExplicitFeedbackRuntimeSnapshot {
     int formatShift = FeedbackFormatShift::kUnknown;
     FeedbackEstimatorSnapshot estimator;
     FeedbackStreamGateSnapshot gate;
+    /** 反馈显示的另一族采样率，没有发现不符时为 0 */
+    uint32_t mismatchedSampleRate = 0;
 };
 
 /** 两种反馈来源共用同一套时钟状态机和首次锁定前的静音门控 */
@@ -93,6 +99,8 @@ private:
     void settleCaptureLocked(const FeedbackCaptureCount& capture);
     bool shouldReacquireAfterLongGapLocked(int64_t receivedAtNs) const;
     bool restartAcquisitionLocked(int64_t startedAtNs);
+    bool resetAcquisitionLocked(int64_t startedAtNs);
+    bool holdForRateSwitchLocked(int64_t receivedAtNs);
     void updateStateLocked();
     bool handleRejectedSampleLocked(int64_t receivedAtNs);
     static void incrementSaturated(uint64_t* value);
@@ -117,6 +125,8 @@ private:
     uint64_t longGapReacquisitions_ = 0;
     uint64_t lastRawValue_ = 0;
     uint32_t lastPayloadBytes_ = 0;
+    int64_t rateMismatchSinceNs_ = -1;
+    uint32_t mismatchedSampleRate_ = 0;
     bool hasTerminalGateSnapshot_ = false;
     FeedbackStreamGateSnapshot terminalGateSnapshot_;
 };

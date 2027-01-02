@@ -8,7 +8,11 @@ import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 private const val CLOCK_REJECTION =
     "stream_activation_sample_rate_failed:sample_rate_readback_mismatch_requested="
 
-internal fun String.isUsbActivationClockRejection(): Boolean = startsWith(CLOCK_REJECTION)
+// 起播后由反馈测出来的，采样率回读没能发现
+private const val MEASURED_CLOCK_MISMATCH = "feedback_rate_mismatch_requested="
+
+internal fun String.isUsbActivationClockRejection(): Boolean =
+    startsWith(CLOCK_REJECTION) || startsWith(MEASURED_CLOCK_MISMATCH)
 
 internal data class UsbSessionDevice(val id: Int, val path: String, val key: String)
 
@@ -43,14 +47,19 @@ internal class UsbActivationClockRetry {
     }
 
     private fun UsbExclusiveNativeState.rejectedClock(): Int? {
-        if (transitioning || streaming || runtimeReport.booleanField("deviceOnline") != true) return null
-        if (runtimeReport.booleanField("running") != false) return null
+        if (transitioning || runtimeReport.booleanField("deviceOnline") != true) return null
         val error = runtimeReport.valueAfter("lastError") ?: return null
-        return reportedRate(error, outputSampleRate)
+        if (error.startsWith(MEASURED_CLOCK_MISMATCH)) {
+            // 播放中途失败时 streaming 不随报告更新，传输线程也可能还在收尾，只看传输是否已判定失败
+            if (runtimeReport.booleanField("transportFailed") != true) return null
+            return reportedRate(error, MEASURED_CLOCK_MISMATCH, outputSampleRate)
+        }
+        if (streaming || runtimeReport.booleanField("running") != false) return null
+        return reportedRate(error, CLOCK_REJECTION, outputSampleRate)
     }
 
-    private fun reportedRate(error: String, requested: Int): Int? {
-        val prefix = "$CLOCK_REJECTION$requested/actual="
+    private fun reportedRate(error: String, kind: String, requested: Int): Int? {
+        val prefix = "$kind$requested/actual="
         if (!error.startsWith(prefix)) return null
         return error.substring(prefix.length).toIntOrNull()?.takeIf { it > 0 && it != requested }
     }

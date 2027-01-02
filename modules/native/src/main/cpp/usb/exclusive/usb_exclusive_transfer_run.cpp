@@ -298,7 +298,8 @@ bool configureExplicitFeedbackRuntime(
         usesImplicitFeedback,
         usesImplicitFeedback
             ? implicitFeedbackMeterConfig(handle->device)
-            : neri::usb::feedback::ImplicitFeedbackMeterConfig {}
+            : neri::usb::feedback::ImplicitFeedbackMeterConfig {},
+        static_cast<uint32_t>(std::max(0, handle->device.sampleRate))
     };
     if (!handle->transfer.feedbackRuntime.configure(config)) {
         if (error != nullptr) {
@@ -694,6 +695,8 @@ const char* explicitFeedbackFailureError(
             return "feedback_device_detached";
         case Failure::FeedbackClock:
             return "feedback_lost";
+        case Failure::RateMismatch:
+            return "feedback_rate_mismatch";
         case Failure::PacketCapacity:
             return "feedback_packet_capacity_exceeded";
         case Failure::InternalInvariant:
@@ -717,12 +720,16 @@ void failForExplicitFeedbackRuntime(UsbExclusiveHandle* handle) {
         snapshot.failure ==
             neri::usb::feedback::ExplicitFeedbackRuntimeFailure::FeedbackClock &&
         snapshot.validPackets == 0 && !snapshot.realPcmReleased;
-    setError(
-        handle,
-        initialLockFailure
-            ? "feedback_initial_lock_timeout"
-            : explicitFeedbackFailureError(snapshot.failure)
-    );
+    std::string error = initialLockFailure
+        ? "feedback_initial_lock_timeout"
+        : explicitFeedbackFailureError(snapshot.failure);
+    if (snapshot.failure ==
+        neri::usb::feedback::ExplicitFeedbackRuntimeFailure::RateMismatch) {
+        // 播放器靠这两个数值改用 DAC 的实际采样率重新打开
+        error += "_requested=" + std::to_string(handle->device.sampleRate) +
+            "/actual=" + std::to_string(snapshot.mismatchedSampleRate);
+    }
+    setError(handle, error);
     markTransportFailed(handle);
 }
 
