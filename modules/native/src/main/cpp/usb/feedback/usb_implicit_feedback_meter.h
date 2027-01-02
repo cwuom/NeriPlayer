@@ -40,6 +40,9 @@ public:
     bool configure(const ImplicitFeedbackMeterConfig& config, FeedbackRateQ32 nominalRateQ32);
     void reset();
 
+    /** 重新统计速率，已排入但尚未结算的时长不变 */
+    void forgetWindow();
+
     /** 每排入一个播放包调用一次 */
     void onPacketScheduled();
 

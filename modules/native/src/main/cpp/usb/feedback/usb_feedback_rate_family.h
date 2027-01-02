@@ -17,4 +17,7 @@ uint32_t otherFamilySampleRate(
     FeedbackRateQ32 nominalRateQ32
 );
 
+/** 两个速率只差晶振误差与取整误差，可视为同一采样率 */
+bool ratesMatch(FeedbackRateQ32 measuredRateQ32, FeedbackRateQ32 expectedRateQ32);
+
 } // namespace neri::usb::feedback

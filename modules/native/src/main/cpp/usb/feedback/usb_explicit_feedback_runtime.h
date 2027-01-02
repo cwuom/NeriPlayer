@@ -49,6 +49,14 @@ struct ExplicitFeedbackRuntimeConfig {
     uint32_t requestedSampleRate = 0;
 };
 
+/** 锁定前允许排入的静音包数，覆盖等待反馈的最长时间 */
+uint32_t feedbackBootstrapPacketLimit(
+    int64_t expectedReportPeriodNs,
+    bool implicitFeedback,
+    uint32_t packetsPerSecond,
+    uint32_t packetsInFlight
+);
+
 struct ExplicitFeedbackRuntimeSnapshot {
     ExplicitFeedbackRuntimeState state = ExplicitFeedbackRuntimeState::Disabled;
     ExplicitFeedbackRuntimeFailure failure = ExplicitFeedbackRuntimeFailure::None;
@@ -100,6 +108,10 @@ private:
     bool shouldReacquireAfterLongGapLocked(int64_t receivedAtNs) const;
     bool restartAcquisitionLocked(int64_t startedAtNs);
     bool resetAcquisitionLocked(int64_t startedAtNs);
+    void forgetMeasurementsLocked();
+    bool rateSwitchExpiredLocked(int64_t nowNs) const;
+    /** 估计值稳定后调用，返回 DAC 是否还没有换到请求的采样率 */
+    bool mustWaitForRateSwitchLocked(FeedbackRateQ32 stableRateQ32);
     bool holdForRateSwitchLocked(int64_t receivedAtNs);
     void updateStateLocked();
     bool handleRejectedSampleLocked(int64_t receivedAtNs);
@@ -125,8 +137,11 @@ private:
     uint64_t longGapReacquisitions_ = 0;
     uint64_t lastRawValue_ = 0;
     uint32_t lastPayloadBytes_ = 0;
+    /** 开始等待 DAC 切换时钟的时刻，没有等待时为负 */
     int64_t rateMismatchSinceNs_ = -1;
     uint32_t mismatchedSampleRate_ = 0;
+    /** 首次稳定的速率不属于任何一族时只重测一次，避免一直不开始播放 */
+    bool unusualRateRemeasured_ = false;
     bool hasTerminalGateSnapshot_ = false;
     FeedbackStreamGateSnapshot terminalGateSnapshot_;
 };

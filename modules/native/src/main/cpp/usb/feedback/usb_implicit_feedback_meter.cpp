@@ -27,11 +27,15 @@ bool ImplicitFeedbackMeter::configure(
 }
 
 void ImplicitFeedbackMeter::reset() {
+    forgetWindow();
+    unsettledBusUnits_ = 0;
+}
+
+void ImplicitFeedbackMeter::forgetWindow() {
     windowNext_ = 0;
     windowSize_ = 0;
     windowFrames_ = 0;
     windowBusUnits_ = 0;
-    unsettledBusUnits_ = 0;
 }
 
 void ImplicitFeedbackMeter::onPacketScheduled() {
