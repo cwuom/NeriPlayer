@@ -249,5 +249,5 @@
     <string name="onboarding_prepare_desc">Загружены и рассчитаны до воспроизведения</string>
     <string name="onboarding_prepare_space_ample">Свободно %1$s. Рекомендуем включить.</string>
     <string name="onboarding_prepare_space_low">Свободно %1$s. Для автозагрузки нужно не меньше %2$d ГБ.</string>
-    <string name="onboarding_prepare_auto_desc">Анализирует настроение песен во время зарядки при подключении к Wi-Fi, а также рассчитывает пословный текст и пространственный звук, если они включены. Почти не занимает места.</string>
+    <string name="onboarding_prepare_auto_desc">Во время зарядки при подключении к Wi-Fi заранее рассчитывает настроение, пословный текст и пространственный звук, если эти функции включены. Почти не занимает места.</string>
 </resources>

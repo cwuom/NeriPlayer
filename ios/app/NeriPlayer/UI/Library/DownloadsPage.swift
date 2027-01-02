@@ -159,6 +159,7 @@ private struct PendingRow: View {
         switch app.downloads.hold(for: entry) {
         case .offline: "等待网络"
         case .wifiOnly: "等待 Wi‑Fi"
+        case .space: "剩余空间不到 32 GB，先不自动下载"
         case nil: "等待中"
         }
     }

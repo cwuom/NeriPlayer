@@ -300,7 +300,7 @@ class MusicCore internal constructor(
     ) { songs -> withContext(mainDispatcher) { player.updateSongs(songs) } }
 
     /** 听着歌声给歌词补上逐字时间 */
-    val wordTimings: WordTimings = WordTimings(database, libraryContext.now)
+    val wordTimings: WordTimings = WordTimings(database, now = libraryContext.now)
 
     /** 音效参数、预设和耳机校正 */
     val sound: SoundStudio = SoundStudio(http, object : TextCache {

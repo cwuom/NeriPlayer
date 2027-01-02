@@ -70,7 +70,7 @@ class WordTimes internal constructor(internal val alignment: LyricAlignment, int
 class RetimedLyrics internal constructor(val lyrics: Lyrics, val isShifted: Boolean)
 
 /** 逐字时间的规划、存取和合并。规则和安卓是同一份代码，听歌和查读音由应用那边做 */
-class WordTimings internal constructor(private val database: Database, private val now: () -> Long) {
+class WordTimings internal constructor(private val database: Database, private val limit: Int = MAX_STORED, private val now: () -> Long) {
     fun request(lyrics: Lyrics): TimingRequest = TimingRequest(lyrics)
 
     /** [song] 是同一份声音才相同的名字，[model] 是模型的版本 */
@@ -107,7 +107,7 @@ class WordTimings internal constructor(private val database: Database, private v
         val payload = LenientJson.encodeToString(SavedAlignment.serializer(), alignment.saved())
         database.transaction {
             execute("INSERT OR REPLACE INTO word_timings(id, payload, offset_ms, used_at) VALUES (?, ?, NULL, ?)", id(request, song, model), payload, now())
-            execute("DELETE FROM word_timings WHERE id IN (SELECT id FROM word_timings ORDER BY used_at DESC LIMIT -1 OFFSET ?)", MAX_STORED)
+            execute("DELETE FROM word_timings WHERE id IN (SELECT id FROM word_timings ORDER BY used_at DESC LIMIT -1 OFFSET ?)", limit)
         }
         WordTimes(alignment, null)
     }
@@ -157,6 +157,10 @@ class WordTimings internal constructor(private val database: Database, private v
             execute("DELETE FROM retimed_lyrics WHERE fingerprint IN (SELECT fingerprint FROM retimed_lyrics ORDER BY chosen_at DESC LIMIT -1 OFFSET ?)", MAX_STORED)
         }
     }
+
+    /** 存满以后每来一首就删掉最久没用的。自动对齐到这里就停，不把听过的挤掉 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun hasRoom(): Boolean = guarded { database.use { queryOne("SELECT COUNT(*) FROM word_timings") { it.getLong(0) } ?: 0L } < limit }
 
     /** 删掉模型时结果也一起删 */
     @Throws(NeriException::class, CancellationException::class)

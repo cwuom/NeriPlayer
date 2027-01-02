@@ -42,7 +42,7 @@ class WordTimingsTest {
         }
     }
 
-    private fun timings() = WordTimings(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())) { 1 }
+    private fun timings(limit: Int = 10) = WordTimings(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()), limit) { 1 }
 
     private suspend fun WordTimings.listen(lyrics: Lyrics, heard: HeardSong) =
         request(lyrics).let { align(it, assertNotNull(plan(it, Reader)), heard, "song", "model") }
@@ -50,6 +50,16 @@ class WordTimingsTest {
     private val lyrics = LyricsAssembler.fromText(
         "[00:10.00]你好吗\n[00:15.00]我很好\n[00:21.00]再见了", 30_000, translation = "[00:10.00]How are you\n[00:15.00]I am fine", romanized = "[00:10.00]ni hao ma"
     )
+
+    @Test
+    fun aFullStoreIsNoticedBeforeAnythingIsPushedOut() = runTest {
+        val timings = timings(limit = 1)
+        assertTrue(timings.hasRoom())
+        timings.listen(lyrics, Heard(listOf(4_000, 12_000, 20_000), 0))
+        assertFalse(timings.hasRoom())
+        timings.clear()
+        assertTrue(timings.hasRoom())
+    }
 
     @Test
     fun wordsReplaceWholeLinesAndKeepTranslations() = runTest {

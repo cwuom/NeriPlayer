@@ -15,4 +15,13 @@ struct DownloadSettings: Codable, Equatable {
     var writesTags = true
     /// 新加进“我喜欢的音乐”的歌自己下载，只用 Wi‑Fi
     var autoFavorites = false
+
+    /// 自己下载要占地方，剩得不多时先停下，手动点的下载不受影响
+    nonisolated static let spareBytes: Int64 = 32_000_000_000
+
+    nonisolated static var freeBytes: Int64 {
+        (try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
+    }
+
+    static var hasSpareRoom: Bool { freeBytes >= spareBytes }
 }

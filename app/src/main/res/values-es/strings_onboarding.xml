@@ -247,5 +247,5 @@
     <string name="onboarding_prepare_desc">Descargadas y calculadas antes de reproducir</string>
     <string name="onboarding_prepare_space_ample">%1$s libres. Recomendado.</string>
     <string name="onboarding_prepare_space_low">%1$s libres. Las descargas automáticas necesitan al menos %2$d GB.</string>
-    <string name="onboarding_prepare_auto_desc">Analiza el ambiente de las canciones mientras el teléfono se carga y está conectado a Wi-Fi, y también las letras palabra por palabra y el audio espacial si están activados. Casi no ocupa espacio.</string>
+    <string name="onboarding_prepare_auto_desc">Mientras el teléfono se carga y está conectado a Wi-Fi, calcula por adelantado el ambiente, las letras palabra por palabra y el audio espacial, según lo que tengas activado. Casi no ocupa espacio.</string>
 </resources>

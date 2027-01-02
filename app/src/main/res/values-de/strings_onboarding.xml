@@ -247,5 +247,5 @@
     <string name="onboarding_prepare_desc">Vor dem Abspielen geladen und berechnet</string>
     <string name="onboarding_prepare_space_ample">%1$s frei. Empfohlen.</string>
     <string name="onboarding_prepare_space_low">%1$s frei. Automatische Downloads brauchen mindestens %2$d GB.</string>
-    <string name="onboarding_prepare_auto_desc">Analysiert beim Laden im WLAN die Stimmung der Songs und berechnet wortgenaue Songtexte und Raumklang, falls eingeschaltet. Braucht kaum Speicher.</string>
+    <string name="onboarding_prepare_auto_desc">Berechnet beim Laden im WLAN Stimmung, wortgenaue Songtexte und Raumklang im Voraus, je nachdem, was eingeschaltet ist. Braucht kaum Speicher.</string>
 </resources>

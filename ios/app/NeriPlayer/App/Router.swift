@@ -61,6 +61,7 @@ final class Router {
     /// 模组要看播放页的哪一处，翻过去以后清掉
     var playerSpot: ModPlayerSpot?
     var addingToPlaylist: AddRequest?
+    var preparing: PrepareRequest?
     var showsTogether = false
     /// 评论、百科、歌曲信息这些围绕一首歌的面板
     var songSheet: SongSheetRequest?
@@ -137,6 +138,7 @@ final class Router {
     /// 从外面打开页面时，先收起正盖在上面的面板。面板还没收完就换页，新的一页会是空白的
     func closeSheets(keepsPlayer: Bool) async {
         addingToPlaylist = nil
+        preparing = nil
         songSheet = nil
         signingIn = nil
         showsTogether = false

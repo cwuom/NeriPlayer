@@ -71,6 +71,7 @@ struct SettingsView: View {
             row(.sound) { SoundPresetName.summary(app.sound) }
             row(.lyrics)
             row(.recommend)
+            row(.prepare)
             row(.together)
         }
         Section("下载与网络") {

@@ -90,7 +90,7 @@ private extension AppModel {
             saveBeforeSuspension()
             saveTraffic()
             wasInBackground = true
-            InsightSchedule.plan(settings.insight)
+            InsightSchedule.plan(settings)
         }
         mods.core.visibilityChanged(isShown: phase != .background)
         if phase == .active {
@@ -106,6 +106,8 @@ private extension AppModel {
             if isReady {
                 core.sync.syncIfStale()
                 servers.refreshLikes()
+                // 也许在别处腾出了空间
+                downloads.startNext()
             }
             checkFiles()
         }

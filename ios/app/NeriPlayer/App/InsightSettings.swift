@@ -21,7 +21,7 @@ nonisolated struct InsightSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// 充电时顺便把下载好的歌听一遍，放的时候直接就有高潮和情绪。什么时候跑由系统定，通常是夜里
+/// 充电时顺便把下载好的歌听一遍，打开了自动预处理的话再多做几首，放的时候直接就有。什么时候跑由系统定，通常是夜里
 enum InsightSchedule {
     private static let identifier = "moe.ouom.neriplayer.insight"
 
@@ -32,10 +32,13 @@ enum InsightSchedule {
         }
     }
 
-    static func plan(_ settings: InsightSettings) {
-        guard settings.analyzesWhileCharging else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
+    static func plan(_ settings: AppSettings) {
+        let prepares = settings.preparing.isAutomatic
+        guard settings.insight.analyzesWhileCharging || prepares else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
         let request = BGProcessingTaskRequest(identifier: identifier)
         request.requiresExternalPower = true
+        // 预处理还没下载的歌要取一份最低音质
+        request.requiresNetworkConnectivity = prepares
         request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
         do { try BGTaskScheduler.shared.submit(request) } catch { AppLog.app.info("insight schedule: \(error.localizedDescription, privacy: .public)") }
     }
@@ -44,9 +47,11 @@ enum InsightSchedule {
         let app = AppModel.shared
         let work = Task {
             await app.start()
-            let isDone = await app.insights.analyzeDownloads()
+            // 可能只为自动预处理排的
+            var isDone = app.settings.insight.analyzesWhileCharging ? await app.insights.analyzeDownloads() : true
+            if isDone { isDone = await app.preparer.runAutomatically() }
             // 没做完的下次接着来，做完了也要排下一次，之后还会有新下载的
-            plan(app.settings.insight)
+            plan(app.settings)
             task.setTaskCompleted(success: isDone)
         }
         task.expirationHandler = { work.cancel() }
