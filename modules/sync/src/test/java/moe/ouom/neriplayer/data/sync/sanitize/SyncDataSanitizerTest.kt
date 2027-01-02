@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
+import moe.ouom.neriplayer.data.sync.merge.history.SyncRecentPlayMerger
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
 import org.junit.Assert.assertEquals
@@ -126,6 +127,19 @@ class SyncDataSanitizerTest {
         val clean = sanitizer.sanitize(data)
         assertEquals(50L, clean.playbackStats.single().firstPlayedAt)
         assertEquals(0L, clean.playbackStatBuckets.single().firstPlayedAt)
+    }
+
+    @Test
+    fun `a deletion with a computer path still removes the online song`() {
+        val path = "D:\\cache\\42.flac"
+        val clean = sanitizer.sanitize(SyncData(
+            playlistSongDeletions = listOf(SyncPlaylistSongDeletion(1L, 42L, "netease", path, 200L, "phone")),
+            recentPlayDeletions = listOf(SyncRecentPlayDeletion(42L, "remote", path, 200L, "phone")),
+            recentPlays = listOf(SyncRecentPlay(songId = 42L, song = song.copy(channelId = "netease", mediaUri = path), playedAt = 100L))
+        ))
+        assertEquals(listOf<String?>(null), clean.playlistSongDeletions.map { it.mediaUri })
+        assertEquals(listOf<String?>(null), clean.recentPlayDeletions.map { it.mediaUri })
+        assertEquals(emptyList<SyncRecentPlay>(), SyncRecentPlayMerger.mergeRecentPlays(emptyList(), clean.recentPlays, clean.recentPlayDeletions))
     }
 
     private object Host : SyncSanitizationHost {

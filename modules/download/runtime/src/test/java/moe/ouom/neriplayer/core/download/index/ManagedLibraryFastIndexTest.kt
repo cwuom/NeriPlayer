@@ -50,7 +50,7 @@ class ManagedLibraryFastIndexTest {
     @Test
     fun `index round trips and sorts entries`() {
         val entries = listOf(
-            entry("z-song").copy(youtubeContentLabel = YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO),
+            entry("z-song").copy(youtubeContentLabel = YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO, subtitle = "译名"),
             entry("a-song")
         )
         val raw = ManagedLibraryFastIndex.encode("library", "03", entries, 42L)
@@ -60,6 +60,7 @@ class ManagedLibraryFastIndexTest {
         assertNotNull(restored)
         assertEquals(listOf("a-song", "z-song"), restored?.entries?.map { it.stableKey })
         assertEquals(listOf(null, YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO), restored?.entries?.map { it.youtubeContentLabel })
+        assertEquals(listOf(null, "译名"), restored?.entries?.map { it.subtitle })
         assertEquals("library", restored?.libraryId)
     }
 

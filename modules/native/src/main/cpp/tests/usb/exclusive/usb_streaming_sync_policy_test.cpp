@@ -18,6 +18,7 @@ struct SyncPolicyCase {
     UsbStreamingFeedbackMode feedbackMode;
     bool supported;
     bool requiresExplicitFeedbackProfile;
+    bool usesImplicitFeedback;
     UsbStreamingSyncPolicyReason reason;
 };
 
@@ -32,8 +33,12 @@ void verifiesFeedbackDescriptionClassification() {
         UsbStreamingFeedbackMode::None);
     assert(neri::usb::usbStreamingFeedbackModeForDescription("implicit") ==
         UsbStreamingFeedbackMode::Implicit);
+    assert(neri::usb::usbStreamingFeedbackModeForDescription("implicit:0x82") ==
+        UsbStreamingFeedbackMode::ImplicitCapture);
     assert(neri::usb::usbStreamingFeedbackModeForDescription("explicit:0x86") ==
         UsbStreamingFeedbackMode::Explicit);
+    assert(neri::usb::usbStreamingFeedbackModeForDescription("unidentified:0x86") ==
+        UsbStreamingFeedbackMode::Unidentified);
     assert(neri::usb::usbStreamingFeedbackModeForDescription("unsupported") ==
         UsbStreamingFeedbackMode::None);
 }
@@ -44,12 +49,13 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
     constexpr uint8_t kSynchronousData = 0x0D;
     constexpr uint8_t kImplicitAsynchronousData = 0x25;
 
-    constexpr std::array<SyncPolicyCase, 10> cases {
+    constexpr std::array<SyncPolicyCase, 14> cases {
         SyncPolicyCase {
             1,
             kAdaptiveData,
             UsbStreamingFeedbackMode::None,
             true,
+            false,
             false,
             UsbStreamingSyncPolicyReason::Accepted
         },
@@ -59,15 +65,26 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
             UsbStreamingFeedbackMode::None,
             true,
             false,
+            false,
             UsbStreamingSyncPolicyReason::Accepted
         },
         SyncPolicyCase {
             1,
             kAsynchronousData,
             UsbStreamingFeedbackMode::None,
+            true,
             false,
             false,
-            UsbStreamingSyncPolicyReason::Uac1AsyncFeedbackSchedulerUnavailable
+            UsbStreamingSyncPolicyReason::Accepted
+        },
+        SyncPolicyCase {
+            1,
+            kAsynchronousData,
+            UsbStreamingFeedbackMode::Unidentified,
+            false,
+            false,
+            false,
+            UsbStreamingSyncPolicyReason::AsyncFeedbackSchedulerUnavailable
         },
         SyncPolicyCase {
             1,
@@ -75,12 +92,14 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
             UsbStreamingFeedbackMode::Explicit,
             true,
             true,
+            false,
             UsbStreamingSyncPolicyReason::Accepted
         },
         SyncPolicyCase {
             1,
             kImplicitAsynchronousData,
             UsbStreamingFeedbackMode::Implicit,
+            false,
             false,
             false,
             UsbStreamingSyncPolicyReason::ImplicitFeedbackSchedulerUnavailable
@@ -91,6 +110,7 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
             UsbStreamingFeedbackMode::Explicit,
             true,
             false,
+            false,
             UsbStreamingSyncPolicyReason::Accepted
         },
         SyncPolicyCase {
@@ -99,6 +119,7 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
             UsbStreamingFeedbackMode::Explicit,
             true,
             false,
+            false,
             UsbStreamingSyncPolicyReason::Accepted
         },
         SyncPolicyCase {
@@ -106,7 +127,8 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
             kAsynchronousData,
             UsbStreamingFeedbackMode::None,
             true,
-            true,
+            false,
+            false,
             UsbStreamingSyncPolicyReason::Accepted
         },
         SyncPolicyCase {
@@ -115,12 +137,41 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
             UsbStreamingFeedbackMode::Explicit,
             true,
             true,
+            false,
             UsbStreamingSyncPolicyReason::Accepted
         },
         SyncPolicyCase {
             2,
             kImplicitAsynchronousData,
             UsbStreamingFeedbackMode::Implicit,
+            false,
+            false,
+            false,
+            UsbStreamingSyncPolicyReason::ImplicitFeedbackSchedulerUnavailable
+        },
+        SyncPolicyCase {
+            2,
+            kAsynchronousData,
+            UsbStreamingFeedbackMode::ImplicitCapture,
+            true,
+            false,
+            true,
+            UsbStreamingSyncPolicyReason::Accepted
+        },
+        SyncPolicyCase {
+            2,
+            kAsynchronousData,
+            UsbStreamingFeedbackMode::Unidentified,
+            false,
+            false,
+            false,
+            UsbStreamingSyncPolicyReason::AsyncFeedbackSchedulerUnavailable
+        },
+        SyncPolicyCase {
+            1,
+            kAsynchronousData,
+            UsbStreamingFeedbackMode::ImplicitCapture,
+            false,
             false,
             false,
             UsbStreamingSyncPolicyReason::ImplicitFeedbackSchedulerUnavailable
@@ -136,6 +187,7 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
         assert(decision.supported == testCase.supported);
         assert(decision.requiresExplicitFeedbackProfile ==
             testCase.requiresExplicitFeedbackProfile);
+        assert(decision.usesImplicitFeedback == testCase.usesImplicitFeedback);
         assert(decision.reason == testCase.reason);
     }
 }

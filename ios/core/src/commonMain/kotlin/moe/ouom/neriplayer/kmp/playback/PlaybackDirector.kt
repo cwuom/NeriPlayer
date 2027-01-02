@@ -24,8 +24,12 @@ internal interface PlaybackDirector {
     fun select(index: Int)
     fun seek(positionMs: Long)
 
-    fun insertNext(songs: List<Song>)
-    fun append(songs: List<Song>)
+    /** 返回房间没收的有几首，[append] 也一样 */
+    fun insertNext(songs: List<Song>): Int
+    fun append(songs: List<Song>): Int
+
+    /** 这些歌不在队列里的时候，能不能都加进去 */
+    fun canAppend(songs: List<Song>): Boolean = true
     fun move(from: Int, to: Int)
 
     /** 把队列里的这几首挪到当前歌后面 */

@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Pratinjau widget</string>
     <string name="player_notification_preparing">Menyiapkan layanan pemutaran</string>
     <string name="player_continue">Lanjutkan</string>
+    <string name="player_resumed_at">Dilanjutkan dari %1$s</string>
+    <string name="player_restart">Dari awal</string>
     <string name="player_loud_volume_warning_title">Volume mungkin terlalu keras</string>
     <string name="player_loud_volume_warning_message_observed">Volume %1$s di %2$d%%. Level puncak: %3$.1f dBFS. Batas Anda %4$d dBFS (%5$s). Lanjut memutar?</string>
     <string name="player_loud_volume_warning_message_ceiling">Volume %1$s di %2$d%% dan bisa mencapai %3$.1f dBFS. Batas Anda %4$d dBFS (%5$s). Lanjut memutar?</string>
@@ -44,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">Risiko sangat tinggi</string>
     <string name="player_usb_exclusive_blocked_hint">Periksa perangkat lalu coba lagi, atau matikan eksklusif USB untuk memutar lewat output sistem.</string>
     <string name="player_usb_exclusive_turn_off_and_play">Matikan dan lanjut putar</string>
+    <string name="player_mixed_playback_notice_title">Aplikasi lain juga sedang memutar</string>
+    <string name="player_mixed_playback_notice_message">Matikan pemutaran bersamaan untuk mendengar musik saja.</string>
+    <string name="player_mixed_playback_turn_off">Matikan</string>
     <string name="player_shuffle_play">Putar acak</string>
     <string name="player_play_all">Putar semua</string>
     <string name="player_play_selected">Putar yang dipilih</string>

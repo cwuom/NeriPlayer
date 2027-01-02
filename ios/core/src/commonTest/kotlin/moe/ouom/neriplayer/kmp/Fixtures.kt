@@ -7,6 +7,8 @@ import moe.ouom.neriplayer.kmp.net.HttpResponse
 import moe.ouom.neriplayer.kmp.net.HttpTransport
 import moe.ouom.neriplayer.kmp.playback.AudioEngine
 import moe.ouom.neriplayer.kmp.playback.EngineItem
+import moe.ouom.neriplayer.kmp.playback.PlaybackDirector
+import moe.ouom.neriplayer.kmp.playback.RepeatMode
 
 internal fun song(id: String, durationMs: Long = 200_000, platform: Platform = Platform.NETEASE) =
     Song(platform = platform, id = id, title = "歌 $id", artist = "歌手", durationMs = durationMs)
@@ -40,6 +42,32 @@ internal class SilentEngine : AudioEngine {
     override fun seek(positionMs: Long) = Unit
     override fun setRate(rate: Float) = Unit
     override fun positionMs(): Long = 0
+}
+
+/** 接管了播放器的房间，什么都不做，只数恢复过几次 */
+internal class GuestControls : PlaybackDirector {
+    var recoveries = 0
+    override var recoversWhenIdle = false
+    override fun recover() { recoveries++ }
+    override fun interrupt() = Unit
+    override fun positionMs() = 0L
+    override fun play(songs: List<Song>, startIndex: Int, shuffled: Boolean) = Unit
+    override fun playNow(song: Song) = Unit
+    override fun toggle() = Unit
+    override fun resume() = Unit
+    override fun pause() = Unit
+    override fun step(direction: Int) = Unit
+    override fun select(index: Int) = Unit
+    override fun seek(positionMs: Long) = Unit
+    override fun insertNext(songs: List<Song>) = 0
+    override fun append(songs: List<Song>) = 0
+    override fun move(from: Int, to: Int) = Unit
+    override fun moveNext(keys: List<String>) = Unit
+    override fun remove(keys: Set<String>) = Unit
+    override fun setRepeat(mode: RepeatMode) = Unit
+    override fun setShuffled(isOn: Boolean) = Unit
+    override fun refresh(songs: List<Song>) = Unit
+    override fun sleep() = Unit
 }
 
 internal expect fun testEnvironment(name: String): String?

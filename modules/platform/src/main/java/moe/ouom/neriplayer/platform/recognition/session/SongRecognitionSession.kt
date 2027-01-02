@@ -114,7 +114,7 @@ class SongRecognitionSession(
             } catch (error: Exception) {
                 // 自己被停掉时照常退出，结果已经由 stop 给出
                 currentCoroutineContext().ensureActive()
-                NPLogger.w(TAG, "recognition stopped: ${error.javaClass.simpleName} ${error.message}")
+                NPLogger.w(TAG, "recognition stopped: ${error.javaClass.simpleName}")
                 SongRecognitionState(problem = RecognitionProblem.CAPTURE_FAILED)
             }
             // 被停掉之后才出错的，会当成普通的失败走到这里，不能盖住后来那一次
@@ -219,7 +219,8 @@ class SongRecognitionSession(
         val clip = try {
             ports.loadFile(uri, FILE_SECONDS)
         } catch (error: IOException) {
-            NPLogger.w(TAG, "file has no usable sound: ${error.message}")
+            // 打不开时系统会把文件的地址写进说明里，里面有目录和文件名
+            NPLogger.w(TAG, "file has no usable sound: ${error.javaClass.simpleName}")
             return SongRecognitionState(problem = RecognitionProblem.FILE_UNREADABLE)
         }
         val starts = fileStarts(clip.seconds)

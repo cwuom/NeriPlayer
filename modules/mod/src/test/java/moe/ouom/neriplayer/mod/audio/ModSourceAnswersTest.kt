@@ -265,6 +265,27 @@ class ModSourceAnswersTest {
     }
 
     @Test
+    fun aDownloadCanChooseAmongTheLevelsOfTheMod() = runBlocking {
+        suspend fun levels(general: String = "exhigh") = audio.levelsFor(song, general, ModQualityUse.Download)
+        install("return 'https://a.example.com/x'", "qualities: ['standard', { id: 'master', title: 'Master', detail: '24 bit' }],")
+        val own = checkNotNull(levels())
+        assertEquals(listOf(ID, "Demo", "standard"), listOf(own.modId, own.name, own.current))
+        assertEquals(listOf(ModLevelOption("standard"), ModLevelOption("mod:master", "Master", "24 bit")), own.options)
+        audio.chooseQuality(song, "mod:master", ModQualityUse.Download)
+        assertEquals("mod:master", levels()?.current)
+
+        install("return 'https://a.example.com/x'", "qualities: ['standard'],")
+        assertNull("one level is no choice", levels())
+        install("return 'https://a.example.com/x'")
+        assertEquals(listOf("standard", "exhigh", "lossless", "hires"), levels()?.options?.map { it.key })
+        assertEquals("hires", levels("jymaster")?.current)
+
+        assertNull(audio.levelsFor(song.copy(mediaUri = null), "exhigh", ModQualityUse.Download))
+        harness.manager.setEnabled(ID, false)
+        assertNull("the mod is off", levels())
+    }
+
+    @Test
     fun homeServersWorkWithoutTheInternet() = runBlocking {
         install("return 'https://a.example.com/x'")
         assertFalse(audio.worksOffline(song))

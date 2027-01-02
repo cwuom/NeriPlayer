@@ -113,26 +113,13 @@ final class PlayerModel {
 
     func isCurrent(_ other: Song) -> Bool { song?.key == other.key }
 
-    /// 用户选了几次要放什么。要先联网取歌的，取回来时看看是不是已经点了别的
-    @ObservationIgnored private var choices = 0
-
-    struct Choice: Equatable {
-        let number: Int
-        /// 等歌的时候按过暂停，取回来就不能再响
-        let pauses: Int32
-        /// 等歌的时候来过电话、拔过耳机，也不能再响：本来就停着时不算暂停，要另外记
-        let disturbances: Int32
-    }
-
-    var latestChoice: Choice { Choice(number: choices, pauses: controller.pauses, disturbances: controller.disturbances) }
+    /// 用户最后一次选的是第几次，不管是在界面、锁屏还是小组件上选的。要先联网取歌的，取回来时看看有没有变
+    var latestChoice: Int32 { controller.intent }
 
     @discardableResult
-    func choose() -> Choice {
-        choices += 1
-        return latestChoice
-    }
+    func choose() -> Int32 { controller.choose() }
 
-    /// 先去取歌，取回来再放。等的时候点了别的、按了暂停或者拔了耳机，就不放了，返回 false
+    /// 先去取歌，取回来再放。等的时候点了别的、切了歌、清空了队列、按了暂停或者拔了耳机，就不放了，返回 false
     @discardableResult
     func play(isShuffled: Bool = false, playlist: Int64 = 0, _ fetch: () async throws -> [Song]) async rethrows -> Bool {
         let choice = choose(), songs = try await fetch()
@@ -141,26 +128,44 @@ final class PlayerModel {
         return true
     }
 
-    /// 上次的列表当时没读出来的话再读一次。等的时候点了别的、按了暂停或者拔了耳机，返回 false
-    func recallQueue() async -> Bool {
-        guard controller.hasUnreadSession else { return true }
-        let choice = latestChoice
-        try? await controller.restoreSession()
-        return choice == latestChoice
+    /// 从应用外面按下的，执行时一共让 `latestChoice` 变了多少
+    @ObservationIgnored private var obeyed: Int32 = 0
+
+    @ObservationIgnored private var recalling: Task<Void, Never>?
+
+    /// 等启动完，上次的列表当时没读出来的话再读一次。等的时候点了别的、按了暂停或者拔了耳机，返回 false。
+    /// 连按几下时排着队等，不然先按播放再按暂停，可能暂停先做完，过一会儿又响起来
+    func recallQueue(after start: @escaping () async -> Void) async -> Bool {
+        let choice = latestChoice - obeyed, earlier = recalling, controller = controller
+        let wait = Task {
+            await earlier?.value
+            await start()
+            if controller.hasUnreadSession { try? await controller.restoreSession() }
+        }
+        recalling = wait
+        await wait.value
+        return choice == latestChoice - obeyed
+    }
+
+    /// 照应用外面按下的去做。冷启动时连按几下会排着队，前一下不能让后一下过时
+    func obey(_ change: () -> Void) {
+        let before = latestChoice
+        change()
+        obeyed += latestChoice - before
     }
 
     /// 点了哪一首就写上 `index`，它一定从那一首开始。不写是播放整个列表，会避开不喜欢的
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
     /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
     func play(_ songs: [Song], at index: Int? = nil, playlist: Int64 = 0, from source: CollectionRef? = nil, startMs: Int64 = 0) {
-        choices += 1
+        choose()
         toldFailure = nil
         if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: Int32(index ?? -1), shuffle: false, playlistId: playlist, source: source, positionMs: startMs)
     }
 
     func shuffle(_ songs: [Song], playlist: Int64 = 0, from source: CollectionRef? = nil) {
-        choices += 1
+        choose()
         toldFailure = nil
         if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: -1, shuffle: true, playlistId: playlist, source: source, positionMs: 0)
@@ -168,7 +173,7 @@ final class PlayerModel {
 
     /// 立刻放这一首，原来的队列留着
     func playNow(_ song: Song) {
-        choices += 1
+        choose()
         toldFailure = nil
         if let reason = song.blockedReason { return onRefused?(reason) ?? () }
         controller.playNow(song: song)

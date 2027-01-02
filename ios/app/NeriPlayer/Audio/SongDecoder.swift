@@ -29,6 +29,9 @@ nonisolated final class SongDecoder {
     /// 解出来的声音每秒多少帧
     let rate: Int
 
+    /// 播放器在这种格式里跳转以后，说的位置可能和实际放的差一点，要先核对
+    let mayMissJumps: Bool
+
     /// 每一段都多解一点再扔掉，MP3 和 AAC 开头的几帧要靠前面的数据才准
     private static let preroll = 8192
 
@@ -60,6 +63,7 @@ nonisolated final class SongDecoder {
         let channels = format.mChannelsPerFrame
         isMono = channels == 1
         fileRate = format.mSampleRate
+        mayMissJumps = [kAudioFormatMPEGLayer3, kAudioFormatMPEGLayer2, kAudioFormatFLAC].contains(format.mFormatID)
         self.rate = rate ?? Int(format.mSampleRate)
         var client = AudioStreamBasicDescription(
             mSampleRate: Double(self.rate), mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagsNativeFloatPacked,
@@ -155,7 +159,7 @@ nonisolated final class SongDecoder {
                 length = Int64(try handle?.seekToEnd() ?? 0)
             case .stream(let loader):
                 handle = nil
-                guard let known = loader.availableLength else { throw Trouble.interrupted }
+                guard let known = loader.availableLength else { throw loader.isUnreadable ? Trouble.unsupported : .interrupted }
                 let unpacked = loader.unpackedLength
                 isUnpacked = unpacked != nil
                 length = unpacked ?? known
@@ -175,15 +179,20 @@ nonisolated final class SongDecoder {
                 actual.pointee = UInt32(got)
             case .stream(let loader):
                 while true {
-                    if let data = isUnpacked ? loader.readUnpacked(at: at, count: wanted, asks: true) : loader.read(at: at, count: wanted, asks: true), data.count == wanted {
+                    switch loader.answer(at: at, count: wanted, isUnpacked: isUnpacked, asks: true) {
+                    case .ready(let data) where data.count == wanted:
                         data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: wanted)
-                        break
+                        actual.pointee = UInt32(wanted)
+                        return noErr
+                    // 比打开时短了，是换过内容的，再等也对不上
+                    case .ready, .damaged: trouble = .unsupported
+                    case .unreachable: trouble = .unreachable
+                    case .coming: break
                     }
-                    trouble = isInterrupted() ? .interrupted : loader.isOutOfReach ? .unreachable : nil
+                    if isInterrupted() { trouble = .interrupted }
                     if trouble != nil { return kAudioFileOperationNotSupportedError }
                     Thread.sleep(forTimeInterval: 0.04)
                 }
-                actual.pointee = UInt32(wanted)
             }
             return noErr
         }

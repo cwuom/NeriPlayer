@@ -40,6 +40,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import moe.ouom.neriplayer.data.local.lyrics.LyricPlace
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberPlaylistSongSearch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberLocatedLyric
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.ScrollToLocatedLyric
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -144,7 +148,7 @@ import moe.ouom.neriplayer.ui.i18n.neteaseSyncMessage
 import moe.ouom.neriplayer.ui.playback.playingRowOf
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.modsArrangePlaylists
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderCoverPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderState
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
@@ -163,7 +167,6 @@ import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
 import moe.ouom.neriplayer.util.format.formatTotalDuration
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
-import moe.ouom.neriplayer.util.search.playlistSearchValues
 import org.burnoutcrew.reorderable.ItemPosition
 
 internal const val BLANK_COVER_MODEL = "about:blank"
@@ -836,7 +839,10 @@ fun LocalPlaylistDetailScreen(
                 songs = baseQueue, order = sortOrder,
                 statsByKey = sortStats, albumOf = sortAlbumOf
             )
-            val tabSongs = rememberModPlaylist(ShownPlaylist("local", playlistId.toString(), playlist.name), displayedTab.songs)
+            // 统计还没读到（或刷新中只有旧统计）时排出来的顺序不可信
+            val sorted = sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, baseQueue)
+            val arrangedTab = rememberArrangedPlaylist(ShownPlaylist("local", playlistId.toString(), playlist.name), displayedTab.songs)
+            val tabSongs = arrangedTab.items
             // 头图取歌单原顺序的封面，切换排序时不跟着换图
             val displayOrderPlaylistForCover = rememberLocalPlaylistReorderCoverPlaylist(
                 playlist = playlist,
@@ -855,16 +861,9 @@ fun LocalPlaylistDetailScreen(
                 if (!isListArtworkIdle) return@LaunchedEffect
                 CoverArtColorCache.preload(context, headerCover, offlineMode)
             }
-            val searchContext = rememberPlaylistSearchContext()
-            val displayedSongs = rememberPlaylistSearchResults(
-                query = searchQuery,
-                items = tabSongs,
-                tokens = { song -> song.playlistSearchValues(searchContext) },
-                buildIndex = shouldBuildPlaylistSearchIndex(
-                    searchVisible = showSearch,
-                    query = searchQuery
-                )
-            )
+            val located = rememberLocatedLyric(LyricPlace.LOCAL, playlistId)
+            val songSearch = rememberPlaylistSongSearch(searchQuery, tabSongs, showSearch, offlineMode, located)
+            val displayedSongs = songSearch.items
 
             LaunchedEffect(listState) {
                 snapshotFlow {
@@ -908,6 +907,10 @@ fun LocalPlaylistDetailScreen(
                     }
                     hasRestoredScroll.value = true
                 }
+            }
+
+            ScrollToLocatedLyric(located, displayedSongs, listState, songOf = { it }) {
+                resolveLocalPlaylistSongListIndex(it, metadataProcessingVisible)
             }
 
             val totalDurationMs = remember(tabSongs) {
@@ -1185,11 +1188,11 @@ fun LocalPlaylistDetailScreen(
                 statsByKey = sortStats,
                 albumOf = sortAlbumOf,
                 canOrganize = !isLocalFilesPlaylist,
-                saveReady = sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, baseQueue),
+                saveReady = sorted,
                 onOrderChange = ::updateSortOrder,
                 onSaveAsCustomOrder = {
-                    // 统计还没读到（或刷新中只有旧统计）时排出来的顺序不可信，写进去等于报告了错误的成功
-                    if (sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, baseQueue)) {
+                    // 顺序不可信时写进去等于报告了错误的成功
+                    if (sorted) {
                         persistSongOrder { songs -> displayedTab.orderFor(songs, contentPreferences.visiblePlaylistSongs(songs)) }
                     }
                 },
@@ -1232,7 +1235,7 @@ fun LocalPlaylistDetailScreen(
                 keyboardController = keyboardController,
                 snackbarHostState = snackbarHostState,
                 maxNameLength = maxNameLength,
-                displayedSongs = displayedSongs,
+                songSearch = songSearch,
                 selectedKeysState = selectedKeysState,
                 selectedSongsForAction = selectedSongsForAction,
                 selectedDownloadedSongsForAction = selectedDownloadedSongsForAction,
@@ -1240,6 +1243,7 @@ fun LocalPlaylistDetailScreen(
                 playlistPlayCount = playlistPlayCount,
                 hasCustomBackground = hasCustomBackground,
                 tabSongs = tabSongs,
+                tabSongsReady = sorted && arrangedTab.settled,
                 headerKey = headerKey,
                 headerCover = headerCover,
                 headerDisplayName = headerDisplayName,

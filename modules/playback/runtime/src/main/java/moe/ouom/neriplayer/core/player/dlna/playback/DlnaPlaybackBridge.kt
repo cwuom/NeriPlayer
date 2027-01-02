@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.STATE_PERSIST_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
@@ -32,6 +33,7 @@ import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
+import moe.ouom.neriplayer.core.player.runtime.progress.resumesNext
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
@@ -179,6 +181,7 @@ internal class DlnaPlaybackBridge(
 
     override fun onDlnaPlaybackStateChanged(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
+        rememberRemotePosition(isPlaying, positionMs, durationMs)
         playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, isPlaying)
         nowPlaying.publishPlayWhenReady(isPlaying)
         playbackResume.updateResumeRequested(isPlaying)
@@ -216,6 +219,21 @@ internal class DlnaPlaybackBridge(
         }
     }
 
+    /** 投屏时手机自己没有在放，平时的定时记录不会跑，听到哪在这里记。在电视或音响上按暂停时马上记下 */
+    internal fun rememberRemotePosition(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
+        val changed = isPlaying != playbackStatus.isPlaying.value
+        // 投屏出错或在电视上按停止时报上来的是 0，不是听到了开头，沿用之前的位置。自己拖回开头时那里已经是 0
+        val place = if (isPlaying || positionMs > 0L) positionMs.coerceAtLeast(0L) else playbackStatus.positionMs.value
+        when {
+            isPlaying -> playbackProgressOwner.persistPeriodicLongFormProgress(place, STATE_PERSIST_INTERVAL_MS)
+            changed -> port.persistLongFormPlaybackProgress(nowPlaying.currentSong.value, place, durationMs)
+        }
+        // 用遥控器暂停后现场里还记着正在放的话，进程被回收后再启动会在手机上接着放出声音；接着放时也要改回来
+        if (changed) {
+            persistence.scheduleStatePersist(positionMs = place, shouldResumePlayback = isPlaying, debounceMs = 0L)
+        }
+    }
+
     override fun onDlnaTrackEnded(generationId: Long) {
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         if (DlnaCastManager.castStateFlow.value.currentGenerationId != generationId) return
@@ -224,7 +242,14 @@ internal class DlnaPlaybackBridge(
         port.handleTrackEnded()
     }
 
-    override fun peekNextAutoTrack(): SongItem? {
+    override fun peekNextAutoTrack(): SongItem? = nextAutoTrack()?.takeUnless(::goesOnInTheMiddle)
+
+    /** 提前交给渲染器的只能从头放。下一期播客没听完时不预排，放完再走正常的切歌，那里会接着上次的位置 */
+    private fun goesOnInTheMiddle(next: SongItem): Boolean =
+        resumesNext(false, PlaybackCommandSource.LOCAL, nowPlaying.currentSong.value, next) &&
+            playbackProgressOwner.resolveRememberedStartPosition(next, 0L, allowRememberedPosition = true) > 0L
+
+    private fun nextAutoTrack(): SongItem? {
         if (!engine.initialized || queueStore.snapshot().playlist.isEmpty()) return null
         // 提前交给渲染器的歌会自己接着放，来不及问。这时不预排，放完再走正常的切歌
         if (asksBeforePlay()) return null
@@ -276,6 +301,9 @@ internal class DlnaPlaybackBridge(
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
         PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
+        playbackProgressOwner.persistFinished(nowPlaying.currentSong.value)
+        // 换到下一首时会再记一次上一首的位置，停在快结束的地方会把刚清掉的又记回去
+        playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 0L)
         if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastToPlay())) {
             port.pause()
             PlaybackDislikes.installed?.onTimerStopped(runtimeSession.sleepTimerManager.timerState.value.mode, queueStore.snapshot())

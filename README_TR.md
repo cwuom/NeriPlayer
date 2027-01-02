@@ -115,9 +115,9 @@ NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik 
   [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
 - **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
   Karaoke modunun iki modeli, akış zamanlaması, CPU, NPU ve GPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
-  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5) · [DOI](https://doi.org/10.5281/zenodo.25507511)
 - **Kalite kontrolleri ve NeriGuard**<br>
-  NeriPlayer modül sınırlarını, kod karmaşıklığını ve test kapsamını denetler. Bağımsız bir araç olan NeriGuard, zayıflatılan testleri ve gevşetilen kuralları işaretler. Ayrıca her sürümün testlerini diğer sürümün kodunda çalıştırır. Birim testleriyle birlikte incelenen 262 düzeltmenin 160'ında (%61) testler, PR başlığında belirtilen sorunu eski kodda yeniden üretti. Diğer düzeltmeler de doğru olabilir.<br>
+  NeriPlayer modül sınırlarını, kod karmaşıklığını ve test kapsamını denetler. Bağımsız bir araç olan NeriGuard, zayıflatılan testleri ve gevşetilen kuralları işaretler. Ayrıca her sürümün testlerini diğer sürümün kodunda çalıştırır. Birim testleriyle birlikte incelenen 262 düzeltmenin 160'ında (%61) testler, PR başlığında belirtilen sorunu eski kodda yeniden üretti.<br>
   [Belge](./docs/research/test-integrity_EN.md) · [Kod ve veriler](https://github.com/cwuom/NeriGuard)
 
 Diğer belgeler: [Android mod sistemi (MOD)](./docs/research/mod-system_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
@@ -135,10 +135,10 @@ Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde, katlanabilir cihazlard
 | Cihazınız | Dosya adında arayacağınız |
 | :--- | :--- |
 | Son yılların telefon ve tabletleri | `arm64-v8a` |
-| Çok eski 32-bit telefonlar | `armeabi-v7a` |
+| Çok eski 32-bit telefonlar, birçok TV ve TV kutusu | `armeabi-v7a` |
 | Bilgisayardaki Android emülatörleri, Intel işlemcili Chromebook'lar | `x86_64`, olmazsa `x86` |
 
-Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkında → Uygulama güncellemeleri** bölümünü açın. Yeni özellikleri erken denemek için [diğer sürümlere](./docs/user-guide_TR.md#kurulum-ve-diğer-sürümler) bakın.
+Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkında → Uygulama güncellemeleri** bölümünü açın. GitHub'a ulaşılamıyorsa aynı sayfada üçüncü taraf bir proxy açabilirsiniz. Yeni özellikleri erken denemek için [diğer sürümlere](./docs/user-guide_TR.md#kurulum-ve-diğer-sürümler) bakın.
 
 **Bilgisayarda da çalışır.** Windows, macOS ve Linux sürümleri [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) sayfasındadır.
 
@@ -240,7 +240,7 @@ Oynatıcıdaki şarkı sözü düğmesine dokunun, bütün ekran sözlere kalsı
 - **Bir satıra dokunun, oradan çalsın**, basılı tutarsanız paylaşabilirsiniz
 - **Yazı boyutu ve satır aralığı size kalmış**: sözler ve çevirinin boyutu ayrı ayrı ayarlanır, satırları birbirinden uzaklaştırabilir veya yaklaştırabilirsiniz
 - **Sözler kendiliğinden bulunur**: tercihinize göre NetEase Cloud Music, Kugou, QQ Music, LRCLIB ve AMLL arasından seçilir. Yanlışsa başkasını seçebilir veya kendiniz düzenleyebilirsiniz
-- **Zamanlama kaymışsa**: elle kaydırın veya **Calibrate** düğmesine dokunun, telefon şarkıyı dinleyip hizalasın
+- **Zamanlama kaymışsa**: elle kaydırın veya **Kalibre et** düğmesine dokunun, telefon şarkıyı dinleyip hizalasın
 
 Yatay tutulan tablette kapak solda, sözlerin tamamı sağda durur. Sözler yüzen pencerede, durum çubuğunda ve araç ekranında da görünebilir.
 

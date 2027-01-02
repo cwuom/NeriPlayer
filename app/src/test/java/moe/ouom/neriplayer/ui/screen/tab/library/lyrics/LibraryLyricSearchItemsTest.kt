@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library.lyrics
 import android.app.Application
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -29,9 +31,11 @@ import moe.ouom.neriplayer.data.local.lyrics.CachedLyricResult
 import moe.ouom.neriplayer.data.local.lyrics.CachedLyricSearch
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrary
+import moe.ouom.neriplayer.data.local.lyrics.LyricPlace
 import moe.ouom.neriplayer.data.local.lyrics.OnlineLyricResult
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
@@ -42,8 +46,11 @@ import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
 import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.LocalLyricLocator
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.LyricLocator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +67,8 @@ class LibraryLyricSearchItemsTest {
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private val played = mutableListOf<Pair<List<Long>, Int>>()
+    private val opened = mutableListOf<Long>()
+    private val locator = LyricLocator()
 
     @Before
     fun initializeContainer() {
@@ -103,6 +112,71 @@ class LibraryLyricSearchItemsTest {
     fun `a song whose lyrics could not be compared says so`() {
         show(OnlineLyricResult(listOf(hit(3L, "风筝", "常听", excerpt = null))))
         composeRule.onNodeWithText(text(AppR.string.library_lyric_unchecked), substring = true).assertExists()
+    }
+
+    @Test
+    fun `the playlist button opens the playlist and says which song to look for`() {
+        val result = hit(1L, "纸船", "", null).copy(places = listOf(LyricPlace("常听", LyricPlace.LOCAL, 5L), LyricPlace("最近播放")))
+
+        showWithPlaylists(result)
+        composeRule.onNodeWithContentDescription(text(AppR.string.library_lyric_show_in_playlist)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(5L), opened)
+            assertEquals("the song is not played", 0, played.size)
+            assertEquals(result, locator.take(LyricPlace.LOCAL, 5L))
+            assertNull("it is only used once", locator.take(LyricPlace.LOCAL, 5L))
+        }
+    }
+
+    @Test
+    fun `a song in several playlists lets the user choose one`() {
+        val result = hit(1L, "纸船", "", null)
+            .copy(places = listOf(LyricPlace("常听", LyricPlace.LOCAL, 5L), LyricPlace("云端", LyricPlace.NETEASE, 9L)))
+
+        showWithPlaylists(result)
+        composeRule.onNodeWithContentDescription(text(AppR.string.library_lyric_show_in_playlist)).performClick()
+        composeRule.runOnIdle { assertEquals(emptyList<Long>(), opened) }
+        composeRule.onNodeWithText("云端").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(9L), opened)
+            assertEquals(result, locator.take(LyricPlace.NETEASE, 9L))
+        }
+    }
+
+    @Test
+    fun `a song that is only in the history has no playlist button`() {
+        showWithPlaylists(hit(1L, "纸船", "最近播放", null))
+        composeRule.onNodeWithText("某人 · 最近播放").assertExists()
+        composeRule.onNodeWithContentDescription(text(AppR.string.library_lyric_show_in_playlist)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `playlists that have a page can be opened from a result`() {
+        val songs = lyricLibrarySongs(
+            application,
+            playlists = listOf(
+                LocalPlaylist(id = 5L, name = "常听", songs = mutableListOf(song(1L, "一"))),
+                LocalPlaylist(id = LocalFilesPlaylist.SYSTEM_ID, name = "本地", songs = mutableListOf(song(2L, "二")))
+            ),
+            favorites = listOf(
+                favorite("歌单", song(3L, "三")).copy(id = 7L),
+                favorite("油管", song(4L, "四")).copy(id = 8L, source = "youtubeMusic", playlistId = "PL1"),
+                favorite("打不开的油管", song(5L, "五")).copy(source = "youtubeMusic"),
+                favorite("歌手", song(6L, "六")).copy(source = "neteaseArtist")
+            ),
+            downloads = listOf(song(7L, "七")),
+            history = emptyList()
+        )
+
+        assertEquals(
+            listOf(
+                LyricPlace.LOCAL to 5L, null, LyricPlace.NETEASE to 7L, "youtubeMusic" to 8L, null, null,
+                LyricPlace.LOCAL to LocalFilesPlaylist.SYSTEM_ID
+            ),
+            songs.map { item -> item.place?.let { place -> place.source?.let { it to place.id } } }.toList()
+        )
     }
 
     @Test
@@ -204,7 +278,14 @@ class LibraryLyricSearchItemsTest {
         composeRule.runOnIdle { assertEquals(LyricSearchView(), search.view) }
     }
 
-    private fun show(answer: OnlineLyricResult, vararg cached: LyricHit) {
+    private fun showWithPlaylists(result: LyricHit) {
+        val opener: LyricPlaceOpener = { place -> if (place.source == null) null else { { opened += place.id } } }
+        show(OnlineLyricResult(emptyList()), result) { content ->
+            CompositionLocalProvider(LocalLyricPlaceOpener provides opener, LocalLyricLocator provides locator, content = content)
+        }
+    }
+
+    private fun show(answer: OnlineLyricResult, vararg cached: LyricHit, wrap: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
         val search = LibraryLyricSearch()
         runBlocking {
             withTimeoutOrNull(2_000L) {
@@ -217,7 +298,7 @@ class LibraryLyricSearchItemsTest {
         }
         composeRule.setContent {
             CompositionLocalProvider(LocalPlayLyricHits provides { songs, index -> played += songs.map { it.id } to index }) {
-                MaterialTheme { LazyColumn { lyricSearchItems(search) } }
+                wrap { MaterialTheme { LazyColumn { lyricSearchItems(search) } } }
             }
         }
     }
@@ -227,7 +308,8 @@ class LibraryLyricSearchItemsTest {
     private fun favorite(name: String, vararg songs: SongItem) =
         FavoritePlaylist(id = name.hashCode().toLong(), name = name, coverUrl = null, trackCount = songs.size, source = "netease", songs = songs.toList())
 
-    private fun hit(id: Long, name: String, playlist: String, excerpt: LyricExcerpt?) = LyricHit(song(id, name), playlist, excerpt)
+    private fun hit(id: Long, name: String, playlist: String, excerpt: LyricExcerpt?) =
+        LyricHit(song(id, name), listOf(LyricPlace(playlist)), excerpt)
 
     private fun song(id: Long, name: String, lyric: String? = null) = SongItem(
         id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null, matchedLyric = lyric

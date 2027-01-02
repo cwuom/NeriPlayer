@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.core.player.audio.focus
 
+import android.media.AudioManager
 import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import moe.ouom.neriplayer.core.player.MixedPlaybackNotice
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackTransportPort
@@ -38,3 +40,10 @@ internal object PlayerManagerSystemMixedPlaybackPort : SystemMixedPlaybackPort {
         debugReason = "other_app_started_playing"
     )
 }
+
+internal fun appMixedPlaybackFocus() = MixedPlaybackFocusLease(
+    port = PlayerManagerSystemMixedPlaybackPort,
+    audioManager = { PlayerManager.application.getSystemService(AudioManager::class.java) },
+    // 一起听房间用的是另一个播放器，要看对外公布的播放状态
+    onOtherAppSounds = { MixedPlaybackNotice.offer(playing = PlayerManager.isPlayingFlow.value) }
+)

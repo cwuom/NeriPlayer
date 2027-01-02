@@ -85,6 +85,23 @@ class RecentSongsStateComposeTest {
     }
 
     @Test
+    fun `history search finds a song by its translation and the pinyin of it`() {
+        val history = listOf(entry(1L, "Illusionary Daytime").copy(subtitle = "幻昼"), entry(2L, "Beta"))
+        var query by mutableStateOf("幻昼")
+        val displayed = AtomicReference<RecentSongsSnapshot>()
+        composeRule.setContent {
+            val results = rememberRecentSearchResults(rememberRecentSongs(history), query, context, searchVisible = true)
+            SideEffect { displayed.set(results) }
+            Text(results.songs.size.toString())
+        }
+
+        for (term in listOf("huanzhou", "beta", "hz", "beta", "幻昼")) {
+            composeRule.runOnIdle { query = term }
+            waitForSongs(displayed, listOf(if (term == "beta") 2L else 1L))
+        }
+    }
+
+    @Test
     fun `search retains ranked queue order and follows the latest query and history`() {
         var history by mutableStateOf(
             listOf(entry(1L, "晴天"), entry(2L, "A晴天B"), entry(3L, "Beta"))

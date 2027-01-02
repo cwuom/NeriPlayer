@@ -48,6 +48,7 @@ private val DEBUG_NAVIGATION_DEPTH_BY_ROUTE = mapOf(
     Destinations.Debug.route to 0,
     Destinations.DebugListenTogether.route to 1,
     Destinations.DebugUsbExclusive.route to 1,
+    Destinations.DebugSpatialAudio.route to 1,
     Destinations.DebugYouTube.route to 1,
     Destinations.DebugBili.route to 1,
     Destinations.DebugNetease.route to 1,
@@ -59,6 +60,8 @@ private val DEBUG_NAVIGATION_DEPTH_BY_ROUTE = mapOf(
 private val DEBUG_MAIN_TAB_CHILD_ROUTES = DEBUG_NAVIGATION_DEPTH_BY_ROUTE
     .filterValues { depth -> depth > 0 }
     .keys
+
+internal fun isDebugChildRoute(route: String?): Boolean = route in DEBUG_MAIN_TAB_CHILD_ROUTES
 
 internal fun transparentNavigationDepth(route: String?): Int {
     val debugDepth = DEBUG_NAVIGATION_DEPTH_BY_ROUTE[route]
@@ -169,7 +172,7 @@ internal fun resolveMainTabBackgroundMotion(
     coherentFeedbackEnabled: Boolean
 ): MainTabBackgroundMotion {
     val hasBackgroundHandoff =
-        route in DEBUG_MAIN_TAB_CHILD_ROUTES || route in TRANSPARENT_MAIN_TAB_DETAIL_ROUTES
+        isDebugChildRoute(route) || route in TRANSPARENT_MAIN_TAB_DETAIL_ROUTES
     return when {
         !hasBackgroundHandoff -> MainTabBackgroundMotion.NONE
         coherentFeedbackEnabled -> MainTabBackgroundMotion.COHERENT_EXIT
@@ -252,7 +255,7 @@ internal fun resolveMainTabNavigationMotionTarget(
     return MainTabNavigationMotionTarget(
         backgroundMotion = backgroundMotion,
         targetProgress = if (currentMotion == MainTabBackgroundMotion.NONE) 0f else 1f,
-        debugSceneVisible = visibleRoutes.any { it in DEBUG_MAIN_TAB_CHILD_ROUTES }
+        debugSceneVisible = visibleRoutes.any(::isDebugChildRoute)
     )
 }
 
@@ -519,13 +522,13 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.debugNavigationEx
 
 private fun debugNavigationEnterTransition(direction: Int): EnterTransition {
     return slideInVertically(
-        animationSpec = tween(debugNavigationDurationMs(direction))
+        animationSpec = tween(debugNavigationDurationMs(direction), easing = mainTabDetailContentOffsetEasing())
     ) { fullHeight -> direction * fullHeight }
 }
 
 private fun debugNavigationExitTransition(direction: Int): ExitTransition {
     return slideOutVertically(
-        animationSpec = tween(debugNavigationDurationMs(direction))
+        animationSpec = tween(debugNavigationDurationMs(direction), easing = mainTabDetailContentOffsetEasing())
     ) { fullHeight -> -direction * fullHeight }
 }
 

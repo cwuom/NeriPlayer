@@ -2,8 +2,8 @@
 <resources>
     <string name="listen_together_debug_probe">探测服务</string>
     <string name="listen_together_debug_probe_result">服务探测结果：%1$s</string>
-    <string name="listen_together_debug_entry_desc">查看协议状态、房间数据与 WebSocket 调试操作</string>
-    <string name="listen_together_debug_desc">用于调试一起听 demo Worker 的房间状态、WebSocket 连接和同步数据</string>
+    <string name="listen_together_debug_entry_desc">协议、房间、WebSocket</string>
+    <string name="listen_together_debug_desc">测试房间和同步数据</string>
     <string name="listen_together_debug_probe_reachable">服务可达</string>
     <string name="listen_together_debug_ws_unavailable">WebSocket 不可用</string>
     <string name="listen_together_debug_ping">发送 Ping</string>

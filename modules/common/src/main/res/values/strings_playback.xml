@@ -32,6 +32,8 @@
     <string name="widget_preview_description">Widget preview</string>
     <string name="player_notification_preparing">Preparing playback service</string>
     <string name="player_continue">Continue</string>
+    <string name="player_resumed_at">Resumed from %1$s</string>
+    <string name="player_restart">Start over</string>
     <string name="player_loud_volume_warning_title">Volume may be too high</string>
     <string name="player_loud_volume_warning_message_observed">%1$s is at %2$d%% volume. Peak level: %3$.1f dBFS. Your limit is %4$d dBFS (%5$s). Keep playing?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s is at %2$d%% volume and could reach %3$.1f dBFS. Your limit is %4$d dBFS (%5$s). Keep playing?</string>
@@ -45,6 +47,9 @@
     <string name="player_loud_volume_risk_critical">Very high risk</string>
     <string name="player_usb_exclusive_blocked_hint">Check the device and try again, or turn off USB exclusive to play through the system output.</string>
     <string name="player_usb_exclusive_turn_off_and_play">Turn off and keep playing</string>
+    <string name="player_mixed_playback_notice_title">Another app is playing too</string>
+    <string name="player_mixed_playback_notice_message">Turn off mixed playback to hear only your music.</string>
+    <string name="player_mixed_playback_turn_off">Turn off</string>
     <string name="player_shuffle_play">Shuffle play</string>
     <string name="player_play_all">Play all</string>
     <string name="player_play_selected">Play selected</string>

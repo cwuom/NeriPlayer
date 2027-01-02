@@ -96,7 +96,7 @@ internal class SongMetadataPublication(
     ): List<Boolean> {
         localRepo().recordLyricSyncStates(changes.map { it.second })
         val infoStored = changes.map { (originalSong, updatedSong) ->
-            !triggerSync || repositories().onlineSongInfo?.remember(onlineCopyOf(originalSong, updatedSong)) != false
+            !triggerSync || rememberForOnlineCopy(originalSong, updatedSong)
         }
         changes.forEach { (originalSong, updatedSong) -> showInPlayer(originalSong, updatedSong, edited = triggerSync) }
 
@@ -119,11 +119,22 @@ internal class SongMetadataPublication(
     }
 
     /** 改的是下载好的那一份时，队列里的在线版也跟着变。它的名字和封面也要记住，否则重新打开平台歌单又是旧的 */
-    private fun onlineCopyOf(originalSong: SongItem, updatedSong: SongItem): SongItem {
-        if (!LocalSongSupport.isLocalSong(updatedSong, null)) return updatedSong
-        val online = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(originalSong) && !LocalSongSupport.isLocalSong(it, null) }
-        return online?.withInfoFrom(updatedSong) ?: updatedSong
+    private suspend fun rememberForOnlineCopy(before: SongItem, after: SongItem): Boolean {
+        val info = repositories().onlineSongInfo ?: return true
+        if (!LocalSongSupport.isLocalSong(after, null)) return info.remember(after)
+        val online = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(before) && !LocalSongSupport.isLocalSong(it, null) } ?: return true
+        val known = info.refresh(online)
+        return info.remember(
+            online.copy(
+                customName = rememberedDetail(before.customName, after.customName, known.customName),
+                customArtist = rememberedDetail(before.customArtist, after.customArtist, known.customArtist),
+                customCoverUrl = rememberedDetail(before.customCoverUrl, after.customCoverUrl, known.customCoverUrl)
+            )
+        )
     }
+
+    /** 下载的那一份本来就没改过的不算还原，在线版自己改过的要留着 */
+    private fun rememberedDetail(before: String?, after: String?, known: String?): String? = after ?: known.takeIf { before == null }
 
     /** 队列和正在播放的这首马上换成新的样子 */
     private fun showInPlayer(originalSong: SongItem, updatedSong: SongItem, edited: Boolean) {

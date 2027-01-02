@@ -42,6 +42,7 @@ class SongTextPool {
 
     private fun shareTexts(song: SongItem): SongItem = song.copy(
         name = share(song.name),
+        subtitle = shareOrNull(song.subtitle),
         artist = share(song.artist),
         album = share(song.album),
         coverUrl = shareOrNull(song.coverUrl),

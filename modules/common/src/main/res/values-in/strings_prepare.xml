@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Persiapan lagu</string>
+    <string name="song_prepare_progress">Menyiapkan lagu %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">Menunggu penghemat baterai dimatikan</string>
+    <string name="song_prepare_hold_hot">Menunggu ponsel mendingin</string>
+    <string name="song_prepare_title">Siapkan lagu</string>
+    <string name="song_prepare_intro">Dihitung sekarang agar siap saat diputar. Hanya hasilnya yang disimpan, bukan salinan lagu. Lagu yang tidak ada di perangkat dibaca dengan kualitas terendah dan tidak pernah memakai data seluler.</string>
+    <string name="song_prepare_lyrics_desc">Mencocokkan setiap kata dengan nyanyian</string>
+    <string name="song_prepare_mood">Suasana dan reff</string>
+    <string name="song_prepare_mood_desc">Mencari suasana dan bagian reff</string>
+    <string name="song_prepare_start">Mulai</string>
+    <string name="song_prepare_resume">Lanjutkan</string>
+    <string name="song_prepare_clear">Kosongkan daftar</string>
+    <string name="song_prepare_waiting_wifi">Menunggu Wi-Fi: %1$d</string>
+    <string name="song_prepare_failed">Tidak bisa dibaca: %1$d</string>
+    <string name="song_prepare_limit">Hanya %1$d lagu pertama yang ditambahkan</string>
+    <string name="song_prepare_partly_added">Daftar penuh. Lagu ditambahkan: %1$d</string>
+    <string name="song_prepare_full">Daftar penuh. Coba lagi setelah beberapa lagu selesai</string>
+    <string name="song_prepare_alignment_off">Lirik kata per kata dimatikan di setelan. Aktifkan untuk melihat hasilnya.</string>
+    <string name="settings_auto_prepare">Siapkan lagu saat mengisi daya</string>
+    <string name="settings_auto_prepare_desc">Saat mengisi daya dan terhubung ke Wi-Fi, menyiapkan lagu yang baru diputar, favorit, dan isi playlist. Sebagian setiap hari, tidak sekaligus.</string>
+    <string name="settings_auto_prepare_nothing">Aktifkan dulu lirik kata per kata, reff, atau suasana</string>
+    <string name="settings_auto_prepare_count">Disiapkan otomatis: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Menghitung lirik dan suasana lebih dulu, siap saat diputar</string>
+    <string name="settings_spatial_audio">Audio spasial (eksperimental)</string>
+    <string name="settings_spatial_audio_desc">Dengan headphone, vokal tetap di depan dan suara lain disebar di sekeliling. Hanya untuk lagu yang sudah disiapkan, lagu lain diputar seperti biasa. Tidak semua orang lebih suka, jadi bandingkan keduanya.</string>
+    <string name="settings_spatial_audio_unavailable">Belum bisa dipakai. Hubungkan headphone yang mendukung audio spasial dan aktifkan di setelan sistem.</string>
+    <string name="settings_spatial_audio_remixed">Mono, tukar kanal, atau hapus vokal sedang aktif, jadi suara tidak disebarkan saat ini.</string>
+    <string name="song_prepare_spatial_desc">Menghitung letak vokal dan alat musik. Paling lama prosesnya.</string>
+    <string name="song_prepare_spatial_model">Unduh model dulu di Pemisahan vokal dalam setelan.</string>
+    <string name="song_prepare_spatial_off">Audio spasial dimatikan di setelan. Aktifkan untuk mendengar hasilnya.</string>
+</resources>

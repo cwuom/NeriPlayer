@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.persistence
 import android.app.Application
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +14,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastController
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
 import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
@@ -26,8 +29,10 @@ import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
@@ -47,9 +52,12 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -104,6 +112,161 @@ class PlayerManagerQueueRemovalTest {
             assertTrue(fake.commands.isEmpty())
             assertTrue(commands.isEmpty())
         }
+    }
+
+    /** 没听完的一期播客放到它时接着听，不然从头放几秒就把原来的位置盖掉了；长音频按下一首一直从头放 */
+    @Test
+    fun `the next podcast episode goes on where it was left while a long song starts over`() {
+        val episodes = (1L..2L).map(::episode)
+        val long = song(3).copy(durationMs = 1_800_000L)
+        withQueue(listOf(episodes[0], episodes[1], long), currentIndex = 0) { _, commands ->
+            rememberPlaces(hashMapOf(1L to 120_000L, 2L to 120_000L, 3L to 120_000L))
+
+            assertNull("a renderer would start it from the beginning", manager.dlnaPlayback.peekNextAutoTrack())
+            manager.next()
+            assertEquals(1, manager.currentIndex)
+            assertEquals(long, manager.dlnaPlayback.peekNextAutoTrack())
+            assertEquals(120_000L, manager.playbackPositionFlow.value)
+            assertEquals(120_000L, manager.resumedPlaybackFlow.value?.positionMs)
+            assertEquals(120_000L, commands.last { it.type == "NEXT" }.positionMs)
+
+            manager.next()
+            assertEquals(2, manager.currentIndex)
+            assertEquals(0L, manager.playbackPositionFlow.value)
+            assertNull(manager.resumedPlaybackFlow.value)
+        }
+    }
+
+    /** 开着随机播放时，点的那期先成为当前歌曲，位置还是上一首的，不能拿来当它的 */
+    @Test
+    fun `tapping an episode goes on from its own place and tapping it again from where it is now`() {
+        val episodes = (1L..3L).map(::episode)
+        withQueue(episodes, currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf(2L to 60_000L))
+            manager.setShuffle(true)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 180_000L)
+
+            manager.playPlaylist(episodes, 1)
+            assertEquals(2L, manager.currentSongFlow.value?.id)
+            assertEquals(60_000L, manager.playbackPositionFlow.value)
+            assertEquals("the one that was playing keeps its own", 180_000L, places[1L])
+
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 71_000L)
+            manager.playPlaylist(episodes, 1)
+            assertEquals(71_000L, manager.playbackPositionFlow.value)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 80_000L)
+            manager.playFromQueue(manager.currentIndex)
+            assertEquals(80_000L, manager.playbackPositionFlow.value)
+
+            manager.seekTo(0L, PlaybackCommandSource.REMOTE_SYNC)
+            assertEquals("following a room keeps the own place", 80_000L, places[2L])
+            manager.seekTo(0L)
+            assertEquals(0L, places[2L])
+        }
+    }
+
+    @Test
+    fun `an episode paused on the renderer is remembered`() {
+        withQueue(listOf(episode(1L)), currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf())
+            manager.playbackProgressOwner.resetPersistenceClock()
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(20))
+            manager.dlnaPlayback.rememberRemotePosition(isPlaying = true, 90_000L, 300_000L)
+            assertEquals(90_000L, places[1L])
+
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+            val saved = mutableListOf<Pair<Long, Boolean>>()
+            val previous = manager.statePersistence.replaceScheduleForTest { positionMs, resumes, _ -> saved += positionMs to resumes }
+            try {
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 95_000L, 300_000L)
+                assertEquals(95_000L, places[1L])
+
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 120_000L, 300_000L)
+                assertEquals("only once when it stops", 95_000L, places[1L])
+                assertEquals("a restarted app does not go on aloud on the phone", listOf(95_000L to false), saved)
+
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = true, 120_000L, 300_000L)
+                assertEquals("played on with the remote", 120_000L to true, saved.last())
+
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 130_000L)
+                manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 0L, 0L)
+                assertEquals("stopped on the renderer", 130_000L to false, saved.last())
+                assertEquals(130_000L, places[1L])
+            } finally {
+                manager.statePersistence.replaceScheduleForTest(previous)
+            }
+        }
+    }
+
+    /** 设备自己接着放下一遍或下一期时没有停顿，手机这边不走平时的放完处理 */
+    @Test
+    fun `an episode the renderer goes on from without a gap starts over next time`() {
+        val episodes = (1L..2L).map { episode(it).copy(durationMs = 60_000L) }
+        withQueue(episodes, currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf())
+            fun nearTheEnd() {
+                manager.playbackStatus.publishPosition(PlaybackStatusWriter.DLNA, 45_000L)
+                manager.playbackProgressOwner.persistCurrentLongFormProgress()
+                assertEquals(45_000L, places[1L])
+            }
+            val renderer = mock(DlnaCastController::class.java)
+            `when`(renderer.isCastingActive()).thenReturn(true)
+            val local = DlnaCastManager.replaceForTest(renderer)
+            try {
+                nearTheEnd()
+                manager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_ONE)
+                manager.dlnaPlayback.onDlnaGaplessTransitionedToNext(episodes[0], null)
+                assertEquals(0, manager.currentIndex)
+                assertEquals("the next round", 0L, places[1L])
+
+                nearTheEnd()
+                manager.nowPlaying.updateRepeatModeSetting(Player.REPEAT_MODE_OFF)
+                manager.dlnaPlayback.onDlnaGaplessTransitionedToNext(episodes[1], null)
+                assertEquals(1, manager.currentIndex)
+                assertEquals("the next episode", 0L, places[1L])
+            } finally {
+                DlnaCastManager.replaceForTest(local)
+            }
+        }
+    }
+
+    @Test
+    fun `an episode on repeat starts over next time once it has played through`() {
+        withQueue(listOf(episode(1L).copy(durationMs = 60_000L)), currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf(1L to 45_000L))
+            val listener = manager.createPlaybackPlayerListener()
+            listener.onMediaItemTransition(null, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+            assertEquals("only a finished round counts", 45_000L, places[1L])
+            listener.onMediaItemTransition(null, Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+            assertEquals(0L, places[1L])
+        }
+    }
+
+    private fun episode(id: Long) = song(id).copy(
+        name = "Episode $id", artist = "Night Harbour", album = SongSourceTags.NETEASE + "Night Harbour", albumId = 0L,
+        durationMs = 300_000L, channelId = "netease", neteaseArtists = null
+    )
+
+    /** 听到哪记在 [places] 里，键是歌曲编号 */
+    private fun rememberPlaces(places: MutableMap<Long, Long>): Map<Long, Long> {
+        val history = mock(PlayHistoryRepository::class.java) { call ->
+            val id = (call.arguments.firstOrNull() as? SongItem)?.id
+            when (call.method.name) {
+                "rememberedPlaybackPosition" -> places[id] ?: 0L
+                "updateRememberedPlaybackPosition", "checkpointRememberedPlaybackPosition" -> {
+                    places[id!!] = call.getArgument(1)
+                    null
+                }
+                else -> RETURNS_DEFAULTS.answer(call)
+            }
+        }
+        val repositories = PlayerTestEnvironment.repositories()
+        `when`(repositories.playHistoryRepo).thenReturn(history)
+        PlayerTestEnvironment.install(repositories = repositories)
+        manager.playerPreferences.updateBehavior { it.copy(rememberLongFormPlaybackProgressEnabled = true) }
+        return places
     }
 
     @Test

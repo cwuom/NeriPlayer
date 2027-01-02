@@ -40,6 +40,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 
 /** 滑两三下就到底，不用在长列表里找 */
 private const val TileLimit = 12
@@ -90,6 +91,7 @@ internal fun CarDriveTile(
     focusKey: String? = null,
     busy: Boolean = false,
     colors: BigSurfaceColors = BigSurfaceDefaults.filled(),
+    songSubtitle: String? = null,
     picture: @Composable () -> Unit
 ) = BigSurface(
     onClick = onClick,
@@ -106,7 +108,10 @@ internal fun CarDriveTile(
         }
         Column {
             val lines = if (detail.isNullOrBlank()) 2 else 1
-            Text(text, style = CarDriveTitle, color = LocalContentColor.current, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            Text(
+                songTitleText(text, songSubtitle, LocalContentColor.current),
+                style = CarDriveTitle, color = LocalContentColor.current, maxLines = lines, overflow = TextOverflow.Ellipsis
+            )
             if (!detail.isNullOrBlank()) BigLine(detail, BigText.title, alpha = 0.72f)
         }
     }

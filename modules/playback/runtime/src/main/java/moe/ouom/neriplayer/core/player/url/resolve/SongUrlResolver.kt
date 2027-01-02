@@ -207,6 +207,12 @@ internal class SongUrlResolver(
         return if (known) platformLowestQualityUrls(song) else emptyList()
     }
 
+    /** 见 [LocalPlaybackUrls.fileUrl] */
+    internal suspend fun localFileUrl(song: SongItem): String? = localPlayback.fileUrl(song)
+
+    /** 见 [CompletePlaybackCache.ownRecordingKey] */
+    internal suspend fun completeOwnRecordingKey(song: SongItem): String? = completeCache.ownRecordingKey(song)
+
     private suspend fun platformLowestQualityUrls(song: SongItem): List<String> = when {
         PlaybackMediaItemFactory.isYouTubeSource(song) -> youtube.lowestQualityUrls(song)
         PlaybackMediaItemFactory.isBiliSource(song) -> bili.lowestQualityUrls(song)

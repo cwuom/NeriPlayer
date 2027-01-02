@@ -40,6 +40,9 @@ import moe.ouom.neriplayer.ui.settings.AutoSettingsSwitchItems
 
 internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
     SettingsCard.HomeStart to { StartCard(it) },
+    SettingsCard.HomeSongTitles to { context ->
+        AutoSettingsSwitchItems(context.preferences, context.scope, AutoSettingsKeys.SHOW_SONG_SUBTITLES)
+    },
     SettingsCard.HomeSections to { context ->
         SettingsPersonalizationHomeCard(
             internationalEnabled = context.bindings.state.other.internationalizationEnabled,
@@ -135,7 +138,8 @@ private fun StartCard(context: SettingsCardContext) {
         context.preferences,
         context.scope,
         AutoSettingsKeys.AUTO_SHOW_KEYBOARD,
-        AutoSettingsKeys.EXPLORE_SEARCH_HISTORY_ENABLED
+        AutoSettingsKeys.EXPLORE_SEARCH_HISTORY_ENABLED,
+        AutoSettingsKeys.NETEASE_PODCAST_ENABLED
     )
 }
 

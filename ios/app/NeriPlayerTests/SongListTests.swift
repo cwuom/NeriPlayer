@@ -57,6 +57,8 @@ struct SongListTests {
             ) { EmptyView() } extra: { Marker() }
         )
         defer { close(window) }
+        // iPad 横着时封面和按钮在左边单独一栏，列表里没有最上面那一行
+        let top = if case .split = TrackListLayout(window.bounds.size, isPad: UIDevice.current.userInterfaceIdiom == .pad) { 0 } else { 1 }
         /// 标记排在第几行，一共几行。最上面是按钮，最下面是“继续往后找”
         func place() -> [Int]? {
             let marks = list.visibleCells.filter { !find(Marker.Mark.self, in: $0).isEmpty }
@@ -67,13 +69,53 @@ struct SongListTests {
             for _ in 0..<60 where place() != wanted { try await Task.sleep(for: .milliseconds(50)) }
             return place() == wanted
         }
-        #expect(try await settles(at: [1, Self.songs.count + 3]))
+        #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
         try await search("第 199 首", in: window)
-        #expect(try await settles(at: [3, 4]))
+        #expect(try await settles(at: [2 + top, 3 + top]))
         try await search("没有这首", in: window)
-        #expect(try await settles(at: [1, 3]))
+        #expect(try await settles(at: [top, 2 + top]))
         try await search("", in: window)
-        #expect(try await settles(at: [1, Self.songs.count + 3]))
+        #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
+    }
+
+    /// 在线歌曲的信息只在本地歌单里一次补全；存在本机的文件在哪张列表里都能补
+    @Test func onlyLocalPlaylistsOfferToCompleteOnlineSongs() {
+        let file = Song(platform: .local, id: "a", title: "A", artist: "", album: "", durationMs: 1, coverUrl: nil, artists: [], albumId: nil,
+                        partId: 0, relativePath: "a.mp3", subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
+        let online = Array(Self.songs.prefix(2))
+        #expect(CurableSongs(online, inPlaylist: false).isEmpty)
+        #expect(CurableSongs(online + [file], inPlaylist: false).onlyKind == .files)
+        let playlist = CurableSongs(online + [file], inPlaylist: true)
+        #expect(playlist.online.count == 2 && playlist.files.count == 1)
+    }
+
+    /// 等结果时又多选了一首、或者已经重新选过，都不能替用户收起来
+    @Test func selectingEndsOnlyWhenEverythingChosenIsDone() {
+        let songs = Array(Self.songs.prefix(3)), keys = songs.map(\.key)
+        #expect(songs.include(Set(keys)) && songs.include([keys[0]]))
+        #expect(!Array(songs.prefix(2)).include(Set(keys)))
+        #expect(!songs.include([]))
+    }
+
+    /// 最窄的手机上八个按钮排成两行，平板上还是一行
+    @Test func manyButtonsBreakIntoTwoEvenRows() {
+        #expect(BatchLayout.columns(5, width: 323) == 5 && BatchLayout.columns(6, width: 323) == 3)
+        #expect(BatchLayout.columns(7, width: 323) == 4 && BatchLayout.columns(8, width: 488) == 8)
+        func height(_ count: Int) -> CGFloat {
+            let bar = BatchLayout { ForEach(0..<count, id: \.self) { _ in Color.clear.frame(height: 40) } }
+            return UIHostingController(rootView: bar).sizeThatFits(in: CGSize(width: 323, height: 1_000)).height
+        }
+        #expect(height(5) == 40 && height(8) == 90)
+    }
+
+    /// 本机的歌要和音频文件同名，文件名里不能有的字符换掉
+    @Test func anLrcFileIsNamedAfterItsSong() {
+        func name(_ title: String, _ path: String? = nil) -> String {
+            Song(platform: path == nil ? .netease : .local, id: "1", title: title, artist: "", album: "", durationMs: 1, coverUrl: nil, artists: [], albumId: nil,
+                 partId: 0, relativePath: path, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil).lrcFileName
+        }
+        #expect(name("晴天") == "晴天.lrc" && name("别的名字", "专辑/01. 晴天.flac") == "01. 晴天.lrc")
+        #expect(name("AC/DC: Live?") == "AC-DC- Live.lrc" && name("...") == "lyrics.lrc")
     }
 
     /// 字很大时时长写在第二行，放不了的歌也要看得到

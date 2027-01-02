@@ -162,6 +162,7 @@ internal class PlayerRelease(
 
     private fun finishPlaybackRelease() {
         runtimeSession.stopSystemMixedPlaybackGuard()
+        runtimeSession.mixedPlaybackFocus.release()
         runtimeSession.stopStorageMonitor()
         engine.markUninitialized()
         localPlaylists.markNotReady()

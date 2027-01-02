@@ -108,7 +108,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -134,6 +133,7 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.component.song.playingRowAccentColor
 import moe.ouom.neriplayer.ui.component.song.playingRowHighlight
 import moe.ouom.neriplayer.ui.component.song.playingRowTitleColor
@@ -827,11 +827,10 @@ private fun RecentRowText(
 ) {
     Column(modifier) {
         val downloaded = rememberSongDownloaded(song, downloadPresenceVersion)
-        Text(
-            primaryTitle,
+        SongTitle(
+            song = song,
+            title = primaryTitle,
             color = recentSongTitleColor(isCurrentSong),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium
         )
         SongDownloadSubtitle(

@@ -102,7 +102,8 @@ enum class ModHook(val id: String, val permission: ModPermission) {
     PowerChanged("power.changed", ModPermission.Device),
     AppVisible("app.visible", ModPermission.Device),
     AppTheme("app.theme", ModPermission.Device),
-    PlaybackLimited("playback.limited", ModPermission.PlaybackModify);
+    PlaybackLimited("playback.limited", ModPermission.PlaybackModify),
+    AppStarted("app.started", ModPermission.Device);
 
     /** 位掩码是 64 位的，最多放得下 64 个 */
     val bit: Long get() = 1L shl ordinal

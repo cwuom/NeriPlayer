@@ -101,7 +101,7 @@ private inline fun <T> attempt(step: () -> T?): T? = try {
 }
 
 /** 用当初生成缩略图的那种方式再读一遍，两次取到的才是同一张图 */
-internal suspend fun readEmbeddedPicture(context: Context, original: EmbeddedCoverOriginal): ByteArray? =
+suspend fun readEmbeddedPicture(context: Context, original: EmbeddedCoverOriginal): ByteArray? =
     original.audio.firstNotNullOfOrNull { address ->
         // 读一个地址可能要很久，歌换了就不用再试下一个
         currentCoroutineContext().ensureActive()

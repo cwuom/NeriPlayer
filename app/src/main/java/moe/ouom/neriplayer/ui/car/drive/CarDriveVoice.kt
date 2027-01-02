@@ -107,7 +107,7 @@ private fun rememberCarVoiceSource(): SearchSource? {
 }
 
 internal fun carVoiceSource(sources: List<SearchSource>, searchableMods: List<String>): SearchSource =
-    sources.firstOrNull { if (it is SearchSource.Mod) it.tab in searchableMods else it != SearchSource.LINK_RECOGNITION } ?: SearchSource.NETEASE
+    sources.firstOrNull { if (it is SearchSource.Mod) it.tab in searchableMods else it.findsSongs } ?: SearchSource.NETEASE
 
 /** 找到的歌，正在放的那首亮着 */
 internal fun LazyGridScope.carVoiceSongs(answer: CarVoiceAnswer) {
@@ -119,6 +119,7 @@ internal fun LazyGridScope.carVoiceSongs(answer: CarVoiceAnswer) {
         val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
         CarDriveTile(
             text = song.displayName(),
+            songSubtitle = song.subtitle,
             detail = song.displayArtist(),
             onClick = { screen.play(answer.songs, index) },
             focusKey = "song/${keys[index]}",

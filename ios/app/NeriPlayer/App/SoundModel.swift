@@ -23,6 +23,8 @@ final class SoundModel {
     private let bridge: PlaybackBridge
     private(set) var output = SoundOutput()
     private(set) var status = Status.off
+    /// 单声道、左右互换或消除人声正在起作用，空间音频这时铺不开
+    private(set) var remixesChannels = false
 
     @ObservationIgnored
     private(set) lazy var presets: [Preset] = core.sound.presets.compactMap { preset in
@@ -94,10 +96,16 @@ final class SoundModel {
 
     private func apply() {
         let sound = store.sound, effects = sound.effects
-        let plan = core.sound.plan(settings: effects.json, route: output.route.rawValue, device: output.name)
+        let plan = core.sound.plan(settings: effects.json, route: output.route.rawValue, device: output.name, besideSpatialAudio: false)
+        let spread = core.sound.plan(settings: effects.json, route: output.route.rawValue, device: output.name, besideSpatialAudio: true)
         var values = SoundTarget.Values()
-        for index in 0..<min(values.params.count, Int(plan.params.size)) { values.params[index] = plan.params.get(index: Int32(index)) }
-        values.usesEffects = plan.isActive
+        for index in 0..<min(values.params.count, Int(plan.params.size)) {
+            values.params[index] = plan.params.get(index: Int32(index))
+            values.spreadParams[index] = spread.params.get(index: Int32(index))
+        }
+        (values.usesEffects, values.usesEffectsWhenSpread) = (plan.isActive, spread.isActive)
+        values.remixesChannels = plan.remixesChannels
+        remixesChannels = plan.remixesChannels
         values.levels = sound.levels
         values.maxGain = LevelTuning.gain(sound.tuning.maxBoost)
         values.sourceGains = sound.tuning.offsets.map(LevelTuning.gain)
@@ -141,10 +149,47 @@ final class SoundModel {
 
     // MARK: 耳机校正
 
+    /// 去网上取校正参数要一会儿，记下是给哪个输出取的、那时校正是什么样
+    struct CorrectionRequest {
+        let output: SoundOutput
+        fileprivate let slots: Set<String>
+        fileprivate let turn: Int
+        fileprivate let earlier: SoundShape
+    }
+
+    /// 每一份音效、每个输出最近一次取或者导入校正是第几次，一起数，分得出先后
+    @ObservationIgnored private var correctionTurns: [String: Int] = [:]
+    @ObservationIgnored private var corrections = 0
+
+    func requestCorrection() -> CorrectionRequest {
+        CorrectionRequest(output: output, slots: correctionSlots(output), turn: countCorrection(output), earlier: settings.effects.profile(for: output).sound)
+    }
+
+    /// 取的这会儿又取了别的型号、导入了别的参数，或者自己改过校正，晚到的就不能盖上去
+    func isWanted(_ request: CorrectionRequest) -> Bool {
+        let shape = settings.effects.profile(for: request.output).sound, earlier = request.earlier
+        // 中途打开“按设备分别保存”后要写进另一份，那一份后来选过型号的也不能盖
+        let latest = request.slots.union(correctionSlots(request.output)).compactMap { correctionTurns[$0] }.max()
+        return latest == request.turn && shape.parametricBands == earlier.parametricBands
+            && shape.parametricEnabled == earlier.parametricEnabled && shape.preampDb == earlier.preampDb
+    }
+
+    /// 除了存进哪一份，还要记是哪个输出：开关来回切时存的地方会变，同一个输出后选的还是后选的
+    private func correctionSlots(_ output: SoundOutput) -> Set<String> {
+        [settings.effects.slot(for: output), "output:" + (output.deviceKey ?? output.route.rawValue)]
+    }
+
+    private func countCorrection(_ output: SoundOutput) -> Int {
+        corrections += 1
+        for slot in correctionSlots(output) { correctionTurns[slot] = corrections }
+        return corrections
+    }
+
     /// 返回导入了几个频段、跳过几个；没有能用的内容返回空
     func importCorrection(_ text: String, for wanted: SoundOutput? = nil) -> (bands: Int, skipped: Int)? {
         let output = wanted ?? output, shape = settings.effects.profile(for: output).sound
         guard let result = core.sound.correction(text: text, sound: shape.json), let next = SoundShape(json: result.sound) else { return nil }
+        _ = countCorrection(output)
         settings.effects.update(for: output) { $0.adjust(next) }
         return (Int(result.bands), Int(result.skipped))
     }

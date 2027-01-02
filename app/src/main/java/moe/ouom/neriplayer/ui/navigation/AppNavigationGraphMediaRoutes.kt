@@ -48,7 +48,7 @@ internal fun NavGraphBuilder.registerHomeTabRoutes(
         popExitTransition = {
             mainTabExitTransition(coherentFeedbackEnabled)
         }
-    ) {}
+    ) { BindMainTabReturnMotion() }
 
 }
 
@@ -397,7 +397,7 @@ internal fun NavGraphBuilder.registerExploreLibraryTabsRoutes(
         popExitTransition = {
             mainTabExitTransition(coherentFeedbackEnabled)
         }
-    ) {}
+    ) { BindMainTabReturnMotion() }
 
     composable(
         Destinations.Library.route,
@@ -413,7 +413,7 @@ internal fun NavGraphBuilder.registerExploreLibraryTabsRoutes(
         popExitTransition = {
             mainTabExitTransition(coherentFeedbackEnabled)
         }
-    ) {}
+    ) { BindMainTabReturnMotion() }
 
 }
 

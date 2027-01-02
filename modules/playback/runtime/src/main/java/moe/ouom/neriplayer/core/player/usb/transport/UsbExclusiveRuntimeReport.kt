@@ -129,8 +129,8 @@ internal fun String.usbRuntimeMetrics(): UsbExclusiveRuntimeMetrics {
         default = UsbExclusiveFeedbackMode.Disabled,
         required = reportVersion >= 2
     )
-    val asyncFeedbackReport = feedbackMode != UsbExclusiveFeedbackMode.Disabled ||
-        field("syncType").isAsynchronousUsbSyncType()
+    // 有些 UAC1 DAC 自称异步却没有反馈端点，所以只看反馈模式，不看 syncType
+    val asyncFeedbackReport = feedbackMode != UsbExclusiveFeedbackMode.Disabled
     val feedbackState = enumField(
         key = "feedbackState",
         values = UsbExclusiveFeedbackState.entries.toTypedArray(),
@@ -643,6 +643,9 @@ internal fun String.usbExclusiveErrorCode(): UsbExclusiveErrorCode {
             UsbExclusiveErrorCode.FeedbackInitialLockTimeout
         errorProbe.contains("feedback_payload_invalid") ->
             UsbExclusiveErrorCode.FeedbackPayloadInvalid
+        // 显式反馈的错误名是它的子串，必须先判断隐式反馈
+        errorProbe.contains("implicit_feedback_transfer_failed") ->
+            UsbExclusiveErrorCode.ImplicitFeedbackTransferFailed
         errorProbe.contains("feedback_transfer_failed") ->
             UsbExclusiveErrorCode.FeedbackTransferFailed
         errorProbe.contains("feedback_lost") ->
@@ -651,8 +654,6 @@ internal fun String.usbExclusiveErrorCode(): UsbExclusiveErrorCode {
             UsbExclusiveErrorCode.FeedbackPacketCapacityExceeded
         errorProbe.contains("implicit_feedback_topology_unsupported") ->
             UsbExclusiveErrorCode.ImplicitFeedbackTopologyUnsupported
-        errorProbe.contains("implicit_feedback_transfer_failed") ->
-            UsbExclusiveErrorCode.ImplicitFeedbackTransferFailed
         errorProbe.contains("feedback_quirk_required") ->
             UsbExclusiveErrorCode.FeedbackQuirkRequired
         errorProbe.contains("sample_rate_negotiation_failed") ->

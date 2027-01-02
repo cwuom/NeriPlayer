@@ -2,7 +2,7 @@
 
 # NeriPlayer research documents
 
-> Document version 1.2, 2026-12-31. The first edition (2026-12-21) covered master `24621b0b3`. The article on library management followed on 2026-12-22, with migration code in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072). The article on test integrity followed on 2026-12-28. The combined article on quality gates and NeriGuard uses `43d20f5af4`. The expanded Android mod architecture and experiments refer to `8a9c2a5f35`. The articles use merged code and released models. Proposed experiments are labeled separately. Each article identifies the code and model versions used in its experiments.
+> Document version 1.2, 2026-12-31. The first edition (2026-12-21) covered master `24621b0b3`. The article on library management followed on 2026-12-22, with migration code in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072). The article on test integrity followed on 2026-12-28, and the one on spatial audio on 2026-12-31. The combined article on quality gates and NeriGuard uses `43d20f5af4`. The expanded Android mod architecture and experiments refer to `8a9c2a5f35`. The articles use merged code and released models. Proposed experiments are labeled separately. Each article identifies the code and model versions used in its experiments.
 
 These documents are intended for researchers and developers who need to understand, verify or cite the technical work in NeriPlayer. Each document states the problem addressed, the existing methods adopted, the parts designed in this project, the measurement method and results, and the attempts that did not succeed. For using the app, see the [user guide](../user-guide_EN.md); for modules and code structure, see the [architecture quick reference](../architecture/README_EN.md).
 
@@ -22,6 +22,7 @@ The first three articles cover projects with their own public repositories, incl
 | [USB exclusive output](./usb-exclusive-output_EN.md) | A UAC1 / UAC2 driver in user space | 2026-07-10 | Host tests; a few checks with physical DACs |
 | [Music mood and high points](./music-emotion-recognition_EN.md) | Handwritten acoustic cues, a network of 754 parameters and a lyric lexicon | 2026-12-16 | Platform labels, DEAM and other public data; CPU time on one phone |
 | [Audio DSP](./audio-dsp_EN.md) | Effects engine, loudness normalization, high-resolution output | 2026-07-14 / 2026-10-07 | Host tests; no listening test or power measurement |
+| [Spatial audio](./spatial-audio_EN.md) | Works out the placement of each song ahead of time and spreads stereo into 5.1 which the system’s mixer turns into sound for headphones | 2027-01-01 | Measures on 10 songs, data size, and small against large voice model; three single-listener blind tests did not show better sound; the new method on the iPhone not listened to on a device |
 | [Resource origins and licence scope](./resources-and-licensing_EN.md) | Ownership and licences of code, models, data and brand | — | — |
 
 Measurements and their test environments are collected in the [benchmark summary](../benchmarks/README_EN.md). "First implemented" is the author date of the first commit containing the feature; commits and pull requests are given in each document.
@@ -147,6 +148,6 @@ These documents and the [benchmark summary](../benchmarks/README_EN.md) are lice
 
 ## Measurements not covered
 
-As of 2026-12-28 there are no data on the following: power consumption of lyric alignment on a phone, its run time on other models, and an evaluation on real Cantonese songs; the acoustic error of synchronized playback; a digital loopback of the USB output; measurements on mid-range and low-end phones; a listening test with a panel; folder migration on SD cards and other phones; how often different models take shortcuts on the same task. For `nvs-p-v5`, only its predecessor has been in a blind test, with one listener. The original experiment logs of both model projects are not public; the public repositories contain a digest of each experiment.
+As of 2026-12-28 there are no data on the following: power consumption of lyric alignment on a phone, its run time on other models, and an evaluation on real Cantonese songs; the acoustic error of synchronized playback; a digital loopback of the USB output; measurements on mid-range and low-end phones; a listening test with a panel; folder migration on SD cards and other phones; how often different models take shortcuts on the same task; processor load and energy use of spatial audio during playback, and listening to the new method on a real iPhone (as of 2027-01-01). For `nvs-p-v5`, only its predecessor has been in a blind test, with one listener. The original experiment logs of both model projects are not public; the public repositories contain a digest of each experiment.
 
 Corrections and missing references can be reported as [issues](https://github.com/cwuom/NeriPlayer/issues).

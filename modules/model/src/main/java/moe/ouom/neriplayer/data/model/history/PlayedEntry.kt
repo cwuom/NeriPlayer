@@ -39,5 +39,6 @@ data class PlayedEntry(
     val lyricSyncEdited: Boolean? = null,
     val explicitLocalSourceReference: String? = null,
     val modInfo: ModSongInfo? = null,
-    val youtubeContentLabel: YouTubeContentLabel? = null
+    val youtubeContentLabel: YouTubeContentLabel? = null,
+    val subtitle: String? = null
 )

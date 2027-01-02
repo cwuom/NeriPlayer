@@ -531,34 +531,35 @@ bool resolveExplicitFeedbackProfile(
     return true;
 }
 
+std::string describeFeedbackEndpoint(const char* kind, uint8_t endpointAddress) {
+    char buffer[24];
+    snprintf(buffer, sizeof(buffer), "%s:0x%02X", kind, endpointAddress);
+    return buffer;
+}
+
 std::string describeFeedback(
     const libusb_interface_descriptor& alt,
     const libusb_endpoint_descriptor& outputEndpoint
 ) {
     if (outputEndpoint.bSynchAddress != 0) {
-        char buffer[24];
-        snprintf(
-            buffer,
-            sizeof(buffer),
-            "explicit:0x%02X",
-            outputEndpoint.bSynchAddress
-        );
-        return buffer;
+        return describeFeedbackEndpoint("explicit", outputEndpoint.bSynchAddress);
     }
     const int outputUsage = usbIsoUsageType(outputEndpoint.bmAttributes);
     if (outputUsage == kLibusbIsoUsageImplicit) {
         return "implicit";
     }
+    std::string unidentified;
     for (int index = 0; index < alt.bNumEndpoints; ++index) {
         const libusb_endpoint_descriptor& endpoint = alt.endpoint[index];
-        const int usage = usbIsoUsageType(endpoint.bmAttributes);
-        if (isIsoInEndpoint(endpoint) && usage == kLibusbIsoUsageFeedback) {
-            char buffer[24];
-            snprintf(buffer, sizeof(buffer), "explicit:0x%02X", endpoint.bEndpointAddress);
-            return buffer;
+        if (!isIsoInEndpoint(endpoint)) {
+            continue;
         }
+        if (usbIsoUsageType(endpoint.bmAttributes) == kLibusbIsoUsageFeedback) {
+            return describeFeedbackEndpoint("explicit", endpoint.bEndpointAddress);
+        }
+        unidentified = describeFeedbackEndpoint("unidentified", endpoint.bEndpointAddress);
     }
-    return "none";
+    return unidentified.empty() ? "none" : unidentified;
 }
 
 struct Uac2ClockPath {
@@ -566,6 +567,7 @@ struct Uac2ClockPath {
     int clockSourceId = 0;
     neri::usb::uac2::ControlCapability sampleRateControl =
         neri::usb::uac2::ControlCapability::None;
+    neri::usb::uac2::ClockGraphResult route;
 };
 
 int readUac2ClockSelectorPin(
@@ -604,7 +606,7 @@ int readUac2ClockSelectorPin(
 }
 
 // 终端直连时钟源时原样返回；经选择器/倍频器时按选择器当前输入脚走到最终时钟源
-int resolveUac2FinalClockId(
+neri::usb::uac2::ClockGraphResult resolveUac2ClockRoute(
     libusb_device_handle* deviceHandle,
     int audioControlInterface,
     int terminalLink,
@@ -619,7 +621,13 @@ int resolveUac2FinalClockId(
     }
     const bool direct = std::find(sourceIds.begin(), sourceIds.end(), terminalClockId) != sourceIds.end();
     if (direct || clockRoutings.empty()) {
-        return terminalClockId;
+        neri::usb::uac2::ClockGraphResult route;
+        route.status = neri::usb::uac2::ClockGraphStatus::Valid;
+        route.audioControlInterface = audioControlInterface;
+        route.terminalLink = terminalLink;
+        route.finalClockSourceId = terminalClockId;
+        route.traversedEntities = { terminalLink, terminalClockId };
+        return route;
     }
     const auto route = neri::usb::uac2::resolveTerminalClockSource(
         audioControlInterface,
@@ -636,7 +644,7 @@ int resolveUac2FinalClockId(
             *failureReason = std::string("uac2_clock_route_") +
                 neri::usb::uac2::clockGraphStatusName(route.status) + ":" + route.reason;
         }
-        return 0;
+        return route;
     }
     LOGI(
         "UAC2 clock routed: terminal=%d entry=%d source=%d hops=%zu",
@@ -645,7 +653,7 @@ int resolveUac2FinalClockId(
         route.finalClockSourceId,
         route.traversedEntities.size()
     );
-    return route.finalClockSourceId;
+    return route;
 }
 
 bool findUac2ClockPath(
@@ -726,7 +734,7 @@ bool findUac2ClockPath(
             if (terminalClockSourceId <= 0) {
                 continue;
             }
-            const int finalClockId = resolveUac2FinalClockId(
+            const neri::usb::uac2::ClockGraphResult route = resolveUac2ClockRoute(
                 deviceHandle,
                 alt.bInterfaceNumber,
                 terminalLink,
@@ -738,8 +746,8 @@ bool findUac2ClockPath(
             const auto clock = std::find_if(
                 clockSources.begin(),
                 clockSources.end(),
-                [finalClockId](const neri::usb::uac2::ClockSource& candidate) {
-                    return candidate.id == finalClockId;
+                [&route](const neri::usb::uac2::ClockSource& candidate) {
+                    return candidate.id == route.finalClockSourceId;
                 }
             );
             if (clock == clockSources.end()) {
@@ -753,6 +761,7 @@ bool findUac2ClockPath(
             result.audioControlInterface = alt.bInterfaceNumber;
             result.clockSourceId = clock->id;
             result.sampleRateControl = clock->samplingFrequencyControl();
+            result.route = route;
         }
     }
 
@@ -779,6 +788,59 @@ bool findUac2ClockPath(
         failureReason->clear();
     }
     return true;
+}
+
+int busUnitsPerSecond(int usbSpeed) {
+    switch (usbSpeed) {
+        case LIBUSB_SPEED_FULL: return 1000;
+        case LIBUSB_SPEED_HIGH: return 8000;
+        default: return 0;
+    }
+}
+
+int intervalBusUnits(int usbSpeed, int interval) {
+    return busUnitsPerSecond(usbSpeed) / computeIntervalsPerSecond(usbSpeed, interval);
+}
+
+neri::usb::ImplicitFeedbackSource findUac2ImplicitFeedbackSource(
+    libusb_device_handle* deviceHandle,
+    const libusb_config_descriptor* config,
+    int playbackInterface,
+    const Uac2ClockPath& playbackClock,
+    int playbackInterval,
+    int sampleRate,
+    int usbSpeed
+) {
+    return neri::usb::findImplicitFeedbackSource(neri::usb::ImplicitFeedbackSourceRequest {
+        config,
+        playbackInterface,
+        sampleRate,
+        busUnitsPerSecond(usbSpeed),
+        [deviceHandle, config, &playbackClock](int terminalLink) {
+            Uac2ClockPath captureClock;
+            return findUac2ClockPath(deviceHandle, config, terminalLink, &captureClock, nullptr) &&
+                neri::usb::uac2::clockRoutesRunTogether(captureClock.route, playbackClock.route);
+        },
+        intervalBusUnits(usbSpeed, playbackInterval)
+    });
+}
+
+// 录音每批的时长就是反馈的更新周期，事件循环和时钟状态机都按它计时
+neri::usb::uac2::Uac2FeedbackTimingProfile implicitFeedbackTimingProfile(
+    const neri::usb::ImplicitFeedbackSource& source,
+    int usbSpeed
+) {
+    const int intervalsPerSecond = computeIntervalsPerSecond(usbSpeed, source.interval);
+    neri::usb::uac2::Uac2FeedbackTimingProfile profile;
+    profile.status = neri::usb::uac2::Uac2FeedbackProfileStatus::Valid;
+    profile.busSpeed = uac2BusSpeedFromLibusb(usbSpeed);
+    profile.feedbackExpectedPeriodNanoseconds = UINT64_C(1000000000) *
+        static_cast<uint64_t>(neri::usb::explicitFeedbackPacketsPerTransfer(intervalsPerSecond)) /
+        static_cast<uint64_t>(intervalsPerSecond);
+    profile.zeroLengthReportPermitted = true;
+    profile.decodeProfile.payloadBytesExpected = static_cast<uint8_t>(source.frameBytes);
+    profile.evidence.profileId = "uac2_implicit_capture";
+    return profile;
 }
 
 int scoreStreamingCandidate(
@@ -984,7 +1046,7 @@ bool findStreamingAltUac1(
                     );
                     continue;
                 }
-                bool explicitFeedbackEnabled = false;
+                bool feedbackSchedulerEnabled = false;
                 uint8_t feedbackEndpointAddress = 0;
                 int feedbackPacketBytes = 0;
                 int feedbackInterval = 0;
@@ -1013,7 +1075,7 @@ bool findStreamingAltUac1(
                         );
                         continue;
                     }
-                    explicitFeedbackEnabled = true;
+                    feedbackSchedulerEnabled = true;
                 }
                 const int score = scoreStreamingCandidate(
                     format,
@@ -1040,7 +1102,7 @@ bool findStreamingAltUac1(
                 best.outEndpoint = endpoint.bEndpointAddress;
                 best.endpointMaxPacketBytes = packetBytes;
                 best.endpointInterval = endpoint.bInterval;
-                best.explicitFeedbackEnabled = explicitFeedbackEnabled;
+                best.feedbackSchedulerEnabled = feedbackSchedulerEnabled;
                 best.feedbackEndpoint = feedbackEndpointAddress;
                 best.feedbackEndpointMaxPacketBytes = feedbackPacketBytes;
                 best.feedbackEndpointInterval = feedbackInterval;
@@ -1060,7 +1122,7 @@ bool findStreamingAltUac1(
                     ";freqControl=" +
                     (controls.samplingFrequencyControl ? "true" : "false") +
                     ";score=" + std::to_string(score) +
-                    (explicitFeedbackEnabled
+                    (feedbackSchedulerEnabled
                         ? ";feedbackProfile=" + feedbackTimingProfile.evidence.profileId
                         : "");
             }
@@ -1286,15 +1348,32 @@ bool findStreamingAltUac2(
                     );
                     continue;
                 }
-                const std::string feedback = describeFeedback(alt, endpoint);
-                bool explicitFeedbackEnabled = false;
+                std::string feedback = describeFeedback(alt, endpoint);
+                const bool requiresFeedbackScheduler =
+                    neri::usb::uac2::requiresFeedbackScheduler(endpoint.bmAttributes);
+                neri::usb::ImplicitFeedbackSource implicitFeedback;
+                if (requiresFeedbackScheduler && (feedback == "none" || feedback == "implicit")) {
+                    implicitFeedback = findUac2ImplicitFeedbackSource(
+                        devh,
+                        config,
+                        alt.bInterfaceNumber,
+                        clockPath,
+                        endpoint.bInterval,
+                        sampleRate,
+                        usbSpeed
+                    );
+                }
+                if (implicitFeedback.valid()) {
+                    feedback = describeFeedbackEndpoint("implicit", implicitFeedback.endpointAddress);
+                }
+                bool feedbackSchedulerEnabled = false;
                 uint8_t feedbackEndpointAddress = 0;
                 int feedbackPacketBytes = 0;
                 int feedbackInterval = 0;
                 neri::usb::uac2::Uac2FeedbackTimingProfile feedbackTimingProfile;
                 const auto syncPolicy = neri::usb::resolveUsbStreamingSyncPolicy(
                     2,
-                    neri::usb::uac2::requiresFeedbackScheduler(endpoint.bmAttributes),
+                    requiresFeedbackScheduler,
                     neri::usb::usbStreamingFeedbackModeForDescription(feedback)
                 );
                 if (!syncPolicy.supported) {
@@ -1332,7 +1411,13 @@ bool findStreamingAltUac2(
                         );
                         continue;
                     }
-                    explicitFeedbackEnabled = true;
+                    feedbackSchedulerEnabled = true;
+                } else if (syncPolicy.usesImplicitFeedback) {
+                    feedbackEndpointAddress = implicitFeedback.endpointAddress;
+                    feedbackPacketBytes = implicitFeedback.maxPacketBytes;
+                    feedbackInterval = implicitFeedback.interval;
+                    feedbackTimingProfile = implicitFeedbackTimingProfile(implicitFeedback, usbSpeed);
+                    feedbackSchedulerEnabled = true;
                 }
                 const int score = scoreUac2StreamingCandidate(
                     clockPath.sampleRateControl,
@@ -1360,11 +1445,12 @@ bool findStreamingAltUac2(
                 best.outEndpoint = endpoint.bEndpointAddress;
                 best.endpointMaxPacketBytes = packetBytes;
                 best.endpointInterval = endpoint.bInterval;
-                best.explicitFeedbackEnabled = explicitFeedbackEnabled;
+                best.feedbackSchedulerEnabled = feedbackSchedulerEnabled;
                 best.feedbackEndpoint = feedbackEndpointAddress;
                 best.feedbackEndpointMaxPacketBytes = feedbackPacketBytes;
                 best.feedbackEndpointInterval = feedbackInterval;
                 best.feedbackTimingProfile = feedbackTimingProfile;
+                best.implicitFeedback = implicitFeedback;
                 best.score = score;
                 best.uacVersion = 2;
                 best.uac2.format = format;
@@ -1376,7 +1462,7 @@ bool findStreamingAltUac2(
                     std::to_string(clockPath.clockSourceId) + ";rateControl=" +
                     neri::usb::uac2::controlCapabilityName(clockPath.sampleRateControl) +
                     ";score=" + std::to_string(score) +
-                    (explicitFeedbackEnabled
+                    (feedbackSchedulerEnabled
                         ? ";feedbackProfile=" + feedbackTimingProfile.evidence.profileId
                         : "");
             }
@@ -1406,6 +1492,14 @@ bool findStreamingAltUac2(
         best.interfaceNumber,
         &best.claimPlan
     );
+    if (best.implicitFeedback.valid()) {
+        appendClaimPlanInterface(
+            &best.claimPlan,
+            best.implicitFeedback.interfaceNumber,
+            kUsbSubclassAudioStreaming
+        );
+        sortAudioClaimPlan(&best.claimPlan, best.interfaceNumber);
+    }
     libusb_free_config_descriptor(config);
     *output = std::move(best);
     if (failureReason != nullptr) {

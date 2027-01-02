@@ -122,6 +122,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     AiWordAlignment(Ai, "lyric_word_alignment_enabled", "lyric_word_alignment_always_calibrate"),
     AiVocalSeparation(Ai, "karaoke_settings"),
     AiSongAnalysis(Ai, "track_chorus_enabled", "track_mood_enabled", "track_insight_source"),
+    AiPrepare(Ai, "auto_prepare_songs_enabled", "spatial_audio_enabled"),
 
     ThemeStyle(Theme, "ui_style"),
     ThemeMode(Theme, "manual:theme_mode"),
@@ -160,7 +161,8 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "nowplaying_audio_reactive_enabled"
     ),
 
-    HomeStart(Personalization, "default_start_destination", "auto_show_keyboard", "explore_search_history_enabled"),
+    HomeStart(Personalization, "default_start_destination", "auto_show_keyboard", "explore_search_history_enabled", "netease_podcast_enabled"),
+    HomeSongTitles(Personalization, "show_song_subtitles"),
     HomeSections(
         Personalization,
         "home_card_continue", "home_card_trending", "home_card_radar", "home_card_recommended",
@@ -181,7 +183,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "advanced_blur_enabled", "liquid_glass_enabled", "advanced_blur_quality", "enhanced_advanced_blur_enabled"
     ),
 
-    DownloadQuality(Downloads, "download_follow_playback_audio_quality"),
+    DownloadQuality(Downloads, "download_ask_audio_quality", "download_follow_playback_audio_quality"),
     DownloadTasks(
         Downloads,
         "auto_download_favorites_enabled", "download_metadata_post_processing_enabled", "download_parallelism"

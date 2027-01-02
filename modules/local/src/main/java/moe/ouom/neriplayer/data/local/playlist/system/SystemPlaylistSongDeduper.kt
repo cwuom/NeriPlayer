@@ -111,6 +111,7 @@ internal class SystemPlaylistSongDeduper(
 internal fun mergeSystemPlaylistSong(existing: SongItem, candidate: SongItem): SongItem {
     return existing.copy(
         name = existing.name.ifBlank { candidate.name },
+        subtitle = nonBlankOr(existing.subtitle, candidate.subtitle),
         artist = existing.artist.ifBlank { candidate.artist },
         album = existing.album.ifBlank { candidate.album },
         durationMs = positiveOr(existing.durationMs, candidate.durationMs),

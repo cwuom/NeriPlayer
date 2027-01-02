@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Xem trước tiện ích</string>
     <string name="player_notification_preparing">Đang chuẩn bị dịch vụ phát</string>
     <string name="player_continue">Tiếp tục</string>
+    <string name="player_resumed_at">Phát tiếp từ %1$s</string>
+    <string name="player_restart">Phát từ đầu</string>
     <string name="player_loud_volume_warning_title">Âm lượng có thể quá lớn</string>
     <string name="player_loud_volume_warning_message_observed">%1$s đang ở %2$d%% âm lượng. Đỉnh: %3$.1f dBFS. Giới hạn của bạn là %4$d dBFS (%5$s). Phát tiếp?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s đang ở %2$d%% âm lượng và có thể đạt %3$.1f dBFS. Giới hạn của bạn là %4$d dBFS (%5$s). Phát tiếp?</string>
@@ -44,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">Rủi ro rất cao</string>
     <string name="player_usb_exclusive_blocked_hint">Kiểm tra thiết bị rồi thử lại, hoặc tắt USB độc quyền để phát qua đầu ra hệ thống.</string>
     <string name="player_usb_exclusive_turn_off_and_play">Tắt và phát tiếp</string>
+    <string name="player_mixed_playback_notice_title">Ứng dụng khác cũng đang phát</string>
+    <string name="player_mixed_playback_notice_message">Tắt phát cùng ứng dụng khác để chỉ nghe nhạc.</string>
+    <string name="player_mixed_playback_turn_off">Tắt</string>
     <string name="player_shuffle_play">Phát trộn bài</string>
     <string name="player_play_all">Phát tất cả</string>
     <string name="player_play_selected">Phát mục chọn</string>

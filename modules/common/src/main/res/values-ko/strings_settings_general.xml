@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">AMLL TTML 가사 우선, 단어별 품질 최상</string>
     <string name="settings_keep_last_playback_progress">마지막 재생 위치 유지</string>
     <string name="settings_keep_last_playback_progress_desc">다시 시작해도 이어서 재생</string>
-    <string name="settings_remember_long_form_playback_progress">긴 동영상 재생 위치 기억</string>
-    <string name="settings_remember_long_form_playback_progress_desc">15분이 넘는 항목에 적용되며 다른 기기에서도 유지됩니다</string>
+    <string name="settings_remember_long_form_playback_progress">재생 위치 기억</string>
+    <string name="settings_remember_long_form_playback_progress_desc">팟캐스트는 길이와 관계없이, 그 외에는 15분이 넘는 항목에 적용되며 다른 기기에서도 유지됩니다</string>
     <string name="settings_keep_playback_mode_state">재생 모드 유지</string>
     <string name="settings_keep_playback_mode_state_desc">다시 시작해도 반복과 셔플 유지</string>
     <string name="settings_stop_on_bluetooth_disconnect">블루투스 연결 해제 시 정지</string>
@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">네이티브 엔진을 사용할 수 없음</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">이 빌드는 기존 시스템 재생 경로를 유지합니다</string>
     <string name="settings_allow_mixed_playback">다른 앱과 동시 재생</string>
-    <string name="settings_allow_mixed_playback_desc">오디오 포커스를 가져오지 않아 다른 앱도 재생 가능</string>
+    <string name="settings_allow_mixed_playback_desc">다른 앱에서 소리가 나도 음악이 멈추지 않습니다</string>
     <string name="settings_preempt_audio_focus">오디오 포커스 선점</string>
     <string name="settings_preempt_audio_focus_desc">다른 소리가 없으면 앱을 열자마자 헤드셋 버튼으로 NeriPlayer를 조작합니다</string>
     <string name="settings_lyrics_cover_lyric_font_size">커버 가사 글꼴</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">미리보기: %1$s</string>
     <string name="settings_auto_download_favorites">즐겨찾기 자동 다운로드</string>
     <string name="settings_auto_download_favorites_desc">새로 추가한 즐겨찾기 곡을 Wi-Fi로 다운로드</string>
+    <string name="download_automatic_paused_space">남은 공간이 %1$d GB 미만이라 자동 다운로드를 멈췄습니다. 직접 받는 곡은 계속됩니다</string>
     <string name="settings_auto_download_favorites_existing_title">기존 곡 다운로드</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">아직 다운로드하지 않은 즐겨찾기가 %1$d곡 있습니다. Wi-Fi로 함께 다운로드할까요?</item>
@@ -349,6 +350,10 @@
     <string name="settings_download_metadata_post_processing_desc">다운로드에 태그, 가사, 커버 저장</string>
     <string name="settings_standardized_lyric_embedding">표준 가사 삽입</string>
     <string name="settings_standardized_lyric_embedding_desc">다른 플레이어에서 읽을 수 있는 일반 LRC 가사 삽입</string>
+    <string name="settings_download_ask_audio_quality">다운로드 전에 음질 묻기</string>
+    <string name="settings_download_ask_audio_quality_desc">자동 다운로드는 지금 음질을 그대로 사용합니다</string>
+    <string name="download_quality_title">다운로드 음질 선택</string>
+    <string name="download_quality_confirm">다운로드</string>
     <string name="settings_download_follow_playback_audio_quality">재생 음질 설정 따르기</string>
     <string name="settings_download_follow_playback_audio_quality_desc">끄면 플랫폼별로 음질을 선택할 수 있습니다</string>
     <string name="settings_download_netease_audio_quality">NetEase 다운로드 음질</string>
@@ -429,4 +434,5 @@
     <string name="settings_build_uuid">빌드 UUID</string>
     <string name="settings_version_debug_suffix">디버그 모드</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">끄면 홈, 라이브러리, 검색에서 NetEase 팟캐스트 관련 내용을 숨깁니다</string>
 </resources>

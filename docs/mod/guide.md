@@ -88,7 +88,7 @@
 
 运行环境是 QuickJS，支持 ES2023 的语法和标准库，但没有 `Intl`。没有 DOM、没有 Node.js 的内置模块，`eval` 和 `new Function` 不可用，`import` 只能引用[同一个包里的文件](./packages.md#3-引用别的文件)。`console`、`setTimeout`、`setInterval`（最短 250 毫秒）和对应的取消函数可以直接用。
 
-用 `neri.has('能力名')` 判断应用有没有某项能力，例如 `'ui.icon'`、`'source.explore'`。全部名字见 [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/assets/mod/neri-mod.d.ts) 里的 `Feature`。
+用 `neri.has('能力名')` 判断应用有没有某项能力，例如 `'ui.icon'`、`'source.explore'`。全部名字见 [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/assets/mod/neri-mod.d.ts) 里的 `Feature`。
 
 ```js
 if (neri.has('ui.icon')) neri.ui.icon('nav.home', 'M3 11L12 3L21 11V21H3Z')
@@ -198,9 +198,9 @@ const keys = await neri.storage.keys()
 
 ## 6. 音源
 
-权限：`source`，通常还需要 `network`。完整例子见 [platform-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/platform-source.js)，能直接用的真实例子见 [internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/internet-archive.js)。
+权限：`source`，通常还需要 `network`。完整例子见 [platform-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/platform-source.js)，能直接用的真实例子见 [internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/internet-archive.js)。
 
-这一节说每个字段怎么写。想知道为什么这样写、怎样让一个平台用起来和自带的一样，看[做一个像自带平台一样的音乐平台](./native-platform.md)，例子是 [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/native-platform.js)。
+这一节说每个字段怎么写。想知道为什么这样写、怎样让一个平台用起来和自带的一样，看[做一个像自带平台一样的音乐平台](./native-platform.md)，例子是 [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/native-platform.js)。
 
 ```js
 neri.source({
@@ -228,7 +228,7 @@ neri.source({
 | `link(目标)`、`linkHosts`、`open(网址)` | 分享菜单，探索页的搜索框 | 见[链接](#链接) |
 | `similar(歌曲)`、`radio({ song, recent })` | 播放页的更多菜单，媒体库 | 见[一直放下去](#一直放下去) |
 | `played({ song, playedMs, completed })` | 账号卡片上的开关 | 见[上报播放记录](#上报播放记录) |
-| `login` | 设置 → 第三方平台登录 | 见[登录](#登录) |
+| `login` | 设置 → 账号 | 见[登录](#登录) |
 
 页码从 1 开始。返回数组表示只有一页；还有下一页时返回 `{ items, hasMore: true }`。
 
@@ -342,7 +342,7 @@ home: async () => [
 ],
 ```
 
-`home()` 的写法和 `explore()` 的分区一样，内容放在应用的首页上。每个分区都会出现在 **设置 → 个性化 → 首页栏目** 里，用户能移动和隐藏它，新的分区排在“继续播放”后面。应用靠 `id` 记住位置，所以要写上 `id`，而且不能变。
+`home()` 的写法和 `explore()` 的分区一样，内容放在应用的首页上。每个分区都会出现在 **设置 → 首页与媒体库 → 首页栏目** 里，用户能移动和隐藏它，新的分区排在“继续播放”后面。应用靠 `id` 记住位置，所以要写上 `id`，而且不能变。
 
 首页的内容会存下来，打开应用时先显示上一次的，超过 30 分钟再重新要。用户下拉首页时马上重新要一次。这时用户不一定在用你的模组，所以 `home()` 里不能弹窗；没有登录就返回空数组，不要抛出错误。
 
@@ -465,7 +465,7 @@ login: {
 
 `submit` 返回的 `session` 由应用加密保存，之后用 `await neri.account.session()` 取回，没有登录时是 `null`。登录失败就抛出错误，错误里的文字会显示给用户。每个字段都会交给 `submit`，用户没填的是空字符串 `''`，必填的请自己检查。
 
-`type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单。没有写 `http://` 或 `https://` 时按 `https://` 处理。写法见 [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/webdav.js)。
+`type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单。没有写 `http://` 或 `https://` 时按 `https://` 处理。写法见 [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/webdav.js)。
 
 三种登录方式返回的 `name` 都不能是空的，只有空格也不行，那样会报错 `… must return { name } with the name of the account`，这次登录不算数。超过 80 个字符会截短。`session` 转成文本后最长 65536 个字符，第一次登录和以后续期都一样，超过就登录失败。登录函数每次最多运行 20 秒。
 
@@ -515,7 +515,7 @@ login: {
 
 #### 账号卡片
 
-三种登录方式和 `refresh` 除了 `name` 和 `session`，还可以返回这几项，显示在 **第三方平台登录** 的卡片上：
+三种登录方式和 `refresh` 除了 `name` 和 `session`，还可以返回这几项，显示在 **账号** 的卡片上：
 
 ```js
 return {
@@ -741,11 +741,30 @@ neri.on('network.changed', ({ network, metered }) => {})                        
 neri.on('power.changed', ({ charging, saver }) => {})                                            // 插着电、省电模式
 neri.on('app.visible', ({ visible }) => {})                                                      // 界面显示出来或收起来
 neri.on('app.theme', ({ dark }) => {})                                                           // 界面换成深色或浅色
+neri.on('app.started', ({ startedAt }) => {})                                                    // 应用重新打开了
 ```
 
 这几个事件会先送来现在的样子，之后有变化才送，不用自己再问一遍。模组增减以后，原来就在听的也会再收到一次，请按“现在是什么样”来写，不要数次数。应用没有打开、也没有在放歌时先不送，等用起来再说。
 
 只说种类，不说是哪一个：看不到设备的名字、Wi-Fi 的名字和电量。`quality` 只有按档位给音频的平台才有，其他几项不知道时是 `null`。`level` 是模组音源自己的那一档。放的只是一段试听时，`player.quality` 和 `neri.player.current()` 里的 `preview` 是 `{ startMs, endMs }`，`reason` 和 `message` 是来源说的原因，平时都是 `null`。没有模组订阅的事件，应用不会去听系统的变化。
+
+`app.started` 不说现在怎样，只说应用的进程重新启动了一次：每次启动只来一回，等界面显示出来或者开始放歌时才送，从后台切回来不算。这以后才装上或打开的模组收不到这一次的。
+
+脚本闲下来会关掉，要用时再运行，所以脚本从头运行一遍不等于应用重新打开过，也不用靠 `neri.storage` 里的心跳去猜。`neri.app.startedAt` 是应用这次启动的时刻，存起来下次比一比就知道：
+
+```js
+// 权限：ui.page、storage
+neri.ui.page({
+  id: 'today', title: '今天',
+  load: async () => {
+    const fresh = (await neri.storage.get('startedAt')) !== neri.app.startedAt
+    if (fresh) await neri.storage.set('startedAt', neri.app.startedAt)
+    return [fresh ? '应用刚打开，重新算一遍' : '接着上次的']
+  }
+})
+```
+
+旧版应用里 `neri.app.startedAt` 是 `undefined`，事件用 `neri.has('app.started')` 判断。
 
 ### 用户的歌单
 
@@ -776,7 +795,7 @@ neri.on('library.favorite', ({ song, favorite }) => {}) // 权限：library.read
 
 ### 内置平台的账号
 
-用户在应用里登录过的平台，模组可以读取里面的歌单，也可以往里加歌，做跨平台同步靠的就是它。请求都由应用发出，模组拿不到登录信息。完整例子见 [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/playlist-sync.js)。
+用户在应用里登录过的平台，模组可以读取里面的歌单，也可以往里加歌，做跨平台同步靠的就是它。请求都由应用发出，模组拿不到登录信息。完整例子见 [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/playlist-sync.js)。
 
 ```js
 // 权限：platform.read
@@ -901,7 +920,7 @@ const words = await neri.platform.lyrics(one)                         // { lyric
 
 ### 收听记录
 
-权限：`history.read`。只能读，不能改也不能删。完整例子见 [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-report.js)。
+权限：`history.read`。只能读，不能改也不能删。完整例子见 [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/listening-report.js)。
 
 ```js
 const total = await neri.history.summary({ days: 30 })
@@ -1390,7 +1409,7 @@ await neri.ui.vibrate([60, 80, 60])  // 震、停、震各多少毫秒，只写�
 2. 不能拼，但厂家调好了点击、重击这几种的，一下一下地来。`strength` 小时换成更轻的那一种。
 3. 其余的照着强弱起伏模仿。曲线要 Android 16 而且马达支持，才有清脆程度的变化。
 
-想知道是哪一种，看 `await neri.ui.haptics()`，它不需要权限：`on` 是现在会不会震，`strength` 是分不分得出强弱，`curve` 是能不能画曲线，`tuned` 是厂家调过的触感。在应用的接口说明里点一下名字，手机就会震给你看。把全部触感放在一页上的例子见 [haptic-lab.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/haptic-lab.js)，跟着鼓点震见 [beat-haptics.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/beat-haptics.js)。
+想知道是哪一种，看 `await neri.ui.haptics()`，它不需要权限：`on` 是现在会不会震，`strength` 是分不分得出强弱，`curve` 是能不能画曲线，`tuned` 是厂家调过的触感。在应用的接口说明里点一下名字，手机就会震给你看。把全部触感放在一页上的例子见 [haptic-lab.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/haptic-lab.js)，跟着鼓点震见 [beat-haptics.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/beat-haptics.js)。
 
 一次最多 16 下，真正在震的最长 1 秒，连同中间的停顿最长 2 秒；10 秒里加起来最多震 3 秒，超过时返回 `false`。没有震完时再来一次，会接替前面那次。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
 
@@ -1405,7 +1424,7 @@ await neri.ui.sound('assets/bell.ogg', { volume: 0.4 })   // 0 到 1，默认 1
 
 跟着手机的提示音音量走，不打断也不压低正在放的歌。手机静音时不响，返回 `false`。
 
-可以用 `ogg` `opus` `mp3` `m4a` `aac` `wav` `flac`，每个最长 10 秒、最大 1 MB。ogg 最小，一声铃铛只有几 KB。同时只响一个，新的接替前面的；10 秒里最多响 10 次，再多返回 `false`。完整的例子见 [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/favorite-chime)。
+可以用 `ogg` `opus` `mp3` `m4a` `aac` `wav` `flac`，每个最长 10 秒、最大 1 MB。ogg 最小，一声铃铛只有几 KB。同时只响一个，新的接替前面的；10 秒里最多响 10 次，再多返回 `false`。完整的例子见 [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/favorite-chime)。
 
 需要放得下更多内容、开关和歌曲列表时，做一个自己的页面，见[页面、顶栏按钮和标签](./pages.md)。
 
@@ -1625,7 +1644,7 @@ neri.ui.schedule([
 
 为什么不自己用 `Date` 判断？因为脚本平时是不运行的。写进 `schedule` 以后由应用按当天日期挑选，到了那天自动换上、过后自动换回，一次都不用启动脚本。
 
-当天生效的内容盖在这个模组平时的外观上面。再次调用会整个替换之前的安排，传空数组就是取消。应用自带的 [neri.festival.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/assets/mod/bundled/neri.festival.js) 是一个完整的例子。
+当天生效的内容盖在这个模组平时的外观上面。再次调用会整个替换之前的安排，传空数组就是取消。应用自带的 [neri.festival.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/assets/mod/bundled/neri.festival.js) 是一个完整的例子。
 
 ## 15. 加密、编码与压缩
 
@@ -1657,7 +1676,7 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 
 用户看到的是同一页，所以请只做 `@description` 里说过的事。里面没有内容、网址参数、表单和登录信息，也没有脚本报错的原文，只有第几行。脚本读不到也改不了它。
 
-**在电脑上写。** 把 [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/assets/mod/neri-mod.d.ts) 和下面这个 `jsconfig.json` 放在模组的文件夹里，VS Code 就会给出补全和类型检查。检查、打包和传到手机用 [pack.py](./packages.md#7-在电脑上写)：
+**在电脑上写。** 把 [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/assets/mod/neri-mod.d.ts) 和下面这个 `jsconfig.json` 放在模组的文件夹里，VS Code 就会给出补全和类型检查。检查、打包和传到手机用 [pack.py](./packages.md#7-在电脑上写)：
 
 ```json
 { "compilerOptions": { "checkJs": true, "strict": false, "lib": ["ES2023"], "module": "esnext", "moduleResolution": "bundler", "types": [] }, "include": ["**/*.js", "neri-mod.d.ts"] }

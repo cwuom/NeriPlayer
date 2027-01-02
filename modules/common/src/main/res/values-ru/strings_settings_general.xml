@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">Тексты AMLL TTML; лучшая пословная разметка</string>
     <string name="settings_keep_last_playback_progress">Помнить позицию воспроизведения</string>
     <string name="settings_keep_last_playback_progress_desc">Продолжать с того же места после перезапуска</string>
-    <string name="settings_remember_long_form_playback_progress">Помнить позицию в длинных видео</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Для записей длиннее 15 минут, и на других устройствах</string>
+    <string name="settings_remember_long_form_playback_progress">Помнить позицию</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Подкасты любой длины и всё, что длиннее 15 минут, в том числе на других устройствах</string>
     <string name="settings_keep_playback_mode_state">Сохранять режим воспроизведения</string>
     <string name="settings_keep_playback_mode_state_desc">Повтор и перемешивание после перезапуска</string>
     <string name="settings_stop_on_bluetooth_disconnect">Стоп при отключении Bluetooth</string>
@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Нативный движок недоступен</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">В этой сборке остаётся системное воспроизведение</string>
     <string name="settings_allow_mixed_playback">Смешанное воспроизведение</string>
-    <string name="settings_allow_mixed_playback_desc">Не забирать аудиофокус, чтобы играли и другие приложения</string>
+    <string name="settings_allow_mixed_playback_desc">Музыка не останавливается, когда звучат другие приложения</string>
     <string name="settings_preempt_audio_focus">Захватывать аудиофокус</string>
     <string name="settings_preempt_audio_focus_desc">Кнопки гарнитуры управляют NeriPlayer сразу после открытия, если ничего не играет</string>
     <string name="settings_lyrics_cover_lyric_font_size">Шрифт текста под обложкой</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Пример: %1$s</string>
     <string name="settings_auto_download_favorites">Автозагрузка избранного</string>
     <string name="settings_auto_download_favorites_desc">Скачивать новые избранные треки по Wi-Fi</string>
+    <string name="download_automatic_paused_space">Пауза: свободно меньше %1$d ГБ. Ручные загрузки продолжаются.</string>
     <string name="settings_auto_download_favorites_existing_title">Скачать добавленные ранее</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d избранный трек ещё не скачан. Скачать его тоже по Wi-Fi?</item>
@@ -352,6 +353,10 @@
     <string name="settings_download_metadata_post_processing_desc">Сохранять теги, тексты и обложки с загрузками</string>
     <string name="settings_standardized_lyric_embedding">Стандартное встраивание текста</string>
     <string name="settings_standardized_lyric_embedding_desc">Встраивать обычный LRC, понятный другим плеерам</string>
+    <string name="settings_download_ask_audio_quality">Спрашивать качество перед загрузкой</string>
+    <string name="settings_download_ask_audio_quality_desc">Автозагрузка сохранит текущее качество</string>
+    <string name="download_quality_title">Выберите качество загрузки</string>
+    <string name="download_quality_confirm">Скачать</string>
     <string name="settings_download_follow_playback_audio_quality">Как качество воспроизведения</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Выключите, чтобы задать качество для каждой платформы</string>
     <string name="settings_download_netease_audio_quality">Качество загрузки NetEase</string>
@@ -432,4 +437,5 @@
     <string name="settings_build_uuid">UUID сборки</string>
     <string name="settings_version_debug_suffix">РЕЖИМ ОТЛАДКИ</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">При выключении скрывает подкасты NetEase в разделах «Главная», «Медиатека» и «Поиск»</string>
 </resources>

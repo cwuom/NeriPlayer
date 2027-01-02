@@ -15,6 +15,19 @@ import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 class ManagedDownloadStorageJsonCodecTest {
     @Test
+    fun `subtitle survives download queue persistence and resume with legacy metadata still readable`() {
+        val song = SongItem(7L, "Song", "Artist", "Album", 0L, 0L, null, channelId = "netease", subtitle = "译名")
+        val codec = ManagedDownloadStorageJsonCodec
+        val entry = PendingDownloadQueueEntry("key", song, order = 0, queuedAtMs = 10L)
+        val queue = codec.serializePendingDownloadQueuePayload(listOf(entry), updatedAtMs = 11L)
+        assertEquals("译名", codec.parsePendingDownloadQueuePayload(queue).single().song.subtitle)
+        val resume = codec.workingResumeMetadataToJson(song)
+        assertEquals("译名", codec.workingResumeMetadataSongFromJson(resume.toString())?.subtitle)
+        resume.remove("subtitle")
+        assertEquals(null, requireNotNull(codec.workingResumeMetadataSongFromJson(resume.toString())).subtitle)
+    }
+
+    @Test
     fun `queued and interrupted downloads retain the content label and tolerate old and future metadata`() {
         val song = SongItem(
             7L, "Song", "Artist", "Album", 0L, 0L, null,

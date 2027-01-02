@@ -63,11 +63,13 @@ struct UsbDeviceState {
     std::atomic<int> frameBytes { 0 };
     int endpointMaxPacketBytes = 0;
     int endpointInterval = 0;
-    bool explicitFeedbackEnabled = false;
+    bool feedbackSchedulerEnabled = false;
     uint8_t feedbackEndpoint = 0;
     int feedbackEndpointMaxPacketBytes = 0;
     int feedbackEndpointInterval = 0;
     neri::usb::uac2::Uac2FeedbackTimingProfile feedbackTimingProfile;
+    neri::usb::ImplicitFeedbackSource implicitFeedback;
+    bool implicitFeedbackAlternateActive = false;
     int usbSpeed = LIBUSB_SPEED_UNKNOWN;
     // libusb、bcd_usb、iso_endpoint、ep0_size、feedback_endpoint、device_qualifier、
     // other_speed_config 或 unknown，排查旧内核速度推断用

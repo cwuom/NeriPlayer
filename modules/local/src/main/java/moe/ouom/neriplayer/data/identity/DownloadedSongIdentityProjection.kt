@@ -103,6 +103,7 @@ fun DownloadedSong.toPlaybackSongItem(
     return SongItem(
         id = neteaseSongIdOrNull(resolvedSourceChannel, remoteSourceIdentity) ?: id,
         name = name,
+        subtitle = subtitle,
         artist = artist,
         album = playbackAlbum(remoteSourceIdentity),
         albumId = 0L,

@@ -6,7 +6,7 @@ struct DownloadsPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @State private var records = Loadable<DownloadedTracks>.loading
-    @State private var deleting: [Song]?
+    @State private var deleting: Removal?
     @State private var clearsAll = false
 
     var body: some View {
@@ -23,9 +23,12 @@ struct DownloadsPage: View {
         } extra: {
             if isBusy { PendingSection(cancelAll: { clearsAll = true }) }
         }
-        .alert("删除下载的歌？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { songs in
-            Button("删除 \(songs.count) 首", role: .destructive) {
-                app.perform { for song in songs { try await app.downloads.delete(song) } }
+        .alert("删除下载的歌？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { removal in
+            Button("删除 \(removal.songs.count) 首", role: .destructive) {
+                app.perform {
+                    for song in removal.songs { try await app.downloads.delete(song) }
+                    removal.done()
+                }
             }
             Button("取消", role: .cancel) {}
         } message: { _ in Text("文件会从这台设备上删掉，歌单里的歌不受影响。") }
@@ -156,6 +159,7 @@ private struct PendingRow: View {
         switch app.downloads.hold(for: entry) {
         case .offline: "等待网络"
         case .wifiOnly: "等待 Wi‑Fi"
+        case .space: "剩余空间不到 32 GB，先不自动下载"
         case nil: "等待中"
         }
     }

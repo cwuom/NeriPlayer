@@ -16,6 +16,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import java.security.MessageDigest
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.spatial.PlayingRecording
 import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
@@ -52,11 +53,17 @@ internal object PlaybackMediaItemFactory {
     }
 
     /** [key] 是不是这首歌从自己的平台播放时的缓存，不管哪种音质；换源、一起听转来的地址和服务器歌曲都不是 */
-    fun isOwnPlatformKey(song: SongItem, key: String): Boolean = when {
-        song.isExternalCatalogSong() -> false
-        isYouTubeSource(song) -> key.startsWith(youtubeSongCacheKey(song, "", preferM4a = false) { "" })
-        isBiliSource(song) -> key.startsWith(biliSongCacheKey(song) { "" }) || key == sharedBiliKey(song, key)
-        else -> key.startsWith("netease-${song.id}-")
+    fun isOwnPlatformKey(song: SongItem, key: String): Boolean {
+        val recording = ownRecording(song) ?: return false
+        return key.startsWith(recording) || isBiliSource(song) && !isYouTubeSource(song) && key == sharedBiliKey(song, key)
+    }
+
+    /** 这首歌在自己平台上的那份录音，不分音质；它的缓存键都以这个开头。换源或来自服务器、模组的歌没有 */
+    fun ownRecording(song: SongItem): String? = when {
+        song.isExternalCatalogSong() -> null
+        isYouTubeSource(song) -> youtubeSongCacheKey(song, "", preferM4a = false) { "" }
+        isBiliSource(song) -> biliSongCacheKey(song) { "" }
+        else -> "netease-${song.id}-"
     }
 
     fun isYouTubeSource(song: SongItem): Boolean =
@@ -139,11 +146,18 @@ internal object PlaybackMediaItemFactory {
         return MediaItem.Builder()
             .setMediaId("${song.id}|${song.album}|${song.mediaUri.orEmpty()}")
             .setUri(mediaUri)
+            .setTag(playingRecording(song, mediaUrl, cacheKey))
             .apply {
                 applyMimeType(mimeType)
                 applyCacheKey(mediaUrl, safeCustomCacheKey)
             }
             .build()
+    }
+
+    private fun playingRecording(song: SongItem, url: String, cacheKey: String) = when {
+        isLocalMediaUrl(url) -> PlayingRecording(localUrl = url, song = song.stableKey())
+        isOwnPlatformKey(song, cacheKey) -> PlayingRecording(own = ownRecording(song), song = song.stableKey())
+        else -> PlayingRecording()
     }
 
     private fun MediaItem.Builder.applyMimeType(mimeType: String?) {

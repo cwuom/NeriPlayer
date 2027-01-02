@@ -845,11 +845,13 @@
       "okhttp3.ResponseBody",
       "org.json.JSONArray",
       "org.json.JSONObject",
-      "org.json.JSONException"
+      "org.json.JSONException",
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*"
     ],
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*": "歌词接口没有答复时记下来，免得当成这首歌没有歌词",
       "java.lang.Integer": "Kotlin 2.5 给调试器记下协程尾调用的参数时装箱，正式包里会被 R8 删掉",
       "org.json.JSONException": "酷狗搜索的响应不是 JSON 时要报成网络错误，而不是当成没有结果"
     }
@@ -1004,11 +1006,13 @@
       "kotlin.jvm.internal.Ref",
       "kotlin.jvm.internal.Ref$BooleanRef",
       "kotlin.jvm.internal.Ref$ObjectRef",
-      "org.json.JSONException"
+      "org.json.JSONException",
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*"
     ],
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*": "搜索平台读歌词没有答复时记下来，免得当成这首歌没有歌词",
       "kotlin.random.Random": "QQ 音乐搜索遇到 429/5xx 时退避重试的随机抖动",
       "kotlin.random.Random$Default": "同上",
       "kotlinx.coroutines.DelayKt": "QQ 音乐搜索退避重试的等待",
@@ -1247,7 +1251,8 @@
       "moe.ouom.neriplayer.data.model.playlist.sync.*",
       "moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSourceKt",
       "moe.ouom.neriplayer.platform.bilibili.api.client.BiliPagedItems",
-      "moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem"
+      "moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem",
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -1256,6 +1261,7 @@
       "moe.ouom.neriplayer.platform.bilibili.auth."
     ],
     "reasons": {
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*": "读字幕没有答复时记下来，免得当成这个视频没有字幕",
       "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",
       "java.io.IOException": "B 站收藏夹同步拉取器按网络异常分类失败状态",
       "kotlinx.coroutines.Deferred": "并行拉取用户自建与收藏的 B 站收藏夹候选列表",
@@ -1603,6 +1609,7 @@
       "moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase",
       "moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase$Companion",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheArtistRecord",
+      "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheFoundRecord",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRecord",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord",
@@ -1668,6 +1675,7 @@
       "moe.ouom.neriplayer.platform.netease.insight."
     ],
     "reasons": {
+      "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheFoundRecord": "按歌词找歌时要知道缓存歌单的编号，才能打开那个歌单",
       "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
       "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下",
       "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",
@@ -2628,7 +2636,8 @@
       "moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchFilter",
       "moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult",
       "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
-      "moe.ouom.neriplayer.common.search.SearchTextMatcher"
+      "moe.ouom.neriplayer.common.search.SearchTextMatcher",
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -2636,6 +2645,7 @@
       "moe.ouom.neriplayer.platform.lyrics.api."
     ],
     "reasons": {
+      "moe.ouom.neriplayer.common.coroutines.LoadFailure*": "逐个来源找歌词时记下哪一处没有答复，免得当成这首歌没有歌词",
       "moe.ouom.neriplayer.common.locale.LocalizedPlaceholders": "歌手名可能是任一界面语言的“未知艺术家”，匹配歌词时都要当作没有歌手"
     }
   }

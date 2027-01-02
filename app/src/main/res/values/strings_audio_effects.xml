@@ -259,6 +259,7 @@
     <string name="audio_effects_section_switch_dynamics">Enable dynamics</string>
     <string name="audio_effects_section_switch_speed">Enable speed and pitch</string>
     <string name="audio_effects_section_switch_desc">Turn off to bypass this section. Your adjustments are kept.</string>
+    <string name="audio_effects_space_replaced">Paused while spatial audio plays</string>
     <string name="audio_effects_section_switch_dynamics_desc">Turn off to bypass compression and gain. The clipping guard stays on.</string>
     <string name="audio_effects_section_switch_speed_desc">Turn off for normal speed. Your speed and pitch are kept.</string>
     <string name="audio_effects_status_limiter_idle">Clipping guard standing by</string>

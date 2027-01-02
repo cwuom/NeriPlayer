@@ -229,6 +229,14 @@ internal class ManagedDownloadStorageFastIndex(
         }.getOrDefault(false)
     }
 
+    private fun DownloadedAudioMetadata.indexCreationSource(lastModifiedMs: Long): String? =
+        createdAtSource ?: when {
+            createdAtMs != null -> "MANAGED_COMMIT"
+            downloadTimeMs != null -> "DOWNLOAD_TIME"
+            lastModifiedMs > 0L -> "MTIME"
+            else -> null
+        }
+
     internal suspend fun persistFastIndexImpl(
         context: Context,
         snapshot: DownloadLibrarySnapshot,
@@ -258,13 +266,7 @@ internal class ManagedDownloadStorageFastIndex(
             val logicalCreatedAtMs = metadata.createdAtMs
                 ?: metadata.downloadTimeMs
                 ?: audio.lastModifiedMs.takeIf { it > 0L }
-            val createdAtSource = metadata.createdAtSource
-                ?: when {
-                    metadata.createdAtMs != null -> "MANAGED_COMMIT"
-                    metadata.downloadTimeMs != null -> "DOWNLOAD_TIME"
-                    audio.lastModifiedMs > 0L -> "MTIME"
-                    else -> null
-                }
+            val createdAtSource = metadata.indexCreationSource(audio.lastModifiedMs)
             ManagedLibraryIndexEntry(
                 stableKey = stableKey,
                 artifactId = metadata.artifactId ?: "managed:$libraryId:$stableKey",
@@ -279,6 +281,7 @@ internal class ManagedDownloadStorageFastIndex(
                     ?: audio.lastModifiedMs,
                 songId = metadata.songId,
                 title = metadata.name,
+                subtitle = metadata.subtitle,
                 artist = metadata.artist,
                 album = metadata.album ?: metadata.identityAlbum,
                 mediaUri = metadata.mediaUri,
@@ -589,6 +592,7 @@ internal class ManagedDownloadStorageFastIndex(
                 songId = entry.songId,
                 album = entry.album,
                 name = entry.title,
+                subtitle = entry.subtitle,
                 artist = entry.artist,
                 mediaUri = entry.mediaUri,
                 channelId = entry.channelId,

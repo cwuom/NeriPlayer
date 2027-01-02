@@ -118,6 +118,7 @@ import moe.ouom.neriplayer.NeriPlayerApplication
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.player.MixedPlaybackNotice
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
@@ -1013,6 +1014,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         val loudPlaybackConfirmation by PlayerManager
             .usbExclusiveLoudPlaybackConfirmationFlow
             .collectAsStateWithLifecycle()
+        val mixedPlaybackNotice by MixedPlaybackNotice.pending.collectAsStateWithLifecycle()
         var joiningInvite by remember { mutableStateOf(false) }
         val pendingInvite by listenTogetherInviteFlow.collectAsStateWithLifecycle()
         val listenTogetherStatus by listenTogetherStatusFlow.collectAsStateWithLifecycle()
@@ -1124,6 +1126,16 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             )
         }
 
+        if (mixedPlaybackNotice) {
+            MixedPlaybackNoticeDialog(
+                onTurnOff = {
+                    MixedPlaybackNotice.dismiss()
+                    scope.launch { AppContainer.settingsRepo.setAllowMixedPlayback(false) }
+                },
+                onDismiss = MixedPlaybackNotice::dismiss
+            )
+        }
+
         // 异常错误弹窗
         pendingInvite?.let { invite ->
             ListenTogetherInviteDialog(
@@ -1158,7 +1170,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
 
         val externalStartupDialogsAvailable = startupDialogsSettled() &&
             !showDialog && !showErrorDialog && usbExclusiveBlockedMessage == null &&
-            pendingInvite == null && loudPlaybackConfirmation == null
+            pendingInvite == null && loudPlaybackConfirmation == null && !mixedPlaybackNotice
         val pressure = rememberSystemPowerPressure()
         LaunchedEffect(pressure.reduceOptionalEffects) {
             refreshRate.onPowerPressure(pressure.reduceOptionalEffects)

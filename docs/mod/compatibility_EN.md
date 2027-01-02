@@ -13,7 +13,7 @@ These are the rules:
 3. **Unknown content is not an error.** The data the app passes to mods will gain new fields. Please ignore the ones you do not know. The app also ignores extra fields that a mod returns.
 4. **An interface change affects only that one place.** Text is replaced by the name of the text, and icons by the name of the position. If a version of the app removes one of them, only that one place stops working.
 5. **Shader variables are provided as declared.** A shader gets the variables it declares, so adding new variables later does not affect old shaders.
-6. **Automated tests guard all this.** The [list of public names](../../modules/mod/src/test/resources/api-level-1.txt) and [all examples](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples) run in the real engine on every code change. A change that breaks them cannot be merged.
+6. **Automated tests guard all this.** The [list of public names](../../modules/mod/src/test/resources/api-level-1.txt) and [all examples](https://github.com/cwuom/NeriPlayer-Core/tree/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples) run in the real engine on every code change. A change that breaks them cannot be merged.
 
 ### What authors can do
 
@@ -32,6 +32,17 @@ These are the rules:
 - The platform behind a music source changes its API. The app cannot help here. The mod has to be updated.
 - An interface text that the mod replaces is removed or gets different placeholders. That text goes back to the app's original.
 - The manifest asks for a higher API level than the app supports. The app says at install time that it needs to be updated.
+
+## On iPhone and iPad
+
+The `.js` and ZIP mods made for Android can also be installed on iPhone and iPad, with the same interface and permissions. A few things differ:
+
+- Changing the system volume has no effect, and m3u8 live streams do not play.
+- Shared words such as Cancel, OK, and Delete cannot be replaced.
+- Mods do not run while the app is not running.
+- There is no mod editor on the device.
+
+The full list is in the [iOS notes](../../ios/README.md#和安卓不一样的地方) (in Chinese).
 
 ## LX Music sources
 

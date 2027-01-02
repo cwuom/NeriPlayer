@@ -44,6 +44,9 @@ nonisolated final class CacheEntry {
         var isHeadReady = false
     }
 
+    /// 文件头统一先取这么多
+    static let headBytes: Int64 = 64 << 10
+
     private(set) var info: Info
     let fileURL: URL
     private let infoURL: URL
@@ -51,9 +54,13 @@ nonisolated final class CacheEntry {
     private var unsavedBytes: Int64 = 0
     /// 长度、类型和文件头这些信息改了也要存，就算没有新的声音
     private var isInfoSaved = true
+    /// 最后一段也到了时叫一次
+    private let onComplete: @Sendable () -> Void
+    private var isAnnounced = false
 
-    init(info: Info, directory: URL) {
+    init(info: Info, directory: URL, onComplete: @escaping @Sendable () -> Void = {}) {
         self.info = info
+        self.onComplete = onComplete
         fileURL = directory.appending(path: info.fileName)
         infoURL = directory.appending(path: info.fileName + ".json")
     }
@@ -87,12 +94,30 @@ nonisolated final class CacheEntry {
         info.ranges.insert(offset..<(offset + Int64(data.count)))
         unsavedBytes += Int64(data.count)
         if unsavedBytes >= 1 << 20 { save() }
+        noteComplete()
+    }
+
+    private func noteComplete() {
+        guard !isAnnounced, isComplete else { return }
+        isAnnounced = true
+        onComplete()
     }
 
     func read(at offset: Int64, count: Int) throws -> Data? {
         let file = try openHandle()
         try file.seek(toOffset: UInt64(offset))
         return try file.read(upToCount: count)
+    }
+
+    /// 记着有、文件里却读不出来的，不再算有。文件短了一截的话，后面的都没有了。
+    /// 坏到文件头时，头也要重新取、重新修正
+    func forget(_ range: Range<Int64>) {
+        let size = Int64((try? openHandle().seekToEnd()) ?? 0)
+        info.ranges.remove(min(range.lowerBound, size)..<(size <= range.lowerBound ? .max : range.upperBound))
+        if !info.ranges.covers(0..<min(Self.headBytes, info.contentLength ?? 0)) { info.isHeadReady = false }
+        // 补齐以后要再说一次，等着整首歌的那几处才会接着做
+        if !isComplete { isAnnounced = false }
+        isInfoSaved = false
     }
 
     /// 文件头到齐后调用一次，把会误导系统的字段改掉
@@ -107,6 +132,7 @@ nonisolated final class CacheEntry {
         }
         info.isHeadReady = true
         isInfoSaved = false
+        noteComplete()
     }
 
     func save() {
@@ -138,6 +164,7 @@ nonisolated final class CacheEntry {
         info.contentLength = nil
         info.mimeType = nil
         info.isHeadReady = false
+        isAnnounced = false
     }
 
     private func openHandle() throws -> FileHandle {
@@ -162,8 +189,11 @@ nonisolated final class StreamCache: @unchecked Sendable {
     /// 播放器直接打开的完整文件，按文件名记有几处在用
     private var held: [String: Int] = [:]
     private var limitBytes: Int64
+    /// 有一首收全了，在 `queue` 上叫
+    private let onComplete: @Sendable () -> Void
 
-    init(directory: URL, limitBytes: Int64) {
+    init(directory: URL, limitBytes: Int64, onComplete: @escaping @Sendable () -> Void = {}) {
+        self.onComplete = onComplete
         self.directory = directory
         self.limitBytes = limitBytes
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -184,7 +214,7 @@ nonisolated final class StreamCache: @unchecked Sendable {
         }
         let entry = load(key: source.key) ?? CacheEntry(
             info: .init(key: source.key, fileName: Self.fileName(source), mimeType: source.mimeType),
-            directory: directory
+            directory: directory, onComplete: onComplete
         )
         open[source.key] = (entry, 1)
         return entry
@@ -246,6 +276,14 @@ nonisolated final class StreamCache: @unchecked Sendable {
     func discard(key: String) {
         queue.async {
             guard self.open[key] == nil, let entry = self.load(key: key) else { return }
+            self.delete(entry.fileURL)
+        }
+    }
+
+    /// 只为听一遍取来的，别处没有在用就删掉
+    func drop(key: String) {
+        queue.async {
+            guard self.open[key] == nil, let entry = self.load(key: key), self.held[entry.fileURL.lastPathComponent] == nil else { return }
             self.delete(entry.fileURL)
         }
     }
@@ -313,7 +351,7 @@ nonisolated final class StreamCache: @unchecked Sendable {
             info.key == key,
             FileManager.default.fileExists(atPath: directory.appending(path: info.fileName).path)
         else { return nil }
-        return CacheEntry(info: info, directory: directory)
+        return CacheEntry(info: info, directory: directory, onComplete: onComplete)
     }
 
     private func files() -> [StoredFile] {

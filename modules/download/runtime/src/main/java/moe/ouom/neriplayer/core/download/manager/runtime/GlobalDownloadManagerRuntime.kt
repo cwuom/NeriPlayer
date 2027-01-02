@@ -348,6 +348,7 @@ internal class DownloadRuntime(
                     updatedAtMs = updatedAtMs,
                     songId = song.id.takeIf { it > 0L } ?: existing.songId,
                     title = song.name,
+                    subtitle = song.subtitle ?: existing.subtitle,
                     artist = song.artist,
                     album = song.album,
                     mediaUri = song.mediaUri ?: existing.mediaUri,

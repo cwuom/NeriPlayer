@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">Prefere letras do AMLL TTML; melhor tempo por palavra</string>
     <string name="settings_keep_last_playback_progress">Manter o último progresso</string>
     <string name="settings_keep_last_playback_progress_desc">Continua de onde parou após reiniciar</string>
-    <string name="settings_remember_long_form_playback_progress">Lembrar progresso de vídeos longos</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Para tudo acima de 15 minutos, também nos outros aparelhos</string>
+    <string name="settings_remember_long_form_playback_progress">Lembrar progresso</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Podcasts de qualquer duração e tudo acima de 15 minutos, também nos outros aparelhos</string>
     <string name="settings_keep_playback_mode_state">Manter modo de reprodução</string>
     <string name="settings_keep_playback_mode_state_desc">Mantém repetição e aleatório após reiniciar</string>
     <string name="settings_stop_on_bluetooth_disconnect">Parar ao desconectar Bluetooth</string>
@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Motor nativo indisponível</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Esta versão mantém a reprodução pelo sistema</string>
     <string name="settings_allow_mixed_playback">Permitir reprodução simultânea</string>
-    <string name="settings_allow_mixed_playback_desc">Não toma o foco de áudio, para outros apps tocarem</string>
+    <string name="settings_allow_mixed_playback_desc">A música continua quando outros apps tocam som</string>
     <string name="settings_preempt_audio_focus">Tomar o foco de áudio</string>
     <string name="settings_preempt_audio_focus_desc">Botões do fone controlam o NeriPlayer ao abrir, salvo se algo estiver tocando</string>
     <string name="settings_lyrics_cover_lyric_font_size">Fonte da letra na capa</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Prévia: %1$s</string>
     <string name="settings_auto_download_favorites">Baixar favoritas automaticamente</string>
     <string name="settings_auto_download_favorites_desc">Baixa pelo Wi-Fi as favoritas que você adicionar</string>
+    <string name="download_automatic_paused_space">Em pausa: menos de %1$d GB livres. Seus downloads manuais continuam.</string>
     <string name="settings_auto_download_favorites_existing_title">Baixar músicas existentes</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d música favorita ainda não foi baixada. Baixar também pelo Wi-Fi?</item>
@@ -350,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">Salva tags, letras e capas com os downloads</string>
     <string name="settings_standardized_lyric_embedding">Incorporação padronizada de letras</string>
     <string name="settings_standardized_lyric_embedding_desc">Incorpora letras LRC simples, legíveis por outros players</string>
+    <string name="settings_download_ask_audio_quality">Perguntar a qualidade antes de baixar</string>
+    <string name="settings_download_ask_audio_quality_desc">Downloads automáticos mantêm a qualidade atual</string>
+    <string name="download_quality_title">Escolher qualidade do download</string>
+    <string name="download_quality_confirm">Baixar</string>
     <string name="settings_download_follow_playback_audio_quality">Seguir qualidade de reprodução</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Desative para escolher por plataforma</string>
     <string name="settings_download_netease_audio_quality">Qualidade de download da NetEase</string>
@@ -430,4 +435,5 @@
     <string name="settings_build_uuid">UUID da compilação</string>
     <string name="settings_version_debug_suffix">MODO DEBUG</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Quando desativado, oculta os podcasts NetEase em Início, Biblioteca e Pesquisa</string>
 </resources>

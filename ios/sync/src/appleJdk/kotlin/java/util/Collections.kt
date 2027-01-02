@@ -168,7 +168,10 @@ class Locale private constructor(val name: String, val language: String, val scr
         val US = Locale("en", "US")
         val ROOT = Locale("")
 
-        fun getDefault(): Locale = NSLocale.currentLocale.localeIdentifier.substringBefore('@').let(::parse)
+        private var chosen: Locale? = null
+
+        fun getDefault(): Locale = chosen ?: NSLocale.currentLocale.localeIdentifier.substringBefore('@').let(::parse)
+        fun setDefault(locale: Locale) { chosen = locale }
         fun getISOCountries(): Array<String> = NSLocale.ISOCountryCodes.map { it.toString() }.toTypedArray()
         fun forLanguageTag(tag: String): Locale = parse(tag)
 

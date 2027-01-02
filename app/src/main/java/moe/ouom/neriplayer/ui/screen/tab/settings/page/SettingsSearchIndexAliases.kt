@@ -137,6 +137,7 @@ private val SettingSearchAliases = mapOf(
     "always_record_logs_enabled" to listOf("log", "crash", "diagnostic", "rizhi"),
     "local_only_mode" to listOf("offline", "local player", "no network", "bendi", "lixian", "离线", "本地播放器", "纯本地"),
     "youtube_enabled" to listOf("yt", "ytm", "hide youtube", "disable youtube"),
+    "netease_podcast_enabled" to listOf("podcast", "boke", "diantai", "hide podcast", "播客", "网易云播客", "电台"),
     "audio_quality" to listOf("netease", "wy", "wyy", "lossless", "hires", "wusun"),
     "youtube_audio_quality" to listOf("yt", "ytm", "very high", "bitrate"),
     "bili_audio_quality" to listOf("哔哩哔哩", "bzhan", "dolby", "hires"),
@@ -146,6 +147,9 @@ private val SettingSearchAliases = mapOf(
     "mobile_data_bili_audio_quality" to listOf("cellular bili", "哔哩哔哩流量", "bzhan liuliang"),
     "default_start_destination" to listOf("start page", "home", "tab", "qidongye"),
     "auto_show_keyboard" to listOf("keyboard", "input", "shurufa", "jianpan"),
+    "show_song_subtitles" to listOf(
+        "song subtitles", "translated title", "alias", "副标题", "译名", "别名", "副標題", "譯名", "別名", "fubiaoti"
+    ),
     "home_card_continue" to listOf("continue", "recent", "jixu"),
     "home_card_bilibili" to listOf("bilibili", "bili", "哔哩哔哩", "B站", "音乐榜", "热门视频"),
     "home_card_trending" to listOf(
@@ -337,6 +341,7 @@ private val SettingSearchAliases = mapOf(
     "auto_download_favorites_enabled" to listOf("auto download", "liked songs", "offline", "zidong xiazai", "shoucang"),
     "download_metadata_post_processing_enabled" to listOf("taglib", "metadata", "lyrics embed"),
     "standardized_lyric_embedding_enabled" to listOf("lyrics embed", "lrc", "tag"),
+    "download_ask_audio_quality" to listOf("download quality", "ask", "audio quality", "xunwen yin zhi"),
     "download_follow_playback_audio_quality" to listOf("download quality", "audio quality", "yin zhi"),
     "download_netease_audio_quality" to listOf("netease download quality", "wangyi yin zhi"),
     "download_youtube_audio_quality" to listOf("youtube download quality", "youtube yin zhi"),
@@ -372,7 +377,7 @@ private val SettingSearchAliases = mapOf(
     ),
     "playback_volume_balance" to listOf("balance", "left right", "shengdao"),
     "keep_last_playback_progress" to listOf("resume", "progress", "jindu"),
-    "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "changyinpin"),
+    "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "long video", "changyinpin", "长视频", "boke"),
     "netease_auto_source_switch" to listOf(
         "auto source",
         "bili fallback",
@@ -402,6 +407,10 @@ private val SettingSearchAliases = mapOf(
     ),
     "track_chorus_enabled" to listOf("高潮", "副歌", "高潮点", "chorus", "climax", "hook", "highlight"),
     "track_mood_enabled" to listOf("情绪", "心情", "标签", "曲风", "mood", "emotion", "tag"),
+    "auto_prepare_songs_enabled" to listOf("预处理", "提前算", "充电", "自动对齐", "wifi", "charging", "prepare", "yuchuli", "chongdian"),
+    "spatial_audio_enabled" to listOf(
+        "空间音频", "环绕", "全景声", "三维声", "耳机", "spatial", "surround", "headphones", "airpods", "kongjian", "huanrao"
+    ),
     "track_insight_source" to listOf("高潮来源", "情绪来源", "本地分析", "chorus source", "mood source"),
     "bili_sponsor_block_enabled" to listOf(
         "哔哩哔哩",

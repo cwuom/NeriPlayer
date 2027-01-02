@@ -1,32 +1,47 @@
 import AVFoundation
 import NeriCore
+import Synchronization
 
 /// 听歌识曲的耳朵：录周围的声音，也读用户挑的文件。
 /// 核心只在主线程上叫它，声音从后台线程一块块交回去
 final class SongEar: RecognitionDevice {
-    /// 用户从“文件”里挑的那一个，读它要先向系统要权限
-    var picked: URL?
-
-    private let bridge: PlaybackBridge
-    private var recording: MicrophoneRecording?
+    /// 声音设置换成能录音的，返回空表示换好了
+    private let begin: () async -> String?
+    private let end: () async -> Void
+    private let record: (RecognitionSink, @escaping @Sendable () -> Void) -> any Recording
+    private var recording: (any Recording)?
     /// 第几次录音。声音够了的消息晚到时，不能把后来那一次关掉
     private var number = 0
     private var turn: Task<Void, Never>?
+    /// 要求过几次关掉。排着队的打开看到变了，就不用再开
+    private var closings = 0
 
-    init(bridge: PlaybackBridge) { self.bridge = bridge }
+    convenience init(bridge: PlaybackBridge) {
+        self.init(begin: bridge.beginRecording, end: bridge.endRecording) { MicrophoneRecording(sink: $0, onEnough: $1) }
+    }
+
+    init(begin: @escaping () async -> String?, end: @escaping () async -> Void, record: @escaping (RecognitionSink, @escaping @Sendable () -> Void) -> any Recording) {
+        (self.begin, self.end, self.record) = (begin, end, record)
+    }
 
     func openMicrophone(sink: RecognitionSink) {
-        next { [bridge] ear in
-            if let refusal = await bridge.beginRecording() { return sink.fail(reason: refusal) }
+        let closings = closings
+        next { ear in
+            guard ear.closings == closings else { return }
+            if let refusal = await ear.begin() { return sink.fail(reason: refusal) }
+            // 换设置要一会儿，这时用户可能已经停了。设置由排在后面的关闭换回去
+            guard ear.closings == closings else { return }
             ear.number += 1
             let number = ear.number
-            let recording = MicrophoneRecording(sink: sink) { [weak ear] in Task { @MainActor in ear?.hasEnough(number) } }
+            let recording = ear.record(sink) { [weak ear] in Task { @MainActor in ear?.hasEnough(number) } }
             ear.recording = recording
             await recording.start()
         }
     }
 
     func closeMicrophone(onClosed: @escaping () -> Void) {
+        closings += 1
+        recording?.abandon()
         next { ear in
             await ear.close()
             onClosed()
@@ -40,7 +55,7 @@ final class SongEar: RecognitionDevice {
     private func close() async {
         await recording?.stop()
         recording = nil
-        await bridge.endRecording()
+        await end()
     }
 
     /// 开和关都要等系统，一件做完再做下一件
@@ -52,13 +67,13 @@ final class SongEar: RecognitionDevice {
         }
     }
 
+    /// 给的是选择器拷到临时目录的那一份，读完、读不了都删掉
     func readFile(path: String, seconds: Int32, sink: RecognitionSink) {
-        let url = picked ?? URL(filePath: path)
         Task.detached(priority: .userInitiated) {
-            let hasAccess = url.startAccessingSecurityScopedResource()
-            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+            let url = URL(filePath: path)
+            defer { PickedFile.discard(url) }
             do {
-                try await FileHearing.read(FileHearing.arrive(url), seconds: Double(seconds)) { samples in
+                try await FileHearing.read(url, seconds: Double(seconds)) { samples in
                     var samples = samples
                     return samples.withUnsafeMutableBufferPointer { sink.hear(samples: $0.baseAddress!, count: Int32($0.count)) }
                 }
@@ -70,14 +85,6 @@ final class SongEar: RecognitionDevice {
 
 /// 读音频文件，也读视频里的声音。一块块交给 `take`，它说够了就停
 nonisolated enum FileHearing {
-    /// iCloud 里还没下载到手机上的文件，这样要一次会先下载
-    static func arrive(_ url: URL) throws -> URL {
-        var refusal: NSError?, arrived: URL?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &refusal) { arrived = $0 }
-        if let refusal { throw refusal }
-        return arrived ?? url
-    }
-
     @concurrent
     static func read(_ url: URL, seconds: Double, into take: @Sendable ([Float]) -> Bool) async throws {
         let asset = AVURLAsset(url: url)
@@ -100,8 +107,15 @@ nonisolated enum FileHearing {
     }
 }
 
+nonisolated protocol Recording: Sendable {
+    func start() async
+    /// 不用等前面的做完，还没打开的不再打开
+    func abandon()
+    func stop() async
+}
+
 /// 一次录音。引擎的开关和声音的搬运都在自己的队列里，不占主线程
-private nonisolated final class MicrophoneRecording: @unchecked Sendable {
+private nonisolated final class MicrophoneRecording: Recording, @unchecked Sendable {
     /// 系统一次给出十分之一秒左右，拆成小块均匀地交出去，画面上的声纹才是连续长出来的
     private static let piece = Int(RecognitionSink.companion.SAMPLE_RATE) / 40
     /// 换设备时要重接几次才稳定下来，但不能没完没了
@@ -115,6 +129,7 @@ private nonisolated final class MicrophoneRecording: @unchecked Sendable {
     private var observers: [any NSObjectProtocol] = []
     private var restarts = 0
     private var isOver = false
+    private let isAbandoned = Atomic(false)
 
     init(sink: RecognitionSink, onEnough: @escaping @Sendable () -> Void) { (self.sink, self.onEnough) = (sink, onEnough) }
 
@@ -124,6 +139,8 @@ private nonisolated final class MicrophoneRecording: @unchecked Sendable {
             ear.connect()
         }
     }
+
+    func abandon() { isAbandoned.store(true, ordering: .relaxed) }
 
     func stop() async { await onQueue { $0.shut() } }
 
@@ -137,7 +154,7 @@ private nonisolated final class MicrophoneRecording: @unchecked Sendable {
     }
 
     private func connect() {
-        guard !isOver else { return }
+        guard !isOver, !isAbandoned.load(ordering: .relaxed) else { return }
         let input = engine.inputNode, format = input.outputFormat(forBus: 0)
         input.removeTap(onBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0, let ears = MonoConverter(from: format) else { return fail("no microphone") }
@@ -146,6 +163,7 @@ private nonisolated final class MicrophoneRecording: @unchecked Sendable {
             queue.async { self.take(samples) }
         }
         engine.prepare()
+        guard !isAbandoned.load(ordering: .relaxed) else { return }
         do { try engine.start() } catch { fail(errorTrail(error)) }
     }
 

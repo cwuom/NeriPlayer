@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">곡 미리 처리</string>
+    <string name="song_prepare_progress">곡을 미리 처리하는 중 %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">절전 모드가 꺼지면 계속합니다</string>
+    <string name="song_prepare_hold_hot">휴대전화가 식으면 계속합니다</string>
+    <string name="song_prepare_title">미리 처리</string>
+    <string name="song_prepare_intro">지금 계산해 두고 재생할 때 바로 사용합니다. 결과만 저장하고 곡의 사본은 만들지 않습니다. 기기에 없는 곡은 가장 낮은 음질로 읽으며 모바일 데이터는 사용하지 않습니다.</string>
+    <string name="song_prepare_lyrics_desc">단어마다 노래에 맞춥니다</string>
+    <string name="song_prepare_mood">분위기와 후렴</string>
+    <string name="song_prepare_mood_desc">곡의 분위기와 후렴 위치를 찾습니다</string>
+    <string name="song_prepare_start">시작</string>
+    <string name="song_prepare_resume">계속</string>
+    <string name="song_prepare_clear">목록 비우기</string>
+    <string name="song_prepare_waiting_wifi">Wi-Fi 대기: %1$d곡</string>
+    <string name="song_prepare_failed">읽을 수 없음: %1$d곡</string>
+    <string name="song_prepare_limit">한 번에 앞의 %1$d곡까지만 추가됩니다</string>
+    <string name="song_prepare_partly_added">목록이 가득 차서 %1$d곡만 추가했습니다</string>
+    <string name="song_prepare_full">목록이 가득 찼습니다. 일부가 끝난 뒤 다시 시도하세요</string>
+    <string name="song_prepare_alignment_off">설정에서 단어별 가사가 꺼져 있습니다. 켜야 결과를 볼 수 있습니다.</string>
+    <string name="settings_auto_prepare">충전 중 자동으로 미리 처리</string>
+    <string name="settings_auto_prepare_desc">충전 중이고 Wi-Fi에 연결되어 있으면 최근 들은 곡, 즐겨찾기, 재생목록의 곡을 자동으로 처리합니다. 한 번에 다 하지 않고 매일 조금씩 합니다.</string>
+    <string name="settings_auto_prepare_nothing">먼저 단어별 가사, 후렴 또는 분위기 인식을 켜세요</string>
+    <string name="settings_auto_prepare_count">자동으로 처리됨: %1$d곡</string>
+    <string name="settings_card_ai_prepare_desc">가사와 분위기를 미리 계산해 재생할 때 바로 사용합니다</string>
+    <string name="settings_spatial_audio">공간 음향(실험적)</string>
+    <string name="settings_spatial_audio_desc">헤드폰으로 들을 때 보컬은 앞에 두고 나머지 소리는 주위로 펼칩니다. 미리 처리한 곡에만 적용되고 다른 곡은 평소처럼 재생됩니다. 모두가 더 좋게 느끼는 것은 아니니 비교해 들어 보세요.</string>
+    <string name="settings_spatial_audio_unavailable">지금은 사용할 수 없습니다. 공간 음향을 지원하는 헤드폰을 연결하고 시스템 설정에서 켜세요.</string>
+    <string name="settings_spatial_audio_remixed">모노, 좌우 채널 바꾸기 또는 보컬 제거가 켜져 있어 지금은 소리를 펼치지 않습니다.</string>
+    <string name="song_prepare_spatial_desc">보컬과 악기의 위치를 계산합니다. 가장 오래 걸립니다</string>
+    <string name="song_prepare_spatial_model">먼저 설정의 보컬 분리에서 모델을 다운로드하세요.</string>
+    <string name="song_prepare_spatial_off">설정에서 공간 음향이 꺼져 있습니다. 켜야 효과를 들을 수 있습니다.</string>
+</resources>

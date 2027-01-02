@@ -122,7 +122,7 @@ struct CommandButton: View {
 }
 
 struct Controls: View {
-    /// 上面显示的是哪首歌
+    /// 上面显示的是哪首歌，不能收藏时为空
     let song: String?
     let isPlaying: Bool
     let isFavorite: Bool
@@ -132,7 +132,7 @@ struct Controls: View {
     var body: some View {
         HStack(spacing: 0) {
             // 上个版本留下的灵动岛没写是哪首歌，按下去可能收藏错
-            if let song { CommandButton(command: .favorite, symbol: isFavorite ? "heart.fill" : "heart", title: "喜欢", song: song) }
+            if let song { CommandButton(command: .heart(isLit: isFavorite), symbol: isFavorite ? "heart.fill" : "heart", title: isFavorite ? "取消喜欢" : "喜欢", song: song) }
             CommandButton(command: .previous, symbol: "backward.fill", title: "上一首")
             // 按图标上写的来。桌面上的可能还没跟上，按“暂停”不能反而放出声音
             CommandButton(command: isPlaying ? .pause : .play, symbol: isPlaying ? "pause.fill" : "play.fill", title: isPlaying ? "暂停" : "播放", size: isTight ? 25 : 20, isMain: !isTight)

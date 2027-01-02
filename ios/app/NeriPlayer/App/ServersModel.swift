@@ -54,17 +54,19 @@ final class ServersModel {
 
     // MARK: 歌单
 
-    func create(_ name: String, with songs: [Song] = [], on server: String) {
+    func create(_ name: String, with songs: [Song] = [], on server: String, done: @escaping () -> Void = {}) {
         app?.perform {
             try await self.core.createPlaylist(serverId: server, name: name, songs: songs)
+            done()
             self.app?.show("已在服务器上新建「\(name)」")
         }
     }
 
-    func add(_ songs: [Song], to playlist: CollectionRef) {
+    func add(_ songs: [Song], to playlist: CollectionRef, done: @escaping () -> Void = {}) {
         app?.perform {
             let added = try await self.core.addToPlaylist(ref: playlist, songs: songs)
             self.app?.show(added.intValue > 0 ? "已添加到「\(playlist.title)」" : "这些歌已经在「\(playlist.title)」里了")
+            done()
         }
     }
 

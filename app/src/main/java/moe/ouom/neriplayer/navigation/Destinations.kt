@@ -68,6 +68,7 @@ sealed class Destinations(val route: String, val labelResId: Int) {
     data object Debug : Destinations("debug", AppR.string.nav_debug)
     data object DebugListenTogether : Destinations("debug/listen_together", moe.ouom.neriplayer.common.R.string.listen_together_title)
     data object DebugUsbExclusive : Destinations("debug/usb_exclusive", AppR.string.debug_usb_exclusive_title)
+    data object DebugSpatialAudio : Destinations("debug/spatial_audio", AppR.string.debug_spatial_title)
     data object DebugYouTube : Destinations("debug/youtube", moe.ouom.neriplayer.common.R.string.common_youtube)
     data object DebugBili : Destinations("debug/bili", AppR.string.debug_bili_api)
     data object DebugNetease : Destinations("debug/netease", AppR.string.debug_netease_api)

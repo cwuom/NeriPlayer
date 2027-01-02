@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.insight
 
 import androidx.core.net.toUri
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.ContentMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,25 +27,12 @@ internal class PlayingAudioLookup(private val media: PlayingMediaPort) {
             if (media.currentSong()?.stableKey() != song.stableKey()) return@withContext null
             media.mediaUrl() to media.cacheKey()
         } ?: return null
-        if (url != null && isLocalMediaUrl(url)) return PlayingAudio(localIdentity(url), TrackAudio.Local(url))
+        if (url != null && isLocalMediaUrl(url)) return PlayingAudio(localAudioIdentity(url), TrackAudio.Local(url))
         if (key.isNullOrBlank() || isPreviewCacheKey(key) || media.isCacheUnsafe(key)) return null
         return PlayingAudio(key, withContext(Dispatchers.IO) { completeCache(key) })
     }
 
-    /** 同一个路径可能换成了另一版录音，所以带上大小和修改时间；content 地址看不到这些，只用地址 */
-    private suspend fun localIdentity(url: String): String = withContext(Dispatchers.IO) {
-        val file = File(if (url.startsWith("file://")) url.toUri().path.orEmpty() else url)
-        if (file.isFile) "$url|${file.length()}|${file.lastModified()}" else url
-    }
-
-    private fun completeCache(key: String): TrackAudio? {
-        val cache = media.cache() ?: return null
-        return runCatching {
-            val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
-            TrackAudio.Cached(cache, key).takeIf { length > 0L && cache.isCached(key, 0L, length) }
-            // 缓存可能正随播放器释放而关闭，下一轮再看
-        }.getOrNull()
-    }
+    private fun completeCache(key: String): TrackAudio? = media.cache()?.completeAudio(key)
 
     internal companion object {
         /** 试听片段的缓存键；只有几十秒，不能代表整首歌。 */
@@ -56,3 +44,16 @@ internal class PlayingAudioLookup(private val media: PlayingMediaPort) {
             url.startsWith("/") || url.startsWith("file://") || url.startsWith("content://")
     }
 }
+
+/** 同一个路径可能换成了另一版录音，所以带上大小和修改时间；content 地址看不到这些，只用地址 */
+internal suspend fun localAudioIdentity(url: String): String = withContext(Dispatchers.IO) {
+    val file = File(if (url.startsWith("file://")) url.toUri().path.orEmpty() else url)
+    if (file.isFile) "$url|${file.length()}|${file.lastModified()}" else url
+}
+
+/** 整首都缓存好了才有 */
+internal fun Cache.completeAudio(key: String): TrackAudio? = runCatching {
+    val length = ContentMetadata.getContentLength(getContentMetadata(key))
+    TrackAudio.Cached(this, key).takeIf { length > 0L && isCached(key, 0L, length) }
+    // 缓存可能正随播放器释放而关闭，下一轮再看
+}.getOrNull()

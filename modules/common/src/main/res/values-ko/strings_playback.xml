@@ -31,6 +31,8 @@
     <string name="widget_preview_description">위젯 미리보기</string>
     <string name="player_notification_preparing">재생 서비스 준비 중</string>
     <string name="player_continue">이어 재생</string>
+    <string name="player_resumed_at">%1$s부터 이어서 재생</string>
+    <string name="player_restart">처음부터</string>
     <string name="player_loud_volume_warning_title">음량이 너무 클 수 있음</string>
     <string name="player_loud_volume_warning_message_observed">%1$s의 음량은 %2$d%%입니다. 피크 레벨: %3$.1f dBFS. 설정한 한도는 %4$d dBFS(%5$s)입니다. 계속 재생할까요?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s의 음량은 %2$d%%이며 %3$.1f dBFS에 달할 수 있습니다. 설정한 한도는 %4$d dBFS(%5$s)입니다. 계속 재생할까요?</string>
@@ -44,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">위험 매우 높음</string>
     <string name="player_usb_exclusive_blocked_hint">기기를 확인하고 다시 시도하거나 USB 독점을 끄고 시스템 출력으로 재생하세요.</string>
     <string name="player_usb_exclusive_turn_off_and_play">끄고 계속 재생</string>
+    <string name="player_mixed_playback_notice_title">다른 앱도 재생 중입니다</string>
+    <string name="player_mixed_playback_notice_message">음악만 들으려면 동시 재생을 끄세요.</string>
+    <string name="player_mixed_playback_turn_off">끄기</string>
     <string name="player_shuffle_play">셔플 재생</string>
     <string name="player_play_all">모두 재생</string>
     <string name="player_play_selected">선택 항목 재생</string>

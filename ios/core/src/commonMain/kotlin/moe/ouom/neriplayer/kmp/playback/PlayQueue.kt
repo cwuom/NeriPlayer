@@ -172,6 +172,13 @@ data class PlayQueue(
         )
     }
 
+    /** 用户要放到最后的。已经在队列里的挪过去；正在放的留在原处，不然中间还没放的会被整段跳过 */
+    fun enqueue(items: List<Song>): PlayQueue {
+        val moved = items.mapTo(HashSet()) { it.key } - current?.key
+        val kept = songs.filter { it.key !in moved }
+        return copy(songs = kept, index = kept.indexOfFirst { it.key == current?.key }).append(items)
+    }
+
     /** 打乱之前是不是正好这个顺序 */
     fun isInOrder(keys: List<String>): Boolean = keys == if (shuffled) naturalOrder else songs.map { it.key }
 

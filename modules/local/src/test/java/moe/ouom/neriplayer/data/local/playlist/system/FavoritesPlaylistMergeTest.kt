@@ -55,7 +55,7 @@ class FavoritesPlaylistMergeTest {
 
     @Test
     fun `matched favorites normalize both input orders while preserving the playable local copy`() {
-        val remote = song(42L).copy(channelId = "netease", audioId = "42", coverUrl = "https://example.com/cover.jpg")
+        val remote = song(42L).copy(channelId = "netease", audioId = "42", coverUrl = "https://example.com/cover.jpg", subtitle = "译名")
         val local = matchedLocalSong()
 
         listOf(listOf(remote, local), listOf(local, remote)).forEach { songs ->
@@ -65,6 +65,7 @@ class FavoritesPlaylistMergeTest {
             assertEquals(local.identity(), retained.identity())
             assertEquals(local.localFilePath, retained.localFilePath)
             assertEquals(remote.coverUrl, retained.coverUrl)
+            assertEquals("译名", retained.subtitle)
             assertEquals(42L, FavoritesPlaylist.neteaseFavoriteSongId(retained))
         }
     }

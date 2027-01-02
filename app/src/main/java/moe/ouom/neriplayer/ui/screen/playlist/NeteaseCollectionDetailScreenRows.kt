@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/10
  */
 
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistRowLyric
+import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
 import moe.ouom.neriplayer.ui.animation.rememberPlayingBarsState
 import android.content.ClipData
@@ -81,12 +83,15 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.screen.playlist.detail.HintedSongLine
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -109,7 +114,9 @@ internal fun SongRow(
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    lyric: LyricHit? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -137,20 +144,22 @@ internal fun SongRow(
         }
 
         Column(Modifier.weight(1f)) {
-            Text(
-                text = song.displayName(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            SongTitle(
+                song = song,
                 style = MaterialTheme.typography.titleMedium,
                 color = playlistSongTitleColor(isCurrentSong)
             )
-            Text(
-                text = neteaseSongSubtitle(song.displayArtist(), song.album),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor()
-            )
+            HintedSongLine(hint, isCurrentSong) {
+                Text(
+                    modifier = Modifier.hiddenWhenCramped(),
+                    text = neteaseSongSubtitle(song.displayArtist(), song.album),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = playlistModernListSecondaryContentColor()
+                )
+            }
+            PlaylistRowLyric(lyric)
         }
 
         SongRowTrailing(

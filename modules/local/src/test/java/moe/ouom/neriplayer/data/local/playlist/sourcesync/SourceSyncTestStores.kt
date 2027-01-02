@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEnt
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncManagedTrackEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncSourceEntity
 import moe.ouom.neriplayer.data.local.playlist.editing.ApplySyncedSongs
+import moe.ouom.neriplayer.data.local.playlist.editing.withMissingSubtitle
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
@@ -61,9 +62,9 @@ internal class FakeTargetStore(vararg initial: LocalPlaylist) : PlaylistSourceTa
         block: suspend (currentPlaylist: LocalPlaylist?, applySongs: ApplySyncedSongs) -> T
     ): T {
         val removedKeys = LinkedHashSet<String>()
-        val result = block(map[playlistId]) { songsToAdd, songsToRemove, beforeAdding ->
+        val result = block(map[playlistId]) { songsToAdd, songsToRemove, subtitles, beforeAdding ->
             removedKeys += songsToRemove.map { it.stableKey() }
-            applySongs(playlistId, songsToAdd, songsToRemove, beforeAdding)
+            applySongs(playlistId, songsToAdd, songsToRemove, subtitles, beforeAdding)
         }
         onCommitted(playlistId, removedKeys)
         return result
@@ -73,11 +74,12 @@ internal class FakeTargetStore(vararg initial: LocalPlaylist) : PlaylistSourceTa
         playlistId: Long,
         songsToAdd: List<SongItem>,
         songsToRemove: List<SongItem>,
+        subtitles: Map<String, String>,
         beforeAdding: suspend (List<SongItem>) -> Unit
     ): Pair<Int, Int> {
         val playlist = map[playlistId] ?: return 0 to 0
         val removeKeys = songsToRemove.mapTo(HashSet()) { it.stableKey() }
-        val kept = playlist.songs.filterNot { it.stableKey() in removeKeys }
+        val kept = playlist.songs.filterNot { it.stableKey() in removeKeys }.map { it.withMissingSubtitle(subtitles) }
         val removed = playlist.songs.size - kept.size
         val existingKeys = kept.mapTo(HashSet()) { it.stableKey() }
         // 和真实歌单一样，每次加进来都换一个新的成员标识

@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
@@ -551,7 +552,8 @@ internal class DownloadBatchHostScheduling(
         isBatch: Boolean,
         skipTrafficRiskPrompt: Boolean,
         networkType: TrafficNetworkType? = context.currentDownloadNetworkTypeOrNull(),
-        onStarted: () -> Unit = {}
+        onStarted: () -> Unit = {},
+        quality: DownloadAudioQualitySelection? = null
     ): Boolean {
         if (skipTrafficRiskPrompt) {
             return false
@@ -575,7 +577,8 @@ internal class DownloadBatchHostScheduling(
             songs = distinctSongs,
             networkType = networkType,
             isBatch = isBatch,
-            onStarted = onStarted
+            onStarted = onStarted,
+            quality = quality
         )
         return true
     }

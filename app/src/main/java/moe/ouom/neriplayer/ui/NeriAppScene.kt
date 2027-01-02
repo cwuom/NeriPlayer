@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.ui.animation.LocalUnderFullPlayer
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.component.focus.focusUnderlay
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
+import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
 import moe.ouom.neriplayer.ui.navigation.AppStartupDestinationEffect
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
@@ -30,7 +31,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.dialog.AppTrafficRiskDialogHost
 import moe.ouom.neriplayer.ui.dialog.AppUsbBackgroundPermissionDialogHost
+import moe.ouom.neriplayer.ui.dialog.DownloadQualityDialogHost
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassNavigationHandoff
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
@@ -55,9 +56,11 @@ import moe.ouom.neriplayer.ui.navigation.AppNavigationGraphPresentation
 import moe.ouom.neriplayer.ui.navigation.AppNavigationMediaActions
 import moe.ouom.neriplayer.ui.navigation.AppNavigationScaffold
 import moe.ouom.neriplayer.ui.navigation.AppNavigationSceneRenderer
+import moe.ouom.neriplayer.ui.navigation.LocalMainTabReturnMotion
 import moe.ouom.neriplayer.ui.navigation.MainTabLayerHost
 import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
 import moe.ouom.neriplayer.ui.navigation.MainTabPredictiveBackHandler
+import moe.ouom.neriplayer.ui.navigation.MainTabReturnMotion
 import moe.ouom.neriplayer.ui.navigation.PredictiveBackPreviewGate
 import moe.ouom.neriplayer.ui.navigation.miniplayer.suppressInactiveMiniPlayerScroll
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressPlaybackNavigation
@@ -74,7 +77,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.util.platform.openAppBackgroundSettings
 import moe.ouom.neriplayer.util.platform.readBackgroundBehaviorAllowance
 import moe.ouom.neriplayer.util.platform.requestIgnoreBatteryOptimizationsCompat
-import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.navigation.AppInteractionQuiet
 import moe.ouom.neriplayer.ui.navigation.rememberAppMainTabRetention
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingPreparation
@@ -123,7 +125,11 @@ internal fun NeriAppScene(
     )
     val interactionQuiet = remember { AppInteractionQuiet() }
     CompositionLocalProvider(
+        LocalMainTabReturnMotion provides remember(mainTabNavigationMotion) {
+            MainTabReturnMotion(mainTabNavigationMotion)
+        },
         LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
+        LocalShowSongSubtitles provides prefs.showSongSubtitles,
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
         LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,
@@ -313,7 +319,8 @@ internal fun AppMainNavigationLayer(
             currentNavigationKey = {
                 val visibility = navigationVisibility.value
                 visibility.currentEntry ?: visibility.currentRoute
-            }
+            },
+            ownerRoute = { mainTabs.selectedRoute }
         ),
         miniPlayer = {
             visuals.visual.miniPlayerPresentation(
@@ -433,6 +440,7 @@ private fun AppMainTabLayer(
     content: @Composable (String) -> Unit
 ) {
     val selectedRoute = mainTabs.selectedRoute
+    val returnMotion = checkNotNull(LocalMainTabReturnMotion.current)
     val tabOnTop = navigationVisibility.value.currentRoute == selectedRoute
     MainTabPredictiveBackHandler(
         navController, mainTabs.transitionState, selectedRoute,
@@ -452,10 +460,7 @@ private fun AppMainTabLayer(
             .onSizeChanged { size ->
                 if (size.height > 0) contentHeightPx.intValue = size.height
             }
-            .offset {
-                val shift = mainTabNavigationMotion().tabLayerTransform.translationYFraction
-                IntOffset(x = 0, y = (shift * contentHeightPx.intValue).roundToInt())
-            }
+            .offset { returnMotion.offsetFor(contentHeightPx.intValue) }
             .graphicsLayer {
                 val tabLayerTransform = mainTabNavigationMotion().tabLayerTransform
                 scaleX = tabLayerTransform.scale
@@ -580,7 +585,7 @@ internal fun AppNowPlayingLayer(
     }
 }
 
-/** 流量风险确认优先于 USB 独占后台权限提示，两者都受外层启动弹窗门控 */
+/** 流量风险确认最先，其次是下载前询问音质，最后是 USB 独占后台权限提示，都受外层启动弹窗门控 */
 @Composable
 internal fun NeriAppGlobalDialogs(
     dialogs: AppGlobalDialogs,
@@ -597,10 +602,11 @@ internal fun NeriAppGlobalDialogs(
         },
         onDismiss = dialogs.onTrafficRiskRequestHandled
     )
+    DownloadQualityDialogHost(dialogs.shownDownloadQualityRequest, context)
 
     AppUsbBackgroundPermissionDialogHost(
         visible = usbBackgroundPrompt.dialogVisible && dialogs.canShow &&
-            dialogs.trafficRiskRequest == null,
+            dialogs.trafficRiskRequest == null && dialogs.downloadQualityRequest == null,
         readBatteryOptimizationAllowed = {
             context.readBackgroundBehaviorAllowance().ignoringBatteryOptimizations
         },

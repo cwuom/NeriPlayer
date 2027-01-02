@@ -326,7 +326,7 @@ class BiliClientFavoriteFolderTest {
             }
         }
     ) { http, client ->
-        val items = client.getAllFavFolderItems(1001L)
+        val items = client.getAllFavFolderItems(1001L, client.getFavFolderContents(1001L))
 
         assertEquals(listOf(1L, 2L, 3L), items.map { it.id })
         assertEquals(

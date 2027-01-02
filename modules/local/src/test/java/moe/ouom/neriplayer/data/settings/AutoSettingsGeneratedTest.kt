@@ -78,6 +78,26 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun songSubtitlesAreOnByDefaultAndKeepTheChoiceAcrossRepositories() = runBlocking {
+        val key = AutoSettingsKeys.SHOW_SONG_SUBTITLES
+        val metadata = AutoSettingsMetadata.requireSetting(key)
+        assertEquals(SettingUiType.Switch, metadata.ui)
+        assertEquals(AutoSettingsSections.personalization, metadata.section)
+        assertTrue(key in AutoSettingsBackupKeys.booleanKeys)
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            assertTrue(repository.showSongSubtitlesFlow.first())
+            repository.setShowSongSubtitles(false)
+            assertFalse(SettingsRepository(context).showSongSubtitlesFlow.first())
+            repository.setShowSongSubtitles(true)
+            assertTrue(SettingsRepository(context).showSongSubtitlesFlow.first())
+        }
+    }
+
+    @Test
     fun libraryTabOrderIsBackedUpAndDefaultsToTheRegionOrder() = runBlocking {
         val metadata = AutoSettingsMetadata.setting("library_tab_order")
         assertEquals(SettingValueType.String, metadata?.valueType)
@@ -628,8 +648,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(60, settings.size)
-        assertEquals(60, settings.map { it.keyName }.toSet().size)
+        assertEquals(62, settings.size)
+        assertEquals(62, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -643,6 +663,9 @@ class AutoSettingsGeneratedTest {
         assertTrue(settings.any { it.keyName == "bili_play_history_sync_enabled" })
         assertTrue(settings.any { it.keyName == "server_play_history_sync_enabled" })
         assertFalse(AutoSettingsSchema.playback.serverFavoriteSyncEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.playback.autoPrepareSongsEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
         assertEquals("favorite_target", settings.first().keyName)
@@ -703,6 +726,17 @@ class AutoSettingsGeneratedTest {
         assertEquals(true, setting.defaultValue)
         assertEquals(SettingUiType.Switch, metadata?.ui)
         assertEquals(AutoSettingsSections.general, metadata?.section)
+    }
+
+    @Test
+    fun askingForTheDownloadQualityIsOffByDefault() {
+        val setting = AutoSettingsSchema.download.downloadAskAudioQuality
+        val metadata = AutoSettingsMetadata.setting(setting.key)
+
+        assertEquals("download_ask_audio_quality", setting.preferencesKey.name)
+        assertEquals(false, setting.defaultValue)
+        assertEquals(SettingUiType.Switch, metadata?.ui)
+        assertEquals(AutoSettingsSections.download, metadata?.section)
     }
 
     @Test

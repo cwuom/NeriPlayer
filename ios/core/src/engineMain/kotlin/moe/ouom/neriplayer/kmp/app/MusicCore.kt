@@ -26,6 +26,8 @@ import moe.ouom.neriplayer.data.model.extension.ModUrlReason
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.sync.store.FilePreferences
 import moe.ouom.neriplayer.engine.account.PastedLogin
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 import moe.ouom.neriplayer.engine.youtube.YouTubeLogin
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
@@ -172,6 +174,9 @@ data class AccountsState(
     val servers: List<ServerInfo> = emptyList()
 )
 
+/** 收发的字节数。[content] 是歌单、歌词、搜索和识曲这些 */
+class TrafficUse(val content: Long, val sync: Long, val mods: Long, val rooms: Long)
+
 /**
  * 界面能用到的全部能力都从这里进。
  *
@@ -183,7 +188,7 @@ class MusicCore internal constructor(
     transport: HttpTransport,
     database: Database,
     private val mainDispatcher: CoroutineDispatcher,
-    serverHttp: OkHttpClient = OkHttpClient.Builder().build()
+    serverHttp: OkHttpClient = TrafficCount.client(TrafficSource.CONTENT).build()
 ) {
     constructor(config: CoreConfig, vault: CredentialVault) : this(
         config = config,
@@ -295,7 +300,7 @@ class MusicCore internal constructor(
     ) { songs -> withContext(mainDispatcher) { player.updateSongs(songs) } }
 
     /** 听着歌声给歌词补上逐字时间 */
-    val wordTimings: WordTimings = WordTimings(database, libraryContext.now)
+    val wordTimings: WordTimings = WordTimings(database, now = libraryContext.now)
 
     /** 音效参数、预设和耳机校正 */
     val sound: SoundStudio = SoundStudio(http, object : TextCache {
@@ -368,7 +373,7 @@ class MusicCore internal constructor(
 
     val likes: NeteaseLikes = NeteaseLikes(
         library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist,
-        isMirrored = { hearts.target == FavoriteTarget.BOTH }, unsettled = { hearts.unsettledIds() }
+        target = { hearts.target }, unsettled = { hearts.unsettledIds() }
     ) { hearts.refresh() }
 
     /** “我喜欢的音乐”和音乐服务器上的星标互相同步 */
@@ -424,7 +429,7 @@ class MusicCore internal constructor(
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
 
     /** 登录信息的备份，只写进加了密码的文件 */
-    val logins: LoginArchive = LoginArchive(vault, library, sync) {
+    val logins: LoginArchive = LoginArchive(vault, library, sync, swapYouTube = youtubeAccount::restore) {
         // 备份里可能是另外的账号，正在登录的那些也不算数了
         Platform.entries.forEach(::abandonSignIn)
         switchAccount {
@@ -472,7 +477,7 @@ class MusicCore internal constructor(
         val biliAccount = readAccount(KEY_BILI)
         neteaseTransport.setCookies(if (neteaseAccount == null) emptyMap() else readCookies(KEY_NETEASE))
         bili.setCookies(if (biliAccount == null) emptyMap() else readCookies(KEY_BILI), biliAccount?.userId)
-        youtubeAccount.restore(vault.read(KEY_YOUTUBE))
+        youtubeAccount.restore { vault.read(KEY_YOUTUBE) }
         val servers = readServers()
         useServers(servers)
         rememberLogin(neteaseAccount)
@@ -484,16 +489,25 @@ class MusicCore internal constructor(
         )
     }
 
-    /** 上次问过以后，取歌单、歌词这些内容又收了多少字节 */
-    fun takeReceivedBytes(): Long = http.take()
+    /** 上次问过以后又用了多少流量 */
+    fun takeTraffic() = TrafficUse(
+        content = http.take() + TrafficCount.take(TrafficSource.CONTENT), sync = TrafficCount.take(TrafficSource.SYNC),
+        mods = TrafficCount.take(TrafficSource.MODS), rooms = TrafficCount.take(TrafficSource.ROOMS)
+    )
 
     // region 观察
+
+    /** 观察到的要晚一步，换账号时要知道这一刻的 */
+    val currentAccounts: AccountsState get() = accounts.value
 
     fun observeAccounts(onChange: (AccountsState) -> Unit): Subscription =
         Subscription(scope.launch { accounts.collect { onChange(it) } })
 
     fun observeFavorites(onChange: (Hearts) -> Unit): Subscription =
         Subscription(scope.launch { hearts.shown.collect { onChange(it) } })
+
+    /** 网易云账号里的喜欢歌单改过几次 */
+    fun observeCloudLikes(onChange: (Int) -> Unit): Subscription = Subscription(scope.launch { likes.cloudEdits.collect { onChange(it) } })
 
     fun observeLibrary(onChange: (Long) -> Unit): Subscription =
         Subscription(scope.launch { libraryContext.revision.collect { onChange(it) } })
@@ -637,7 +651,7 @@ class MusicCore internal constructor(
         if (song.isStation) return servers.stationStream(song)
         if (song.platform == Platform.LOCAL) {
             // 队列里存的可能还是文件挪动之前的位置
-            val path = library.localPath(song.key) ?: hiddenPath(song) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
+            val path = library.localPath(song.key) ?: hiddenPath(song) ?: library.leftoverPath(song) ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
             return localStream(song, "${config.documentsPath}/$path")
         }
         library.download(song)?.let { record ->
@@ -1071,6 +1085,12 @@ class MusicCore internal constructor(
     }
 
     @Throws(NeriException::class, CancellationException::class)
+    suspend fun addFavorites(songs: List<Song>): FavoritesAdded = guarded { hearts.addAll(songs.filterNot { it.isBorrowed }) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun undoFavorites(added: FavoritesAdded) = guarded { hearts.takeBack(added) { history.undo(it, Database.FAVORITES_ID) } }
+
+    @Throws(NeriException::class, CancellationException::class)
     suspend fun playlists(): List<LocalPlaylist> = guarded { library.playlists() }
 
     /** 按这张歌单记住的排序方式排好 */
@@ -1181,6 +1201,9 @@ class MusicCore internal constructor(
     /** 平台列表里给的是原始信息，换成这台设备上改过的歌名、歌手和封面 */
     fun asSaved(songs: List<Song>): List<Song> = edits.decorate(songs)
 
+    /** 是不是同一个单 P 视频，改过歌名的也认得出 */
+    fun isSameVideo(one: Song, other: Song): Boolean = edits.isSameVideo(one, other)
+
     /** 模组改过的歌名、歌手和封面只拿来显示，下载之前换回原来的 */
     fun originals(songs: List<Song>): List<Song> = songs.map(ShownLabels::original)
 
@@ -1235,9 +1258,14 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun localFileStamps(): Map<String, String> = guarded { library.localFileStamps() }
 
+    /** 有歌在等的文件已经读出来或者不在了，这时文件没有变化也要对一遍 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
-        if (library.syncLocalFiles(changed, existingPaths)) edits.loadRenamed()
+    suspend fun hasSettledFiles(unreadSizes: Set<Long>): Boolean = guarded { library.hasSettledFiles(unreadSizes) }
+
+    /** [unreadSizes] 是这次没读出来的文件各有多大，0 是连大小都不知道 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>, unreadSizes: Set<Long>) = guarded {
+        if (library.syncLocalFiles(changed, existingPaths, unreadSizes)) edits.loadRenamed()
         hearts.refresh()
     }
 
@@ -1270,7 +1298,7 @@ class MusicCore internal constructor(
 
     /** 写进标签和封面后文件变大了 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun setDownloadSize(key: String, bytes: Long) = guarded { library.setDownloadSize(key, bytes) }
+    suspend fun setDownloadSize(song: Song, bytes: Long) = guarded { library.setDownloadSize(song, bytes) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun removeDownload(key: String) = guarded { library.removeDownload(key) }

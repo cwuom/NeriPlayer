@@ -467,6 +467,24 @@ abstract class PlaybackSettingsSection protected constructor() {
         icon = AutoSettingIcon.Analytics
     )
 
+    @AutoSetting(order = 143)
+    val autoPrepareSongsEnabled = autoSwitchSetting(
+        key = "auto_prepare_songs_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_auto_prepare,
+        descriptionRes = CoreCommonR.string.settings_auto_prepare_desc,
+        icon = AutoSettingIcon.AutoAwesome
+    )
+
+    @AutoSetting(order = 144)
+    val spatialAudioEnabled = autoSwitchSetting(
+        key = "spatial_audio_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_spatial_audio,
+        descriptionRes = CoreCommonR.string.settings_spatial_audio_desc,
+        icon = AutoSettingIcon.AutoAwesome
+    )
+
     @AutoSetting(
         key = "keep_playback_mode_state",
         type = SettingValueType.Boolean,

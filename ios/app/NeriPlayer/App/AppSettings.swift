@@ -26,6 +26,8 @@ final class AppSettings {
     /// 听完歌以后隔多久才同步一次听歌记录，0 是每次都同步
     var historySyncMinutes: Int { didSet { store.set(historySyncMinutes, forKey: Key.historySyncMinutes) } }
     static let historySyncChoices = [0, 10, 15, 30]
+    /// 用流量时不自己去同步，自己点的不管
+    var syncsOnWifiOnly: Bool { didSet { store.set(syncsOnWifiOnly, forKey: Key.syncsOnWifiOnly) } }
     /// 收藏网易云歌单时，账号里也收藏
     var syncsNeteasePlaylists: Bool { didSet { store.set(syncsNeteasePlaylists, forKey: Key.syncsNeteasePlaylists) } }
     /// 喜欢的歌和音乐服务器上的星标互相同步。会改动服务器，换设备以后要重新打开，所以不写进备份
@@ -34,6 +36,7 @@ final class AppSettings {
     var network: NetworkSettings { didSet { save(network, Key.network) } }
     var dataServer: DataServerSettings { didSet { save(dataServer, Key.dataServer) } }
     var insight: InsightSettings { didSet { save(insight, Key.insight) } }
+    var preparing: PrepareSettings { didSet { save(preparing, Key.preparing) } }
     var remembersSearches: Bool { didSet { store.set(remembersSearches, forKey: Key.remembersSearches) } }
     /// 第一次打开时的引导看过了
     var hasOnboarded: Bool { didSet { store.set(hasOnboarded, forKey: Key.onboarded) } }
@@ -79,12 +82,14 @@ final class AppSettings {
         favoriteTarget = .named(store.string(forKey: Key.favoriteTarget))
         syncsNeteasePlaylists = store.bool(forKey: Key.syncsNeteasePlaylists)
         historySyncMinutes = store.integer(forKey: Key.historySyncMinutes)
+        syncsOnWifiOnly = store.bool(forKey: Key.syncsOnWifiOnly)
         syncsServerLikes = store.bool(forKey: Key.syncsServerLikes)
         let content = SettingsCoder.decode(store.data(forKey: Key.content), fallback: ContentSettings())
         self.content = content
         network = SettingsCoder.decode(store.data(forKey: Key.network), fallback: NetworkSettings())
         dataServer = SettingsCoder.decode(store.data(forKey: Key.dataServer), fallback: DataServerSettings())
         insight = SettingsCoder.decode(store.data(forKey: Key.insight), fallback: InsightSettings())
+        preparing = SettingsCoder.decode(store.data(forKey: Key.preparing), fallback: PrepareSettings())
         remembersSearches = store.bool(forKey: Key.remembersSearches)
         hasOnboarded = store.bool(forKey: Key.onboarded)
         acceptedStatement = store.integer(forKey: Key.acceptedStatement)
@@ -120,6 +125,7 @@ final class AppSettings {
         sound = group(Key.sound, sound)
         vocals = group(Key.vocals, vocals)
         insight = group(Key.insight, insight)
+        preparing = group(Key.preparing, preparing)
         if let limit = values[Key.cacheLimit] as? Int, Self.cacheChoices.contains(limit) { cacheLimitMegabytes = limit }
         accent = (values[Key.accent] as? String).flatMap(AccentChoice.init) ?? accent
         appearance = (values[Key.appearance] as? String).flatMap(AppearanceChoice.init) ?? appearance
@@ -129,6 +135,7 @@ final class AppSettings {
         if let target = values[Key.favoriteTarget] as? String { favoriteTarget = .named(target) }
         syncsNeteasePlaylists = values[Key.syncsNeteasePlaylists] as? Bool ?? syncsNeteasePlaylists
         if let minutes = values[Key.historySyncMinutes] as? Int, Self.historySyncChoices.contains(minutes) { historySyncMinutes = minutes }
+        syncsOnWifiOnly = values[Key.syncsOnWifiOnly] as? Bool ?? syncsOnWifiOnly
         content = group(Key.content, content)
         network = group(Key.network, network)
         dataServer = group(Key.dataServer, dataServer)
@@ -175,10 +182,12 @@ final class AppSettings {
         favoriteTarget = other.favoriteTarget
         syncsNeteasePlaylists = other.syncsNeteasePlaylists
         historySyncMinutes = other.historySyncMinutes
+        syncsOnWifiOnly = other.syncsOnWifiOnly
         content = other.content
         network = other.network
         dataServer = other.dataServer
         insight = other.insight
+        preparing = other.preparing
         remembersSearches = other.remembersSearches
     }
 
@@ -199,11 +208,13 @@ final class AppSettings {
         static let favoriteTarget = "favorites.target"
         static let syncsNeteasePlaylists = "playlists.sync.netease"
         static let historySyncMinutes = "sync.history.minutes"
+        static let syncsOnWifiOnly = "sync.wifi.only"
         static let syncsServerLikes = "favorites.sync.servers"
         static let content = "content"
         static let network = "network"
         static let dataServer = "data.server"
         static let insight = "insight"
+        static let preparing = "preparing"
         static let remembersSearches = "search.history"
         static let searchPlatform = "search.platform"
         static let onboarded = "onboarded"
@@ -211,7 +222,7 @@ final class AppSettings {
         /// 写进备份文件的
         static let all = [
             playback, download, cacheLimit, lyrics, lyricCard, look, home, accent, appearance, sound, vocals, librarySources,
-            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, content, network, dataServer, insight, remembersSearches
+            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, syncsOnWifiOnly, content, network, dataServer, insight, preparing, remembersSearches
         ]
     }
 }

@@ -32,6 +32,8 @@
     <string name="widget_preview_description">小组件预览</string>
     <string name="player_notification_preparing">正在准备播放服务</string>
     <string name="player_continue">继续播放</string>
+    <string name="player_resumed_at">已从 %1$s 继续播放</string>
+    <string name="player_restart">从头播放</string>
     <string name="player_loud_volume_warning_title">音量可能过高</string>
     <string name="player_loud_volume_warning_message_observed">当前 %1$s 的媒体音量为 %2$d%%。最近采样到的数字峰值为 %3$.1f dBFS，风险阈值为 %4$d dBFS（%5$s）。是否继续播放？</string>
     <string name="player_loud_volume_warning_message_ceiling">当前 %1$s 的媒体音量为 %2$d%%。暂无有效 PCM 峰值样本，按当前音量数字输出上限可达 %3$.1f dBFS，风险阈值为 %4$d dBFS（%5$s）。是否继续播放？</string>
@@ -45,6 +47,9 @@
     <string name="player_loud_volume_risk_critical">极高风险</string>
     <string name="player_usb_exclusive_blocked_hint">可以检查设备后重试，或关闭 USB 独占，改用系统输出继续播放。</string>
     <string name="player_usb_exclusive_turn_off_and_play">关闭独占并继续播放</string>
+    <string name="player_mixed_playback_notice_title">其他应用也在播放</string>
+    <string name="player_mixed_playback_notice_message">只想听音乐，可以关闭同时播放。</string>
+    <string name="player_mixed_playback_turn_off">关闭同时播放</string>
     <string name="player_shuffle_play">随机播放</string>
     <string name="player_play_all">全部播放</string>
     <string name="player_play_selected">播放所选</string>

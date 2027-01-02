@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
@@ -57,7 +58,8 @@ internal class AudioDownloadAttemptPreparation(
                 song.isServerSong() -> AudioDownloadSourceResolver.resolveServer(song)
                 song.isModSong() -> resolveModSong(
                     song, downloadAudioQuality.neteaseQuality,
-                    use = if (followsPlayback) ModQualityUse.Stream else ModQualityUse.Download, rejected = state.rejectedUrl
+                    use = if (followsPlayback) ModQualityUse.Stream else ModQualityUse.Download, rejected = state.rejectedUrl,
+                    chosen = downloadAudioQuality.modQualities[ModSongRef.from(song)?.modId]
                 )
                 isYouTubeMusic -> AudioDownloadSourceResolver.resolveYouTubeMusic(
                     song = song,

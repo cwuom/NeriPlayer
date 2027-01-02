@@ -13,6 +13,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 
 class LyricAlignmentStoreTest {
     @get:Rule
@@ -68,6 +70,28 @@ class LyricAlignmentStoreTest {
     }
 
     @Test
+    fun `results from the cache folder move to where the system does not clear them`() {
+        val cached = File(folder.root, "cache/alignments")
+        LyricAlignmentStore(cached).write("song", stored(lyricOffsetMs = 40L))
+        val kept = File(folder.root, "files/alignments")
+
+        assertEquals(40L, checkNotNull(LyricAlignmentStore(keptAlignments(kept, cached)).read("song")).lyricOffsetMs)
+        assertFalse(cached.exists())
+
+        LyricAlignmentStore(cached).write("other", stored())
+        assertNull("an older app version wrote it, newer results are not replaced", LyricAlignmentStore(keptAlignments(kept, cached)).read("other"))
+        assertEquals(40L, checkNotNull(LyricAlignmentStore(kept).read("song")).lyricOffsetMs)
+    }
+
+    @Test
+    fun `nothing is created before there is a result`() {
+        val kept = File(folder.root, "files/alignments")
+
+        assertEquals(kept, keptAlignments(kept, File(folder.root, "none")))
+        assertFalse(kept.exists())
+    }
+
+    @Test
     fun `a damaged file is ignored and removed`() {
         store.write("song", stored())
         val file = directory.listFiles()!!.single()
@@ -102,6 +126,28 @@ class LyricAlignmentStoreTest {
         assertNull(store.read("b"))
         assertNotNull(store.read("a"))
         assertNotNull(store.read("c"))
+    }
+
+    @Test
+    fun `it is known until when results were thrown away`() {
+        store.write("a", stored())
+        store.write("b", stored())
+        assertNull(store.evictedUntilDay())
+        val noon = { day: Long -> LocalDate.ofEpochDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        directory.listFiles()!!.forEach { it.setLastModified(noon(if (it.name.startsWith("a")) 10L else 20L)) }
+
+        store.write("c", stored())
+        assertEquals(10L, store.evictedUntilDay())
+        assertEquals("after a restart", 10L, LyricAlignmentStore(directory, limit = 2).evictedUntilDay())
+
+        store.write("d", stored())
+        assertEquals(20L, store.evictedUntilDay())
+        assertNotNull(store.read("c"))
+        assertEquals("the note itself takes no place", 2, directory.listFiles()!!.count { it.name != "evicted" })
+
+        store.clear()
+        assertNull(store.evictedUntilDay())
+        assertNull(LyricAlignmentStore(directory).evictedUntilDay())
     }
 
     @Test
@@ -143,6 +189,16 @@ class LyricAlignmentStoreTest {
         assertNull(LyricAlignmentStore(directory).read("song"))
         store.clear()
         assertNull(store.read("song"))
+    }
+
+    @Test
+    fun `the batch lasts until the results are cleared`() {
+        val batch = store.batch()
+        repeat(5) { store.write("song$it", stored()) }
+
+        assertEquals("trimming keeps it", batch, LyricAlignmentStore(directory, limit = 2).batch())
+        store.clear()
+        assertNotEquals(batch, store.batch())
     }
 
     @Test

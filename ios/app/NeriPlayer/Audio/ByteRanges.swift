@@ -29,6 +29,12 @@ nonisolated struct ByteRanges: Codable, Equatable, Sendable {
         spans.replaceSubrange(first..<after, with: [merged])
     }
 
+    mutating func remove(_ range: Range<Int64>) {
+        spans = spans.flatMap { span in
+            [Span(start: span.start, end: min(span.end, range.lowerBound)), Span(start: max(span.start, range.upperBound), end: span.end)].filter { $0.start < $0.end }
+        }
+    }
+
     /// 从 `offset` 起连续可读到哪里；没有数据时返回 `offset` 本身
     func contiguousEnd(from offset: Int64) -> Int64 {
         spans.first { $0.start <= offset && offset < $0.end }?.end ?? offset

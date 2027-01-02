@@ -13,7 +13,7 @@ All three know which playlist, album, artist or song the user is looking at.
 - [5. What the user sees](#5-what-the-user-sees)
 - [6. Limits](#6-limits)
 
-[quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/quick-notes.js) is a complete example. It keeps a line of text for songs, playlists, albums and artists and shows it when they are opened.
+[quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/quick-notes.js) is a complete example. It keeps a line of text for songs, playlists, albums and artists and shows it when they are opened.
 
 ## 1. Cards
 
@@ -47,7 +47,7 @@ neri.ui.card({ place: 'home', page: 'today', title: 'Played today' })
 
 `load` runs when the card is drawn and everything stops when it is out of sight. While it loads, when it fails and when it has nothing to show, a card takes no room and shows no spinner, so return an empty list when there is nothing to say. Keep `load` quick, or the user has already scrolled on.
 
-Blocks, buttons and `page.refresh()` work like on any other page.
+Blocks and buttons work like on any other page, and `load` receives the same `page`: `page.show()`, `page.refresh()` and `page.update()` all work in a card. When the page only serves the card, write `hidden: true` in `neri.ui.page` to keep it out of the details of the mod.
 
 ## 2. Buttons on detail pages and the player
 

@@ -57,6 +57,19 @@ class ManagedLibraryPreviewWriteTest {
     }
 
     @Test
+    fun `restoring download previews keeps the latest known subtitle across partial and stale writes`() = runTest {
+        val database = newDatabase()
+        val track = song("a")
+        store.replacePreviews(context, listOf(track), database, metadataRevision = 1L)
+        assertNull(requireNotNull(store.restore(context, database)).single().subtitle)
+
+        store.upsertPreview(context, track.copy(subtitle = "译名"), metadataRevision = 3L, database = database)
+        store.upsertPreview(context, track.copy(subtitle = "旧译名"), metadataRevision = 2L, database = database)
+        store.applyPreviewDelta(context, listOf(track), emptySet(), database, metadataRevision = 4L)
+        assertEquals("译名", requireNotNull(store.restore(context, database)).single().subtitle)
+    }
+
+    @Test
     fun `an unfinished song is marked for another check on both list paths`() = runTest {
         val songs = listOf(song("a"))
         val replaced = newDatabase().also { store.replacePreviews(context, songs, it, stateForSong = { "CORE_COMMITTED" }) }

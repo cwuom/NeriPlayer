@@ -23,6 +23,10 @@ package moe.ouom.neriplayer.ui.screen.download
  * Updated: 2026/3/23
  */
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import moe.ouom.neriplayer.core.download.resource.AutomaticDownloadSpace
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -60,7 +64,7 @@ import moe.ouom.neriplayer.core.download.presentation.downloadFailureReasonMessa
 import moe.ouom.neriplayer.core.download.presentation.formatDownloadTransferProgress
 import moe.ouom.neriplayer.core.download.presentation.isDownloadTaskCancellable
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
@@ -234,7 +238,6 @@ internal fun DownloadTaskItem(
     actionsEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val songName = remember(task.song) { task.song.displayName() }
     val songArtist = remember(task.song) { task.song.displayArtist() }
     val shape = neriRoundedShape(12.dp)
     val baseColor = MaterialTheme.colorScheme.surfaceVariant
@@ -262,7 +265,7 @@ internal fun DownloadTaskItem(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = songName,
+                        text = songTitleText(task.song),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -474,7 +477,7 @@ internal fun ExplicitResumeTaskItem(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = candidate.song.displayName(),
+                    text = songTitleText(candidate.song),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -605,7 +608,7 @@ private fun DownloadTaskProgressSection(task: DownloadTask) {
         return
     }
     Text(
-        text = task.failureMessage ?: stringResource(statusLabel),
+        text = task.failureMessage ?: heldAutomaticDownloadLabel(task) ?: stringResource(statusLabel),
         style = MaterialTheme.typography.bodySmall,
         color = downloadTaskStatusTint(task.status, MaterialTheme.colorScheme)
     )
@@ -614,6 +617,19 @@ private fun DownloadTaskProgressSection(task: DownloadTask) {
             DownloadTaskRetainedProgress(progress)
         }
     }
+}
+
+/** 自动下载因为空间不足停着时说明原因，否则看起来像一直排不到 */
+@Composable
+private fun heldAutomaticDownloadLabel(task: DownloadTask): String? {
+    val held by AutomaticDownloadSpace.heldSongKeys.collectAsState()
+    return heldAutomaticDownloadLabel(task, held)
+}
+
+@Composable
+internal fun heldAutomaticDownloadLabel(task: DownloadTask, held: Set<String>): String? {
+    if (task.status != DownloadStatus.QUEUED || task.song.stableKey() !in held) return null
+    return stringResource(CoreCommonR.string.download_automatic_paused_space, AutomaticDownloadSpace.MINIMUM_FREE_GB)
 }
 
 private fun Context.isOnMobileData(): Boolean {

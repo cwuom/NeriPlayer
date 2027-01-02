@@ -62,7 +62,7 @@ libusb 的一个等时传输（transfer）包含多个连续的包，对应内�
 
 ### 2.3 同步方式与显式反馈
 
-端点描述符的 `bmAttributes` 规定 DAC 与主机之间的时钟关系。自适应端点使自身时钟跟随接收到的数据，同步端点锁定于 USB 帧节拍，二者均只要求主机按标称速率发送。异步端点使用自身晶振，并经一个 IN 方向的反馈端点向主机报告每个间隔实际消耗的采样数。USB 2.0 规范 [4] 第 5.12.4.2 节规定了显式反馈的格式：全速设备以 10.14 定点数表示每 1 ms 帧的采样数，高速设备以 16.16 定点数表示每个 125 µs 微帧的采样数，其中“10.14”表示 10 个整数位与 14 个小数位。另有隐式反馈（implicit feedback），即设备以录音端点的数据量间接表示速率，本驱动不支持该方式。
+端点描述符的 `bmAttributes` 规定 DAC 与主机之间的时钟关系。自适应端点使自身时钟跟随接收到的数据，同步端点锁定于 USB 帧节拍，二者均只要求主机按标称速率发送。异步端点使用自身晶振，并经一个 IN 方向的反馈端点向主机报告每个间隔实际消耗的采样数。USB 2.0 规范 [4] 第 5.12.4.2 节规定了显式反馈的格式：全速设备以 10.14 定点数表示每 1 ms 帧的采样数，高速设备以 16.16 定点数表示每个 125 µs 微帧的采样数，其中“10.14”表示 10 个整数位与 14 个小数位。另有隐式反馈（implicit feedback），即设备以录音端点的数据量间接表示速率，本驱动支持 UAC2 设备以描述符标明的此种方式，见 4.7 节。
 
 ### 2.4 参考实现
 
@@ -195,13 +195,19 @@ Offset  Bytes                                            Meaning
 
 1. 存在用途为数据的等时 OUT 端点。
 2. 端点容量足够，即 $\lceil f_s / N \rceil \cdot b \le P_{max}$。其中 $f_s$ 为采样率， $b$ 为每帧字节数（声道数 × 子槽字节数）， $P_{max}$ 为按整帧向下对齐后的端点最大包长。
-3. 同步方式受支持。自适应与同步端点直接接受；异步端点必须能够建立显式反馈配置；依赖隐式反馈的端点一律拒绝。
+3. 同步方式受支持。自适应与同步端点直接接受；异步端点须能建立显式反馈配置，或能配对到隐式反馈的录音端点（仅 UAC2），没有任何反馈端点时按标称速率发送（见下文）；声明了隐式反馈却找不到可用录音端点的一律拒绝。
 
 间隔数由总线速度与 `bInterval` 决定，其中 `bInterval` 先被限制在 1 至 16 之间：
 
 $$N = \frac{N_0}{2^{bInterval-1}},\qquad N_0 = \begin{cases}8000 & \text{高速及以上}\cr 1000 & \text{全速、低速或未知}\end{cases}$$
 
-反馈端点须同时满足 IN 方向、等时传输与反馈用途三个条件。UAC1 的旧式描述符将用途字段留空，仅在数据端点的 `bSynchAddress` 中给出反馈端点地址，此种写法同样接受。匹配结果必须恰为一个，零个或多个均予拒绝，因为选错反馈端点将得到无意义的速率。此外，建立反馈配置需要确定的全速或高速；速度未知或为超高速（SuperSpeed）时，异步端点被拒绝，原因见 4.9 节。选择流程的伪代码如下。
+反馈端点须同时满足 IN 方向、等时传输与反馈用途三个条件。UAC1 的旧式描述符将用途字段留空，仅在数据端点的 `bSynchAddress` 中给出反馈端点地址，此种写法同样接受。匹配结果必须恰为一个，零个或多个均予拒绝，因为选错反馈端点将得到无意义的速率。此外，建立反馈配置需要确定的全速或高速；速度未知或为超高速（SuperSpeed）时，异步端点被拒绝，原因见 4.9 节。
+
+部分 DAC 将数据端点标为异步，却既不填写 `bSynchAddress`，同一备用设置中也没有任何等时 IN 端点，主机因而无从得知其实际速率。Linux snd-usb-audio 对此类设备不建立同步端点，直接按标称速率发送；本驱动采用相同做法，按 4.5 节的无反馈调度播放（[#1391](https://github.com/cwuom/NeriPlayer/issues/1391)）。若设备确以自身晶振计时，偏差将无法校正，长时间播放可能出现偶发的断续，这与系统输出的情形相同。若备用设置中存在用途不明的等时 IN 端点，则它可能是未标明的反馈端点，仍予拒绝。UAC2 设备先按下述规则查找隐式反馈，找不到时采用同样的做法。
+
+隐式反馈的录音端点位于另一个音频流接口。候选须同时满足：IN 方向、等时传输、用途字段标为隐式反馈（0x20）且不是自适应同步；格式为 Type I PCM；容量足以承载当前采样率；沿时钟图追溯后，与播放端点必然同速，即二者位于同一音频控制接口，路径在某一实体汇合，且汇合之前没有倍频器，也没有读不到引脚的选择器；播放间隔不超过 8 个总线单位（高速下为 1 ms）。时钟不同速时，录音帧数不可用作反馈。多个候选中取最大包长最小者，因为驱动只需计数，不必占用更多总线带宽。没有标明用途的录音端点即使共用时钟也不采用，snd-usb-audio 默认亦不采用。UAC1 没有时钟图，无法证明两个方向同速，因此仍拒绝隐式反馈。规则实现见 [`usb_implicit_feedback_source.cpp`](../../modules/native/src/main/cpp/usb/exclusive/usb_implicit_feedback_source.cpp)。
+
+选择流程的伪代码如下。
 
 ```text
 select_alternate(configuration descriptor, target format):
@@ -231,7 +237,7 @@ select_alternate(configuration descriptor, target format):
 
 UAC1 最高为 10540 分，UAC2 最低为 11000 分。因此只要存在可用的 UAC2 候选，其得分必然高于任何 UAC1 候选，“同分时选择 UAC2”的规则在现有分值下不会触发。从效果上看，自适应端点得分高于异步端点，使选择倾向于不依赖反馈运行时的路径。音质讨论中常认为带反馈的异步端点更优，该打分并未以此为依据。
 
-实现位于 [`usb_exclusive_device_selection.cpp`](../../modules/native/src/main/cpp/usb/exclusive/usb_exclusive_device_selection.cpp)。仓库中另有一个分值不同的 [`usb_uac2_candidate_model.cpp`](../../modules/native/src/main/cpp/usb/uac2/usb_uac2_candidate_model.cpp)，它仅编译进主机测试，不代表应用的实际行为。主机测试覆盖了描述符解析、反馈端点匹配与同步策略；上述生产选择函数依赖 libusb 的设备对象，未编译进主机测试，故打分规则没有直接测试。
+实现位于 [`usb_exclusive_device_selection.cpp`](../../modules/native/src/main/cpp/usb/exclusive/usb_exclusive_device_selection.cpp)。仓库中另有一个分值不同的 [`usb_uac2_candidate_model.cpp`](../../modules/native/src/main/cpp/usb/uac2/usb_uac2_candidate_model.cpp)，它仅编译进主机测试，不代表应用的实际行为。主机测试覆盖了描述符解析、显式与隐式反馈端点匹配及同步策略；上述生产选择函数依赖 libusb 的设备对象，未编译进主机测试，故打分规则没有直接测试。
 
 ### 4.2 UAC2 时钟图
 
@@ -285,7 +291,7 @@ negotiate_rate(target f):
 
 最坏情况下额外等待 35 ms，代码注释说明该等待用于时钟锁定。回读失败时仍继续播放，理由见 #988：部分设备没有可靠的回读，若一律拒绝，原本可用的 DAC 将无法使用独占模式；相应地，界面只能显示“未验证”。
 
-请求被拒后，Kotlin 层的 [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) 可改用其他速率重试，即从候选中移除被拒速率，并将 DAC 报告的速率排至首位。同一设备在 30 s 内仅允许重试一次，以免在两个均无法锁定的频率之间往复切换。
+请求被拒后，Kotlin 层的 [`UsbActivationClockRetry.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt) 可改用其他速率重试，即从候选中移除被拒速率，并将 DAC 报告的速率排至首位。同一设备在 30 s 内仅允许重试一次，以免在两个均无法锁定的频率之间往复切换。起播后由反馈测得的速率族不符（见 4.7 节）沿用同一机制。
 
 播放中切换曲目时，优先复用已打开的设备：先排空遗留传输，切回 0 号备用设置，重新协商，再启动新的流；仅当新格式需要不同的接口时才关闭并重新打开设备。重新激活会清除旧的协商结果，因为切换备用设置可能使 DAC 改变时钟。
 
@@ -483,13 +489,35 @@ ingest(sample x in Q32, sequence, timestamp):
 
 报告周期为 1 ms 时，12 ms 后误差降至 6% 以下。真实晶振的频率随温度缓慢变化，该响应速度绰绰有余，其主要作用在于起播时的快速收敛。[`usb_feedback_estimator_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_feedback_estimator_test.cpp) 断言 1000 ppm 的阶跃在 24 个样本内单调逼近且无过冲。
 
-±100,000 ppm 的硬范围存在一个缺口。48 kHz 相对 44.1 kHz 的偏差为 +88,435 ppm，反方向为 −81,250 ppm，二者均在范围之内（计算）。因此，若 DAC 实际停留于 48 kHz 而播放器认定为 44.1 kHz，估计器会接受该速率并锁定于 48 kHz 的节拍，播放速度与音高均偏高。能够拦截此情形的只有 4.3 节的回读；对于没有可靠回读的异步 DAC，不存在第二道检查。相差两倍的错误（例如 96 kHz 对 48 kHz）则会被格式修正当作移位处理。
+±100,000 ppm 的硬范围无法区分两个速率族。48 kHz 相对 44.1 kHz 的偏差为 +88,435 ppm，反方向为 −81,250 ppm，二者均在范围之内（计算）。若 DAC 实际停留于 48 kHz 而播放器认定为 44.1 kHz，估计器会接受该速率，播放速度与音高均偏高；DAC 没有可靠的回读时，4.3 节的检查也无法发现。因此，在首次锁定之前另有一道速率族检查，见下文。相差两倍的错误（例如 96 kHz 对 48 kHz）仍会被格式修正当作移位处理，显式反馈无法发现。
+
+#### 速率族检查
+
+真实晶振的误差不超过数百 ppm，故反馈值若恰好落在另一族的比例上，即说明 DAC 的时钟不是所请求的时钟。检查仅在捕获状态且估计稳定时进行，实现见 [`usb_feedback_rate_family.cpp`](../../modules/native/src/main/cpp/usb/feedback/usb_feedback_rate_family.cpp)。
+
+```text
+check_family(stable estimate R, nominal R0, requested rate f):
+  f is a multiple of 11025 -> other = 160/147
+  f is a multiple of 12000 -> other = 147/160
+  anything else            -> no check, lock as usual
+  |R / (R0 * other) - 1| <= 3,000 ppm
+      -> wait for the switch: restart the acquisition, keep sending silence
+  already waiting          -> keep waiting, unless R is within 3,000 ppm of R0
+  R is not within 3,000 ppm of R0, for the first time
+                           -> discard the samples and measure once more
+  otherwise                -> lock as usual
+
+while waiting, max(1 s, 16 T) after the first such estimate, with or without feedback:
+  fail feedback_rate_mismatch, report f * other
+```
+
+等待 1 s 是为了容许 DAC 延迟切换时钟：期间一旦测得所请求的速率，即照常锁定并开始播放。只有回到所请求的速率才算切换完成，途中短暂停留的其他速率不会锁定；反馈中断或抖动既不会提前结束等待，也不会延长期限。报告周期 $T$ 较长时期限取 16 个周期。等待期间只发送静音，用户不会听到变调的声音。判定失败后，由 4.3 节所述的重试机制以 DAC 的实际速率重新打开设备，音频随之重采样。速率偏离但不符合另一族比例时不作处理，因为部分 DAC 起播时会借助反馈值调整自身缓冲；但首次出现时会丢弃已有样本并重测一次（获取超时重新计时，仅此一次），因为若时钟恰在起播时切换，新旧样本的平均值也会落在两族之间。锁定前出现突变时同样丢弃旧样本，否则新速率会一直被视为异常值。[`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) 以合成反馈断言了停留于另一族、延迟切换、切换期间反馈中断或抖动、途经其他速率，以及普通偏离等情形。
 
 #### 状态机
 
 | 参数 | 值 | 说明 |
 |---|---|---|
-| 获取超时 | $\max(250\ \text{ms}, 64T)$ | $T$ 为标称反馈周期 |
+| 获取超时 | $\max(250\ \text{ms}, 64T)$ | $T$ 为标称反馈周期；等待 DAC 切换时钟期间不短于该等待的期限 |
 | 软丢失 | $\max(32\ \text{ms}, 8T)$ | 超过后进入保持（holdover） |
 | 硬保持 | $\max(500\ \text{ms}, 64T)$ | 从进入保持时起算 |
 | 重新锁定 | 连续 3 个稳定样本，误差不超过 1,000 ppm | 每个样本最多调整 2,000 ppm |
@@ -507,7 +535,8 @@ stateDiagram-v2
     state "失败（Failed）" as Failed
     [*] --> Acquiring: 流开始
     Acquiring --> Locked: 估计稳定
-    Acquiring --> Failed: 捕获超时
+    Acquiring --> Acquiring: 速率属于另一族
+    Acquiring --> Failed: 捕获超时或速率持续不符
     Locked --> Holdover: 软丢失
     Holdover --> Relocking: 有效样本
     Relocking --> Locked: 连续 3 次稳定且在容差内
@@ -562,13 +591,37 @@ next_packet(music available or not):
 
 只要一个传输中出现静音包，整个传输即全部填零，音乐数据保留在环形缓冲中，锁定后从头输出。锁定耗时因而表现为起播延迟，既不丢失开头，也不造成音高错误。启动时 16 个传输在首个反馈到达之前已全部填入静音，高速下即意味着至少 128 ms 的静音。[#502](https://github.com/cwuom/NeriPlayer/pull/502) 将每个传输从 1 ms 加大到 8 ms，在途时长从约 16 ms 增至约 128 ms，首次出声因此最多延后约 110 ms，其原因即在于此。
 
-静音包上限为 4096 加一个完整窗口的包数。高速 64×16 时为 5120 包，即 640 ms；全速 8×16 时为 4224 包，即约 4.2 s（计算）。周期为 1 ms 时，250 ms 的获取超时先于该上限触发，因此该上限仅作兜底。
+静音包上限按时间计算，等于最长的获取超时（含等待 DAC 切换时钟的期限）加 500 ms，再加一个完整窗口的包数。周期为 1 ms 时，高速 64×16 为 13,024 包，即约 1.63 s；全速 8×16 为 1,628 包，同为约 1.63 s（计算）。周期较长时上限随之增加，因此获取超时总是先于该上限触发，该上限仅作兜底。
 
 锁定后的包长由 Q32 相位累加器给出：
 
 $$\phi \leftarrow \phi + R,\quad n = \lfloor \phi/2^{32} \rfloor,\quad \phi \leftarrow \phi \bmod 2^{32}$$
 
 这与 4.5 节的整数余数属同一思路，区别在于速率可随时改变。更新 $R$ 时保留 $\phi$，因此更新点不会多发或少发一帧。 $R$ 的舍入误差不超过最低位的一半，在每秒 8000 个间隔下至少约需 12 天才累计 1 帧（计算）；由于反馈持续修正速率，该误差可以忽略。沿用前述算例， $R$ = 23677173760 时一秒发出 44102 帧，其中 6 帧的包有 4102 个，比标称值多 2 个。新速率所需包长超过端点容量时拒绝更新。
+
+#### 隐式反馈
+
+隐式反馈设备不报告速率，但录音与播放由同一晶振驱动，因此录音端点在一段时间内送出的帧数等于 DAC 在同一段时间内消耗的帧数。驱动在播放期间打开该录音接口，每次请求约 4 ms 的数据，以每包的实际长度除以每帧字节数得到帧数。驱动只读取包长，不读取、不保存录音内容；停止播放时录音接口恢复为不传输数据的备用设置 0。
+
+速率取最近至多 256 批的总帧数与总间隔数之比，累计满 64 ms 后才交给前述估计器与状态机，获取超时相应延长至 1 s，以容纳录音转换器启动期间的空包。与标称值相差超过 25% 再加 2 帧的批次视为无效。
+
+仅使用速率仍会漂移：每批帧数为整数，速率估计的误差虽小却持续累积。锁定之后，驱动另将每批的帧数差交给包调度器补足：
+
+$$c = N - R \cdot k$$
+
+式中 $N$ 为该批实际收到的帧数， $k$ 为长度已知的间隔数（换算为播放间隔）， $R$ 为处理该批之前的发包速率。 $c$ 累计满一帧时，调度器在一个包内多发或少发一帧，每包至多调整一帧。若该批使速率变化 $\Delta R$，则另加 $\Delta R \cdot D$，其中 $D$ 为已排入的播放包数减去已到达的录音间隔数：按旧速率排入的包由此得到修正，录音回调先到时 $D$ 为负。因此该差值既不取决于回调到达的时刻，也不取决于录音与播放回调的先后顺序。缺少这一项时，若每处理四批录音才补一次播放包，在不利情形下（全速，88.2 kHz，+354 ppm）40 分钟漂移 6.6 帧；加入后，所试的全部组合均保持在 2.3 帧以内（模拟）。丢失的包不计入 $N$ 与 $k$，其间按当前速率发送。整批失败时也是如此，但其时长仍计入 $D$。丢失的包究竟含多少帧无从得知，因此丢包会使水位随机起伏，起伏随丢包次数缓慢增大，但不会朝一个方向持续累积。
+
+[`usb_implicit_feedback_drift_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_implicit_feedback_drift_test.cpp) 模拟一台使用自身晶振的 DAC，并加入回调抖动与录音丢包，记录锁定后 DAC 缓冲水位的波动范围（仿真结果，不是实测）。
+
+| 场景 | 隐式反馈 | 按标称速率发送 |
+|---|---:|---:|
+| 全速，44.1 kHz，+100 ppm，10 分钟 | 2.08 帧 | 2,646.9 帧 |
+| 高速，48 kHz，+80 ppm，1% 录音丢包，40 秒 | 3.82 帧 | 153.6 帧 |
+| 高速，384 kHz，−500 ppm，5 秒 | 1.99 帧 | 960.0 帧 |
+
+第一个场景延长至 1 小时后，二者分别为 2.12 帧与 15,876.9 帧；若只使用速率而去掉上述差值修正，10 分钟内即偏移 50.1 帧。
+
+仿真假设录音与播放严格同速，不包含 DAC 固件的缓冲策略与手机 USB 控制器的行为。该功能尚未在实体 DAC 上验证。
 
 #### 测试覆盖
 
@@ -995,9 +1048,9 @@ otherwise there is no matching system output
 
 ## 9. 局限与对有效性的威胁
 
-功能方面，本驱动不支持隐式反馈、Type II/III 格式与 DSD，也不支持超高速总线或未知速度下的异步端点，遇到这些设备时回退至系统输出。时钟倍频比不参与计算，时钟选择器指向无信号的外部输入时不会自动切换。
+功能方面，本驱动不支持 UAC1 的隐式反馈、Type II/III 格式与 DSD，也不支持超高速总线或未知速度下依赖反馈的异步端点，遇到这些设备时回退至系统输出。设备标为异步却没有任何可用的反馈端点时，主机无从测量其时钟，偏差无法校正。时钟倍频比不参与计算，时钟选择器指向无信号的外部输入时不会自动切换。
 
-反馈估计器的硬范围为 ±100,000 ppm，而 48 kHz 与 44.1 kHz 之间的偏差（+88,435 ppm 与 −81,250 ppm）位于该范围之内，因此估计器无法区分这两个速率族。异步 DAC 没有可靠的采样率回读、又未按请求切换时钟时，声音将以错误的速度播放而程序不报错，只能从界面的“未验证”状态看出风险。
+速率族检查（见 4.7 节）依赖反馈。异步 DAC 没有反馈端点、没有可靠的采样率回读、又未按请求切换时钟时，声音仍将以错误的速度播放而程序不报错，只能从界面的“未验证”状态看出风险。显式反馈无法区分相差 2 的整数次幂的速率；该检查亦未经实体 DAC 验证。
 
 端点打分函数依赖 libusb 的设备对象，没有直接的测试。
 
@@ -1042,6 +1095,8 @@ tools_pub/usb-async-lab host-test \
 | 2026-12-15 | [#936](https://github.com/cwuom/NeriPlayer/pull/936) 至 [#940](https://github.com/cwuom/NeriPlayer/pull/940)、[#949](https://github.com/cwuom/NeriPlayer/pull/949)：系统路由关闭时的输出、声道平衡、速度推断、拆流 |
 | 2026-12-16 | [#954](https://github.com/cwuom/NeriPlayer/pull/954)、[#956](https://github.com/cwuom/NeriPlayer/pull/956)：审阅修正 |
 | 2026-12-18 | [#986](https://github.com/cwuom/NeriPlayer/pull/986)、[#988](https://github.com/cwuom/NeriPlayer/pull/988)、[#989](https://github.com/cwuom/NeriPlayer/pull/989)、[#1020](https://github.com/cwuom/NeriPlayer/pull/1020) 至 [#1023](https://github.com/cwuom/NeriPlayer/pull/1023)、[#1031](https://github.com/cwuom/NeriPlayer/pull/1031) |
+| 2027-01-01 | [#1394](https://github.com/cwuom/NeriPlayer/pull/1394)、[#1398](https://github.com/cwuom/NeriPlayer/pull/1398)：无反馈端点的异步 DAC 按标称速率播放、UAC2 隐式反馈 |
+| 2027-01-02 | [#1409](https://github.com/cwuom/NeriPlayer/pull/1409)：由反馈识别停留于另一采样率族的 DAC |
 
 [#698](https://github.com/cwuom/NeriPlayer/pull/698)（2026-11-21）调整的是系统 AudioTrack 的缓冲，不属于独占输出。
 

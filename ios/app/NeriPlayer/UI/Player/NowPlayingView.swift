@@ -18,16 +18,16 @@ private final class PlayerStage {
     var headerHeight = 58.0
 
     /// 模组要看的地方
-    func show(_ spot: ModPlayerSpot, cover: String?) {
+    func show(_ spot: ModPlayerSpot, song: Song?) {
         switch spot {
         case .lyrics: pane = .lyrics
         case .queue: pane = .queue
-        case .cover: zoom(cover)
+        case .cover: zoom(song)
         default: pane = .cover
         }
     }
 
-    func zoom(_ cover: String?) { if let cover { picture = PictureRequest(references: [cover]) } }
+    func zoom(_ song: Song?) { if let request = PictureRequest(coverOf: song) { picture = request } }
 }
 
 /// 播放页。竖屏在封面、歌词、队列之间切换；横屏和大屏左边封面右边歌词；
@@ -84,8 +84,7 @@ private struct PlayerEvents: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if app.settings.look.keepsPlayerAwake { UIApplication.shared.isIdleTimerDisabled = true } }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+            .keepsScreenAwake(app.settings.look.keepsPlayerAwake)
             .onChange(of: app.player.hasSong) { _, hasSong in if !hasSong { dismiss() } }
             .onChange(of: router.opensLyrics, initial: true) { _, opens in
                 guard opens else { return }
@@ -95,7 +94,7 @@ private struct PlayerEvents: ViewModifier {
             .onChange(of: router.playerSpot, initial: true) { _, spot in
                 guard let spot else { return }
                 router.playerSpot = nil
-                stage.show(spot, cover: app.player.song?.coverUrl)
+                stage.show(spot, song: app.player.song)
             }
             .persistentSystemOverlays(stage.pane == .lyrics ? .hidden : .automatic)
     }
@@ -333,7 +332,7 @@ private struct BigCover: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        FlyingCover(size: size, space: shared) { CoverPager(size: size, overhang: overhang) { stage.pane = .lyrics } zoom: { stage.zoom(app.player.song?.coverUrl) } }
+        FlyingCover(size: size, space: shared) { CoverPager(size: size, overhang: overhang) { stage.pane = .lyrics } zoom: { stage.zoom(app.player.song) } }
             // 暂停时缩小，播放时弹回来
             .scaleEffect(app.player.isPlaying ? 1 : 0.88)
             .shadow(color: .black.opacity(app.player.isPlaying ? 0.32 : 0.18), radius: app.player.isPlaying ? 26 : 12, y: app.player.isPlaying ? 14 : 6)
@@ -342,7 +341,7 @@ private struct BigCover: View {
             .accessibilityLabel("封面")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { stage.pane = .lyrics }
-            .accessibilityAction(named: "查看大图") { stage.zoom(app.player.song?.coverUrl) }
+            .accessibilityAction(named: "查看大图") { stage.zoom(app.player.song) }
     }
 }
 

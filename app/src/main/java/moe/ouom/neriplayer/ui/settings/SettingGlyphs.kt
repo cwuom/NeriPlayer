@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothDisabled
@@ -99,6 +100,7 @@ import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Source
 import androidx.compose.material.icons.rounded.SpaceDashboard
+import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Style
@@ -168,6 +170,8 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "haptic_feedback_enabled" -> g(Icons.Rounded.Vibration, Indigo)
     "local_library_auto_refresh_enabled" -> g(Icons.Rounded.LibraryMusic, Purple)
     "explore_search_history_enabled" -> g(Icons.Rounded.History, Blue)
+    "show_song_subtitles" -> g(Icons.Rounded.Subtitles, Teal)
+    "netease_podcast_enabled" -> g(Icons.Rounded.Podcasts, Purple)
     "usb_device_attach_handling_enabled" -> g(Icons.Rounded.Cable, Green)
     "ui_density_scale" -> g(Icons.Rounded.AspectRatio, Blue)
     "custom_font_path" -> g(Icons.Rounded.TextFields, Purple)
@@ -230,6 +234,8 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "karaoke_settings" -> g(Icons.Rounded.Mic, Pink)
     "track_chorus_enabled" -> g(Icons.Rounded.GraphicEq, Orange)
     "track_mood_enabled" -> g(Icons.Rounded.Mood, Pink)
+    "auto_prepare_songs_enabled" -> g(Icons.Rounded.BatteryChargingFull, Green)
+    "spatial_audio_enabled" -> g(Icons.Rounded.SpatialAudio, Purple)
     "track_insight_source" -> g(Icons.Rounded.Source, Teal)
     // home & startup
     "default_start_destination" -> g(Icons.Rounded.RocketLaunch, Blue)
@@ -311,6 +317,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "bypass_proxy" -> g(Icons.Rounded.VpnKeyOff, Graphite)
     "listening_mcp_mods" -> g(Icons.Rounded.Extension, Purple)
     "listening_mcp_usb_only" -> g(Icons.Rounded.Usb, Graphite)
+    "download_ask_audio_quality" -> g(Icons.Rounded.Tune, Purple)
     "download_follow_playback_audio_quality" -> g(Icons.Rounded.Link, Green)
     "auto_download_favorites_enabled" -> g(Icons.Rounded.Favorite, Red)
     "download_metadata_post_processing_enabled" -> g(Icons.Rounded.LocalOffer, Orange)

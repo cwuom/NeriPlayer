@@ -43,6 +43,21 @@ class LocalPlaylistRoomStoreIncrementalWriteTest {
     }
 
     @Test
+    fun `a subtitle alone changes the digest and survives an incremental write`() = runTest {
+        val track = song(11, "Illusionary Daytime")
+        val original = LocalPlaylist(id = 1, name = "Road", songs = mutableListOf(track), modifiedAt = 10)
+        val updated = original.copy(songs = mutableListOf(track.copy(subtitle = "幻昼")))
+        val before = listOf(original)
+        val after = listOf(updated)
+        val digest = LocalPlaylistRoomStore.sourceDigest(after)
+        assertTrue(LocalPlaylistRoomStore.sourceDigest(before) != digest)
+
+        store.replacePlaylists(before)
+        store.writeIncremental(before, after, sourceDigest = digest, now = 20)
+        assertEquals(after, store.readIfRoomPrimary())
+    }
+
+    @Test
     fun `incremental writes rewrite changed headers and members but keep identical track rows`() = runTest {
         val road = LocalPlaylist(id = 1, name = "Road", songs = mutableListOf(song(11, "A")), modifiedAt = 10)
         val gym = LocalPlaylist(id = 2, name = "Gym", songs = mutableListOf(song(12, "B")), modifiedAt = 10)

@@ -251,6 +251,26 @@ class HostSelectedItemSaversTest {
     }
 
     @Test
+    fun `recent podcast entries open the podcast detail`() {
+        val entry = UsageEntry(
+            id = 77L,
+            name = "Podcast",
+            picUrl = "podcast-cover",
+            trackCount = 9,
+            source = "neteasePodcast",
+            lastOpened = 100L,
+            openCount = 1
+        )
+
+        val expected = HomeSelectedItem.Podcast(
+            NeteasePodcastRadio(77L, "Podcast", "podcast-cover", programCount = 9)
+        )
+        assertEquals(expected, recentSelectedItem(entry))
+        assertEquals(expected, recentSelectedItem(entry.copy(source = "NETEASEPODCAST")))
+        assertNull(recentSelectedItem(entry.copy(id = 0L)))
+    }
+
+    @Test
     fun `recent bili entries default missing ids and unknown kinds`() {
         val entry = UsageEntry(
             id = 5L,

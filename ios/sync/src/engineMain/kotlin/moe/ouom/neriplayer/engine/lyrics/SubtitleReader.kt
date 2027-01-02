@@ -13,21 +13,29 @@ data class SubtitleTrack(val language: String, val name: String, val isAiGenerat
 
 /** 把哔哩哔哩的 CC 字幕当歌词用；选哪条轨道、怎么切行都和安卓一致 */
 class SubtitleReader(private val loadText: suspend (url: String) -> String?) {
-    class Result(val lines: List<LyricEntry>, val translation: List<LyricEntry>)
+    /**
+     * [isWhole] 为 false 是有的轨道没读到，再读一次可能不一样。一条字幕都没有时 [lines] 是空的。
+     * [rank] 是用了第几合适的那条，0 是最该用的；更大的是前面的没读到，拿后面的顶上来的
+     */
+    class Result(val lines: List<LyricEntry>, val translation: List<LyricEntry>, val isWhole: Boolean, val rank: Int = 0)
 
     /**
      * [subtitle] 是播放接口里 subtitle 那一段的原文。[language] 空着就是自动，中文优先；
      * [usesAi] 为 false 时只用人工做的，除非 [language] 点名要自动生成的
      */
-    suspend fun read(subtitle: String, language: String = "", usesAi: Boolean = true): Result? {
-        val tracks = parseBiliSubtitleTracks(JSONObject(subtitle))
-        for (track in biliSubtitleTrackCandidates(tracks, language, usesAi)) {
+    suspend fun read(subtitle: String, language: String = "", usesAi: Boolean = true): Result {
+        val list = JSONObject(subtitle)
+        val tracks = parseBiliSubtitleTracks(list)
+        val candidates = biliSubtitleTrackCandidates(tracks, language, usesAi)
+        for ((rank, track) in candidates.withIndex()) {
             val lines = cues(track.url)
             if (lines.isEmpty()) continue
-            val translation = selectBiliTranslatedSubtitleTrack(track, tracks, aiSubtitleAllowed = usesAi)
-            return Result(lines, translation?.let { cues(it.url) }.orEmpty())
+            val other = selectBiliTranslatedSubtitleTrack(track, tracks, aiSubtitleAllowed = usesAi)
+            val translation = other?.let { cues(it.url) }.orEmpty()
+            return Result(lines, translation, isWhole = rank == 0 && (other == null || translation.isNotEmpty()), rank)
         }
-        return null
+        // 平台有时给的清单缺一截，那时说不准到底有没有
+        return Result(emptyList(), emptyList(), isWhole = candidates.isEmpty() && list.optJSONArray("subtitles")?.length() == tracks.size)
     }
 
     fun tracks(subtitle: String): List<SubtitleTrack> =

@@ -75,6 +75,7 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.component.navigation.NeriBottomBar
 import moe.ouom.neriplayer.ui.component.navigation.resolveBottomBarSelectionAlpha
+import moe.ouom.neriplayer.ui.component.playback.LocalMiniPlayerSubtitle
 import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayer
 import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayerDefaults
 import moe.ouom.neriplayer.ui.component.playback.MiniPlayerTabletControls
@@ -118,7 +119,9 @@ internal data class AppBottomBarPresentation(
     val offlineMode: Boolean,
     val alwaysUseNewTabStyle: Boolean,
     val backgroundImageUri: String?,
-    val currentNavigationKey: () -> Any? = { currentDestination()?.route }
+    val currentNavigationKey: () -> Any? = { currentDestination()?.route },
+    /** 当前页面属于哪个标签，详情页自己的路由里没有 */
+    val ownerRoute: () -> String? = { null }
 ) {
     val hasCustomBackground: Boolean get() = backgroundImageUri != null
 }
@@ -456,6 +459,7 @@ private fun AppScaffoldBottomBar(
                 selectAlpha = selectAlpha,
                 items = bottomBar.items,
                 currentDestination = bottomBar.currentDestination(),
+                ownerRoute = bottomBar.ownerRoute(),
                 onItemSelected = { onMainTabSelected(it.route) }
             )
         }
@@ -681,38 +685,40 @@ private fun AppMiniPlayerOverlay(
             enter = enterTransition,
             exit = exitTransition
         ) {
-            NeriMiniPlayer(
-                title = presentation.title(resources),
-                artist = presentation.artist(),
-                coverUrl = presentation.coverUrl,
-                visualCoverUrl = presentation.visualCoverUrl,
-                coverIdentityKey = presentation.songVisualKey,
-                visualCoverIdentityKey = presentation.visualCoverSongKey,
-                hasCurrentSong = presentation.hasSong,
-                clearCover = presentation.song.hasKnownEmptyLocalCover(),
-                isPlaying = controls.playbackRequested,
-                playPauseEnabled = !controls.usbPreparing && lanControls.permissions.playPause,
-                skipEnabled = lanControls.permissions.seek,
-                modifier = Modifier.testTag("appMiniPlayer")
-                    .onGloballyPositioned { coordinates ->
-                        onBoundsChanged(coordinates.boundsInRoot())
-                    },
-                onPlayPause = { PlayerManager.togglePlayPause() },
-                onPrevious = { PlayerManager.previous() },
-                onNext = { PlayerManager.next() },
-                onExpand = onExpandNowPlaying,
-                enableBlur = presentation.enableBlur,
-                offlineMode = offlineMode,
-                isPlaybackWaiting = resolvePlaybackWaiting(
-                    playbackRequested = controls.playbackRequested,
-                    isPlaying = controls.playing,
-                    usbPlaybackPreparing = controls.usbPreparing,
-                    lanPreparing = lanControls.preparing
-                ),
-                immediatePlaybackWaiting = lanControls.preparing,
-                isAudioRouteMuted = controls.routeMuted,
-                tabletControls = tabletControls
-            )
+            CompositionLocalProvider(LocalMiniPlayerSubtitle provides presentation.song?.subtitle) {
+                NeriMiniPlayer(
+                    title = presentation.title(resources),
+                    artist = presentation.artist(),
+                    coverUrl = presentation.coverUrl,
+                    visualCoverUrl = presentation.visualCoverUrl,
+                    coverIdentityKey = presentation.songVisualKey,
+                    visualCoverIdentityKey = presentation.visualCoverSongKey,
+                    hasCurrentSong = presentation.hasSong,
+                    clearCover = presentation.song.hasKnownEmptyLocalCover(),
+                    isPlaying = controls.playbackRequested,
+                    playPauseEnabled = !controls.usbPreparing && lanControls.permissions.playPause,
+                    skipEnabled = lanControls.permissions.seek,
+                    modifier = Modifier.testTag("appMiniPlayer")
+                        .onGloballyPositioned { coordinates ->
+                            onBoundsChanged(coordinates.boundsInRoot())
+                        },
+                    onPlayPause = { PlayerManager.togglePlayPause() },
+                    onPrevious = { PlayerManager.previous() },
+                    onNext = { PlayerManager.next() },
+                    onExpand = onExpandNowPlaying,
+                    enableBlur = presentation.enableBlur,
+                    offlineMode = offlineMode,
+                    isPlaybackWaiting = resolvePlaybackWaiting(
+                        playbackRequested = controls.playbackRequested,
+                        isPlaying = controls.playing,
+                        usbPlaybackPreparing = controls.usbPreparing,
+                        lanPreparing = lanControls.preparing
+                    ),
+                    immediatePlaybackWaiting = lanControls.preparing,
+                    isAudioRouteMuted = controls.routeMuted,
+                    tabletControls = tabletControls
+                )
+            }
         }
     }
 }

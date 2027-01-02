@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
 import moe.ouom.neriplayer.data.local.playlist.SongDuplicateIndex
@@ -33,11 +34,26 @@ import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 internal const val PLAYLIST_NAME_LIMIT = 10
 
 /** 返回加了几首、删了几首；`beforeAdding` 在歌单写入之前拿到真正要加的歌，已经带上新的成员标识 */
-typealias ApplySyncedSongs = suspend (
-    songsToAdd: List<SongItem>,
-    songsToRemove: List<SongItem>,
-    beforeAdding: suspend (added: List<SongItem>) -> Unit
-) -> Pair<Int, Int>
+fun interface ApplySyncedSongs {
+    suspend operator fun invoke(
+        songsToAdd: List<SongItem>,
+        songsToRemove: List<SongItem>,
+        subtitlesByKey: Map<String, String>,
+        beforeAdding: suspend (added: List<SongItem>) -> Unit
+    ): Pair<Int, Int>
+
+    suspend operator fun invoke(
+        songsToAdd: List<SongItem>,
+        songsToRemove: List<SongItem>,
+        beforeAdding: suspend (added: List<SongItem>) -> Unit
+    ): Pair<Int, Int> = invoke(songsToAdd, songsToRemove, emptyMap(), beforeAdding)
+}
+
+internal fun SongItem.withMissingSubtitle(subtitlesByKey: Map<String, String>): SongItem {
+    if (!subtitle.isNullOrBlank()) return this
+    val incoming = subtitlesByKey[stableKey()] ?: return this
+    return copy(subtitle = incoming)
+}
 
 internal class LocalPlaylistOrdering(
     private val context: Context,
@@ -112,7 +128,7 @@ internal class LocalPlaylistOrdering(
 
                 val stampedSong = membership.stampSongsForPlaylistInsert(
                     songs = listOf(hydratedSong),
-                    addedAt = nextPlaylistSongAddedAt(favorites, now)
+                    addedAt = nextPlaylistSongAddedAt(favorites, now, count = 1)
                 ).first()
                 val syncMutation = membership.buildPlaylistSongDeletionRemoval(
                     favorites.id,
@@ -627,8 +643,8 @@ internal class LocalPlaylistOrdering(
             val current = state.playlists.value.firstOrNull {
                 it.id == playlistId && !SystemLocalPlaylists.isSystemPlaylist(it, context)
             }
-            block(current) { songsToAdd, songsToRemove, beforeAdding ->
-                applyReconcileSyncedSongsLocked(playlistId, songsToAdd, songsToRemove, beforeAdding)
+            block(current) { songsToAdd, songsToRemove, subtitles, beforeAdding ->
+                applyReconcileSyncedSongsLocked(playlistId, songsToAdd, songsToRemove, subtitles, beforeAdding)
             }
         }
     }
@@ -637,9 +653,10 @@ internal class LocalPlaylistOrdering(
         playlistId: Long,
         songsToAdd: List<SongItem>,
         songsToRemove: List<SongItem>,
+        subtitlesByKey: Map<String, String>,
         beforeAdding: suspend (added: List<SongItem>) -> Unit
     ): Pair<Int, Int> {
-        if (songsToAdd.isEmpty() && songsToRemove.isEmpty()) return 0 to 0
+        if (songsToAdd.isEmpty() && songsToRemove.isEmpty() && subtitlesByKey.isEmpty()) return 0 to 0
         val now = System.currentTimeMillis()
         val removeIdentities = songSet(songsToRemove)
         var added = emptyList<SongItem>()
@@ -659,20 +676,23 @@ internal class LocalPlaylistOrdering(
             } else {
                 playlist.songs.filterNot { it.identity() in removeIdentities }.toMutableList()
             }
+            if (subtitlesByKey.isNotEmpty()) {
+                remaining.replaceAll { it.withMissingSubtitle(subtitlesByKey) }
+            }
             val newCandidates = filterNewSongs(
                 existingSongs = remaining,
                 candidates = songsToAdd,
                 includeLocalMetadataFallback = false
             )
             if (removed.isEmpty() && newCandidates.isEmpty()) {
-                return@map playlist
+                return@map playlist.copy(songs = remaining)
             }
             val stampedAdds = if (newCandidates.isEmpty()) {
                 emptyList()
             } else {
                 membership.stampSongsForPlaylistInsert(
                     songs = newCandidates,
-                    addedAt = nextPlaylistSongAddedAt(playlist, now)
+                    addedAt = nextPlaylistSongAddedAt(playlist, now, newCandidates.size)
                 )
             }
             if (removed.isNotEmpty()) {
@@ -690,9 +710,10 @@ internal class LocalPlaylistOrdering(
             )
         }
         if (added.isNotEmpty()) beforeAdding(added)
-        if (added.isNotEmpty() || removedCount > 0) {
+        val membershipChanged = added.isNotEmpty() || removedCount > 0
+        if (membershipChanged || subtitlesByKey.isNotEmpty()) {
             val publish: suspend () -> Unit = {
-                publication.publishLocked(updated, syncMutation = syncMutation)
+                publication.publishLocked(updated, triggerSync = membershipChanged, syncMutation = syncMutation)
             }
             if (currentCoroutineContext()[LocalPlaylistHistoryHint] != null) {
                 publish()
@@ -828,7 +849,7 @@ internal class LocalPlaylistOrdering(
             } else {
                 val toAdd = membership.stampSongsForPlaylistInsert(
                     songs = newSongs,
-                    addedAt = nextPlaylistSongAddedAt(playlist, now),
+                    addedAt = nextPlaylistSongAddedAt(playlist, now, newSongs.size),
                     preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
                 )
                 addedSongs = toAdd
@@ -846,10 +867,17 @@ internal class LocalPlaylistOrdering(
         if (addedSongs.isNotEmpty() && !preserveScannedSourceAddedAt && hint?.fromSync != true &&
             (hint == null || hint.action == LocalPlaylistHistoryAction.ADD_SONGS)
         ) {
-            runCatching { NeteaseLinkRecords.get(context).record(playlistId, addedSongs) }
+            runCatching { NeteaseLinkRecords.get(context).record(playlistId, committedSongs(playlistId, addedSongs)) }
                 .logFailure("LocalPlaylistRepo") { "Could not queue the NetEase playlist addition" }
         }
         return addedSongs
+    }
+
+    /** 已下载的歌写进歌单时换成了在线的那首，要按写进去的样子登记，不然会当成本地文件跳过 */
+    private fun committedSongs(playlistId: Long, added: List<SongItem>): List<SongItem> {
+        val tokens = added.flatMapTo(HashSet()) { it.syncMembershipTokens.orEmpty() }
+        val songs = state.playlists.value.firstOrNull { it.id == playlistId }?.songs.orEmpty()
+        return songs.filter { song -> song.syncMembershipTokens.orEmpty().any(tokens::contains) }
     }
 
     private suspend fun addSongsToLocalFilesPlaylistWithResult(
@@ -890,7 +918,7 @@ internal class LocalPlaylistOrdering(
                     } else {
                         val toAdd = membership.stampSongsForPlaylistInsert(
                             songs = newSongs,
-                            addedAt = nextPlaylistSongAddedAt(playlist, now),
+                            addedAt = nextPlaylistSongAddedAt(playlist, now, newSongs.size),
                             preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
                         )
                         addedSongs = toAdd

@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">AMLL TTML sözlerini tercih eder; en iyi kelime zamanlaması</string>
     <string name="settings_keep_last_playback_progress">Kaldığı yeri hatırla</string>
     <string name="settings_keep_last_playback_progress_desc">Yeniden başlatınca kaldığınız yerden sürdürün</string>
-    <string name="settings_remember_long_form_playback_progress">Uzun video ilerlemesini hatırla</string>
-    <string name="settings_remember_long_form_playback_progress_desc">15 dakikadan uzun her şey için, diğer cihazlarınızda da</string>
+    <string name="settings_remember_long_form_playback_progress">Oynatma konumunu hatırla</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Her uzunluktaki podcast ve 15 dakikadan uzun diğer her şey için, diğer cihazlarınızda da</string>
     <string name="settings_keep_playback_mode_state">Çalma modunu koru</string>
     <string name="settings_keep_playback_mode_state_desc">Yineleme ve karıştırmayı yeniden başlatınca korur</string>
     <string name="settings_stop_on_bluetooth_disconnect">Bluetooth kesilince dur</string>
@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native motor kullanılamıyor</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Bu derleme özgün sistem çalma yolunu kullanır</string>
     <string name="settings_allow_mixed_playback">Aynı anda çalmaya izin ver</string>
-    <string name="settings_allow_mixed_playback_desc">Ses odağını almaz, diğer uygulamalar da çalabilir</string>
+    <string name="settings_allow_mixed_playback_desc">Diğer uygulamalar ses çalarken müzik devam eder</string>
     <string name="settings_preempt_audio_focus">Ses odağını al</string>
     <string name="settings_preempt_audio_focus_desc">Başka bir şey çalmıyorsa kulaklık düğmeleri NeriPlayer açılır açılmaz onu yönetir</string>
     <string name="settings_lyrics_cover_lyric_font_size">Kapak sayfası söz yazısı</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Önizleme: %1$s</string>
     <string name="settings_auto_download_favorites">Favorileri otomatik indir</string>
     <string name="settings_auto_download_favorites_desc">Yeni eklenen favorileri Wi-Fi üzerinden indirir</string>
+    <string name="download_automatic_paused_space">Duraklatıldı: %1$d GB\'tan az boş alan var. Kendi indirmelerin sürer.</string>
     <string name="settings_auto_download_favorites_existing_title">Mevcut şarkıları indir</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d favori şarkı henüz indirilmedi. Wi-Fi üzerinden o da indirilsin mi?</item>
@@ -350,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">İndirmelerle birlikte etiket, söz ve kapakları kaydeder</string>
     <string name="settings_standardized_lyric_embedding">Standart söz gömme</string>
     <string name="settings_standardized_lyric_embedding_desc">Diğer oynatıcıların okuyabildiği düz LRC sözleri gömer</string>
+    <string name="settings_download_ask_audio_quality">İndirmeden önce kaliteyi sor</string>
+    <string name="settings_download_ask_audio_quality_desc">Otomatik indirmeler mevcut kaliteyi korur</string>
+    <string name="download_quality_title">İndirme kalitesini seçin</string>
+    <string name="download_quality_confirm">İndir</string>
     <string name="settings_download_follow_playback_audio_quality">Çalma kalitesi ayarını izle</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Her platforma ayrı kalite seçmek için kapatın</string>
     <string name="settings_download_netease_audio_quality">NetEase indirme kalitesi</string>
@@ -430,4 +435,5 @@
     <string name="settings_build_uuid">Derleme UUID\'si</string>
     <string name="settings_version_debug_suffix">HATA AYIKLAMA MODU</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Kapatıldığında NetEase podcast\'lerini Ana Sayfa, Kitaplık ve Arama bölümlerinden gizler</string>
 </resources>

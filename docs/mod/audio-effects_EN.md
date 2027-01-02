@@ -37,7 +37,7 @@ apply()
 neri.settings.onChange(apply)
 ```
 
-Once installed, the song that is playing changes at once. Drag the slider in the settings and the sound follows smoothly, without clicks. For a complete example see [night-listening.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/night-listening.js). When you create a mod, **Sound effects** is one of the starting points.
+Once installed, the song that is playing changes at once. Drag the slider in the settings and the sound follows smoothly, without clicks. For a complete example see [night-listening.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/night-listening.js). When you create a mod, **Sound effects** is one of the starting points.
 
 ## 2. The four calls
 

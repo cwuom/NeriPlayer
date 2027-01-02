@@ -36,7 +36,8 @@ class SyncLegacyLyricCaptureBudgetTest {
         val second = first.copy(matchedLyric = "another version", matchedLyricSource = null)
         val third = SyncSong(id = 8, album = "cloud", originalRomanizedLyric = "only original romanized")
         val fourth = SyncSong(id = 9, album = "cloud", originalLyric = "recent original")
-        val expected = listOf(first, second, third, fourth)
+        // 本机文件的地址不跟着歌词走，别的字段都留着
+        val expected = listOf(first.copy(mediaUri = null), second.copy(mediaUri = null), third, fourth)
         val data = SyncData(lyricOverrides = listOf(first.copy(name = "discarded display name", lyricSyncRevision = 88)),
             playlists = listOf(SyncPlaylist(songs = listOf(first.copy(name = "duplicate display name"), second))),
             favoritePlaylists = listOf(SyncFavoritePlaylist(songs = listOf(third))),

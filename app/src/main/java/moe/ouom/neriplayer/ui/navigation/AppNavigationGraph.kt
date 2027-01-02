@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.ui.screen.debug.ListenTogetherDebugScreen
 import moe.ouom.neriplayer.ui.screen.debug.LogListScreen
 import moe.ouom.neriplayer.ui.screen.debug.NeteaseApiProbeScreen
 import moe.ouom.neriplayer.ui.screen.debug.SearchApiProbeScreen
+import moe.ouom.neriplayer.ui.screen.debug.SpatialAudioDebugScreen
 import moe.ouom.neriplayer.ui.screen.debug.UsbExclusiveDebugScreen
 import moe.ouom.neriplayer.ui.screen.debug.YouTubeApiProbeScreen
 import moe.ouom.neriplayer.ui.viewmodel.debug.LogViewerScreen
@@ -112,10 +113,30 @@ internal fun AppNavigationGraph(
     val builder: NavGraphBuilder.() -> Unit = remember(graphOwner) {
         { graphOwner.run { registerRoutes() } }
     }
+    val coherent = graphOwner.presentation.coherentFeedbackEnabled
+    val motion = LocalMainTabReturnMotion.current
     NavHost(
         navController = owner.navController,
         startDestination = owner.presentation.startDestination,
-        modifier = Modifier.fillMaxSize().zIndex(NAV_HOST_LAYER_Z_INDEX),
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(NAV_HOST_LAYER_Z_INDEX)
+            .then(motion?.hostModifier ?: Modifier),
+        // 预测返回有独立的默认缩放，必须和松手后使用同一套页面转场
+        predictivePopEnterTransition = {
+            when {
+                isMainTabRoute(targetState.destination.route) -> mainTabEnterTransition(coherent)
+                isDebugChildRoute(targetState.destination.route) -> debugNavigationEnterTransition(coherent)
+                else -> transparentDetailPopEnterTransition(coherent)
+            }
+        },
+        predictivePopExitTransition = {
+            when {
+                isMainTabRoute(initialState.destination.route) -> mainTabExitTransition(coherent)
+                isDebugChildRoute(initialState.destination.route) -> debugNavigationExitTransition(coherent)
+                else -> transparentDetailPopExitTransition(coherent)
+            }
+        },
         builder = builder
     )
 }
@@ -232,7 +253,7 @@ private fun NavGraphBuilder.registerSettingsTabRoutes(
         popExitTransition = {
             mainTabExitTransition(coherentFeedbackEnabled)
         }
-    ) {}
+    ) { BindMainTabReturnMotion() }
 
 }
 
@@ -319,7 +340,7 @@ private fun NavGraphBuilder.registerDebugTabRoutes(
         popExitTransition = {
             mainTabExitTransition(coherentFeedbackEnabled)
         }
-    ) {}
+    ) { BindMainTabReturnMotion() }
 
 }
 
@@ -328,179 +349,24 @@ private fun NavGraphBuilder.registerDebugToolRoutes(
     coherentFeedbackEnabled: Boolean,
     renderScene: @Composable AnimatedContentScope.(String?, @Composable () -> Unit) -> Unit
 ) {
-    composable(
-        route = Destinations.DebugListenTogether.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugListenTogether.route) {
-            ListenTogetherDebugScreen()
-        }
-    }
+    fun tool(destination: Destinations, page: @Composable () -> Unit) = composable(
+        route = destination.route,
+        enterTransition = { debugNavigationEnterTransition(coherentFeedbackEnabled) },
+        exitTransition = { debugNavigationExitTransition(coherentFeedbackEnabled) },
+        popEnterTransition = { debugNavigationEnterTransition(coherentFeedbackEnabled) },
+        popExitTransition = { debugNavigationExitTransition(coherentFeedbackEnabled) }
+    ) { renderScene(destination.route, page) }
+    val openLog: (String) -> Unit = { navController.navigate(Destinations.DebugLogViewer.createRoute(it)) }
 
-    composable(
-        route = Destinations.DebugUsbExclusive.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugUsbExclusive.route) {
-            UsbExclusiveDebugScreen()
-        }
-    }
-
-    composable(
-        route = Destinations.DebugYouTube.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugYouTube.route) {
-            YouTubeApiProbeScreen()
-        }
-    }
-
-    composable(
-        route = Destinations.DebugBili.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugBili.route) {
-            BiliApiProbeScreen()
-        }
-    }
-
-    composable(
-        route = Destinations.DebugNetease.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugNetease.route) {
-            NeteaseApiProbeScreen()
-        }
-    }
-
-    composable(
-        route = Destinations.DebugSearch.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugSearch.route) {
-            SearchApiProbeScreen()
-        }
-    }
-
-    composable(
-        route = Destinations.DebugLogsList.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugLogsList.route) {
-            LogListScreen(
-                onBack = { navController.popBackStack() },
-                onLogFileClick = { filePath ->
-                    navController.navigate(
-                        Destinations.DebugLogViewer.createRoute(filePath)
-                    )
-                }
-            )
-        }
-    }
-
-    composable(
-        route = Destinations.DebugCrashLogsList.route,
-        enterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        exitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        },
-        popEnterTransition = {
-            debugNavigationEnterTransition(coherentFeedbackEnabled)
-        },
-        popExitTransition = {
-            debugNavigationExitTransition(coherentFeedbackEnabled)
-        }
-    ) {
-        renderScene(Destinations.DebugCrashLogsList.route) {
-            CrashLogListScreen(
-                onBack = { navController.popBackStack() },
-                onLogFileClick = { filePath ->
-                    navController.navigate(
-                        Destinations.DebugLogViewer.createRoute(filePath)
-                    )
-                }
-            )
-        }
-    }
+    tool(Destinations.DebugListenTogether) { ListenTogetherDebugScreen() }
+    tool(Destinations.DebugUsbExclusive) { UsbExclusiveDebugScreen() }
+    tool(Destinations.DebugSpatialAudio) { SpatialAudioDebugScreen() }
+    tool(Destinations.DebugYouTube) { YouTubeApiProbeScreen() }
+    tool(Destinations.DebugBili) { BiliApiProbeScreen() }
+    tool(Destinations.DebugNetease) { NeteaseApiProbeScreen() }
+    tool(Destinations.DebugSearch) { SearchApiProbeScreen() }
+    tool(Destinations.DebugLogsList) { LogListScreen(onBack = { navController.popBackStack() }, onLogFileClick = openLog) }
+    tool(Destinations.DebugCrashLogsList) { CrashLogListScreen(onBack = { navController.popBackStack() }, onLogFileClick = openLog) }
 
     composable(
         route = Destinations.DebugLogViewer.route,

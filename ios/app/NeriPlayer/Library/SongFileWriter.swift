@@ -34,16 +34,21 @@ struct SongFileWriter {
     }
 
     /// 动手写之前再找一次。导入的歌还要核对内容，准备封面的工夫文件可能被换掉
-    private func writableFile(of song: Song) async throws -> Checked? {
+    private func writableFile(of song: Song, since stamp: String?) async throws -> Checked? {
         if song.isRemote { return await target(of: song).map { Checked($0.url) } }
-        return try await library.unchangedFile(for: song).map(Checked.init)
+        return try await library.unchangedFile(for: song, since: stamp).map(Checked.init)
     }
 
-    /// 空的歌名和歌手表示不用动文件里的。`refused` 表示这种格式写不了
-    func write(title: String?, artist: String?, cover: String?, of song: Song) async throws -> Outcome {
+    /// 打开编辑器时文件是什么样子。编辑的工夫同一个位置可能换成了另一首，保存时要对得上才写
+    func stamp(of song: Song) async -> String? {
+        try? await library.registeredFiles(for: [song])[song.key]?.stamp
+    }
+
+    /// 空的歌名和歌手表示不用动文件里的。`refused` 表示这种格式写不了，`stamp` 是打开编辑器时的
+    func write(title: String?, artist: String?, cover: String?, of song: Song, since stamp: String? = nil) async throws -> Outcome {
         var picture: Data?
         if let cover { picture = await ImagePipeline.shared.data(cover, pixels: 1080) }
-        guard let file = try await writableFile(of: song) else { return .refused }
+        guard let file = try await writableFile(of: song, since: stamp) else { return .refused }
         // 有的文件写着好几位歌手，读的时候只看得到第一位。没改的不写，免得把另外几位去掉
         let current = await LocalScanner.labels(at: file.url)
         var fields: [AudioTags.Field] = []
@@ -56,8 +61,8 @@ struct SongFileWriter {
     }
 
     /// `opened` 是打开编辑器时读到的，用来分清哪些是用户自己删掉的
-    func write(_ texts: LyricTexts, opened: LyricTexts?, as kind: Lyrics, of song: Song) async throws -> Bool {
-        guard let file = try await writableFile(of: song) else { return false }
+    func write(_ texts: LyricTexts, opened: LyricTexts?, as kind: Lyrics, of song: Song, since stamp: String? = nil) async throws -> Bool {
+        guard let file = try await writableFile(of: song, since: stamp) else { return false }
         let tags = try await core.files.lyricTags(texts: texts, opened: opened, isMp4: ["m4a", "mp4"].contains(file.url.pathExtension.lowercased()))
         switch kind {
         case .embedded:
@@ -71,7 +76,7 @@ struct SongFileWriter {
     private func write(_ fields: [AudioTags.Field], _ picture: Data?, _ song: Song, _ file: Checked) async throws -> Bool {
         guard let bytes = try await Self.tag(file, fields, picture) else { return false }
         if song.isRemote {
-            try await core.setDownloadSize(key: song.key, bytes: bytes)
+            try await core.setDownloadSize(song: song, bytes: bytes)
         } else {
             try await library.scan()
         }

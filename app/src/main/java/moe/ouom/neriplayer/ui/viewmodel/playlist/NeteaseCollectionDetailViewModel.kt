@@ -48,12 +48,14 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.platform.netease.api.client.mergeNeteaseSessionCookies
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
+import moe.ouom.neriplayer.platform.netease.mapping.withCachedNeteaseSubtitle
 import moe.ouom.neriplayer.platform.netease.NeteasePlaylistCacheRepository
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
+import moe.ouom.neriplayer.data.model.netease.cache.NETEASE_TRACK_CACHE_PREFIX
 import moe.ouom.neriplayer.platform.netease.neteaseRadarCacheContext
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
@@ -233,6 +235,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
             val parsed = withContext(Dispatchers.Default) {
                 parseNeteasePlaylistDetailResponse(raw, responseErrors)
             }
+            require(parsed.header.id == playlist.id) { "Unexpected NetEase playlist id" }
             if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
             val displayHeader = resolveNeteasePlaylistDisplayHeader(
                 playlist = playlist,
@@ -244,25 +247,20 @@ class NeteaseCollectionDetailViewModel internal constructor(
                     expectedRadarCacheContext = radarCacheContext
                 )
             )
-            if (
-                !forceRefresh &&
-                cached != null &&
-                isNeteasePlaylistCacheCompatible(
-                    cached = cached,
-                    requestedPlaylistId = playlist.id,
-                    expectedRadarCacheContext = radarCacheContext
-                ) &&
-                shouldReuseCachedPlaylist(cached, parsed)
-            ) {
+            val compatibleCache = cached?.takeIf {
+                isNeteasePlaylistCacheCompatible(it, playlist.id, radarCacheContext)
+            }
+            val reusable = if (forceRefresh) null else reusablePlaylist(compatibleCache, parsed)
+            if (reusable != null) {
                 if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
                 val reusableCache = if (isNeteaseRadarPlaylist(playlist.id)) {
-                    refreshNeteasePlaylistCachedHeader(cached, displayHeader)
+                    refreshNeteasePlaylistCachedHeader(reusable, displayHeader)
                 } else {
-                    cached
+                    reusable
                 }
                 val headerFallback = radarHeader ?: playlist
                 publishCachedPlaylist(reusableCache, headerFallback)
-                if (reusableCache != cached) {
+                if (reusableCache != compatibleCache) {
                     withContext(Dispatchers.IO) {
                         if (isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) {
                             playlistCacheRepo.saveIfNewer(reusableCache)
@@ -271,12 +269,12 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 }
                 NPLogger.d(
                     TAG_PD,
-                    "reuse NetEase playlist cache: playlistId=${playlist.id}, count=${cached.tracks.size}"
+                    "reuse NetEase playlist cache: playlistId=${playlist.id}, count=${reusableCache.tracks.size}"
                 )
                 return
             }
 
-            val tracks = resolvePlaylistTracks(parsed)
+            val (tracks, worthSaving) = resolvePlaylistTracks(parsed, compatibleCache)
             NPLogger.d(TAG_PD, "NetEase playlist loaded: playlistId=${playlist.id}, tracks=${tracks.size}/${parsed.trackIds.size}")
             if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
             visibleRadarCacheContext = radarCacheContext.takeIf {
@@ -295,7 +293,9 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 if (client.hasLogin()) {
                     persistNeteaseSessionCookies(radarCacheContext)
                 }
-                if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) {
+                if (!worthSaving || losesSavedSongs(parsed, tracks) ||
+                    !isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)
+                ) {
                     return@withContext
                 }
                 playlistCacheRepo.saveIfNewer(
@@ -405,6 +405,9 @@ class NeteaseCollectionDetailViewModel internal constructor(
                     requestedPlaylistId = playlistId,
                     expectedRadarCacheContext = radarCacheContext
                 )
+            }?.let { cached ->
+                // 旧版本可能把同一首歌存了两次，列表里同一首只能有一行
+                cached.copy(tracks = cached.tracks.distinctBy { it.id })
             }
         }
     }
@@ -463,32 +466,53 @@ class NeteaseCollectionDetailViewModel internal constructor(
         }
     }
 
-    private fun shouldReuseCachedPlaylist(
-        cached: CachedNeteasePlaylistDetail,
+    private suspend fun reusablePlaylist(
+        cached: CachedNeteasePlaylistDetail?,
         parsed: ParsedNeteaseCollectionDetail
-    ): Boolean {
-        return shouldReuseNeteasePlaylistCache(
+    ): CachedNeteasePlaylistDetail? = withContext(Dispatchers.Default) {
+        if (cached == null || !parsed.completeTrackList) return@withContext null
+        val matches = shouldReuseNeteasePlaylistCache(
             cached = cached,
             expectedTrackCount = parsed.expectedTrackCount(),
             recentTrackSignature = parsed.recentTrackSignature(),
             requireHeaderTrackCountMatch = !isNeteaseRadarPlaylist(parsed.header.id)
         )
+        if (!matches || parsed.displayTrackIds() != cached.tracks.map { it.id }) return@withContext null
+        cached.withFreshSubtitles(parsed.tracks)
     }
 
-    private suspend fun resolvePlaylistTracks(parsed: ParsedNeteaseCollectionDetail): List<SongItem> {
-        return if (
-            parsed.trackIds.isNotEmpty() &&
-            parsed.trackIds.size > parsed.tracks.size
-        ) {
-            fetchFullPlaylistTracks(parsed.trackIds, parsed.tracks)
-        } else {
-            parsed.tracks
+    private data class PlaylistTracks(val songs: List<SongItem>, val worthSaving: Boolean)
+
+    private suspend fun resolvePlaylistTracks(
+        parsed: ParsedNeteaseCollectionDetail,
+        cached: CachedNeteasePlaylistDetail?
+    ): PlaylistTracks = withContext(Dispatchers.Default) {
+        val ids = parsed.displayTrackIds()
+        if (ids.isEmpty() && !parsed.completeTrackList) {
+            return@withContext PlaylistTracks(cached?.tracks.orEmpty().map { it.toSongItem() }, worthSaving = false)
         }
+        val fresh = fetchFullPlaylistTracks(ids, parsed.tracks)
+        val fallback = cached?.tracks.orEmpty().associateBy { it.id }
+        val received = fresh.associate { it.id to it.withCachedNeteaseSubtitle(fallback[it.id]?.subtitle) }
+        // 接口成功也可能缺歌，有的歌单永远缺几首，所以用缓存补上仍在歌单里的，补完照样存下来
+        val songs = ids.mapNotNull { received[it] ?: fallback[it]?.toSongItem() }
+        PlaylistTracks(songs, worthSaving = songs.isNotEmpty() || ids.isEmpty())
+    }
+
+    /**
+     * 曲目编号本身不全时，少掉的歌不一定是被删了，不能拿它盖掉更全的缓存。
+     * 请求期间自动同步可能刚存了新的一份，所以存之前再读一次
+     */
+    private suspend fun losesSavedSongs(parsed: ParsedNeteaseCollectionDetail, songs: List<SongItem>): Boolean {
+        if (parsed.completeTrackList) return false
+        val kept = songs.mapTo(HashSet()) { it.id }
+        return readCompatiblePlaylistCache(parsed.header.id)?.tracks.orEmpty().any { it.id !in kept }
     }
 
     private fun ParsedNeteaseCollectionDetail.recentTrackSignature(): String {
         val ids = trackIds.ifEmpty { tracks.map { it.id } }
         return buildString {
+            append(NETEASE_TRACK_CACHE_PREFIX)
             append(expectedTrackCount())
             append('#')
             ids.take(NETEASE_PLAYLIST_SIGNATURE_TRACK_LIMIT).forEachIndexed { index, id ->
@@ -532,6 +556,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
         return CachedNeteasePlaylistTrack(
             id = id,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId,
@@ -549,6 +574,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
         return SongItem(
             id = id,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId,

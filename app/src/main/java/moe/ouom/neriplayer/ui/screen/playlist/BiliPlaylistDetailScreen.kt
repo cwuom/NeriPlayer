@@ -50,6 +50,10 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberPlaylistSongSearch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberLocatedLyric
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.playlistLyricStatus
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.ScrollToLocatedLyric
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.*
@@ -102,9 +106,13 @@ import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylistOf
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberBiliJumpTarget
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
@@ -144,7 +152,8 @@ fun BiliPlaylistDetailScreen(
     val loaded by vm.uiState.collectAsState()
     val shownPlaylist = ShownPlaylist("bilibili", "${playlist.kind.name.lowercase()}-${playlist.mediaId}", playlist.title)
     // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
-    val ui = loaded.copy(videos = rememberModPlaylistOf(shownPlaylist, loaded.videos) { it.toSongItem() })
+    val arranged = rememberArrangedPlaylistOf(shownPlaylist, loaded.videos) { it.toSongItem() }
+    val ui = loaded.copy(videos = arranged.items)
     val pageOwner = remember(playlist.mediaId, playlist.kind) { Any() }
     LaunchedEffect(vm, pageOwner) { vm.start(playlist, owner = pageOwner, offlineMode = offlineMode) }
     SideEffect { vm.updateOfflineMode(pageOwner, offlineMode) }
@@ -204,6 +213,8 @@ fun BiliPlaylistDetailScreen(
     val allLocalPlaylists by repo.playlists.collectAsState(initial = emptyList())
     val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
     val savedSongInfo by AppContainer.onlineSongInfo.changes.collectAsState()
+    val allSongItems = remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }
+    val lastPlayed = rememberLastPlayedSong(allSongItems, rowKey = SongItem::biliVideoNumberOrNull)
     val playlistSource = "bili"
     val playlistId = ui.header?.mediaId ?: playlist.mediaId
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
@@ -279,15 +290,18 @@ fun BiliPlaylistDetailScreen(
         selectedParts = emptySet()
     }
 
-    val displayedVideos = rememberPlaylistSearchResults(
-        query = searchQuery,
-        items = ui.videos,
+    val located = rememberLocatedLyric("bili", playlist.mediaId)
+    val songSearch = rememberPlaylistSongSearch(
+        searchQuery, ui.videos, showSearch, offlineMode, located,
+        complete = !ui.loading && !ui.hasMore, songOf = { it.toSongItem() },
         tokens = { video ->
             val saved = video.toSongItem()
             listOf(video.title, video.uploader, video.bvid, video.id.toString(), saved.customName, saved.customArtist)
         },
-        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery), extra = savedSongInfo
+        extra = savedSongInfo
     )
+    val displayedVideos = songSearch.items
+    ScrollToLocatedLyric(located, displayedVideos, listState, { it.toSongItem() }) { resolvePlaylistSongItemIndex(it) }
 
     fun selectedPartSongs(): List<SongItem> = partsInfo?.let { info ->
         val cover = displayedVideos.find { it.bvid == info.bvid }?.coverUrl.orEmpty()
@@ -480,6 +494,12 @@ fun BiliPlaylistDetailScreen(
                         if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
 
+                    AutoScrollToLastPlayedOnce(
+                        listState, rememberBiliJumpTarget(allSongItems, ui.videos.firstOrNull()?.uploader, lastPlayed, ui.hasMore), allSongItems,
+                        itemsBefore = 2, scrollKey = playlist.mediaId,
+                        searching = searchQuery.isNotBlank(), locating = located != null, refreshing = ui.loading || !arranged.settled
+                    )
+
                     PlaylistModernVisualColorsProvider(
                         coverUrl = displayHeaderCoverUrl,
                         offlineMode = offlineMode
@@ -660,10 +680,13 @@ fun BiliPlaylistDetailScreen(
                                             onPlayNext = { PlayerManager.addToQueueNext(songItem) },
                                             onAddToQueueEnd = { PlayerManager.addToQueueEnd(songItem) },
                                             snackbarHostState = snackbarHostState,
-                                            offlineMode = offlineMode
+                                            offlineMode = offlineMode,
+                                            hint = lastPlayed?.hintFor(songItem.stableKey()),
+                                            lyric = songSearch.lyricOf(songItem)
                                         )
                                     }
                                 }
+                                playlistLyricStatus(songSearch, displayHeaderCoverUrl, offlineMode)
                                 if (
                                     (playlist.kind == BiliPlaylistKind.COLLECTION ||
                                         playlist.kind == BiliPlaylistKind.SERIES) &&

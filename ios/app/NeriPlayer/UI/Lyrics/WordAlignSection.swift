@@ -30,7 +30,7 @@ struct WordAlignSection: View {
             if settings.lyrics.alignsWords {
                 Toggle(isOn: $settings.lyrics.alwaysCalibrates) {
                     Text("始终校准逐字歌词")
-                    Text("自带逐字时间的歌词也听一遍再校准。整体偏了就只挪偏移，前后偏得不一样才重新对每个字")
+                    Text("自带逐字时间的歌词也校准")
                 }
                 .onChange(of: settings.lyrics.alwaysCalibrates) { aligner.calibrationChanged() }
             }
@@ -42,25 +42,26 @@ struct WordAlignSection: View {
                     } message: { Text("已经对好的歌词会一起清掉。") }
             }
         } header: { if !showsProgress { Text("逐字对齐") } } footer: {
-            if !showsProgress { Text("全程在本机听，不出声也不上传。支持中文、粤语、英文和日文。模型按 CC BY-NC-SA 4.0 提供，只能用于非商业用途。") }
+            if !showsProgress { Text("在本机运行，不上传。支持中文、粤语、英文和日文。模型采用 CC BY-NC-SA 4.0，仅限非商业用途。") }
         }
     }
 
     private var note: LocalizedStringKey {
         let aligner = app.aligner
-        guard aligner.isOn else { return "播放时在本机听歌，给没有逐字时间的歌词补上" }
+        guard aligner.isOn else { return "给整行歌词补上逐字时间" }
         guard aligner.installer.isInstalled else { return "第一次要先下载模型" }
         guard showsProgress else { return ready }
         return switch aligner.phase {
         case .idle: ready
         case .waiting: "等歌曲加载好后开始"
         case .loading: "正在加载歌曲"
-        case .listening(let part): "正在听这首歌 \(Int(part * 100))%"
+        case .resting: "低电量模式或机身发热，好了再听"
+        case .listening(let part): "分析中 \(Int(part * 100))%"
         case .done(let lines, let total, .added): "\(total) 行里有 \(lines) 行已对上"
         case .done(let lines, let total, .replaced): "已按歌声校准，\(total) 行里换了 \(lines) 行"
         case .done(_, _, .shifted): "已把偏移挪到和歌声同步，每个字的时间没有换"
         case .skipped(.noLyrics): "这首歌没有歌词"
-        case .skipped(.hasWords): "这份歌词自带逐字时间"
+        case .skipped(.hasWords): "歌词自带逐字时间"
         case .skipped(.language): "只支持中文、英文和日文歌词"
         case .skipped(.mismatch): "歌词和这首歌对不上，保持原样"
         case .skipped(.audio): "这首歌的音频读取失败，保持原样"
@@ -68,7 +69,7 @@ struct WordAlignSection: View {
     }
 
     private var ready: LocalizedStringKey {
-        app.settings.lyrics.alwaysCalibrates ? "播放歌曲时自动校准" : "播放没有逐字时间的歌时自动处理"
+        app.settings.lyrics.alwaysCalibrates ? "播放时自动校准" : "播放时自动处理"
     }
 }
 
@@ -104,7 +105,7 @@ struct CalibrateRow: View {
         guard app.aligner.installer.isInstalled else { return "要先下载听歌用的模型" }
         return switch app.aligner.sync {
         case .idle: "听一遍这首歌，让歌词和歌声同步"
-        case .listening(let part): "正在听这首歌 \(Int(part * 100))%"
+        case .listening(let part): "分析中 \(Int(part * 100))%"
         case .synced: "已和歌声同步"
         case .uneven: "前后错开得不一样，一个偏移对不齐。可以用逐字对齐"
         case .mismatch: "歌词和这首歌对不上，没有改动"

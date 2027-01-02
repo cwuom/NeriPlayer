@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Prévia do widget</string>
     <string name="player_notification_preparing">Preparando a reprodução</string>
     <string name="player_continue">Continuar</string>
+    <string name="player_resumed_at">Retomado em %1$s</string>
+    <string name="player_restart">Do início</string>
     <string name="player_loud_volume_warning_title">Volume talvez alto demais</string>
     <string name="player_loud_volume_warning_message_observed">%1$s está com %2$d%% de volume. Pico: %3$.1f dBFS. Seu limite é %4$d dBFS (%5$s). Continuar?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s está com %2$d%% de volume e pode chegar a %3$.1f dBFS. Seu limite é %4$d dBFS (%5$s). Continuar?</string>
@@ -44,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">Risco muito alto</string>
     <string name="player_usb_exclusive_blocked_hint">Verifique o dispositivo e tente de novo, ou desative o USB exclusivo para usar a saída do sistema.</string>
     <string name="player_usb_exclusive_turn_off_and_play">Desativar e continuar</string>
+    <string name="player_mixed_playback_notice_title">Outro app também está tocando</string>
+    <string name="player_mixed_playback_notice_message">Desative a reprodução simultânea para ouvir só a sua música.</string>
+    <string name="player_mixed_playback_turn_off">Desativar</string>
     <string name="player_shuffle_play">Aleatório</string>
     <string name="player_play_all">Tocar tudo</string>
     <string name="player_play_selected">Tocar seleção</string>

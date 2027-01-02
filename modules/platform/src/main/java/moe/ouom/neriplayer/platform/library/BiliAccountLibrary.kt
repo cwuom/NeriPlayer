@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliVideoIdCodec
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidOrNull
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
 import moe.ouom.neriplayer.platform.playlistimport.match.scoreImportBiliVideo
 import moe.ouom.neriplayer.platform.playlistimport.match.toImportSongItem
@@ -77,8 +78,9 @@ class BiliAccountLibrary(private val client: BiliClient, private val pauseMs: Lo
         request()
     }
 
-    /** 模组给的编号可能是 BV 号 */
+    /** 模组给的编号可能是 BV 号；旧版存的数字里混着分 P 序号，歌曲自己记着 BV 号时以它为准 */
     private fun videoId(song: SongItem): Long {
+        song.biliBvidOrNull()?.let(BiliVideoIdCodec::bvidToAid)?.takeIf { it > 0L }?.let { return it }
         val id = song.audioId ?: song.id.toString()
         return (id.toLongOrNull() ?: BiliVideoIdCodec.bvidToAid(id)).takeIf { it > 0L }
             ?: throw IOException("${song.name} is not a video from $PLATFORM")

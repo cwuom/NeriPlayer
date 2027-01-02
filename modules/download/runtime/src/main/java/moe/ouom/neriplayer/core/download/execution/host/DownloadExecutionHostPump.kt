@@ -19,8 +19,11 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.execution.host.isolation.executePumpCandidateIsolated
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionPumpCursor
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionPumpPage
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.scheduling.deadline.DownloadRetryDeadlineWakeCoordinator
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
+import moe.ouom.neriplayer.core.download.execution.worker.DownloadStorageRecoveryWorker
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.core.download.execution.worker.InProcessTransfers
 import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
@@ -29,6 +32,7 @@ import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePha
 import moe.ouom.neriplayer.core.download.observability.DownloadPumpSelectionMetrics
 import moe.ouom.neriplayer.core.download.observability.DownloadPumpSelectionTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadStartupTrace
+import moe.ouom.neriplayer.core.download.resource.AutomaticDownloadSpace
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
@@ -99,7 +103,7 @@ internal class DownloadExecutionPumpSelection(
                     limit = pumpQueryLimit
                 )
                 roomQueryNs += (System.nanoTime() - queryStartedNs).coerceAtLeast(0L)
-                if (page.waitsForWifi) WifiBoundDownloadWakeWorker.scheduleAll(context)
+                wakeSkippedAutomaticLater(context, page)
                 pagesRead++
                 rowsRead += page.requests.size
                 pendingRequests.addAll(page.requests)
@@ -174,6 +178,18 @@ internal class DownloadExecutionPumpSelection(
                     )
                 }
         )
+    }
+
+    private suspend fun wakeSkippedAutomaticLater(context: Context, page: DownloadExecutionPumpPage) {
+        if (page.waitsForWifi) WifiBoundDownloadWakeWorker.scheduleAll(context)
+        if (page.waitsForSpace) {
+            AutomaticDownloadSpace.hold(DownloadExecutionRoomStore.listQueuedAutomaticSongKeys(context))
+            DownloadStorageRecoveryWorker.schedule(context)
+        } else if (AutomaticDownloadSpace.heldSongKeys.value.isNotEmpty()) {
+            // 停着的歌可能已经由用户改成手动下载，或者空间又够了
+            val stillHeld = if (AutomaticDownloadSpace.isShort()) DownloadExecutionRoomStore.listQueuedAutomaticSongKeys(context) else emptySet()
+            AutomaticDownloadSpace.hold(stillHeld)
+        }
     }
 
     private class CandidateObservations {

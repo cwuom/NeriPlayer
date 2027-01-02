@@ -9,11 +9,12 @@ import moe.ouom.neriplayer.data.ltw.ListenTogetherSessionManager
 import moe.ouom.neriplayer.data.ltw.mapping.ListenTogetherSongMapper
 import moe.ouom.neriplayer.data.ltw.platform.ListenTogetherPlatformHost
 import moe.ouom.neriplayer.data.ltw.playback.ListenTogetherPlaybackHost
-import okhttp3.OkHttpClient
+import moe.ouom.neriplayer.engine.network.TrafficCount
+import moe.ouom.neriplayer.engine.network.TrafficSource
 
 /** 装好安卓那一整套一起听；网络客户端是这个模块自己的事，不让外面看见 */
 class TogetherSessions {
-    private val http = OkHttpClient()
+    private val http = TrafficCount.client(TrafficSource.ROOMS).build()
     private val api = ListenTogetherApi(http)
 
     fun open(

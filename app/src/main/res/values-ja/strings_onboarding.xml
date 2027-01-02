@@ -242,4 +242,9 @@
     <string name="onboarding_ai_hint">ダウンロードはバックグラウンドで続きます。「設定 → AI機能」で管理できます。</string>
     <string name="onboarding_ai_downloading_title">ダウンロード中です</string>
     <string name="onboarding_ai_downloading_desc">バックグラウンドで続きます</string>
+    <string name="onboarding_prepare_title">曲を先に準備</string>
+    <string name="onboarding_prepare_desc">先にダウンロードと計算を済ませ、待たずに再生できます</string>
+    <string name="onboarding_prepare_space_ample">空き容量 %1$s。オンがおすすめです</string>
+    <string name="onboarding_prepare_space_low">空き容量 %1$s。%2$d GB 未満では自動ダウンロードしません</string>
+    <string name="onboarding_prepare_auto_desc">充電中に Wi-Fi で、曲の雰囲気、単語ごとの歌詞、空間オーディオのうちオンのものを先に計算します。容量はほとんど使いません</string>
 </resources>

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 
 /** 电视上最小也要 14sp，正文 16sp 起 */
 internal object BigText {
@@ -84,9 +85,10 @@ internal fun BigLine(
     modifier: Modifier = Modifier,
     scrolling: Boolean = false,
     alpha: Float = 1f,
-    textAlign: TextAlign? = null
+    textAlign: TextAlign? = null,
+    songSubtitle: String? = null
 ) = Text(
-    text = text,
+    text = songTitleText(text, songSubtitle, LocalContentColor.current.copy(alpha = alpha)),
     style = style,
     color = LocalContentColor.current.copy(alpha = alpha),
     maxLines = 1,

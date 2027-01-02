@@ -68,7 +68,8 @@ class PlayerPreferencesOwnerTest {
                 usbExclusivePreferences = UsbExclusivePreferences(),
                 usbExclusiveFloatingKeepAliveEnabled = false,
                 allowMixedPlaybackEnabled = false,
-                compatiblePlaybackEnabled = false
+                compatiblePlaybackEnabled = false,
+                spatialAudioEnabled = false
             ),
             owner.output
         )

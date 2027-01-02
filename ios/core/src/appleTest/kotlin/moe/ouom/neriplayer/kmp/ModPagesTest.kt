@@ -58,6 +58,7 @@ internal class ModPagesTest : ModPlayerCase() {
 
             session.setSwitch("quiet", true)
             until("the switch reached the script") { "quiet true" in said(id) }
+            until("the page shows the switch on") { part<ModPart.Toggle>("quiet").isOn }
             assertTrue(part<ModPart.Toggle>("quiet").isOn)
 
             session.setNumber("size", 33.4)
@@ -224,6 +225,7 @@ internal class ModPagesTest : ModPlayerCase() {
               },
             })
             neri.ui.page({ id: 'detail', title: '细节', load: ({ row }) => ['第 ' + row + ' 行的细节'] })
+            neri.ui.page({ id: 'inner', title: '只给卡片用', hidden: true, load: () => [] })
             neri.ui.button({ id: 'main', place: 'library.top', title: '统计', badge: 3, page: 'main' })
             neri.ui.tab({ id: 'charts', place: 'library', title: '榜单', page: 'main' })
         """.trimIndent()

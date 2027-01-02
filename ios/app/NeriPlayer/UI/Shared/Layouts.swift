@@ -121,3 +121,37 @@ nonisolated struct EvenGrid: Layout {
         return (columns, subviews.map { $0.sizeThatFits(ProposedViewSize(width: side, height: nil)).height }.max() ?? 0)
     }
 }
+
+/// 多选时的按钮，每个一样宽。一行挤不下时排成上下对齐的两行，不像 `EvenGrid` 那样拉宽最后一行
+nonisolated struct BatchLayout: Layout {
+    private static let narrowest: CGFloat = 60
+    private static let rowGap: CGFloat = 10
+
+    static func columns(_ count: Int, width: CGFloat) -> Int { CGFloat(count) * narrowest <= width ? count : (count + 1) / 2 }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: CGFloat(subviews.count) * Self.narrowest, height: 0)).width
+        let heights = rowHeights(subviews, width: width)
+        return CGSize(width: width, height: heights.reduce(0, +) + Self.rowGap * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        guard !subviews.isEmpty else { return }
+        let columns = Self.columns(subviews.count, width: bounds.width), cell = bounds.width / CGFloat(columns)
+        var top = bounds.minY
+        for (row, height) in rowHeights(subviews, width: bounds.width).enumerated() {
+            for column in 0 ..< min(columns, subviews.count - row * columns) {
+                let center = CGPoint(x: bounds.minX + cell * (CGFloat(column) + 0.5), y: top + height / 2)
+                subviews[row * columns + column].place(at: center, anchor: .center, proposal: ProposedViewSize(width: cell, height: height))
+            }
+            top += height + Self.rowGap
+        }
+    }
+
+    private func rowHeights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+        guard !subviews.isEmpty else { return [] }
+        let columns = Self.columns(subviews.count, width: width)
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width / CGFloat(columns), height: nil)).height }
+        return stride(from: 0, to: heights.count, by: columns).map { heights[$0 ..< min($0 + columns, heights.count)].max() ?? 0 }
+    }
+}

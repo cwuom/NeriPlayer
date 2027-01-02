@@ -34,6 +34,8 @@ interface ManagedLibraryItemDao {
             "THEN COALESCE(:locatorHint, locator_hint) ELSE locator_hint END, " +
             "title_preview = CASE WHEN metadata_revision <= :metadataRevision " +
             "THEN :titlePreview ELSE title_preview END, " +
+            "subtitle = CASE WHEN metadata_revision <= :metadataRevision " +
+            "THEN COALESCE(:subtitle, subtitle) ELSE subtitle END, " +
             "artist_preview = CASE WHEN metadata_revision <= :metadataRevision " +
             "THEN :artistPreview ELSE artist_preview END, " +
             "cover_key_preview = CASE WHEN metadata_revision <= :metadataRevision " +
@@ -56,6 +58,7 @@ interface ManagedLibraryItemDao {
         metadataName: String?,
         locatorHint: String?,
         titlePreview: String,
+        subtitle: String?,
         artistPreview: String,
         youtubeContentLabel: String?,
         coverKeyPreview: String?,

@@ -20,8 +20,8 @@
 
 #### 源码声明的 CTest 清单
 
-- 源码共声明 37 个 CTest 条目
-- 32 个 native C++ host 模型测试，使用环境种子 `324508639`
+- 源码共声明 42 个 CTest 条目
+- 37 个 native C++ host 模型测试，使用环境种子 `324508639`
 - 1 个 runner 自检
 - 4 个失败关闭夹具，覆盖警告、源码指纹、端口和 daemon 失败
 - 每个条目声明 60 秒超时
@@ -49,10 +49,13 @@ host 回归矩阵检查各 USB Audio Class 同步模式下的传输建立准入�
 | --- | --- | --- |
 | UAC1 | Adaptive、Synchronous | 接受 |
 | UAC1 | 显式反馈 Asynchronous | 接受，须有显式反馈 profile |
-| UAC1 | 隐式反馈或无反馈 Asynchronous | 拒绝（失败关闭） |
+| UAC1 | 没有反馈端点的 Asynchronous | 接受，按标称速率发送 |
+| UAC1 | 隐式反馈或带有用途不明的等时 IN 端点的 Asynchronous | 拒绝（失败关闭） |
 | UAC2 | Adaptive、Synchronous | 接受 |
-| UAC2 | 声明显式反馈或无反馈的 Asynchronous | 接受，传输建立前须有显式反馈 profile |
-| UAC2 | 隐式反馈 Asynchronous | 拒绝（失败关闭） |
+| UAC2 | 显式反馈 Asynchronous | 接受，传输建立前须有显式反馈 profile |
+| UAC2 | 有共用时钟的录音端点的隐式反馈 Asynchronous | 接受，按录音帧数发送 |
+| UAC2 | 没有反馈端点的 Asynchronous | 接受，按标称速率发送 |
+| UAC2 | 找不到可用录音端点的隐式反馈，或带有用途不明的等时 IN 端点的 Asynchronous | 拒绝（失败关闭） |
 
 ## English
 
@@ -72,8 +75,8 @@ If this contract changes, update `planSha256` in `run-manifest.example.yaml` to 
 
 #### Source-declared CTest inventory
 
-- Source declares 37 CTest entries
-- 32 native C++ host model tests, using environment seed `324508639`
+- Source declares 42 CTest entries
+- 37 native C++ host model tests, using environment seed `324508639`
 - 1 runner self-check
 - 4 fail-closed fixtures covering warning, source-fingerprint, port, and daemon failures
 - Every entry declares a 60-second timeout
@@ -101,7 +104,10 @@ The host regression matrix checks transport-setup admission across USB Audio Cla
 | --- | --- | --- |
 | UAC1 | Adaptive, Synchronous | Accepted |
 | UAC1 | Explicit-feedback Asynchronous | Accepted, needs an explicit-feedback profile |
-| UAC1 | Implicit-feedback or No-feedback Asynchronous | Rejected (fail-closed) |
+| UAC1 | Asynchronous without any feedback endpoint | Accepted, paced at the nominal rate |
+| UAC1 | Asynchronous with implicit feedback or an unidentified isochronous IN endpoint | Rejected (fail-closed) |
 | UAC2 | Adaptive, Synchronous | Accepted |
-| UAC2 | Asynchronous with explicit or no feedback declared | Accepted, needs an explicit-feedback profile before transport setup |
-| UAC2 | Implicit-feedback Asynchronous | Rejected (fail-closed) |
+| UAC2 | Explicit-feedback Asynchronous | Accepted, needs an explicit-feedback profile before transport setup |
+| UAC2 | Implicit-feedback Asynchronous with a recording endpoint on the same clock | Accepted, paced by the recorded frame count |
+| UAC2 | Asynchronous without any feedback endpoint | Accepted, paced at the nominal rate |
+| UAC2 | Asynchronous with implicit feedback but no usable recording endpoint, or with an unidentified isochronous IN endpoint | Rejected (fail-closed) |

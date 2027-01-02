@@ -127,10 +127,10 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
 
     fun start(id: Long) {
         // 再次进入同一歌单会复用这个 ViewModel 并提前返回，刷新请求要放在前面
-        if (id == LocalFilesPlaylist.SYSTEM_ID) {
-            libraryRefresh()?.requestRefresh()
-        } else if (id != FavoritesPlaylist.SYSTEM_ID) {
-            requestEnterSync(id)
+        when (id) {
+            LocalFilesPlaylist.SYSTEM_ID -> libraryRefresh()?.requestRefresh()
+            FavoritesPlaylist.SYSTEM_ID -> refreshFavoriteSubtitles()
+            else -> requestEnterSync(id)
         }
         if (playlistId == id && uiState.value.playlist?.id == id) return
         playlistId = id
@@ -186,6 +186,20 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     fun rename(newName: String) {
         launchPlaylistMutation("renamePlaylist") {
             repo.renamePlaylist(playlistId, newName)
+        }
+    }
+
+    private fun refreshFavoriteSubtitles() {
+        if (!AppContainer.isInitialized()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (!repo.awaitInitialized()) return@launch
+                repo.fillMissingFavoriteSubtitles { ids -> AppContainer.neteasePlaylistCacheRepo.findSubtitles(ids) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                NPLogger.w(TAG, "从歌单缓存补全收藏歌曲副标题失败", error)
+            }
         }
     }
 

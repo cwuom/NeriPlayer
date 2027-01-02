@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -102,6 +103,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.effect.glass.enhancedGlassRim
@@ -282,6 +284,7 @@ internal fun EllipsizingMiniPlayerText(
     maxLineHeightDp: Float,
     minVisualFontSizeSp: Float,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {}
 ) {
     val lineHeightEm = style.miniPlayerLineHeightEm()
@@ -292,7 +295,7 @@ internal fun EllipsizingMiniPlayerText(
         lineHeightEm = lineHeightEm
     )
     Text(
-        text = text,
+        text = songTitleText(text, subtitle, color),
         style = style
             .withMiniPlayerLineHeight(lineHeightEm)
             .copy(fontSize = range.maxFontSizeSp.sp),
@@ -304,6 +307,8 @@ internal fun EllipsizingMiniPlayerText(
         onTextLayout = onTextLayout
     )
 }
+
+internal val LocalMiniPlayerSubtitle = compositionLocalOf<String?> { null }
 
 @Composable
 fun NeriMiniPlayer(
@@ -828,6 +833,7 @@ fun NeriMiniPlayer(
                         Column(metadataModifier.padding(vertical = NeriMiniPlayerDefaults.TabletMetadataVerticalPadding)) {
                             EllipsizingMiniPlayerText(
                                 text = title,
+                                subtitle = LocalMiniPlayerSubtitle.current,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,
                                 maxLineHeightDp = 20f,
@@ -887,6 +893,7 @@ fun NeriMiniPlayer(
                         Column(modifier = Modifier.weight(1f).testTag("miniPlayerMetadata")) {
                             EllipsizingMiniPlayerText(
                                 text = title,
+                                subtitle = LocalMiniPlayerSubtitle.current,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = miniContentColor,
                                 maxLineHeightDp = MINI_PLAYER_TITLE_LINE_HEIGHT_DP,

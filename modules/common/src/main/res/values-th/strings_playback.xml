@@ -31,6 +31,8 @@
     <string name="widget_preview_description">ตัวอย่างวิดเจ็ต</string>
     <string name="player_notification_preparing">กำลังเตรียมบริการเล่นเพลง</string>
     <string name="player_continue">ฟังต่อ</string>
+    <string name="player_resumed_at">เล่นต่อจาก %1$s</string>
+    <string name="player_restart">เริ่มใหม่</string>
     <string name="player_loud_volume_warning_title">เสียงอาจดังเกินไป</string>
     <string name="player_loud_volume_warning_message_observed">%1$s อยู่ที่ระดับเสียง %2$d%% ระดับพีก: %3$.1f dBFS ขีดจำกัดของคุณคือ %4$d dBFS (%5$s) เล่นต่อไหม</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s อยู่ที่ระดับเสียง %2$d%% และอาจถึง %3$.1f dBFS ขีดจำกัดของคุณคือ %4$d dBFS (%5$s) เล่นต่อไหม</string>
@@ -44,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">เสี่ยงสูงมาก</string>
     <string name="player_usb_exclusive_blocked_hint">ตรวจสอบอุปกรณ์แล้วลองอีกครั้ง หรือปิด USB เอกสิทธิ์เพื่อเล่นผ่านเอาต์พุตของระบบ</string>
     <string name="player_usb_exclusive_turn_off_and_play">ปิดแล้วเล่นต่อ</string>
+    <string name="player_mixed_playback_notice_title">แอปอื่นกำลังเล่นเสียงอยู่ด้วย</string>
+    <string name="player_mixed_playback_notice_message">ปิดการเล่นเสียงร่วมกันเพื่อฟังเฉพาะเพลง</string>
+    <string name="player_mixed_playback_turn_off">ปิด</string>
     <string name="player_shuffle_play">เล่นแบบสุ่ม</string>
     <string name="player_play_all">เล่นทั้งหมด</string>
     <string name="player_play_selected">เล่นที่เลือก</string>

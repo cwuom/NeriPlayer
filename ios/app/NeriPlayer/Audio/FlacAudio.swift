@@ -33,6 +33,8 @@ nonisolated final class FlacAudio {
 
     /// 每一帧从原文件哪里开始，还不知道的是 -1。最后多记一个文件结尾
     private var places: [Int64]
+    /// 声音完了还能跟着好几兆的封面。看过却没有一帧的地方，先当作声音到不了那里
+    private var reach = Int64.max
     /// 压得再差，一帧也不会比原始的声音长多少
     private let longest: Int64
     private let decoder: Decoder
@@ -130,22 +132,25 @@ nonisolated final class FlacAudio {
             var low = block, high = block + 1
             while places[low] < 0 { low -= 1 }
             while places[high] < 0 { high += 1 }
-            let from = places[low], gap = places[high] - from
+            let from = places[low]
+            // 数过了那里，说明只是中间坏了一截
+            if from >= reach { reach = .max }
+            let limit = min(places[high], reach), gap = limit - from
             // 离得远就先跳过去看一眼那里是第几帧，近了再一帧一帧数过去
             if low < block, gap > max(384 << 10, 4 * longest), guesses < 40 {
                 guesses += 1
                 // 估得准的话两三次就到。估不准时折半，不会一直绕
-                let share = guesses > 6 ? 0.5 : Double(block - low) / Double(high - low)
-                let middle = min(places[high] - 2 * longest, max(from + longest, from + Int64(Double(gap) * share) - longest))
-                let window = middle..<min(places[high], middle + 2 * longest + 32)
+                let share = guesses > 6 || reach < .max ? 0.5 : Double(block - low) / Double(high - low)
+                let middle = min(limit - 2 * longest, max(from + longest, from + Int64(Double(gap) * share) - longest))
+                let window = middle..<min(limit, middle + 2 * longest + 32)
                 let end = min(window.upperBound, ready(window.lowerBound))
                 if let data = self.read(window, upTo: end, read), let found = next(in: data, where: { $0 > low && $0 < high }) {
                     places[found.block] = window.lowerBound + Int64(found.at)
                     continue
                 }
                 if end < window.upperBound { return .needs(end..<window.upperBound, isGuess: true) }
-                // 这附近没有认得出来的帧，定位表也许是错的，老老实实往后数
-                guesses = 40
+                reach = window.lowerBound
+                continue
             }
             if let missing = count(from: low, ready: ready, read: read) { return .needs(missing, isGuess: false) }
         }

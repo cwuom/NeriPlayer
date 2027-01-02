@@ -37,7 +37,8 @@ data class PersistedSongItem(
     val lyricSyncRevision: Long = 0L,
     val lyricSyncEdited: Boolean? = null,
     val explicitLocalSourceReference: String? = null,
-    val modInfo: ModSongInfo? = null
+    val modInfo: ModSongInfo? = null,
+    val subtitle: String? = null
 )
 
 data class PersistedState(

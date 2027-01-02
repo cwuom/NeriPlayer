@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Şarkı hazırlığı</string>
+    <string name="song_prepare_progress">Şarkılar hazırlanıyor %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">Pil tasarrufunun kapanması bekleniyor</string>
+    <string name="song_prepare_hold_hot">Telefonun soğuması bekleniyor</string>
+    <string name="song_prepare_title">Şarkıları hazırla</string>
+    <string name="song_prepare_intro">Şimdi hesaplanır, çalarken hazır olur. Yalnızca sonuçlar kaydedilir, şarkıların kopyası tutulmaz. Cihazda olmayan şarkılar en düşük kalitede okunur ve mobil veri kullanılmaz.</string>
+    <string name="song_prepare_lyrics_desc">Her kelimeyi söyleyişe göre zamanlar</string>
+    <string name="song_prepare_mood">Ruh hali ve nakarat</string>
+    <string name="song_prepare_mood_desc">Şarkının ruh halini ve nakaratını bulur</string>
+    <string name="song_prepare_start">Başlat</string>
+    <string name="song_prepare_resume">Devam et</string>
+    <string name="song_prepare_clear">Listeyi temizle</string>
+    <string name="song_prepare_waiting_wifi">Wi-Fi bekleyen: %1$d</string>
+    <string name="song_prepare_failed">Okunamayan: %1$d</string>
+    <string name="song_prepare_limit">Yalnızca ilk %1$d şarkı eklenir</string>
+    <string name="song_prepare_partly_added">Liste dolu. Eklenen şarkı: %1$d</string>
+    <string name="song_prepare_full">Liste dolu. Bazı şarkılar bitince yeniden dene</string>
+    <string name="song_prepare_alignment_off">Kelime kelime sözler ayarlarda kapalı. Sonucu görmek için aç.</string>
+    <string name="settings_auto_prepare">Şarj olurken şarkıları hazırla</string>
+    <string name="settings_auto_prepare_desc">Şarj olurken ve Wi-Fi bağlıyken son dinlenenleri, favorileri ve listelerdeki şarkıları hazırlar. Hepsini birden değil, her gün bir kısmını yapar.</string>
+    <string name="settings_auto_prepare_nothing">Önce kelime kelime sözleri, nakaratı veya ruh halini aç</string>
+    <string name="settings_auto_prepare_count">Otomatik hazırlanan: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Sözleri ve ruh halini önceden hesaplar, çalarken hazır olur</string>
+    <string name="settings_spatial_audio">Uzamsal ses (deneysel)</string>
+    <string name="settings_spatial_audio_desc">Kulaklıkla sesi önde tutar, geri kalanını çevrene yayar. Yalnızca hazırlanan şarkılarda çalışır, diğerleri her zamanki gibi çalar. Herkes daha iyi bulmuyor, ikisini de dinleyip karşılaştır.</string>
+    <string name="settings_spatial_audio_unavailable">Şu anda kullanılamıyor. Uzamsal sesi destekleyen bir kulaklık bağla ve sistem ayarlarından aç.</string>
+    <string name="settings_spatial_audio_remixed">Mono, kanal değiştirme veya vokal kaldırma açık olduğu için ses şu anda etrafa yayılmıyor.</string>
+    <string name="song_prepare_spatial_desc">Vokalin ve çalgıların yerini hesaplar. En uzun süren adım budur.</string>
+    <string name="song_prepare_spatial_model">Önce ayarlardaki Vokal ayırma bölümünden bir model indir.</string>
+    <string name="song_prepare_spatial_off">Uzamsal ses ayarlarda kapalı. Sonucu duymak için aç.</string>
+</resources>

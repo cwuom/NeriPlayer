@@ -128,6 +128,15 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Keyboard
         )
 
+        @AutoSetting(order = 49)
+        val neteasePodcastEnabled = autoSwitchSetting(
+            key = "netease_podcast_enabled",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.podcast_tab,
+            descriptionRes = CoreCommonR.string.settings_netease_podcast_desc,
+            icon = AutoSettingIcon.RecordVoiceOver
+        )
+
         @AutoSetting(order = 43)
         val usbDeviceAttachHandlingEnabled = autoSwitchSetting(
             key = "usb_device_attach_handling_enabled",
@@ -565,6 +574,15 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_auto_show_keyboard,
             descriptionRes = CoreCommonR.string.settings_auto_show_keyboard_desc,
             icon = AutoSettingIcon.Keyboard
+        )
+
+        @AutoSetting(order = 25)
+        val showSongSubtitles = autoSwitchSetting(
+            key = "show_song_subtitles",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.settings_show_song_subtitles,
+            descriptionRes = CoreCommonR.string.settings_show_song_subtitles_desc,
+            icon = AutoSettingIcon.Subtitles
         )
 
         @AutoSetting(
@@ -1503,6 +1521,15 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_download_management,
             descriptionRes = CoreCommonR.string.settings_download_expand,
             icon = AutoSettingIcon.Download
+        )
+
+        @AutoSetting(order = 5)
+        val downloadAskAudioQuality = autoSwitchSetting(
+            key = "download_ask_audio_quality",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_download_ask_audio_quality,
+            descriptionRes = CoreCommonR.string.settings_download_ask_audio_quality_desc,
+            icon = AutoSettingIcon.Tune
         )
 
         @AutoSetting(order = 10, access = SettingAccessMode.Wrapped)

@@ -97,6 +97,9 @@ import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTargetOpener
 import moe.ouom.neriplayer.ui.screen.mod.source.saved.modSourceLabel
 import moe.ouom.neriplayer.ui.viewmodel.tab.toBiliPlaylist
+import moe.ouom.neriplayer.ui.viewmodel.tab.toNeteaseAlbum
+import moe.ouom.neriplayer.ui.viewmodel.tab.toNeteasePlaylist
+import moe.ouom.neriplayer.ui.viewmodel.tab.toYouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
@@ -475,27 +478,8 @@ internal fun FavoritePlaylistList(
                                         return@combinedClickable
                                     }
                                     when (favorite.source) {
-                                        "netease" -> {
-                                            onNeteasePlaylistClick(
-                                                PlaylistSummary(
-                                                    id = favorite.id,
-                                                    name = favorite.name,
-                                                    picUrl = favorite.coverUrl ?: "",
-                                                    playCount = 0,
-                                                    trackCount = favorite.trackCount
-                                                )
-                                            )
-                                        }
-                                        "neteaseAlbum" -> {
-                                            onNeteaseAlbumClick(
-                                                AlbumSummary(
-                                                    id = favorite.id,
-                                                    name = favorite.name,
-                                                    picUrl = favorite.coverUrl.orEmpty(),
-                                                    size = favorite.trackCount
-                                                )
-                                            )
-                                        }
+                                        "netease" -> onNeteasePlaylistClick(favorite.toNeteasePlaylist())
+                                        "neteaseAlbum" -> onNeteaseAlbumClick(favorite.toNeteaseAlbum())
                                         FAVORITE_SOURCE_NETEASE_ARTIST -> {
                                             onNeteaseArtistClick(
                                                 NeteaseArtistSummary(
@@ -511,29 +495,7 @@ internal fun FavoritePlaylistList(
                                             favorite.toFavoriteYouTubeCreator()?.let(onYouTubeMusicCreatorClick)
                                         }
                                         "youtubeMusic" -> {
-                                            val resolvedBrowseId = favorite.browseId
-                                                ?.takeIf { it.isNotBlank() }
-                                                ?: favorite.playlistId
-                                                    ?.takeIf { it.isNotBlank() }
-                                                    ?.let { "VL$it" }
-                                            val resolvedPlaylistId = favorite.playlistId
-                                                ?.takeIf { it.isNotBlank() }
-                                                ?: resolvedBrowseId?.removePrefix("VL")
-                                            if (
-                                                !resolvedBrowseId.isNullOrBlank() &&
-                                                !resolvedPlaylistId.isNullOrBlank()
-                                            ) {
-                                                onYouTubeMusicPlaylistClick(
-                                                    YouTubeMusicPlaylist(
-                                                        browseId = resolvedBrowseId,
-                                                        playlistId = resolvedPlaylistId,
-                                                        title = favorite.name,
-                                                        subtitle = favorite.subtitle.orEmpty(),
-                                                        coverUrl = favorite.coverUrl.orEmpty(),
-                                                        trackCount = favorite.trackCount
-                                                    )
-                                                )
-                                            }
+                                            favorite.toYouTubeMusicPlaylist()?.let(onYouTubeMusicPlaylistClick)
                                         }
                                         "bili" -> {
                                             onBiliPlaylistClick(favorite.toBiliPlaylist())

@@ -63,7 +63,7 @@ internal fun vocalResultKey(
     model.accelerated?.let {
         digest.update(it.file.name.toByteArray())
         // 骁龙 NPU 的结果在有其他运行库之前就存下了，名字不能变
-        if (it.runtime.id != KaraokeNpuCatalog.RUNTIME_ID) digest.update(it.runtime.id.toByteArray())
+        if (it.runtime.family != KaraokeNpuCatalog.FIRST_RUNTIME_ID) digest.update(it.runtime.family.toByteArray())
     }
     // 布局随清单下发，同一个模型文件也可能换布局
     val layout = model.layout.at(format.modelSampleRate)

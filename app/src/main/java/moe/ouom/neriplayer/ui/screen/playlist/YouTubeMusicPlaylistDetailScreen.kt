@@ -81,6 +81,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberPlaylistSongSearch
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.rememberLocatedLyric
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.playlistLyricStatus
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.ScrollToLocatedLyric
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -113,10 +117,12 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistDownloadAction
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
@@ -127,7 +133,6 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.favoriteId
-import moe.ouom.neriplayer.util.search.playlistSearchValues
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -149,11 +154,11 @@ fun YouTubeMusicPlaylistDetailScreen(
     )
     val ui by viewModel.uiState.collectAsState()
     val hasRequestedPlaylistState = ui.playlist?.browseId == playlist.browseId
-    val visibleTracks = rememberWithSavedInfo(
-        rememberModPlaylist(
-            ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
-        )
+    val arranged = rememberArrangedPlaylist(
+        ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
     )
+    val visibleTracks = rememberWithSavedInfo(arranged.items)
+    val lastPlayed = rememberLastPlayedSong(visibleTracks)
     val favoriteSnapshot = ui.favoriteSnapshot.takeIf { hasRequestedPlaylistState }
     val requestedAllTracksLoaded = hasRequestedPlaylistState && ui.allTracksLoaded
     val requestedError = ui.error.takeIf { hasRequestedPlaylistState }
@@ -287,13 +292,24 @@ fun YouTubeMusicPlaylistDetailScreen(
         favoriteRepo.isFavorite(playlistFavoriteId, "youtubeMusic")
     }
     val resolvedTrackCount = resolvedPlaylist.trackCount.takeIf { it > 0 } ?: visibleTracks.size
-    val searchContext = rememberPlaylistSearchContext()
-    val displayedTracks = rememberPlaylistSearchResults(
-        query = searchQuery,
-        items = visibleTracks,
-        tokens = { song -> song.playlistSearchValues(searchContext) },
-        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
+    val located = rememberLocatedLyric("youtubeMusic", remember(playlist) { playlist.favoriteId() })
+    AutoScrollToLastPlayedOnce(
+        listState = listState,
+        // 歌还在一页页来，这时最近的一首可能还没到
+        lastPlayed = lastPlayed.takeIf { requestedAllTracksLoaded },
+        songs = visibleTracks,
+        itemsBefore = 2,
+        scrollKey = playlist.browseId,
+        searching = searchQuery.isNotBlank(),
+        locating = located != null,
+        refreshing = ui.loading || !arranged.settled
     )
+    val songSearch = rememberPlaylistSongSearch(
+        searchQuery, visibleTracks, showSearch, offlineMode, located, complete = requestedAllTracksLoaded && !ui.loading
+    )
+    val displayedTracks = songSearch.items
+    val fixedItemCount = if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) 3 else 2
+    ScrollToLocatedLyric(located, displayedTracks, listState, songOf = { it }) { resolvePlaylistSongItemIndex(it, fixedItemCount) }
     val currentIndex = rememberPlayingSongIndex(displayedTracks, currentSong)
     val heroSubtitle = listOfNotNull(
         resolvedPlaylist.creatorName.takeIf { it.isNotBlank() },
@@ -623,7 +639,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                             }
                         }
 
-                        displayedTracks.isEmpty() -> {
+                        songSearch.foundNothing -> {
                             item {
                                 PlaylistModernListItemSurface(
                                     coverUrl = resolvedPlaylist.coverUrl,
@@ -688,10 +704,13 @@ fun YouTubeMusicPlaylistDetailScreen(
                                                 )
                                             }
                                         },
-                                        offlineMode = offlineMode
+                                        offlineMode = offlineMode,
+                                        hint = lastPlayed?.hintFor(song.stableKey()),
+                                        lyric = songSearch.lyricOf(song)
                                     )
                                 }
                             }
+                            playlistLyricStatus(songSearch, resolvedPlaylist.coverUrl, offlineMode)
                         }
                     }
                 }
@@ -705,11 +724,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 listState.animateScrollToItem(
                                     resolvePlaylistSongItemIndex(
                                         songIndex = currentIndex,
-                                        fixedItemCount = if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) {
-                                            3
-                                        } else {
-                                            2
-                                        }
+                                        fixedItemCount = fixedItemCount
                                     )
                                 )
                             }

@@ -53,7 +53,7 @@ enum PlayerSample {
         let word = lineSeconds * 0.82 / Double(line.text.count)
         return line.text.enumerated().reduce(Text(verbatim: "")) { result, item in
             let start = line.start + word * Double(item.offset)
-            return Text("\(result)\(Text(verbatim: String(item.element)).customAttribute(WordTime(start: start, end: start + word)))")
+            return Text("\(result)\(Text(verbatim: String(item.element)).customAttribute(WordTime(index: item.offset, start: start, end: start + word)))")
         }
     }
 }
@@ -179,7 +179,7 @@ private struct SampleLyrics: View {
                 let line = PlayerSample.line(index), isCurrent = index == turn
                 VStack(alignment: .leading, spacing: 5 * settings.lineSpacing) {
                     PlayerSample.text(line).font(.system(size: 27 * settings.scale, weight: .bold))
-                        .textRenderer(WordHighlighter(time: isCurrent ? time : -1))
+                        .textRenderer(WordHighlighter(time: isCurrent ? time : -1, riseDuration: 0.7))
                     if settings.showsTranslation {
                         Text(verbatim: line.translation).font(.system(size: 17 * settings.scale * settings.translationScale, weight: .medium)).opacity(0.72)
                     }
@@ -223,8 +223,6 @@ struct PlayerStep: View {
                     settings.playback.findsBiliSource = $0
                     app.applyPlayback(reload: false)
                 })) { detail("放不了的歌自动换源", "原来的平台放不了时，改放本机或哔哩哔哩上的同一首，播放页会写明换了哪里。") }
-                Divider()
-                Toggle(isOn: $settings.download.autoFavorites) { detail("自动下载喜欢的音乐", "点了喜欢的歌，连着 Wi‑Fi 时自己存下来。") }
             }
         }
     }

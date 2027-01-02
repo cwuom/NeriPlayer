@@ -39,7 +39,15 @@ data class PlatformPlaylistCacheTrackRecord(
     val audioId: String? = null,
     val uploaderMid: Long? = null,
     val addedAt: Long = 0L,
-    val artists: List<PlatformPlaylistCacheArtistRecord> = emptyList()
+    val artists: List<PlatformPlaylistCacheArtistRecord> = emptyList(),
+    val subtitle: String? = null
+)
+
+/** 在缓存歌单里找到的歌，和它所在的歌单 */
+data class PlatformPlaylistCacheFoundRecord(
+    val track: PlatformPlaylistCacheTrackRecord,
+    val playlistId: Long?,
+    val playlistTitle: String?
 )
 
 data class PlatformPlaylistCacheArtistRecord(
@@ -104,16 +112,16 @@ class PlatformPlaylistCacheRoomStore(
         }
     }
 
-    /** 按编号或歌名找缓存歌单里的歌，返回歌和最近打开过的那个歌单名 */
+    /** 按编号或歌名找缓存歌单里的歌，在几个歌单里就有几条，最近打开过的歌单在前 */
     suspend fun findTracks(
         platform: String,
         itemIds: Collection<Long>,
         names: Collection<String>
-    ): List<Pair<PlatformPlaylistCacheTrackRecord, String?>> {
+    ): List<PlatformPlaylistCacheFoundRecord> {
         val dao = database.platformPlaylistCacheDao()
         val found = itemIds.distinct().chunked(MAX_QUERY_VALUES).flatMap { dao.findTracksById(platform, it) } +
             names.distinct().chunked(MAX_QUERY_VALUES).flatMap { dao.findTracksByName(platform, it) }
-        return found.map { it.track.toRecord(artists = emptyList()) to it.playlistTitle }
+        return found.map { PlatformPlaylistCacheFoundRecord(it.track.toRecord(artists = emptyList()), it.playlistId, it.playlistTitle) }
     }
 
     suspend fun replace(record: PlatformPlaylistCacheRecord) {
@@ -225,6 +233,7 @@ class PlatformPlaylistCacheRoomStore(
                 itemId = track.itemId,
                 itemKey = track.itemKey,
                 name = track.name,
+                subtitle = track.subtitle,
                 artist = track.artist,
                 album = track.album,
                 albumId = track.albumId,
@@ -283,6 +292,7 @@ class PlatformPlaylistCacheRoomStore(
             itemId = itemId,
             itemKey = itemKey,
             name = name,
+            subtitle = subtitle,
             artist = artist,
             album = album,
             albumId = albumId,
@@ -332,6 +342,7 @@ private val PLATFORM_CACHE_TABLES = listOf(
                 "length(CAST(position AS TEXT)) + " +
                 "COALESCE(length(CAST(item_id AS TEXT)), 0) + " +
                 "COALESCE(length(item_key), 0) + length(name) + length(artist) + " +
+                "COALESCE(length(subtitle), 0) + " +
                 "length(album) + COALESCE(length(CAST(album_id AS TEXT)), 0) + " +
                 "length(CAST(duration_ms AS TEXT)) + COALESCE(length(cover_url), 0) + " +
                 "COALESCE(length(audio_id), 0) + " +

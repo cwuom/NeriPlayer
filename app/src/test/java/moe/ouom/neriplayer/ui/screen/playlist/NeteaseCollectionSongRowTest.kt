@@ -13,11 +13,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,6 +39,7 @@ import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.util.format.formatDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -71,7 +75,7 @@ class NeteaseCollectionSongRowTest {
                 SongRow(
                     downloadPresenceVersion = 0,
                     index = 4,
-                    song = song(id = 21L, coverUrl = "https://example.invalid/netease.jpg"),
+                    song = song(id = 21L, coverUrl = "https://example.invalid/netease.jpg").copy(subtitle = "译名"),
                     isCurrentSong = false,
                     animatePlayingIndicator = false,
                     isFavorite = {
@@ -97,8 +101,8 @@ class NeteaseCollectionSongRowTest {
         composeRule.onNodeWithText("Artist · Album").assertExists()
         composeRule.onNodeWithText(formatDuration(185_000L)).assertExists()
         composeRule.onNodeWithContentDescription("Track").assertExists()
-        composeRule.onNodeWithText("Track").performClick()
-        composeRule.onNodeWithText("Track").performTouchInput { longClick() }
+        composeRule.onNodeWithText("Track（译名）").performClick()
+        composeRule.onNodeWithText("Track（译名）").performTouchInput { longClick() }
         composeRule.runOnIdle { assertEquals(0, favoriteChecks) }
 
         chooseMenuItem(CoreCommonR.string.local_playlist_play_next)
@@ -121,13 +125,46 @@ class NeteaseCollectionSongRowTest {
     }
 
     @Test
-    fun `selection mode routes row clicks to toggle and hides cover index duration and menu`() {
+    fun `a mark stands before the artist instead of replacing it`() {
         composeRule.setContent {
             MaterialTheme {
                 SongRow(
                     downloadPresenceVersion = 0,
                     index = 4,
-                    song = song(id = 22L, coverUrl = "https://example.invalid/hidden.jpg"),
+                    song = song(id = 23L, coverUrl = "https://example.invalid/marked.jpg"),
+                    isCurrentSong = false,
+                    animatePlayingIndicator = false,
+                    isFavorite = { false },
+                    onFavoriteToggle = { _, _ -> },
+                    showCover = true,
+                    selectionMode = false,
+                    selected = false,
+                    onToggleSelect = {},
+                    onLongPress = {},
+                    onClick = {},
+                    onPlayNext = {},
+                    onAddToQueueEnd = {},
+                    snackbarHostState = SnackbarHostState(),
+                    offlineMode = false,
+                    hint = "Last played"
+                )
+            }
+        }
+        val mark = composeRule.onNodeWithText("Last played", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val artist = composeRule.onNodeWithText("Artist · Album", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("on one line: $mark, $artist", mark.right <= artist.left && mark.top < artist.bottom && artist.top < mark.bottom)
+    }
+
+    @Test
+    fun `selection mode routes row clicks to toggle and hides cover index duration and menu`() {
+        var playingColor = Color.Unspecified
+        composeRule.setContent {
+            MaterialTheme {
+                playingColor = playlistSongTitleColor(true)
+                SongRow(
+                    downloadPresenceVersion = 0,
+                    index = 4,
+                    song = song(id = 22L, coverUrl = "https://example.invalid/hidden.jpg").copy(subtitle = "译名"),
                     isCurrentSong = true,
                     animatePlayingIndicator = true,
                     isFavorite = { false },
@@ -151,7 +188,10 @@ class NeteaseCollectionSongRowTest {
         composeRule.onNodeWithContentDescription("Track").assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
             .assertDoesNotExist()
-        composeRule.onNodeWithText("Track").performClick()
+        val title = composeRule.onNodeWithText("Track（译名）", useUnmergedTree = true)
+        val text = title.fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals(playingColor.copy(alpha = playingColor.alpha * 0.68f), text.spanStyles.single().item.color)
+        composeRule.onNodeWithText("Track（译名）").performClick()
         composeRule.onNode(isToggleable()).assertIsOff().performClick()
 
         assertEquals(listOf("toggle", "toggle"), events)

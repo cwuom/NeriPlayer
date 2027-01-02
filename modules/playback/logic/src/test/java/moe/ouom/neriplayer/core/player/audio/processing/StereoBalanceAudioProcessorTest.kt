@@ -60,15 +60,44 @@ class StereoBalanceAudioProcessorTest {
     }
 
     @Test
+    fun `six channels move the same way as two, the voice in the middle included`() {
+        val frame = floatArrayOf(0.2f, 0.3f, 0.4f, 0f, 0.1f, 0.05f)
+        for (balance in listOf(-0.5f, 0.75f, 1f)) {
+            val gains = stereoBalanceGains(balance)
+            val out = surround(C.ENCODING_PCM_FLOAT, balance, frame)
+            assertEquals("left at $balance", gains.left * folded(frame, 0), folded(out, 0), 1e-4f)
+            assertEquals("right at $balance", gains.right * folded(frame, 1), folded(out, 1), 1e-4f)
+            assertEquals(0f, out[3], 0f)
+        }
+        assertEquals("nothing stays in the middle when one side is off", 0f, surround(C.ENCODING_PCM_FLOAT, 1f, frame)[2], 0f)
+        val whole = surround(C.ENCODING_PCM_16BIT, -0.5f, floatArrayOf(2000f, 2000f, 1000f, 0f, 500f, 500f))
+        assertEquals(listOf(2354f, 1000f, 500f, 0f, 500f, 250f), whole.toList())
+    }
+
+    /** 合回两个声道时，中置各给一半功率，环绕也是 */
+    private fun folded(frame: FloatArray, side: Int): Float = frame[side] + 0.70710678f * (frame[2] + frame[4 + side])
+
+    private fun surround(encoding: Int, balance: Float, frame: FloatArray): FloatArray {
+        val float = encoding == C.ENCODING_PCM_FLOAT
+        val input = ByteBuffer.allocateDirect(24).order(ByteOrder.nativeOrder())
+        frame.forEach { if (float) input.putFloat(it) else input.putShort(it.toInt().toShort()) }
+        input.flip()
+        val processor = processor(encoding, balance, channels = 6)
+        processor.queueInput(input)
+        val output = processor.output
+        return FloatArray(6) { if (float) output.float else output.short.toFloat() }
+    }
+
+    @Test
     fun `unsupported channel counts and encodings bypass processing`() {
         val processor = StereoBalanceAudioProcessor { 0f }
         assertEquals(AudioFormat.NOT_SET, processor.configure(AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT)))
         assertEquals(AudioFormat.NOT_SET, processor.configure(AudioFormat(48_000, 2, C.ENCODING_PCM_24BIT)))
     }
 
-    private fun processor(encoding: Int, balance: Float): StereoBalanceAudioProcessor =
+    private fun processor(encoding: Int, balance: Float, channels: Int = 2): StereoBalanceAudioProcessor =
         StereoBalanceAudioProcessor { balance }.apply {
-            configure(AudioFormat(48_000, 2, encoding))
+            configure(AudioFormat(48_000, channels, encoding))
             flush(StreamMetadata.DEFAULT)
         }
 

@@ -6,7 +6,7 @@ A source that can search and play is already useful. To make people forget it is
 
 This tutorial goes through these things one by one: where each method shows up in the app, why it is written this way, what the app does for you when something goes wrong, and what is left to you. It ends with a checklist to go through before you publish.
 
-All the code is in [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/native-platform.js), so you can read it side by side. On the phone you can also open **Settings → Mods → New mod** and pick **Full music platform** as a starting point. The server in the example is made up, so it plays nothing until you put in your own. [Section 6 of the developer guide](./guide_EN.md#6-music-sources) explains every field in full.
+All the code is in [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/native-platform.js), so you can read it side by side. On the phone you can also open **Settings → Mods → New mod** and pick **Full music platform** as a starting point. The server in the example is made up, so it plays nothing until you put in your own. [Section 6 of the developer guide](./guide_EN.md#6-music-sources) explains every field in full.
 
 - [Three things to remember](#three-things-to-remember)
 - [Which method shows up where](#which-method-shows-up-where)
@@ -45,7 +45,7 @@ All the code is in [native-platform.js](https://github.com/cwuom/NeriPlayer-Core
 | `url` | Playback, getting the next song ready, downloads, casting | Nothing plays |
 | `qualities` | Quality settings, the quality sheet on the player page | The four common levels of the app |
 | `lyric` | Lyrics on the player page, also saved with downloads | No lyrics |
-| `login`, `neri.account` | Settings → Third-party Sign-in, and the window that opens when a sign-in is needed | No sign-in |
+| `login`, `neri.account` | Settings → Accounts, and the window that opens when a sign-in is needed | No sign-in |
 | One of `playlists`, `savedAlbums`, `savedArtists` or `radio` | Your tab in Library | Nothing of yours in Library |
 | `create`, `add`, `remove`, `rename`, `delete` | The button for a new playlist, the group of this source in "Add to playlist", the menu of a playlist and selecting songs in it | Playlists can only be viewed |
 | `like`, `liked`, `save` | The heart, and the save buttons of playlists, albums and artists | Saved in the app only, the platform is not told |

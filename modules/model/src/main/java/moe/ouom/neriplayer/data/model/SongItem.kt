@@ -5,6 +5,7 @@ import android.os.Parcelable
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import moe.ouom.neriplayer.data.model.extension.ModSongInfo
+import moe.ouom.neriplayer.data.model.heartbeat.canonicalSongKeyOrNull
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
@@ -60,7 +61,9 @@ data class SongItem(
     val explicitLocalSourceReference: String? = null,
     val youtubeContentLabel: YouTubeContentLabel? = null,
     /** 模组音源附带的歌手、专辑编号和小标签，其他来源的歌没有 */
-    val modInfo: ModSongInfo? = null
+    val modInfo: ModSongInfo? = null,
+    /** 平台提供的译名或别名，仅用于展示，不参与歌曲匹配。 */
+    val subtitle: String? = null
 ) : Parcelable {
     @IgnoredOnParcel
     @Transient
@@ -105,6 +108,9 @@ data class SongItem(
         if (album.startsWith(SongSourceTags.BILIBILI)) return "bili"
         return "local"
     }
+
+    /** 稳定键换算成「播放来源:数字id」，认不出格式时为 null。放在这里的原因与 [artistIdentityKey] 相同 */
+    fun canonicalSourceKey(): String? = sourceStableKey?.let(::canonicalSongKeyOrNull)
 
     /**
      * 歌手身份键：优先用网易云返回的完整歌手列表（同名歌曲可能有多个艺人），

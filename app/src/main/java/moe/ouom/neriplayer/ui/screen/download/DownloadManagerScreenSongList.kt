@@ -57,11 +57,13 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.ui.component.appicon.rememberAppIconPainter
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.util.format.formatDate
 import moe.ouom.neriplayer.common.format.formatFileSize
+import moe.ouom.neriplayer.common.search.SearchTextQuery
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import java.io.File
 
@@ -70,13 +72,15 @@ internal fun filterDownloadedSongs(
     searchQuery: String
 ): List<DownloadedSong> {
     if (searchQuery.isBlank()) return downloadedSongs
-    return downloadedSongs.filter { song -> song.matchesDownloadSearch(searchQuery) }
+    val titleQuery = SearchTextQuery(searchQuery)
+    return downloadedSongs.filter { song -> song.matchesDownloadSearch(searchQuery, titleQuery) }
 }
 
-private fun DownloadedSong.matchesDownloadSearch(query: String): Boolean =
-    displayName().contains(query, ignoreCase = true) ||
+private fun DownloadedSong.matchesDownloadSearch(query: String, titleQuery: SearchTextQuery): Boolean =
+    titleQuery.matches(displayName()) ||
+        titleQuery.matches(name) ||
+        titleQuery.matches(subtitle) ||
         displayArtist().contains(query, ignoreCase = true) ||
-        name.contains(query, ignoreCase = true) ||
         artist.contains(query, ignoreCase = true) ||
         album.contains(query, ignoreCase = true)
 
@@ -337,7 +341,7 @@ private fun DownloadedSongInfo(
     // 歌曲信息
     Column(modifier = modifier) {
         Text(
-            text = song.displayName(),
+            text = songTitleText(song.displayName(), song.subtitle, Color.Unspecified),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 1,

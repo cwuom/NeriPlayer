@@ -53,16 +53,16 @@ internal class LowestQualityFetcher(
     /** 上次退出应用时没听完的，这次第一回用到时清掉 */
     private val emptied by lazy { directory.also(File::deleteRecursively) }
 
-    /** 太长、取不到或者中途断开时返回 null */
-    suspend fun fetch(song: SongItem, playingKey: String = ""): FetchedAudio? {
-        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L || !unmetered()) return null
+    /** 太长、取不到或者中途断开时返回 null；[permitted] 可以比 [unmetered] 更严 */
+    suspend fun fetch(song: SongItem, playingKey: String = "", permitted: () -> Boolean = unmetered): FetchedAudio? {
+        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L || !permitted()) return null
         var fetched: FetchedAudio? = null
         try {
             withContext(Dispatchers.IO) {
                 fetched = runCatchingNonCancellation { resolve(song, playingKey) }
                     .onFailure { NPLogger.w(TAG, "no lowest quality address: id=${song.id}", it) }
                     .getOrDefault(emptyList())
-                    .firstNotNullOfOrNull { download(it) }
+                    .firstNotNullOfOrNull { download(it, permitted) }
             }
             return fetched
         } catch (cancellation: CancellationException) {
@@ -72,12 +72,12 @@ internal class LowestQualityFetcher(
         }
     }
 
-    private suspend fun download(url: String): FetchedAudio? {
+    private suspend fun download(url: String, permitted: () -> Boolean): FetchedAudio? {
         emptied.mkdirs()
         val file = File(emptied, FILE_NAME + names.incrementAndGet())
         var fetched: FetchedAudio? = null
         try {
-            val bytes = copyTo(file, url)
+            val bytes = copyTo(file, url, permitted)
             NPLogger.d(TAG, "fetched $bytes bytes of the lowest quality: ${playbackLogReference(url)}")
             if (bytes in 1 until MAX_BYTES) fetched = FetchedAudio(TrackAudio.Local(file.path), file)
         } catch (error: IOException) {
@@ -88,12 +88,12 @@ internal class LowestQualityFetcher(
         return fetched
     }
 
-    private suspend fun copyTo(file: File, url: String): Long {
+    private suspend fun copyTo(file: File, url: String, permitted: () -> Boolean): Long {
         val cancellable = PrefetchCallFactory(calls)
         val upstream = sources(cancellable)?.createDataSource() ?: throw IOException("Player is not ready")
         var allowed = true
         val bytes = readServerPrefetch(TeeDataSource(upstream, FileSink(file)), DataSpec(url.toUri()), MAX_BYTES, cancellable) {
-            allowed = allowed && unmetered()
+            allowed = allowed && permitted()
             allowed
         }
         if (!allowed) throw IOException("The network became metered")

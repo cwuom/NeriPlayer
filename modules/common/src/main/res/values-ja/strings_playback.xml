@@ -31,6 +31,8 @@
     <string name="widget_preview_description">ウィジェットのプレビュー</string>
     <string name="player_notification_preparing">再生サービスを準備中</string>
     <string name="player_continue">続きを再生</string>
+    <string name="player_resumed_at">%1$s から再開しました</string>
+    <string name="player_restart">最初から</string>
     <string name="player_loud_volume_warning_title">音量が大きすぎる可能性</string>
     <string name="player_loud_volume_warning_message_observed">%1$sの音量は%2$d%%、ピークは%3$.1f dBFSです。上限は%4$d dBFS（%5$s）です。再生を続けますか？</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$sの音量は%2$d%%で、%3$.1f dBFSに達する可能性があります。上限は%4$d dBFS（%5$s）です。再生を続けますか？</string>
@@ -44,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">非常に高リスク</string>
     <string name="player_usb_exclusive_blocked_hint">機器を確認してやり直すか、USB排他をオフにしてシステムの出力で再生できます。</string>
     <string name="player_usb_exclusive_turn_off_and_play">オフにして再生を続ける</string>
+    <string name="player_mixed_playback_notice_title">他のアプリも再生中です</string>
+    <string name="player_mixed_playback_notice_message">音楽だけを聴くには、同時再生をオフにしてください。</string>
+    <string name="player_mixed_playback_turn_off">オフにする</string>
     <string name="player_shuffle_play">シャッフル再生</string>
     <string name="player_play_all">すべて再生</string>
     <string name="player_play_selected">選択を再生</string>

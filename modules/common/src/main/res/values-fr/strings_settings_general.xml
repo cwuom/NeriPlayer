@@ -152,8 +152,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">Préférer AMLL TTML, meilleur mot à mot</string>
     <string name="settings_keep_last_playback_progress">Conserver la position de lecture</string>
     <string name="settings_keep_last_playback_progress_desc">Reprend où vous étiez après un redémarrage</string>
-    <string name="settings_remember_long_form_playback_progress">Mémoriser les vidéos longues</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Au-delà de 15 minutes, aussi sur vos autres appareils</string>
+    <string name="settings_remember_long_form_playback_progress">Mémoriser la progression</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Podcasts de toute durée et tout ce qui dépasse 15 minutes, aussi sur vos autres appareils</string>
     <string name="settings_keep_playback_mode_state">Conserver le mode de lecture</string>
     <string name="settings_keep_playback_mode_state_desc">Garde répétition et aléatoire après redémarrage</string>
     <string name="settings_stop_on_bluetooth_disconnect">Arrêt à la déconnexion Bluetooth</string>
@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Moteur natif indisponible</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Cette version garde la lecture système d’origine</string>
     <string name="settings_allow_mixed_playback">Autoriser la lecture mixte</string>
-    <string name="settings_allow_mixed_playback_desc">Ne pas prendre le focus audio pour laisser jouer les autres applis</string>
+    <string name="settings_allow_mixed_playback_desc">La musique continue quand d\'autres applis jouent du son</string>
     <string name="settings_preempt_audio_focus">Prendre le focus audio</string>
     <string name="settings_preempt_audio_focus_desc">Les boutons du casque contrôlent NeriPlayer dès l’ouverture, sauf si autre chose joue</string>
     <string name="settings_lyrics_cover_lyric_font_size">Police sous pochette</string>
@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Aperçu : %1$s</string>
     <string name="settings_auto_download_favorites">Télécharger les favoris automatiquement</string>
     <string name="settings_auto_download_favorites_desc">Télécharge en Wi-Fi les favoris ajoutés</string>
+    <string name="download_automatic_paused_space">En pause : moins de %1$d Go libres. Vos propres téléchargements continuent.</string>
     <string name="settings_auto_download_favorites_existing_title">Télécharger les titres existants</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="one">%1$d titre favori n’est pas encore téléchargé. Le télécharger aussi en Wi-Fi ?</item>
@@ -350,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">Enregistrer tags, paroles et pochettes avec les téléchargements</string>
     <string name="settings_standardized_lyric_embedding">Intégration standard des paroles</string>
     <string name="settings_standardized_lyric_embedding_desc">Intègre des paroles LRC simples lisibles ailleurs</string>
+    <string name="settings_download_ask_audio_quality">Demander la qualité avant de télécharger</string>
+    <string name="settings_download_ask_audio_quality_desc">Les téléchargements automatiques gardent leur qualité</string>
+    <string name="download_quality_title">Choisir la qualité de téléchargement</string>
+    <string name="download_quality_confirm">Télécharger</string>
     <string name="settings_download_follow_playback_audio_quality">Suivre la qualité de lecture</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Désactivez pour choisir par plateforme</string>
     <string name="settings_download_netease_audio_quality">Qualité de téléchargement NetEase</string>
@@ -430,4 +435,5 @@
     <string name="settings_build_uuid">UUID de la version</string>
     <string name="settings_version_debug_suffix">MODE DÉBOGAGE</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Désactivé, masque les podcasts NetEase dans Accueil, Bibliothèque et Recherche</string>
 </resources>

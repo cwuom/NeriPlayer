@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.ui.component.song.songTitleText
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistSongArtwork
 import moe.ouom.neriplayer.R as AppR
@@ -217,7 +217,7 @@ private fun PlaylistInsertPreviewSongRow(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = song.displayName(),
+                    text = songTitleText(song, contentColor),
                     style = MaterialTheme.typography.titleSmall,
                     color = contentColor,
                     maxLines = 1,

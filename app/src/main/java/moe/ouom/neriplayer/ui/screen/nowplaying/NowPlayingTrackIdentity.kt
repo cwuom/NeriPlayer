@@ -50,11 +50,12 @@ import moe.ouom.neriplayer.ui.component.playback.NowPlayingSongTitle
 
 internal data class NowPlayingTrackDisplay(
     val name: String?,
-    val artist: String?
+    val artist: String?,
+    val subtitle: String? = null
 )
 
 internal fun resolveNowPlayingTrackDisplay(song: SongItem?): NowPlayingTrackDisplay =
-    NowPlayingTrackDisplay(song?.displayName(), song?.displayArtist())
+    NowPlayingTrackDisplay(song?.displayName(), song?.displayArtist(), song?.subtitle)
 
 internal data class NowPlayingTrackIdentityPresentation(
     val titleStyle: TextStyle,
@@ -149,7 +150,7 @@ internal fun NowPlayingTrackIdentity(
     ) {
         Column(Modifier.settleOnChange(trackKey), horizontalAlignment = presentation.horizontalAlignment) {
             NowPlayingTrackTitle(
-                display.name, marqueeEnabled, titleColor, owner, presentation.titleStyle
+                display, marqueeEnabled, titleColor, owner, presentation.titleStyle
             )
             NowPlayingTrackArtist(
                 display.artist, sharedTransitionScope, animatedVisibilityScope,
@@ -162,7 +163,7 @@ internal fun NowPlayingTrackIdentity(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NowPlayingTrackTitle(
-    displayName: String?,
+    display: NowPlayingTrackDisplay,
     marqueeEnabled: Boolean,
     titleColor: Color,
     owner: NowPlayingTrackIdentityOwner,
@@ -170,7 +171,8 @@ private fun NowPlayingTrackTitle(
 ) {
     BoxWithConstraints {
         NowPlayingSongTitle(
-            text = displayName.orEmpty(),
+            text = display.name.orEmpty(),
+            subtitle = display.subtitle,
             marqueeEnabled = marqueeEnabled,
             style = titleStyle,
             color = titleColor,
@@ -185,7 +187,7 @@ private fun NowPlayingTrackTitle(
         ) {
             DropdownMenuItem(
                 text = { Text(stringResource(CoreCommonR.string.action_copy_song_name)) },
-                onClick = { owner.copyName(displayName) }
+                onClick = { owner.copyName(display.name) }
             )
         }
     }

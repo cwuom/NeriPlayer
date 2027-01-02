@@ -55,7 +55,7 @@ struct RecognitionPage: View {
         }
         .tint(ears.accent ?? app.accentColor)
         .haptic(.success, trigger: isFound) { !$0 && $1 }
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio, .movie]) { if case .success(let url) = $0 { ears.read(url) } }
+        .filePicker(isPresented: $isPicking, types: [.audio, .movie]) { ears.read($0) }
         .onAppear { ears.appeared() }
         .onDisappear { ears.disappeared() }
         .onChange(of: scenePhase) { _, phase in if phase == .background { ears.covered() } }

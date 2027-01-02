@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.mod.hook
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -121,6 +123,32 @@ sealed class ModSignal(val hook: ModHook) {
             put("dark", dark)
         }
     }
+
+    /** 应用的进程重新启动了，[startedAt] 是启动的时刻 */
+    data class Started(val startedAt: Long) : ModSignal(ModHook.AppStarted) {
+        override fun JsonObjectBuilder.write(book: ModSongBook) {
+            put("startedAt", startedAt)
+        }
+    }
 }
 
 fun ModManager.report(signal: ModSignal) = hooks.emit(signal.hook) { signal.describe(book) }
+
+/** 应用每次启动只说一回，等 [inUse] 才送。这以后才装上或打开的模组不算赶上了这次启动 */
+suspend fun ModManager.reportStart(inUse: suspend () -> Unit) {
+    awaitLoaded()
+    inUse()
+    val signal = ModSignal.Started(startedAt)
+    val payload = signal.describe(book)
+    val ready = hooks.listeners(signal.hook)
+    hooks.tell(ready, signal.hook, payload)
+    // 刚更新过的还没说自己听什么，各等各的，谁启动得慢都不耽误别人
+    coroutineScope {
+        (starting - ready.toSet()).forEach { (modId, start) ->
+            launch {
+                start.join()
+                hooks.tell(listOf(modId), signal.hook, payload)
+            }
+        }
+    }
+}

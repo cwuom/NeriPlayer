@@ -24,12 +24,12 @@ class NeteaseCollectionDetailParsingTest {
                 {"code":200,"playlist":{
                   "id":42,"name":"Mix","coverImgUrl":"http://p.music/cover.jpg","playCount":9,"trackCount":5,
                   "tracks":[
-                    {"id":1,"name":"One","ar":[{"id":7,"name":"A"},{"id":8,"name":"B"}],
+                    {"id":1,"name":"One","tns":["一"],"ar":[{"id":7,"name":"A"},{"id":8,"name":"B"}],
                      "al":{"id":70,"name":"Album","picUrl":"http://p.music/one.jpg"},"dt":1000},
                     {"id":0,"name":"Invalid"},
                     {"id":2,"name":" "},
                     "skip",
-                    {"id":3,"name":"Three","album":{"id":71,"name":"Legacy"}}
+                    {"id":3,"name":"Three","alias":["电影主题曲"],"album":{"id":71,"name":"Legacy"}}
                   ],
                   "trackIds":[{"id":1},{"id":0},{},{"id":3},"skip"]
                 }}
@@ -44,6 +44,7 @@ class NeteaseCollectionDetailParsingTest {
         assertEquals(9L, parsed.header.playCount)
         assertEquals(5, parsed.header.trackCount)
         assertEquals(listOf(1L, 3L), parsed.tracks.map { it.id })
+        assertEquals(listOf("一", "电影主题曲"), parsed.tracks.map { it.subtitle })
         assertEquals(listOf(1L, 3L), parsed.trackIds)
 
         val first = parsed.tracks[0]
@@ -72,7 +73,55 @@ class NeteaseCollectionDetailParsingTest {
 
         assertTrue(parsed.tracks.isEmpty())
         assertTrue(parsed.trackIds.isEmpty())
+        assertFalse(parsed.completeTrackList)
         assertEquals("", parsed.header.coverUrl)
+    }
+
+    @Test
+    fun `only a confirmed empty playlist can clear an offline cache`() {
+        fun complete(fields: String) = parseNeteasePlaylistDetailResponse(
+            """{"code":200,"playlist":{"id":42,$fields}}""", errors
+        ).completeTrackList
+        assertTrue(complete(""""trackCount":0,"tracks":[]"""))
+        assertTrue(complete(""""trackCount":0,"trackIds":[]"""))
+        assertTrue(complete(""""trackCount":1,"trackIds":[{"id":7}]"""))
+        assertFalse(complete(""""tracks":[]"""))
+        assertFalse(complete(""""trackCount":0"""))
+        assertFalse(complete(""""trackCount":0,"tracks":null"""))
+        assertFalse(complete(""""trackCount":0,"trackIds":[{}]"""))
+        assertFalse(complete(""""trackCount":0,"tracks":[{"id":1}]"""))
+        assertFalse(complete(""""trackCount":2,"trackIds":[{"id":7},{"id":7}]"""))
+        assertFalse(complete(""""trackCount":2,"tracks":[{"id":7,"name":"A"},{"id":7,"name":"B"}]"""))
+    }
+
+    @Test
+    fun `truncated ids do not hide details but a complete id list excludes removed songs`() {
+        fun parsed(count: Int, ids: String) = parseNeteasePlaylistDetailResponse(
+            """{"code":200,"playlist":{"id":42,"trackCount":$count,"trackIds":[$ids],
+                "tracks":[{"id":3,"name":"C"},{"id":1,"name":"A"},{"id":2,"name":"B"}]}}""", errors
+        )
+        val ids = """{"id":1},{"id":2}"""
+        val truncated = parsed(3, ids)
+        assertEquals(listOf(3L, 1L, 2L), truncated.displayTrackIds())
+        assertFalse(truncated.completeTrackList)
+        val removed = parsed(2, ids)
+        assertEquals(listOf(1L, 2L), removed.displayTrackIds())
+        assertFalse(removed.completeTrackList)
+        assertEquals(listOf(4L, 3L, 1L, 2L), parsed(4, """{"id":4}""").displayTrackIds())
+    }
+
+    @Test
+    fun `a repeated id does not push out another song the playlist returned`() {
+        fun parsed(count: Int, ids: List<Long>, tracks: List<Long>) = parseNeteasePlaylistDetailResponse(
+            """{"code":200,"playlist":{"id":42,"trackCount":$count,
+                "trackIds":[${ids.joinToString { "{\"id\":$it}" }}],
+                "tracks":[${tracks.joinToString { "{\"id\":$it,\"name\":\"S$it\"}" }}]}}""", errors
+        ).displayTrackIds()
+        assertEquals(listOf(7L, 8L), parsed(2, listOf(7, 7), listOf(7, 8)))
+        assertEquals(listOf(9L, 7L, 8L), parsed(3, listOf(9, 9, 7), listOf(7, 8)))
+        assertEquals(listOf(8L, 7L), parsed(2, listOf(8, 7), listOf(7, 8)))
+        assertEquals("one row per song", listOf(7L, 8L), parsed(2, listOf(7, 7, 8), listOf(7, 8)))
+        assertEquals(listOf(7L, 8L), parsed(2, emptyList(), listOf(7, 7, 8)))
     }
 
     @Test

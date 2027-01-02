@@ -14,9 +14,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.sync.CoverUrlMapper
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
@@ -164,6 +166,22 @@ class NeteaseSourceLinkTest {
         manager.removeSource(id, other.sourceKey, removeExclusiveSongs = false)
         syncSettled(id)
         assertEquals(setOf(1L, 2L), ids())
+    }
+
+    @Test
+    fun aDownloadedCopyIsSentAsTheSongItCameFrom() = runBlocking {
+        val id = bind()
+        assertTrue(manager.setNeteaseTarget(id, 50L, true))
+        val path = File(context.cacheDir, "3.mp3").absolutePath
+        CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
+        try {
+            local.addSongsToPlaylist(id, listOf(song(3).copy(mediaUri = path, localFilePath = path, sourceStableKey = song(3).stableKey())))
+            syncSettled(id)
+        } finally {
+            CoverUrlMapper.installForTest(null)
+        }
+        assertEquals(listOf(3L), sent)
+        assertTrue(records.pending(id).isEmpty())
     }
 
     @Test

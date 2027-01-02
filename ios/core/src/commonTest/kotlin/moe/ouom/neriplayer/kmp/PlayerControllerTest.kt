@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.AudioEngine
 import moe.ouom.neriplayer.kmp.playback.EngineItem
@@ -32,6 +33,7 @@ import moe.ouom.neriplayer.kmp.playback.FinishedPlay
 import moe.ouom.neriplayer.kmp.playback.LimitAnswer
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
 import moe.ouom.neriplayer.kmp.playback.LocalAction
+import moe.ouom.neriplayer.kmp.playback.PlayQueue
 import moe.ouom.neriplayer.kmp.playback.PlaySession
 import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
@@ -415,6 +417,63 @@ class PlayerControllerTest {
         assertEquals(1, rig.engine.loaded.size)
         advanceTimeBy(5_000)
         assertEquals("3", rig.engine.queued?.song?.id)
+    }
+
+    /** 移动网络上省着用时，听到一半就切歌不能白下了下一首 */
+    @Test
+    fun savingDataPreparesTheNextSongNearTheEnd() = rig { rig ->
+        rig.player.changeOptions(PlaybackOptions(preparesLate = true), reloadCurrent = false)
+        playing(rig)
+        rig.player.onProgress(rig.engine.last.token, 1_000, 200_000)
+        advanceTimeBy(10_000)
+        rig.player.onProgress(rig.engine.last.token, 169_000, 200_000)
+        runCurrent()
+        assertEquals(listOf("1"), rig.resolved)
+        rig.player.onProgress(rig.engine.last.token, 170_000, 200_000)
+        runCurrent()
+        val next = assertNotNull(rig.engine.queued)
+        assertEquals("2", next.song.id)
+        rig.player.onAdvanced(next.token)
+        advanceTimeBy(10_000)
+        assertEquals(listOf("1", "2"), rig.resolved, "刚接上的这首又从头算起")
+    }
+
+    @Test
+    fun savingDataStillPreparesInTimeForFastPlaybackOutrosAndUnknownLengths() = rig { rig ->
+        rig.segments = listOf(BiliSponsorBlockSegment("b", "outro", 150_000, 200_000))
+        rig.player.changeOptions(PlaybackOptions(preparesLate = true, skipsSegments = true), reloadCurrent = false)
+        fun prepared(song: Song, positionMs: Long, durationMs: Long): Boolean {
+            rig.player.play(listOf(song, song("next")), 0, shuffle = false)
+            runCurrent()
+            rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
+            advanceTimeBy(5_000)
+            rig.player.onProgress(rig.engine.last.token, positionMs, durationMs)
+            runCurrent()
+            return rig.engine.queued != null
+        }
+        val video = song("BV1", platform = Platform.BILIBILI)
+        assertFalse(prepared(video, 119_000, 200_000))
+        assertTrue(prepared(video, 120_000, 200_000), "片尾会被跳过，要按片尾开始的地方算")
+        rig.segments = listOf(BiliSponsorBlockSegment("b", "sponsor", 100_000, 160_000), BiliSponsorBlockSegment("c", "outro", 150_000, 199_500))
+        val joined = song("BV2", platform = Platform.BILIBILI)
+        assertFalse(prepared(joined, 69_000, 200_000))
+        assertTrue(prepared(joined, 70_000, 200_000), "接在一起的两段会一起跳过")
+        assertTrue(prepared(song("1").copy(durationMs = 0), 1_000, 0), "不知道有多长就不能等")
+        rig.player.changeRate(2f)
+        assertTrue(prepared(song("1"), 140_000, 200_000), "两倍速时还剩一分钟就只有半分钟了")
+    }
+
+    /** 离开移动网络，或者关掉了省电 */
+    @Test
+    fun theNextSongIsPreparedAtOnceWhenDataIsNoLongerSaved() = rig { rig ->
+        rig.player.changeOptions(PlaybackOptions(preparesLate = true), reloadCurrent = false)
+        playing(rig)
+        rig.player.onProgress(rig.engine.last.token, 1_000, 200_000)
+        advanceTimeBy(10_000)
+        assertNull(rig.engine.queued)
+        rig.player.changeOptions(PlaybackOptions(), reloadCurrent = false)
+        runCurrent()
+        assertEquals("2", rig.engine.queued?.song?.id)
     }
 
     @Test
@@ -1146,6 +1205,40 @@ class PlayerControllerTest {
         assertEquals("2" to 42_000L, reopened(first.journal))
     }
 
+    /** 6a810de1f 那一版真正存下来的样子。升级后第一次读取时一样不能少，隔着一次房间、当时没读出来也是这样，再存出去还是那一版认得的格式 */
+    @Test
+    fun aQueueWrittenByTheLastReleaseIsRestoredUnchanged() = runTest {
+        val shuffled = """{"songs":[{"platform":"BILIBILI","id":"BV1xx","title":"现场","artist":"UP 主","durationMs":300000,"partId":77,"subtitle":"第一部分"},""" +
+            """{"platform":"NETEASE","id":"2","title":"歌 2","artist":"歌手","album":"专辑","durationMs":200000,"coverUrl":"https://example.com/2.jpg",""" +
+            """"artists":[{"id":"9","name":"歌手"}],"albumId":"8","requiresMembership":true,"albumPosition":1002},""" +
+            """{"platform":"LOCAL","id":"目录/3.mp3","title":"歌 3","artist":"","relativePath":"目录/3.mp3"}],"index":1,"repeat":"ALL","shuffled":true,""" +
+            """"naturalOrder":["netease:2","local:目录/3.mp3","bili:BV1xx:77"],"playlistId":12,""" +
+            """"source":{"platform":"NETEASE","kind":"PLAYLIST","id":"55","title":"歌单","trackCount":3}}"""
+        val heartbeat = """{"songs":[{"platform":"NETEASE","id":"1","title":"歌 1","artist":"歌手","durationMs":200000},""" +
+            """{"platform":"NETEASE","id":"2","title":"歌 2","artist":"歌手","durationMs":200000}],"index":1,"repeat":"ONE","playlistId":-1,"heartbeat":true,"recommended":["netease:2"]}"""
+        for (stored in listOf(shuffled, heartbeat)) for (goesThroughARoom in listOf(false, true)) {
+            val journal = FakeJournal()
+            journal.values += mapOf("playback_queue" to stored, "playback_position" to "42000")
+            val rig = Rig(this, journal)
+            if (goesThroughARoom) {
+                journal.isBroken = true
+                rig.player.restoreSession()
+                rig.player.takeOver(GuestControls())
+                rig.player.giveBack(restoresQueue = true)
+                journal.isBroken = false
+                advanceTimeBy(5_000)
+            }
+            rig.player.restoreSession()
+            assertEquals(LenientJson.decodeFromString(PlayQueue.serializer(), stored), rig.state.queue)
+            assertEquals(Triple("netease:2", 42_000L, PlaybackStatus.PAUSED), Triple(rig.state.song?.key, rig.player.positionMs(), rig.state.status))
+            assertFalse(rig.player.hasUnreadSession)
+            assertTrue(rig.engine.loaded.isEmpty(), "只是停在那里，不会自己响")
+            rig.player.persistNow()
+            rig.player.close()
+            assertEquals(mapOf("playback_queue" to stored, "playback_spot" to "1 42000 netease:2"), journal.values.toMap())
+        }
+    }
+
     @Test
     fun goingBackToAnOlderVersionInBetweenKeepsWhatItSaved() = runTest {
         val first = Rig(this)
@@ -1518,6 +1611,33 @@ class PlayerControllerTest {
         second.player.close()
     }
 
+    /** 上次的列表读不出来，用户另放了几首又清空：哪怕中间那次没存成，再打开时也不该冒出更早的列表 */
+    @Test
+    fun clearingAChosenQueueAlsoDropsTheOneThatCouldNotBeRead() = runTest {
+        val first = Rig(this)
+        playing(first)
+        advanceTimeBy(1_000)
+        first.player.close()
+
+        first.journal.isBroken = true
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        assertTrue(second.player.hasUnreadSession)
+        first.journal.refusesTogether = true
+        playing(second)
+        advanceTimeBy(1_000)
+        first.journal.isBroken = false
+        first.journal.refusesTogether = false
+        second.player.clear()
+        second.player.persistNow()
+        second.player.close()
+
+        val third = Rig(this, first.journal)
+        third.player.restoreSession()
+        assertNull(third.state.song)
+        third.player.close()
+    }
+
     @Test
     fun aQueueThatCannotBeReadIsNotTakenForAnEmptyOne() = runTest {
         val first = Rig(this)
@@ -1554,18 +1674,144 @@ class PlayerControllerTest {
         third.player.close()
     }
 
-    /** 先联网取歌再放的，等的时候按了暂停就不能再响，界面靠这个数看出来 */
+    /** 先联网取歌再放的，等的时候用户换了主意、或者这台设备不该再响，就不能再放，都靠这个数看出来 */
     @Test
-    fun everyKindOfPauseIsCounted() = rig { rig ->
+    fun everyChoiceAndEveryLossOfTheOutputMovesTheIntent() = rig { rig ->
+        val player = rig.player
+        fun moves(what: String, action: () -> Unit) {
+            val before = player.intent
+            action()
+            assertTrue(player.intent != before, what)
+        }
+        fun keeps(what: String, action: () -> Unit) {
+            val before = player.intent
+            action()
+            assertEquals(before, player.intent, what)
+        }
+        moves("还没有歌时拔耳机") { player.onOutputDisconnected() }
+        moves("选了要放什么") { player.choose() }
+        moves("放一批歌") { playing(rig, count = 6) }
+        moves("下一首") { player.next() }
+        moves("上一首") { player.stepBack() }
+        moves("点队列里的一首") { player.jumpTo(3) }
+        moves("立刻放一首") { player.playNow(song("9")) }
+        moves("暂停") { player.togglePlay() }
+        moves("停着时拔耳机") { player.onOutputDisconnected() }
+        moves("接着放") { player.resume() }
+        keeps("本来就在放") { player.resume() }
+        moves("来电") { player.beginInterruption(wasPlaying = true) }
+        keeps("挂断以后接着放") { player.resumeAfterInterruption() }
+        assertTrue(rig.state.wantsToPlay)
+        val before = player.current.queue
+        moves("清空后面的") { player.clearUpcoming() }
+        moves("撤销") { player.putBack(before) }
+        keeps("拖进度") { player.seekTo(10_000) }
+        keeps("加歌") { player.append(listOf(song("10"))) }
+        keeps("放完了自己接着放") { player.onEnded(rig.engine.last.token) }
+        keeps("模组晚来的那一批") { player.playFromMod(songs(3), 0) }
+        moves("到点停下") {
+            player.sleepAfter(1, finishesSong = false)
+            advanceTimeBy(61_000)
+        }
+        val room = GuestControls()
+        moves("进房间") { player.takeOver(room) }
+        moves("房间里切歌") { player.next() }
+        moves("房间里点一首") { player.jumpTo(2) }
+        moves("房间里放一批") { player.play(songs(2), 0, shuffle = false) }
+        moves("出房间") { player.giveBack(restoresQueue = true) }
+        moves("全部清空") { player.clear() }
+    }
+
+    /** 声音已经没有了，却还当它在响的话，听歌识曲要白等四秒 */
+    @Test
+    fun aStoppedEngineIsNotTakenForSounding() = rig { rig ->
+        fun silentAfter(what: String, action: () -> Unit) {
+            playing(rig)
+            assertTrue(rig.player.sounding.value)
+            action()
+            runCurrent()
+            assertFalse(rig.player.sounding.value, what)
+        }
+        silentAfter("清空") { rig.player.clear() }
+        silentAfter("换歌的时候按了暂停") {
+            rig.gate = CompletableDeferred()
+            rig.player.next()
+            runCurrent()
+            rig.player.pause()
+            rig.gate = null
+        }
+        silentAfter("进了房间") { rig.player.takeOver(GuestControls()) }
+        rig.player.giveBack(restoresQueue = true)
+        silentAfter("放不出来") { repeat(2) { rig.player.onFailed(rig.engine.last.token, "timed out", network = true); runCurrent() } }
+        silentAfter("放完这首就停") {
+            rig.player.sleepAtTrackEnd()
+            rig.player.onEnded(rig.engine.last.token)
+        }
+        silentAfter("整个列表放完") {
+            rig.player.jumpTo(2)
+            runCurrent()
+            rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
+            rig.player.onEnded(rig.engine.last.token)
+        }
+        // 平时的暂停还有淡出，要等引擎说停了才算
         playing(rig)
         rig.player.pause()
-        assertEquals(1, rig.player.pauses)
-        rig.player.togglePlay()
-        assertEquals(1, rig.player.pauses)
-        rig.player.togglePlay()
-        rig.player.resume()
-        rig.player.onOutputDisconnected()
-        assertEquals(3, rig.player.pauses)
+        assertTrue(rig.player.sounding.value)
+        rig.player.onPlaybackChanged(rig.engine.last.token, playing = false, buffering = false)
+        assertFalse(rig.player.sounding.value)
+        // 单曲循环接着响，引擎不会再说一遍
+        playing(rig)
+        rig.player.setRepeat(RepeatMode.ONE)
+        rig.player.onEnded(rig.engine.last.token)
+        assertTrue(rig.player.sounding.value)
+    }
+
+    /** 上次的列表没读出来就进了房间，出来时不能拿空的把它盖掉，能读了就接回来 */
+    @Test
+    fun leavingARoomKeepsAQueueThatCouldNotBeRead() = runTest {
+        val first = Rig(this)
+        playing(first)
+        first.player.onProgress(first.engine.last.token, 80_000, 200_000)
+        first.player.persistNow()
+        first.player.close()
+        val stored = first.journal.values.toMap()
+
+        first.journal.isBroken = true
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        second.player.takeOver(GuestControls())
+        second.player.updateSong(song("1"))
+        advanceTimeBy(1_000)
+        // 在房间里又去读了一次，也不能把它放进大家的队列
+        second.player.restoreSession()
+        second.player.giveBack(restoresQueue = true)
+        advanceTimeBy(5_000)
+        second.player.persistNow()
+        assertEquals(stored, first.journal.values)
+        assertTrue(second.player.hasUnreadSession)
+
+        second.player.takeOver(GuestControls())
+        first.journal.isBroken = false
+        second.player.restoreSession()
+        assertNull(second.state.song)
+        second.player.giveBack(restoresQueue = true)
+        advanceTimeBy(5_000)
+        assertEquals("1" to 80_000L, second.state.song?.id to second.player.positionMs())
+        assertEquals(PlaybackStatus.PAUSED, second.state.status)
+        assertEquals(stored, first.journal.values)
+
+        // 自己选了别的歌再清空，就是真的不要了
+        first.journal.isBroken = true
+        val third = Rig(this, first.journal)
+        third.player.restoreSession()
+        playing(third, count = 2)
+        advanceTimeBy(1_000)
+        assertFalse(third.player.hasUnreadSession)
+        third.player.clear()
+        advanceTimeBy(1_000)
+        assertNull(first.journal.values["playback_spot"])
+        third.player.close()
+        second.player.close()
     }
 
     /** 按了暂停、声音还没淡完时卡住又断了：换个地址接着加载，但不能响 */

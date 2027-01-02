@@ -58,7 +58,7 @@ internal object PlayerTestEnvironment {
     fun reset() = install()
 
     /** PlayerManager keeps the first YouTube repository it asks for, so it must not be missing */
-    private fun repositories(): PlayerRepositoryDependencies = mock(PlayerRepositoryDependencies::class.java).also {
+    fun repositories(): PlayerRepositoryDependencies = mock(PlayerRepositoryDependencies::class.java).also {
         `when`(it.youtubeMusicPlaybackRepository).thenReturn(youtubeRepository)
     }
 

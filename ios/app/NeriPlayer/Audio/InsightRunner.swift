@@ -12,16 +12,18 @@ final class InsightRunner {
     private let local: LocalLibrary
     private let player: PlayerModel
     private let cache: StreamCache
+    private let wakeup: Wakeup
     private var task: Task<Void, Never>?
     private var current: String?
     /// 还没开始放时，已经把存着的结论拿出来过的那一首
     private var shown: String?
 
-    init(core: MusicCore, player: PlayerModel, cache: StreamCache, local: LocalLibrary) {
+    init(core: MusicCore, player: PlayerModel, cache: StreamCache, local: LocalLibrary, wakeup: Wakeup) {
         self.core = core
         self.local = local
         self.player = player
         self.cache = cache
+        self.wakeup = wakeup
         player.trackObservers.append { [weak self] in self?.update() }
     }
 
@@ -33,11 +35,11 @@ final class InsightRunner {
         update()
     }
 
-    /// 把下载好的、还没有结论的歌都听一遍。全部看完返回真，中途被叫停或者太热返回假
+    /// 把下载好的、还没有结论的歌都听一遍。全部看完返回真，中途被叫停、太热或者在省电返回假
     func analyzeDownloads() async -> Bool {
         guard let records = try? await core.downloads() else { return false }
         for record in records {
-            guard !Task.isCancelled, ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return false }
+            guard !Task.isCancelled, !wakeup.isStrained else { return false }
             let file = DownloadManager.folder.appending(path: record.fileName)
             guard let duration = try? await AVURLAsset(url: file).load(.duration), duration.isNumeric else { continue }
             let durationMs = Int64(duration.seconds * 1000)
@@ -99,20 +101,18 @@ final class InsightRunner {
 
     /// 本地和下载的歌直接有文件；在线播放的等缓存收全，收不全就算了，不为分析多花流量
     private func wholeFile(_ stream: ResolvedStream) async -> URL? {
-        while !Task.isCancelled {
-            let process = ProcessInfo.processInfo
-            if !process.isLowPowerModeEnabled, process.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue {
-                if stream.isLocalFile { return URL(filePath: stream.url) }
-                if let file = cache.completeFile(key: stream.cacheKey) { return file }
-            }
-            try? await Task.sleep(for: .seconds(8))
+        var file: URL?
+        try? await wakeup.until {
+            guard !wakeup.isStrained else { return false }
+            file = stream.isLocalFile ? URL(filePath: stream.url) : cache.completeFile(key: stream.cacheKey)
+            return file != nil
         }
-        return nil
+        return file
     }
 
     /// 一边解码一边送进分析器，内存里始终只有一小块
     @concurrent
-    private nonisolated static func listen(to file: URL) async throws -> AudioAnalysis {
+    nonisolated static func listen(to file: URL) async throws -> AudioAnalysis {
         let asset = AVURLAsset(url: file)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first,
               let format = try await track.load(.formatDescriptions).first,

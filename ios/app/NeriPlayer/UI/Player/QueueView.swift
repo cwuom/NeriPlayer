@@ -128,8 +128,9 @@ struct QueueView: View {
     private func clearUpcoming() {
         let before = app.core.player.current.queue, gone = app.player.queue.dropFirst(app.player.queueIndex + 1)
         guard !gone.isEmpty else { return app.show("后面没有歌了", symbol: "info.circle") }
+        let canUndo = app.core.player.canPutBack(before: before)
         app.core.player.clearUpcoming()
-        app.show("已清空后面的 \(gone.count) 首", action: .init(title: "撤销") { app.core.player.putBack(before: before) })
+        app.show("已清空后面的 \(gone.count) 首", action: canUndo ? .init(title: "撤销") { app.core.player.putBack(before: before) } : nil)
     }
 
     private func jumpToNumber() {
@@ -156,8 +157,7 @@ struct QueueView: View {
                     isSelecting = false
                 }
                 Button("添加到歌单", systemImage: "text.badge.plus") {
-                    router.addingToPlaylist = AddRequest(songs: picked)
-                    isSelecting = false
+                    router.addingToPlaylist = AddRequest(songs: picked) { if picked.include(selection) { isSelecting = false } }
                 }
                 Button("移除", systemImage: "trash") {
                     app.core.player.removeItems(keys: picked.map(\.key))
