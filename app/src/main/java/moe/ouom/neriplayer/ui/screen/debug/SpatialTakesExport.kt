@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.spatial.SpatialAudioDebug
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialTakeFile
+import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.component.lyrics.LrcUnsafeNameCharacters
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import java.io.IOException

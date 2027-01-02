@@ -7,8 +7,6 @@ import Testing
 struct SpatialTests {
     nonisolated static let rate = 44_100, seconds = 8, frames = rate * seconds
     private static let block = 1_024
-    /// 铺开以后整体低 2 dB，给耳机渲染留余地
-    private static let headroom: Float = 0.794
 
     /// 人声在正中，一把吉他偏左，镲片两边相反
     nonisolated static func vocal(_ frame: Int) -> Float {
@@ -145,7 +143,7 @@ struct SpatialTests {
         let ears = try play(spreads: true), plain = try play(spreads: false)
         #expect(difference(ears, plain) > -12)
         // 吉他偏左，放到左前方以后右耳也会多听到一点，所以看两只耳朵加起来
-        func louder(_ ears: [[Float]]) -> Double { level(ears.joined().map(\.self)) - level(plain.joined().map(\.self)) - 20 * log10(Double(Self.headroom)) }
+        func louder(_ ears: [[Float]]) -> Double { level(ears.joined().map(\.self)) - level(plain.joined().map(\.self)) }
         let balanced = louder(ears), raw = louder(try play(spreads: true, taste: SpatialTaste(calibrates: false)))
         #expect(abs(raw) < 2 && abs(balanced) < 2, "响了 \(balanced) dB，不校准时 \(raw) dB")
         #expect(ears.joined().allSatisfy { abs($0) < 1 })
@@ -179,10 +177,10 @@ struct SpatialTests {
         #expect(level(ears[0]) > -40)
     }
 
-    /// 不能铺开时放原来的声音，响度和铺开时一样，来回切换不会忽大忽小
+    /// 不能铺开时原样放，不改响度
     @Test func theOriginalPlaysWhenItCannotBeSpread() throws {
         let ears = try play(spreads: true, isAllowed: false, count: 3 * Self.rate)
-        for channel in 0..<2 { #expect(ears[channel].indices.allSatisfy { abs(ears[channel][$0] - Self.headroom * Self.mix($0, channel)) < 1e-3 }) }
+        for channel in 0..<2 { #expect(ears[channel].indices.allSatisfy { abs(ears[channel][$0] - Self.mix($0, channel)) < 1e-3 }) }
     }
 
     @Test func aSongStartedInTheMiddleSoundsTheSame() throws {
@@ -223,7 +221,7 @@ struct SpatialTests {
         /// 和原来的声音差多少分贝
         func change(from block: Int, count: Int, isWatched: Bool) throws -> Double {
             let first = block * Self.block, ears = try roll(feed, processor, stage, from: first, count: count * Self.block, isWatched: isWatched)
-            let plain = (0..<2).map { channel in ears[channel].indices.map { Self.headroom * Self.mix(first + $0, channel) } }
+            let plain = (0..<2).map { channel in ears[channel].indices.map { Self.mix(first + $0, channel) } }
             return difference(ears, plain, skipping: 8 * Self.block)
         }
         feed.pin(0)
@@ -463,7 +461,7 @@ struct SpatialTests {
         try await wait("退回普通的") { engine.bedForTesting == nil }
     }
 
-    /// 正在接的时候关掉：接上一个用不了的，这首歌会一直低 2 dB
+    /// 正在接的时候关掉：不能留下一个用不了的接在这首歌上
     @MainActor @Test func turningItOffWhileItIsBeingAttachedLeavesTheSongAlone() async throws {
         let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
         defer { withExtendedLifetime(scratch) {} }

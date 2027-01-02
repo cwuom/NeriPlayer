@@ -66,7 +66,7 @@ class SpatialTakesTest {
         assertEquals(SpatialTake.entries, files.map { it.take })
         assertEquals(listOf(0, 1, 2), files.map { it.wav.single().toInt() })
         assertEquals("one second to warm up", 39.0, given!!.seconds, 1e-9)
-        assertEquals(31 * RATE, given!!.frames)
+        assertEquals(31 * RATE, given.frames)
         assertTrue("$pushed", pushed <= 71 * RATE)
     }
 

@@ -309,12 +309,8 @@ int64_t neri_spatial_stage_ready(const NeriSpatialStage *stage, int64_t *from) {
 int64_t neri_spatial_stage_room(const NeriSpatialStage *) { return static_cast<int64_t>(kBlocks - 2) * kBlock; }
 
 void neri_spatial_stage_play(NeriSpatialStage *stage, int64_t frame, bool allowed, const float *gains, float *stereo, int frames) {
-    // 铺开以后整体低 2 dB 留余地，原来的声音也放得一样响
-    constexpr float level = SpatialRenderer::kHeadroom;
-    if (!stage->isOpen.load(std::memory_order_acquire)) {
-        for (int i = 0; i < 2 * frames; ++i) stereo[i] *= level;
-        return;
-    }
+    // 铺开以后和原来一样响，没铺开的地方原样放就行
+    if (!stage->isOpen.load(std::memory_order_acquire)) return;
     const int fade = std::max(1, static_cast<int>(kFadeSeconds * stage->sampleRate));
     const float step = 1.0f / static_cast<float>(fade);
     // 跳到别处以后声音本来就不连着，不用淡化
@@ -333,7 +329,7 @@ void neri_spatial_stage_play(NeriSpatialStage *stage, int64_t frame, bool allowe
             const float mix = stage->mix, spread = mix * (gains ? gains[start + i] : 1.0f);
             for (size_t ear = 0; ear < kChannels; ++ear) {
                 float &sample = block[2 * static_cast<size_t>(i) + ear];
-                sample = level * (1.0f - mix) * sample + (mix > 0 ? spread * stage->held[static_cast<size_t>(i) * kChannels + ear] : 0.0f);
+                sample = (1.0f - mix) * sample + (mix > 0 ? spread * stage->held[static_cast<size_t>(i) * kChannels + ear] : 0.0f);
             }
         }
     }
