@@ -180,6 +180,15 @@ class ExploreSearchHistoryPolicyTest {
     }
 
     @Test
+    fun `full width letters count as the letters that were searched before`() {
+        for (typed in listOf("qt", "ＱＴ", "ｑｔ")) {
+            for (record in listOf("qt", "ＱＴ", "ＱＴ Creator", "learn　ｑｔ")) {
+                assertEquals(typed, resolveExploreSearchKeyword(typed, listOf("晴天", record)))
+            }
+        }
+    }
+
+    @Test
     fun `full pinyin wins over initials and then the latest record wins`() {
         assertEquals("安", resolveExploreSearchKeyword("an", listOf("爱你", "安")))
         assertEquals("青田", resolveExploreSearchKeyword("qt", listOf("青田", "晴天")))

@@ -69,7 +69,8 @@ fun resolveExploreSearchKeyword(
 
     val records = history.map(String::trim)
     // 以前就按这几个字母搜过，说明要的就是它们本身
-    if (records.any { it.hasWordOrBeginning(typed) }) return typed
+    val typedText = foldedText(typed)
+    if (records.any { foldedText(it).hasWordOrBeginning(typedText) }) return typed
 
     val letters = searchSpellings(typed).firstOrNull() ?: return typed
     val spellings = records.map { it to pinyinSpellings(it) }
@@ -79,9 +80,11 @@ fun resolveExploreSearchKeyword(
 }
 
 private fun String.hasWordOrBeginning(typed: String): Boolean {
-    return startsWith(typed, ignoreCase = true) ||
-        split(HistoryWordSeparator).any { it.equals(typed, ignoreCase = true) }
+    return startsWith(typed) || typed in split(HistoryWordSeparator)
 }
+
+/** 统一全角半角和大小写后的原文，空格和标点还在 */
+private fun foldedText(text: String): String = SearchTextMatcher.tokensOf(text).firstOrNull().orEmpty()
 
 /** 整条记录的全拼和首字母，没有汉字时为空 */
 private fun pinyinSpellings(record: String): List<String> = searchSpellings(record).drop(1)
