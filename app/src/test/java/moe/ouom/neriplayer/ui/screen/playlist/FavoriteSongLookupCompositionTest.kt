@@ -93,13 +93,19 @@ class FavoriteSongLookupCompositionTest {
             val current = lookup
             SideEffect { if (seen.lastOrNull() !== current || seen.isEmpty()) seen += current }
         }
-        composeRule.waitUntil(5_000) { seen.lastOrNull()?.contains(song(1L)) == true }
+        waitFor { seen.last()?.contains(song(1L)) == true }
 
         composeRule.runOnIdle { playlists = favorites(1L, 2L) }
-        composeRule.waitUntil(5_000) { seen.last()?.contains(song(2L)) == true }
+        waitFor { seen.last()?.contains(song(2L)) == true }
 
         // 只有最开始没建好时是空的，之后一直有索引可用
         assertEquals(listOf(true, false, false), seen.map { it == null })
+    }
+
+    /** 索引在后台建好后要回主线程才会刷新界面，等的时候替它把主线程的活跑掉 */
+    private fun waitFor(condition: () -> Boolean) = composeRule.waitUntil(5_000) {
+        composeRule.waitForIdle()
+        condition()
     }
 
     private fun song(id: Long) = SongItem(
