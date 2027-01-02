@@ -21,8 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -40,8 +42,12 @@ internal class BigMore(
     val available: Boolean, val loading: Boolean, val load: () -> Unit, val error: UiText? = null, val page: Int? = null
 )
 
-/** 新内容不一定接在末尾的列表，给出每一项的 key 和滚过去的办法，重试以后才找得到新来的在哪 */
-internal class BigArrivals(val keys: () -> List<Any>, val scrollTo: suspend (Int) -> Unit)
+/**
+ * 新内容不一定接在末尾的列表，重试以后靠它找新来的在哪
+ *
+ * [keys] 是现在的每一项，[place] 是眼前最上面那一项，变了就是人已经滚到别处
+ */
+internal class BigArrivals(val keys: () -> List<Any>, val place: () -> Any?, val scrollTo: suspend (Int) -> Unit)
 
 /**
  * 滚到底自动取下一页，没取到就停下来等人按重试
@@ -56,9 +62,14 @@ internal class BigPaging {
     private var landingIndex by mutableIntStateOf(-1)
     private val landing = FocusRequester()
     private var known: Set<Any> = emptySet()
+    private var place: Any? = null
+    private var pressedWithKeys = false
 
     /** 新内容只会接在末尾的列表不用管 */
     var arrivals: BigArrivals? = null
+
+    /** 焦点是不是在重试按钮上 */
+    var onButton = false
 
     var retries by mutableIntStateOf(0)
         private set
@@ -86,6 +97,8 @@ internal class BigPaging {
     fun retry(count: Int, more: BigMore) {
         landingIndex = count
         known = arrivals?.keys?.invoke().orEmpty().toSet()
+        place = arrivals?.place?.invoke()
+        pressedWithKeys = onButton
         grownPage = more.page ?: 0
         ask(count, more.load)
     }
@@ -95,8 +108,11 @@ internal class BigPaging {
         failed = more.error != null
         if (failed) askedAt = count
         waiting = failed || if (more.page == null) askedAt == count else blankPages(count, more.page) >= MaxBlankPages
-        stalled = waiting || landingIndex == count
+        stalled = waiting || if (arrivals == null) landingIndex == count else landingIndex >= 0
     }
+
+    /** 焦点接走以前按钮不能先消失，不然分不清是人走开了还是按钮没了 */
+    fun showsButton(more: BigMore) = stalled && (more.available || arrivals != null && landingIndex >= 0)
 
     /** 已经连着几页没有能显示的。页数往回走是换了一次搜索，重新数 */
     private fun blankPages(count: Int, page: Int): Int {
@@ -107,22 +123,35 @@ internal class BigPaging {
         return page - grownPage
     }
 
-    suspend fun land(count: Int, nearEnd: () -> Boolean) {
+    suspend fun land(count: Int, more: BigMore, nearEnd: () -> Boolean) {
+        val list = arrivals
+        if (list != null) return landOnArrival(list, count, more, nearEnd)
         if (landingIndex !in 0..<count) return
-        // 插到前面的在屏幕外，要先滚过去；等的时候已经翻到别处了，就不把人拉走
-        if (reachArrival(nearEnd)) landing.requestWhenLaidOut()
+        landing.requestWhenLaidOut()
         landingIndex = -1
     }
 
-    private suspend fun reachArrival(nearEnd: () -> Boolean): Boolean {
-        val shown = arrivals ?: return true
-        val first = shown.keys().indexOfFirst { it !in known }
-        if (first !in 0..<known.size || first == landingIndex) return true
-        if (!nearEnd()) return false
-        shown.scrollTo(first)
-        landingIndex = first
-        return true
+    private suspend fun landOnArrival(list: BigArrivals, count: Int, more: BigMore, nearEnd: () -> Boolean) {
+        if (landingIndex < 0) return
+        // 一次重试会取好几样，先等到齐再挑；有一样迟迟不来，就先落到已经来了的上面
+        if (more.loading) delay(ArrivalPatienceMillis)
+        val first = list.keys().indexOfFirst { it !in known }
+        if (first < 0 && more.available) return
+        if (stillWaiting(list, nearEnd)) {
+            // 插到前面的在屏幕外，要先滚过去
+            if (first in 0..<known.size) list.scrollTo(first)
+            place = list.place()
+            // 什么新的都没有，按钮也要消失了，就落到它旁边的最后一项
+            landingIndex = if (first < 0) count - 1 else first
+            landing.requestWhenLaidOut()
+        }
+        landingIndex = -1
+        stalled = waiting
     }
+
+    /** 等的时候焦点已经走开，或者已经滚到别处，就不把人拉走 */
+    private fun stillWaiting(list: BigArrivals, nearEnd: () -> Boolean) =
+        (onButton || !pressedWithKeys) && (nearEnd() || list.place() == place)
 
     fun Modifier.landing(index: Int): Modifier = if (index == landingIndex) focusRequester(landing) else this
 }
@@ -135,7 +164,7 @@ internal fun rememberBigPaging(key: Any?, count: Int, more: BigMore, nearEnd: ()
     val failed = more.error != null
     LaunchedEffect(paging, more.available, more.loading, count, failed, more.page, paging.retries) {
         if (!more.loading) paging.settle(count, more)
-        paging.land(count, nearEnd)
+        paging.land(count, more, nearEnd)
         if (!more.available || more.loading || paging.waiting) return@LaunchedEffect
         snapshotFlow(nearEnd).first { it }
         paging.ask(count, load)
@@ -145,7 +174,7 @@ internal fun rememberBigPaging(key: Any?, count: Int, more: BigMore, nearEnd: ()
 
 @Composable
 internal fun BigRetryMore(paging: BigPaging, count: Int, more: BigMore, modifier: Modifier = Modifier) = Row(
-    modifier = modifier.padding(start = 10.dp, top = 6.dp),
+    modifier = modifier.onFocusChanged { paging.onButton = it.hasFocus }.padding(start = 10.dp, top = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp)
 ) {
@@ -176,3 +205,4 @@ internal fun LazyGridState.nearEnd(): Boolean = layoutInfo.let { info ->
 private const val LoadMoreDistance = 8
 private const val MaxBlankPages = 5
 private const val LoadMoreCells = 12
+private const val ArrivalPatienceMillis = 2_000L

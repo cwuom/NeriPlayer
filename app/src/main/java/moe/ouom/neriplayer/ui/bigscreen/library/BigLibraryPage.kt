@@ -175,7 +175,13 @@ internal fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: D
     val count = content.items.size
     val shown by rememberUpdatedState(content.items)
     val paging = rememberBigPaging(tabKey, count, content.more, state::nearEnd)
-    SideEffect { paging.arrivals = BigArrivals({ shown.map { it.collection.key } }, { state.scrollToItem(it) }) }
+    SideEffect {
+        paging.arrivals = BigArrivals(
+            keys = { shown.map { it.collection.key } },
+            place = { state.layoutInfo.visibleItemsInfo.firstOrNull()?.key },
+            scrollTo = { state.scrollToItem(it) }
+        )
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(BigMetrics.cardWidth - 16.dp),
         state = state,
@@ -187,7 +193,7 @@ internal fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: D
         itemsIndexed(content.items, key = { _, item -> item.collection.key }) { index, item ->
             BigLibraryCard(item, focusKey = "$tabKey/${item.collection.key}", modifier = with(paging) { Modifier.fillMaxWidth().landing(index) })
         }
-        if (paging.stalled && content.more.available) item(key = "retry_more", span = { GridItemSpan(maxLineSpan) }) {
+        if (paging.showsButton(content.more)) item(key = "retry_more", span = { GridItemSpan(maxLineSpan) }) {
             BigRetryMore(paging, count, content.more)
         }
     }

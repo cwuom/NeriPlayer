@@ -48,10 +48,15 @@ class BigLibraryGridTest {
     @get:Rule
     val rule = createRemoteControlRule()
 
-    private val albums = List(60) { item("Album $it", ServerCollectionKind.ALBUM) }
+    private val albums = albums(0..<60)
+    private val nextAlbums = albums(60..<120)
     private var items by mutableStateOf(albums)
     private var more by mutableStateOf(BigMore(available = false, loading = false, load = {}))
     private lateinit var input: InputModeManager
+
+    private fun albums(numbers: IntRange) = numbers.map { item("Album $it", ServerCollectionKind.ALBUM) }
+
+    private fun playlist(name: String) = listOf(item(name, ServerCollectionKind.PLAYLIST))
 
     private fun item(name: String, kind: ServerCollectionKind) = BigLibraryItem(BigCollection.Server(ServerAlbum("home", name, name, "", null, 3, kind)), null)
 
@@ -71,6 +76,8 @@ class BigLibraryGridTest {
 
     private fun card(name: String) = rule.onNode(isFocusable() and (hasText(name) or hasAnyDescendant(hasText(name))))
 
+    private fun retryButton() = card(rule.activity.getString(AppR.string.home_feed_retry))
+
     /** 最后一行的重试按下去，正在等结果 */
     private fun pressRetry() {
         val waiting = BigMore(available = true, loading = true, load = {})
@@ -78,41 +85,103 @@ class BigLibraryGridTest {
             input.requestInputMode(InputMode.Keyboard)
             more = BigMore(available = true, loading = false, load = { more = waiting }, error = UiText.Literal("No connection"))
         }
-        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(albums.size)
-        card(rule.activity.getString(AppR.string.home_feed_retry)).requestFocus()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(items.size)
+        retryButton().requestFocus()
         rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         rule.runOnIdle { assertSame(waiting, more) }
     }
 
-    private fun retryBrings(result: List<BigLibraryItem>) {
+    /** [loading] 是还有一部分没回来 */
+    private fun retryBrings(result: List<BigLibraryItem>, loading: Boolean = false) {
         rule.runOnIdle {
             items = result
-            more = BigMore(available = false, loading = false, load = {})
+            more = BigMore(available = loading, loading = loading, load = {})
         }
         rule.waitForIdle()
+    }
+
+    private fun assertFocusOn(name: String) {
+        card(name).assertIsFocused()
+        card(name).assertIsDisplayed()
     }
 
     @Test
     fun retryingGoesToThePlaylistsInFront() {
         pressRetry()
-        retryBrings(listOf(item("Playlist 0", ServerCollectionKind.PLAYLIST)) + albums)
-        card("Playlist 0").assertIsFocused()
-        card("Playlist 0").assertIsDisplayed()
+        retryBrings(playlist("Playlist 0") + albums)
+        assertFocusOn("Playlist 0")
+        retryButton().assertDoesNotExist()
     }
 
     @Test
     fun retryingGoesToTheFirstAlbumOfTheNextPage() {
         pressRetry()
-        retryBrings(albums + List(60) { item("Album ${albums.size + it}", ServerCollectionKind.ALBUM) })
-        card("Album 60").assertIsFocused()
-        card("Album 60").assertIsDisplayed()
+        retryBrings(albums + nextAlbums)
+        assertFocusOn("Album 60")
+    }
+
+    /** 上次存下的歌单还在，服务器恢复以后给的往往一模一样 */
+    @Test
+    fun retryingWithNothingNewKeepsTheFocusInTheList() {
+        pressRetry()
+        retryBrings(albums)
+        assertFocusOn("Album 59")
+        retryButton().assertDoesNotExist()
+    }
+
+    @Test
+    fun aPlaylistThatReplacedAnotherIsFound() {
+        rule.runOnIdle { items = playlist("Old playlist") + albums }
+        pressRetry()
+        retryBrings(playlist("New playlist") + albums)
+        assertFocusOn("New playlist")
+    }
+
+    @Test
+    fun albumsThatComeFirstDoNotHideThePlaylists() {
+        pressRetry()
+        retryBrings(albums + nextAlbums, loading = true)
+        retryButton().assertIsFocused()
+        retryBrings(playlist("Playlist 0") + albums + nextAlbums)
+        assertFocusOn("Playlist 0")
+    }
+
+    /** 另一台服务器迟迟不回，不能一直占着焦点；已经落到专辑上以后也不再挪走 */
+    @Test
+    fun aSlowServerDoesNotHoldTheFocus() {
+        pressRetry()
+        retryBrings(albums + nextAlbums, loading = true)
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        assertFocusOn("Album 60")
+        retryBrings(playlist("Playlist 0") + albums + nextAlbums)
+        assertFocusOn("Album 60")
+    }
+
+    @Test
+    fun anotherFailureLeavesTheFocusOnTheButton() {
+        pressRetry()
+        rule.runOnIdle { more = BigMore(available = true, loading = false, load = {}, error = UiText.Literal("No connection")) }
+        rule.waitForIdle()
+        retryButton().assertIsFocused()
+        pressRetry()
+        retryBrings(playlist("Playlist 0") + albums)
+        assertFocusOn("Playlist 0")
+    }
+
+    @Test
+    fun aCardThatTookTheFocusDuringTheRetryKeepsIt() {
+        pressRetry()
+        card("Album 59").requestFocus()
+        retryBrings(playlist("Playlist 0") + albums)
+        assertFocusOn("Album 59")
     }
 
     @Test
     fun aListThatWasScrolledDuringTheRetryStaysWhereItIs() {
         pressRetry()
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(20)
-        retryBrings(listOf(item("Playlist 0", ServerCollectionKind.PLAYLIST)) + albums)
+        retryBrings(playlist("Playlist 0") + albums)
         rule.onNodeWithText("Album 20").assertIsDisplayed()
         rule.onNodeWithText("Playlist 0").assertDoesNotExist()
     }
