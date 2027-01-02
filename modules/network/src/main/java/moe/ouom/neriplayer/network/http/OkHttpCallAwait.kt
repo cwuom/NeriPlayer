@@ -34,3 +34,13 @@ suspend fun <T> Call.awaitResponse(transform: (Response) -> T): T {
         })
     }
 }
+
+/**
+ * 在当前线程上执行，没人要结果时立刻断开
+ *
+ * [awaitResponse] 要排 enqueue 的队，每个主机最多放行 5 个请求，几个卡住的就会让后面的都等着；这里不排队
+ */
+suspend fun <T> Call.executeCancellable(transform: (Response) -> T): T = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    continuation.resumeWith(runCatching { execute().use(transform) })
+}
