@@ -16,16 +16,17 @@ class MediaOutputLogTest {
         `when`(manager.isStreamMute(AudioManager.STREAM_MUSIC)).thenReturn(true)
         val headset = mock(AudioDeviceInfo::class.java)
         `when`(headset.type).thenReturn(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
-        assertEquals("mediaVolume=0/15, muted=true, outputTypes=[8]", mediaOutputForLog(manager, listOf(headset)))
+        assertEquals("mediaVolume=0/15, muted=true, outputTypes=[8]", mediaOutputForLog({ manager }, listOf(headset)))
 
         `when`(manager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenReturn(7)
         `when`(manager.isStreamMute(AudioManager.STREAM_MUSIC)).thenReturn(false)
-        assertEquals("mediaVolume=7/15, muted=false, outputTypes=unknown", mediaOutputForLog(manager, null))
+        assertEquals("mediaVolume=7/15, muted=false, outputTypes=unknown", mediaOutputForLog({ manager }, null))
     }
 
     @Test
     fun `an audio service that refuses to answer does not stop the playback`() {
         `when`(manager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenThrow(SecurityException())
-        assertEquals("mediaVolume=unknown, outputTypes=[]", mediaOutputForLog(manager, emptyList()))
+        assertEquals("mediaVolume=unknown, outputTypes=[]", mediaOutputForLog({ manager }, emptyList()))
+        assertEquals("mediaVolume=unknown, outputTypes=unknown", mediaOutputForLog({ error("not ready") }, null))
     }
 }

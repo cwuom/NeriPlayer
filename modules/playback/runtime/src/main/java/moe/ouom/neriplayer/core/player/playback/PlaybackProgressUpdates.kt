@@ -206,7 +206,7 @@ internal class PlaybackProgressUpdates(
     }
 
     private fun mediaOutput(): String = mediaOutputForLog(
-        application.getSystemService(AudioManager::class.java),
+        { application.getSystemService(AudioManager::class.java) },
         runtimeSession.audioOutputRouteMonitor?.mediaRoute()?.devices
     )
 
