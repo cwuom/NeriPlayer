@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.kmp.lyrics
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -77,6 +79,9 @@ internal class LyricsRepository(
     private val askedLock = Mutex()
     @Volatile
     private var networkBackAt = 0L
+
+    /** 存下来的歌词变过几次，按歌词找歌时靠它知道要不要重新看一遍 */
+    val cacheChanges = MutableStateFlow(0L)
 
     /** 断网时没问到的，联网以后马上就能再问 */
     fun networkReturned() { networkBackAt = now() }
@@ -305,6 +310,7 @@ internal class LyricsRepository(
     suspend fun clearCache() {
         askedLock.withLock { asked.clear() }
         database.transaction { execute("DELETE FROM lyrics_cache") }
+        cacheChanges.update { it + 1 }
     }
 
     private suspend fun cached(key: String): Found? {
@@ -332,6 +338,7 @@ internal class LyricsRepository(
                 MAX_CACHED
             )
         }
+        cacheChanges.update { it + 1 }
     }
 
     private fun now(): Long = Clock.System.now().toEpochMilliseconds()
@@ -423,3 +430,8 @@ internal class NeteaseLyricSearch(private val netease: NeteaseApi) : SearchApi {
 
     private companion object { const val MAX_SEEN = 2_000 }
 }
+
+/** 存歌词时用的是歌曲标识加上各项偏好，这里只取前面的歌曲标识 */
+internal fun songKeyOfCachedLyrics(row: String): String = LYRIC_CHOICES.find(row)?.let { row.substring(0, it.range.first) } ?: row
+
+private val LYRIC_CHOICES = Regex("""\|(?:null|[A-Z]+)(?:\|(?:true|false)){3}(?:\|[^|]*\|(?:true|false))?$""")

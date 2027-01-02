@@ -3,8 +3,8 @@
 
 package java.lang.ref
 
-class WeakReference<T : Any>(value: T) {
-    private val reference = kotlin.native.ref.WeakReference(value)
+class WeakReference<T : Any>(value: T?) {
+    private val reference = value?.let { kotlin.native.ref.WeakReference(it) }
 
-    fun get(): T? = reference.get()
+    fun get(): T? = reference?.get()
 }

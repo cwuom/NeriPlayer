@@ -298,7 +298,7 @@ class SongCompleter internal constructor(
 /** iOS 认歌只用平台自己的标识，放在地址那一格里带着走 */
 private val SongItem.songKey: String get() = mediaUri.orEmpty()
 
-private fun Song.toItem(stored: StoredEdit?) = SongItem(
+internal fun Song.toItem(stored: StoredEdit?) = SongItem(
     id = 0, name = stored?.title ?: title, artist = stored?.artist ?: artist, album = album, albumId = 0, durationMs = durationMs,
     coverUrl = if (stored == null) coverUrl else stored.coverUrl, mediaUri = key,
     channelId = when (platform) {

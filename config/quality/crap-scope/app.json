@@ -130,7 +130,8 @@
     "moe/ouom/neriplayer/core/integration/download/**/*.kt",
     "moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionModels.kt",
     "moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionPolicy.kt",
-    "moe/ouom/neriplayer/ui/screen/tab/library/lyrics/LibraryLyricSearch.kt"
+    "moe/ouom/neriplayer/ui/screen/tab/library/lyrics/LibraryLyricSearch.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/library/lyrics/LyricSearchSteps.kt"
   ],
   "method_scopes": [
     {

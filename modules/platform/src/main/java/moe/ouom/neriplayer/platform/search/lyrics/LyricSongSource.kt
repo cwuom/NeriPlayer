@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.platform.search.lyrics
 
-import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistsFromSongJson
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 import org.json.JSONArray
@@ -19,17 +18,15 @@ fun interface LyricSongSource {
     suspend fun search(words: String): List<LyricSongCandidate>
 }
 
-/**
- * 网易云有专门的歌词搜索，结果里带着歌词，可以核对这句话是不是真的在里面
- *
- * 登录过的客户端发什么请求都带着账号的 Cookie，[client] 要给一个没登录的，用到时才创建
- */
-class NeteaseLyricSongSource(client: () -> NeteaseClient) : LyricSongSource {
-    private val client by lazy(client)
+/** 向网易云发一次搜索，返回平台的原话。输入的歌词不该和账号连在一起，不能带着登录去问 */
+fun interface NeteaseLyricLookup {
+    suspend fun search(words: String, type: Int, limit: Int): String
+}
 
-    override suspend fun search(words: String): List<LyricSongCandidate> = parseNeteaseLyricSongs(
-        client.searchSongsCancellable(words, limit = RESULT_LIMIT, type = LYRIC_SEARCH_TYPE, usePersistedCookies = false)
-    )
+/** 网易云有专门的歌词搜索，结果里带着歌词，可以核对这句话是不是真的在里面 */
+class NeteaseLyricSongSource(private val lookup: NeteaseLyricLookup) : LyricSongSource {
+    override suspend fun search(words: String): List<LyricSongCandidate> =
+        parseNeteaseLyricSongs(lookup.search(words, LYRIC_SEARCH_TYPE, RESULT_LIMIT))
 
     private companion object {
         const val LYRIC_SEARCH_TYPE = 1006

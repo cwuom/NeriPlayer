@@ -79,12 +79,16 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
 
     private fun hasMore(total: Int?, page: Int): Boolean = (total ?: 0) > (page + 1) * PAGE_SIZE
 
+    /** 平台原样的回答，按歌词认歌的规则和安卓共用，由它去解析 */
+    suspend fun searchReply(keyword: String, type: Int, limit: Int): String =
+        searchRaw(keyword, type, offset = 0, limit = limit).requireNeteaseOk("search").toString()
+
     /** 网页搜索要求登录时改走客户端接口 */
-    private suspend fun searchRaw(keyword: String, type: Int, offset: Int): JsonObject {
+    private suspend fun searchRaw(keyword: String, type: Int, offset: Int, limit: Int = PAGE_SIZE): JsonObject {
         val params: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {
             put("s", keyword)
             put("type", type.toString())
-            put("limit", PAGE_SIZE.toString())
+            put("limit", limit.toString())
             put("offset", offset.toString())
             put("total", "true")
         }

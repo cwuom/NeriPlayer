@@ -8,8 +8,8 @@ import moe.ouom.neriplayer.data.local.lyrics.OnlineLyricSearch
 import moe.ouom.neriplayer.platform.netease.NeteasePlaylistCacheRepository
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.search.api.SearchApi
-import moe.ouom.neriplayer.platform.search.lyrics.NeteaseLyricSongSource
 import moe.ouom.neriplayer.platform.search.lyrics.QQMusicLyricSongSource
+import moe.ouom.neriplayer.platform.search.lyrics.anonymousNeteaseLyrics
 
 /** 媒体库按歌词找歌的两条路：先看本机存过的歌词，再请平台认歌名 */
 internal class LibraryLyrics(val cached: CachedLyricSearch, val online: OnlineLyricSearch)
@@ -28,7 +28,7 @@ internal fun createLibraryLyrics(
         }
     }
     // 输入的歌词不该和账号连在一起，这里用一个从不登录的客户端
-    val anonymous = NeteaseLyricSongSource { NeteaseClient { error("Lyric search never posts comments") } }
+    val anonymous = anonymousNeteaseLyrics { NeteaseClient { error("Lyric search never posts comments") } }
     return LibraryLyrics(
         cached = CachedLyricSearch(lyricsDirectory, { ids -> cachedSongs(ids, emptyList()) }),
         online = OnlineLyricSearch(listOf(anonymous, QQMusicLyricSongSource(qqMusic)), cachedSongs)
