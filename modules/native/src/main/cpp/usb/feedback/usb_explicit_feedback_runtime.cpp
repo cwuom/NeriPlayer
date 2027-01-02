@@ -263,6 +263,9 @@ bool ExplicitFeedbackRuntime::onFeedbackInCompletion(
                     : kMaximumConsecutiveTransferErrors)) {
                 return failLocked(ExplicitFeedbackRuntimeFailure::TransferFailed);
             }
+            if (config_.implicitFeedback) {
+                implicitMeter_.onBatchElapsed(completion.capture);
+            }
             return handleRejectedSampleLocked(completion.receivedAtNs);
         case FeedbackInCompletionStatus::StaleGeneration:
             return false;
