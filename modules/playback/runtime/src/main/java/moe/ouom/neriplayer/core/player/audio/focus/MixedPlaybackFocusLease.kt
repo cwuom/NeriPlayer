@@ -10,7 +10,8 @@ import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.common.logging.NPLogger
 
 /**
- * 开着“允许与其他应用同时播放”时播放器不申请焦点，华为手机上重开应用后可能一直没有声音（#1413）
+ * 开着“允许与其他应用同时播放”时播放器不申请焦点。有一台华为手机重开应用后一直没有声音，关掉这个开关就没再出现（#1413），
+ * 可能是系统不让没有焦点的应用出声，这一点还没有在手机上证实
  * 这里替播放器占住焦点，但不理会焦点变化，别的应用出声时音乐照常播放
  * 暂停后不交还，和播放器自己申请焦点时一致
  */
@@ -34,7 +35,7 @@ internal class MixedPlaybackFocusLease(
         NPLogger.i(TAG, "gave focus back")
     }
 
-    private fun canHold(): Boolean = port.allowsMixedPlayback() && needsFocusToBeHeard(Build.MANUFACTURER, Build.BRAND)
+    private fun canHold(): Boolean = port.allowsMixedPlayback() && mayNeedFocusToBeHeard(Build.MANUFACTURER, Build.BRAND)
 
     private fun take(ownSounds: Int) {
         if (held.get() != null) return
@@ -89,5 +90,5 @@ internal class MixedPlaybackFocusLease(
     }
 }
 
-internal fun needsFocusToBeHeard(manufacturer: String?, brand: String?): Boolean =
+internal fun mayNeedFocusToBeHeard(manufacturer: String?, brand: String?): Boolean =
     listOf(manufacturer, brand).any { it.equals("huawei", ignoreCase = true) || it.equals("honor", ignoreCase = true) }
