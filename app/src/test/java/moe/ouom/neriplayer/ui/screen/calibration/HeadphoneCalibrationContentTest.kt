@@ -29,8 +29,8 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningFocus
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningFocus
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningSound
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
 import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState

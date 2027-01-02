@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.core.player.spatial.fit
 import java.io.IOException
 import java.util.Random
 import kotlin.math.abs
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningLoop
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningLoop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull

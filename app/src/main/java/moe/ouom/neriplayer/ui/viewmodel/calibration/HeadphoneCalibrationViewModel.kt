@@ -24,9 +24,9 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneCalibration
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneResult
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningAnswer
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningPair
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningAnswer
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningPair
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningSound
 import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 

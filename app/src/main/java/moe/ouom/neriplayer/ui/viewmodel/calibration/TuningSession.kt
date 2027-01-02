@@ -6,11 +6,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningAnswer
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningFocus
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningPair
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningQuestions
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningAnswer
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningFocus
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningPair
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningQuestions
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningSound
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 
 /** 正在凭耳朵比较的这一组，[heard] 是已经听够了的 */

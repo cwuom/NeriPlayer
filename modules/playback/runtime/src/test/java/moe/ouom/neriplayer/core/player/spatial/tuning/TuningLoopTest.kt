@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.player.spatial.calibration
+package moe.ouom.neriplayer.core.player.spatial.tuning
 
 import kotlin.math.abs
 import kotlin.math.sqrt

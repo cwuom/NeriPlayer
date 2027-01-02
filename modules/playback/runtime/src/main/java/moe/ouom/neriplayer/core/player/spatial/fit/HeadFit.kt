@@ -12,9 +12,9 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.core.player.spatial.SpatialNativeBridge
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationSweep
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningDeck
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningLoop
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningMixer
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningDeck
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningLoop
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningMixer
 import moe.ouom.neriplayer.data.model.playback.spatial.SpatialTastesCodec
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 

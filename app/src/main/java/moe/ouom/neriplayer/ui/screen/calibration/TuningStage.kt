@@ -35,7 +35,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
+import moe.ouom.neriplayer.core.player.spatial.tuning.TuningSound
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 /** 声音像浪一样起伏，一次约 2.7 秒，画面跟着一起呼吸 */

@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.player.spatial.calibration
+package moe.ouom.neriplayer.core.player.spatial.tuning
 
 import android.content.Context
 import android.media.AudioAttributes
@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationSweep
 
 /** 戴着耳机来回比较时放声音。音量就用用户现在的，不去动它 */
 internal class TuningDeck(context: Context, private val dispatcher: CoroutineDispatcher) {

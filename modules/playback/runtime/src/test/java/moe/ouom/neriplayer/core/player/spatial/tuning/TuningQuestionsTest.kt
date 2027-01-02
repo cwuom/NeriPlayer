@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.player.spatial.calibration
+package moe.ouom.neriplayer.core.player.spatial.tuning
 
 import kotlin.random.Random
 import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
