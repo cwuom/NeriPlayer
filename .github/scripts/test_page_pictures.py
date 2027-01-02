@@ -142,9 +142,10 @@ class PagePicturesTest(unittest.TestCase):
     def test_only_tests_that_save_pages_run_for_the_older_commit(self):
         sources = self.root / "tests" / "ui"
         sources.mkdir(parents=True)
-        (sources / "TabPicturesTest.kt").write_text('PagePictures.save("tab", view)', encoding="utf-8")
-        (sources / "PagePicturesTest.kt").write_text('PagePictures.save("page", view)', encoding="utf-8")
-        (sources / "OtherTest.kt").write_text("assertTrue(true)", encoding="utf-8")
+        (sources / "TabPicturesTest.kt").write_text(
+            'class TabPolicyTest {\n}\n\nclass TabPicturesTest {\n    PagePictures.save("tab", view)\n}\n', encoding="utf-8")
+        (sources / "PagePicturesTest.kt").write_text('class PagePicturesTest {\n    PagePictures.save("page", view)\n}\n', encoding="utf-8")
+        (sources / "OtherTest.kt").write_text("class OtherTest {\n}\n", encoding="utf-8")
         with redirect_stdout(io.StringIO()) as printed:
             page_pictures.main(["--tests-in", str(self.root / "tests")], {})
         self.assertEqual("TabPicturesTest\n", printed.getvalue())

@@ -11,6 +11,7 @@ import html
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -116,10 +117,17 @@ def download_default(repository, branch, base, api=github):
 
 def drawing_tests(sources):
     """The test classes that save pages, so that only these run for the commit the change starts from."""
-    return sorted(
-        path.stem for path in Path(sources).rglob("*Test.kt")
-        if path.stem != "PagePicturesTest" and "PagePictures.save(" in path.read_text(encoding="utf-8")
-    )
+    found = set()
+    for path in Path(sources).rglob("*Test.kt"):
+        if path.stem == "PagePicturesTest":
+            continue
+        # A file may hold more than one class; the one above the call is the one that draws
+        for match in re.finditer(r"^(?:internal )?class (\w+)|PagePictures\.save\(", path.read_text(encoding="utf-8"), re.M):
+            if match[1]:
+                owner = match[1]
+            else:
+                found.add(owner)
+    return sorted(found)
 
 
 def append(file, text):
