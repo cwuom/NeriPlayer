@@ -58,6 +58,7 @@ internal class ModPagesTest : ModPlayerCase() {
 
             session.setSwitch("quiet", true)
             until("the switch reached the script") { "quiet true" in said(id) }
+            until("the page shows the switch on") { part<ModPart.Toggle>("quiet").isOn }
             assertTrue(part<ModPart.Toggle>("quiet").isOn)
 
             session.setNumber("size", 33.4)
