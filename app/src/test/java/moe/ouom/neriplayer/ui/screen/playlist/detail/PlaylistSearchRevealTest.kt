@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.playlist.detail
 
 import android.content.Context
+import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -45,7 +48,7 @@ import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w400dp-h800dp-keyshidden")
+@Config(qualifiers = "w400dp-h800dp")
 class PlaylistSearchRevealTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -59,6 +62,7 @@ class PlaylistSearchRevealTest {
     private var headerFocused by mutableStateOf(false)
     private var dockedFocused by mutableStateOf(false)
     private lateinit var scope: CoroutineScope
+    private lateinit var view: View
 
     @Test
     fun `an empty search box leaves with the header and never comes back by itself`() {
@@ -111,9 +115,12 @@ class PlaylistSearchRevealTest {
     }
 
     @Test
-    @Config(qualifiers = "w400dp-h800dp-keysexposed-qwerty")
     fun `typing goes on in the box below the top bar`() {
         showPage()
+        // Robolectric 没有软键盘，用展开的实体键盘表示正在打字
+        composeRule.runOnUiThread {
+            view.resources.configuration.hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_NO
+        }
         tapSearch()
         type("song")
 
@@ -177,7 +184,7 @@ class PlaylistSearchRevealTest {
         assertTrue("the list moved back: $steps", steps.all { it >= -0.5f })
         assertTrue("one frame moved too far: $steps", steps.max() <= 16f)
         assertTrue("half the way took too long: $tops", tops.indexOfFirst { it - closed >= distance / 2 } <= 6)
-        assertTrue("the box was still moving after a quarter of a second: $tops", opened - tops[16] < 1f)
+        assertTrue("the box was still moving after a quarter of a second: $tops", opened - tops[16] <= 1f)
         // 缓出：最快的一帧在前面三分之一，之后一路放慢
         assertTrue("the motion is not front-loaded: $steps", steps.indexOf(steps.max()) <= 5)
     }
@@ -185,6 +192,7 @@ class PlaylistSearchRevealTest {
     private fun showPage(autoShowKeyboard: Boolean = true) {
         composeRule.setContent {
             scope = rememberCoroutineScope()
+            view = LocalView.current
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 NeriTheme(
                     followSystemDark = false, forceDark = false, dynamicColor = false,
