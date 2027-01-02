@@ -246,7 +246,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
         configureAutoShowKeyboard(true)
         createAndShowPlaylist(UiStyle.Clean, hostedScene = false)
         searchToggle().performClick()
-        composeRule.waitUntil(UiTimeoutMs) { imeVisible() == true }
+        composeRule.waitUntil(KeyboardTimeoutMs) { imeVisible() == true }
         composeRule.onNode(searchFieldMatcher()).performTextInput("song")
         playlistList().performScrollToIndex(SongCount / 2)
         composeRule.waitForIdle()
@@ -297,7 +297,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
             requireNotNull(view.context.getSystemService(InputMethodManager::class.java))
                 .hideSoftInputFromWindow(view.windowToken, 0)
         }
-        composeRule.waitUntil(UiTimeoutMs) { imeVisible() == false }
+        composeRule.waitUntil(KeyboardTimeoutMs) { imeVisible() == false }
     }
 
     private fun verifySearchTransitionContinuity(style: UiStyle) {
@@ -1228,6 +1228,9 @@ class LocalPlaylistHeaderScrollRegressionTest {
         const val LazyItemSemanticsStep = 500f
         const val PixelToleranceDp = 2f
         const val UiTimeoutMs = 5_000L
+
+        /** CI 的模拟器一帧能画一秒多，键盘从请求到出现要好几秒 */
+        const val KeyboardTimeoutMs = 20_000L
         const val KeyboardWatchMs = 1_200L
         const val FocusWatchMs = 500L
         const val RepositoryTimeoutMs = 10_000L
