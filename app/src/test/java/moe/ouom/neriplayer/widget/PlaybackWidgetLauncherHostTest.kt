@@ -12,9 +12,9 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -440,8 +440,12 @@ class PlaybackWidgetLauncherHostTest {
             assertEquals(Rect(0, 0, dp(156), dp(164)), bounds)
             val radius = if (honor) PLAYBACK_WIDGET_FALLBACK_RADIUS_DP else playbackWidgetCornerRadiusDp(context)
             assertEquals(radius * context.resources.displayMetrics.density, outline.radius, 1f)
-            val scale = FloatArray(9).also { root.findViewById<ImageView>(R.id.widget_album_art).imageMatrix.getValues(it) }
-            assertEquals("honor=$honor", scale[Matrix.MSCALE_X], scale[Matrix.MSCALE_Y], 0f)
+            // fitXY 直接改图片的边界、不留下缩放矩阵，只有两者合起来才是画出来的大小
+            val art = root.findViewById<ImageView>(R.id.widget_album_art)
+            val drawn = RectF(art.drawable.bounds).also { art.imageMatrix.mapRect(it) }
+            val picture = art.drawable.intrinsicWidth.toFloat() / art.drawable.intrinsicHeight
+            assertEquals("honor=$honor", picture, drawn.width() / drawn.height(), 0.005f)
+            assertTrue("honor=$honor $drawn", drawn.width() >= dp(156) - 1 && drawn.height() >= dp(164) - 1)
         }
     }
 
