@@ -34,6 +34,7 @@ struct FakeDac {
     std::set<int> unreadableSelectors;
     bool acceptsWrites = true;
     bool confirmsWrites = true;
+    bool unreadableAfterWrite = false;
     int writes = 0;
 
     ClockFallbackIo io() {
@@ -44,6 +45,9 @@ struct FakeDac {
             [this](int selectorId, int pin, int pinCount) {
                 assert(pin >= 0 && pin < pinCount);
                 ++writes;
+                if (unreadableAfterWrite) {
+                    unreadableSelectors.insert(selectorId);
+                }
                 if (acceptsWrites) {
                     pins[selectorId] = pin;
                 }
@@ -155,6 +159,17 @@ void writesThatTookEffectCountDespiteAFailedReadback() {
     assert(result.selectorPins.at(kSelector) == 1);
 }
 
+void unconfirmedWritesLeaveNoPinBehind() {
+    FakeDac dac = dacOnOpticalWithoutSignal();
+    dac.confirmsWrites = false;
+    dac.unreadableAfterWrite = true;
+    const ClockFallbackResult result = run(threeInputs(), &dac);
+    assert(result.status == ClockFallbackStatus::SwitchUnconfirmed);
+    assert(!result.routeKnown);
+    assert(result.selectorPins.empty());
+    assert(result.selectedSourceId == 0);
+}
+
 void unreadableSelectorsMatterOnlyOnTheRoute() {
     constexpr int kOther = 50;
     ClockTopology unrelated = threeInputs();
@@ -235,6 +250,7 @@ int main() {
     neverJumpsToAnotherExternalInput();
     readOnlySelectorsAndFailedWritesAreReported();
     writesThatTookEffectCountDespiteAFailedReadback();
+    unconfirmedWritesLeaveNoPinBehind();
     unreadableSelectorsMatterOnlyOnTheRoute();
     nestedSelectorsMoveOnlyTheOneThatHelps();
     readsTheTopologyFromDescriptors();

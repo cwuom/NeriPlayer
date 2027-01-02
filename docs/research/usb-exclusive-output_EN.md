@@ -275,6 +275,7 @@ settle_clock(terminal):                      # once after the claim, and before 
   for each writable selector on the route, for each of its pins:
     the pin leads to an internal source that does not report "invalid"
                                              -> SET_CUR the pin, read it back, done
+       pin unreadable after the write        -> give up, the DAC may use either clock
   none found                                 -> keep, log a warning
 ```
 

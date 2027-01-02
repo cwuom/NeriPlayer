@@ -556,6 +556,9 @@ Uac2ClockSettlement settleClaimedClockSource(UsbDeviceState* device) {
     Uac2ClockSettlement settlement = settleUac2ClockSource(
         device->devh, device->audioControlInterface, device->uac2TerminalLink
     );
+    if (settlement.switchUnconfirmed) {
+        device->uac2SelectorPins.clear();
+    }
     for (const auto& [selectorId, pin] : settlement.selectorPins) {
         device->uac2SelectorPins[selectorId] = pin;
     }
@@ -808,6 +811,12 @@ bool reconfigureOpenedPlayerPcmOutput(
     }
 
     const Uac2ClockSettlement clock = settleClaimedClockSource(&handle->device);
+    if (clock.switchUnconfirmed) {
+        if (error != nullptr) {
+            *error = "reconfigure_requires_reopen:clock_switch_unconfirmed";
+        }
+        return false;
+    }
     const ClaimedSelectionScope claimed {
         handle->device.audioControlInterface, handle->device.uac2SelectorPins
     };
@@ -1054,14 +1063,20 @@ bool claimAudioFunction(
 /**
  * 认领之后才能读到选择器的真实引脚，经过选择器的设备按它重新选择一次
  *
- * 只在已认领的播放接口里选：别的接口即使评分更高，当前接口也仍然可用
+ * 只在已认领的播放接口里选：别的接口即使评分更高，当前接口也仍然可用。
+ * 失败时 failureReason 是完整的错误码
  */
 bool refreshClaimedClockRoute(
     UsbExclusiveHandle* handle,
     StreamingAltSelection* selection,
     std::string* failureReason
 ) {
+    constexpr const char* kNoCompatibleFormat = "no_compatible_usb_audio_format:";
     const Uac2ClockSettlement clock = settleClaimedClockSource(&handle->device);
+    if (clock.switchUnconfirmed) {
+        *failureReason = "clock_switch_unconfirmed";
+        return false;
+    }
     if (!clock.routeKnown) {
         return true;
     }
@@ -1082,10 +1097,11 @@ bool refreshClaimedClockRoute(
             &refreshed,
             failureReason
         )) {
+        failureReason->insert(0, kNoCompatibleFormat);
         return false;
     }
     if (!usesClaimedStreamingInterface(handle->device, refreshed)) {
-        *failureReason = "clock_route_changed_interface";
+        *failureReason = std::string(kNoCompatibleFormat) + "clock_route_changed_interface";
         return false;
     }
     // 引脚确认后可能才认出隐式反馈的录音接口，它还没有认领
@@ -1325,10 +1341,9 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
             if (selectionFailure.find("LIBUSB_ERROR_NO_DEVICE") != std::string::npos) {
                 requestNoDeviceStop(handle.get());
             }
-            const std::string error = "no_compatible_usb_audio_format:" + selectionFailure;
             LOGE("nativeOpen clock route unusable: %s", selectionFailure.c_str());
-            rememberLastOpenError(error);
-            setError(handle.get(), error);
+            rememberLastOpenError(selectionFailure);
+            setError(handle.get(), selectionFailure);
             closeHandleInternal(handle);
             return 0L;
         }

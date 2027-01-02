@@ -50,6 +50,7 @@ struct FakeDac {
     std::map<int, int> rates;
     std::set<int> silentClocks;
     bool pinsReadable = true;
+    bool losesPinsOnWrite = false;
 
     void addTerminal(int id, int clock) {
         append({ 17, 0x24, 0x02, id, 0x01, 0x01, 0, clock, 2, 3, 0, 0, 0, 0, 0, 0, 0 });
@@ -200,6 +201,22 @@ void laterReadFailuresDoNotBringBackTheSilentInput() {
     assert(mustSelect(&otherFunction).uac2.clockSourceId == kOptical);
 }
 
+void anUnconfirmedSwitchIsReported() {
+    FakeDac dac;
+    describeSilentOpticalInput(&dac, kRateReadOnly | kValidityReadable, kRateReadWrite);
+    dac.connect();
+    dac.losesPinsOnWrite = true;
+    g_dac = &dac;
+    const Uac2ClockSettlement unconfirmed = settle();
+    assert(unconfirmed.switchUnconfirmed);
+    assert(!unconfirmed.routeKnown);
+    assert(unconfirmed.selectorPins.empty());
+
+    // 写入之前就读不到时什么都没有改动，仍可继续
+    const Uac2ClockSettlement untouched = settle();
+    assert(!untouched.switchUnconfirmed);
+}
+
 void fixedRateOfASilentInputIsCheckedAfterTheClaim() {
     FakeDac dac;
     describeSilentOpticalInput(&dac, kValidityReadable, 0);
@@ -270,6 +287,7 @@ int LIBUSB_CALL libusb_control_transfer(
     if (selector != g_dac->pins.end()) {
         if ((requestType & LIBUSB_ENDPOINT_IN) == 0) {
             selector->second = data[0] - 1;
+            g_dac->pinsReadable = !g_dac->losesPinsOnWrite;
         } else if (g_dac->pinsReadable) {
             data[0] = static_cast<unsigned char>(selector->second + 1);
         } else {
@@ -312,6 +330,7 @@ const char* LIBUSB_CALL libusb_error_name(int) {
 int main() {
     keepsTheClaimedInterfaceWhenAnotherScoresHigher();
     laterReadFailuresDoNotBringBackTheSilentInput();
+    anUnconfirmedSwitchIsReported();
     fixedRateOfASilentInputIsCheckedAfterTheClaim();
     verifiedOutputsComeBeforeUnverifiedOnes();
     fixedInternalClocksAreStillCheckedBeforeTheClaim();

@@ -62,6 +62,10 @@ public:
         return pin;
     }
 
+    void forgetPin(int selectorId) {
+        pins_.erase(selectorId);
+    }
+
     void confirmPin(const PinChoice& choice) {
         pins_[choice.selectorId] = choice.pin;
     }
@@ -204,10 +208,15 @@ ClockFallbackResult leaveSilentExternalClock(
     } else {
         // 写入可能已经生效，只是回读失败，以设备再次答复的引脚为准
         const int pin = explorer.readPin(choice.selectorId, choice.pinCount);
-        result.routeKnown = pin >= 0;
+        if (pin < 0) {
+            explorer.forgetPin(choice.selectorId);
+            result.routeKnown = false;
+        }
         result.selectorPins = explorer.pins();
         if (pin != choice.pin) {
-            result.status = ClockFallbackStatus::SwitchFailed;
+            result.status = pin < 0
+                ? ClockFallbackStatus::SwitchUnconfirmed
+                : ClockFallbackStatus::SwitchFailed;
             return result;
         }
     }

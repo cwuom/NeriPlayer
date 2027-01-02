@@ -32,14 +32,16 @@ enum class ClockFallbackStatus {
     NotNeeded,
     NoInternalClock,
     Switched,
-    SwitchFailed
+    SwitchFailed,
+    /** 写入之后再也读不到引脚，DAC 可能已经换了时钟，也可能没有 */
+    SwitchUnconfirmed
 };
 
 struct ClockFallbackResult {
     ClockFallbackStatus status = ClockFallbackStatus::NotNeeded;
     int previousSourceId = 0;
     int selectedSourceId = 0;
-    /** 设备答复过的引脚，以选择器编号为键；切换成功后是新的引脚 */
+    /** 设备答复过的引脚，以选择器编号为键；切换成功后是新的引脚，写入后无法确认的不在其中 */
     std::map<int, int> selectorPins;
     /** 终端到时钟源途中每个选择器的引脚都已确认 */
     bool routeKnown = false;

@@ -186,6 +186,11 @@ Uac2ClockSettlement settleUac2ClockSource(
             LOGW("UAC2 external clock %d has no signal, selector write failed",
                 result.previousSourceId);
             break;
+        case ClockFallbackStatus::SwitchUnconfirmed:
+            LOGW("UAC2 external clock %d has no signal, selector unreadable after the write",
+                result.previousSourceId);
+            settlement.switchUnconfirmed = true;
+            break;
         case ClockFallbackStatus::Switched:
             LOGI("UAC2 external clock %d has no signal, switched to internal clock %d",
                 result.previousSourceId, result.selectedSourceId);
