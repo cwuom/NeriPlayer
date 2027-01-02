@@ -13,6 +13,7 @@ add_library(
     feedback/usb_feedback_estimator.cpp
     feedback/usb_feedback_in_transfer_set.cpp
     feedback/usb_feedback_packet_scheduler.cpp
+    feedback/usb_feedback_rate_family.cpp
     feedback/usb_feedback_rate_math.cpp
     feedback/usb_feedback_stream_gate.cpp
     feedback/usb_feedback_types.cpp

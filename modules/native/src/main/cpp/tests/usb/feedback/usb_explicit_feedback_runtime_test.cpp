@@ -1,5 +1,7 @@
 #include "usb/feedback/usb_explicit_feedback_runtime.h"
 
+#include "usb/feedback/usb_feedback_rate_family.h"
+
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -48,7 +50,8 @@ void configureRuntime(
         1024,
         true,
         false,
-        {}
+        {},
+        0
     });
     assert(configured);
 }
@@ -525,6 +528,391 @@ void implicitFeedbackSendsExactlyTheExtraCapturedFrames() {
     assert(frames >= 194U && frames <= 195U);
 }
 
+// 48 kHz 在高速总线上每微帧 6 帧，44.1 kHz 为 5.5125 帧（16.16 格式）
+constexpr uint32_t kFrames48k = 0x00060000;
+constexpr uint32_t kFrames44k = 0x00058333;
+
+constexpr uint32_t kFrames47k760 = 0x0005F852;
+constexpr uint32_t kFrames47k = 0x0005E000;
+
+/** 与实际播放相同，高速总线每秒 8000 个包 */
+uint32_t bootstrapLimit(const ExplicitFeedbackRuntimeConfig& config) {
+    return neri::usb::feedback::feedbackBootstrapPacketLimit(
+        config.expectedReportPeriodNs, config.implicitFeedback, 8'000, 1'024
+    );
+}
+
+ExplicitFeedbackRuntimeConfig rateCheckedConfig(uint32_t sampleRate) {
+    ExplicitFeedbackRuntimeConfig config;
+    config.generation = 7;
+    config.decodeProfile = {
+        4, 16, FeedbackRawUnit::FramesPerMicroframe, 8000, 8000, 1, 1, UINT64_C(0xF0000000)
+    };
+    config.nominalRateQ32 = q32(sampleRate) / 8'000U;
+    config.expectedReportPeriodNs = 1'000'000;
+    config.frameBytes = 8;
+    config.endpointCapacityBytes = 128;
+    config.bootstrapPacketLimit = bootstrapLimit(config);
+    config.requestedSampleRate = sampleRate;
+    return config;
+}
+
+/** 每 1 ms 送一份反馈，返回运行时是否仍在工作 */
+bool report(ExplicitFeedbackRuntime* runtime, int64_t* milliseconds, uint32_t raw) {
+    ++*milliseconds;
+    const std::array<uint8_t, 4> payload {
+        static_cast<uint8_t>(raw),
+        static_cast<uint8_t>(raw >> 8U),
+        static_cast<uint8_t>(raw >> 16U),
+        static_cast<uint8_t>(raw >> 24U)
+    };
+    return runtime->onFeedbackInCompletion(completion(
+        7,
+        static_cast<uint64_t>(*milliseconds),
+        *milliseconds * 1'000'000,
+        payload.data(),
+        payload.size()
+    ));
+}
+
+void dacStuckInTheOtherFamilyIsReportedBeforeAnyMusic() {
+    struct Case { uint32_t requested; uint32_t raw; uint32_t actual; };
+    for (const Case& item : {
+        Case { 44'100, kFrames48k, 48'000 },
+        Case { 48'000, kFrames44k, 44'100 },
+        // 双倍速率与 200 ppm 的晶振误差
+        Case { 88'200, 2U * kFrames48k + 157U, 96'000 }
+    }) {
+        ExplicitFeedbackRuntime runtime;
+        const bool configured = runtime.configure(rateCheckedConfig(item.requested));
+        assert(configured);
+        assert(runtime.start(0));
+        int64_t milliseconds = 0;
+        while (report(&runtime, &milliseconds, item.raw)) {
+            assert(milliseconds < 1'100);
+            for (int packet = 0; packet < 8; ++packet) {
+                assert(runtime.nextPacket(true).allZero);
+            }
+        }
+        assert(milliseconds >= 1'000);
+        const auto snapshot = runtime.snapshot();
+        assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+        assert(snapshot.mismatchedSampleRate == item.actual);
+        assert(!snapshot.realPcmReleased);
+    }
+}
+
+void dacThatSwitchesItsClockLateStillPlays() {
+    ExplicitFeedbackRuntime runtime;
+    const bool configured = runtime.configure(rateCheckedConfig(44'100));
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t milliseconds = 0;
+    while (milliseconds < 700) {
+        assert(report(&runtime, &milliseconds, kFrames48k));
+    }
+    assert(!runtime.snapshot().feedbackReady);
+    while (milliseconds < 710) {
+        assert(report(&runtime, &milliseconds, kFrames44k));
+    }
+    const auto snapshot = runtime.snapshot();
+    assert(snapshot.feedbackReady);
+    assert(snapshot.mismatchedSampleRate == 0U);
+    assert(snapshot.longGapReacquisitions == 0U);
+    assert(runtime.nextPacket(true).status == StreamGatePacketStatus::PlayerPacket);
+}
+
+/** 按总线节奏过去 1 ms：不送反馈，只排入静音包并检查超时 */
+bool silentMillisecond(ExplicitFeedbackRuntime* runtime, int64_t* milliseconds) {
+    ++*milliseconds;
+    for (int packet = 0; packet < 8; ++packet) {
+        if (runtime->nextPacket(true).status != StreamGatePacketStatus::ZeroBootstrap) {
+            return false;
+        }
+    }
+    return runtime->tick(*milliseconds * 1'000'000);
+}
+
+void feedbackMayPauseWhileTheClockSwitches() {
+    for (const int64_t pauseUntil : { 500, 900 }) {
+        ExplicitFeedbackRuntime runtime;
+        const bool configured = runtime.configure(rateCheckedConfig(44'100));
+        assert(configured);
+        assert(runtime.start(0));
+        int64_t milliseconds = 0;
+        while (milliseconds < 100) {
+            assert(report(&runtime, &milliseconds, kFrames48k));
+        }
+        while (milliseconds < pauseUntil) {
+            assert(silentMillisecond(&runtime, &milliseconds));
+        }
+        for (int index = 0; index < 10; ++index) {
+            assert(report(&runtime, &milliseconds, kFrames44k));
+        }
+        assert(runtime.snapshot().feedbackReady);
+    }
+}
+
+void feedbackThatNeverReturnsIsReportedAsAMismatch() {
+    ExplicitFeedbackRuntime runtime;
+    const bool configured = runtime.configure(rateCheckedConfig(44'100));
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t milliseconds = 0;
+    while (milliseconds < 100) {
+        assert(report(&runtime, &milliseconds, kFrames48k));
+    }
+    while (silentMillisecond(&runtime, &milliseconds)) {
+        assert(milliseconds < 1'100);
+    }
+    const auto snapshot = runtime.snapshot();
+    assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+    assert(snapshot.mismatchedSampleRate == 48'000U);
+}
+
+void jitterDoesNotExtendTheWaitForTheClock() {
+    ExplicitFeedbackRuntime runtime;
+    const bool configured = runtime.configure(rateCheckedConfig(44'100));
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t milliseconds = 0;
+    while (milliseconds < 3) {
+        assert(report(&runtime, &milliseconds, kFrames48k));
+    }
+    constexpr std::array<uint32_t, 4> jitter { kFrames48k, kFrames48k, kFrames47k, kFrames47k };
+    size_t index = 0;
+    while (report(&runtime, &milliseconds, jitter[index++ % jitter.size()])) {
+        assert(milliseconds < 1'100);
+    }
+    const auto snapshot = runtime.snapshot();
+    assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+    assert(snapshot.mismatchedSampleRate == 48'000U);
+}
+
+void ratesPassedDuringTheSwitchDoNotLock() {
+    ExplicitFeedbackRuntime runtime;
+    const bool configured = runtime.configure(rateCheckedConfig(44'100));
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t milliseconds = 0;
+    while (milliseconds < 100) {
+        assert(report(&runtime, &milliseconds, kFrames48k));
+    }
+    while (milliseconds < 200) {
+        assert(report(&runtime, &milliseconds, kFrames47k760));
+        assert(!runtime.snapshot().feedbackReady);
+        assert(runtime.nextPacket(true).allZero);
+    }
+    while (milliseconds < 210) {
+        assert(report(&runtime, &milliseconds, kFrames44k));
+    }
+    assert(runtime.snapshot().feedbackReady);
+
+    // 停在这样的速率上时同样按截止时间结束
+    ExplicitFeedbackRuntime stuck;
+    const bool stuckConfigured = stuck.configure(rateCheckedConfig(44'100));
+    assert(stuckConfigured);
+    assert(stuck.start(0));
+    milliseconds = 0;
+    while (milliseconds < 100) {
+        assert(report(&stuck, &milliseconds, kFrames48k));
+    }
+    while (report(&stuck, &milliseconds, kFrames47k760)) {
+        assert(milliseconds < 1'100);
+    }
+    assert(stuck.snapshot().failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+}
+
+void firstReportsAtTheRequestedRateDoNotHideTheMismatch() {
+    for (int64_t requestedReports = 1; requestedReports <= 2; ++requestedReports) {
+        ExplicitFeedbackRuntime runtime;
+        const bool configured = runtime.configure(rateCheckedConfig(44'100));
+        assert(configured);
+        assert(runtime.start(0));
+        int64_t milliseconds = 0;
+        while (milliseconds < requestedReports) {
+            assert(report(&runtime, &milliseconds, kFrames44k));
+        }
+        while (report(&runtime, &milliseconds, kFrames48k)) {
+            assert(!runtime.snapshot().feedbackReady);
+            assert(milliseconds < 1'100);
+        }
+        assert(runtime.snapshot().failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+    }
+}
+
+void otherLargeDeviationsStillLock() {
+    ExplicitFeedbackRuntime runtime;
+    const bool configured = runtime.configure(rateCheckedConfig(48'000));
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t milliseconds = 0;
+    // 偏低 5%，不属于任何常见采样率，可能是 DAC 在调整缓冲
+    while (milliseconds < 10) {
+        assert(report(&runtime, &milliseconds, kFrames48k / 100U * 95U));
+    }
+    assert(runtime.snapshot().feedbackReady);
+}
+
+void implicitFeedbackReportsTheCaptureFamily() {
+    ExplicitFeedbackRuntime runtime;
+    ExplicitFeedbackRuntimeConfig config = rateCheckedConfig(44'100);
+    config.expectedReportPeriodNs = kCapturePeriodNs;
+    config.implicitFeedback = true;
+    config.implicitMeter = { 8'000, 1, 1 };
+    const bool configured = runtime.configure(config);
+    assert(configured);
+    assert(runtime.start(0));
+    int64_t batch = 1;
+    while (runtime.onFeedbackInCompletion(capture(batch, 192))) {
+        assert(++batch < 320);
+    }
+    const auto snapshot = runtime.snapshot();
+    assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+    assert(snapshot.mismatchedSampleRate == 48'000U);
+    assert(!snapshot.realPcmReleased);
+}
+
+void measuringAgainStillLeavesTimeToLock() {
+    // 录音端启动较慢，首次稳定的估计出现在获取期限末尾；偏低约 5%，不属于任何一族
+    constexpr uint64_t kUnusualFrames = 182;
+    constexpr uint64_t kPacketsInFlight = 1'280;
+    ExplicitFeedbackRuntime runtime;
+    ExplicitFeedbackRuntimeConfig config = rateCheckedConfig(48'000);
+    config.expectedReportPeriodNs = kCapturePeriodNs;
+    config.implicitFeedback = true;
+    config.implicitMeter = { 8'000, 1, 1 };
+    config.bootstrapPacketLimit = bootstrapLimit(config);
+    const bool configured = runtime.configure(config);
+    assert(configured);
+    assert(runtime.start(0));
+    for (uint64_t packet = 0; packet < kPacketsInFlight; ++packet) {
+        runtime.nextPacket(true);
+    }
+    int64_t batch = 1;
+    while (!runtime.snapshot().feedbackReady) {
+        assert(batch < 300);
+        for (int packet = 0; packet < 32; ++packet) {
+            runtime.nextPacket(true);
+        }
+        assert(runtime.onFeedbackInCompletion(capture(batch, batch <= 220 ? 0U : kUnusualFrames)));
+        ++batch;
+    }
+
+    // 在途的包按标称速率多发了约 5%，锁定后要少发同样多的帧，DAC 的缓冲才不会偏移
+    uint64_t frames = 0;
+    for (uint64_t packet = 0; packet < kPacketsInFlight; ++packet) {
+        frames += runtime.nextPacket(true).packet.frames;
+    }
+    const uint64_t played = kPacketsInFlight * kUnusualFrames / 32U;
+    const uint64_t surplus = kPacketsInFlight * 6U - played;
+    assert(frames < played - surplus * 3U / 4U);
+}
+
+/** 返回锁定所用的批数；每批 8 ms、64 个包，同时按总线节奏排入播放包 */
+int64_t batchesUntilLock(uint32_t sampleRate, uint32_t earlierRate, int64_t switchAfterBatch) {
+    constexpr int64_t kBatchNs = 8'000'000;
+    ExplicitFeedbackRuntime runtime;
+    ExplicitFeedbackRuntimeConfig config = rateCheckedConfig(sampleRate);
+    config.expectedReportPeriodNs = kBatchNs;
+    config.implicitFeedback = true;
+    config.implicitMeter = { 8'000, 1, 1 };
+    config.bootstrapPacketLimit = bootstrapLimit(config);
+    const bool configured = runtime.configure(config);
+    assert(configured);
+    assert(runtime.start(0));
+    uint64_t scaledFrames = 0;
+    for (int64_t batch = 1; batch <= 120; ++batch) {
+        for (int packet = 0; packet < 64; ++packet) {
+            runtime.nextPacket(true);
+        }
+        // 每批的帧数按累计值取整，与录音端实际送来的一样
+        const uint64_t before = scaledFrames / 1'000U;
+        scaledFrames += 8U * (batch <= switchAfterBatch ? earlierRate : sampleRate);
+        FeedbackInCompletion result = completion(
+            7, static_cast<uint64_t>(batch), batch * kBatchNs, nullptr, 0
+        );
+        result.capture = { scaledFrames / 1'000U - before, 64, 0 };
+        if (!runtime.onFeedbackInCompletion(result)) {
+            return -1;
+        }
+        const auto snapshot = runtime.snapshot();
+        if (snapshot.feedbackReady) {
+            // 锁定在新旧速率之间说明窗口里还有切换前的数据
+            assert(neri::usb::feedback::ratesMatch(
+                snapshot.gate.scheduler.rateQ32, config.nominalRateQ32
+            ));
+            return batch;
+        }
+    }
+    return -1;
+}
+
+void implicitFeedbackFindsAMismatchThatStartsLate() {
+    // 起播后的前几批仍是请求的采样率，之后一直停在另一族
+    for (int64_t earlierBatches = 1; earlierBatches <= 6; ++earlierBatches) {
+        ExplicitFeedbackRuntime runtime;
+        ExplicitFeedbackRuntimeConfig config = rateCheckedConfig(48'000);
+        config.expectedReportPeriodNs = kCapturePeriodNs;
+        config.implicitFeedback = true;
+        config.implicitMeter = { 8'000, 1, 1 };
+        const bool configured = runtime.configure(config);
+        assert(configured);
+        assert(runtime.start(0));
+        int64_t batch = 1;
+        while (runtime.onFeedbackInCompletion(capture(
+            batch, batch <= earlierBatches ? 192U : 176U + (batch % 5 < 2 ? 1U : 0U)
+        ))) {
+            assert(!runtime.snapshot().feedbackReady);
+            assert(++batch < 320);
+        }
+        const auto snapshot = runtime.snapshot();
+        assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::RateMismatch);
+        assert(snapshot.mismatchedSampleRate == 44'100U);
+    }
+}
+
+void implicitFeedbackLocksAfterAClockSwitchAtAnyTime() {
+    for (int64_t batch = 0; batch <= 60; ++batch) {
+        const int64_t upwards = batchesUntilLock(48'000, 44'100, batch);
+        const int64_t downwards = batchesUntilLock(44'100, 48'000, batch);
+        assert(upwards > batch && upwards <= batch + 30);
+        assert(downwards > batch && downwards <= batch + 30);
+    }
+}
+
+void silentPacketsLastUntilTheAcquireTimeout() {
+    // 全速设备的录音间隔为 8 ms 时，每批 64 ms，获取超时约 4 秒
+    constexpr int64_t kSlowBatchNs = 64'000'000;
+    ExplicitFeedbackRuntime runtime;
+    ExplicitFeedbackRuntimeConfig config;
+    config.generation = 7;
+    config.nominalRateQ32 = q32(48);
+    config.expectedReportPeriodNs = kSlowBatchNs;
+    config.frameBytes = 4;
+    config.endpointCapacityBytes = 256;
+    config.implicitFeedback = true;
+    config.implicitMeter = { 1'000, 8, 1 };
+    config.bootstrapPacketLimit = neri::usb::feedback::feedbackBootstrapPacketLimit(
+        kSlowBatchNs, true, 1'000, 320
+    );
+    const bool configured = runtime.configure(config);
+    assert(configured);
+    assert(runtime.start(0));
+    for (int64_t batch = 1; batch <= 60; ++batch) {
+        for (int packet = 0; packet < 64; ++packet) {
+            assert(runtime.nextPacket(true).packet.status ==
+                neri::usb::feedback::FeedbackMathStatus::Ok);
+        }
+        FeedbackInCompletion result = completion(
+            7, static_cast<uint64_t>(batch), batch * kSlowBatchNs, nullptr, 0
+        );
+        result.capture = { batch <= 50 ? 0U : 3'072U, 8, 0 };
+        assert(runtime.onFeedbackInCompletion(result));
+    }
+    assert(runtime.snapshot().feedbackReady);
+}
+
 } // namespace
 
 int main() {
@@ -543,5 +931,18 @@ int main() {
     implicitFeedbackFailsWhenCaptureNeverStarts();
     implicitFeedbackHoldsThroughShortLossThenFails();
     implicitFeedbackSendsExactlyTheExtraCapturedFrames();
+    dacStuckInTheOtherFamilyIsReportedBeforeAnyMusic();
+    dacThatSwitchesItsClockLateStillPlays();
+    feedbackMayPauseWhileTheClockSwitches();
+    feedbackThatNeverReturnsIsReportedAsAMismatch();
+    jitterDoesNotExtendTheWaitForTheClock();
+    ratesPassedDuringTheSwitchDoNotLock();
+    firstReportsAtTheRequestedRateDoNotHideTheMismatch();
+    otherLargeDeviationsStillLock();
+    implicitFeedbackReportsTheCaptureFamily();
+    implicitFeedbackFindsAMismatchThatStartsLate();
+    measuringAgainStillLeavesTimeToLock();
+    implicitFeedbackLocksAfterAClockSwitchAtAnyTime();
+    silentPacketsLastUntilTheAcquireTimeout();
     return 0;
 }

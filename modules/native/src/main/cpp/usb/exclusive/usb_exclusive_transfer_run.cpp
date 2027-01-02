@@ -277,28 +277,30 @@ bool configureExplicitFeedbackRuntime(
     );
     const neri::usb::ImplicitFeedbackSource& implicitFeedback = handle->device.implicitFeedback;
     const bool usesImplicitFeedback = implicitFeedback.valid();
-    // 引导包上限按时间计，加上首批在途请求，较长请求不会压缩时钟锁定窗口
-    const uint32_t bootstrapPacketLimit = (usesImplicitFeedback
-        ? static_cast<uint32_t>(handle->transfer.intervalsPerSecond) *
-            kImplicitFeedbackBootstrapMs / 1000U
-        : kExplicitFeedbackBootstrapPacketLimit) + static_cast<uint32_t>(
-            std::max(0, handle->transfer.packetsPerTransfer * handle->transfer.baseTransferCount)
-        );
+    const auto reportPeriodNs = static_cast<int64_t>(
+        handle->device.feedbackTimingProfile.feedbackExpectedPeriodNanoseconds
+    );
     const neri::usb::feedback::ExplicitFeedbackRuntimeConfig config {
         generation,
         handle->device.feedbackTimingProfile.decodeProfile,
         nominalRateQ32,
-        static_cast<int64_t>(
-            handle->device.feedbackTimingProfile.feedbackExpectedPeriodNanoseconds
-        ),
+        reportPeriodNs,
         static_cast<uint32_t>(std::max(1, handle->device.frameBytes.load(std::memory_order_acquire))),
         static_cast<uint32_t>(std::max(1, handle->device.endpointMaxPacketBytes)),
-        bootstrapPacketLimit,
+        neri::usb::feedback::feedbackBootstrapPacketLimit(
+            reportPeriodNs,
+            usesImplicitFeedback,
+            static_cast<uint32_t>(handle->transfer.intervalsPerSecond),
+            static_cast<uint32_t>(
+                std::max(0, handle->transfer.packetsPerTransfer * handle->transfer.baseTransferCount)
+            )
+        ),
         handle->device.feedbackTimingProfile.zeroLengthReportPermitted,
         usesImplicitFeedback,
         usesImplicitFeedback
             ? implicitFeedbackMeterConfig(handle->device)
-            : neri::usb::feedback::ImplicitFeedbackMeterConfig {}
+            : neri::usb::feedback::ImplicitFeedbackMeterConfig {},
+        static_cast<uint32_t>(std::max(0, handle->device.sampleRate))
     };
     if (!handle->transfer.feedbackRuntime.configure(config)) {
         if (error != nullptr) {
@@ -694,6 +696,8 @@ const char* explicitFeedbackFailureError(
             return "feedback_device_detached";
         case Failure::FeedbackClock:
             return "feedback_lost";
+        case Failure::RateMismatch:
+            return "feedback_rate_mismatch";
         case Failure::PacketCapacity:
             return "feedback_packet_capacity_exceeded";
         case Failure::InternalInvariant:
@@ -717,12 +721,16 @@ void failForExplicitFeedbackRuntime(UsbExclusiveHandle* handle) {
         snapshot.failure ==
             neri::usb::feedback::ExplicitFeedbackRuntimeFailure::FeedbackClock &&
         snapshot.validPackets == 0 && !snapshot.realPcmReleased;
-    setError(
-        handle,
-        initialLockFailure
-            ? "feedback_initial_lock_timeout"
-            : explicitFeedbackFailureError(snapshot.failure)
-    );
+    std::string error = initialLockFailure
+        ? "feedback_initial_lock_timeout"
+        : explicitFeedbackFailureError(snapshot.failure);
+    if (snapshot.failure ==
+        neri::usb::feedback::ExplicitFeedbackRuntimeFailure::RateMismatch) {
+        // 播放器靠这两个数值改用 DAC 的实际采样率重新打开
+        error += "_requested=" + std::to_string(handle->device.sampleRate) +
+            "/actual=" + std::to_string(snapshot.mismatchedSampleRate);
+    }
+    setError(handle, error);
     markTransportFailed(handle);
 }
 
