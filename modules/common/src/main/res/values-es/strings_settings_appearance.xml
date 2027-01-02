@@ -88,11 +88,12 @@
     <string name="settings_nowplaying_disable_cover_blur_required">Desactiva antes la portada desenfocada</string>
     <string name="settings_nowplaying_dynamic_background_required">Activa antes el fondo dinámico</string>
     <string name="settings_favorite_heart_title">Corazón de favorito</string>
-    <string name="settings_favorite_heart_desc">Muestra un corazón junto a las canciones que te gustan y personaliza su estilo y origen</string>
+    <string name="settings_favorite_heart_desc">Muestra un corazón junto a tus favoritos</string>
     <string name="settings_favorite_heart_shape_title">Forma</string>
     <string name="settings_favorite_heart_shape_filled">Relleno</string>
     <string name="settings_favorite_heart_shape_outlined">Contorno</string>
     <string name="settings_favorite_heart_color_title">Color</string>
+    <string name="settings_favorite_heart_color_default">Predeterminado</string>
     <string name="settings_favorite_heart_color_custom">Color personalizado</string>
     <string name="settings_favorite_heart_color_dialog">Elegir color del corazón</string>
     <string name="settings_favorite_heart_source_title">Origen de favoritos</string>

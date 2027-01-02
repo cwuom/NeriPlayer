@@ -88,11 +88,12 @@
     <string name="settings_nowplaying_disable_cover_blur_required">Hãy tắt làm mờ ảnh bìa trước</string>
     <string name="settings_nowplaying_dynamic_background_required">Hãy bật nền động của Đang phát trước</string>
     <string name="settings_favorite_heart_title">Trái tim yêu thích</string>
-    <string name="settings_favorite_heart_desc">Hiển thị trái tim cạnh bài hát đã thích và tùy chỉnh kiểu dáng cùng nguồn</string>
+    <string name="settings_favorite_heart_desc">Hiển thị trái tim cạnh bài hát yêu thích</string>
     <string name="settings_favorite_heart_shape_title">Hình dạng</string>
     <string name="settings_favorite_heart_shape_filled">Đặc</string>
     <string name="settings_favorite_heart_shape_outlined">Viền</string>
     <string name="settings_favorite_heart_color_title">Màu sắc</string>
+    <string name="settings_favorite_heart_color_default">Mặc định</string>
     <string name="settings_favorite_heart_color_custom">Màu tùy chỉnh</string>
     <string name="settings_favorite_heart_color_dialog">Chọn màu trái tim</string>
     <string name="settings_favorite_heart_source_title">Nguồn yêu thích</string>

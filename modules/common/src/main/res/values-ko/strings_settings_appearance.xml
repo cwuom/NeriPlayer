@@ -88,11 +88,12 @@
     <string name="settings_nowplaying_disable_cover_blur_required">먼저 커버 흐림을 끄세요</string>
     <string name="settings_nowplaying_dynamic_background_required">먼저 지금 재생 중의 동적 배경을 켜세요</string>
     <string name="settings_favorite_heart_title">좋아요 하트</string>
-    <string name="settings_favorite_heart_desc">좋아요한 곡 옆에 하트를 표시하고 스타일과 기준을 사용자 지정합니다</string>
+    <string name="settings_favorite_heart_desc">좋아요한 곡 제목 옆에 하트를 표시합니다</string>
     <string name="settings_favorite_heart_shape_title">모양</string>
     <string name="settings_favorite_heart_shape_filled">채움</string>
     <string name="settings_favorite_heart_shape_outlined">윤곽선</string>
     <string name="settings_favorite_heart_color_title">색상</string>
+    <string name="settings_favorite_heart_color_default">기본</string>
     <string name="settings_favorite_heart_color_custom">사용자 지정 색상</string>
     <string name="settings_favorite_heart_color_dialog">하트 색상 선택</string>
     <string name="settings_favorite_heart_source_title">좋아요 기준</string>

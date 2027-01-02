@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -49,6 +50,8 @@ class NeteaseFavoriteSyncTest {
     private var onDetails: () -> Unit = {}
     private var saveHere: () -> Unit = {}
     private var account = 9L
+    private var signedIn = true
+    private var heartSource = FavoriteHeartSource.BOTH
 
     /** 不改 remote 就是网易云说接受了、但云端收藏里还读不到 */
     private var like: (Long) -> Unit = { remote += it }
@@ -868,38 +871,76 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
-    fun `local only target never contacts NetEase`() = runBlocking {
+    fun `local only target never changes either side`() = runBlocking {
         setLocal(1L)
+        remote += 5L
 
         assertEquals(NeteaseFavoriteSyncResult.Synced(), sync(FavoriteTarget.LOCAL).refresh())
+
         assertTrue(addRequests.isEmpty())
+        assertTrue(unlikeRequests.isEmpty())
+        assertEquals(setOf(1L), localIds())
+        assertEquals(emptySet<Long>(), shared)
     }
 
     @Test
-    fun `reading liked ids for the heart does not depend on the favorite target`() = runBlocking {
-        setLocal()
-        remote += listOf(5L, 6L)
+    fun `hearts follow likes changed elsewhere on every refresh with a local only target`() = runBlocking {
+        remote += 5L
         val sync = sync(FavoriteTarget.LOCAL)
 
-        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refreshLikedIds())
-        assertEquals(setOf(5L, 6L), sync.favorites.first()?.ids)
-        // 只读加载不改变本地收藏，也不向网易云写入
-        assertTrue(addRequests.isEmpty())
-        assertEquals(emptySet<Long>(), localIds())
+        sync.refresh()
+        assertEquals(setOf(5L), sync.favorites.first()?.ids)
+
+        remote -= 5L
+        remote += 6L
+        sync.refresh()
+        assertEquals(setOf(6L), sync.favorites.first()?.ids)
     }
 
     @Test
-    fun `reading liked ids for the heart is skipped once the account is loaded`() = runBlocking {
+    fun `local only hearts never contact NetEase`() = runBlocking {
+        heartSource = FavoriteHeartSource.LOCAL
+        readRemote = { error("Not needed") }
+        val sync = sync(FavoriteTarget.LOCAL)
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+        assertEquals(null, sync.favorites.first())
+    }
+
+    @Test
+    fun `a signed out account is not a failed refresh`() = runBlocking {
+        signedIn = false
+        val sync = sync(FavoriteTarget.LOCAL)
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+        assertEquals(null, sync.favorites.first())
+    }
+
+    @Test
+    fun `switching the hearts to NetEase reads the likes once`() = runBlocking {
         remote += 5L
         var reads = 0
         readRemote = { reads++; remote.toSet() }
         val sync = sync(FavoriteTarget.LOCAL)
 
-        sync.refreshLikedIds()
-        sync.refreshLikedIds()
+        sync.loadForHearts()
+        sync.loadForHearts()
 
         assertEquals(1, reads)
         assertEquals(setOf(5L), sync.favorites.first()?.ids)
+    }
+
+    @Test
+    fun `hearts stay when favorites go back to this device only`() = runBlocking {
+        remote += 5L
+        val sync = sync(FavoriteTarget.NETEASE)
+        sync.refresh()
+
+        sync.setTarget(FavoriteTarget.LOCAL)
+        assertEquals(setOf(5L), sync.favorites.first()?.ids)
+
+        sync.setTarget(FavoriteTarget.BOTH)
+        assertEquals(null, sync.favorites.first())
     }
 
     @Test
@@ -994,7 +1035,7 @@ class NeteaseFavoriteSyncTest {
     private fun client(): NeteaseClient =
         mock(NeteaseClient::class.java) { call ->
             when (call.method.name) {
-                "openFavoriteSession" -> session()
+                "openFavoriteSession" -> if (signedIn) session() else null
                 "getSongDetailCancellable" -> {
                     onDetails()
                     """{"code":200,"songs":[${call.getArgument<List<Long>>(0).mapNotNull(details::get).joinToString(",")}]}"""
@@ -1003,10 +1044,15 @@ class NeteaseFavoriteSyncTest {
             }
         }
 
-    private fun settings(target: FavoriteTarget): SettingsRepository =
+    private fun settings(target: FavoriteTarget, stored: MutableStateFlow<FavoriteTarget> = MutableStateFlow(target)): SettingsRepository =
         mock(SettingsRepository::class.java) { call ->
             when (call.method.name) {
-                "getFavoriteTargetFlow" -> flowOf(target)
+                "getFavoriteTargetFlow" -> stored
+                "getFavoriteHeartSourceFlow" -> flowOf(heartSource)
+                "setFavoriteTarget" -> {
+                    stored.value = call.getArgument(0)
+                    Unit
+                }
                 "sharedNeteaseFavoriteIds" -> shared
                 "setSharedNeteaseFavoriteIds" -> {
                     shared = call.getArgument(1)

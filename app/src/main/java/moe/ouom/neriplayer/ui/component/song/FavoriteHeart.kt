@@ -7,101 +7,104 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModBadge
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartColors
 import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
-import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartStyleDefaults
+import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.ui.component.settings.ThemeColorPickerColor
 
-/** 红心标记的默认颜色，和网易云官方一致 */
-private val DefaultFavoriteHeartColor = Color(0xFFFF3B00)
+// 一列歌名旁会有很多颗红心，播放页那种亮橘红放在这里太抢眼，默认用压低了饱和度的红
+private val SoftRedOnDark = Color(0xFFD9797B)
+private val SoftRedOnLight = Color(0xFFC75A5E)
 
-/** 6 位大写 HEX（可带 #）转 Compose 颜色；非法值回退默认红 */
-private fun hexColor(hex: String): Color = try {
-    Color(("FF" + hex.removePrefix("#")).toLong(16))
-} catch (error: NumberFormatException) {
-    DefaultFavoriteHeartColor
-}
-
-/** 歌曲是否在官方网易云红心列表里；[neteaseIds] 为 null（未登录/未同步）时为否 */
-internal fun isNeteaseLiked(song: SongItem, neteaseIds: Set<Long>?): Boolean =
-    neteaseIds != null && FavoritesPlaylist.originalNeteaseSongId(song)?.let { it in neteaseIds } == true
-
-/** 按口径合并本地收藏与网易云红心，得到最终是否亮起红心 */
-internal fun resolveFavoriteHeartLiked(
-    localLiked: Boolean,
-    neteaseLiked: Boolean,
-    source: FavoriteHeartSource
-): Boolean = when (source) {
-    FavoriteHeartSource.LOCAL -> localLiked
-    FavoriteHeartSource.NETEASE -> neteaseLiked
-    FavoriteHeartSource.BOTH -> localLiked || neteaseLiked
-}
-
-/** 歌曲旁的红心。已经收藏才显示，没收藏的不占位置 */
-@Composable
-internal fun FavoriteHeart(
-    liked: Boolean,
-    filled: Boolean = true,
-    tint: Color = DefaultFavoriteHeartColor,
-    modifier: Modifier = Modifier
+/** 红心的样子，和网易云账号里收藏了哪些歌。[neteaseIds] 为 null 表示没登录或者还没读到 */
+@Immutable
+internal data class FavoriteHeartLook(
+    val filled: Boolean = true,
+    val colorHex: String = FavoriteHeartColors.DEFAULT,
+    val source: FavoriteHeartSource = FavoriteHeartSource.BOTH,
+    val neteaseIds: Set<Long>? = null
 ) {
-    if (!liked) return
+    /** [localLiked] 是这首歌在不在本机的收藏里 */
+    fun marks(song: SongItem, localLiked: Boolean): Boolean = when (source) {
+        FavoriteHeartSource.LOCAL -> localLiked
+        FavoriteHeartSource.NETEASE -> likedOnNetease(song)
+        FavoriteHeartSource.BOTH -> localLiked || likedOnNetease(song)
+    }
+
+    private fun likedOnNetease(song: SongItem): Boolean =
+        neteaseIds != null && FavoritesPlaylist.originalNeteaseSongId(song) in neteaseIds
+}
+
+/** 由主界面统一订阅一次，歌曲行只取用，不用每一行各读一遍设置 */
+internal val LocalFavoriteHeartLook = compositionLocalOf { FavoriteHeartLook() }
+
+@Composable
+internal fun rememberFavoriteHeartLook(
+    settings: SettingsRepository,
+    neteaseFavorites: Flow<NeteaseFavoriteSync.FavoriteState?>
+): FavoriteHeartLook {
+    val filled by settings.favoriteHeartFilledFlow.collectAsStateWithLifecycle(initialValue = true)
+    val colorHex by settings.favoriteHeartColorFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartColors.DEFAULT)
+    val source by settings.favoriteHeartSourceFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartSource.BOTH)
+    val favorites by neteaseFavorites.collectAsStateWithLifecycle(initialValue = null)
+    return remember(filled, colorHex, source, favorites) { FavoriteHeartLook(filled, colorHex, source, favorites?.ids) }
+}
+
+@Composable
+internal fun favoriteHeartColor(hex: String): Color =
+    favoriteHeartColor(hex, darkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+
+/** 自己选过的颜色原样使用，默认的红按底色深浅各配一个 */
+internal fun favoriteHeartColor(hex: String, darkSurface: Boolean): Color =
+    ThemeColorPickerColor.hexToRgb(hex)?.let { (red, green, blue) -> Color(red, green, blue) }
+        ?: if (darkSurface) SoftRedOnDark else SoftRedOnLight
+
+@Composable
+internal fun FavoriteHeart(look: FavoriteHeartLook, modifier: Modifier = Modifier) {
     Icon(
-        imageVector = if (filled) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+        imageVector = if (look.filled) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
         contentDescription = stringResource(CoreCommonR.string.favorite_added),
-        tint = tint,
-        modifier = modifier.size(15.dp)
+        tint = favoriteHeartColor(look.colorHex),
+        modifier = modifier.size(14.dp)
     )
 }
 
-/**
- * 歌名 + 收藏红心，用在歌曲列表的行里。没收藏时和原来的 [SongTitle] 一样只有一行字。
- *
- * [liked] 是调用方按「本地收藏」算好的结果；这里再按设置的口径叠加官方网易云红心，
- * 并应用用户选的红心样式（实心/空心 + 颜色）。
- */
+/** 歌名，收藏过的后面跟一颗红心。[liked] 是这首歌在不在本机的收藏里，网易云的收藏在这里一起看 */
 @Composable
 internal fun SongTitleWithFavoriteHeart(
     song: SongItem,
     liked: Boolean,
     style: TextStyle,
     color: Color = Color.Unspecified,
-    badges: List<ModBadge>? = null,
-    modifier: Modifier = Modifier
+    badges: List<ModBadge>? = null
 ) {
-    val settings = AppContainer.settingsRepo
-    val filled by settings.favoriteHeartFilledFlow.collectAsState(initial = true)
-    val colorHex by settings.favoriteHeartColorFlow.collectAsState(initial = FavoriteHeartStyleDefaults.DEFAULT_COLOR_HEX)
-    val source by settings.favoriteHeartSourceFlow.collectAsState(initial = FavoriteHeartSource.BOTH)
-    val neteaseFavorites by AppContainer.neteaseFavoriteSync.favorites.collectAsState(initial = null)
-
-    val neteaseLiked = remember(song, neteaseFavorites) { isNeteaseLiked(song, neteaseFavorites?.ids) }
-    val effectiveLiked = resolveFavoriteHeartLiked(liked, neteaseLiked, source)
-    val heartColor = remember(colorHex) { hexColor(colorHex) }
-
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        SongTitle(
-            title = song.displayName(),
-            badges = badges,
-            style = style,
-            modifier = Modifier.weight(1f, fill = false),
-            color = color,
-            subtitle = song.subtitle
-        )
-        FavoriteHeart(effectiveLiked, filled = filled, tint = heartColor)
+    val look = LocalFavoriteHeartLook.current
+    val marked = remember(song, liked, look) { look.marks(song, liked) }
+    if (!marked) return SongTitle(song, style, color, badges = badges)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        // 歌名太长时先缩歌名，红心始终看得见
+        SongTitle(song.displayName(), badges, style, Modifier.weight(1f, fill = false), color, song.subtitle)
+        FavoriteHeart(look)
     }
 }

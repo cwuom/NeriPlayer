@@ -88,11 +88,12 @@
     <string name="settings_nowplaying_disable_cover_blur_required">Deaktiviere zuerst die Coverunschärfe</string>
     <string name="settings_nowplaying_dynamic_background_required">Aktiviere zuerst den dynamischen Hintergrund</string>
     <string name="settings_favorite_heart_title">Favoriten-Herz</string>
-    <string name="settings_favorite_heart_desc">Zeigt ein Herz neben Songs an, die dir gefallen, und passt Stil und Quelle an</string>
+    <string name="settings_favorite_heart_desc">Zeigt ein Herz neben deinen Favoriten</string>
     <string name="settings_favorite_heart_shape_title">Form</string>
     <string name="settings_favorite_heart_shape_filled">Gefüllt</string>
     <string name="settings_favorite_heart_shape_outlined">Umrandet</string>
     <string name="settings_favorite_heart_color_title">Farbe</string>
+    <string name="settings_favorite_heart_color_default">Standard</string>
     <string name="settings_favorite_heart_color_custom">Eigene Farbe</string>
     <string name="settings_favorite_heart_color_dialog">Herzfarbe wählen</string>
     <string name="settings_favorite_heart_source_title">Favoriten-Quelle</string>

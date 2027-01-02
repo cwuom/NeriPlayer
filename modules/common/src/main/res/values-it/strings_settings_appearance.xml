@@ -88,11 +88,12 @@
     <string name="settings_nowplaying_disable_cover_blur_required">Disattiva prima la copertina sfocata</string>
     <string name="settings_nowplaying_dynamic_background_required">Attiva prima lo sfondo dinamico</string>
     <string name="settings_favorite_heart_title">Cuore dei preferiti</string>
-    <string name="settings_favorite_heart_desc">Mostra un cuore accanto ai brani che ti piacciono e personalizza stile e origine</string>
+    <string name="settings_favorite_heart_desc">Mostra un cuore accanto ai preferiti</string>
     <string name="settings_favorite_heart_shape_title">Forma</string>
     <string name="settings_favorite_heart_shape_filled">Pieno</string>
     <string name="settings_favorite_heart_shape_outlined">Contorno</string>
     <string name="settings_favorite_heart_color_title">Colore</string>
+    <string name="settings_favorite_heart_color_default">Predefinito</string>
     <string name="settings_favorite_heart_color_custom">Colore personalizzato</string>
     <string name="settings_favorite_heart_color_dialog">Scegli il colore del cuore</string>
     <string name="settings_favorite_heart_source_title">Origine dei preferiti</string>

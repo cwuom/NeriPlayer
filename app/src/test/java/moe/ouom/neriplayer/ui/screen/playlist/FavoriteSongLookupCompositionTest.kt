@@ -82,6 +82,26 @@ class FavoriteSongLookupCompositionTest {
         }
     }
 
+    @Test
+    fun `hearts keep the old index until the new one is ready`() {
+        fun favorites(vararg ids: Long) =
+            listOf(LocalPlaylist(FavoritesPlaylist.SYSTEM_ID, "Favorites", ids.map(::song).toMutableList()))
+        var playlists by mutableStateOf(favorites(1L))
+        val seen = mutableListOf<FavoriteSongLookup?>()
+        composeRule.setContent {
+            val lookup by rememberFavoriteHeartLookup(playlists, LocalContext.current)
+            val current = lookup
+            SideEffect { if (seen.lastOrNull() !== current || seen.isEmpty()) seen += current }
+        }
+        composeRule.waitUntil(5_000) { seen.lastOrNull()?.contains(song(1L)) == true }
+
+        playlists = favorites(1L, 2L)
+        composeRule.waitUntil(5_000) { seen.last()?.contains(song(2L)) == true }
+
+        // 只有最开始没建好时是空的，之后一直有索引可用
+        assertEquals(listOf(true, false, false), seen.map { it == null })
+    }
+
     private fun song(id: Long) = SongItem(
         id = id, name = "Song $id", artist = "Artist", album = "netease", albumId = 0L,
         durationMs = 60_000L, coverUrl = null, channelId = "netease", audioId = id.toString()

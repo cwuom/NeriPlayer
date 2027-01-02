@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.library.likeNeteaseSong
@@ -105,7 +106,8 @@ class NeteaseFavoriteSync(
         mutex.withLock {
             if (settings.favoriteTargetFlow.first() != target) {
                 settings.setFavoriteTarget(target)
-                snapshot.value = null
+                // 改成只收藏到本机以后不会再写网易云，读到的收藏留给歌单里的红心标记
+                if (target != FavoriteTarget.LOCAL) snapshot.value = null
                 acceptedSongs.clear()
                 unsentTaps = emptyMap()
             }
@@ -118,23 +120,10 @@ class NeteaseFavoriteSync(
             withContext(Dispatchers.IO) { mutex.withLock { synchronize(settings.favoriteTargetFlow.first(), retrySkipped) } }
         }
 
-    /**
-     * 只读加载网易云红心 ID，供歌曲列表的红心标记使用。
-     *
-     * 收藏写入目标（favoriteTarget）是「只存本地」时 [refresh] 不会读取网易云收藏，
-     * 列表里的红心标记只看歌是否已收藏、跟写到哪里无关，需要一条不依赖写入目标的只读路径。
-     * 这里只加载快照，不改变写入目标，也不触发本地与云端的双向同步。
-     */
-    suspend fun refreshLikedIds(): NeteaseFavoriteSyncResult =
-        reporting<NeteaseFavoriteSyncResult>({ NeteaseFavoriteSyncResult.Failed }) {
-            withContext(Dispatchers.IO) {
-                mutex.withLock {
-                    // 已经读过当前账号的红心就跳过，避免每次回到前台都重新读一遍
-                    if (snapshot.value?.session?.isCurrent != true) loadSnapshot()
-                }
-            }
-            NeteaseFavoriteSyncResult.Synced()
-        }
+    /** 红心标记改成要看网易云以后，还没读过收藏就马上读一次，不用等下次回到前台 */
+    suspend fun loadForHearts() {
+        if (favorites.first() == null) refresh()
+    }
 
     /**
      * 点红心。两边都存时先存本机，存好红心就亮，网易云随后跟上；网易云没有收下时本机照样保留，下次同步再发。
@@ -272,12 +261,19 @@ class NeteaseFavoriteSync(
     }
 
     private suspend fun synchronize(target: FavoriteTarget, retrySkipped: Boolean): NeteaseFavoriteSyncResult.Synced {
-        if (target == FavoriteTarget.LOCAL) return NeteaseFavoriteSyncResult.Synced()
+        if (target == FavoriteTarget.LOCAL) {
+            if (heartsNeedNetease()) loadSnapshot()
+            return NeteaseFavoriteSyncResult.Synced()
+        }
         val current = loadSnapshot()
         if (target == FavoriteTarget.BOTH) return reconcile(current, retrySkipped)
         forgetConfirmed(current)
         return NeteaseFavoriteSyncResult.Synced()
     }
+
+    /** 只收藏到本机时两边都不改，歌单里的红心标记要看网易云、又登录了，才去读一遍 */
+    private suspend fun heartsNeedNetease(): Boolean =
+        settings.favoriteHeartSourceFlow.first() != FavoriteHeartSource.LOCAL && client().openFavoriteSession() != null
 
     private fun loadSnapshot(): Snapshot {
         val session = client().openFavoriteSession() ?: error("NetEase login required")

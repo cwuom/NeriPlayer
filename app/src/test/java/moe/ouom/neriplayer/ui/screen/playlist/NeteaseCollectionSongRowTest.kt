@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
@@ -64,9 +63,6 @@ class NeteaseCollectionSongRowTest {
             covers = AndroidLocalMediaCovers,
             crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
         )
-        // 红心标记会读全局的红心样式与口径设置，测试里先建好 AppContainer
-        val application = ApplicationProvider.getApplicationContext<Application>()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
     }
 
     @Test
@@ -157,6 +153,40 @@ class NeteaseCollectionSongRowTest {
         val mark = composeRule.onNodeWithText("Last played", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
         val artist = composeRule.onNodeWithText("Artist · Album", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("on one line: $mark, $artist", mark.right <= artist.left && mark.top < artist.bottom && artist.top < mark.bottom)
+    }
+
+    @Test
+    fun `a favorite shows a heart without asking the menu lookup`() {
+        var liked by mutableStateOf(false)
+        composeRule.setContent {
+            MaterialTheme {
+                SongRow(
+                    downloadPresenceVersion = 0,
+                    index = 4,
+                    song = song(id = 24L, coverUrl = "https://example.invalid/liked.jpg"),
+                    isCurrentSong = false,
+                    animatePlayingIndicator = false,
+                    isFavorite = { error("The menu is closed") },
+                    onFavoriteToggle = { _, _ -> },
+                    showCover = true,
+                    selectionMode = false,
+                    selected = false,
+                    onToggleSelect = {},
+                    onLongPress = {},
+                    onClick = {},
+                    onPlayNext = {},
+                    onAddToQueueEnd = {},
+                    snackbarHostState = SnackbarHostState(),
+                    offlineMode = false,
+                    liked = liked
+                )
+            }
+        }
+        val heart = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.favorite_added), useUnmergedTree = true)
+        heart.assertDoesNotExist()
+        liked = true
+        val title = composeRule.onNodeWithText("Track", useUnmergedTree = true)
+        assertTrue(title.getUnclippedBoundsInRoot().right <= heart.assertIsDisplayed().getUnclippedBoundsInRoot().left)
     }
 
     @Test

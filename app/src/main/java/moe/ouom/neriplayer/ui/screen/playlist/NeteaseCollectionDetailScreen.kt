@@ -376,6 +376,7 @@ fun DetailScreen(
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsState()
     val favoriteSongLookup by rememberLazyFavoriteSongLookup(allPlaylists, context)
+    val heartLookup by rememberFavoriteHeartLookup(allPlaylists, context)
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     fun toggleSelect(id: Long) {
@@ -796,7 +797,7 @@ fun DetailScreen(
                                                 isCurrentSong = isCurrent,
                                                 animatePlayingIndicator = isPlaying,
                                                 isFavorite = { favoriteSongLookup.contains(item) },
-                                                liked = favoriteSongLookup.contains(item),
+                                                liked = heartLookup?.contains(item) == true,
                                                 onFavoriteToggle = ::toggleSongFavorite,
                                                 showCover = ui.header?.isAlbum == false,
                                                 selectionMode = selectionMode,

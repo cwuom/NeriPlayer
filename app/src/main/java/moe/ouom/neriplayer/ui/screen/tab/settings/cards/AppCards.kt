@@ -15,10 +15,10 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.DeviceRegion
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
-import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartStyleDefaults
 import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.component.settings.LanguageSettingItem
+import moe.ouom.neriplayer.ui.component.song.rememberFavoriteHeartLook
 import moe.ouom.neriplayer.ui.region.contentRegionLabel
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.FavoriteHeartSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationExploreCard
@@ -70,22 +70,15 @@ internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
 @Composable
 private fun FavoriteHeartCard(context: SettingsCardContext) {
     val repository = context.bindings.repository
-    val filled by repository.favoriteHeartFilledFlow.collectAsStateWithLifecycle(initialValue = true)
-    val colorHex by repository.favoriteHeartColorFlow.collectAsStateWithLifecycle(
-        initialValue = FavoriteHeartStyleDefaults.DEFAULT_COLOR_HEX
-    )
-    val source by repository.favoriteHeartSourceFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartSource.BOTH)
+    val sync = AppContainer.neteaseFavoriteSync
     FavoriteHeartSettings(
-        filled = filled,
-        colorHex = colorHex,
-        source = source,
-        onFilledChange = { value -> context.scope.launch { repository.setFavoriteHeartFilled(value) } },
-        onColorChange = { hex -> context.scope.launch { repository.setFavoriteHeartColor(hex) } },
-        onSourceChange = { value ->
+        look = rememberFavoriteHeartLook(repository, sync.favorites),
+        onFilledChange = { context.scope.launch { repository.setFavoriteHeartFilled(it) } },
+        onColorChange = { context.scope.launch { repository.setFavoriteHeartColor(it) } },
+        onSourceChange = { source ->
             context.scope.launch {
-                repository.setFavoriteHeartSource(value)
-                // 口径包含网易云红心时，确保网易云红心 ID 已只读加载（不依赖收藏写入目标）
-                if (value != FavoriteHeartSource.LOCAL) AppContainer.neteaseFavoriteSync.refreshLikedIds()
+                repository.setFavoriteHeartSource(source)
+                if (source != FavoriteHeartSource.LOCAL) sync.loadForHearts()
             }
         }
     )

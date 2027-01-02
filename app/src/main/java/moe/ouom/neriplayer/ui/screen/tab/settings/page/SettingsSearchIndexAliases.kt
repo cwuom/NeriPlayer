@@ -119,6 +119,7 @@ private val PageSearchAliases = mapOf(
 
 private val SettingSearchAliases = mapOf(
     "favorite_target" to listOf("红心", "网易云红心", "收藏同步", "跨平台同步", "NetEase favorites", "heart button", "cross-platform sync"),
+    "favorite_heart_filled" to listOf("红心", "爱心", "收藏标记", "红心颜色", "heart color", "liked songs", "hongxin"),
     "netease_playlist_sync_enabled" to listOf("歌单红心", "网易云歌单", "收藏歌单", "跨平台同步", "NetEase playlist favorites", "subscribe"),
     "coloros_lockscreen_lyrics_enabled" to listOf("ColorOS", "OPlus", "OxygenOS", "root", "shizuku", "锁屏岛", "锁屏歌词"),
     "live_update_lyric_enabled" to listOf("Live Update", "Live Activity", "Now Bar", "实时活动", "灵动岛", "胶囊", "状态栏歌词"),

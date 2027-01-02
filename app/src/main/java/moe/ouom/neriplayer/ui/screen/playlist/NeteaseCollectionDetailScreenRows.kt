@@ -114,8 +114,8 @@ internal fun SongRow(
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
-    liked: Boolean = false,
     modifier: Modifier = Modifier,
+    liked: Boolean = false,
     hint: String? = null,
     lyric: LyricHit? = null
 ) {

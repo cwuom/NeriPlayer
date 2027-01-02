@@ -2,17 +2,16 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,43 +19,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartColors
 import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
-import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartStyleDefaults
-import moe.ouom.neriplayer.ui.component.control.TextButton
+import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.component.settings.ThemeColorPicker
+import moe.ouom.neriplayer.ui.component.settings.ThemeColorPickerColor
 import moe.ouom.neriplayer.ui.component.settings.rememberThemeColorPickerState
+import moe.ouom.neriplayer.ui.component.song.FavoriteHeartLook
+import moe.ouom.neriplayer.ui.component.song.favoriteHeartColor
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 
-private val DefaultColor = Color(0xFFFF3B00)
-
-private fun hexToColor(hex: String): Color = try {
-    Color(("FF" + hex.removePrefix("#")).toLong(16))
-} catch (error: NumberFormatException) {
-    DefaultColor
-}
-
-/** 红心标记设置：形状（实心/空心）、颜色（预设+自定义）、判定口径 */
+/** 歌名旁的红心：形状、颜色，和看哪里的收藏 */
 @Composable
 internal fun FavoriteHeartSettings(
-    filled: Boolean,
-    colorHex: String,
-    source: FavoriteHeartSource,
+    look: FavoriteHeartLook,
     onFilledChange: (Boolean) -> Unit,
     onColorChange: (String) -> Unit,
     onSourceChange: (FavoriteHeartSource) -> Unit
 ) {
     MiuixSettingsSectionIntro(
         title = stringResource(CoreCommonR.string.settings_favorite_heart_title),
-        description = stringResource(CoreCommonR.string.settings_favorite_heart_desc)
+        description = stringResource(CoreCommonR.string.settings_favorite_heart_desc),
+        modifier = Modifier.settingsHighlightTarget("setting:favorite_heart_filled")
     )
 
     SectionLabel(stringResource(CoreCommonR.string.settings_favorite_heart_shape_title))
@@ -65,25 +67,25 @@ internal fun FavoriteHeartSettings(
             stringResource(CoreCommonR.string.settings_favorite_heart_shape_filled),
             stringResource(CoreCommonR.string.settings_favorite_heart_shape_outlined)
         ),
-        selectedIndex = if (filled) 0 else 1,
+        selectedIndex = if (look.filled) 0 else 1,
         onSelectedIndexChange = { onFilledChange(it == 0) },
         modifier = Modifier.padding(horizontal = 16.dp)
     )
 
     SectionLabel(stringResource(CoreCommonR.string.settings_favorite_heart_color_title))
-    FavoriteHeartColorRow(colorHex, onColorChange)
+    HeartColorRow(look.colorHex, onColorChange)
 
     SectionLabel(stringResource(CoreCommonR.string.settings_favorite_heart_source_title))
     val sources = FavoriteHeartSource.entries
     MiuixSettingsSegmentedTabs(
-        labels = sources.map { stringResource(favoriteHeartSourceLabel(it)) },
-        selectedIndex = sources.indexOf(source),
+        labels = sources.map { stringResource(it.labelRes()) },
+        selectedIndex = sources.indexOf(look.source),
         onSelectedIndexChange = { onSourceChange(sources[it]) },
-        modifier = Modifier.padding(horizontal = 16.dp)
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     )
 }
 
-private fun favoriteHeartSourceLabel(source: FavoriteHeartSource): Int = when (source) {
+private fun FavoriteHeartSource.labelRes(): Int = when (this) {
     FavoriteHeartSource.LOCAL -> CoreCommonR.string.settings_favorite_heart_source_local
     FavoriteHeartSource.NETEASE -> CoreCommonR.string.settings_favorite_heart_source_netease
     FavoriteHeartSource.BOTH -> CoreCommonR.string.settings_favorite_heart_source_both
@@ -100,86 +102,78 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun FavoriteHeartColorRow(colorHex: String, onColorChange: (String) -> Unit) {
-    var showCustomPicker by remember { mutableStateOf(false) }
-    val normalized = colorHex.removePrefix("#").uppercase()
-
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun HeartColorRow(colorHex: String, onColorChange: (String) -> Unit) {
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    val current = favoriteHeartColor(colorHex)
+    val custom = colorHex !in FavoriteHeartColors.PRESETS
+    // 圆点四周留出的点按范围也占地方，左边少缩进一点才和标题对齐
+    FlowRow(
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        FavoriteHeartStyleDefaults.PRESET_COLORS.forEach { preset ->
-            ColorDot(
-                color = hexToColor(preset),
-                selected = preset == normalized,
-                onClick = { onColorChange(preset) }
-            )
+        FavoriteHeartColors.PRESETS.forEach { preset ->
+            ColorDot(heartColorName(preset), favoriteHeartColor(preset), selected = preset == colorHex, onClick = { onColorChange(preset) })
         }
         ColorDot(
-            color = Color.Transparent,
-            selected = normalized !in FavoriteHeartStyleDefaults.PRESET_COLORS,
-            onClick = { showCustomPicker = true },
-            icon = {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = stringResource(CoreCommonR.string.settings_favorite_heart_color_custom),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        )
+            name = stringResource(CoreCommonR.string.settings_favorite_heart_color_custom),
+            color = if (custom) current else Color.Transparent,
+            selected = custom,
+            onClick = { showPicker = true }
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = if (custom) current.readableInk() else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
-
-    if (showCustomPicker) {
-        val pickerState = rememberThemeColorPickerState()
-        var committed by remember { mutableStateOf(normalized) }
-        AlertDialog(
-            onDismissRequest = { showCustomPicker = false },
-            title = { Text(stringResource(CoreCommonR.string.settings_favorite_heart_color_dialog)) },
-            text = {
-                ThemeColorPicker(
-                    onColorChanged = { committed = it },
-                    initialHex = normalized,
-                    state = pickerState
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onColorChange(pickerState.commitPendingInput() ?: committed)
-                        showCustomPicker = false
-                    }
-                ) { Text(stringResource(CoreCommonR.string.action_ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomPicker = false }) {
-                    Text(stringResource(CoreCommonR.string.action_cancel))
-                }
-            }
+    if (showPicker) {
+        HeartColorDialog(
+            initialHex = ThemeColorPickerColor.argbToHex(current.toArgb()),
+            onDismiss = { showPicker = false },
+            onPick = { showPicker = false; onColorChange(it) }
         )
     }
 }
 
 @Composable
-private fun ColorDot(
-    color: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: (@Composable () -> Unit)? = null
-) {
+private fun heartColorName(hex: String): String =
+    if (hex == FavoriteHeartColors.DEFAULT) stringResource(CoreCommonR.string.settings_favorite_heart_color_default)
+    else stringResource(CoreCommonR.string.lyric_card_color_value, hex)
+
+private fun Color.readableInk(): Color = if (luminance() > 0.5f) Color.Black else Color.White
+
+@Composable
+private fun HeartColorDialog(initialHex: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val picker = rememberThemeColorPickerState()
+    var picked by remember { mutableStateOf(initialHex) }
+    MiuixSettingsDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(CoreCommonR.string.settings_favorite_heart_color_dialog)) },
+        text = {
+            ScrollableDialogColumn { ThemeColorPicker(onColorChanged = { picked = it }, initialHex = initialHex, state = picker) }
+        },
+        dismissButton = {
+            MiuixSettingsTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+        },
+        confirmButton = {
+            // 输入框里可能还有没按完成的颜色，先收进来再用
+            MiuixSettingsTextButton(onClick = { onPick(picker.commitPendingInput() ?: picked) }) {
+                Text(stringResource(CoreCommonR.string.action_ok))
+            }
+        }
+    )
+}
+
+@Composable
+private fun ColorDot(name: String, color: Color, selected: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit = {}) {
+    val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(44.dp)
             .clip(CircleShape)
-            .background(color)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                shape = CircleShape
-            )
-            .clickable(onClick = onClick),
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name }
+            .border(2.dp, if (selected) colors.primary else Color.Transparent, CircleShape)
+            .padding(6.dp)
+            .background(color, CircleShape)
+            .border(1.dp, colors.outlineVariant, CircleShape),
         contentAlignment = Alignment.Center
-    ) {
-        icon?.invoke()
-    }
+    ) { icon() }
 }
