@@ -42,6 +42,8 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreSection
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreViewModel
+import moe.ouom.neriplayer.ui.viewmodel.server.ServerPlaylistSection
+import moe.ouom.neriplayer.ui.viewmodel.server.ServerPlaylistsViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.LibraryViewModel
 
 @Composable
@@ -50,7 +52,7 @@ internal fun rememberBigLibraryContent(section: BigLibrarySection, offlineMode: 
     BigLibraryTab.Playlists -> rememberBigLocalPlaylists()
     BigLibraryTab.Albums, BigLibraryTab.Artists, BigLibraryTab.Folders -> rememberBigLocalLibrary(tab)
     BigLibraryTab.Netease, BigLibraryTab.YouTube, BigLibraryTab.Bilibili -> rememberBigPlatform(tab)
-    BigLibraryTab.Server -> rememberBigServerAlbums(offlineMode)
+    BigLibraryTab.Server -> rememberBigServerLibrary(offlineMode)
 }
 
 @Composable
@@ -147,22 +149,30 @@ private fun rememberBigPlatform(tab: BigLibraryTab): BigLibraryContent {
     }
 }
 
+/** 歌单一次取完，排在一页页往后取的专辑前面 */
 @Composable
-private fun rememberBigServerAlbums(offlineMode: Boolean): BigLibraryContent {
+private fun rememberBigServerLibrary(offlineMode: Boolean): BigLibraryContent {
     val vm: ServerExploreViewModel = viewModel(key = "big_server_library")
+    val playlistsVm: ServerPlaylistsViewModel = viewModel()
     LaunchedEffect(vm) { vm.setCategory(ServerLibraryCategory.ALBUMS) }
     DisposableEffect(vm, offlineMode) {
         vm.setContext(query = "", active = !offlineMode)
         onDispose { vm.setContext(query = "", active = false) }
     }
+    LaunchedEffect(playlistsVm, offlineMode) { playlistsVm.show(offlineMode) }
     val ui by vm.state.collectAsStateWithLifecycle()
+    val playlists by playlistsVm.sections.collectAsStateWithLifecycle()
     val sections = ui.sections
     return BigLibraryContent(
-        items = sections.flatMap { section -> section.page.albums.map { BigLibraryItem(BigCollection.Server(it), it.artist.ifBlank { null }) } },
-        loading = ui.accountsLoading || sections.any { it.loading },
-        error = (ui.accountsError ?: sections.firstNotNullOfOrNull { it.error })?.let { stringResource(it) },
-        retry = vm::retry,
-        more = sections.more(offlineMode, vm::loadMore, vm::retry)
+        items = playlists.flatMap { server -> server.playlists.map { BigLibraryItem(BigCollection.Server(it), songCount(it.songCount)) } } +
+            sections.flatMap { section -> section.page.albums.map { BigLibraryItem(BigCollection.Server(it), it.artist.ifBlank { null }) } },
+        loading = ui.accountsLoading || sections.any { it.loading } || playlists.any { it.loading },
+        error = (ui.accountsError ?: sections.firstNotNullOfOrNull { it.error } ?: playlists.firstNotNullOfOrNull { it.error })?.let { stringResource(it) },
+        retry = {
+            vm.retry()
+            playlistsVm.retry()
+        },
+        more = sections.more(offlineMode, vm::loadMore, vm::retry).withPlaylists(playlists, offlineMode, playlistsVm::retry)
     )
 }
 
@@ -194,6 +204,22 @@ internal fun List<ServerExploreSection>.more(
         loading = any { it.loading },
         load = { if (working.isNotEmpty()) working.forEach { loadMore(it.profile.id) } else failed.forEach { retry(it.profile.id) } },
         error = failed.firstOrNull()?.error?.takeIf { working.isEmpty() }?.let { UiText.Resource(it) }
+    )
+}
+
+/** 没取到的歌单也等专辑都取完再算失败，按重试时和没取到的专辑一起再取 */
+internal fun BigMore.withPlaylists(servers: List<ServerPlaylistSection>, offlineMode: Boolean, retry: () -> Unit): BigMore {
+    val failure = servers.firstNotNullOfOrNull { it.error }
+    val retrying = servers.any { it.loading }
+    if (offlineMode || (failure == null && !retrying) || (available && error == null)) return this
+    return BigMore(
+        available = true,
+        loading = loading || retrying,
+        load = {
+            if (available) load()
+            retry()
+        },
+        error = error ?: failure?.let { UiText.Resource(it) }
     )
 }
 
