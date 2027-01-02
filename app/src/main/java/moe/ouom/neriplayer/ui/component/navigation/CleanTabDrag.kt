@@ -178,12 +178,29 @@ internal class CleanTabDragState {
     }
 
     /**
-     * After a tap on [touched], gives the click a moment to select it; when the selection stays
+     * The gesture was torn down while a finger was still on the bar, so no release will follow.
+     * Without this the state stays in the drag for good and the pill ignores every later selection
+     */
+    fun abandonGesture(scope: CoroutineScope) {
+        if (!pressed) return
+        pressed = false
+        dragging = false
+        scope.launch { deflateLens(targetX = null, enhanced = true) }
+        scope.launch { glowAlpha.animateTo(0f, tween(GlowReleaseMillis)) }
+        scope.launch { returnToSelection() }
+    }
+
+    /**
+     * After a tap or a drag on [touched], gives the click a moment to select it; when the selection stays
      * elsewhere (cancelled gesture, rejected navigation) the lens glides back to the selected tab
      */
     suspend fun returnToSelectionUnless(touched: Int) {
         delay(UnchosenTapGraceMillis)
-        if (pressed || dragging || settledIndex < 0 || settledIndex == touched) return
+        if (settledIndex != touched) returnToSelection()
+    }
+
+    private suspend fun returnToSelection() {
+        if (pressed || dragging || settledIndex < 0) return
         val target = bounds(settledIndex) ?: return
         pillCenterX.animateTo(target.center.x, spring(ReleaseDamping, ReleaseStiffness))
     }
@@ -245,7 +262,7 @@ internal fun Modifier.cleanTabDragGesture(
         try {
             cleanTabGestures(state, enhanced, context, scope, onSelect)
         } finally {
-            state.pressed = false
+            state.abandonGesture(scope)
         }
     }
 }
@@ -354,6 +371,7 @@ private suspend fun PointerInputScope.cleanTabGestures(
                 }
             }
             if (landing >= 0) onSelect(landing)
+            scope.launch { state.returnToSelectionUnless(landing) }
         }
     }
 }

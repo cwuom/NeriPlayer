@@ -119,7 +119,9 @@ internal data class AppBottomBarPresentation(
     val offlineMode: Boolean,
     val alwaysUseNewTabStyle: Boolean,
     val backgroundImageUri: String?,
-    val currentNavigationKey: () -> Any? = { currentDestination()?.route }
+    val currentNavigationKey: () -> Any? = { currentDestination()?.route },
+    /** 当前页面属于哪个标签，详情页自己的路由里没有 */
+    val ownerRoute: () -> String? = { null }
 ) {
     val hasCustomBackground: Boolean get() = backgroundImageUri != null
 }
@@ -457,6 +459,7 @@ private fun AppScaffoldBottomBar(
                 selectAlpha = selectAlpha,
                 items = bottomBar.items,
                 currentDestination = bottomBar.currentDestination(),
+                ownerRoute = bottomBar.ownerRoute(),
                 onItemSelected = { onMainTabSelected(it.route) }
             )
         }

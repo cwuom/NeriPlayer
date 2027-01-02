@@ -83,7 +83,9 @@ internal fun CleanFloatingTabBar(
     items: List<Pair<Destinations, ImageVector>>,
     currentDestination: NavDestination?,
     onItemSelected: (Destinations) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ownerRoute: String? = null,
+    tabDrag: CleanTabDragState = remember { CleanTabDragState() }
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -92,7 +94,6 @@ internal fun CleanFloatingTabBar(
     val selectedIndex = items.indexOfFirst { (dest, _) ->
         isNeriNavigationDestinationSelected(currentDestination, dest)
     }
-    val tabDrag = remember { CleanTabDragState() }
     val host = remember { LensHost() }
     val latestItems by rememberUpdatedState(items)
     val latestOnItemSelected by rememberUpdatedState(onItemSelected)
@@ -102,8 +103,10 @@ internal fun CleanFloatingTabBar(
     val barLayer = rememberGraphicsLayer()
     val lensPath = remember { Path() }
     SideEffect { tabDrag.trimItems(items.size) }
-    LaunchedEffect(selectedIndex, tabDrag.layoutVersion) {
-        tabDrag.settleOn(selectedIndex)
+    // 详情页不属于任何标签，气泡留在打开它的那个标签上；切回停在详情页的标签时也要跟过去
+    val pillIndex = if (selectedIndex >= 0) selectedIndex else items.indexOfFirst { (dest, _) -> dest.route == ownerRoute }
+    LaunchedEffect(pillIndex, tabDrag.layoutVersion) {
+        tabDrag.settleOn(pillIndex)
     }
     if (enhanced) {
         LaunchedEffect(tabDrag) {

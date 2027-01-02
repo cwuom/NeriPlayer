@@ -87,10 +87,11 @@ fun NeriBottomBar(
     currentDestination: NavDestination?,
     onItemSelected: (Destinations) -> Unit,
     modifier: Modifier = Modifier,
-    selectAlpha: Float = DEFAULT_BOTTOM_BAR_SELECTION_ALPHA
+    selectAlpha: Float = DEFAULT_BOTTOM_BAR_SELECTION_ALPHA,
+    ownerRoute: String? = null
 ) {
     if (NeriDesign.isClean) {
-        CleanFloatingTabBar(items, currentDestination, onItemSelected, modifier)
+        CleanFloatingTabBar(items, currentDestination, onItemSelected, modifier, ownerRoute)
         return
     }
     val context = LocalContext.current
