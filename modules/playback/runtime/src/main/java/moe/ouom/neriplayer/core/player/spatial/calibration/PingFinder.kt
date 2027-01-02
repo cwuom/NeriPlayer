@@ -16,12 +16,17 @@ internal class PingFinder(ping: FloatArray) {
         ears.listenToNoise(live.samples, live.start)
         for (from in live.start until live.start + SEARCH step STRETCH) {
             live.recorded.first { it >= from + STRETCH + TryOutEars.AFTER }
-            val (place, clear) = ears.find(live.samples, from, STRETCH)
-            if (clear < TryOutRound.HEARD) continue
-            add(Heard(place, clear))
-            origin()?.takeIf { it >= live.start }?.let { return it }
+            listen(live, from)?.let { return it }
         }
         return null
+    }
+
+    /** 听 [from] 开始的一截；凑够接连的两声就知道第 0 帧在哪里 */
+    private fun listen(live: LiveRecording, from: Int): Int? {
+        val (place, clear) = ears.find(live.samples, from, STRETCH)
+        if (clear < TryOutRound.HEARD) return null
+        add(Heard(place, clear))
+        return origin()?.takeIf { it >= live.start }
     }
 
     private class Heard(val place: Int, val clear: Double)
@@ -30,7 +35,7 @@ internal class PingFinder(ping: FloatArray) {
     private fun add(found: Heard) {
         val same = heard.lastOrNull()?.takeIf { found.place - it.place < SAME }
         if (same != null && same.clear >= found.clear) return
-        if (same != null) heard.removeLast()
+        if (same != null) heard.removeAt(heard.lastIndex)
         heard += found
     }
 

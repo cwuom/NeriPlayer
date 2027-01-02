@@ -35,7 +35,7 @@ internal object PlayerTone : CalibrationTone {
     }
 
     /** 左右放一样的，原样铺开时各去各的音箱，取左前那一路 */
-    private fun leftFront(renderer: SurroundRenderer, sweep: FloatArray): FloatArray {
+    internal fun leftFront(renderer: SurroundRenderer, sweep: FloatArray): FloatArray {
         val input = ByteBuffer.allocateDirect(sweep.size * stereo.frameBytes).order(ByteOrder.nativeOrder())
         for (value in sweep) input.putFloat(value).putFloat(value)
         input.flip()

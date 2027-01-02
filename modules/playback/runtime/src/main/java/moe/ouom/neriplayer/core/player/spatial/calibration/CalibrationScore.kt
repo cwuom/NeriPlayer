@@ -81,15 +81,20 @@ internal class CalibrationScore(val steps: List<CalibrationStep>, private val sw
     }
 
     override fun write(out: ShortArray, from: Int, until: Int) {
-        if (found && first == NOT_YET) {
-            // 响到一半的那一声放完，后面的不再放
-            pings = pings.filter { it < from }
-            first = maxOf(from, pings.maxOfOrNull { it + ping.size } ?: 0) + PAUSE
-            begins.complete(first)
-        }
+        if (found && first == NOT_YET) begin(from)
         for (place in pings) out.put(ping, place, from, until, 0)
-        if (first != NOT_YET) steps.forEachIndexed { index, step -> out.put(sweep, first + index * CalibrationSweep.SLOT, from, until, *step.channels) }
+        if (first != NOT_YET) writeSteps(out, from, until)
     }
+
+    /** 响到一半的那一声放完，后面的不再放，接着就是正式的 */
+    private fun begin(from: Int) {
+        pings = pings.filter { it < from }
+        first = maxOf(from, pings.maxOfOrNull { it + ping.size } ?: 0) + PAUSE
+        begins.complete(first)
+    }
+
+    private fun writeSteps(out: ShortArray, from: Int, until: Int) =
+        steps.forEachIndexed { index, step -> out.put(sweep, first + index * CalibrationSweep.SLOT, from, until, *step.channels) }
 
     private companion object {
         const val NOT_YET = -1
