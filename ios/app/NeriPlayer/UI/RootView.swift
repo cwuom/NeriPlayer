@@ -159,7 +159,7 @@ private struct CommonSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: .init(get: { isActive ? router.addingToPlaylist : nil }, set: { router.addingToPlaylist = $0 })) { AddToPlaylistSheet(songs: $0.songs, onAdded: $0.onAdded) }
-            .sheet(item: .init(get: { isActive ? router.preparing : nil }, set: { router.preparing = $0 })) { PrepareSheet(songs: $0.songs, onStarted: $0.onStarted) }
+            .sheet(item: .init(get: { isActive ? router.preparing : nil }, set: { router.preparing = $0 })) { PrepareSheet(songs: $0.songs, needs: $0.needs, onStarted: $0.onStarted) }
             .sheet(item: .init(get: { isActive ? router.songSheet : nil }, set: { router.songSheet = $0 })) { SongSheet(request: $0) }
             .sheet(item: .init(get: { isActive ? router.signingIn : nil }, set: { router.signingIn = $0 })) { request in if let mod = app.mods.info(request.id) { ModSignInSheet(mod: mod) } }
             .sheet(isPresented: .init(get: { isActive && router.showsTogether }, set: { router.showsTogether = $0 })) { TogetherSheet() }

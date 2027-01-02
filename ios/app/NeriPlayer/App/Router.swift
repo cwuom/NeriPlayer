@@ -21,6 +21,8 @@ enum Route: Hashable {
     case group(kind: CollectionKind, name: String, artist: String, key: String = "", includesHeard: Bool = false)
     case folder(path: String, name: String)
     case hot(monthly: Bool)
+    /// 本地漫游自动凑成的歌单
+    case roamingAlbum(RoamingPick)
     /// 听歌识曲
     case recognition
     case listening

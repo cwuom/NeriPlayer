@@ -206,10 +206,6 @@ internal class LyricsRepository(
         source = lyrics.source
     )
 
-    private fun cacheKey(song: Song, wanted: LyricPreferences): String =
-        "${song.key}|${wanted.source}|${wanted.prefersWordTimed}|${wanted.usesAmll}|${wanted.usesSubtitles}" +
-            if (song.platform == Platform.BILIBILI && wanted.usesSubtitles) "|${wanted.subtitleLanguage}|${wanted.usesAiSubtitles}" else ""
-
     /** 以前没记来历的、别的设备同步来的，只分得出是不是 QQ 音乐 */
     fun sourceOf(edit: SongEdit): LyricSource = LyricSource.entries.firstOrNull { it.name == edit.lyricOrigin }
         ?: if (edit.lyricSource == MusicPlatform.QQ_MUSIC.name) LyricSource.QQ else LyricSource.NETEASE
@@ -336,12 +332,26 @@ internal class LyricsRepository(
 
     private fun now(): Long = Clock.System.now().toEpochMilliseconds()
 
-    private companion object {
-        const val MAX_CACHED = 2_000
-        const val MISSING_TTL_MS = 10 * 60_000L
-        const val RETRY_MS = 60_000L
-        const val GAP_FIELD = "gap"
-        const val RANK_FIELD = "rank"
+    companion object {
+        private const val MAX_CACHED = 2_000
+        private const val MISSING_TTL_MS = 10 * 60_000L
+        private const val RETRY_MS = 60_000L
+        private const val GAP_FIELD = "gap"
+        private const val RANK_FIELD = "rank"
+
+        fun cacheKey(song: Song, wanted: LyricPreferences): String =
+            "${song.key}|${wanted.source}|${wanted.prefersWordTimed}|${wanted.usesAmll}|${wanted.usesSubtitles}" +
+                if (song.platform == Platform.BILIBILI && wanted.usesSubtitles) "|${wanted.subtitleLanguage}|${wanted.usesAiSubtitles}" else ""
+
+        /** 缓存的这一份可能是哪首歌的。模组的歌曲编号里也会有竖线，所以把后面的选项去掉，给出两种可能 */
+        fun songKeysOf(cacheKey: String): List<String> = listOf(CHOICES, CHOICES + SUBTITLE_CHOICES).mapNotNull { count ->
+            val parts = cacheKey.split('|')
+            if (parts.size > count) parts.dropLast(count).joinToString("|") else null
+        }
+
+        /** [cacheKey] 在歌曲编号后面接了几项，视频的字幕又多几项 */
+        private const val CHOICES = 4
+        private const val SUBTITLE_CHOICES = 2
     }
 }
 

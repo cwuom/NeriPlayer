@@ -35,6 +35,8 @@ internal class SongStation<Mode : Any>(
     /** 放完这首就没有了，补来的歌又全被名单拦下。不说一声，看着像自己停了 */
     private val onAllDisliked: (Mode) -> Unit,
     private val accountOf: (Mode) -> String? = { "" },
+    /** 一次最多往队列里放几首。在本机选歌时 [fetch] 会把能放的全给出来 */
+    private val batchSize: Int = Int.MAX_VALUE,
     private val fetch: suspend (Mode, List<Song>) -> List<Song>
 ) {
     private val current = MutableStateFlow(StationState<Mode>())
@@ -66,7 +68,15 @@ internal class SongStation<Mode : Any>(
         fun offer(fresh: List<Song>) {
             fresh.associateByTo(offered) { it.key }
             screening = dislikes.screen()
-            offered.values.partition(screening::allows).let { (allowed, blocked) -> songs = allowed; held = blocked }
+            val allowed = ArrayList<Song>()
+            val blocked = ArrayList<Song>()
+            for (song in offered.values) {
+                // 够了就不再往下看，后面的还没轮到，不能算跳过
+                if (allowed.size >= batchSize) break
+                (if (screening.allows(song)) allowed else blocked) += song
+            }
+            songs = allowed
+            held = blocked
         }
 
         /** 用上了，这时才算跳过了拦下的歌 */

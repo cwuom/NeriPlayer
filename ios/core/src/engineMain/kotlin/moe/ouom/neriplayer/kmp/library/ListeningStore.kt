@@ -94,6 +94,15 @@ internal class ListeningStore(private val context: LibraryContext) {
     /** 这段日子听过的歌，听得久的在前；[range] 为空表示全部 */
     suspend fun heardSongs(range: ListeningRange?): List<ListenedSong> = database.use { heard(range) }
 
+    /** 听过而且有情绪记录的歌，已经不在任何歌单里的也算 */
+    suspend fun heardWithMood(): List<Song> = database.readAside {
+        query(
+            "SELECT s.payload FROM songs s WHERE s.song_key IN (SELECT song_key FROM track_insights) AND " +
+                "EXISTS (SELECT 1 FROM track_stats l WHERE l.song_key = s.song_key AND $STILL_THERE)",
+            map = ::readSong
+        ).filterNotNull()
+    }.value
+
     /** 这段时间反复听的歌，按播放次数排；听得太少的不算，否则刚点开几首就会占满榜单 */
     suspend fun hotSongs(span: Int, minimumMs: Long): List<ListenedSong> =
         localDay(context.now()).let { today -> database.use { heard(ListeningRange(today - span + 1, today)) } }

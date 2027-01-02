@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 媒体库顶上的来源，左右滑动或点名字切换，每一页各自记住滚到哪里
 enum LibrarySource: String, CaseIterable, Identifiable {
-    case local, saved, netease, bilibili, youtube, server, mods
+    case local, saved, roaming, netease, bilibili, youtube, server, mods
 
     var id: Self { self }
 
@@ -11,11 +11,21 @@ enum LibrarySource: String, CaseIterable, Identifiable {
         switch self {
         case .local: "本地"
         case .saved: "收藏"
+        case .roaming: "漫游"
         case .netease: "网易云"
         case .bilibili: "哔哩哔哩"
         case .youtube: "YouTube"
         case .server: "我的音乐"
         case .mods: "模组"
+        }
+    }
+
+    /// 存下来的顺序里还没有的新标签，接在默认顺序里它前面那个的后面，不全堆到末尾
+    static func completed(_ stored: [LibrarySource]) -> [LibrarySource] {
+        allCases.enumerated().reduce(into: stored) { list, item in
+            guard !list.contains(item.element) else { return }
+            let before = item.offset > 0 ? list.firstIndex(of: allCases[item.offset - 1]) : nil
+            list.insert(item.element, at: before.map { $0 + 1 } ?? 0)
         }
     }
 }
@@ -33,11 +43,15 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var app
     @State private var source = LibrarySource.local
     @State private var shown: LibrarySource?
+    /// 多选按钮有多高，第一次量到之前先用一行的
+    @State private var barHeight: CGFloat = 66
     @Namespace private var zoom
 
     var body: some View {
+        // 在漫游页里多选自动歌单，选完之前不换到别的页
+        let picked = source == .roaming ? app.localRoaming.picked : nil
         VStack(spacing: 0) {
-            SourceBar(selection: $source)
+            SourceBar(selection: $source).disabled(picked != nil).opacity(picked == nil ? 1 : 0.45)
             GeometryReader { proxy in
                 let inset = proxy.safeAreaInsets
                 ScrollView(.horizontal) {
@@ -49,7 +63,9 @@ struct LibraryView: View {
                                     page(item)
                                 }
                                 .padding(.bottom, 24).padding(.leading, inset.leading).padding(.trailing, inset.trailing) }
-                                .contentMargins(.bottom, inset.bottom, for: .automatic)
+                                // 外面不让左右翻页时会一路传进来，这一页自己照常上下滚
+                                .scrollDisabled(false)
+                                .contentMargins(.bottom, inset.bottom + (picked == nil ? 0 : barHeight + 18), for: .automatic)
                                 .scrollDismissesKeyboard(.immediately)
                                 // 每一页铺满到屏幕边缘，两侧有状态栏或标签栏时不会露出下一页
                                 .frame(width: proxy.size.width + inset.leading + inset.trailing)
@@ -58,6 +74,7 @@ struct LibraryView: View {
                     .scrollTargetLayout()
                 }
                 .scrollTargetBehavior(.paging)
+                .scrollDisabled(picked != nil)
                 .scrollPosition(id: $shown)
                 .scrollIndicators(.hidden)
                 .ignoresSafeArea(edges: [.horizontal, .bottom])
@@ -65,13 +82,16 @@ struct LibraryView: View {
                 .onChange(of: proxy.size.width) { shown = nil; Task { shown = source } }
             }
         }
-        .pageTitle(Text("媒体库"), buttons: 3 + min(2, app.mods.bars[.library]?.count ?? 0))
+        .modifier(RoamingPicking(isShown: picked != nil, barHeight: $barHeight))
+        .pageTitle(picked.map { Text("已选 \($0.count) 个") } ?? Text("媒体库"), buttons: 3 + min(2, app.mods.bars[.library]?.count ?? 0), isOwn: picked == nil)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                ModBarButtons(bar: .library)
-                NavigationLink(value: Route.listening) { Label("听歌统计", systemImage: "chart.bar") }
-                NavigationLink(value: Route.history) { Label("最近播放", systemImage: "clock") }
-                NavigationLink(value: Route.downloads) { Label("下载", systemImage: "arrow.down.circle") }
+            if picked == nil {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    ModBarButtons(bar: .library)
+                    NavigationLink(value: Route.listening) { Label("听歌统计", systemImage: "chart.bar") }
+                    NavigationLink(value: Route.history) { Label("最近播放", systemImage: "clock") }
+                    NavigationLink(value: Route.downloads) { Label("下载", systemImage: "arrow.down.circle") }
+                }
             }
         }
         .onAppear {
@@ -79,6 +99,8 @@ struct LibraryView: View {
             source = app.shownLibrarySources.first ?? .local
             shown = source
         }
+        // 点手表、通知或者别的入口换走时，多选跟着结束
+        .onChange(of: source) { _, target in if target != .roaming { app.localRoaming.stopPicking() } }
         .onChange(of: source) { _, target in if shown != target { withAnimation(Motion.gentle) { shown = target } } }
         .onChange(of: shown) { _, target in if let target, target != source { source = target } }
         // 正看着的那一页可能随模组停用而没有了
@@ -91,6 +113,7 @@ struct LibraryView: View {
         switch item {
         case .local: LocalShelf()
         case .saved: SavedShelf(zoom: zoom)
+        case .roaming: RoamingShelf()
         case .netease: NeteaseShelf(zoom: zoom)
         case .bilibili: BilibiliShelf(zoom: zoom)
         case .youtube: YouTubeShelf(zoom: zoom)

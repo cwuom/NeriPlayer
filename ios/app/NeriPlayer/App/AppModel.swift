@@ -70,6 +70,7 @@ final class AppModel {
     @ObservationIgnored let vocals: VocalModel
     @ObservationIgnored let spatial: SpatialModel
     @ObservationIgnored lazy var preparer = SongPreparer(app: self)
+    @ObservationIgnored lazy var localRoaming = LocalRoamingModel(app: self)
     @ObservationIgnored let together: TogetherModel
     @ObservationIgnored let lan: LanModel
     @ObservationIgnored let recognition: RecognitionModel

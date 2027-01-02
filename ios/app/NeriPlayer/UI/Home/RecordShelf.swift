@@ -79,10 +79,10 @@ struct RecordShelf: View {
 }
 
 /// 封套斜着放，唱片从右边露出一截；底色从封面里来
-private struct RecordCard: View {
+struct RecordCard: View {
     let cover: String?
     let symbol: String
-    let isRound: Bool
+    var isRound = false
     let title: Text
     let detail: Text
     let isSpinning: Bool
@@ -140,7 +140,7 @@ extension EnvironmentValues {
 }
 
 /// 按下时把状态交给里面的唱片，整张卡片只微微缩小
-private struct RecordStyle: ButtonStyle {
+struct RecordStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
