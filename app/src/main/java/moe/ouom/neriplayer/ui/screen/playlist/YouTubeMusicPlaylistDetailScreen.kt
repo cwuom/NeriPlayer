@@ -487,6 +487,7 @@ fun YouTubeMusicPlaylistDetailScreen(
         ) {
             PlaylistModernDockedSearchSlot(
                 revealProgress = { chrome.dockedSearchProgress },
+                hold = { chrome.holdDockedSearch },
                 coverUrl = resolvedPlaylist.coverUrl,
                 offlineMode = offlineMode,
                 query = searchQuery,

@@ -50,6 +50,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -251,6 +252,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNode(searchFieldMatcher()).assertIsFocused()
         assertEquals("scrolling closed the keyboard while typing", true, imeVisible())
+        for (index in listOf(3, 2, 1, 0, 1, 2, 3, SongCount / 2)) keepTypingWhileScrollingTo(index)
         hideIme()
         scrollSongsAndWatch(0, expectedFields = 1)
 
@@ -261,6 +263,20 @@ class LocalPlaylistHeaderScrollRegressionTest {
         hideIme()
         scrollSongsAndWatch(SongCount / 2, expectedFields = 0)
         scrollSongsAndWatch(0, expectedFields = 0)
+    }
+
+    /** 焦点一断，系统过一小会儿才收起键盘，所以停下来多看几眼 */
+    private fun keepTypingWhileScrollingTo(index: Int) {
+        playlistList().performScrollToIndex(index)
+        val end = SystemClock.uptimeMillis() + FocusWatchMs
+        while (SystemClock.uptimeMillis() < end) {
+            composeRule.waitForIdle()
+            assertEquals(
+                "focused search boxes at $index", 1,
+                composeRule.onAllNodes(hasSetTextAction().and(isFocused())).fetchSemanticsNodes().size
+            )
+            assertEquals("scrolling to $index closed the keyboard while typing", true, imeVisible())
+        }
     }
 
     /** 点开的键盘收起后，滑动列表期间一帧都不许再出现 */
@@ -1213,6 +1229,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
         const val PixelToleranceDp = 2f
         const val UiTimeoutMs = 5_000L
         const val KeyboardWatchMs = 1_200L
+        const val FocusWatchMs = 500L
         const val RepositoryTimeoutMs = 10_000L
     }
 }

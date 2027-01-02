@@ -35,6 +35,7 @@ internal data class PlaylistDetailChrome(
     val searchVisibility: Float get() = search.visibility
     val searchDockedVisualProgress: Float get() = search.dockedVisualProgress
     val dockedSearchProgress: Float get() = search.dockedSlotProgress
+    val holdDockedSearch: Boolean get() = search.holdDocked
     val headerSearchAlpha: Float get() = collapse.headerSearchAlpha(search.visibility)
     val searchFieldFocusInHeader: Boolean get() = search.focusInHeader
 }

@@ -662,7 +662,12 @@ internal fun PlaylistModernDockedSearchField(
     }
 }
 
-/** 顶栏下面的搜索框。[revealProgress] 每一帧都变，只在布局和绘制阶段读取 */
+/**
+ * 顶栏下面的搜索框
+ *
+ * @param revealProgress 每一帧都变，只在布局和绘制阶段读取
+ * @param hold 没露出来时也先留在页面上，里面的输入框可能还握着焦点
+ */
 @Composable
 internal fun PlaylistModernDockedSearchSlot(
     revealProgress: () -> Float,
@@ -674,11 +679,13 @@ internal fun PlaylistModernDockedSearchSlot(
     focusRequester: FocusRequester?,
     dockedProgress: () -> Float,
     modifier: Modifier = Modifier,
+    hold: () -> Boolean = { false },
     onFocusChanged: ((Boolean) -> Unit)? = null,
     inputState: MutableState<TextFieldValue>? = null
 ) {
     val currentRevealProgress by rememberUpdatedState(revealProgress)
-    val composed by remember { derivedStateOf { currentRevealProgress() > 0.001f } }
+    val currentHold by rememberUpdatedState(hold)
+    val composed by remember { derivedStateOf { currentRevealProgress() > 0.001f || currentHold() } }
     if (!composed) return
     PlaylistModernVisualColorsProvider(
         coverUrl = coverUrl,

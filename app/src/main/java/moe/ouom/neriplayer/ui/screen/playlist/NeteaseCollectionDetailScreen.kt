@@ -579,6 +579,7 @@ fun DetailScreen(
 
                     PlaylistModernDockedSearchSlot(
                         revealProgress = { chrome.dockedSearchProgress },
+                        hold = { chrome.holdDockedSearch },
                         coverUrl = displayCoverUrl,
                         offlineMode = offlineMode,
                         query = searchQuery,

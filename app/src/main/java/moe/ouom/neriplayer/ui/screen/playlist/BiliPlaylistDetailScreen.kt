@@ -469,6 +469,7 @@ fun BiliPlaylistDetailScreen(
 
                 PlaylistModernDockedSearchSlot(
                     revealProgress = { chrome.dockedSearchProgress },
+                    hold = { chrome.holdDockedSearch },
                     coverUrl = displayHeaderCoverUrl,
                     offlineMode = offlineMode,
                     query = searchQuery,

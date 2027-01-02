@@ -296,6 +296,7 @@ private fun PlaylistModernDetailFrame(
                     PlaylistChromeSlot(collapse, beforeList)
                     PlaylistModernDockedSearchSlot(
                         revealProgress = { reveal.dockedSlotProgress },
+                        hold = { reveal.holdDocked },
                         coverUrl = headerCover,
                         offlineMode = offlineMode,
                         query = searchQuery,

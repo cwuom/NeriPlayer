@@ -52,6 +52,13 @@ internal class PlaylistSearchReveal(
 ) {
     /** 这次打开后在头部露过面。没有输入内容时它随头部滚走，不再从顶栏下面冒出来 */
     private var shownInHeader by mutableStateOf(false)
+    private var scrollingToHeader by mutableStateOf(false)
+
+    /** 焦点该在头部还是顶栏下面的输入框，由 [watchFocusPlace] 更新 */
+    var focusInHeader by mutableStateOf(true)
+        private set
+
+    private var dockedHeld by mutableStateOf(false)
 
     private val scrolledDockProgress: Float
         get() = if (!canDock) 0f else resolvePlaylistDockedSearchRevealProgress(
@@ -67,15 +74,37 @@ internal class PlaylistSearchReveal(
 
     /** 收起动画走完之前输入框还留在页面上 */
     val composed: Boolean by derivedStateOf { visibility > SearchComposedThreshold }
-    val focusInHeader: Boolean by derivedStateOf { dockProgress < DockHandoverProgress }
+
+    /** 焦点交回头部之前，顶栏下面的输入框缩到 0 高也要留着，先拆掉键盘会跟着收起 */
+    val holdDocked: Boolean get() = dockedHeld && composed
 
     /** 头部只露出一截或已经滚走、顶栏下面又还没有搜索框时，先滚回头部，否则点开了也看不见 */
     suspend fun open(): Boolean {
         shownInHeader = false
         val scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
         if (!canDock || !scrolled || scrolledDockProgress >= 1f) return false
-        listState.animateScrollToItem(0)
+        scrollingToHeader = true
+        try {
+            listState.animateScrollToItem(0)
+        } finally {
+            scrollingToHeader = false
+        }
         return true
+    }
+
+    /** 两个输入框都没露出来的那一段，焦点留在原处 */
+    suspend fun watchFocusPlace() {
+        snapshotFlow {
+            when {
+                !canDock || visibility <= 0f || scrollingToHeader || listState.firstVisibleItemIndex == 0 -> true
+                dockProgress >= DockHandoverProgress -> false
+                else -> focusInHeader
+            }
+        }.collect { focusInHeader = it }
+    }
+
+    fun onFocusSettled() {
+        dockedHeld = !focusInHeader
     }
 
     /** 没有输入内容的搜索框随头部滚走时调用 [onLeft] */
@@ -134,6 +163,7 @@ internal fun PlaylistSearchFocusEffects(
     val focusManager = LocalFocusManager.current
     val keyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
     val autoKeyboard by rememberUpdatedState(autoShowKeyboard)
+    val searching by rememberUpdatedState(shouldShowPlaylistSearch(showSearch, selectionMode))
     val currentInputFocused by rememberUpdatedState(inputFocused)
     val currentOnClose by rememberUpdatedState(onClose)
     // 从下一级返回时搜索可能本来就开着，那不算用户点开
@@ -145,6 +175,8 @@ internal fun PlaylistSearchFocusEffects(
         val scrolledToHeader = reveal.open()
         if (!autoKeyboard) return@LaunchedEffect
         if (!scrolledToHeader) delay(PlaylistSearchKeyboardDelay)
+        // 等待期间用户可能已经进了多选
+        if (!searching) return@LaunchedEffect
         focusRequester.requestFocus()
         keyboard?.show()
     }
@@ -156,10 +188,13 @@ internal fun PlaylistSearchFocusEffects(
             currentOnClose()
         }
     }
-    LaunchedEffect(reveal.focusInHeader) {
+    LaunchedEffect(reveal) { reveal.watchFocusPlace() }
+    LaunchedEffect(reveal, reveal.focusInHeader) {
         // 键盘已经收起时再请求焦点，系统会把它重新弹出来
-        if (!currentInputFocused() || !keyboardVisible) return@LaunchedEffect
-        focusRequester.requestFocus()
-        keyboard?.show()
+        if (searching && currentInputFocused() && keyboardVisible) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+        reveal.onFocusSettled()
     }
 }
