@@ -35,13 +35,15 @@ uint32_t otherFamilySampleRate(
     } else {
         return 0;
     }
+    return ratesMatch(measuredRateQ32, nominalRateQ32 * numerator / denominator)
+        ? requestedSampleRate / denominator * numerator
+        : 0;
+}
+
+bool ratesMatch(FeedbackRateQ32 measuredRateQ32, FeedbackRateQ32 expectedRateQ32) {
     uint32_t deviationPpm = 0;
-    const FeedbackRateQ32 otherRateQ32 = nominalRateQ32 * numerator / denominator;
-    if (computeRateDeltaPpm(measuredRateQ32, otherRateQ32, &deviationPpm) != FeedbackMathStatus::Ok ||
-        deviationPpm > kFamilyTolerancePpm) {
-        return 0;
-    }
-    return requestedSampleRate / denominator * numerator;
+    return computeRateDeltaPpm(measuredRateQ32, expectedRateQ32, &deviationPpm) ==
+        FeedbackMathStatus::Ok && deviationPpm <= kFamilyTolerancePpm;
 }
 
 } // namespace neri::usb::feedback

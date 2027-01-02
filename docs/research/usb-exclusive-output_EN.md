@@ -500,19 +500,24 @@ check_family(stable estimate R, nominal R0, requested rate f):
   f is a multiple of 11025 -> other = 160/147
   f is a multiple of 12000 -> other = 147/160
   anything else            -> no check, lock as usual
-  |R / (R0 * other) - 1| > 3,000 ppm -> lock as usual
-  otherwise: restart the acquisition and keep sending silence
-  still the other family 1 s after the first such estimate
-                           -> fail feedback_rate_mismatch, report f * other
+  |R / (R0 * other) - 1| <= 3,000 ppm
+      -> wait for the switch: restart the acquisition, keep sending silence
+  already waiting          -> keep waiting, unless R is within 3,000 ppm of R0
+  R is not within 3,000 ppm of R0, for the first time
+                           -> discard the samples and measure once more
+  otherwise                -> lock as usual
+
+while waiting, max(1 s, 16 T) after the first such estimate, with or without feedback:
+  fail feedback_rate_mismatch, report f * other
 ```
 
-The wait of 1 s allows for DACs that switch their clock late: as soon as the requested rate is measured, the stream locks and plays as usual. Only silence is sent while waiting, so the listener never hears audio at the wrong pitch. After a failure, the retry described in section 4.3 reopens the device at its actual rate and the audio is resampled. A deviation that does not match the other family is left alone, because some DACs use the feedback value to adjust their own buffer at the start. [`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) asserts three cases with synthetic feedback: a DAC stuck in the other family, a late switch and an ordinary deviation.
+The wait of 1 s allows for DACs that switch their clock late: as soon as the requested rate is measured, the stream locks and plays as usual. Only the requested rate completes the switch, so a rate passed on the way does not lock. Missing or jittering feedback neither ends the wait early nor extends it. With a long report period $T$ the limit is 16 periods. Only silence is sent while waiting, so the listener never hears audio at the wrong pitch. After a failure, the retry described in section 4.3 reopens the device at its actual rate and the audio is resampled. A deviation that does not match the other family is left alone, because some DACs use the feedback value to adjust their own buffer at the start. The first time it appears, however, the samples are discarded and the rate is measured once more, because the average of old and new samples also lies between the families when the clock switches right at the start. A sudden change before the lock discards the old samples as well; otherwise the new rate would be treated as an outlier for ever. [`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) asserts these cases with synthetic feedback: a DAC stuck in the other family, a late switch, missing or jittering feedback during the switch, a rate passed on the way, and an ordinary deviation.
 
 #### State machine
 
 | Parameter | Value | Note |
 |---|---|---|
-| Acquire timeout | $\max(250\ \text{ms}, 64T)$ | $T$ is the nominal feedback period |
+| Acquire timeout | $\max(250\ \text{ms}, 64T)$ | $T$ is the nominal feedback period; during the wait for a clock switch not shorter than that wait |
 | Soft miss | $\max(32\ \text{ms}, 8T)$ | Holdover starts after this |
 | Hard holdover | $\max(500\ \text{ms}, 64T)$ | Counted from the start of holdover |
 | Relock | 3 consecutive stable samples, error at most 1,000 ppm | Each sample moves the rate by at most 2,000 ppm |
@@ -581,7 +586,7 @@ next_packet(music available or not):
 
 If any packet of a transfer is silent, the entire transfer is filled with zeros, and the music data stays in the ring buffer until lock and is then played from the beginning. The lock time therefore appears as a start-up delay; the beginning of the track is not lost and no pitch error occurs. At start-up all 16 transfers are filled with silence before the first feedback report can arrive, which at high speed means at least 128 ms of silence. [#502](https://github.com/cwuom/NeriPlayer/pull/502) enlarged each transfer from 1 ms to 8 ms and the duration in flight from about 16 ms to about 128 ms, which for this reason delays the first sound by up to about 110 ms.
 
-The limit on silent packets is 4096 plus one full window: 5120 packets, i.e. 640 ms, at high speed (64×16), and 4224 packets, i.e. about 4.2 s, at full speed (8×16) (calculated). With a period of 1 ms the acquire timeout of 250 ms fires first, so the limit serves only as a backstop.
+The limit on silent packets is based on time: the longest acquire timeout, including the wait for a clock switch, plus 500 ms and one full window of packets. With a period of 1 ms this gives 13,024 packets at high speed (64×16) and 1,628 packets at full speed (8×16), about 1.63 s in both cases (calculated). A longer period raises the limit, so the acquire timeout always fires first and the limit serves only as a backstop.
 
 After lock, the packet length is obtained from a Q32 phase accumulator:
 

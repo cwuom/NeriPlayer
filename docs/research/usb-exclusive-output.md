@@ -500,19 +500,24 @@ check_family(stable estimate R, nominal R0, requested rate f):
   f is a multiple of 11025 -> other = 160/147
   f is a multiple of 12000 -> other = 147/160
   anything else            -> no check, lock as usual
-  |R / (R0 * other) - 1| > 3,000 ppm -> lock as usual
-  otherwise: restart the acquisition and keep sending silence
-  still the other family 1 s after the first such estimate
-                           -> fail feedback_rate_mismatch, report f * other
+  |R / (R0 * other) - 1| <= 3,000 ppm
+      -> wait for the switch: restart the acquisition, keep sending silence
+  already waiting          -> keep waiting, unless R is within 3,000 ppm of R0
+  R is not within 3,000 ppm of R0, for the first time
+                           -> discard the samples and measure once more
+  otherwise                -> lock as usual
+
+while waiting, max(1 s, 16 T) after the first such estimate, with or without feedback:
+  fail feedback_rate_mismatch, report f * other
 ```
 
-等待 1 s 是为了容许 DAC 延迟切换时钟：期间一旦测得所请求的速率，即照常锁定并开始播放。等待期间只发送静音，用户不会听到变调的声音。判定失败后，由 4.3 节所述的重试机制以 DAC 的实际速率重新打开设备，音频随之重采样。速率偏离但不符合另一族比例时不作处理，因为部分 DAC 起播时会借助反馈值调整自身缓冲。[`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) 以合成反馈断言了停留于另一族、延迟切换与普通偏离三种情形。
+等待 1 s 是为了容许 DAC 延迟切换时钟：期间一旦测得所请求的速率，即照常锁定并开始播放。只有回到所请求的速率才算切换完成，途中短暂停留的其他速率不会锁定；反馈中断或抖动既不会提前结束等待，也不会延长期限。报告周期 $T$ 较长时期限取 16 个周期。等待期间只发送静音，用户不会听到变调的声音。判定失败后，由 4.3 节所述的重试机制以 DAC 的实际速率重新打开设备，音频随之重采样。速率偏离但不符合另一族比例时不作处理，因为部分 DAC 起播时会借助反馈值调整自身缓冲；但首次出现时会丢弃已有样本并重测一次，因为若时钟恰在起播时切换，新旧样本的平均值也会落在两族之间。锁定前出现突变时同样丢弃旧样本，否则新速率会一直被视为异常值。[`usb_explicit_feedback_runtime_test.cpp`](../../modules/native/src/main/cpp/tests/usb/feedback/usb_explicit_feedback_runtime_test.cpp) 以合成反馈断言了停留于另一族、延迟切换、切换期间反馈中断或抖动、途经其他速率，以及普通偏离等情形。
 
 #### 状态机
 
 | 参数 | 值 | 说明 |
 |---|---|---|
-| 获取超时 | $\max(250\ \text{ms}, 64T)$ | $T$ 为标称反馈周期 |
+| 获取超时 | $\max(250\ \text{ms}, 64T)$ | $T$ 为标称反馈周期；等待 DAC 切换时钟期间不短于该等待的期限 |
 | 软丢失 | $\max(32\ \text{ms}, 8T)$ | 超过后进入保持（holdover） |
 | 硬保持 | $\max(500\ \text{ms}, 64T)$ | 从进入保持时起算 |
 | 重新锁定 | 连续 3 个稳定样本，误差不超过 1,000 ppm | 每个样本最多调整 2,000 ppm |
@@ -586,7 +591,7 @@ next_packet(music available or not):
 
 只要一个传输中出现静音包，整个传输即全部填零，音乐数据保留在环形缓冲中，锁定后从头输出。锁定耗时因而表现为起播延迟，既不丢失开头，也不造成音高错误。启动时 16 个传输在首个反馈到达之前已全部填入静音，高速下即意味着至少 128 ms 的静音。[#502](https://github.com/cwuom/NeriPlayer/pull/502) 将每个传输从 1 ms 加大到 8 ms，在途时长从约 16 ms 增至约 128 ms，首次出声因此最多延后约 110 ms，其原因即在于此。
 
-静音包上限为 4096 加一个完整窗口的包数。高速 64×16 时为 5120 包，即 640 ms；全速 8×16 时为 4224 包，即约 4.2 s（计算）。周期为 1 ms 时，250 ms 的获取超时先于该上限触发，因此该上限仅作兜底。
+静音包上限按时间计算，等于最长的获取超时（含等待 DAC 切换时钟的期限）加 500 ms，再加一个完整窗口的包数。周期为 1 ms 时，高速 64×16 为 13,024 包，即约 1.63 s；全速 8×16 为 1,628 包，同为约 1.63 s（计算）。周期较长时上限随之增加，因此获取超时总是先于该上限触发，该上限仅作兜底。
 
 锁定后的包长由 Q32 相位累加器给出：
 

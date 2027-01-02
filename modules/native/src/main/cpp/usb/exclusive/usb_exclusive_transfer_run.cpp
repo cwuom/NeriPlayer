@@ -277,23 +277,24 @@ bool configureExplicitFeedbackRuntime(
     );
     const neri::usb::ImplicitFeedbackSource& implicitFeedback = handle->device.implicitFeedback;
     const bool usesImplicitFeedback = implicitFeedback.valid();
-    // 引导包上限按时间计，加上首批在途请求，较长请求不会压缩时钟锁定窗口
-    const uint32_t bootstrapPacketLimit = (usesImplicitFeedback
-        ? static_cast<uint32_t>(handle->transfer.intervalsPerSecond) *
-            kImplicitFeedbackBootstrapMs / 1000U
-        : kExplicitFeedbackBootstrapPacketLimit) + static_cast<uint32_t>(
-            std::max(0, handle->transfer.packetsPerTransfer * handle->transfer.baseTransferCount)
-        );
+    const auto reportPeriodNs = static_cast<int64_t>(
+        handle->device.feedbackTimingProfile.feedbackExpectedPeriodNanoseconds
+    );
     const neri::usb::feedback::ExplicitFeedbackRuntimeConfig config {
         generation,
         handle->device.feedbackTimingProfile.decodeProfile,
         nominalRateQ32,
-        static_cast<int64_t>(
-            handle->device.feedbackTimingProfile.feedbackExpectedPeriodNanoseconds
-        ),
+        reportPeriodNs,
         static_cast<uint32_t>(std::max(1, handle->device.frameBytes.load(std::memory_order_acquire))),
         static_cast<uint32_t>(std::max(1, handle->device.endpointMaxPacketBytes)),
-        bootstrapPacketLimit,
+        neri::usb::feedback::feedbackBootstrapPacketLimit(
+            reportPeriodNs,
+            usesImplicitFeedback,
+            static_cast<uint32_t>(handle->transfer.intervalsPerSecond),
+            static_cast<uint32_t>(
+                std::max(0, handle->transfer.packetsPerTransfer * handle->transfer.baseTransferCount)
+            )
+        ),
         handle->device.feedbackTimingProfile.zeroLengthReportPermitted,
         usesImplicitFeedback,
         usesImplicitFeedback
