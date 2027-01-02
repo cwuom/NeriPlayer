@@ -265,6 +265,21 @@ class PlaybackProgressOwnerTest {
     }
 
     @Test
+    fun `a place restored with the queue does not replace a newer one from another device`() {
+        val episode = podcastSong(1L, 300_000L)
+        val port = RecordingPort().apply { current = episode; reportedPosition = 40_000L; remembered = 120_000L; playerHasSong = false }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+        owner.setDuration(300_000L)
+        owner.persistBeforePlaying(episode)
+        assertEquals(emptyList<Pair<Long, Long>>(), port.persisted)
+        assertEquals(120_000L, owner.startPosition(episode, 0L, true))
+
+        port.casting = true
+        owner.persistBeforePlaying(episode)
+        assertEquals("a place reported by the television is a real one", 40_000L, owner.startPosition(episode, 0L, true))
+    }
+
+    @Test
     fun `the place just saved counts even before the history has it`() {
         val episode = podcastSong(1L, 300_000L)
         val port = RecordingPort().apply { current = episode; reportedPosition = 131_000L; remembered = 120_000L }
@@ -399,6 +414,7 @@ class PlaybackProgressOwnerTest {
     private class RecordingPort : PlaybackProgressPort {
         var playerPosition: Long? = null
         var playerHasSong = true
+        var casting = false
         var current: SongItem? = null
         var reportedPosition = 0L
         var playerDuration: Long? = null
@@ -423,6 +439,7 @@ class PlaybackProgressOwnerTest {
         override fun reportedPositionMs(): Long = reportedPosition
         override fun playerPositionMs(): Long? =
             (playerPosition ?: reportedPosition).takeIf { playerHasSong }
+        override fun playsOnRenderer(): Boolean = casting
         override fun playerDurationMs(): Long? = playerDuration
         override fun updateQueuedDurationIfUnknown(song: SongItem, durationMs: Long): Boolean {
             queueUpdates++

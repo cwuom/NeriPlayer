@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/15
  */
 
+import moe.ouom.neriplayer.ui.screen.playlist.lyrics.PlaylistRowLyric
+import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -95,7 +97,8 @@ internal fun VideoRow(
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
-    hint: String? = null
+    hint: String? = null,
+    lyric: LyricHit? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -165,6 +168,7 @@ internal fun VideoRow(
                     color = playlistModernListSecondaryContentColor()
                 )
             }
+            PlaylistRowLyric(lyric)
         }
         Spacer(Modifier.width(8.dp))
         VideoRowTrailing(

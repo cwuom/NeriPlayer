@@ -199,11 +199,13 @@ internal fun remoteChannelOrNull(channelId: String?): String? =
 private fun SongItem.positiveIdOrNull(): String? = id.takeIf { it > 0L }?.toString()
 
 fun SongItem.isSyncableRemoteSong(context: Context? = null): Boolean {
+    if (LocalSongSupport.isComputerFile(this)) return false
     return !LocalSongSupport.isLocalSong(this, context) ||
         remoteSourceIdentityOrNull() != null
 }
 
 fun SongItem.toSyncableRemoteSongOrNull(context: Context? = null): SongItem? {
+    if (LocalSongSupport.isComputerFile(this)) return null
     if (!LocalSongSupport.isLocalSong(this, context)) {
         return if (explicitLocalSourceReference == null) this else copy(explicitLocalSourceReference = null)
     }

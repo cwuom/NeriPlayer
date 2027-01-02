@@ -8,7 +8,8 @@ private const val GPU_ABI = "arm64-v8a"
 
 /** 应用认可的 GPU 运行库；它通过手机自带的 OpenCL 驱动计算，不分芯片 */
 internal object KaraokeGpuCatalog {
-    const val RUNTIME_ID = "nvs-gpu-1"
+    const val RUNTIME_ID = "nvs-gpu-2"
+    private const val LIBRARY = "libnvsgpu.so"
 
     /**
      * 骁龙 8 Gen 1 到 8 Elite Gen 5，运行库只认得它们的 GPU（Adreno 730 到 840），能用上专用内核
@@ -21,13 +22,22 @@ internal object KaraokeGpuCatalog {
         id = RUNTIME_ID,
         variant = GPU_ABI,
         libraries = listOf(
-            KaraokeRuntimeLibrary("libnvsgpu.so", "e2ea53df63b6548ea53f00582dd5e7ae48810114f7d149f5379b28858750c600")
+            KaraokeRuntimeLibrary(LIBRARY, "41bcd5ce6988e8ef93948817a011211293dd5e2a1a8f34f99477dde091c49a4b")
         ),
         // 清单固定了校验值，加一项就要重发所有文件，所以这个包的地址由应用自带
         archive = KaraokeRemoteFile(
-            "nvs-gpu-1-arm64-v8a.zip",
-            1_761_855L,
-            "d973dca7f5bd6aeaab019578d7db413a6b9f6f5adb5a3908aa1f78b917ccdfa3"
+            "nvs-gpu-2-arm64-v8a.zip",
+            1_774_563L,
+            "644c595598e55ab68d8eb5e774c4b1f02d6dc543c6ae53b2b5fc90e7a03eb2e4"
+        ),
+        previous = KaraokeAcceleratorRuntime(
+            accelerator = KaraokeAccelerator.GPU,
+            id = "nvs-gpu-1",
+            variant = GPU_ABI,
+            libraries = listOf(
+                KaraokeRuntimeLibrary(LIBRARY, "e2ea53df63b6548ea53f00582dd5e7ae48810114f7d149f5379b28858750c600")
+            ),
+            firstGeneration = true
         )
     )
 

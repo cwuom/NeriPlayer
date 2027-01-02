@@ -8,7 +8,9 @@ namespace neri::usb {
 enum class UsbStreamingFeedbackMode {
     None,
     Explicit,
-    Implicit
+    Implicit,
+    /** 同一备用设置里有用途不明的等时 IN 端点，可能是没有标明的反馈端点 */
+    Unidentified
 };
 
 enum class UsbStreamingSyncPolicyReason {
@@ -31,6 +33,9 @@ struct UsbStreamingSyncPolicyDecision {
     if (feedbackDescription == "implicit") {
         return UsbStreamingFeedbackMode::Implicit;
     }
+    if (feedbackDescription.rfind("unidentified:", 0) == 0) {
+        return UsbStreamingFeedbackMode::Unidentified;
+    }
     return feedbackDescription.rfind("explicit:", 0) == 0
         ? UsbStreamingFeedbackMode::Explicit
         : UsbStreamingFeedbackMode::None;
@@ -52,6 +57,14 @@ struct UsbStreamingSyncPolicyDecision {
     }
 
     if (uacVersion == 1) {
+        // 一些 UAC1 DAC 自称异步却没有任何反馈端点，与 Linux snd-usb-audio 一样按标称速率发送
+        if (feedbackMode == UsbStreamingFeedbackMode::None) {
+            return UsbStreamingSyncPolicyDecision {
+                true,
+                false,
+                UsbStreamingSyncPolicyReason::Accepted
+            };
+        }
         if (feedbackMode == UsbStreamingFeedbackMode::Explicit) {
             return UsbStreamingSyncPolicyDecision {
                 true,

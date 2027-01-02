@@ -179,7 +179,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 #### 发布前
 
-CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。发布工作流的摘要里也有同一份清单：
+CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。每个 PR 的 `Change guard` 摘要里有这个 PR 自己的清单，发布工作流的摘要里有完整的一份：
 
 ```bash
 python3 -B tools_pub/quality/device_risks.py
@@ -1011,7 +1011,8 @@ adb logcat | grep NeriPlayer
 自动 CI：
 
 - 候选 APK 与测试并行构建，打包前运行 Native USB 三组 host profile 及 DSP 的普通、ASan/UBSan 检查。
-- 最终发布等待 JVM、lint、Worker 与模拟器作业完成，并核验候选产物身份和测试报告。0 号分片先按 `modules/**/src/androidTest/{java,kotlin}` 的实际源码校验库路由，再独立枚举 app 和库的非手动测试清单，最终执行并集必须与该清单完全一致。新增含仪器源码的库未登记或未进入分片会失败，性能采集模块 `baselineprofile` 单独验证。
+- 最终发布等待 JVM、lint、Worker 与模拟器作业完成，并核验候选产物身份和测试报告。`Shared modules` 一道只跑功能库的用例，先按 `modules/**/src/androidTest/{java,kotlin}` 的实际源码校验库路由，再独立枚举 app 和库的非手动测试清单，最终执行并集必须与该清单完全一致。新增含仪器源码的库未登记或未进入分片会失败，性能采集模块 `baselineprofile` 单独验证。
+- 测试安装包由 `Build the test APKs` 构建一次，所有模拟器作业下载后直接安装，不再各自编译。JVM 测试最多三个模块同时跑，所以单测不能写其他模块也会用的固定路径。
 - 清单枚举把 app 和全部受检库的 connected 任务合并到一次 Gradle 调用，使用 `log=true` 与 `--no-parallel` 在同一模拟器上串行发现。先清理全部目标报告，再统一归档；每个模块都必须有非空报告，成功后清除发现报告，避免混入实际执行结果。
 - 独立兼容作业在 API 28 手机上启动应用、打开主要页面、播放本地歌曲并升级旧数据库，在 API 34 手机上执行旧 WAL 冻结回退用例，在 API 35 平板上执行首次启动布局用例。三条 lane 使用 `log=false`，只允许指定用例实际通过，skip 或前置条件不满足均失败；报告不加入普通分片并集，由最终聚合门禁单独复核。
 

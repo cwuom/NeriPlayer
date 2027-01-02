@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressPort
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.currentPositionMsOrZero
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.durationMsOrZero
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.fixedTimeMs
@@ -33,6 +34,8 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
         if (!PlayerManager.isPlayerInitialized() || PlayerManager.player.currentMediaItem == null) return null
         return PlayerManager.player.currentPositionMsOrZero
     }
+
+    override fun playsOnRenderer(): Boolean = DlnaCastManager.isCastingActive()
 
     override fun playerDurationMs(): Long? {
         if (!PlayerManager.isPlayerInitialized()) return null

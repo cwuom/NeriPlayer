@@ -53,5 +53,20 @@
     "area": "On-device models",
     "paths": ["/core/player/(inference|karaoke|insight)/", "^modules/native/src/main/cpp/(vocalsep|lyricalign)/"],
     "try": "Separate the vocals of one song and make word-timed lyrics; watch heat and memory"
+  },
+  {
+    "area": "iPhone: sound",
+    "paths": ["^ios/app/NeriPlayer/Audio/", "^ios/core/src/\\w+Main/.*/playback/"],
+    "try": "Play a lossless and an online song, lock the iPhone for five minutes, take a call, unplug the headphones"
+  },
+  {
+    "area": "iPhone: Lock Screen, island and widgets",
+    "paths": ["^ios/app/NeriPlayerWidgets/", "/Audio/NowPlayingCenter\\.swift$", "/App/(SystemSurfaces|QuickActions|Shortcuts)\\.swift$"],
+    "try": "Skip, pause and mark a favorite from the Lock Screen, the Dynamic Island and a widget"
+  },
+  {
+    "area": "iPhone: data of the previous version",
+    "paths": ["^ios/app/NeriPlayer/Library/", "/App/\\w*Settings(File|Page)?\\.swift$", "^ios/core/src/\\w+Main/.*/(library|backup|sync)/"],
+    "try": "Install over the previous build; check playlists, downloads, settings and the queue, then sync once"
   }
 ]

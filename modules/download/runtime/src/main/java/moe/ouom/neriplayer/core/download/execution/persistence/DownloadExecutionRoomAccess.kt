@@ -8,9 +8,7 @@ import moe.ouom.neriplayer.data.local.database.dao.DownloadOperationDao
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.data.settings.download.normalized
 import org.json.JSONObject
 
 /**
@@ -184,13 +182,7 @@ internal class DownloadExecutionRoomAccess(
                 } else {
                     false
                 },
-                downloadAudioQuality = root.optJSONObject("downloadAudioQuality")?.let { quality ->
-                    DownloadAudioQualitySelection.normalized(
-                        neteaseQuality = quality.optString("neteaseQuality"),
-                        youtubeQuality = quality.optString("youtubeQuality"),
-                        biliQuality = quality.optString("biliQuality")
-                    )
-                },
+                downloadAudioQuality = journalDownloadAudioQuality(root),
                 batchId = root.optString("batchId").takeIf(String::isNotBlank) ?: entity.batchId,
                 batchGeneration = root.optLong("batchGeneration", 0L).takeIf { it > 0L } ?: entity.batchGeneration
             )

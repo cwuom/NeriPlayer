@@ -351,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">Salva tag, testi e copertine con i download</string>
     <string name="settings_standardized_lyric_embedding">Incorporazione testo standard</string>
     <string name="settings_standardized_lyric_embedding_desc">Incorpora testi LRC semplici leggibili da altri player</string>
+    <string name="settings_download_ask_audio_quality">Chiedi la qualità prima di scaricare</string>
+    <string name="settings_download_ask_audio_quality_desc">I download automatici mantengono la loro qualità</string>
+    <string name="download_quality_title">Scegli la qualità del download</string>
+    <string name="download_quality_confirm">Scarica</string>
     <string name="settings_download_follow_playback_audio_quality">Segui la qualità di riproduzione</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Disattiva per scegliere per ogni piattaforma</string>
     <string name="settings_download_netease_audio_quality">Qualità download NetEase</string>

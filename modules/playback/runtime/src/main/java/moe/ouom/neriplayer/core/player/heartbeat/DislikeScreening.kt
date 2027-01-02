@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.data.model.heartbeat.dislikeSongKeys
 
 /** 写回这次跳过了哪些条目、放行了哪些条目，返回其中刚刚放行、要提示用户的 */
 typealias DislikeOutcomeRecorder =
@@ -15,7 +16,7 @@ typealias DislikeOutcomeRecorder =
 
 /** 名单存储条目对应的判定规则 */
 internal class DislikeEntryRule(val entry: DislikeEntry) : DislikeBlockingRule {
-    override val key = entry.key
+    override val keys = if (entry.kind == DislikeKind.SONG) dislikeSongKeys(entry.key) else setOf(entry.key)
     override val target = when (entry.kind) {
         DislikeKind.SONG -> DislikeTarget.SONG
         DislikeKind.ARTIST -> DislikeTarget.ARTIST

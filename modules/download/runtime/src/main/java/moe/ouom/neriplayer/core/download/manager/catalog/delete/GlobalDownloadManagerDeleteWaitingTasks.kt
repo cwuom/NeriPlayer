@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.download.manager.runtime.DownloadScheduling
 import moe.ouom.neriplayer.core.download.manager.state.DownloadBatchPresentationRegistry
 import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
 import moe.ouom.neriplayer.core.download.policy.nextDownloadOperationCreatedAtMs
+import moe.ouom.neriplayer.core.download.quality.changeReusedDownloadQuality
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.core.player.download.network.DownloadNetworkRecoveryMonitor
@@ -29,6 +30,7 @@ import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.settings.download.resolveDownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
@@ -52,7 +54,8 @@ internal class DownloadDeleteWaitingTasks(
         userInitiated: Boolean,
         admissionTicket: Long?,
         batchPresentationId: Long? = null,
-        requiresWifiNetworkOverride: Boolean? = null
+        requiresWifiNetworkOverride: Boolean? = null,
+        chosenAudioQuality: DownloadAudioQualitySelection? = null
     ): Boolean {
         val ticket = admissionTicket ?: return false
         var deferred = false
@@ -60,7 +63,7 @@ internal class DownloadDeleteWaitingTasks(
             context, ticket, songs.map(SongItem::stableKey)
         ) {
             deferred = persistDownloadWaitingForDeleteCleanup(
-                context, songs, userInitiated, ticket, batchPresentationId, requiresWifiNetworkOverride
+                context, songs, userInitiated, ticket, batchPresentationId, requiresWifiNetworkOverride, chosenAudioQuality
             )
         }
         return admitted && deferred
@@ -72,7 +75,8 @@ internal class DownloadDeleteWaitingTasks(
         userInitiated: Boolean,
         admissionTicket: Long,
         batchPresentationId: Long?,
-        requiresWifiNetworkOverride: Boolean?
+        requiresWifiNetworkOverride: Boolean?,
+        chosenAudioQuality: DownloadAudioQualitySelection?
     ): Boolean {
         val appContext = context.applicationContext
         val distinctSongs = songs.distinctBy(SongItem::stableKey)
@@ -107,9 +111,15 @@ internal class DownloadDeleteWaitingTasks(
                 .map(SongItem::stableKey)
                 .filter(downloadCancellation::requiresForceNew)
                 .toSet()
-            val quality = resolveDownloadAudioQualitySelection(appContext)
+            val quality = chosenAudioQuality ?: resolveDownloadAudioQualitySelection(appContext)
             val database = NeriUserDataDatabase.getInstance(appContext)
             database.withTransaction {
+                if (chosenAudioQuality != null) {
+                    changeReusedDownloadQuality(
+                        appContext, database, distinctSongs.map(SongItem::stableKey) - forceNewOperationForStableKeys,
+                        chosenAudioQuality, excludedOperationIds
+                    )
+                }
                 val waiting = DownloadRecoveryRoomStore(appContext, database)
                     .upsertWaitingStorageMutationWithRequests(
                         songs = distinctSongs,

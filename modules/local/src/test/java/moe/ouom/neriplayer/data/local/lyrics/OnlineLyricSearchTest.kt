@@ -65,12 +65,30 @@ class OnlineLyricSearchTest {
     }
 
     @Test
+    fun `a search in one playlist names a song that is only in another one`() {
+        val search = OnlineLyricSearch(
+            listOf(source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))),
+            { ids, titles ->
+                lookups += ids to titles
+                listOf(LyricLibrarySong(song("纸船", "某人"), LyricPlace("云端歌单")))
+            }
+        )
+        val playlist = LyricLibrary(sequenceOf(LyricLibrarySong(song("灯塔", "某人"))), onlyThese = true)
+
+        val result = search.find(playlist, "漂过清晨")
+
+        assertEquals(emptyList<LyricHit>(), result.hits)
+        assertEquals("纸船", result.elsewhere?.title)
+        assertEquals("other playlists are not asked", 0, lookups.size)
+    }
+
+    @Test
     fun `account playlists are searched by id and title`() {
         val search = OnlineLyricSearch(
             listOf(source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))),
             { ids, titles ->
                 lookups += ids to titles
-                listOf(LyricLibrarySong(song("纸船", "某人"), "云端歌单"))
+                listOf(LyricLibrarySong(song("纸船", "某人"), LyricPlace("云端歌单")))
             }
         )
 
@@ -78,6 +96,31 @@ class OnlineLyricSearchTest {
 
         assertEquals("云端歌单", result.hits.single().playlist)
         assertEquals(setOf(7L) to setOf("纸船"), lookups.single().let { it.first.toSet() to it.second.toSet() })
+    }
+
+    @Test
+    fun `a song that was played and is in cached playlists can be opened there`() {
+        val played = LyricLibrarySong(netease("纸船", "某人", 7L), LyricPlace("最近播放"))
+        val cached = listOf(LyricPlace("云端歌单", LyricPlace.NETEASE, 11L), LyricPlace("通勤路上", LyricPlace.NETEASE, 12L))
+        val search = OnlineLyricSearch(
+            listOf(source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))),
+            { _, _ -> cached.map { LyricLibrarySong(netease("纸船", "某人", 7L), it) } }
+        )
+
+        val hit = search.find(LyricLibrary(sequenceOf(played)), "漂过清晨").hits.single()
+
+        assertEquals(listOf(LyricPlace("最近播放")) + cached, hit.places)
+        assertEquals("漂过清晨", hit.excerpt?.text)
+    }
+
+    @Test
+    fun `in one playlist every version of the song is found`() {
+        val versions = listOf(netease("纸船", "某人", 7L), netease("纸船", "某人", 8L)).mapIndexed { index, song -> song.copy(id = index + 1L) }
+        fun find(onlyThese: Boolean) = search(source("netease", candidate("纸船", "某人", 7L, "漂过清晨")))
+            .find(LyricLibrary(versions.asSequence().map { LyricLibrarySong(it) }, onlyThese = onlyThese), "漂过清晨").hits.map { it.song.id }
+
+        assertEquals(listOf(1L, 2L), find(onlyThese = true))
+        assertEquals("in the library they look the same", listOf(1L), find(onlyThese = false))
     }
 
     @Test
@@ -120,7 +163,7 @@ class OnlineLyricSearchTest {
     @Test
     fun `of two songs that look the same the confirmed one is kept`() {
         val source = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
-        val search = OnlineLyricSearch(listOf(source), { _, _ -> listOf(LyricLibrarySong(netease("纸船", "某人", 7L), "云端歌单")) })
+        val search = OnlineLyricSearch(listOf(source), { _, _ -> listOf(LyricLibrarySong(netease("纸船", "某人", 7L), LyricPlace("云端歌单"))) })
 
         val result = search.find(library(song("纸船 (伴奏)", "某人").copy(customName = "纸船") to "常听"), "漂过清晨")
 
@@ -188,7 +231,7 @@ class OnlineLyricSearchTest {
         LyricSongCandidate(title, artist, id, lines.toList())
 
     private fun library(vararg songs: Pair<SongItem, String?>) =
-        LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist) })
+        LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist?.let { LyricPlace(it) }) })
 
     private fun netease(name: String, artist: String, id: Long) = song(name, artist).copy(channelId = "netease", audioId = id.toString())
 

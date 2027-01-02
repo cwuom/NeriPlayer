@@ -10,4 +10,7 @@
     <string name="library_lyric_same_title">Same title, may be another version</string>
     <string name="library_lyric_unchecked">Found online, lyrics not checked</string>
     <string name="library_lyric_empty_hint">Try a playlist, artist, song name, or a line of lyrics</string>
+    <string name="library_lyric_show_in_playlist">Show in playlist</string>
+    <string name="library_lyric_elsewhere_playlist">This line is from “%1$s” by %2$s, which isn’t in this playlist</string>
+    <string name="library_lyric_no_more_playlist">No other song in this playlist was found online</string>
 </resources>

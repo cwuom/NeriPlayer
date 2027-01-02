@@ -336,6 +336,7 @@ private val SettingSearchAliases = mapOf(
     "auto_download_favorites_enabled" to listOf("auto download", "liked songs", "offline", "zidong xiazai", "shoucang"),
     "download_metadata_post_processing_enabled" to listOf("taglib", "metadata", "lyrics embed"),
     "standardized_lyric_embedding_enabled" to listOf("lyrics embed", "lrc", "tag"),
+    "download_ask_audio_quality" to listOf("download quality", "ask", "audio quality", "xunwen yin zhi"),
     "download_follow_playback_audio_quality" to listOf("download quality", "audio quality", "yin zhi"),
     "download_netease_audio_quality" to listOf("netease download quality", "wangyi yin zhi"),
     "download_youtube_audio_quality" to listOf("youtube download quality", "youtube yin zhi"),

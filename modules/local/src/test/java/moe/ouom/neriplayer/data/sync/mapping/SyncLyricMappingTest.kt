@@ -201,6 +201,8 @@ class SyncLyricMappingTest {
         val existing = FavoritePlaylist(1L, "favorite", null, 1, "netease", songs = listOf(stale))
         val incoming = SyncFavoritePlaylist(id = 1L, songs = listOf(SyncSong.fromSongItem(online)))
         assertEquals(listOf<String?>(null), incoming.toFavoritePlaylist(existing).songs.map { it.mediaUri })
-        assertEquals(listOf(stale.mediaUri), incoming.copy(songs = emptyList()).toFavoritePlaylist(existing).songs.map { it.mediaUri })
+        // 它会带着来源上传，云端合并以后没有了就是删过
+        assertEquals(listOf(1L), SyncFavoritePlaylist.fromFavoritePlaylist(existing).songs.map { it.id })
+        assertEquals(emptyList<Long>(), incoming.copy(songs = emptyList()).toFavoritePlaylist(existing).songs.map { it.id })
     }
 }

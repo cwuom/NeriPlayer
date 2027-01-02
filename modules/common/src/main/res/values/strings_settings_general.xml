@@ -352,6 +352,10 @@
     <string name="settings_download_metadata_post_processing_desc">Save tags, lyrics and covers with your downloads</string>
     <string name="settings_standardized_lyric_embedding">Standardized lyric embedding</string>
     <string name="settings_standardized_lyric_embedding_desc">Embed plain LRC lyrics that other players can read</string>
+    <string name="settings_download_ask_audio_quality">Ask for quality before downloading</string>
+    <string name="settings_download_ask_audio_quality_desc">Automatic downloads keep their current quality</string>
+    <string name="download_quality_title">Choose download quality</string>
+    <string name="download_quality_confirm">Download</string>
     <string name="settings_download_follow_playback_audio_quality">Follow playback quality settings</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Turn off to choose a quality for each platform</string>
     <string name="settings_download_netease_audio_quality">NetEase download quality</string>

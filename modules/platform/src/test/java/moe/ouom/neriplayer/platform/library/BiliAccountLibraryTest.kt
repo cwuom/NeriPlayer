@@ -119,6 +119,9 @@ class BiliAccountLibraryTest {
         library.add("1001", listOf(video("BV17x411w7KC")))
         assertEquals("170001", writes.single().second["rid"])
         assertRefused("is not a video") { library.add("1001", listOf(video("nonsense"))) }
+        // 旧版收藏的分 P，数字是视频号乘一万再加序号
+        library.add("1001", listOf(video("1700010003").copy(album = "Bilibili|3|BV17x411w7KC")))
+        assertEquals(listOf("170001", "170001"), writes.map { it.second["rid"] })
     }
 
     @Test
