@@ -7,7 +7,8 @@ import os
 @Observable
 final class SongPreparer {
     /// 暂时做不了，条件好了自己接着做
-    enum Hold: Equatable { case heat, power, karaoke, network, foreground }
+    enum Hold: Equatable { case heat, power, network, model }
+    private struct ModelMissing: Error {}
 
     struct Progress: Equatable {
         var total = 0
@@ -21,12 +22,15 @@ final class SongPreparer {
         var isDone: Bool { total > 0 && finished == total }
     }
 
-    private struct Paused: Error { var reason: Hold }
-
     nonisolated private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "prepare")
+    private static let previewed = 3
     private static let folder = URL.applicationSupportDirectory.appending(path: "song-prepare", directoryHint: .isDirectory)
 
     private(set) var progress = Progress()
+    /// 接下来几首的歌名
+    private(set) var upcoming: [String] = []
+    /// 充电时自己在做的那首
+    private(set) var automaticTitle: String?
     /// 自动算好了多少首
     private(set) var automaticCount = 0
     /// 用户排的歌里，刚做完的那首各花了多久
@@ -39,16 +43,21 @@ final class SongPreparer {
     @ObservationIgnored private var task: Task<Void, Never>?
     /// 暂停以后上一首还在收尾时又点了继续
     @ObservationIgnored private var resumesLater = false
-    @ObservationIgnored private var analyst: SpatialAnalystRoom
     /// 算着这一首时，先去取的下一首
     @ObservationIgnored private var ahead: (key: String, audio: SongAudio)?
+    @ObservationIgnored private let errand: ModelErrand
+    /// 还在用的，按歌记。边放边算和预处理同时要一首歌时用同一份，不取两遍
+    @ObservationIgnored private let sounds = NSMapTable<NSString, SongAudio>.strongToWeakObjects()
+    /// 只差空间音频的模型的那几首
+    @ObservationIgnored private var lacking: Set<String> = []
 
     init(app: AppModel) {
         self.app = app
+        // 没开空间音频的，只是替预处理下载，不用移动网络
+        errand = ModelErrand(app.spatial.installer, wakeup: app.wakeup) { [unowned app] in app.wifi != nil || app.settings.preparing.spreadsSound }
         network = StreamNetwork(queue: app.cache.queue, isWifiOnly: true)
         queue = PrepareQueue(folder: Self.folder)
         log = PrepareLog(file: Self.folder.appending(path: "automatic.json")) { SpatialStore().holds($0) }
-        analyst = SpatialAnalystRoom()
         automaticCount = log.prepared
         publish()
     }
@@ -58,9 +67,8 @@ final class SongPreparer {
     /// 模型还没下载的先不能选
     func isAvailable(_ item: PrepareItem) -> Bool {
         switch item {
-        case .mood: true
+        case .mood, .spatial: true
         case .lyrics: app.aligner.installer.isInstalled
-        case .spatial: app.spatial.installer.isInstalled
         }
     }
 
@@ -110,14 +118,14 @@ final class SongPreparer {
     private func run() async {
         defer { dropAhead() }
         while !Task.isCancelled {
-            if canDownload { queue.retryDeferred() }
+            await retry()
             guard let next = queue.next else {
                 guard queue.waiting > 0 else { break }
-                publish(hold: .network)
+                publish(hold: canDownload ? .model : .network)
                 guard await nap() else { return }
                 continue
             }
-            if let hold = hold(for: Set(next.items)) {
+            if let hold {
                 publish(hold: hold)
                 guard await nap() else { return }
                 continue
@@ -130,13 +138,23 @@ final class SongPreparer {
             let audio = takeAhead(next.key) ?? sound(of: song)
             defer { audio.close() }
             fetchAhead()
-            guard let (outcome, times) = await prepare(song, items: Set(next.items), audio, isUrgent: true) else { continue }
+            guard let (outcome, times) = await prepare(song, items: Set(next.items), audio) else { continue }
             guard !Task.isCancelled, queue.next == next else { continue }
             // 以前都算过的一下子就完了，没什么好说的
             if !times.items.isEmpty { lastTimes = times }
+            if outcome == .needsModel { lacking.insert(next.key) }
             queue.finish(outcome)
         }
-        if queue.isDone { analyst.rest() }
+    }
+
+    /// 跳过去的再试一次。只差模型的等有了模型再排，不然每一首都白跑一遍；模型有了，没有 Wi-Fi 也能做
+    private func retry() async {
+        guard queue.waiting > 0 else { return }
+        if queue.deferred.allSatisfy(lacking.contains) || !canDownload {
+            guard !lacking.isEmpty, await errand.run() else { return }
+        }
+        queue.retryDeferred(only: canDownload ? nil : lacking)
+        lacking = []
     }
 
     /// 网络和芯片各忙各的：这一首在算，下一首已经在下载
@@ -163,7 +181,7 @@ final class SongPreparer {
 
     /// 都算过的歌不用下载。只差歌词的要先看歌词才知道，留到轮到它时再说
     private func needsSound(_ song: Song, _ items: Set<PrepareItem>, _ audio: SongAudio) async -> Bool {
-        if items.contains(.spatial), let recording = await audio.recording(), !app.spatial.store.contains(recording) { return true }
+        if items.contains(.spatial), app.spatial.installer.isInstalled, let recording = await audio.recording(), !app.spatial.store.contains(recording) { return true }
         guard items.contains(.mood) else { return false }
         return (try? await app.core.insights.needsAnalysis(song: song, durationMs: song.durationMs))?.boolValue ?? true
     }
@@ -174,43 +192,43 @@ final class SongPreparer {
         progress = Progress(
             total: queue.total, finished: queue.finished, failed: queue.failed, isRunning: resumesLater || task?.isCancelled == false, title: title, hold: hold
         )
+        upcoming = queue.upcoming(Self.previewed).compactMap { app.core.decodeSong(text: $0.song)?.title }
     }
 
     // MARK: 条件
 
     private var canDownload: Bool { app.wifi != nil }
 
-    private func hold(for items: Set<PrepareItem>) -> Hold? {
+    private var hold: Hold? {
         let process = ProcessInfo.processInfo
         if process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue { return .heat }
-        if process.isLowPowerModeEnabled { return .power }
-        guard items.contains(.spatial), let chip = app.spatial.installer.model?.files.chip else { return nil }
-        // 两边抢同一块芯片时，正在唱的那首要先保证
-        if app.vocals.isOn, app.vocals.installer.model?.files.chip == chip { return .karaoke }
-        // 用显卡算的设备，系统不让在后台算
-        return chip == .graphics && UIApplication.shared.applicationState == .background ? .foreground : nil
+        return process.isLowPowerModeEnabled ? .power : nil
     }
 
     // MARK: 一首歌
 
-    private func sound(of song: Song) -> SongAudio {
-        SongAudio(song: song, core: app.core, cache: app.cache, network: network) { [app] in
+    /// 用完要 `close`
+    func sound(of song: Song) -> SongAudio {
+        if let shared = sounds.object(forKey: song.key as NSString), shared.join() { return shared }
+        let audio = SongAudio(song: song, core: app.core, cache: app.cache, network: network) { [app] in
             await app.downloads.file(of: song)
         } canDownload: { [weak self] in
             self?.canDownload == true
         } wifi: { [app] in
             app.wifi
         }
+        sounds.setObject(audio, forKey: song.key as NSString)
+        return audio
     }
 
-    /// 几项一起做：歌词和情绪用处理器，人声分离用另外的芯片。中途条件变了返回空，这首下次重来
-    private func prepare(_ song: Song, items: Set<PrepareItem>, _ audio: SongAudio, isUrgent: Bool) async -> (PrepareOutcome, PrepareTimes)? {
+    /// 几项一起做。中途停下来的返回空，这首下次重来
+    private func prepare(_ song: Song, items: Set<PrepareItem>, _ audio: SongAudio) async -> (PrepareOutcome, PrepareTimes)? {
         let whole = Stopwatch()
         guard let recording = await audio.recording() else { return (.failed, PrepareTimes()) }
-        guard hold(for: items) == nil, !Task.isCancelled else { return nil }
+        guard hold == nil, !Task.isCancelled else { return nil }
         return await withTaskGroup { group in
             for item in PrepareItem.allCases where items.contains(item) {
-                group.addTask { await self.prepare(item, song, recording, audio, isUrgent: isUrgent) }
+                group.addTask { await self.prepare(item, song, recording, audio) }
             }
             var outcome = PrepareOutcome.ready, times = PrepareTimes()
             for await part in group {
@@ -218,8 +236,7 @@ final class SongPreparer {
                     group.cancelAll()
                     return nil
                 }
-                // 没有 Wi-Fi 的要重来，比做不了的先算
-                if part.outcome == .needsNetwork || outcome == .ready { outcome = part.outcome }
+                if part.outcome.rawValue > outcome.rawValue { outcome = part.outcome }
                 times.items[part.item] = part.time
             }
             (times.total, times.download) = (whole.elapsed, audio.downloadTime)
@@ -234,7 +251,7 @@ final class SongPreparer {
         var time: Duration?
     }
 
-    private func prepare(_ item: PrepareItem, _ song: Song, _ recording: String, _ audio: SongAudio, isUrgent: Bool) async -> Part? {
+    private func prepare(_ item: PrepareItem, _ song: Song, _ recording: String, _ audio: SongAudio) async -> Part? {
         let watch = Stopwatch()
         var hasListened = false
         let listen = {
@@ -246,9 +263,9 @@ final class SongPreparer {
             switch item {
             case .mood: try await findMood(song, listen)
             case .lyrics: try await timeLyrics(song, recording, listen)
-            case .spatial: try await spread(recording, isUrgent: isUrgent, listen)
+            case .spatial: try await spread(recording, listen)
             }
-        } catch is Paused { return nil } catch SongAudio.Trouble.metered { outcome = .needsNetwork } catch {
+        } catch SongAudio.Trouble.metered { outcome = .needsNetwork } catch is ModelMissing { outcome = .needsModel } catch {
             if error.isCancellation || Task.isCancelled { return nil }
             Self.log.error("\(item.rawValue, privacy: .public) failed: \(errorTrail(error), privacy: .public)")
             outcome = .failed
@@ -279,23 +296,22 @@ final class SongPreparer {
         try await app.aligner.prepare(song, lyrics: lyrics, recording: recording, audio: listen)
     }
 
-    private func spread(_ recording: String, isUrgent: Bool, _ listen: Listen) async throws {
-        let store = app.spatial.store
-        guard !store.contains(recording), let model = app.spatial.installer.model else { return }
+    private func spread(_ recording: String, _ listen: Listen) async throws {
+        let spatial = app.spatial
+        // 放着的正好是这首，边放边算的马上就好
+        try await spatial.maker.settle(recording)
+        guard !spatial.store.contains(recording) else { return }
+        // 没有模型就先不取声音
+        guard try await hasSpatialNetwork(), let network = spatial.installer.model else { throw ModelMissing() }
         let (source, seconds) = try await listen()
-        // 半小时以上的不是歌，也放不进一份摆法里
-        guard seconds < 30 * 60 else { return }
-        let gate = PauseGate { [weak self] in self?.hold(for: [.spatial]) }
-        defer { gate.close() }
-        do {
-            guard let result = try await analyst.analyze(source, seconds: seconds, model: model, isUrgent: isUrgent, gate: gate) else { return }
-            try store.write(recording, result)
-            app.spatial.placed(recording)
-        } catch PauseGate.Closed.closed {
-            // 等的时候不占着模型的内存，开卡拉 OK 时尤其要让出来
-            analyst.rest()
-            throw Paused(reason: hold(for: [.spatial]) ?? .heat)
-        }
+        _ = try await spatial.maker.make(recording, from: source, seconds: seconds, network: network, isUrgent: false)
+        spatial.placed(recording)
+    }
+
+    /// 不在移动网络上替预处理下载模型
+    private func hasSpatialNetwork() async throws -> Bool {
+        guard app.spatial.installer.isInstalled || canDownload else { throw SongAudio.Trouble.metered }
+        return await errand.run()
     }
 
     // MARK: 自动
@@ -311,17 +327,19 @@ final class SongPreparer {
             await self.automaticItems()
         } mayStart: {
             // 用户自己排的先做
-            !Task.isCancelled && self.task == nil && self.canDownload && self.hold(for: $0) == nil
+            !Task.isCancelled && self.task == nil && self.canDownload && self.hold == nil
         } prepare: { song, items in
             let audio = self.sound(of: song)
-            defer { audio.close() }
-            let outcome = await self.prepare(song, items: items, audio, isUrgent: false)?.0
+            self.automaticTitle = song.title
+            defer {
+                audio.close()
+                self.automaticTitle = nil
+            }
+            let outcome = await self.prepare(song, items: items, audio)?.0
             placement = items.contains(.spatial) ? await audio.recording().flatMap(self.app.spatial.store.name) : nil
             return outcome
         }
-        guard await round.run(candidates) else { return false }
-        analyst.rest()
-        return true
+        return await round.run(candidates)
     }
 
     /// 这一项的结果都删掉了，以后要重新做
@@ -334,8 +352,7 @@ final class SongPreparer {
         if app.settings.insight.isOn { items[.mood] = "1" }
         // 存满了再做，会把听过的挤掉
         if app.settings.lyrics.alignsWords, let model = app.aligner.installer.model, (try? await app.core.wordTimings.hasRoom())?.boolValue ?? true { items[.lyrics] = model.revision }
-        // 开着卡拉 OK，或者模型只能亮着屏幕算时，先做别的几项，这一项留到以后
-        if app.settings.preparing.spreadsSound, isAvailable(.spatial), app.spatial.store.hasRoom, hold(for: [.spatial]).map({ $0 == .heat || $0 == .power }) ?? true { items[.spatial] = SpatialStore.version }
+        if app.settings.preparing.spreadsSound, app.spatial.store.hasRoom, (try? await hasSpatialNetwork()) == true { items[.spatial] = SpatialStore.version }
         return items
     }
 
@@ -348,54 +365,4 @@ final class SongPreparer {
         }
         return songs
     }
-}
-
-/// 后台算的时候隔一会儿看一眼还能不能接着算
-nonisolated final class PauseGate: Sendable {
-    enum Closed: Error { case closed }
-
-    private let isOpen = OSAllocatedUnfairLock(initialState: true)
-    private let watch = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
-
-    init(_ hold: @escaping @MainActor @Sendable () -> SongPreparer.Hold?) {
-        let isOpen = isOpen
-        let task = Task { @MainActor in
-            while !Task.isCancelled {
-                if hold() != nil { return isOpen.withLock { $0 = false } }
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
-        watch.withLock { $0 = task }
-    }
-
-    func check() throws { if !isOpen.withLock({ $0 }) { throw Closed.closed } }
-    func close() { watch.withLock { $0?.cancel() } }
-}
-
-/// 分离用的模型几十兆，一批歌共用一份，做完就放掉
-nonisolated final class SpatialAnalystRoom: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "moe.ouom.neriplayer.spatial.analysis", qos: .utility)
-    // 只在 queue 上用
-    private var known: (revision: String, analyst: SpatialAnalyst)?
-
-    /// `isUrgent` 是用户自己点的，正等着用。自动做的不急，省着电慢慢来
-    func analyze(_ source: SongSource, seconds: Double, model: VoiceFinder.Model, isUrgent: Bool, gate: PauseGate) async throws -> SpatialStore.Result? {
-        let isCancelled = OSAllocatedUnfairLock(initialState: false)
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                queue.async(qos: isUrgent ? .userInitiated : .utility, flags: .enforceQoS) { [self] in
-                    continuation.resume(with: Result {
-                        let analyst = if let known, known.revision == model.files.revision { known.analyst } else { try SpatialAnalyst(model: model) }
-                        known = (model.files.revision, analyst)
-                        return try analyst.analyze(source, seconds: seconds) {
-                            if isCancelled.withLock({ $0 }) { throw CancellationError() }
-                            try gate.check()
-                        }
-                    })
-                }
-            }
-        } onCancel: { isCancelled.withLock { $0 = true } }
-    }
-
-    func rest() { queue.async { self.known = nil } }
 }

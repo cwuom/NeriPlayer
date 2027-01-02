@@ -139,6 +139,7 @@ import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
+import moe.ouom.neriplayer.ui.component.song.FavoriteHeartScope
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -1357,7 +1358,7 @@ fun LocalPlaylistDetailScreen(
                     { pendingChange.blocksSync }, { pendingChange.blocksSync = it }
                 )
             )
-            LocalPlaylistDetailModernContent(modernContentScope)
+            FavoriteHeartScope(allLiked = isFavorites) { LocalPlaylistDetailModernContent(modernContentScope) }
             requestedBiliParts?.takeIf { detailVisibilityState.targetState }?.let { (song, bvid) ->
                 LocalPlaylistBiliPartsPicker(
                     bvid = bvid,

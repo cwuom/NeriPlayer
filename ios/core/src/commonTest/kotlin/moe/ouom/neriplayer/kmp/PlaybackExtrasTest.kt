@@ -108,18 +108,20 @@ class PlaybackExtrasTest {
         assertEquals("oratory1990", found[1].source)
     }
 
-    /** 铺开的歌不再叠加宽度和混响，均衡器照旧 */
+    /** 空间音频开着时，空间一类和低音先停，高音照旧 */
     @Test
     fun widthAndReverbAreLeftToSpatialAudio() {
         val studio = SoundStudio(FakeHttp { error("no network") }, NoCache)
-        fun plan(beside: Boolean) = studio.plan(settings(AudioEffectsSound(stereoWidth = 1.6f, reverb = 0.4f, bassDb = 5f)), "bluetooth", null, beside)
+        fun plan(beside: Boolean) = studio.plan(settings(AudioEffectsSound(stereoWidth = 1.6f, reverb = 0.4f, bassDb = 5f, trebleDb = 3f)), "bluetooth", null, beside)
         val alone = plan(false)
         val beside = plan(true)
         assertEquals(1.6f, alone.params[NeriDspParams.STEREO_WIDTH])
         assertEquals(0.4f, alone.params[NeriDspParams.REVERB_AMOUNT])
         assertEquals(1f, beside.params[NeriDspParams.STEREO_WIDTH])
         assertEquals(0f, beside.params[NeriDspParams.REVERB_AMOUNT])
-        assertEquals(5f, beside.params[NeriDspParams.BASS_GAIN_DB])
+        assertEquals(5f, alone.params[NeriDspParams.BASS_GAIN_DB])
+        assertEquals(0f, beside.params[NeriDspParams.BASS_GAIN_DB])
+        assertEquals(3f, beside.params[NeriDspParams.TREBLE_GAIN_DB])
         assertTrue(alone.isActive && beside.isActive)
     }
 

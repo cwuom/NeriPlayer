@@ -66,7 +66,7 @@ class PlaylistResponsiveLayoutTest {
                                 coverUrl = null,
                                 subtitle = SUBTITLE,
                                 offlineMode = true,
-                                height = if (search) PlaylistModernHeroSearchHeight else PlaylistModernHeroHeight,
+                                height = PlaylistModernHeroHeight,
                                 actions = if (search) {
                                     { Box(Modifier.fillMaxWidth().height(60.dp).testTag("search")) }
                                 } else null

@@ -105,14 +105,7 @@ nonisolated final class FlacAudio {
         }
         places[0] = start
         places[count] = fileLength
-        header = Self.header(rate: sampleRate, channels: channels, bits: bits, bytes: sampleCount * channels * bits / 8)
-    }
-
-    private static func header(rate: Int, channels: Int, bits: Int, bytes: Int) -> Data {
-        func big<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
-        // 2 是低位在前的整数
-        let format = big(Double(rate).bitPattern) + Data("lpcm".utf8) + big(UInt32(2)) + big(UInt32(channels * bits / 8)) + big(UInt32(1)) + big(UInt32(channels)) + big(UInt32(bits))
-        return Data("caff".utf8) + big(UInt32(0x10000)) + Data("desc".utf8) + big(Int64(format.count)) + format + Data("data".utf8) + big(Int64(bytes + 4)) + big(UInt32(0))
+        header = CafHeader.make(rate: sampleRate, channels: channels, bits: bits, bytes: sampleCount * channels * bits / 8)
     }
 
     // MARK: 找一帧

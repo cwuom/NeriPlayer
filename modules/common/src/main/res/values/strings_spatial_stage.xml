@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Drag to turn a sound, pull it closer to make it louder</string>
+    <string name="spatial_stage_voice">Vocals</string>
+    <string name="spatial_stage_others">Instruments</string>
+    <string name="spatial_stage_left">Left</string>
+    <string name="spatial_stage_right">Right</string>
+    <string name="spatial_stage_front">in front</string>
+    <string name="spatial_stage_sides">at the sides</string>
+    <string name="spatial_stage_behind">behind you</string>
+    <string name="spatial_kept_for">Only for %1$s</string>
+    <string name="spatial_centre_desc">Lower is closer to where the recording had them</string>
+    <string name="spatial_behind_desc">Higher moves the instruments further behind you</string>
+    <string name="spatial_drums_behind_desc">Moves the drums from the front to behind you</string>
+    <string name="spatial_open_desc">Pushes apart what is crowded in the middle</string>
+    <string name="spatial_voice_backing_desc">Right for more vocals, left for more backing</string>
+    <string name="spatial_drums_desc">How loud drums and cymbals are</string>
+    <string name="spatial_bass_desc">How loud the bass line is</string>
+    <string name="spatial_others_desc">How loud guitar, piano, strings and the rest are</string>
+    <string name="spatial_low_desc">The deepest sounds of the whole song</string>
+    <string name="spatial_high_desc">Brightness of the whole song, too much turns harsh</string>
+    <string name="spatial_balance_desc">For when one side sounds louder</string>
+    <string name="spatial_tone_desc">Takes back the tone change of the headphones, lower it if the sound is dull</string>
+    <string name="spatial_room_desc">Like listening in a room, too much sounds distant</string>
+</resources>

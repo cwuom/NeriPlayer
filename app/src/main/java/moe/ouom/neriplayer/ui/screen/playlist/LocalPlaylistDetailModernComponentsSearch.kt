@@ -1,9 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +15,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -27,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -36,13 +33,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import android.content.res.Configuration
 import android.os.LocaleList
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +55,7 @@ import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 internal fun shouldRequestPlaylistSearchFocus(
@@ -66,19 +64,6 @@ internal fun shouldRequestPlaylistSearchFocus(
     autoShowKeyboard: Boolean
 ): Boolean {
     return showSearch && !selectionMode && autoShowKeyboard
-}
-
-internal fun shouldTransferPlaylistSearchFocus(
-    showSearch: Boolean,
-    selectionMode: Boolean,
-    searchFieldComposed: Boolean,
-    searchInputFocused: Boolean,
-    searchQuery: String
-): Boolean {
-    return showSearch &&
-        !selectionMode &&
-        searchFieldComposed &&
-        (searchInputFocused || searchQuery.isNotBlank())
 }
 
 internal fun shouldShowPlaylistSearch(
@@ -97,44 +82,15 @@ internal fun resolvePlaylistSearchFieldOffsetPx(
     return (expandedOffsetPx - firstVisibleItemScrollOffsetPx).coerceAtLeast(0)
 }
 
-internal fun shouldComposePlaylistSearchSlot(
-    searchVisible: Boolean,
-    visibilityProgress: Float
-): Boolean {
-    return searchVisible || visibilityProgress > 0.001f
-}
-
-@Composable
-internal fun playlistModernSearchVisibilityProgress(
-    searchVisible: Boolean,
-    label: String
-): Float {
-    val progress by animateFloatAsState(
-        targetValue = if (searchVisible) 1f else 0f,
-        // 调用端统一应用缓动曲线，避免弹簧进度再次缓动后在中段突然加速
-        animationSpec = tween(durationMillis = 300, easing = LinearEasing),
-        label = label
-    )
-    return progress.coerceIn(0f, 1f)
-}
-
 internal fun resolvePlaylistEasedProgress(progress: Float): Float {
     return FastOutSlowInEasing.transform(progress.coerceIn(0f, 1f))
-}
-
-internal fun resolvePlaylistDockedSearchSlotProgress(
-    searchVisibilityProgress: Float,
-    dockedRevealProgress: Float
-): Float {
-    return searchVisibilityProgress.coerceIn(0f, 1f) *
-        resolvePlaylistEasedProgress(dockedRevealProgress)
 }
 
 internal fun resolvePlaylistHeaderSearchAlpha(
     searchVisibilityProgress: Float,
     chromeCollapseProgress: Float
 ): Float {
-    return resolvePlaylistEasedProgress(searchVisibilityProgress) *
+    return searchVisibilityProgress.coerceIn(0f, 1f) *
         (1f - resolvePlaylistEasedProgress(chromeCollapseProgress))
 }
 
@@ -159,19 +115,6 @@ internal fun resolvePlaylistDockedSearchRevealProgress(
     if (revealDistancePx <= 0) return 1f
     return (firstVisibleItemScrollOffsetPx.toFloat() / revealDistancePx)
         .coerceIn(0f, 1f)
-}
-
-@Composable
-internal fun rememberPlaylistDockedSearchRevealProgress(listState: LazyListState, enabled: Boolean): Float {
-    if (!enabled) return 0f
-    val distancePx = with(LocalDensity.current) { PlaylistModernDockedSearchSlotHeight.roundToPx() }
-    return remember(listState, distancePx) {
-        derivedStateOf {
-            resolvePlaylistDockedSearchRevealProgress(
-                listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, distancePx
-            )
-        }
-    }.value
 }
 
 internal fun resolvePlaylistDockedSearchGlassColor(
@@ -719,26 +662,31 @@ internal fun PlaylistModernDockedSearchField(
     }
 }
 
+/**
+ * 顶栏下面的搜索框
+ *
+ * @param revealProgress 每一帧都变，只在布局和绘制阶段读取
+ * @param hold 没露出来时也先留在页面上，里面的输入框可能还握着焦点
+ */
 @Composable
 internal fun PlaylistModernDockedSearchSlot(
-    revealProgress: Float,
+    revealProgress: () -> Float,
     coverUrl: String?,
     offlineMode: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
     focusRequester: FocusRequester?,
-    dockedProgress: Float,
+    dockedProgress: () -> Float,
     modifier: Modifier = Modifier,
+    hold: () -> Boolean = { false },
     onFocusChanged: ((Boolean) -> Unit)? = null,
     inputState: MutableState<TextFieldValue>? = null
 ) {
-    val slotProgress = revealProgress.coerceIn(0f, 1f)
-    val slotAlpha = resolvePlaylistEasedProgress(slotProgress)
-    if (!shouldComposePlaylistSearchSlot(searchVisible = false, visibilityProgress = slotProgress)) {
-        return
-    }
-    val density = LocalDensity.current
+    val currentRevealProgress by rememberUpdatedState(revealProgress)
+    val currentHold by rememberUpdatedState(hold)
+    val composed by remember { derivedStateOf { currentRevealProgress() > 0.001f || currentHold() } }
+    if (!composed) return
     PlaylistModernVisualColorsProvider(
         coverUrl = coverUrl,
         offlineMode = offlineMode
@@ -750,16 +698,18 @@ internal fun PlaylistModernDockedSearchSlot(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(
-                    interpolatePlaylistDp(
-                        start = 0.dp,
-                        end = PlaylistModernDockedSearchSlotHeight,
-                        fraction = slotProgress
-                    )
-                )
                 .clipToBounds()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                    val height = (placeable.height * currentRevealProgress().coerceIn(0f, 1f)).roundToInt()
+                    layout(placeable.width, height) { placeable.place(0, 0) }
+                }
+                .height(PlaylistModernDockedSearchSlotHeight)
                 .graphicsLayer {
-                    alpha = slotAlpha
+                    // 进度本身已经是缓动过的，再套一条曲线会在中段突然加速
+                    val shown = currentRevealProgress().coerceIn(0f, 1f)
+                    alpha = shown
+                    translationY = (1f - shown) * -8.dp.toPx()
                 }
         ) {
             PlaylistModernStableSearchField(
@@ -768,13 +718,8 @@ internal fun PlaylistModernDockedSearchSlot(
                 placeholder = placeholder,
                 focusRequester = focusRequester,
                 onFocusChanged = onFocusChanged,
-                dockedProgress = dockedProgress,
+                dockedProgress = dockedProgress(),
                 glassColor = glassColor,
-                modifier = Modifier.graphicsLayer {
-                    translationY = with(density) {
-                        ((1f - slotAlpha) * -8.dp.toPx())
-                    }
-                },
                 inputState = inputState
             )
         }

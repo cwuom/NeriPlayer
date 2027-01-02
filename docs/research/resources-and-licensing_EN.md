@@ -75,6 +75,7 @@ The corresponding code of vocal separation is published as [neri-vocal-separatio
 |---|---|---|
 | Lyric alignment | Network, whole-song aligner, skip and confidence rules, C++ implementation | CTC, Viterbi forced alignment, mel spectrogram, distillation with ZIPA as teacher |
 | Vocal separation | Network and training of the Standard model, equivalent rewrite and fine-tuning of the Ultra model, streaming scheduler, C++ transforms | Band-split U-Net, RoPE attention, Mel-Band RoFormer; the structure and pruning of the Ultra model come from upstream |
+| Spatial audio | Instrument network and its loss function, placement and tone correction, reflections made flat, data format, renderer | Time-frequency masking, distillation, depthwise separable convolutions, velvet noise, range coding; the listening measures follow public models of binaural hearing |
 | Mood and high points | Features, rules, word lists, fusion of several sources | Common acoustic features of music information retrieval and the emotion plane |
 | Audio DSP | Effect chain and parameters | Classic methods such as biquad filters, dynamics processing and reverberation |
 | USB exclusive output | UAC1 / UAC2 parsing, feedback and scheduling, recovery policy | USB audio specifications, libusb |
@@ -83,7 +84,11 @@ The corresponding code of vocal separation is published as [neri-vocal-separatio
 
 ## 4. Models and training data
 
-Models are not included in the APK; the app downloads them on demand or the user imports them. The weights are covered neither by the repository's GPL-3.0 nor by the alternative native licence. The only exception is the small network for moods: it has just 754 parameters, is written in the Kotlin source and is provided under GPL-3.0. It was trained on 1,663 FMA tracks under CC0, public domain, CC BY and CC BY-SA with labels heard by GPT-6.3 Astra; every track is credited in the [list of training songs](./mood-training-data.csv).
+The weights are covered neither by the repository's GPL-3.0 nor by the alternative native licence. Except for the two small networks below, models are not included in the APK; the app downloads them on demand or the user imports them.
+
+The instrument network of spatial audio, `nsa-stems-v1.bin`, has 909 KB and is licensed under CC BY-SA 4.0. It is not part of the package: the app downloads it from its [release page](https://github.com/cwuom/NeriPlayer/releases/tag/spatial-audio-v1) when spatial audio first needs it. It was trained from scratch on 10,662 FMA tracks under CC0, public domain, CC BY and CC BY-SA, with targets from the six-stem model of Demucs and from Mel-Band RoFormer Duality. Every track is credited in `nsa-training-data.csv` on the release page, which is `spatial/credits.csv` of the shared repository.
+
+The small network for moods has just 754 parameters, is written in the Kotlin source and is provided under GPL-3.0. It was trained on 1,663 FMA tracks under CC0, public domain, CC BY and CC BY-SA with labels heard by GPT-6.3 Astra; every track is credited in the [list of training songs](./mood-training-data.csv).
 
 ### 4.1 Public files
 
@@ -124,6 +129,7 @@ The FMA tracks behind both kinds of models are credited one by one in files on t
 | [JamendoLyrics](https://huggingface.co/datasets/jamendolyrics/jamendolyrics) | Evaluating the aligner | See the dataset page; licences differ per song |
 | [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) | Teacher for separation; also used to separate the vocals of the songs used to train alignment | Apache-2.0; its training data is not documented publicly |
 | BS-RoFormer ViperX 1297 (from the [UVR](https://github.com/Anjok07/ultimatevocalremovergui) model list) | Second separation teacher for `nvs-p-v5` | Its download page has no licence for this file and its training data is not documented; the weights are not published by this project |
+| `htdemucs_6s` of [Demucs](https://github.com/facebookresearch/demucs) | Teacher of the instrument network of spatial audio | The code is MIT; the weights have no licence statement of their own, and the training data of the six-stem model is not documented publicly. The weights are not distributed by this project |
 | [ZIPA](https://github.com/lingjzhu/zipa) | Teacher for alignment | CC BY 4.0 (the version used) |
 
 ### 4.3 Limits of the provenance

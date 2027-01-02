@@ -7,6 +7,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.ContentMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.url.resolve.isModPreviewCacheKey
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import java.io.File
@@ -35,10 +36,10 @@ internal class PlayingAudioLookup(private val media: PlayingMediaPort) {
     private fun completeCache(key: String): TrackAudio? = media.cache()?.completeAudio(key)
 
     internal companion object {
-        /** 试听片段的缓存键；只有几十秒，不能代表整首歌。 */
+        /** 试听片段的缓存键；只有几十秒，不能代表整首歌 */
         private const val PREVIEW_KEY_PREFIX = "netease-preview-"
 
-        fun isPreviewCacheKey(key: String): Boolean = key.startsWith(PREVIEW_KEY_PREFIX)
+        fun isPreviewCacheKey(key: String): Boolean = key.startsWith(PREVIEW_KEY_PREFIX) || isModPreviewCacheKey(key)
 
         fun isLocalMediaUrl(url: String): Boolean =
             url.startsWith("/") || url.startsWith("file://") || url.startsWith("content://")

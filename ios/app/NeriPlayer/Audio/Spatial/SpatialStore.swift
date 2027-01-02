@@ -1,14 +1,11 @@
 import CryptoKit
 import Foundation
-import os
 
-/// 每首歌的空间摆法，不含任何声音，一首约 0.3 MB。空文件表示这首铺开以后比原来难听，一直放原曲
+/// 每首歌的空间摆法，不含任何声音，一首约 0.2 MB。文件名里写着是哪一版算法算的
 nonisolated struct SpatialStore: Sendable {
-    enum Result: Equatable { case map(Data), keepsOriginal }
-
     /// 和核心里的版本号一起改，以前存的不再使用，启动时删掉
-    private static let revision = 1
-    /// 大约 1,700 首四分钟的歌
+    private static let revision = 6
+    /// 大约 2,700 首四分钟的歌
     private static let limit: Int64 = 512 << 20
 
     static var version: String { String(revision) }
@@ -17,27 +14,26 @@ nonisolated struct SpatialStore: Sendable {
     var limit = Self.limit
     var revision = Self.revision
 
-    func read(_ songKey: String) -> Result? {
+    func read(_ songKey: String) -> Data? {
         let url = file(songKey)
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
-        return data.isEmpty ? .keepsOriginal : .map(data)
+        return data
     }
 
-    func contains(_ songKey: String) -> Bool { FileManager.default.fileExists(atPath: file(songKey).path) }
+    func contains(_ songKey: String) -> Bool { holds(file(songKey).lastPathComponent) }
 
-    func write(_ songKey: String, _ result: Result) throws {
+    func write(_ songKey: String, _ map: Data) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try folder.excludeFromBackup()
-        dropOutdated()
-        let data = if case .map(let map) = result { map } else { Data() }
-        try data.write(to: file(songKey), options: .atomic)
+        try map.write(to: file(songKey), options: .atomic)
         trim()
     }
 
     /// 存在哪个文件里，没有结果时为空。自动预处理记着它，存满时删掉的、损坏的才会重做
     func name(_ songKey: String) -> String? { contains(songKey) ? file(songKey).lastPathComponent : nil }
-    func holds(_ name: String) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: name).path) }
+    /// 空的是写到一半断掉的，当成没有，下次重新算
+    func holds(_ name: String) -> Bool { ((try? folder.appending(path: name).resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) > 0 }
 
     /// 损坏的拿掉，下次可以重新算
     func forget(_ songKey: String) { try? FileManager.default.removeItem(at: file(songKey)) }
@@ -47,22 +43,15 @@ nonisolated struct SpatialStore: Sendable {
     var usedBytes: Int64 { files().reduce(0) { $0 + $1.size } }
 
     func file(_ songKey: String) -> URL {
-        folder.appending(path: SHA256.hash(data: Data("\(songKey)\0\(revision)".utf8)).prefix(20).map { String(format: "%02x", $0) }.joined() + ".map")
+        folder.appending(path: SHA256.hash(data: Data(songKey.utf8)).prefix(20).map { String(format: "%02x", $0) }.joined() + suffix)
     }
 
-    /// 文件名里看不出是哪一版算法存的，所以整个目录记一个版本；对不上就全部删掉，以后重新算
+    private var suffix: String { ".\(revision).map" }
+
+    /// 别的版本算的用不上了，启动时在后台删掉，以后重新算
     func dropOutdated() {
-        // 启动时在后台清，这时可能已经有新的要存进来
-        Self.cleaning.withLock {
-            let note = folder.appending(path: "revision"), kept = (try? String(contentsOf: note, encoding: .utf8)).flatMap { Int($0) }
-            // 第一版没有记
-            guard (kept ?? 1) != revision, FileManager.default.fileExists(atPath: folder.path) else { return }
-            for file in files() { try? FileManager.default.removeItem(at: file.url) }
-            try? Data(String(revision).utf8).write(to: note, options: .atomic)
-        }
+        for file in files() where !file.url.lastPathComponent.hasSuffix(suffix) { try? FileManager.default.removeItem(at: file.url) }
     }
-
-    private static let cleaning = OSAllocatedUnfairLock()
 
     private func trim() {
         let files = files()

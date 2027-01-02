@@ -35,15 +35,17 @@ final class QueueEngine {
     weak var delegate: QueueEngineDelegate?
 
     private struct Slot {
-        var token: Int64
+        /// 换成另一种条目时要重新做一份
+        var track: EngineTrack
+        var token: Int64 { track.token }
         var item: AVPlayerItem
         /// 资源加载代理是弱引用，要和条目活得一样久
         var loader: StreamLoader?
         /// 放的是缓存里的完整文件：握着就不会被清理掉，坏了要连缓存一起扔，不然每次都放不了
         var cached: StreamCache.Hold?
-        var songKey: String
-        var recording: String?
-        var origin: SoundOrigin
+        var songKey: String { track.songKey }
+        var recording: String? { track.recording }
+        var origin: SoundOrigin { track.origin }
         var statusObservation: NSKeyValueObservation?
         /// 接进来的音效带不带变调
         var shiftsPitch = false
@@ -55,15 +57,19 @@ final class QueueEngine {
         /// 给模组听的
         let ear = SoundEar()
         var format: (rate: Int, seconds: Double)?
-        /// 直播停下以后要重新连才是现在的声音，所以留着地址
-        var live: EngineTrack?
-        var isLive: Bool { live != nil }
-        /// 空间音频，后台在给它提前准备
+        var isLive: Bool { if case .live = track.location { true } else { false } }
+        /// 由应用渲染的空间音频，后台在给它提前准备
         var stage: SpatialStage?
+        /// 铺成六声道交给系统的
+        var bed: SpatialBed?
         /// 系统本来会给哪些歌加空间音频，我们自己铺的时候要关掉，不铺了再还回去
         let spatialization: AVAudioSpatializationFormats
-        /// 放起来才发现铺不开，这首不再试
-        var staysStereo = false
+
+        /// 换掉了，都不用再准备
+        func retire() {
+            stage?.retire()
+            bed?.retire()
+        }
     }
 
     private let cache: StreamCache
@@ -98,8 +104,18 @@ final class QueueEngine {
     /// 开始放和跳转时要不要等人声。分离做不了的时候不等
     private var waitsForVocals = false
     private var vocalWait: Task<Void, Never>?
-    /// 每首歌的空间摆法。开关开着，而且正接着的耳机放得出来时才有
-    private var placements: SpatialStore?
+    /// 空间音频由谁渲染，没开、没戴耳机时都不用
+    private var renderer = SpatialRenderer.none
+    /// 眼下真的在用的，和别的音效冲突时让开
+    private var spreading = SpatialRenderer.none { didSet { if spreading != oldValue { onSpreadingChanged?() } } }
+    /// 正在放的这首开始铺开了，或者不铺了
+    var onSpreadingChanged: (() -> Void)?
+    /// 每首歌的空间摆法
+    private let placements: SpatialStore
+    /// 空间音频的个人设置
+    let knobs = SpatialKnobs()
+    /// 放起来才发现铺不开的，这一次都不再试
+    private var stereoOnly: Set<Int64> = [] { didSet { if stereoOnly != oldValue { onSpreadingChanged?() } } }
     private var shiftsPitch = false
     private var remixesChannels = false
     private var pitchFollowsRate = true
@@ -117,8 +133,8 @@ final class QueueEngine {
     /// 上一首正在淡出，淡完才执行这一步换到新歌。期间 `current` 已经是新歌
     private var handover: (() -> Void)?
 
-    init(cache: StreamCache) {
-        self.cache = cache
+    init(cache: StreamCache, placements: SpatialStore = SpatialStore()) {
+        (self.cache, self.placements) = (cache, placements)
         network = StreamNetwork(queue: cache.queue)
         configurePlayer()
     }
@@ -199,7 +215,7 @@ final class QueueEngine {
         if let next {
             self.next = nil
             next.statusObservation?.invalidate()
-            next.stage?.retire()
+            next.retire()
             player.remove(next.item)
             publishVocalSongs()
         }
@@ -245,8 +261,8 @@ final class QueueEngine {
         wantsToPlay = true
         guard handover == nil else { return }
         // 停过以后，手里存着的是刚才的声音，连接多半也断了
-        if let track = current?.live, player.timeControlStatus == .paused, player.currentTime().seconds > 0 {
-            return load(track, startMs: 0, autoplay: true)
+        if let current, current.isLive, player.timeControlStatus == .paused, player.currentTime().seconds > 0 {
+            return load(current.track, startMs: 0, autoplay: true)
         }
         // 停了很久再放时，连接多半已经断了，不能等到存着的放完才发现
         [current, next].forEach { $0?.loader?.revive(silentFor: patience.silence) }
@@ -322,7 +338,7 @@ final class QueueEngine {
         usesSound = !values.isNeutral
         shiftsPitch = values.semitones != 0
         remixesChannels = values.remixesChannels
-        updateStages()
+        respread()
         // 播到一半拆掉会断一下，已经接上的留着当直通，下一首自然就没有了
         attachSound()
     }
@@ -348,7 +364,7 @@ final class QueueEngine {
     func apply(chain: ChainRoom.Plan?) {
         sound.chains.publish(chain)
         usesChain = chain != nil
-        updateStages()
+        respread()
         attachSound()
     }
 
@@ -371,65 +387,105 @@ final class QueueEngine {
     private var needsSound: Bool { usesSound || usesChain || isListening }
 
     private func attachSound() {
-        for slot in [current, next].compactMap(\.self) where !slot.isLive && ((needsSound || followsMusic) && (slot.item.audioMix == nil || shiftsPitch && !slot.shiftsPitch) || usesVocals && slot.format == nil) {
+        for slot in [current, next].compactMap(\.self) where !slot.isLive && slot.bed == nil && ((needsSound || followsMusic) && (slot.item.audioMix == nil || shiftsPitch && !slot.shiftsPitch) || usesVocals && slot.format == nil) {
             attachSound(to: slot)
         }
     }
 
     // MARK: 空间音频
 
-    /// 换耳机、改开关时正在放的这首要重新接一次，会顿一下
-    func apply(placements: SpatialStore?) {
-        guard (self.placements == nil) != (placements == nil) else { return }
-        self.placements = placements
-        couldSpread = canSpread
-        for slot in [current, next].compactMap(\.self) where slot.stage != nil || hasPlacement(slot) {
-            attachSound(to: slot, replacing: true)
-        }
+    /// 开关、耳机变了。正在放的这首要重新接一次，会顿一下
+    func apply(renderer: SpatialRenderer) {
+        guard self.renderer != renderer else { return }
+        self.renderer = renderer
+        respread()
+        for slot in [current, next].compactMap(\.self) { slot.item.allowedAudioSpatializationFormats = formats(for: slot) }
     }
 
-    /// 铺开的声音是另外解码一份提前算的，变调、卡拉 OK 和模组的效果链改不到它；单声道、左右互换和消除人声会把铺开的又混到一起。
+    /// 个人设置变了，正在放的接着就变
+    func apply(taste: SpatialTaste) {
+        knobs.set(taste)
+        current?.stage?.wake()
+        next?.stage?.wake()
+    }
+
+    /// 系统默认只铺开多声道的。应用已经渲染成给两只耳朵听的，系统再铺一遍会变糊；铺不开的歌还是双声道，让系统照它自己的来
+    private func formats(for slot: Slot) -> AVAudioSpatializationFormats {
+        if slot.bed != nil { return .multichannel }
+        if slot.stage != nil { return [] }
+        return renderer == .system ? .monoStereoAndMultichannel : slot.spatialization
+    }
+
+    /// 变调、卡拉 OK 和模组的效果链要拿原来的声音去算；单声道、左右互换和消除人声会把铺开的又混到一起。
     /// 和它们一起开着时放原来的声音
-    private var canSpread: Bool { placements != nil && !shiftsPitch && !usesChain && !usesVocals && !remixesChannels }
+    private var canSpread: Bool { !shiftsPitch && !usesChain && !usesVocals && !remixesChannels }
 
-    /// 接着处理环节时整体低 2 dB，长时间用不上就拆掉
-    private func updateStages() {
-        guard couldSpread != canSpread else { return }
-        couldSpread = canSpread
-        for slot in [current, next].compactMap(\.self) where slot.stage != nil || canSpread && !slot.staysStereo && hasPlacement(slot) {
-            slot.stage?.set(isAllowed: canSpread)
+    /// 接着处理环节时整体低 2 dB，用不上就拆掉。六声道的从头就是另一种条目，要换一份
+    private func respread() {
+        let wanted = canSpread ? renderer : .none
+        guard spreading != wanted else { return }
+        let before = spreading
+        spreading = wanted
+        if before == .system || wanted == .system { return remake() }
+        for slot in [current, next].compactMap(\.self) where !slot.isLive {
+            slot.stage?.set(isAllowed: wanted == .app)
             attachSound(to: slot, replacing: true)
         }
     }
 
-    private var couldSpread = false
-
-    /// 摆法有零点几兆，解开也要几毫秒，都不在主线程上做
-    private func makeStage(for slot: Slot) async -> SpatialStage? {
-        guard canSpread, !slot.staysStereo, let placements, let format = slot.format, let key = slot.recording else { return nil }
-        let token = slot.token, source = slot.source, feed = slot.feed
-        return await Task.detached(priority: .userInitiated) { [weak self] in
-            guard case .map(let map) = placements.read(key) else { return nil }
-            let stage = SpatialStage(map: map, source: source, rate: format.rate, seconds: format.seconds, feed: feed) {
-                Task { @MainActor in self?.leaveStereo(token) }
-            }
-            if stage == nil, !SpatialStage.isReadable(map) { placements.forget(key) }
-            return stage
-        }.value
+    /// 换成该用的那种条目，从正在放的地方接着放
+    private func remake() {
+        guard let current, !current.isLive else { return }
+        let following = next?.track
+        nextFadeIn = 0
+        load(current.track, startMs: positionMs, autoplay: wantsToPlay)
+        if let following { enqueueNext(following) }
     }
 
-    private func hasPlacement(_ slot: Slot) -> Bool { !slot.isLive && slot.recording.map { placements?.contains($0) == true } ?? false }
+    private func spreads(_ token: Int64, by renderer: SpatialRenderer) -> Bool { spreading == renderer && !stereoOnly.contains(token) }
 
-    /// 正在放的这首刚算好，不用等下次播放
+    /// 正在放的这首是不是真的铺开了
+    var isSpreading: Bool { isSpread(current) }
+    var spreadsNext: Bool { isSpread(next) }
+    private func isSpread(_ slot: Slot?) -> Bool { spreading != .none && slot.map { !stereoOnly.contains($0.token) } ?? true }
+
+    private func makeStage(for slot: Slot) -> SpatialStage? {
+        guard spreads(slot.token, by: .app), let format = slot.format else { return nil }
+        return SpatialStage(
+            source: slot.source, rate: format.rate, seconds: format.seconds, feed: slot.feed, knobs: knobs, placement: placement(of: slot.track), onUnfit: onUnfit(slot.token)
+        )
+    }
+
+    private func makeBed(_ track: EngineTrack, _ source: SongSource) -> SpatialBed {
+        SpatialBed(source: source, knobs: knobs, placement: placement(of: track), onUnfit: onUnfit(track.token))
+    }
+
+    /// 摆法有零点几兆，要用时才在后台读
+    private func placement(of track: EngineTrack) -> @Sendable () -> Data? {
+        { [placements, recording = track.recording] in recording.flatMap(placements.read) }
+    }
+
+    private func onUnfit(_ token: Int64) -> @Sendable () -> Void {
+        { [weak self] in Task { @MainActor in self?.leaveStereo(token) } }
+    }
+
+    /// 刚算好摆法，正在放的这首马上换上，不用等下次播放
     func placed(_ recording: String) {
-        guard canSpread else { return }
-        for slot in [current, next].compactMap(\.self) where slot.recording == recording && slot.stage == nil { attachSound(to: slot, replacing: true) }
+        for slot in [current, next].compactMap(\.self) where slot.recording == recording {
+            slot.bed?.place()
+            slot.stage?.place()
+        }
     }
 
     private func leaveStereo(_ token: Int64) {
-        change(token) { $0.staysStereo = true }
-        if let slot = slot(token) { attachSound(to: slot, replacing: true) }
+        guard let slot = slot(token), !stereoOnly.contains(token) else { return }
+        keepStereo(token)
+        if slot.bed == nil { return attachSound(to: slot, replacing: true) }
+        if token == current?.token { remake() } else { enqueueNext(slot.track) }
     }
+
+    /// 这首放原来的声音。别的已经不会再放了
+    private func keepStereo(_ token: Int64) { stereoOnly = stereoOnly.intersection([current, next].compactMap { $0?.token }).union([token]) }
 
     private func slot(_ token: Int64) -> Slot? { [current, next].compactMap(\.self).first { $0.token == token } }
 
@@ -448,7 +504,7 @@ final class QueueEngine {
         if !waits { finishWaitingForVocals() }
         guard usesVocals != gains.enabled else { return }
         usesVocals = gains.enabled
-        updateStages()
+        respread()
         attachSound()
         publishVocalSongs()
     }
@@ -513,32 +569,33 @@ final class QueueEngine {
 
     /// `replacing` 为真时换掉已经接好的，什么都不需要了就拆掉
     private func attachSound(to slot: Slot, replacing: Bool = false) {
+        // 六声道的一开始就接好了
+        guard slot.bed == nil else { return }
         let target = sound, key = slot.songKey, origin = slot.origin, token = slot.token, feed = slot.feed, pulse = slot.pulse, ear = slot.ear
         Task { [weak self, weak item = slot.item] in
             guard let track = try? await item?.asset.loadTracks(withMediaType: .audio).first else { return }
             // 等轨道信息期间可能已经关掉音效、换了歌，或者另一次调用已经接好
-            guard let self, let item, self.needsSound || self.usesVocals || self.followsMusic || self.placements != nil || replacing else { return }
-            if self.usesVocals || self.canSpread { await self.readFormat(of: track, token: token) }
-            let made: SpatialStage? = if let slot = self.slot(token) { await self.makeStage(for: slot) } else { nil }
+            guard let self, let item, self.needsSound || self.usesVocals || self.followsMusic || self.spreading == .app || replacing else { return }
+            if self.usesVocals || self.spreading == .app { await self.readFormat(of: track, token: token) }
             let withPitch = self.shiftsPitch
             guard let known = self.slot(token), replacing || item.audioMix == nil || withPitch && !known.shiftsPitch else { return }
-            // 准备的工夫可能关掉了空间音频，接上去会白白低 2 dB
-            let stage = self.canSpread && !known.staysStereo ? made : nil
+            let stage = self.makeStage(for: known)
+            // 采样率太高、不知道多长的铺不开，也就不用替它算
+            if stage == nil, self.spreads(token, by: .app) { self.keepStereo(token) }
             known.stage?.retire()
             guard stage != nil || self.needsSound || self.usesVocals || self.followsMusic else {
                 self.change(token) { $0.stage = nil }
-                item.allowedAudioSpatializationFormats = known.spatialization
+                self.slot(token).map { item.allowedAudioSpatializationFormats = self.formats(for: $0) }
                 return item.audioMix = nil
             }
             item.audioMix = SoundTap.makeMix(
-                for: track, target: target, origin: origin, vocals: feed, pulse: pulse, ear: ear, shiftsPitch: withPitch, prior: self.loudness[key],
-                stage: stage
+                for: track.trackID, target: target, origin: origin, vocals: feed, pulse: pulse, ear: ear, shiftsPitch: withPitch, prior: self.loudness[key],
+                spatial: stage.map(SoundTap.Spatial.stage) ?? .none
             ) { [weak self] measured in
                 DispatchQueue.main.async { self?.loudness.record(key, measured) }
             }
-            // 已经是给两只耳朵听的，系统再铺一遍会变糊
-            item.allowedAudioSpatializationFormats = stage == nil ? known.spatialization : []
             self.change(token) { ($0.shiftsPitch, $0.stage) = (withPitch, stage) }
+            self.slot(token).map { item.allowedAudioSpatializationFormats = self.formats(for: $0) }
             guard let stage else { return }
             feed.watch()
             stage.wake()
@@ -570,6 +627,8 @@ final class QueueEngine {
 
     var volumeForTesting: Float { player.volume }
     var stageForTesting: SpatialStage? { current?.stage }
+    var bedForTesting: SpatialBed? { current?.bed }
+    var spatializationForTesting: AVAudioSpatializationFormats? { current?.item.allowedAudioSpatializationFormats }
 
     // MARK: 条目
 
@@ -578,10 +637,10 @@ final class QueueEngine {
         var cached: StreamCache.Hold?
         let asset: AVURLAsset
         let audio: SongSource
-        var live: EngineTrack?
+        var isLive = false
         switch track.location {
         case .live(let url):
-            live = track
+            isLive = true
             audio = .file(url)
             asset = AVURLAsset(url: url)
         case .file(let url):
@@ -599,14 +658,24 @@ final class QueueEngine {
                 asset = created.makeAsset()
             }
         }
-        let item = AVPlayerItem(asset: asset)
+        let bed = !isLive && spreads(track.token, by: .system) ? makeBed(track, audio) : nil
+        let item = AVPlayerItem(asset: bed?.makeAsset() ?? asset)
         item.audioTimePitchAlgorithm = pitchAlgorithm
         // 调用的地方随后就把它存进 current 或 next，等轨道信息读出来时已经找得到
-        let slot = Slot(token: track.token, item: item, loader: loader, cached: cached, songKey: track.songKey, recording: track.recording, origin: track.origin, source: audio, feed: VocalFeed(target: vocalTarget), live: live, spatialization: item.allowedAudioSpatializationFormats)
+        let slot = Slot(track: track, item: item, loader: loader, cached: cached, source: audio, feed: VocalFeed(target: vocalTarget), bed: bed, spatialization: item.allowedAudioSpatializationFormats)
+        item.allowedAudioSpatializationFormats = formats(for: slot)
         slot.ear.listen(isListening)
         guard !slot.isLive else { return slot }
-        let isPlaced = canSpread && hasPlacement(slot)
-        if needsSound || usesVocals || isPlaced || followsMusic && UIApplication.shared.applicationState != .background { attachSound(to: slot) }
+        if let bed {
+            // 轨道的号码是自己定的，不用等它打开，一开始放就接好了
+            item.audioMix = SoundTap.makeMix(
+                for: SpatialBed.trackID, target: sound, origin: slot.origin, vocals: slot.feed, pulse: slot.pulse, ear: slot.ear, shiftsPitch: false, prior: loudness[slot.songKey], spatial: .bed(bed)
+            ) { [weak self, key = slot.songKey] measured in
+                DispatchQueue.main.async { self?.loudness.record(key, measured) }
+            }
+            return slot
+        }
+        if needsSound || usesVocals || spreads(slot.token, by: .app) || followsMusic && UIApplication.shared.applicationState != .background { attachSound(to: slot) }
         return slot
     }
 
@@ -623,7 +692,7 @@ final class QueueEngine {
     private func forgetSlots() {
         current?.statusObservation?.invalidate()
         next?.statusObservation?.invalidate()
-        [current, next].forEach { $0?.stage?.retire() }
+        [current, next].forEach { $0?.retire() }
         current = nil
         next = nil
         pendingSeek = nil
@@ -635,7 +704,7 @@ final class QueueEngine {
 
     private func promoteNext() {
         current?.statusObservation?.invalidate()
-        current?.stage?.retire()
+        current?.retire()
         current = next
         next = nil
         current?.stage?.wake()
@@ -680,8 +749,9 @@ final class QueueEngine {
             }
             // 直播没有总时长，去读会一直等
             guard !current.isLive else { return }
-            Task { [weak self, asset = current.item.asset, unpacked = current.loader?.details] in
-                let details = if let unpacked { unpacked } else { await AudioDetails.read(asset) }
+            // 六声道是自己铺的，要说歌本来的
+            Task { [weak self, asset = current.item.asset, original = current.bed?.details ?? current.loader?.details] in
+                let details = if let original { original } else { await AudioDetails.read(asset) }
                 guard let details, let self, self.current?.token == token else { return }
                 self.delegate?.engine(self, token: token, didRead: details)
             }

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,32 +36,41 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartColors
 import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.component.settings.ThemeColorPicker
 import moe.ouom.neriplayer.ui.component.settings.ThemeColorPickerColor
 import moe.ouom.neriplayer.ui.component.settings.rememberThemeColorPickerState
 import moe.ouom.neriplayer.ui.component.song.FavoriteHeartLook
 import moe.ouom.neriplayer.ui.component.song.favoriteHeartColor
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.LazyAnimatedVisibility
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingSwitchRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 
-/** 歌名旁的红心：形状、颜色，和看哪里的收藏 */
+/** 歌名旁的红心：要不要显示、形状、颜色，和看哪里的收藏。关掉以后选过的样子留着，再打开时照旧 */
 @Composable
 internal fun FavoriteHeartSettings(
+    look: FavoriteHeartLook,
+    onEnabledChange: (Boolean) -> Unit,
+    onFilledChange: (Boolean) -> Unit,
+    onColorChange: (String) -> Unit,
+    onSourceChange: (FavoriteHeartSource) -> Unit
+) {
+    SettingSwitchRow(AutoSettingsKeys.FAVORITE_HEART_ENABLED, look.enabled, onEnabledChange)
+    LazyAnimatedVisibility(visible = look.enabled) {
+        Column { HeartLookSettings(look, onFilledChange, onColorChange, onSourceChange) }
+    }
+}
+
+@Composable
+private fun HeartLookSettings(
     look: FavoriteHeartLook,
     onFilledChange: (Boolean) -> Unit,
     onColorChange: (String) -> Unit,
     onSourceChange: (FavoriteHeartSource) -> Unit
 ) {
-    MiuixSettingsSectionIntro(
-        title = stringResource(CoreCommonR.string.settings_favorite_heart_title),
-        description = stringResource(CoreCommonR.string.settings_favorite_heart_desc),
-        modifier = Modifier.settingsHighlightTarget("setting:favorite_heart_filled")
-    )
-
     SectionLabel(stringResource(CoreCommonR.string.settings_favorite_heart_shape_title))
     MiuixSettingsSegmentedTabs(
         labels = listOf(

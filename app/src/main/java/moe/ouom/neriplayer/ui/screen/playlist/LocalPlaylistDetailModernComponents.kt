@@ -97,7 +97,8 @@ internal const val LOCAL_PLAYLIST_HEADER_KEY = PLAYLIST_HEADER_KEY
 internal const val LOCAL_PLAYLIST_ACTIONS_KEY = PLAYLIST_ACTIONS_KEY
 internal const val LOCAL_PLAYLIST_METADATA_PROCESSING_KEY = "metadata_processing_card"
 internal val PlaylistModernHeroHeight = 122.dp
-internal val PlaylistModernHeroSearchHeight = 190.dp
+private const val HeroActionsStartScale = 0.94f
+private const val HeroActionsSlideShare = 0.5f
 internal val PlaylistModernHeroSearchFieldOffset = 106.dp
 
 private val PlaylistActionBarHeight = 48.dp
@@ -207,6 +208,24 @@ internal fun interpolatePlaylistDp(
     return start + (end - start) * progress
 }
 
+private val FullyRevealed: () -> Float = { 1f }
+
+/** 输入框按完整高度测量，从标题下面滑出来并放大到位，槽位高度跟着长 */
+private fun Modifier.playlistHeroActionsReveal(progress: () -> Float): Modifier = this
+    .clipToBounds()
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+        val revealed = progress().coerceIn(0f, 1f)
+        val height = constraints.constrainHeight((placeable.height * revealed).roundToInt())
+        layout(placeable.width, height) {
+            placeable.placeRelativeWithLayer(0, ((height - placeable.height) * HeroActionsSlideShare).roundToInt()) {
+                val scale = HeroActionsStartScale + (1f - HeroActionsStartScale) * revealed
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
+
 @Composable
 internal fun PlaylistModernHeroHeader(
     displayName: String,
@@ -216,7 +235,8 @@ internal fun PlaylistModernHeroHeader(
     height: Dp,
     metaItems: List<PlaylistHeroMeta>? = null,
     coverContentDescription: String = displayName,
-    actionsRevealProgress: Float = 1f,
+    /** 搜索框展开到几成，每一帧都变，只在布局和绘制阶段读取 */
+    actionsRevealProgress: () -> Float = FullyRevealed,
     actions: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -290,19 +310,7 @@ internal fun PlaylistModernHeroHeader(
             }
             CompositionLocalProvider(LocalPlaylistHeroVisualColors provides visualColors) {
                 if (actions != null) {
-                    Box(
-                        modifier = Modifier
-                            .clipToBounds()
-                            .layout { measurable, constraints ->
-                                // 完整测量输入框，只展开槽位高度，避免首帧撑满自适应头部
-                                val placeable = measurable.measure(constraints.copy(minHeight = 0))
-                                val revealedHeight = (placeable.height * actionsRevealProgress.coerceIn(0f, 1f)).roundToInt()
-                                layout(placeable.width, constraints.constrainHeight(revealedHeight)) {
-                                    placeable.placeRelative(0, 0)
-                                }
-                            }
-                            .padding(top = PlaylistHeroSearchTopPadding)
-                    ) {
+                    Box(Modifier.playlistHeroActionsReveal(actionsRevealProgress).padding(top = PlaylistHeroSearchTopPadding)) {
                         actions()
                     }
                 }

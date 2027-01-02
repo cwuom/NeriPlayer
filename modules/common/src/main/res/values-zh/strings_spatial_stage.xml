@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">拖动换方向，拉近更响</string>
+    <string name="spatial_stage_voice">人声</string>
+    <string name="spatial_stage_others">乐器</string>
+    <string name="spatial_stage_left">左</string>
+    <string name="spatial_stage_right">右</string>
+    <string name="spatial_stage_front">前面</string>
+    <string name="spatial_stage_sides">两侧</string>
+    <string name="spatial_stage_behind">身后</string>
+    <string name="spatial_kept_for">只用于 %1$s</string>
+    <string name="spatial_centre_desc">越小越接近原曲的位置</string>
+    <string name="spatial_behind_desc">越大，乐器越往身后去</string>
+    <string name="spatial_drums_behind_desc">把鼓从前面挪到身后</string>
+    <string name="spatial_open_desc">把挤在中间的声音往两边推开</string>
+    <string name="spatial_voice_backing_desc">往右人声多，往左伴奏多</string>
+    <string name="spatial_drums_desc">鼓和镲有多响</string>
+    <string name="spatial_bass_desc">贝斯有多响</string>
+    <string name="spatial_others_desc">吉他、钢琴、弦乐这些有多响</string>
+    <string name="spatial_low_desc">整首歌最沉的那部分</string>
+    <string name="spatial_high_desc">整首歌有多亮，太多会刺耳</string>
+    <string name="spatial_balance_desc">左右听着不一样响时用</string>
+    <string name="spatial_tone_desc">抵消耳机改掉的音色，觉得闷就调小</string>
+    <string name="spatial_room_desc">像在屋子里听，太多会显得远</string>
+</resources>

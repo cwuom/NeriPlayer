@@ -40,6 +40,20 @@ class PrepareQueueTest {
     }
 
     @Test
+    fun `the next few songs can be looked at`() {
+        val queue = queue().apply { add(tasks(1, 2, 3, 4, 5)) }
+        fun upcoming() = queue.progress.value.upcoming.map { it.id }
+
+        assertEquals("nothing runs yet", listOf(1L, 2L, 3L), upcoming())
+        queue.next()
+        assertEquals(listOf(2L, 3L, 4L), upcoming())
+        queue.pass(1, PrepareOutcome.READY)
+        assertEquals(listOf(3L, 4L, 5L), upcoming())
+        queue.clear()
+        assertEquals(emptyList<Long>(), upcoming())
+    }
+
+    @Test
     fun `a new process carries on with the first song that is not done`() {
         queue().apply {
             add(tasks(1, 2, 3, 4))
@@ -122,6 +136,23 @@ class PrepareQueueTest {
 
         assertEquals(1L, queue.next()?.song?.id)
         assertEquals(listOf(2, 1, 0), queue.progress.value.let { listOf(it.total, it.finished, it.waitingForNetwork) })
+    }
+
+    /** 明明连着 Wi-Fi，不能说在等 Wi-Fi */
+    @Test
+    fun `songs that only lack the model are counted apart and come back too`() {
+        val queue = queue().apply {
+            add(tasks(1, 2, 3))
+            pass(1, PrepareOutcome.NEEDS_MODEL)
+            pass(2, PrepareOutcome.NEEDS_NETWORK)
+            pass(3, PrepareOutcome.READY)
+        }
+        assertEquals(listOf(1, 1, 1), queue.progress.value.let { listOf(it.finished, it.waitingForModel, it.waitingForNetwork) })
+
+        queue.retryDeferred()
+
+        assertEquals(listOf(1, 0, 0), queue.progress.value.let { listOf(it.finished, it.waitingForModel, it.waitingForNetwork) })
+        assertEquals(listOf(1L, 2L), List(2) { requireNotNull(queue.next()).also { task -> queue.finish(task, PrepareOutcome.READY) }.song.id })
     }
 
     @Test

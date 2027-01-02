@@ -236,7 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">Ativar dinâmica</string>
     <string name="audio_effects_section_switch_speed">Ativar velocidade e tom</string>
     <string name="audio_effects_section_switch_desc">Desative para ignorar esta seção. Seus ajustes são mantidos.</string>
-    <string name="audio_effects_space_replaced">O áudio espacial está ligado. Nas músicas que ele espalha, ele define a largura, o surround, a reverberação e a posição dos graves, por isso estes ajustes estão em pausa. As outras músicas continuam usando os seus.</string>
+    <string name="audio_effects_space_replaced">Em pausa enquanto o áudio espacial toca</string>
     <string name="audio_effects_section_switch_dynamics_desc">Desative para ignorar compressão e ganho. A proteção de clipping continua.</string>
     <string name="audio_effects_section_switch_speed_desc">Desative para velocidade normal. Velocidade e tom são mantidos.</string>
     <string name="audio_effects_status_limiter_idle">Proteção de clipping em espera</string>

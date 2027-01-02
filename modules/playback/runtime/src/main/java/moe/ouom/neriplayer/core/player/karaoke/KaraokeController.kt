@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.core.player.karaoke
 
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -11,7 +9,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.joinAll
@@ -52,7 +49,6 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 
 private const val TAG = "NERI-Karaoke"
 private const val SAVE_DELAY_MS = 400L
-private const val ACCELERATOR_WAIT_MS = 2_000L
 
 /** 总控对外部的全部依赖 */
 internal class KaraokeEnvironment(
@@ -129,11 +125,6 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     /** [installJob] 正在给哪个加速处理器下载；null 是 CPU 版、导入或还没确定 */
     private var installingFor: KaraokeAccelerator? = null
-
-    /** [installJob] 是在替预处理补标准档，用户自己要装别的时给他让路 */
-    private var addingLight = false
-    private var lightFailures = 0
-    private val userInstalling: Boolean get() = installJob?.isActive == true && !addingLight
     private var saveJob: Job? = null
     private val acceleratorRetryJobs = mutableMapOf<KaraokeAccelerator, Job>()
     private var lastSaved: String? = null
@@ -248,75 +239,6 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun markFailed(accelerator: KaraokeAccelerator, issue: KaraokeAcceleratorIssue) =
         change("$accelerator=$issue") { state -> state.withAccelerator(accelerator) { it.copy(issue = issue) } }
 
-    /**
-     * 给没在播放的歌分离用哪个模型。空间音频只取人声在哪、有多响，标准档和极致档算出来听不出差别，
-     * 而标准档的计算量只有十几分之一，所以装了就用它，比在加速处理器上算极致档还快
-     *
-     * 没装标准档时，加速处理器正闲着就用它，否则用装好的 CPU 版
-     * 只装了加速处理器那一版、播放又正用着它时，等它空出来；没有能用的时为空
-     */
-    @OptIn(UnstableApi::class)
-    internal suspend fun backgroundModel(): KaraokeModelSpec? {
-        val state = settled()
-        val onCpu = lightestOnCpu(state)
-        val spec = onCpu?.let { installer.specOf(it) }
-        if (onCpu?.tier == KaraokeModelTier.STANDARD) return spec
-        val accelerated = acceleratedInBackground(state) ?: return spec
-        while (KaraokeRuntime.separatesPlayback) {
-            if (spec != null) return spec
-            delay(ACCELERATOR_WAIT_MS)
-        }
-        return accelerated
-    }
-
-    /** 调试页比速度用：后台能用的各种算法 */
-    internal suspend fun backgroundChoices(): List<KaraokeModelSpec> {
-        val state = settled()
-        return listOfNotNull(lightestOnCpu(state)?.let { installer.specOf(it) }, acceleratedInBackground(state))
-    }
-
-    /**
-     * 只装了更重的模型时补上标准档，以后每首歌能快几倍。一个都没装的不替用户下载，用户正在装别的也不插队
-     *
-     * 装好、装不上都会返回；装不上时先用现有的，下一首歌再试
-     */
-    internal suspend fun addLightModel() = withContext(scope.coroutineContext.minusKey(Job)) {
-        val state = settled()
-        val manifest = state.manifest ?: return@withContext
-        val light = manifest.latestModels.firstOrNull { it.tier == KaraokeModelTier.STANDARD } ?: return@withContext
-        if (activeModel(state) == null || lightestOnCpu(state)?.tier == light.tier) return@withContext
-        if (installJob?.isActive == true || lightFailures >= MAX_LIGHT_FAILURES) return@withContext
-        addingLight = true
-        installingFor = null
-        val job = scope.launch {
-            try {
-                installer.install(manifest, light) { _, _, _ -> }
-                refreshInstalled()
-            } catch (error: KaraokeInstallException) {
-                lightFailures++
-                NPLogger.w(TAG, "standard model not added: ${error.failure} cause=${error.cause}")
-            }
-        }
-        installJob = job
-        // 预处理停下来时不再接着下载，下次从断开的地方继续
-        try {
-            job.join()
-        } finally {
-            job.cancel()
-        }
-    }
-
-    private suspend fun settled(): ControllerState = local.first { it.install != KaraokeInstallState.Unknown }
-
-    private fun lightestOnCpu(state: ControllerState): KaraokeManifestModel? =
-        state.manifest?.models.orEmpty().filter { it.id in state.installedIds }.minByOrNull { it.gigaMacsPerSecond }
-
-    /** 还没在手机上编译好的不在后台编译，那要占很多内存 */
-    private fun acceleratedInBackground(state: ControllerState): KaraokeModelSpec? {
-        val inUse = acceleratorInUse(state) ?: return null
-        return activeModel(state)?.let { installer.specOf(it, inUse) }?.takeIf { it.accelerated?.needsSetup == false }
-    }
-
     /** 打开面板时向发布页查询有哪些模型；用户还没有点下载，失败时不提示 */
     fun refreshCatalog() {
         if (installJob?.isActive == true || catalogJob?.isActive == true) return
@@ -334,7 +256,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         install(environment.background.newRequest(thenEnable = thenEnable && !local.value.enabled))
 
     private fun install(request: ModelDownloadRequest) {
-        if (userInstalling || !advice.supported) return
+        if (installJob?.isActive == true || !advice.supported) return
         enableWhenInstalled = request.thenEnable
         environment.background.start(request)
         startInstall(Preparing, ::showInstall) {
@@ -356,7 +278,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     fun installAccelerator() = local.value.accelerated.accelerator.let { installFor(it, environment.background.newRequest(accelerator = it)) }
 
     private fun installFor(accelerator: KaraokeAccelerator, request: ModelDownloadRequest) {
-        if (userInstalling || accelerator !in local.value.accelerators) return
+        if (installJob?.isActive == true || accelerator !in local.value.accelerators) return
         environment.background.start(request)
         startInstall(Preparing, { showInstall(accelerator, it) }, target = accelerator) {
             val manifest = latestManifest()
@@ -370,7 +292,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     // 改选或删掉模型以后，还在等网络的那次下载不再是用户想要的；正在进行的由取消按钮结束
     private fun dropWaitingDownload() {
-        if (!userInstalling) environment.background.drop()
+        if (installJob?.isActive != true) environment.background.drop()
     }
 
     private fun showInstall(next: KaraokeInstallState) = change(reason = null) { it.copy(install = next) }
@@ -393,7 +315,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     /** 导入用户选中的文件，代替还在等网络的下载；thenEnable 只在之前没有可用模型时起作用 */
     internal fun importFiles(sources: List<KaraokeImportSource>, thenEnable: Boolean) {
-        if (userInstalling || sources.isEmpty()) return
+        if (installJob?.isActive == true || sources.isEmpty()) return
         environment.background.drop()
         enableWhenInstalled = thenEnable && activeModel(local.value) == null
         startInstall(KaraokeInstallState.Importing, ::showInstall) {
@@ -412,7 +334,6 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     ) {
         val previous = listOfNotNull(installJob, catalogJob)
         previous.forEach { it.cancel() }
-        addingLight = false
         // 后台任务叫起下载之后马上会看状态，不能等协程真正开始才改
         show(first)
         installingFor = target
@@ -495,7 +416,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         val target = selectedModel(current)
         val files = withContext(environment.ioDispatcher) { installer.installedFiles(manifest, target) }
         // 进行中的安装由它自己结束，刷新不覆盖，否则进度和取消按钮会消失
-        val installing = !finishing && userInstalling
+        val installing = !finishing && installJob?.isActive == true
         change("models=${files.cpuIds} accelerated=${files.accelerators.mapValues { it.value.installedIds }}") {
             it.copy(
                 installedIds = files.cpuIds,
@@ -778,7 +699,6 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     }
 
     private companion object {
-        const val MAX_LIGHT_FAILURES = 3
         val Preparing = KaraokeInstallState.Downloading(
             stage = KaraokeDownloadStage.RUNTIME,
             downloadedBytes = 0L,

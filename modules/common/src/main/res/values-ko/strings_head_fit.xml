@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">머리 크기</string>
+    <string name="spatial_head_desc">양옆 소리를 얼마나 바깥에 둘지. 귀 바로 옆이 가장 자연스러워요</string>
+    <string name="head_fit">방향 보정</string>
+    <string name="head_fit_desc">머리에 맞게 양옆 소리의 위치를 맞춰요</string>
+    <string name="head_fit_start">착용했어요, 시작</string>
+    <string name="head_fit_ready">양쪽 모두 착용하세요. 1분쯤 걸려요</string>
+    <string name="head_fit_drag">소리를 귀 옆까지 끌기</string>
+    <string name="head_fit_drag_text">천천히 오른쪽으로 끌다가 귀 옆에 닿으면 멈추세요</string>
+    <string name="head_fit_round">%2$d번 중 %1$d번째</string>
+    <string name="head_fit_side">소리가 어느 쪽인가요?</string>
+    <string name="head_fit_left">왼쪽</string>
+    <string name="head_fit_right">오른쪽</string>
+    <string name="head_fit_done">맞췄어요</string>
+    <string name="head_fit_out">양옆 소리를 %1$d%% 바깥으로 옮겼어요</string>
+    <string name="head_fit_in">양옆 소리를 %1$d%% 안쪽으로 옮겼어요</string>
+    <string name="head_fit_same">지금 그대로가 잘 맞아요</string>
+    <string name="head_fit_unsteady">매번 차이가 너무 컸어요</string>
+    <string name="head_fit_unsteady_text">바꾸지 않았어요. 다시 해 볼 수 있어요</string>
+    <string name="head_fit_reversed">좌우가 바뀐 것 같아요</string>
+    <string name="head_fit_reversed_text">양쪽을 바꿔 끼지 않았는지 확인하세요</string>
+    <string name="head_fit_stopped">소리가 끊겼어요</string>
+    <string name="head_fit_stopped_text">연결을 유지하고 다시 해 보세요</string>
+</resources>

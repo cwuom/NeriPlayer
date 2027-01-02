@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextStyle
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
@@ -25,6 +27,8 @@ import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
 import moe.ouom.neriplayer.ui.component.playback.NowPlayingSongTitle
+import moe.ouom.neriplayer.ui.component.song.FavoriteHeartLook
+import moe.ouom.neriplayer.ui.component.song.LocalFavoriteHeartLook
 import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
 import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.rememberNeriAppPreferences
@@ -93,6 +97,31 @@ class SettingsCardRowsTest {
     }
 
     @Test
+    fun heartCardOpensInTheStateTheAppAlreadyReadAndSavesTheSwitch() {
+        val repository = SettingsRepository(application)
+        var look by mutableStateOf(FavoriteHeartLook(enabled = false))
+        composeRule.setContent {
+            NeriTheme(
+                followSystemDark = false, forceDark = false, dynamicColor = false,
+                seedColorHex = "885522", animateColors = false
+            ) {
+                val pages = rememberPages()
+                CompositionLocalProvider(LocalFavoriteHeartLook provides look) {
+                    LazyColumn { settingsCards(SettingsPage.Personalization, pages.cards) }
+                }
+            }
+        }
+        val shape = application.getString(CoreCommonR.string.settings_favorite_heart_shape_title)
+        composeRule.onNodeWithText(shape).assertDoesNotExist()
+
+        composeRule.runOnIdle { look = FavoriteHeartLook() }
+        composeRule.onNodeWithText(shape).assertIsDisplayed()
+
+        composeRule.onNodeWithText(application.getString(CoreCommonR.string.settings_favorite_heart_title)).performClick()
+        composeRule.waitUntil(5_000) { !runBlocking { repository.favoriteHeartEnabledFlow.first() } }
+    }
+
+    @Test
     fun everySettingIsDrawnOnThePageItsCardBelongsTo() {
         composeRule.setContent {
             NeriTheme(
@@ -145,7 +174,7 @@ class SettingsCardRowsTest {
             // Need a background picture first.
             "background_image_blur", "background_image_alpha",
             // Only on the devices that have the feature.
-            "status_bar_lyrics_enabled", "hide_tablet_navigation_bar", "spatial_audio_enabled",
+            "status_bar_lyrics_enabled", "hide_tablet_navigation_bar", "spatial_audio_enabled", "spatial_app_render_enabled",
             // Drawn by their own rows under another title.
             "usb_exclusive_playback", "floating_lyrics_enabled"
         )

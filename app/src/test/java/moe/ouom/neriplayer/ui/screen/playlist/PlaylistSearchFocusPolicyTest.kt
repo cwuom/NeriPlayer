@@ -47,46 +47,6 @@ class PlaylistSearchFocusPolicyTest {
     }
 
     @Test
-    fun transfersFocusWhenScrolledSearchStillHasInput() {
-        assertTrue(
-            shouldTransferPlaylistSearchFocus(
-                showSearch = true,
-                selectionMode = false,
-                searchFieldComposed = true,
-                searchInputFocused = false,
-                searchQuery = "已输入的内容"
-            )
-        )
-        assertTrue(
-            shouldTransferPlaylistSearchFocus(
-                showSearch = true,
-                selectionMode = false,
-                searchFieldComposed = true,
-                searchInputFocused = true,
-                searchQuery = ""
-            )
-        )
-        assertFalse(
-            shouldTransferPlaylistSearchFocus(
-                showSearch = true,
-                selectionMode = false,
-                searchFieldComposed = true,
-                searchInputFocused = false,
-                searchQuery = ""
-            )
-        )
-        assertFalse(
-            shouldTransferPlaylistSearchFocus(
-                showSearch = true,
-                selectionMode = true,
-                searchFieldComposed = true,
-                searchInputFocused = true,
-                searchQuery = "内容"
-            )
-        )
-    }
-
-    @Test
     fun synchronizesUntouchedSearchNodeWithoutOverwritingActiveTyping() {
         assertEquals(
             TextFieldValue(
@@ -217,28 +177,6 @@ class PlaylistSearchFocusPolicyTest {
         assertEquals(
             "https://example.com/cover.jpg",
             normalizeLocalPlaylistHeaderCoverModel("  https://example.com/cover.jpg  ")
-        )
-    }
-
-    @Test
-    fun keepsSearchSlotComposedWhileVisibilityAnimationIsRunning() {
-        assertTrue(
-            shouldComposePlaylistSearchSlot(
-                searchVisible = true,
-                visibilityProgress = 0f
-            )
-        )
-        assertTrue(
-            shouldComposePlaylistSearchSlot(
-                searchVisible = false,
-                visibilityProgress = 0.5f
-            )
-        )
-        assertFalse(
-            shouldComposePlaylistSearchSlot(
-                searchVisible = false,
-                visibilityProgress = 0f
-            )
         )
     }
 
@@ -505,40 +443,6 @@ class PlaylistSearchFocusPolicyTest {
                 firstVisibleItemIndex = 1,
                 firstVisibleItemScrollOffsetPx = 0,
                 expandedHeroHeightPx = 190
-            ),
-            0.001f
-        )
-    }
-
-    @Test
-    fun keepsDockedSearchHiddenUntilBothSearchAndDockRevealAreReady() {
-        assertEquals(
-            0f,
-            resolvePlaylistDockedSearchSlotProgress(
-                searchVisibilityProgress = 0f,
-                dockedRevealProgress = 1f
-            ),
-            0.001f
-        )
-        assertEquals(
-            0f,
-            resolvePlaylistDockedSearchSlotProgress(
-                searchVisibilityProgress = 1f,
-                dockedRevealProgress = 0f
-            ),
-            0.001f
-        )
-        assertTrue(
-            resolvePlaylistDockedSearchSlotProgress(
-                searchVisibilityProgress = 1f,
-                dockedRevealProgress = 0.5f
-            ) in 0f..1f
-        )
-        assertEquals(
-            1f,
-            resolvePlaylistDockedSearchSlotProgress(
-                searchVisibilityProgress = 1f,
-                dockedRevealProgress = 1f
             ),
             0.001f
         )

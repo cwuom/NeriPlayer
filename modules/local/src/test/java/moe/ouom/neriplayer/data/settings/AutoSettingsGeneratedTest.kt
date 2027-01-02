@@ -101,6 +101,7 @@ class AutoSettingsGeneratedTest {
 
     @Test
     fun favoriteHeartChoicesAreBackedUpAndUnreadableOnesFallBack() = runBlocking {
+        assertTrue(AutoSettingsKeys.FAVORITE_HEART_ENABLED in AutoSettingsBackupKeys.booleanKeys)
         assertTrue(AutoSettingsKeys.FAVORITE_HEART_FILLED in AutoSettingsBackupKeys.booleanKeys)
         assertTrue(AutoSettingsKeys.FAVORITE_HEART_COLOR in AutoSettingsBackupKeys.stringKeys)
         assertTrue(AutoSettingsKeys.FAVORITE_HEART_SOURCE in AutoSettingsBackupKeys.stringKeys)
@@ -109,6 +110,7 @@ class AutoSettingsGeneratedTest {
         )
         IsolatedSettingsDataStore.withEmptySettings(context) {
             val repository = SettingsRepository(context)
+            assertTrue(repository.favoriteHeartEnabledFlow.first())
             assertTrue(repository.favoriteHeartFilledFlow.first())
             assertEquals(FavoriteHeartColors.DEFAULT, repository.favoriteHeartColorFlow.first())
             assertEquals(FavoriteHeartSource.BOTH, repository.favoriteHeartSourceFlow.first())
@@ -677,8 +679,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(62, settings.size)
-        assertEquals(62, settings.map { it.keyName }.toSet().size)
+        assertEquals(64, settings.size)
+        assertEquals(64, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -695,6 +697,7 @@ class AutoSettingsGeneratedTest {
         assertFalse(AutoSettingsSchema.playback.autoPrepareSongsEnabled.defaultValue)
         assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
         assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.playback.spatialAppRenderEnabled.defaultValue)
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
         assertEquals("favorite_target", settings.first().keyName)

@@ -259,7 +259,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
                     reusable
                 }
                 val headerFallback = radarHeader ?: playlist
-                publishCachedPlaylist(reusableCache, headerFallback)
+                publishCachedPlaylist(reusableCache, headerFallback, likedSongsOf = displayHeader.likedSongsOf)
                 if (reusableCache != compatibleCache) {
                     withContext(Dispatchers.IO) {
                         if (isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) {
@@ -451,7 +451,8 @@ class NeteaseCollectionDetailViewModel internal constructor(
         cached: CachedNeteasePlaylistDetail,
         fallback: PlaylistSummary,
         loading: Boolean = false,
-        error: PlaylistLoadFailure? = null
+        error: PlaylistLoadFailure? = null,
+        likedSongsOf: Long? = null
     ) {
         visibleRadarCacheContext = cached.radarCacheContext.takeIf {
             isNeteaseRadarPlaylist(cached.playlistId)
@@ -460,7 +461,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
             NeteaseCollectionDetailUiState(
                 loading = loading,
                 error = error,
-                header = cached.header.toNeteaseCollectionHeader(fallback),
+                header = cached.header.toNeteaseCollectionHeader(fallback).copy(likedSongsOf = likedSongsOf),
                 tracks = cached.tracks.map { it.toSongItem() }
             )
         }

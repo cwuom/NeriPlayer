@@ -8,7 +8,7 @@ internal enum class PrepareEnd {
     /** 能做的都做完了 */
     DONE,
 
-    /** 剩下的都没有下载，要等不按流量计费的网络 */
+    /** 剩下的歌或者模型没有下载，要等不按流量计费的网络 */
     NEEDS_NETWORK,
 
     /** 等了很久还是不宜继续，让系统过一阵再来 */
@@ -38,7 +38,7 @@ internal class PrepareRunner(
         } finally {
             queue.rest()
         }
-        return if (queue.progress.value.waitingForNetwork > 0) PrepareEnd.NEEDS_NETWORK else PrepareEnd.DONE
+        return if (queue.progress.value.run { waitingForNetwork + waitingForModel } > 0) PrepareEnd.NEEDS_NETWORK else PrepareEnd.DONE
     }
 
     private suspend fun waitUntilAllowed(): Boolean {

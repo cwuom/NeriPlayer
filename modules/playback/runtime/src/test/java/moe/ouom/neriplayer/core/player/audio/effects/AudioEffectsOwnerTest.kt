@@ -125,15 +125,17 @@ class AudioEffectsOwnerTest {
     }
 
     @Test
-    fun `reverb is published for plain songs and left out for songs that are spread out`() = runTest {
+    fun `reverb and bass are published for plain songs and left out for songs that are spread out`() = runTest {
         val publisher = RecordingPublisher()
         val owner = AudioEffectsOwner(backgroundScope, FakePort(), publisher)
 
-        owner.restore(AudioEffectsSettings(main = AudioEffectsProfile(enabled = true, sound = AudioEffectsSound(bassDb = 4f, reverb = 0.4f))))
+        owner.restore(AudioEffectsSettings(main = AudioEffectsProfile(enabled = true, sound = AudioEffectsSound(bassDb = 4f, trebleDb = 2f, reverb = 0.4f))))
 
         assertEquals(0.4f, publisher.resolutions.single().params[NeriDspParams.REVERB_AMOUNT])
         assertEquals(0f, publisher.besideSpatialAudio.single().params[NeriDspParams.REVERB_AMOUNT])
-        assertEquals(4f, publisher.besideSpatialAudio.single().params[NeriDspParams.BASS_GAIN_DB])
+        assertEquals(4f, publisher.resolutions.single().params[NeriDspParams.BASS_GAIN_DB])
+        assertEquals(0f, publisher.besideSpatialAudio.single().params[NeriDspParams.BASS_GAIN_DB])
+        assertEquals(2f, publisher.besideSpatialAudio.single().params[NeriDspParams.TREBLE_GAIN_DB])
     }
 
     private class FakePort : AudioEffectsPort {

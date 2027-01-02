@@ -65,6 +65,31 @@ class FavoriteHeartTest {
     }
 
     @Test
+    fun `no heart when they are turned off or the whole page is favorites`() {
+        var allLiked by mutableStateOf(false)
+        var look by mutableStateOf(FavoriteHeartLook(neteaseIds = setOf(123L)))
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalFavoriteHeartLook provides look) {
+                    FavoriteHeartScope(allLiked) { SongTitleWithFavoriteHeart(neteaseSong, true, TextStyle.Default) }
+                }
+            }
+        }
+        fun hearts(count: Int) {
+            rule.onNodeWithText("Track").assertIsDisplayed()
+            rule.onAllNodesWithContentDescription("Favorited").assertCountEquals(count)
+        }
+
+        hearts(1)
+        allLiked = true
+        hearts(0)
+        allLiked = false
+        hearts(1)
+        look = look.copy(enabled = false)
+        hearts(0)
+    }
+
+    @Test
     fun `each source only looks at its own favorites`() {
         val here = FavoriteHeartLook(source = FavoriteHeartSource.LOCAL, neteaseIds = setOf(123L))
         assertTrue(here.marks(neteaseSong, localLiked = true))

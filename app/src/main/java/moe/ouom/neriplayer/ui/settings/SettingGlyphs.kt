@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.HighQuality
@@ -171,7 +172,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "local_library_auto_refresh_enabled" -> g(Icons.Rounded.LibraryMusic, Purple)
     "explore_search_history_enabled" -> g(Icons.Rounded.History, Blue)
     "show_song_subtitles" -> g(Icons.Rounded.Subtitles, Teal)
-    "favorite_heart_filled" -> g(Icons.Rounded.Favorite, Red)
+    "favorite_heart_enabled" -> g(Icons.Rounded.Favorite, Red)
     "netease_podcast_enabled" -> g(Icons.Rounded.Podcasts, Purple)
     "usb_device_attach_handling_enabled" -> g(Icons.Rounded.Cable, Green)
     "ui_density_scale" -> g(Icons.Rounded.AspectRatio, Blue)
@@ -237,6 +238,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "track_mood_enabled" -> g(Icons.Rounded.Mood, Pink)
     "auto_prepare_songs_enabled" -> g(Icons.Rounded.BatteryChargingFull, Green)
     "spatial_audio_enabled" -> g(Icons.Rounded.SpatialAudio, Purple)
+    "spatial_app_render_enabled" -> g(Icons.Rounded.Headphones, Indigo)
     "track_insight_source" -> g(Icons.Rounded.Source, Teal)
     // home & startup
     "default_start_destination" -> g(Icons.Rounded.RocketLaunch, Blue)

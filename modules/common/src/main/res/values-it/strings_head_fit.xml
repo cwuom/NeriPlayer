@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Dimensione della testa</string>
+    <string name="spatial_head_desc">Quanto stanno in fuori i lati. Accanto all’orecchio è più naturale</string>
+    <string name="head_fit">Calibra la direzione</string>
+    <string name="head_fit_desc">Posiziona i lati in base alla tua testa</string>
+    <string name="head_fit_start">Pronto, inizia</string>
+    <string name="head_fit_ready">Indossa entrambi gli auricolari. Serve circa un minuto</string>
+    <string name="head_fit_drag">Porta il suono all’orecchio</string>
+    <string name="head_fit_drag_text">Trascina piano a destra e fermati appena arriva all’orecchio</string>
+    <string name="head_fit_round">Prova %1$d di %2$d</string>
+    <string name="head_fit_side">Da che lato è?</string>
+    <string name="head_fit_left">Sinistra</string>
+    <string name="head_fit_right">Destra</string>
+    <string name="head_fit_done">Fatto</string>
+    <string name="head_fit_out">I lati sono %1$d%% più in fuori</string>
+    <string name="head_fit_in">I lati sono %1$d%% più in dentro</string>
+    <string name="head_fit_same">Va già bene così</string>
+    <string name="head_fit_unsteady">Le prove erano troppo diverse</string>
+    <string name="head_fit_unsteady_text">Non è cambiato nulla. Puoi riprovare</string>
+    <string name="head_fit_reversed">Sinistra e destra sembrano invertite</string>
+    <string name="head_fit_reversed_text">Controlla che ogni auricolare sia nell’orecchio giusto</string>
+    <string name="head_fit_stopped">Il suono si è interrotto</string>
+    <string name="head_fit_stopped_text">Tieni le cuffie collegate e riprova</string>
+</resources>

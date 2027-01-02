@@ -21,10 +21,11 @@ class UnavailableSettingKeysTest {
     }
 
     @Test
-    fun `spatial audio is only offered on phones that have it`() {
-        val key = "spatial_audio_enabled"
-        assertTrue(key in unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true, spatialAudioSupported = false))
-        assertTrue(key !in unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true, spatialAudioSupported = true))
+    fun `spatial audio is only offered when its library can run`() {
+        for (key in listOf("spatial_audio_enabled", "spatial_app_render_enabled")) {
+            assertTrue(key in unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true, spatialAudioSupported = false))
+            assertTrue(key !in unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true, spatialAudioSupported = true))
+        }
     }
 
     @Test

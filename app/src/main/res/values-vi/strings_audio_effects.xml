@@ -236,7 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">Bật xử lý dải động</string>
     <string name="audio_effects_section_switch_speed">Bật tốc độ và cao độ</string>
     <string name="audio_effects_section_switch_desc">Tắt để bỏ qua phần này. Thiết lập của bạn được giữ.</string>
-    <string name="audio_effects_space_replaced">Âm thanh không gian đang bật. Với những bài được trải ra, nó tự quyết định độ rộng, âm vòm, tiếng vang và vị trí bass, nên các mục này tạm dừng. Các bài khác vẫn dùng điều chỉnh của bạn.</string>
+    <string name="audio_effects_space_replaced">Tạm dừng khi đang phát âm thanh không gian</string>
     <string name="audio_effects_section_switch_dynamics_desc">Tắt để bỏ qua nén và tăng âm. Chống vỡ tiếng vẫn bật.</string>
     <string name="audio_effects_section_switch_speed_desc">Tắt để phát tốc độ thường. Tốc độ và cao độ được giữ.</string>
     <string name="audio_effects_status_limiter_idle">Bộ chống vỡ tiếng đang chờ</string>

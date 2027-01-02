@@ -9,7 +9,9 @@ data class NeteaseCollectionHeader(
     val name: String,
     val coverUrl: String,
     val playCount: Long,
-    val trackCount: Int
+    val trackCount: Int,
+    /** 这是哪个账号的「我喜欢的音乐」，普通歌单为 0；本机缓存里没有记，读到网易云的回复之前是 null */
+    val likedSongsOf: Long? = null
 )
 
 data class NeteaseCollectionDetailUiState(

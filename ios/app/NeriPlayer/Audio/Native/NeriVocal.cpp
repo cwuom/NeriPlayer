@@ -148,35 +148,6 @@ void neri_vocal_codec_synthesize(NeriVocalCodec *codec, const uint16_t *masks, f
     codec->codec.synthesize(codec->spectrum.data(), 1.0f / codec->gain, stereo);
 }
 
-struct NeriVoiceCodec {
-    WindowCodec codec{StftLayout{}};
-    std::vector<float> spectrum;
-    float gain = 1;
-};
-
-NeriVoiceCodec *neri_voice_codec_create() {
-    auto codec = std::make_unique<NeriVoiceCodec>();
-    if (!codec->codec.valid()) return nullptr;
-    codec->spectrum.resize(codec->codec.spectrumSize());
-    return codec.release();
-}
-
-void neri_voice_codec_destroy(NeriVoiceCodec *codec) { delete codec; }
-
-int neri_voice_codec_window(const NeriVoiceCodec *codec) { return codec->codec.windowFrames(); }
-
-void neri_voice_codec_analyze(NeriVoiceCodec *codec, const float *stereo, uint16_t *spectrum) {
-    codec->gain = codec->codec.loudnessGain(stereo);
-    codec->codec.analyze(stereo, codec->gain, codec->spectrum.data());
-    std::transform(codec->spectrum.begin(), codec->spectrum.end(), reinterpret_cast<half *>(spectrum), [](float value) { return static_cast<half>(value); });
-}
-
-void neri_voice_codec_synthesize(NeriVoiceCodec *codec, const uint16_t *voice, float *stereo) {
-    const auto *source = reinterpret_cast<const half *>(voice);
-    std::copy_n(source, codec->spectrum.size(), codec->spectrum.begin());
-    codec->codec.synthesize(codec->spectrum.data(), 1.0f / codec->gain, stereo);
-}
-
 // ---- 高采样率的歌 ----
 
 namespace {

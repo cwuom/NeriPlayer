@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">头部大小</string>
+    <string name="spatial_head_desc">两侧的声音放到多靠外，正好贴着耳边最自然</string>
+    <string name="head_fit">方位校准</string>
+    <string name="head_fit_desc">按你的头，调整两侧声音的位置</string>
+    <string name="head_fit_start">戴好了，开始</string>
+    <string name="head_fit_ready">戴好两只耳机，大约一分钟</string>
+    <string name="head_fit_drag">把声音拖到耳边</string>
+    <string name="head_fit_drag_text">慢慢往右拖，声音刚到耳朵旁边就停</string>
+    <string name="head_fit_round">第 %1$d 次，共 %2$d 次</string>
+    <string name="head_fit_side">声音在哪边？</string>
+    <string name="head_fit_left">左边</string>
+    <string name="head_fit_right">右边</string>
+    <string name="head_fit_done">调好了</string>
+    <string name="head_fit_out">两侧的声音往外放了 %1$d%%</string>
+    <string name="head_fit_in">两侧的声音往里收了 %1$d%%</string>
+    <string name="head_fit_same">现在这样正合适</string>
+    <string name="head_fit_unsteady">几次差得有点多</string>
+    <string name="head_fit_unsteady_text">先不改，可以再试一次</string>
+    <string name="head_fit_reversed">左右好像反了</string>
+    <string name="head_fit_reversed_text">看看两只耳机有没有戴反</string>
+    <string name="head_fit_stopped">声音中断了</string>
+    <string name="head_fit_stopped_text">保持耳机连接，再试一次</string>
+</resources>

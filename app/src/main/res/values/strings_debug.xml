@@ -216,7 +216,6 @@
     <string name="debug_spatial_song">Current song</string>
     <string name="debug_spatial_song_none">None</string>
     <string name="debug_spatial_song_unprepared">Not prepared</string>
-    <string name="debug_spatial_song_original">Keeps the original</string>
     <string name="debug_spatial_song_placed">Ready</string>
     <string name="debug_spatial_playing">5.1 output</string>
     <string name="debug_spatial_refused">5.1 failed to open</string>
@@ -231,14 +230,19 @@
     <string name="debug_spatial_front_right">front right</string>
     <string name="debug_spatial_back_right">back right</string>
     <string name="debug_spatial_back_left">back left</string>
+    <string name="debug_spatial_takes">Same passage in three versions</string>
+    <string name="debug_spatial_takes_start">Export from the current position</string>
+    <string name="debug_spatial_takes_running">Exporting</string>
+    <string name="debug_spatial_takes_desc">30 seconds, 48 kHz WAV, equally loud: original, placed, placed with room</string>
+    <string name="debug_spatial_takes_saved">Saved 3 files</string>
+    <string name="debug_spatial_takes_failed">Could not save to this folder</string>
     <string name="debug_spatial_speed">Speed</string>
     <string name="debug_spatial_speed_start">Measure the current song</string>
-    <string name="debug_spatial_speed_running">Measuring, 2 minutes at most</string>
+    <string name="debug_spatial_speed_running">Measuring, about 1 minute</string>
     <string name="debug_spatial_speed_no_song">No audio available. Play a song first.</string>
     <string name="debug_spatial_step_decode">Decoding</string>
     <string name="debug_spatial_step_features">Decoding + mood</string>
-    <string name="debug_spatial_step_processor">CPU %1$s, threads: %2$d</string>
-    <string name="debug_spatial_step_accelerator">NPU/GPU %1$s</string>
+    <string name="debug_spatial_step_placement">Spatial audio, threads: %1$d</string>
     <string name="debug_spatial_step_result">%1$s: %2$s s, %3$d×</string>
     <string name="debug_spatial_step_failed">%1$s: failed</string>
 </resources>

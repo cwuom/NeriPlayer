@@ -3,14 +3,18 @@ package moe.ouom.neriplayer.data.local.playlist.favorites
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
@@ -33,6 +37,7 @@ import org.mockito.Mockito.mock
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NeteaseFavoriteSyncTest {
     private val songs = MutableStateFlow(emptyList<LocalPlaylist>())
     private val localChanges = MutableStateFlow(0)
@@ -51,7 +56,10 @@ class NeteaseFavoriteSyncTest {
     private var saveHere: () -> Unit = {}
     private var account = 9L
     private var signedIn = true
-    private var heartSource = FavoriteHeartSource.BOTH
+    private var readAccount: (Long) -> Long = { it }
+    private val heartSource = MutableStateFlow(FavoriteHeartSource.BOTH)
+    private val heartsOn = MutableStateFlow(true)
+    private var likesRead = 0
 
     /** 不改 remote 就是网易云说接受了、但云端收藏里还读不到 */
     private var like: (Long) -> Unit = { remote += it }
@@ -899,12 +907,59 @@ class NeteaseFavoriteSyncTest {
 
     @Test
     fun `local only hearts never contact NetEase`() = runBlocking {
-        heartSource = FavoriteHeartSource.LOCAL
+        heartSource.value = FavoriteHeartSource.LOCAL
         readRemote = { error("Not needed") }
         val sync = sync(FavoriteTarget.LOCAL)
 
         assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
         assertEquals(null, sync.favorites.first())
+    }
+
+    @Test
+    fun `hearts that are off contact NetEase only after they are turned on`() = runTest {
+        heartsOn.value = false
+        remote += 5L
+        val sync = following(FavoriteTarget.LOCAL)
+
+        sync.refresh()
+        assertEquals(0, likesRead)
+        assertEquals(null, sync.favorites.first())
+
+        heartsOn.value = true
+        assertEquals(setOf(5L), sync.favorites.filterNotNull().first().ids)
+        assertEquals(1, likesRead)
+    }
+
+    @Test
+    fun `likes that changed while the hearts were off are read when they are turned on again`() = runTest {
+        remote += 5L
+        val sync = following(FavoriteTarget.LOCAL)
+        sync.refresh()
+
+        heartsOn.value = false
+        runCurrent()
+        remote -= 5L
+        remote += 6L
+        // 回到前台时红心关着，这次读取被跳过
+        sync.refresh()
+        assertEquals(setOf(5L), sync.favorites.first()?.ids)
+
+        heartsOn.value = true
+        assertEquals(setOf(6L), sync.favorites.filterNotNull().first { it.ids != setOf(5L) }.ids)
+        assertEquals(2, likesRead)
+    }
+
+    @Test
+    fun `the signed in account is known without reading the likes`() = runBlocking {
+        readRemote = { error("Not needed") }
+        val sync = sync(FavoriteTarget.LOCAL)
+        assertEquals(9L, sync.signedInAccount())
+
+        readAccount = { error("No network") }
+        assertEquals(null, sync.signedInAccount())
+
+        signedIn = false
+        assertEquals(0L, sync.signedInAccount())
     }
 
     @Test
@@ -917,17 +972,23 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
-    fun `switching the hearts to NetEase reads the likes once`() = runBlocking {
+    fun `switching the hearts to NetEase reads the likes once`() = runTest {
+        heartSource.value = FavoriteHeartSource.LOCAL
         remote += 5L
-        var reads = 0
-        readRemote = { reads++; remote.toSet() }
-        val sync = sync(FavoriteTarget.LOCAL)
+        val sync = following(FavoriteTarget.LOCAL)
+        assertEquals(0, likesRead)
 
-        sync.loadForHearts()
-        sync.loadForHearts()
+        heartSource.value = FavoriteHeartSource.NETEASE
+        assertEquals(setOf(5L), sync.favorites.filterNotNull().first().ids)
 
-        assertEquals(1, reads)
-        assertEquals(setOf(5L), sync.favorites.first()?.ids)
+        // 已经读过，中间也没有跳过同步，来回切换不用再读
+        for (source in listOf(FavoriteHeartSource.BOTH, FavoriteHeartSource.LOCAL, FavoriteHeartSource.NETEASE)) {
+            heartSource.value = source
+            runCurrent()
+        }
+        // 多读的那次会排在这次前面
+        sync.refresh()
+        assertEquals(2, likesRead)
     }
 
     @Test
@@ -999,6 +1060,12 @@ class NeteaseFavoriteSyncTest {
         }
     }
 
+    /** 像应用里那样一直看着红心的设置 */
+    private fun TestScope.following(target: FavoriteTarget): NeteaseFavoriteSync = sync(target).also {
+        backgroundScope.launch { it.readWhenHeartsNeedIt() }
+        runCurrent()
+    }
+
     private fun sync(target: FavoriteTarget = FavoriteTarget.BOTH): NeteaseFavoriteSync {
         val client = client()
         val settings = settings(target)
@@ -1020,8 +1087,8 @@ class NeteaseFavoriteSyncTest {
         mock(NeteaseClient.FavoriteSession::class.java) { call ->
             when (call.method.name) {
                 "isCurrent" -> owner == account
-                "accountId" -> owner
-                "likedIds" -> readRemote()
+                "accountId" -> readAccount(owner)
+                "likedIds" -> { likesRead++; readRemote() }
                 "setLiked" -> {
                     val id = call.getArgument<Long>(0)
                     unlikeRequests += id
@@ -1048,7 +1115,8 @@ class NeteaseFavoriteSyncTest {
         mock(SettingsRepository::class.java) { call ->
             when (call.method.name) {
                 "getFavoriteTargetFlow" -> stored
-                "getFavoriteHeartSourceFlow" -> flowOf(heartSource)
+                "getFavoriteHeartSourceFlow" -> heartSource
+                "getFavoriteHeartEnabledFlow" -> heartsOn
                 "setFavoriteTarget" -> {
                     stored.value = call.getArgument(0)
                     Unit

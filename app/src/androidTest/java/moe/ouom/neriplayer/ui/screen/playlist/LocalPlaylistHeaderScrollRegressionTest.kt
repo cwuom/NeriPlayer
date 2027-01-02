@@ -4,7 +4,9 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.os.SystemClock
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.Image
@@ -48,12 +50,14 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Velocity
@@ -236,6 +240,65 @@ class LocalPlaylistHeaderScrollRegressionTest {
     @Test
     fun cleanSearchKeepsFocusAndKeyboardWhileFilteringAndClearsThemOnClose() {
         verifySearchFocusAndKeyboard(UiStyle.Clean)
+    }
+
+    @Test
+    fun scrollingDoesNotReopenTheKeyboardOrBringAnEmptySearchBack() {
+        configureAutoShowKeyboard(true)
+        createAndShowPlaylist(UiStyle.Clean, hostedScene = false)
+        searchToggle().performClick()
+        composeRule.waitUntil(KeyboardTimeoutMs) { imeVisible() == true }
+        composeRule.onNode(searchFieldMatcher()).performTextInput("song")
+        playlistList().performScrollToIndex(SongCount / 2)
+        composeRule.waitForIdle()
+        composeRule.onNode(searchFieldMatcher()).assertIsFocused()
+        assertEquals("scrolling closed the keyboard while typing", true, imeVisible())
+        for (index in listOf(3, 2, 1, 0, 1, 2, 3, SongCount / 2)) keepTypingWhileScrollingTo(index)
+        hideIme()
+        scrollSongsAndWatch(0, expectedFields = 1)
+
+        scrollSongsAndWatch(SongCount / 2, expectedFields = 1)
+        scrollSongsAndWatch(0, expectedFields = 1)
+
+        composeRule.onNode(searchFieldMatcher()).performTextClearance()
+        hideIme()
+        scrollSongsAndWatch(SongCount / 2, expectedFields = 0)
+        scrollSongsAndWatch(0, expectedFields = 0)
+    }
+
+    /** 焦点一断，系统过一小会儿才收起键盘，所以停下来多看几眼 */
+    private fun keepTypingWhileScrollingTo(index: Int) {
+        playlistList().performScrollToIndex(index)
+        val end = SystemClock.uptimeMillis() + FocusWatchMs
+        while (SystemClock.uptimeMillis() < end) {
+            composeRule.waitForIdle()
+            assertEquals(
+                "focused search boxes at $index", 1,
+                composeRule.onAllNodes(hasSetTextAction().and(isFocused())).fetchSemanticsNodes().size
+            )
+            assertEquals("scrolling to $index closed the keyboard while typing", true, imeVisible())
+        }
+    }
+
+    /** 点开的键盘收起后，滑动列表期间一帧都不许再出现 */
+    private fun scrollSongsAndWatch(index: Int, expectedFields: Int) {
+        playlistList().performScrollToIndex(index)
+        val end = SystemClock.uptimeMillis() + KeyboardWatchMs
+        while (SystemClock.uptimeMillis() < end) {
+            composeRule.waitForIdle()
+            assertEquals("scrolling to $index opened the keyboard", false, imeVisible())
+            assertEquals("visible search boxes at $index", expectedFields, searchFields().fetchSemanticsNodes().size)
+        }
+    }
+
+    private fun hideIme() {
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val view = requireNotNull(hostView)
+            requireNotNull(view.context.getSystemService(InputMethodManager::class.java))
+                .hideSoftInputFromWindow(view.windowToken, 0)
+        }
+        composeRule.waitUntil(KeyboardTimeoutMs) { imeVisible() == false }
     }
 
     private fun verifySearchTransitionContinuity(style: UiStyle) {
@@ -1195,6 +1258,11 @@ class LocalPlaylistHeaderScrollRegressionTest {
         const val LazyItemSemanticsStep = 500f
         const val PixelToleranceDp = 2f
         const val UiTimeoutMs = 5_000L
+
+        /** CI 的模拟器一帧能画一秒多，键盘从请求到出现要好几秒 */
+        const val KeyboardTimeoutMs = 20_000L
+        const val KeyboardWatchMs = 1_200L
+        const val FocusWatchMs = 500L
         const val RepositoryTimeoutMs = 10_000L
     }
 }
