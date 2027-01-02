@@ -96,6 +96,9 @@ internal object FindingEar {
     private const val SLIP = 16
     private const val CLEARLY = 1.5
 
+    /** 再听不清也当作有这么多是耳机的，免得一瞬间听不到时响度一下掉到底 */
+    private const val LEAST_SHARE = 0.05
+
     private val bands: List<IntRange> = listOf(1_000, 1_400, 2_000, 2_800, 4_000, 5_600, 8_000).map(FindingSound::binAt).zipWithNext { from, until -> from until until }
     private val whole = bands.first().first..bands.last().last
 
@@ -111,7 +114,7 @@ internal object FindingEar {
             if (all == 0.0) 0.0 else (band.middle { same(now, before, it, slip) } / all).coerceIn(0.0, 1.0)
         }
         // 多响只看最近的一遍，滑得快时才不会慢半拍
-        val levels = bands.mapIndexed { at, band -> decibels(band.middle(now::power) * shares[at]) }
+        val levels = bands.mapIndexed { at, band -> decibels(band.middle(now::power) * maxOf(shares[at], LEAST_SHARE)) }
         val level = levels.average()
         return Nearness(level, DoubleArray(levels.size) { levels[it] - level }, shares.average())
     }

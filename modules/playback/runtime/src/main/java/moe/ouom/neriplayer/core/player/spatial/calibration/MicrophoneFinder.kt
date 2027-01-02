@@ -22,6 +22,9 @@ internal class MicrophoneTrail {
     private var lowest = Double.MAX_VALUE
     private var latest = 0.0
 
+    /** 已经连着几次听起来是离开了 */
+    private var away = 0
+
     /** 离最响的地方有多近，正在那里是 1 */
     val near: Float
         get() {
@@ -51,6 +54,7 @@ internal class MicrophoneTrail {
         visits.clear()
         visit = null
         held.clear()
+        away = 0
         lowest = Double.MAX_VALUE
         latest = 0.0
     }
@@ -77,13 +81,16 @@ internal class MicrophoneTrail {
         return hint()
     }
 
+    /** 一瞬间变小不算，连着几次都小才是真的离开了 */
     private fun leave() {
+        held.clear()
+        if (++away < LEFT) return
         visit?.let(visits::add)
         visit = null
-        held.clear()
     }
 
     private fun stay(now: Nearness, most: Double) {
+        away = 0
         if (visit.let { it == null || now.level > it.level }) visit = now
         // 正好在界线上时，提示不能来回跳
         if (now.level < most - if (held.isEmpty()) CLOSE else CLOSE + STEADY) return held.clear()
@@ -108,6 +115,9 @@ internal class MicrophoneTrail {
     private companion object {
         /** 比最响时小这么多分贝，就是离开了；一厘米左右 */
         const val AWAY = 12.0
+
+        /** 连着这么多次，约八分之一秒 */
+        const val LEFT = 3
 
         /** 比最响时小不到这么多，才值得停下来 */
         const val CLOSE = 6.0
