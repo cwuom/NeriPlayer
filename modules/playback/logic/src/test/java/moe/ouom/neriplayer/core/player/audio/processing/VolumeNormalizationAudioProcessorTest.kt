@@ -10,6 +10,7 @@ import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -86,6 +87,26 @@ class VolumeNormalizationAudioProcessorTest {
         spatial = false
         usual.open()
         assertEquals(settled, usual.level(), 0.01f)
+    }
+
+    /** 还没听到声音、只有静音、格式没定好时，都没有东西可以交给下一个 */
+    @Test
+    fun `only a real measurement is handed over`() {
+        fun known(level: Int, rate: Int, channels: Int): LoudnessMeasurement? {
+            val normalizer = Pcm16VolumeNormalizer()
+            val samples = pcm16Buffer(*IntArray(9_600) { level })
+            normalizer.process(samples, ByteBuffer.allocate(samples.remaining()).order(ByteOrder.LITTLE_ENDIAN), 48_000, 2)
+            return normalizer.knownLoudness(rate, channels)
+        }
+        assertNull(Pcm16VolumeNormalizer().knownLoudness(48_000, 2))
+        assertNull(known(level = 0, rate = 48_000, channels = 2))
+        assertNull(known(level = 8_192, rate = 0, channels = 2))
+        assertNull(known(level = 8_192, rate = 48_000, channels = 0))
+
+        val heard = requireNotNull(known(level = 8_192, rate = 48_000, channels = 2))
+        assertEquals(0.25f, heard.rms, 1e-4f)
+        assertEquals(0.25f, heard.peak, 1e-4f)
+        assertEquals(0.1f, heard.durationSeconds, 1e-6f)
     }
 
     /** 换了歌就不能再用上一首的 */
