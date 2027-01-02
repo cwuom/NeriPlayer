@@ -3,11 +3,13 @@
 package moe.ouom.neriplayer.core.player.playback
 
 import android.app.Application
+import android.media.AudioManager
 import android.os.SystemClock
 import kotlinx.coroutines.isActive
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.STATE_PERSIST_INTERVAL_MS
+import moe.ouom.neriplayer.core.player.audio.output.mediaOutputForLog
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.core.player.debug.playbackStateName
 import moe.ouom.neriplayer.core.player.host.PlayerFeedback
@@ -190,7 +192,8 @@ internal class PlaybackProgressUpdates(
         if (!playbackStartupWatchdog.isPlaybackActuallyAdvancing(actualMs)) return
         NPLogger.i(
             "NERI-PlayerManager",
-            "playback position started advancing: token=$playbackRequestToken, song=${currentSongNameForProgressLog()}, positionMs=$actualMs"
+            "playback position started advancing: token=$playbackRequestToken, song=${currentSongNameForProgressLog()}, positionMs=$actualMs, " +
+                mediaOutput()
         )
         playbackAttempt.markProgressAdvanceReported()
         playbackStartupWatchdog.resetRecoveryAttempts()
@@ -201,6 +204,11 @@ internal class PlaybackProgressUpdates(
         PlaybackTransitionWakeLock.release(playbackRequestToken, "position_advanced")
         playbackStatsOwner.onPlayingChanged(true, "progress_position_advanced", writesEnabled = initialized)
     }
+
+    private fun mediaOutput(): String = mediaOutputForLog(
+        { application.getSystemService(AudioManager::class.java) },
+        runtimeSession.audioOutputRouteMonitor?.mediaRoute()?.devices
+    )
 
     private fun reportRuntimeProgressIfAdvanced(actualMs: Long) {
         if (!playbackAttempt.progressAdvanceReported) return

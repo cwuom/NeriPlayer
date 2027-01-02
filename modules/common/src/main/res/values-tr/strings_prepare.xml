@@ -23,4 +23,11 @@
     <string name="settings_auto_prepare_nothing">Önce kelime kelime sözleri, nakaratı veya ruh halini aç</string>
     <string name="settings_auto_prepare_count">Otomatik hazırlanan: %1$d</string>
     <string name="settings_card_ai_prepare_desc">Sözleri ve ruh halini önceden hesaplar, çalarken hazır olur</string>
+    <string name="settings_spatial_audio">Uzamsal ses (deneysel)</string>
+    <string name="settings_spatial_audio_desc">Kulaklıkla sesi önde tutar, geri kalanını çevrene yayar. Yalnızca hazırlanan şarkılarda çalışır, diğerleri her zamanki gibi çalar. Herkes daha iyi bulmuyor, ikisini de dinleyip karşılaştır.</string>
+    <string name="settings_spatial_audio_unavailable">Şu anda kullanılamıyor. Uzamsal sesi destekleyen bir kulaklık bağla ve sistem ayarlarından aç.</string>
+    <string name="settings_spatial_audio_remixed">Mono, kanal değiştirme veya vokal kaldırma açık olduğu için ses şu anda etrafa yayılmıyor.</string>
+    <string name="song_prepare_spatial_desc">Vokalin ve çalgıların yerini hesaplar. En uzun süren adım budur.</string>
+    <string name="song_prepare_spatial_model">Önce ayarlardaki Vokal ayırma bölümünden bir model indir.</string>
+    <string name="song_prepare_spatial_off">Uzamsal ses ayarlarda kapalı. Sonucu duymak için aç.</string>
 </resources>

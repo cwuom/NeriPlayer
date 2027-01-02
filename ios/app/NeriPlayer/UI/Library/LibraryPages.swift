@@ -121,14 +121,10 @@ struct LocalSongsPage: View {
         .sheet(isPresented: $isSorting) { SortSheet(playlistId: LocalPlaylist.filesId, canOrganize: false, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false)) }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("导入", systemImage: "plus") { isImporting = true } } }
         .refreshable { _ = try? await app.local.scan() }
-        .fileImporter(isPresented: $isImporting, allowedContentTypes: LocalLibrary.importTypes, allowsMultipleSelection: true) { result in
-            switch result {
-            case .success(let urls):
-                app.perform {
-                    let count = try await app.local.importFiles(urls).added
-                    app.show("导入了 \(count) 首")
-                }
-            case .failure(let error): app.report(error)
+        .filesPicker(isPresented: $isImporting, types: LocalLibrary.importTypes) { urls in
+            app.perform {
+                let count = try await app.local.importFiles(urls, arePicked: true).added
+                app.show("导入了 \(count) 首")
             }
         }
         .alert(asking.count > 1 ? "怎么处理这 \(asking.count) 首？" : "怎么处理《\(asking.first?.title ?? "")》？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { removal in

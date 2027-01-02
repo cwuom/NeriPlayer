@@ -36,17 +36,22 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.prepare.PrepareAdmission
 import moe.ouom.neriplayer.core.player.prepare.PrepareHold
 import moe.ouom.neriplayer.core.player.prepare.PrepareItem
 import moe.ouom.neriplayer.core.player.prepare.PrepareProgress
 import moe.ouom.neriplayer.core.player.prepare.SongPreparation
 import moe.ouom.neriplayer.core.player.prepare.SongPreparationController
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentStatusContent
 import moe.ouom.neriplayer.ui.component.lyrics.installStatus
@@ -60,6 +65,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationSheetHeader
 import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationStatPill
 import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationSwitchRow
 import moe.ouom.neriplayer.ui.screen.playlist.curation.localCurationMaxHeight
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
@@ -83,10 +89,26 @@ internal fun SongPrepareSheet(songs: List<SongItem>, onStarted: () -> Unit, onDi
             songs = songs.size,
             progress = progress,
             setup = setup,
+            spatial = rememberSpatialPrepareSetup(),
             actions = remember(controller, songs) { controller.actions(songs, onStarted) },
             onModelAction = rememberWordAlignmentActions(alignment, enableOnImport = false) {}
         )
     }
+}
+
+/** 算空间摆法要先分离人声，所以要有装好的分离模型 */
+@Immutable
+internal data class SpatialPrepareSetup(val enabled: Boolean, val modelReady: Boolean)
+
+/** 手机没有系统空间音频时为空，不显示这一项 */
+@Composable
+private fun rememberSpatialPrepareSetup(): SpatialPrepareSetup? {
+    if (!remember { SpatialAudio.supported() }) return null
+    val setting = AutoSettingsSchema.playback.spatialAudioEnabled
+    val repository = rememberAutoSettingSpecRepository()
+    val enabled by remember(repository) { repository.flow(setting) }.collectAsStateWithLifecycle(setting.defaultValue)
+    val vocals by remember { Karaoke.controllerOrNull()?.state ?: flowOf(KaraokeUiState()) }.collectAsStateWithLifecycle(KaraokeUiState())
+    return SpatialPrepareSetup(enabled, vocals.ready)
 }
 
 @Immutable
@@ -112,6 +134,7 @@ internal fun SongPrepareContent(
     songs: Int,
     progress: PrepareProgress,
     setup: LyricAlignSetup,
+    spatial: SpatialPrepareSetup?,
     actions: SongPrepareActions,
     onModelAction: (WordAlignmentAction) -> Unit
 ) {
@@ -120,9 +143,13 @@ internal fun SongPrepareContent(
     var admission by remember(songs) { mutableStateOf<PrepareAdmission?>(null) }
     var lyrics by rememberSaveable { mutableStateOf(true) }
     var mood by rememberSaveable { mutableStateOf(true) }
+    // 没碰过时跟着设置走：没开的话，算了也听不到
+    var surround by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val placed = spatial != null && spatial.modelReady && (surround ?: spatial.enabled)
     val chosen = buildSet {
         if (lyrics && setup.installed) add(PrepareItem.LYRICS)
         if (mood) add(PrepareItem.MOOD)
+        if (placed) add(PrepareItem.SPATIAL)
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(
@@ -143,6 +170,7 @@ internal fun SongPrepareContent(
                         checked = mood,
                         onCheckedChange = { mood = it }
                     )
+                    spatial?.let { state -> SpatialRow(state, placed) { surround = it } }
                 }
             }
             Note(stringResource(CoreCommonR.string.song_prepare_intro))
@@ -196,6 +224,23 @@ private fun LyricsRow(setup: LyricAlignSetup, checked: Boolean, onModelAction: (
     AnimatedVisibility(visible = checked && setup.installed && !setup.enabled) {
         Note(stringResource(CoreCommonR.string.song_prepare_alignment_off), Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
     }
+}
+
+@Composable
+private fun SpatialRow(setup: SpatialPrepareSetup, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    CurationSwitchRow(
+        title = stringResource(CoreCommonR.string.settings_spatial_audio),
+        description = stringResource(CoreCommonR.string.song_prepare_spatial_desc),
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = setup.modelReady
+    )
+    val note = when {
+        !setup.modelReady -> CoreCommonR.string.song_prepare_spatial_model
+        checked && !setup.enabled -> CoreCommonR.string.song_prepare_spatial_off
+        else -> return
+    }
+    Note(stringResource(note), Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
 }
 
 @Composable

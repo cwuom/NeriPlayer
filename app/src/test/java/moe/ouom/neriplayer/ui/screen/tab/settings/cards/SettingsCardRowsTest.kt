@@ -145,7 +145,7 @@ class SettingsCardRowsTest {
             // Need a background picture first.
             "background_image_blur", "background_image_alpha",
             // Only on the devices that have the feature.
-            "status_bar_lyrics_enabled", "hide_tablet_navigation_bar",
+            "status_bar_lyrics_enabled", "hide_tablet_navigation_bar", "spatial_audio_enabled",
             // Drawn by their own rows under another title.
             "usb_exclusive_playback", "floating_lyrics_enabled"
         )

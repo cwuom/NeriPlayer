@@ -104,7 +104,9 @@ internal class ModDeedsTest : ModPlayerCase() {
         assertEquals(listOf("from a 0-0", "from a 0-1", "from a 0-2"), core.player.current.queue.songs.map { it.title }.take(3))
         withContext(main) { core.player.jumpTo(core.player.current.queue.songs.lastIndex) }
         until("more songs arrive") { core.player.current.queue.songs.size > 3 }
-        assertTrue("recent" !in asked("radio").first() && asked("radio").last().endsWith("recent 3"), asked("radio").toString())
+        // 开播就会补一批；补得快时，跳到最后一首又会再要一批，所以只看第二次
+        val (opening, refill) = asked("radio")
+        assertTrue("recent" !in opening && refill.endsWith("recent 3"), asked("radio").toString())
         play("甲")
         until("it stops by itself") { state == ModRadioState() }
         assertEquals(1, core.player.current.queue.songs.size)

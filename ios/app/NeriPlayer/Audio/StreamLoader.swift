@@ -81,8 +81,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         /// 服务器一边转码一边发，多长要等收完才知道
         var isLengthUnknown = false
         var waiting: [Job] = []
-        /// 分享给房间的，只等文件头
-        var openings: [CheckedContinuation<Void, any Error>] = []
+        /// 分享给房间的和预处理的，只等文件头
+        var openings: [UUID: CheckedContinuation<Void, any Error>] = [:]
+        /// 还没排上就说不等了的
+        var abandoned: Set<UUID> = []
     }
 
     init(source: StreamSource, cache: StreamCache, network: StreamNetwork) {
@@ -149,6 +151,16 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             if entry.info.ranges.covers(offset..<end), let data = bytes(entry, at: offset, count: Int(end - offset)) { return .ready(data) }
             let from = entry.info.ranges.contiguousEnd(from: offset)
             return missing(entry, from: from, to: min(length, max(end, from + 2 << 20)), asks: asks)
+        }
+    }
+
+    /// 没有人在放时也从头往后一直要，返回从头起连着下好了多少字节
+    func keepFilling() -> Int64 {
+        cache.queue.sync {
+            guard let entry else { return 0 }
+            let from = entry.info.ranges.contiguousEnd(from: 0)
+            if entry.info.isHeadReady, let length = entry.info.contentLength, from < length { ask(entry, from: from, to: min(length, from + 2 << 20)) }
+            return from
         }
     }
 
@@ -349,19 +361,37 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
     // MARK: 分享给房间
 
-    /// 等文件头到齐，返回缓存文件在哪、总长和开头的一小段
+    /// 等文件头到齐，返回缓存文件在哪、总长和开头的一小段。
+    ///
+    /// 有的服务器一边转码一边发，要整首发完才知道多长，所以取消时马上断开，不等它
     func open() async throws -> (file: URL, start: Data, length: Int64) {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            cache.queue.async { [self] in
-                guard !openEntry().info.isHeadReady else { return continuation.resume() }
-                head.openings.append(continuation)
-                if head.task == nil { startHead() }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                cache.queue.async { [self] in
+                    guard head.abandoned.remove(id) == nil else { return continuation.resume(throwing: CancellationError()) }
+                    guard !openEntry().info.isHeadReady else { return continuation.resume() }
+                    head.openings[id] = continuation
+                    if head.task == nil { startHead() }
+                }
             }
+        } onCancel: {
+            cache.queue.async { [self] in abandon(id) }
         }
         return try cache.queue.sync {
             guard let entry, let length = entry.info.contentLength, let start = bytes(entry, at: 0, count: Int(min(64, length))) else { throw StreamError.replaced }
             return (entry.fileURL, start, length)
         }
+    }
+
+    private func abandon(_ id: UUID) {
+        guard let opening = head.openings.removeValue(forKey: id) else {
+            head.abandoned.insert(id)
+            return
+        }
+        opening.resume(throwing: CancellationError())
+        // 播放器也在用的照常下
+        if head.openings.isEmpty, jobs.isEmpty { stopHead() }
     }
 
     /// 从 `offset` 起连着有多少字节，缺的顺手去要；内容换过或者要不到时为 -1。会从别的线程来问
@@ -749,8 +779,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         waiting.forEach(advance)
         guard !head.openings.isEmpty else { return }
         guard openEntry().info.isHeadReady else { return head.task == nil ? startHead() : () }
-        head.openings.forEach { $0.resume() }
-        head.openings = []
+        head.openings.values.forEach { $0.resume() }
+        head.openings = [:]
     }
 
     private func failWaiting(_ error: any Error) {
@@ -758,8 +788,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let waiting = head.waiting
         head.waiting = []
         waiting.forEach { finish($0, error: error) }
-        head.openings.forEach { $0.resume(throwing: error) }
-        head.openings = []
+        head.openings.values.forEach { $0.resume(throwing: error) }
+        head.openings = [:]
     }
 
     private final class HeadTransfer: StreamTransferHandler {
@@ -1077,10 +1107,18 @@ nonisolated protocol StreamTransferHandler: AnyObject {
 nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let queue: DispatchQueue
     private let isLocal: Bool
+    private let isWifiOnly: Bool
     private var handlers: [ObjectIdentifier: any StreamTransferHandler] = [:]
     private var session: SyncRoutedSession!
 
     private func makeSession() -> URLSession {
+        let callbacks = OperationQueue()
+        callbacks.underlyingQueue = queue
+        callbacks.maxConcurrentOperationCount = 1
+        return URLSession(configuration: makeConfiguration(), delegate: self, delegateQueue: callbacks)
+    }
+
+    func makeConfiguration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         NetworkRoute.prepare(configuration)
         configuration.urlCache = nil
@@ -1090,16 +1128,16 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
         // 连不上时要尽快知道，由上面的重试决定等多久；交给系统等的话会无限转圈
         configuration.waitsForConnectivity = false
         configuration.networkServiceType = .avStreaming
+        // 半路断开 Wi-Fi 时由系统拦住，自己看网络总会晚一步
+        configuration.allowsCellularAccess = !isWifiOnly
+        configuration.allowsExpensiveNetworkAccess = !isWifiOnly
         if isLocal { configuration.connectionProxyDictionary = [:] } else { ModMediaProtocol.prepare(configuration) }
-        let callbacks = OperationQueue()
-        callbacks.underlyingQueue = queue
-        callbacks.maxConcurrentOperationCount = 1
-        return URLSession(configuration: configuration, delegate: self, delegateQueue: callbacks)
+        return configuration
     }
 
-    /// `isLocal` 为真时只在局域网里直连，不走代理，也不算流量
-    init(queue: DispatchQueue, isLocal: Bool = false) {
-        (self.queue, self.isLocal) = (queue, isLocal)
+    /// `isLocal` 为真时只在局域网里直连，不走代理，也不算流量。`isWifiOnly` 为真时不用移动网络和个人热点
+    init(queue: DispatchQueue, isLocal: Bool = false, isWifiOnly: Bool = false) {
+        (self.queue, self.isLocal, self.isWifiOnly) = (queue, isLocal, isWifiOnly)
         super.init()
         session = NetworkRoutes.shared.session { [unowned self] in makeSession() }
     }

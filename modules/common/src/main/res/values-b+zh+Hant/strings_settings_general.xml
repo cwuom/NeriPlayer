@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Native 引擎不可用</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">目前版本將保留原有系統播放路徑</string>
     <string name="settings_allow_mixed_playback">允許與其他應用程式同時播放</string>
-    <string name="settings_allow_mixed_playback_desc">不佔用音訊焦點，允許與其他應用程式同時播放</string>
+    <string name="settings_allow_mixed_playback_desc">其他應用程式出聲時，音樂不會暫停</string>
     <string name="settings_preempt_audio_focus">預先取得音訊焦點</string>
     <string name="settings_preempt_audio_focus_desc">開啟主畫面時，若沒有其他音訊在播放，就先取得焦點，讓耳機線控更容易喚起本應用程式</string>
     <string name="settings_lyrics_cover_lyric_font_size">封面頁歌詞字型</string>

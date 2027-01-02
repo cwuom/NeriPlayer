@@ -23,6 +23,8 @@ final class SoundModel {
     private let bridge: PlaybackBridge
     private(set) var output = SoundOutput()
     private(set) var status = Status.off
+    /// 单声道、左右互换或消除人声正在起作用，空间音频这时铺不开
+    private(set) var remixesChannels = false
 
     @ObservationIgnored
     private(set) lazy var presets: [Preset] = core.sound.presets.compactMap { preset in
@@ -94,10 +96,16 @@ final class SoundModel {
 
     private func apply() {
         let sound = store.sound, effects = sound.effects
-        let plan = core.sound.plan(settings: effects.json, route: output.route.rawValue, device: output.name)
+        let plan = core.sound.plan(settings: effects.json, route: output.route.rawValue, device: output.name, besideSpatialAudio: false)
+        let spread = core.sound.plan(settings: effects.json, route: output.route.rawValue, device: output.name, besideSpatialAudio: true)
         var values = SoundTarget.Values()
-        for index in 0..<min(values.params.count, Int(plan.params.size)) { values.params[index] = plan.params.get(index: Int32(index)) }
-        values.usesEffects = plan.isActive
+        for index in 0..<min(values.params.count, Int(plan.params.size)) {
+            values.params[index] = plan.params.get(index: Int32(index))
+            values.spreadParams[index] = spread.params.get(index: Int32(index))
+        }
+        (values.usesEffects, values.usesEffectsWhenSpread) = (plan.isActive, spread.isActive)
+        values.remixesChannels = plan.remixesChannels
+        remixesChannels = plan.remixesChannels
         values.levels = sound.levels
         values.maxGain = LevelTuning.gain(sound.tuning.maxBoost)
         values.sourceGains = sound.tuning.offsets.map(LevelTuning.gain)

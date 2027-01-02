@@ -35,7 +35,9 @@ internal fun loudnessGain(stereo: FloatArray, validFrames: Int): Float {
 internal class ExecuTorchVocalSeparator private constructor(
     private val module: Module,
     private val codec: SpectrumCodec,
-    private val input: Tensor
+    private val input: Tensor,
+    override val threads: Int,
+    private val onDestroyed: () -> Unit
 ) : VocalSeparator {
     private var fallback: FloatBuffer? = null
 
@@ -57,7 +59,7 @@ internal class ExecuTorchVocalSeparator private constructor(
             codec.close()
         } finally {
             module.destroy()
-            InferenceThreadPoolGate.shared.releaseForPlayback()
+            onDestroyed()
         }
     }
 
@@ -71,9 +73,13 @@ internal class ExecuTorchVocalSeparator private constructor(
 
     companion object {
         fun load(model: KaraokeModelSpec, threads: Int): ExecuTorchVocalSeparator? =
-            InferenceThreadPoolGate.shared.loadForPlayback(threads) { loadModule(model, threads) }
+            InferenceThreadPoolGate.shared.run { loadForPlayback(threads) { loadModule(model, threads, ::releaseForPlayback) } }
 
-        private fun loadModule(model: KaraokeModelSpec, threads: Int): ExecuTorchVocalSeparator? {
+        /** 给没在播放的歌用：线程数要跟着已经载入的模型，不一定是 [preferredThreads] */
+        fun loadForBackground(model: KaraokeModelSpec, preferredThreads: Int): ExecuTorchVocalSeparator? =
+            InferenceThreadPoolGate.shared.run { loadForBackground(preferredThreads) { loadModule(model, it, ::releaseForBackground) } }
+
+        private fun loadModule(model: KaraokeModelSpec, threads: Int, onDestroyed: () -> Unit): ExecuTorchVocalSeparator? {
             val layout = model.layout
             val module = Module.load(model.file.absolutePath, Module.LOAD_MODE_MMAP, threads)
             var ready = false
@@ -81,7 +87,7 @@ internal class ExecuTorchVocalSeparator private constructor(
                 module.loadMethod(FORWARD_METHOD)
                 val codec = SpectrumCodec(layout)
                 val shape = longArrayOf(1L, SPECTRUM_PLANES.toLong(), layout.bins.toLong(), layout.frames.toLong())
-                val separator = ExecuTorchVocalSeparator(module, codec, Tensor.fromBlob(codec.spectrum, shape))
+                val separator = ExecuTorchVocalSeparator(module, codec, Tensor.fromBlob(codec.spectrum, shape), threads, onDestroyed)
                 ready = separator.useLayout(layout)
                 return if (ready) separator else null
             } finally {

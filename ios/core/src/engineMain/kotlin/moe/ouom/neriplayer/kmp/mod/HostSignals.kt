@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.mod.audio.stream.levelOf
 import moe.ouom.neriplayer.mod.hook.ModSignal
 import moe.ouom.neriplayer.mod.hook.ModTimer
 import moe.ouom.neriplayer.mod.hook.report
+import moe.ouom.neriplayer.mod.hook.reportStart
 import moe.ouom.neriplayer.mod.manifest.ModHook
 
 internal val FailedPlay.reason: ModFailure
@@ -49,6 +50,7 @@ internal class HostSignals(
     private val facts: ModDeviceFacts, private val limitOf: (Song, ResolvedStream?) -> PlaybackLimit?
 ) {
     suspend fun follow(): Unit = coroutineScope {
+        launch { manager.reportStart(::awaitInUse) }
         launch { manager.whileWanted(ModHook.PlayerError) { player.failures.collect { manager.report(ModSignal.Failed(songs.item(it.song), it.reason, limitOf(it.song, null))) } } }
         launch { manager.whileWanted(ModHook.PlayerSeeked) { player.userSeeks.collect { manager.report(ModSignal.Seeked(songs.item(it.song), it.positionMs)) } } }
         val states = mapOf(

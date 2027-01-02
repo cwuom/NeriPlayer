@@ -23,4 +23,11 @@
     <string name="settings_auto_prepare_nothing">Turn on word-by-word lyrics or song analysis first</string>
     <string name="settings_auto_prepare_count">Songs prepared: %1$d</string>
     <string name="settings_card_ai_prepare_desc">Done ahead, no waiting when you play</string>
+    <string name="settings_spatial_audio">Spatial audio (experimental)</string>
+    <string name="settings_spatial_audio_desc">Vocals in front, instruments around you. Prepared songs only.</string>
+    <string name="settings_spatial_audio_unavailable">Connect supported headphones and turn on spatial audio in system settings</string>
+    <string name="settings_spatial_audio_remixed">Paused. Turn off mono, channel swap and vocal removal to use it.</string>
+    <string name="song_prepare_spatial_desc">Works out where sounds go. Takes the longest.</string>
+    <string name="song_prepare_spatial_model">Needs a vocal separation model first</string>
+    <string name="song_prepare_spatial_off">Takes effect once spatial audio is on</string>
 </resources>

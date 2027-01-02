@@ -16,6 +16,8 @@ public:
     /// 直接落到目标值
     void settle() { gain_ = limiterGain_ = targetGain(); }
     NeriLoudness measured() const;
+    /// 上一次 process 给每一帧乘了多少
+    const float *gains() const { return envelope_.data(); }
 
 private:
     float targetGain() const;

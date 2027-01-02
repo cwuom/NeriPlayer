@@ -2,9 +2,15 @@ package moe.ouom.neriplayer.kmp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsProfile
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettingsCodec
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSound
+import moe.ouom.neriplayer.data.model.playback.effects.NeriDspParams
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.bilibili.BiliMatcher
 import moe.ouom.neriplayer.kmp.bilibili.SponsorBlock
@@ -14,6 +20,7 @@ import moe.ouom.neriplayer.kmp.net.HttpResponse
 import moe.ouom.neriplayer.kmp.net.HttpTransport
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.sound.SoundStudio
+import moe.ouom.neriplayer.kmp.sound.TextCache
 
 class PlaybackExtrasTest {
     @Test
@@ -99,6 +106,42 @@ class PlaybackExtrasTest {
         assertEquals(listOf("AirPods Pro", "Out (v2)"), found.map { it.name })
         assertEquals("Rtings/in-ear/AirPods%20Pro/AirPods%20Pro%20ParametricEQ.txt", found[0].path)
         assertEquals("oratory1990", found[1].source)
+    }
+
+    /** 铺开的歌不再叠加宽度和混响，均衡器照旧 */
+    @Test
+    fun widthAndReverbAreLeftToSpatialAudio() {
+        val studio = SoundStudio(FakeHttp { error("no network") }, NoCache)
+        fun plan(beside: Boolean) = studio.plan(settings(AudioEffectsSound(stereoWidth = 1.6f, reverb = 0.4f, bassDb = 5f)), "bluetooth", null, beside)
+        val alone = plan(false)
+        val beside = plan(true)
+        assertEquals(1.6f, alone.params[NeriDspParams.STEREO_WIDTH])
+        assertEquals(0.4f, alone.params[NeriDspParams.REVERB_AMOUNT])
+        assertEquals(1f, beside.params[NeriDspParams.STEREO_WIDTH])
+        assertEquals(0f, beside.params[NeriDspParams.REVERB_AMOUNT])
+        assertEquals(5f, beside.params[NeriDspParams.BASS_GAIN_DB])
+        assertTrue(alone.isActive && beside.isActive)
+    }
+
+    /** 左右重新混过的声音和摆法对不上，要告诉播放器；音效整个关着就不算 */
+    @Test
+    fun remixedSoundIsReportedOnlyWhileTheEffectsAreOn() {
+        val studio = SoundStudio(FakeHttp { error("no network") }, NoCache)
+        fun remixes(sound: AudioEffectsSound, enabled: Boolean = true) = studio.plan(settings(sound, enabled), "bluetooth", null, false).remixesChannels
+        assertTrue(remixes(AudioEffectsSound(mono = true)))
+        assertTrue(remixes(AudioEffectsSound(swapChannels = true)))
+        assertTrue(remixes(AudioEffectsSound(vocalRemoval = 0.5f)))
+        assertFalse(remixes(AudioEffectsSound(stereoWidth = 1.6f)))
+        assertFalse(remixes(AudioEffectsSound(mono = true, spaceEnabled = false)))
+        assertFalse(remixes(AudioEffectsSound(mono = true), enabled = false))
+    }
+
+    private fun settings(sound: AudioEffectsSound, enabled: Boolean = true) =
+        AudioEffectsSettingsCodec.encode(AudioEffectsSettings(main = AudioEffectsProfile(enabled = enabled, sound = sound)))
+
+    private object NoCache : TextCache {
+        override suspend fun load(name: String): String? = null
+        override suspend fun save(name: String, value: String?) = Unit
     }
 
     private companion object {

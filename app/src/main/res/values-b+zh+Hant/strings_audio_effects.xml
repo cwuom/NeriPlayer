@@ -236,6 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">啟用動態處理</string>
     <string name="audio_effects_section_switch_speed">啟用倍速與音調</string>
     <string name="audio_effects_section_switch_desc">關閉後這一分區按原聲處理，已有的調節會保留</string>
+    <string name="audio_effects_space_replaced">空間音訊播放時暫停使用</string>
     <string name="audio_effects_section_switch_dynamics_desc">關閉後壓縮和輸出增益按原聲處理，仍保留預設的防破音保護</string>
     <string name="audio_effects_section_switch_speed_desc">關閉後按正常速度播放，重新開啟會沿用先前的倍速和音調</string>
     <string name="audio_effects_status_limiter_idle">防破音保護待命中</string>

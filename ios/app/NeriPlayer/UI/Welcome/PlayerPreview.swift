@@ -223,8 +223,6 @@ struct PlayerStep: View {
                     settings.playback.findsBiliSource = $0
                     app.applyPlayback(reload: false)
                 })) { detail("放不了的歌自动换源", "原来的平台放不了时，改放本机或哔哩哔哩上的同一首，播放页会写明换了哪里。") }
-                Divider()
-                Toggle(isOn: $settings.download.autoFavorites) { detail("自动下载喜欢的音乐", "点了喜欢的歌，连着 Wi‑Fi 时自己存下来。") }
             }
         }
     }

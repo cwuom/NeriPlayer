@@ -7,6 +7,11 @@ nonisolated final class SoundTarget: @unchecked Sendable {
     struct Values {
         var params = [Float](repeating: 0, count: Int(NeriSoundParamCount))
         var usesEffects = false
+        /// 正由空间音频铺开的歌用这一份，宽度、环绕和混响不在里面
+        var spreadParams = [Float](repeating: 0, count: Int(NeriSoundParamCount))
+        var usesEffectsWhenSpread = false
+        /// 单声道、左右互换或消除人声：左右声道重新混过，铺不开
+        var remixesChannels = false
         var levels = false
         var balance: Float = 0
         var semitones: Float = 0
@@ -35,12 +40,12 @@ nonisolated final class SoundTarget: @unchecked Sendable {
         }
     }
 
-    /// 有新值就写进 `params` 和 `controls`，返回新的版本号
-    func read(after seen: Int, origin: SoundOrigin, params: UnsafeMutablePointer<Float>, controls: inout NeriSoundControls) -> Int {
+    /// 有新值就写进 `params` 和 `controls`，返回新的版本号。`isSpread` 是这首歌正由空间音频铺开
+    func read(after seen: Int, origin: SoundOrigin, isSpread: Bool, params: UnsafeMutablePointer<Float>, controls: inout NeriSoundControls) -> Int {
         state.withLockIfAvailableUnchecked { state in
             guard state.version != seen else { return seen }
-            for index in 0..<Int(NeriSoundParamCount) { params[index] = state.values.params[index] }
-            controls.usesEffects = state.values.usesEffects
+            for index in 0..<Int(NeriSoundParamCount) { params[index] = isSpread ? state.values.spreadParams[index] : state.values.params[index] }
+            controls.usesEffects = isSpread ? state.values.usesEffectsWhenSpread : state.values.usesEffects
             controls.levels = state.values.levels
             controls.balance = state.values.balance
             controls.semitones = state.values.semitones
@@ -66,6 +71,7 @@ nonisolated final class SoundProcessor {
     private let params: UnsafeMutablePointer<Float>
     private var controls: NeriSoundControls
     private var version = 0
+    private var wasSpread = false
     private var framesPerReport = 48_000
     private var framesSinceReport = 0
 
@@ -84,25 +90,35 @@ nonisolated final class SoundProcessor {
         params.deallocate()
     }
 
-    func prepare(sampleRate: Double, maxFrames: Int, prior: NeriLoudness) {
+    func prepare(sampleRate: Double, maxFrames: Int, prior: NeriLoudness, isSpread: Bool = false) {
         neri_sound_prepare(sound, sampleRate, Int32(maxFrames), prior)
         framesPerReport = Int(sampleRate)
         // 新歌从目标值直接开始，不用再渐变一遍
-        version = target.read(after: 0, origin: origin, params: params, controls: &controls)
+        wasSpread = isSpread
+        version = target.read(after: 0, origin: origin, isSpread: isSpread, params: params, controls: &controls)
         neri_sound_update(sound, controls, true)
         target.chains.join(neri_sound_chain(sound), sampleRate: sampleRate)
     }
 
     func reset() { neri_sound_reset(sound) }
 
-    /// `channels` 里每个指针是一个声道，`stride` 是同一声道相邻两个采样的间隔
-    func process(channels: UnsafePointer<UnsafeMutablePointer<Float>>, count: Int, stride: Int, frames: Int) {
-        let latest = target.read(after: version, origin: origin, params: params, controls: &controls)
+    /// `channels` 里每个指针是一个声道，`stride` 是同一声道相邻两个采样的间隔。有 `stage` 时铺到四周，只认双声道，`frame` 是歌里的第几帧
+    func process(channels: UnsafePointer<UnsafeMutablePointer<Float>>, count: Int, stride: Int, frames: Int, spreading stage: SpatialStage? = nil, at frame: Int64 = 0) {
+        let isSpread = stage?.isSpreading ?? false
+        if isSpread != wasSpread {
+            // 换成另一份参数，没拿到锁的话下次还会再来取
+            (wasSpread, version) = (isSpread, -1)
+        }
+        let latest = target.read(after: version, origin: origin, isSpread: isSpread, params: params, controls: &controls)
         if latest != version {
             version = latest
             neri_sound_update(sound, controls, false)
         }
-        neri_sound_process(sound, channels, Int32(count), Int32(stride), Int32(frames))
+        if let stage {
+            stage.play(in: sound, channels: channels, stride: stride, frames: frames, at: frame)
+        } else {
+            neri_sound_process(sound, channels, Int32(count), Int32(stride), Int32(frames))
+        }
         framesSinceReport += frames
         if framesSinceReport >= framesPerReport {
             framesSinceReport = 0
@@ -113,14 +129,15 @@ nonisolated final class SoundProcessor {
     var loudness: NeriLoudness { neri_sound_loudness(sound) }
 }
 
-/// 把 SoundProcessor 接到 AVPlayerItem 上。开了音效、分离人声、播放页背景要跟着音乐动，或者有模组要处理、要听声音的时候才装
+/// 把 SoundProcessor 接到 AVPlayerItem 上。开了音效、分离人声、空间音频、播放页背景要跟着音乐动，或者有模组要处理、要听声音的时候才装
 nonisolated enum SoundTap {
     /// 每个条目要有自己的滤波状态，所以每次都新建。`onFinish` 在这首歌用完时给出量到的响度，不一定在主线程
     static func makeMix(
         for track: AVAssetTrack, target: SoundTarget, origin: SoundOrigin, vocals: VocalFeed, pulse: SoundPulse, ear: SoundEar, shiftsPitch: Bool,
-        prior: NeriLoudness, onFinish: @escaping @Sendable (NeriLoudness) -> Void
+        prior: NeriLoudness, stage: SpatialStage? = nil, onFinish: @escaping @Sendable (NeriLoudness) -> Void
     ) -> AVAudioMix? {
-        let context = Context(processor: SoundProcessor(target: target, origin: origin, shiftsPitch: shiftsPitch), vocals: vocals, pulse: pulse, ear: ear, prior: prior, onFinish: onFinish)
+        let processor = SoundProcessor(target: target, origin: origin, shiftsPitch: shiftsPitch)
+        let context = Context(processor: processor, vocals: vocals, pulse: pulse, ear: ear, stage: stage, prior: prior, onFinish: onFinish)
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: Unmanaged.passRetained(context).toOpaque(),
@@ -163,6 +180,7 @@ nonisolated enum SoundTap {
         private let vocals: VocalFeed
         private let pulse: SoundPulse
         private let ear: SoundEar
+        private let stage: SpatialStage?
         private let prior: NeriLoudness
         private let onFinish: @Sendable (NeriLoudness) -> Void
         private let pointers = UnsafeMutablePointer<UnsafeMutablePointer<Float>>.allocate(capacity: 8)
@@ -171,13 +189,14 @@ nonisolated enum SoundTap {
         private var hasStarted = false
 
         init(
-            processor: SoundProcessor, vocals: VocalFeed, pulse: SoundPulse, ear: SoundEar, prior: NeriLoudness,
+            processor: SoundProcessor, vocals: VocalFeed, pulse: SoundPulse, ear: SoundEar, stage: SpatialStage?, prior: NeriLoudness,
             onFinish: @escaping @Sendable (NeriLoudness) -> Void
         ) {
             self.processor = processor
             self.vocals = vocals
             self.pulse = pulse
             self.ear = ear
+            self.stage = stage
             self.prior = prior
             self.onFinish = onFinish
         }
@@ -189,7 +208,7 @@ nonisolated enum SoundTap {
             isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
             hasStarted = false
             let rate = format.mSampleRate > 0 ? format.mSampleRate : 48_000
-            processor.prepare(sampleRate: rate, maxFrames: maxFrames, prior: prior)
+            processor.prepare(sampleRate: rate, maxFrames: maxFrames, prior: prior, isSpread: stage?.isSpreading ?? false)
             vocals.prepare(sampleRate: rate, maxFrames: maxFrames)
             pulse.prepare(sampleRate: rate)
             ear.prepare(sampleRate: rate)
@@ -225,8 +244,18 @@ nonisolated enum SoundTap {
 
         private func process(count: Int, stride: Int, frames: Int, time: CMTimeRange) {
             guard count > 0 else { return }
-            vocals.process(channels: pointers, count: count, stride: stride, frames: frames, time: time)
-            processor.process(channels: pointers, count: count, stride: stride, frames: frames)
+            guard let stage, count == 2 else {
+                _ = vocals.process(channels: pointers, count: count, stride: stride, frames: frames, time: time)
+                processor.process(channels: pointers, count: count, stride: stride, frames: frames)
+                return listen(count: count, stride: stride, frames: frames, time: time)
+            }
+            // 铺开以后是两只耳朵听到的，背景和模组要的是歌本身，在那以前听
+            let frame = vocals.process(channels: pointers, count: 2, stride: stride, frames: frames, time: time)
+            listen(count: 2, stride: stride, frames: frames, time: time)
+            if let frame { processor.process(channels: pointers, count: 2, stride: stride, frames: frames, spreading: stage, at: frame) }
+        }
+
+        private func listen(count: Int, stride: Int, frames: Int, time: CMTimeRange) {
             pulse.process(channels: pointers, count: count, stride: stride, frames: frames, at: time.start.seconds)
             ear.process(channels: pointers, count: count, stride: stride, frames: frames, at: time.start.seconds)
         }

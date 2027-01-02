@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModSignal
 import moe.ouom.neriplayer.mod.hook.ModTimer
 import moe.ouom.neriplayer.mod.hook.report
+import moe.ouom.neriplayer.mod.hook.reportStart
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 
@@ -44,6 +45,7 @@ private const val QUALITY_QUIET_MILLIS = 300L
 /** 播放器和手机上的变化。每一样都只在真的有模组订阅时才去听，系统的广播和回调也是那时才注册 */
 internal suspend fun followSignals(manager: ModManager, context: Context): Unit = coroutineScope {
     val device = DeviceSignals(context)
+    launch { manager.reportStart(::awaitInUse) }
     launch {
         manager.whileWanted(ModHook.PlayerError) {
             PlayerModSignals.failures.collect { manager.report(ModSignal.Failed(it.song, it.reason, it.limit)) }

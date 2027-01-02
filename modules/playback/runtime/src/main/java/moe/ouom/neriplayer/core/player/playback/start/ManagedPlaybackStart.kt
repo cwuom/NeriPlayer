@@ -73,6 +73,7 @@ internal class ManagedPlaybackStart(
             }
             runtimeSession.systemMixedPlaybackGuard?.beforePlaybackStart(player.playWhenReady)
             runtimeSession.playbackTransportOwner.applyAudioFocusPolicyOnMainThread()
+            runtimeSession.mixedPlaybackFocus.beforePlaybackStart()
             player.volume = playbackVolume.volumeWhileAudioRouteMuted(effectivePlan.initialVolume)
             player.playWhenReady = true
             player.play()

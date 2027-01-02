@@ -38,6 +38,7 @@ class SongPrepareContentTest {
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private var progress by mutableStateOf(PrepareProgress())
     private var setup by mutableStateOf(LyricAlignSetup(enabled = true, install = KaraokeInstallState.Installed))
+    private var spatial by mutableStateOf<SpatialPrepareSetup?>(null)
     private val started = mutableListOf<Set<PrepareItem>>()
     private var admission = PrepareAdmission(accepted = 5, refused = 0)
     private var done = 0
@@ -87,6 +88,33 @@ class SongPrepareContentTest {
         composeRule.onNodeWithText(text(CoreCommonR.string.settings_lyric_word_alignment)).assertDoesNotExist()
         start().performClick()
         composeRule.runOnIdle { assertEquals(listOf(setOf(PrepareItem.MOOD)), started) }
+    }
+
+    @Test
+    fun `spatial audio follows the setting until it is touched`() {
+        setup = LyricAlignSetup(supported = false)
+        spatial = SpatialPrepareSetup(enabled = false, modelReady = true)
+        show()
+        start().performClick()
+        row(CoreCommonR.string.settings_spatial_audio).performScrollTo().performClick()
+        composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_spatial_off)).performScrollTo().assertIsDisplayed()
+        start().performClick()
+        composeRule.runOnIdle { spatial = SpatialPrepareSetup(enabled = true, modelReady = true) }
+        composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_spatial_off)).assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(listOf(setOf(PrepareItem.MOOD), setOf(PrepareItem.MOOD, PrepareItem.SPATIAL)), started)
+            spatial = SpatialPrepareSetup(enabled = true, modelReady = false)
+        }
+
+        composeRule.onNodeWithText(text(CoreCommonR.string.song_prepare_spatial_model)).performScrollTo().assertIsDisplayed()
+        start().performClick()
+        composeRule.runOnIdle { assertEquals("no model yet", setOf(PrepareItem.MOOD), started.last()) }
+    }
+
+    @Test
+    fun `a phone without spatial audio does not offer it`() {
+        show()
+        composeRule.onNodeWithText(text(CoreCommonR.string.settings_spatial_audio)).assertDoesNotExist()
     }
 
     @Test
@@ -177,6 +205,7 @@ class SongPrepareContentTest {
             songs = songs,
             progress = progress,
             setup = setup,
+            spatial = spatial,
             actions = SongPrepareActions({ started += it; admission }, { done++ }, { tapped += "pause" }, { tapped += "resume" }, { tapped += "clear" }),
             onModelAction = { modelActions += it }
         )

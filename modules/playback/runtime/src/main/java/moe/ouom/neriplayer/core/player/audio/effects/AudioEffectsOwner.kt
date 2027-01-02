@@ -79,9 +79,11 @@ internal class AudioEffectsOwner(
         val current = mutableSettings.value
         val output = mutableOutput.value
         val route = output.route
-        val resolution = current.resolveDsp(AudioEffectsRuntimeContext(route = route, deviceKey = output.deviceKey))
+        val context = AudioEffectsRuntimeContext(route = route, deviceKey = output.deviceKey)
+        val resolution = current.resolveDsp(context)
         publisher.publish(
             resolution = resolution,
+            besideSpatialAudio = current.resolveDsp(context.copy(spatialAudio = true)),
             usbNativeAllowed = current.applyInUsbExclusive && !port.usbBitPerfect(),
             route = route
         )

@@ -15,7 +15,6 @@ final class RecognitionModel {
     private(set) var accent: Color?
 
     @ObservationIgnored private let core: SongRecognition
-    @ObservationIgnored private let ear: SongEar
     @ObservationIgnored private var subscription: NeriCore.Subscription?
     /// 问权限时离开了页面，回答以后就不听了
     @ObservationIgnored private var isShown = false
@@ -24,9 +23,9 @@ final class RecognitionModel {
     var best: SongGuess? { state.songs.first }
 
     init(core: SongRecognition, bridge: PlaybackBridge) {
-        (self.core, ear) = (core, SongEar(bridge: bridge))
+        self.core = core
         state = core.current
-        core.attach(device: ear)
+        core.attach(device: SongEar(bridge: bridge))
         subscription = core.observe { [weak self] state in MainActor.assumeIsolated { self?.changed(state) } }
     }
 
@@ -63,10 +62,8 @@ final class RecognitionModel {
         }
     }
 
-    func read(_ url: URL) {
-        ear.picked = url
-        core.readFile(path: url.path)
-    }
+    /// 选择器拷进来的文件，读完就删
+    func read(_ url: URL) { core.readFile(path: url.path) }
 
     func stop() { core.stop() }
 

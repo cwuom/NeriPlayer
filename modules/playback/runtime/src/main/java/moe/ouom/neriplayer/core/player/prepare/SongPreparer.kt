@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.FetchedAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricPreparation
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricPreparer
+import moe.ouom.neriplayer.core.player.spatial.SpatialPreparer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightParts
@@ -49,7 +50,8 @@ internal class SongPreparer(
     private val port: SongPreparePort,
     private val lyrics: LyricPreparer,
     private val insight: LocalInsightPort,
-    private val insightDispatcher: CoroutineDispatcher
+    private val insightDispatcher: CoroutineDispatcher,
+    private val spatial: SpatialPreparer
 ) {
     /** 到真的要听时才取 */
     private inner class SharedAudio(private val song: SongItem, private val source: PrepareSource) : AutoCloseable {
@@ -90,6 +92,7 @@ internal class SongPreparer(
                 ready = guarded { timeLyrics(task.song, source, alongside, audio) }
             }
             if (PrepareItem.MOOD in task.items) ready = guarded { findMood(task.song, heard, audio) } && ready
+            if (PrepareItem.SPATIAL in task.items) ready = guarded { spatial.prepare(source.identity, audio::get) } && ready
             when {
                 ready -> PrepareOutcome.READY
                 audio.waitsForNetwork -> PrepareOutcome.NEEDS_NETWORK

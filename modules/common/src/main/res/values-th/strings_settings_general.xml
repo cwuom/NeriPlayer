@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">เอนจิน Native ใช้ไม่ได้</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">บิลด์นี้ใช้เส้นทางการเล่นของระบบตามเดิม</string>
     <string name="settings_allow_mixed_playback">อนุญาตให้เล่นเสียงร่วมกัน</string>
-    <string name="settings_allow_mixed_playback_desc">ไม่ยึดโฟกัสเสียง เพื่อให้แอปอื่นเล่นได้</string>
+    <string name="settings_allow_mixed_playback_desc">เพลงเล่นต่อแม้แอปอื่นมีเสียง</string>
     <string name="settings_preempt_audio_focus">ยึดโฟกัสเสียง</string>
     <string name="settings_preempt_audio_focus_desc">ปุ่มหูฟังควบคุม NeriPlayer ทันทีที่เปิดแอป เว้นแต่มีเสียงอื่นเล่นอยู่</string>
     <string name="settings_lyrics_cover_lyric_font_size">ตัวอักษรเนื้อเพลงหน้าปก</string>

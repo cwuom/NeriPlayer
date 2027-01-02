@@ -206,7 +206,7 @@ class PrepareQueueTest {
     fun `items from a newer version are left out`() {
         queue().add(tasks(1))
         val list = File(directory, "songs.json")
-        list.writeText(list.readText().replace("LYRICS", "LYRICS SPATIAL"))
+        list.writeText(list.readText().replace("LYRICS", "LYRICS SMELL"))
 
         assertEquals(setOf(PrepareItem.LYRICS), queue().next()?.items)
     }

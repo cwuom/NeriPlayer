@@ -52,5 +52,6 @@ internal data class AudioOutputPreferences(
     val usbExclusivePreferences: UsbExclusivePreferences = UsbExclusivePreferences(),
     val usbExclusiveFloatingKeepAliveEnabled: Boolean = false,
     val allowMixedPlaybackEnabled: Boolean = false,
-    val compatiblePlaybackEnabled: Boolean = false
+    val compatiblePlaybackEnabled: Boolean = false,
+    val spatialAudioEnabled: Boolean = false
 )

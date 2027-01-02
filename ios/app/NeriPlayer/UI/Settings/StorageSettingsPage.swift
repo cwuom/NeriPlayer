@@ -22,7 +22,7 @@ struct StorageSettingsPage: View {
                 Stepper("同时下载 \(settings.download.parallel) 首", value: $settings.download.parallel, in: 1...DownloadSettings.parallelLimit)
                     .onChange(of: settings.download.parallel) { app.downloads.startNext() }
                 Toggle("自动下载喜欢的音乐", isOn: $settings.download.autoFavorites).onChange(of: settings.download.autoFavorites) { _, isOn in if isOn { askExisting() } else { existing = nil } }
-            } header: { Text("下载任务") } footer: { Text("新加进“我喜欢的音乐”的歌，连着 Wi‑Fi 时会自己下载。") }
+            } header: { Text("下载任务") } footer: { Text("新加进“我喜欢的音乐”的歌，连着 Wi‑Fi 时会自己下载。剩余空间不到 32 GB 时停下。") }
             Section {
                 NavigationLink { DownloadNamePage().pageBackdrop() } label: { Text("文件名") }
                 Toggle("把歌名、歌词和封面写进文件", isOn: $settings.download.writesTags)

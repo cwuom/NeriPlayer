@@ -76,12 +76,10 @@ void neri_sound_reset(NeriSound *sound) {
     if (sound->pitch) sound->pitch->reset();
 }
 
-void neri_sound_process(NeriSound *sound, float *const *channels, int count, int stride, int frames) {
-    // 多声道的歌很少，音效引擎只认双声道，原样放过去
-    if (count < 1 || count > 2 || sound->maxFrames == 0) {
-        sound->chain.refuse();
-        return;
-    }
+namespace {
+
+/// `stage` 不为空时在音量均衡以后、音效以前铺开
+void process(NeriSound *sound, float *const *channels, int count, int stride, int frames, NeriSpatialStage *stage, int64_t frame, bool allowed) {
     for (int start = 0; start < frames; start += sound->maxFrames) {
         const int length = std::min(sound->maxFrames, frames - start);
         const float *sourceLeft = channels[0] + start * stride;
@@ -107,6 +105,7 @@ void neri_sound_process(NeriSound *sound, float *const *channels, int count, int
         // 和安卓一样，模组的在应用自己的音效之前
         sound->chain.process(block, length);
         if (sound->levels) sound->leveller.process(block, length);
+        if (stage) neri_spatial_stage_play(stage, frame + start, allowed, sound->levels ? sound->leveller.gains() : nullptr, block, length);
         if (sound->usesEffects || !sound->engine.idle()) {
             auto *bytes = reinterpret_cast<uint8_t *>(block);
             sound->engine.process(bytes, bytes, static_cast<size_t>(length) * 2 * sizeof(float));
@@ -121,6 +120,21 @@ void neri_sound_process(NeriSound *sound, float *const *channels, int count, int
             }
         }
     }
+}
+
+} // namespace
+
+void neri_sound_process(NeriSound *sound, float *const *channels, int count, int stride, int frames) {
+    // 多声道的歌很少，音效引擎只认双声道，原样放过去
+    if (count < 1 || count > 2 || sound->maxFrames == 0) {
+        sound->chain.refuse();
+        return;
+    }
+    process(sound, channels, count, stride, frames, nullptr, 0, false);
+}
+
+void neri_sound_spread(NeriSound *sound, NeriSpatialStage *stage, int64_t frame, bool allowed, float *const *channels, int stride, int frames) {
+    if (sound->maxFrames > 0) process(sound, channels, 2, stride, frames, stage, frame, allowed);
 }
 
 NeriChain *neri_sound_chain(NeriSound *sound) { return &sound->chain; }

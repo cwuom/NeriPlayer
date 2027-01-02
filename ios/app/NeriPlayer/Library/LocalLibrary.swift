@@ -19,7 +19,8 @@ final class LocalLibrary {
     nonisolated static let documents = URL.documentsDirectory
     nonisolated static let covers = URL.applicationSupportDirectory.appending(path: "covers", directoryHint: .isDirectory)
     nonisolated static let coverScheme = "local-cover:"
-    static let importTypes: [UTType] = [.audio, .folder]
+    /// 单独选一首歌时，旁边的歌词不会跟着拷进来，要能和歌一起选
+    static let importTypes: [UTType] = [.audio, .folder] + [UTType(filenameExtension: "lrc")].compactMap(\.self)
 
     init(core: MusicCore, root: URL = LocalLibrary.documents) {
         self.core = core
@@ -49,9 +50,10 @@ final class LocalLibrary {
         return try await task.value
     }
 
-    /// 把选中的文件或文件夹拷进文稿目录，再扫描一次，返回新增数量和这次选中的歌
-    func importFiles(_ urls: [URL]) async throws -> (added: Int, songs: [Song]) {
-        let target = root.appending(path: "Music", directoryHint: .isDirectory)
+    /// 把选中的文件或文件夹拷进文稿目录，再扫描一次，返回新增数量和这次选中的歌。
+    /// `arePicked` 表示是选择器拷到临时目录的，进了文稿目录就不用再留。一起选的歌词跟着同名的歌走
+    func importFiles(_ picked: [URL], arePicked: Bool = false) async throws -> (added: Int, songs: [Song]) {
+        let target = root.appending(path: "Music", directoryHint: .isDirectory), urls = picked.filter { !LocalScanner.isLyric($0) }
         importing = (0, urls.count)
         defer { importing = nil }
         var paths: [String] = []
@@ -61,6 +63,7 @@ final class LocalLibrary {
             do { paths += try await LocalScanner.copy(url, into: target) } catch { failure = failure ?? error }
             importing = (index + 1, urls.count)
         }
+        if arePicked { await PickedFile.discard(picked) }
         // 正在跑的扫描可能已经走过了这个文件夹，等它结束再扫一遍
         _ = try? await scanTask?.value
         let added = try await scan()
@@ -344,9 +347,8 @@ nonisolated enum LocalScanner {
                 try manager.createDirectory(at: parent, withIntermediateDirectories: true)
                 var neighbors: Neighbors?
                 for file in files {
-                    let lyric = file.deletingPathExtension().appendingPathExtension("lrc")
                     do {
-                        let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent, beside: &neighbors)
+                        let name = try place(file, lyric: lyric(beside: file), in: parent, beside: &neighbors)
                         placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
                     } catch { failure = failure ?? error }
                 }
@@ -356,6 +358,16 @@ nonisolated enum LocalScanner {
         }
         if let error = coordinationError ?? failure { throw error }
         return placed
+    }
+
+    /// 文件夹的名字也可能以 .lrc 结尾，里面的歌照样要导入
+    static func isLyric(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "lrc" && (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
+    }
+
+    /// 要导入的歌旁边的歌词。真机上的文件名分大小写，从别处来的常写成 .LRC，拷进来以后都叫 .lrc
+    private static func lyric(beside song: URL) -> URL? {
+        ["lrc", "LRC", "Lrc"].map { song.deletingPathExtension().appendingPathExtension($0) }.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// 内容一样当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。

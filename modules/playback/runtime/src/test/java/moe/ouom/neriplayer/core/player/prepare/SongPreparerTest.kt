@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.prepare
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -11,6 +12,7 @@ import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
 import moe.ouom.neriplayer.core.player.audio.analysis.TrackFeatures
 import moe.ouom.neriplayer.core.player.insight.FeatureConsumer
 import moe.ouom.neriplayer.core.player.insight.LocalInsightPort
+import moe.ouom.neriplayer.core.player.insight.PcmConsumer
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.FakeEngine
@@ -23,6 +25,12 @@ import moe.ouom.neriplayer.core.player.lyrics.align.LyricPreparer
 import moe.ouom.neriplayer.core.player.lyrics.align.MarkedLyrics
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.core.player.lyrics.align.assetsOf
+import moe.ouom.neriplayer.core.player.spatial.OpenVocals
+import moe.ouom.neriplayer.core.player.spatial.SongListener
+import moe.ouom.neriplayer.core.player.spatial.SpatialMapStore
+import moe.ouom.neriplayer.core.player.spatial.SpatialPreparer
+import moe.ouom.neriplayer.core.player.spatial.SpatialResult
+import moe.ouom.neriplayer.core.player.spatial.VocalWindows
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightSource
@@ -32,9 +40,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.mockito.Mockito.mock
 import java.io.File
 import java.io.IOException
 
@@ -48,6 +58,9 @@ class SongPreparerTest {
     private val insight = FakeInsight()
     private val song = SongItem(1L, "song", "artist", "album", 1L, 1_000L, null)
     private val both = setOf(PrepareItem.LYRICS, PrepareItem.MOOD)
+    private val placements by lazy { SpatialMapStore(File(folder.root, "maps")) }
+    private val placed = mutableListOf<TrackAudio>()
+    private var separation = true
 
     @Test
     fun `both items share one download and one listen`() = preparerTest { preparer ->
@@ -57,6 +70,20 @@ class SongPreparerTest {
         assertEquals(0, insight.decoded)
         assertNotNull(insight.records[song.stableKey()]?.mood)
         assertFalse(port.copy.exists())
+    }
+
+    @Test
+    fun `the placement uses the same download and the same name as playback`() = preparerTest { preparer ->
+        assertEquals(PrepareOutcome.READY, preparer.prepare(PrepareTask(song, PrepareItem.entries.toSet())))
+        assertEquals(1, port.fetches)
+        assertEquals(1, placed.size)
+        assertTrue(placements.contains("recording|1"))
+        assertFalse(port.copy.exists())
+
+        separation = false
+        placements.forget("recording|1")
+        assertEquals(PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, setOf(PrepareItem.SPATIAL))))
+        assertEquals("nothing is fetched without a model", 1, port.fetches)
     }
 
     @Test
@@ -180,8 +207,22 @@ class SongPreparerTest {
         val choices = LyricChoices(MarkedLyrics(File(folder.root, "recalibrated")), MarkedLyrics(File(folder.root, "kept")))
         val installed = MutableStateFlow<LyricAlignAssets?>(assetsOf("m1"))
         val aligner = LyricAligner(NothingPlaying(installed), engine, store, choices, backgroundScope, dispatcher) {}
-        body(SongPreparer(port, LyricPreparer(aligner, store, installed, MutableStateFlow(false)), insight, dispatcher))
+        body(SongPreparer(port, LyricPreparer(aligner, store, installed, MutableStateFlow(false)), insight, dispatcher, spatial(dispatcher)))
     }
+
+    /** 假的分离和分析：只看有没有听、听的是哪一份 */
+    private fun spatial(dispatcher: CoroutineDispatcher) = SpatialPreparer(
+        store = placements,
+        openVocals = { if (separation) OpenVocals(mock(VocalWindows::class.java)) {} else null },
+        listener = object : SongListener {
+            @Suppress("UNCHECKED_CAST")
+            override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R {
+                placed += audio
+                return SpatialResult.KeepOriginal as R
+            }
+        },
+        dispatcher = dispatcher
+    )
 
     private inner class FakePort : SongPreparePort {
         val copy by lazy { File(folder.root, "copy") }

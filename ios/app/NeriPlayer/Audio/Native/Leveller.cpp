@@ -85,6 +85,7 @@ void Leveller::process(float *interleaved, int frames) {
     float previous = limiterGain_;
     for (int i = 0; i < frames; ++i) {
         previous = std::min(envelope_[static_cast<size_t>(i)], previous + release);
+        envelope_[static_cast<size_t>(i)] = previous;
         interleaved[2 * i] *= previous;
         interleaved[2 * i + 1] *= previous;
     }

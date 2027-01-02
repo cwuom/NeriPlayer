@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Moteur natif indisponible</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Cette version garde la lecture système d’origine</string>
     <string name="settings_allow_mixed_playback">Autoriser la lecture mixte</string>
-    <string name="settings_allow_mixed_playback_desc">Ne pas prendre le focus audio pour laisser jouer les autres applis</string>
+    <string name="settings_allow_mixed_playback_desc">La musique continue quand d\'autres applis jouent du son</string>
     <string name="settings_preempt_audio_focus">Prendre le focus audio</string>
     <string name="settings_preempt_audio_focus_desc">Les boutons du casque contrôlent NeriPlayer dès l’ouverture, sauf si autre chose joue</string>
     <string name="settings_lyrics_cover_lyric_font_size">Police sous pochette</string>

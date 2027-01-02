@@ -29,6 +29,9 @@ nonisolated final class SongDecoder {
     /// 解出来的声音每秒多少帧
     let rate: Int
 
+    /// 播放器在这种格式里跳转以后，说的位置可能和实际放的差一点，要先核对
+    let mayMissJumps: Bool
+
     /// 每一段都多解一点再扔掉，MP3 和 AAC 开头的几帧要靠前面的数据才准
     private static let preroll = 8192
 
@@ -60,6 +63,7 @@ nonisolated final class SongDecoder {
         let channels = format.mChannelsPerFrame
         isMono = channels == 1
         fileRate = format.mSampleRate
+        mayMissJumps = [kAudioFormatMPEGLayer3, kAudioFormatMPEGLayer2, kAudioFormatFLAC].contains(format.mFormatID)
         self.rate = rate ?? Int(format.mSampleRate)
         var client = AudioStreamBasicDescription(
             mSampleRate: Double(self.rate), mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagsNativeFloatPacked,

@@ -112,7 +112,7 @@ final class InsightRunner {
 
     /// 一边解码一边送进分析器，内存里始终只有一小块
     @concurrent
-    private nonisolated static func listen(to file: URL) async throws -> AudioAnalysis {
+    nonisolated static func listen(to file: URL) async throws -> AudioAnalysis {
         let asset = AVURLAsset(url: file)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first,
               let format = try await track.load(.formatDescriptions).first,

@@ -3,6 +3,15 @@ import NeriCore
 import OSLog
 import UIKit
 
+/// 空间音频是分别给两只耳朵算的，从音箱里放出来反而不对
+nonisolated enum EarRoute: Equatable {
+    case none
+    /// 插着线的
+    case headphones
+    /// 系统不说蓝牙连的是耳机还是音箱。`isSpatial` 为真的一定是耳机，用户可以在控制中心把它关掉
+    case bluetooth(id: String, isSpatial: Bool)
+}
+
 /// 把 Kotlin 播放状态机和 AVFoundation 接起来，并处理来电、拔耳机这些系统事件
 final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "playback")
@@ -14,6 +23,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     /// 换了耳机、音箱，按设备存的音效要跟着换
     var onOutputChanged: ((SoundOutput) -> Void)?
     private var outputFollowers: [(SoundOutput) -> Void] = []
+    /// 正接着的耳机能不能放空间音频变了。没有戴、耳机不支持、在控制中心里关掉时都是假
+    var onEarsChanged: ((EarRoute) -> Void)?
+    private var ears = PlaybackBridge.ears
     private(set) var output = SoundOutput()
     private var mixesWithOthers = false
 
@@ -89,6 +101,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     func attach(vocals: VocalWorker) { engine.attach(vocals: vocals) }
     func apply(vocals gains: NeriVocalGains, waits: Bool) { engine.apply(vocals: gains, waits: waits) }
 
+    func apply(placements: SpatialStore?) { engine.apply(placements: placements) }
+    func placed(_ recording: String) { engine.placed(recording) }
+
     func follow(music: Bool) { engine.follow(music: music) }
     func listen(_ wanted: Bool) { engine.listen(wanted) }
     var heard: (ear: SoundEar, seconds: Double, speed: Float)? { engine.heard }
@@ -107,10 +122,11 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         case .youtube: .youtube
         default: .other
         }
+        let recording = RecordingID.name(of: item.song, playing: stream)
         guard !stream.isLocalFile, let url = URL(string: stream.url) else {
-            return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: .file(URL(filePath: stream.url)))
+            return EngineTrack(token: item.token, songKey: item.song.key, recording: recording, origin: origin, location: .file(URL(filePath: stream.url)))
         }
-        return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: stream.isLive ? .live(url) : .stream(StreamSource(stream, url: url)))
+        return EngineTrack(token: item.token, songKey: item.song.key, recording: recording, origin: origin, location: stream.isLive ? .live(url) : .stream(StreamSource(stream, url: url)))
     }
 
     // MARK: QueueEngineDelegate
@@ -181,7 +197,25 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         tell(output)
     }
 
+    static var ears: EarRoute {
+        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return .none }
+        return switch port.portType {
+        case .headphones, .usbAudio: .headphones
+        // 手机自己的扬声器也会说支持空间音频，蓝牙里只有耳机才会
+        case .bluetoothA2DP, .bluetoothLE: .bluetooth(id: port.uid, isSpatial: port.isSpatialAudioEnabled)
+        default: .none
+        }
+    }
+
+    private func earsMayHaveChanged() {
+        let now = Self.ears
+        guard now != ears else { return }
+        ears = now
+        onEarsChanged?(now)
+    }
+
     private func outputMayHaveChanged() {
+        earsMayHaveChanged()
         let now = Self.currentOutput()
         guard now != output else { return }
         output = now
@@ -302,6 +336,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
                     }
                     self?.outputMayHaveChanged()
                 }
+            },
+            center.addObserver(forName: AVAudioSession.spatialPlaybackCapabilitiesChangedNotification, object: session, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.earsMayHaveChanged() }
             },
             center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {

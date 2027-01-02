@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Motor nativo indisponível</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Esta versão mantém a reprodução pelo sistema</string>
     <string name="settings_allow_mixed_playback">Permitir reprodução simultânea</string>
-    <string name="settings_allow_mixed_playback_desc">Não toma o foco de áudio, para outros apps tocarem</string>
+    <string name="settings_allow_mixed_playback_desc">A música continua quando outros apps tocam som</string>
     <string name="settings_preempt_audio_focus">Tomar o foco de áudio</string>
     <string name="settings_preempt_audio_focus_desc">Botões do fone controlam o NeriPlayer ao abrir, salvo se algo estiver tocando</string>
     <string name="settings_lyrics_cover_lyric_font_size">Fonte da letra na capa</string>

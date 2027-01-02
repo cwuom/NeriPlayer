@@ -57,9 +57,9 @@ load: async () => ({
 
 内容离屏幕两边默认 16，和应用的列表一样。想和应用的首页排得一样齐，就在 `neri.ui.page` 里写 `inset: 24`，可以用 8 到 64。
 
-不放按钮也能打开：用户在 **设置 → 模组** 里点开你的模组，**页面** 一栏列着全部页面。
+不放按钮也能打开：用户在 **设置 → 模组** 里点开你的模组，**页面** 一栏列着全部页面。只给卡片、标签或别的页面用的那一页，写上 `hidden: true` 就不列出来，照样能打开；旧版应用会当作没写。
 
-完整的例子见 [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
+完整的例子见 [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
 
 ## 2. 内容块
 

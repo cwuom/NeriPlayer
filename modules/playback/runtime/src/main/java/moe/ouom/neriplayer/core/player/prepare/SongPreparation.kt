@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
 import moe.ouom.neriplayer.core.player.prefetch.isOnMobileData
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
 import java.io.File
@@ -78,7 +79,11 @@ object SongPreparation {
         private val directory = File(context.noBackupFilesDir, DIRECTORY)
         val queue = PrepareQueue(PrepareQueueFiles(directory, Gson()))
         val log = AutoPrepareLog(File(directory, "automatic")) { item ->
-            if (item == PrepareItem.LYRICS) LyricWordAlignment.preparerOrNull()?.evictedUntilDay() else null
+            when (item) {
+                PrepareItem.LYRICS -> LyricWordAlignment.preparerOrNull()?.evictedUntilDay()
+                PrepareItem.SPATIAL -> SpatialAudio.store.evictedUntilDay()
+                PrepareItem.MOOD -> null
+            }
         }
         val controller = SongPreparationController(
             queue, SongPrepareWorker.schedule(context), CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1, "song-prepare"))
@@ -116,6 +121,9 @@ object SongPreparation {
         return runner.run(AutoPrepareSongs(context).all(), AutoPrepareSongs.items())
     }
 
+    /** [song] 的这一项结果坏了，已经删掉；下次自动预处理时重做 */
+    internal fun redo(song: String, item: PrepareItem) = parts.log.forget(logKey(song), item)
+
     /** 自动算好了多少首，后台又算好时会变；收的时候要读文件，不能在主线程上 */
     fun automaticallyPrepared(): Flow<Int> = if (PlayerDependencies.isInitialized()) parts.log.prepared else flowOf(0)
 
@@ -130,6 +138,6 @@ object SongPreparation {
                 media.storedLyrics(song).ifEmpty { if (allowNetwork) media.lyrics(song) else emptyList() }
             }
         )
-        return SongPreparer(PlayerManagerSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher)
+        return SongPreparer(PlayerManagerSongPreparePort(context), lyrics, insight, AppLocalInsightPort.analysisDispatcher, SpatialAudio.preparer)
     }
 }

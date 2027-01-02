@@ -13,8 +13,6 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
 import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
 import java.io.IOException
-import java.time.Instant
-import java.time.ZoneId
 
 internal enum class LyricPreparation {
     /** 播放时打开歌词就有 */
@@ -67,8 +65,7 @@ internal class LyricPreparer(
     suspend fun revision(): String = "${store.batch()} ${alwaysCalibrate.first()}"
 
     /** 结果存满时删到了哪一天，从 1970 年算起；没有删过时为空 */
-    fun evictedUntilDay(): Long? = store.evictedUntilMs().takeIf { it > 0L }
-        ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay() }
+    fun evictedUntilDay(): Long? = store.evictedUntilDay()
 
     /** 自带逐字时间的歌词，只有打开了始终校准才会换掉 */
     private suspend fun usesAlignment(entries: List<LyricEntry>): Boolean =

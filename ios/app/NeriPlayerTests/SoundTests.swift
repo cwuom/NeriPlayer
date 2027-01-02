@@ -41,24 +41,28 @@ struct SoundTests {
         return 20 * log10(max(1e-9, rms) / (level / 2.0.squareRoot()))
     }
 
-    private func values(_ shape: SoundShape, enabled: Bool = true) throws -> SoundTarget.Values {
+    static func values(_ shape: SoundShape, enabled: Bool = true) throws -> SoundTarget.Values {
         var effects = SoundEffects()
         effects.main = SoundProfile(enabled: enabled, presetId: SoundProfile.custom, sound: shape)
         let json = String(decoding: try JSONEncoder().encode(effects), as: UTF8.self)
-        let plan = Self.studio.plan(settings: json, route: "speaker", device: nil)
+        let plan = studio.plan(settings: json, route: "speaker", device: nil, besideSpatialAudio: false)
+        let spread = studio.plan(settings: json, route: "speaker", device: nil, besideSpatialAudio: true)
         var values = SoundTarget.Values()
         #expect(Int(plan.params.size) == values.params.count)
-        for index in values.params.indices { values.params[index] = plan.params.get(index: Int32(index)) }
-        values.usesEffects = plan.isActive
+        for index in values.params.indices {
+            values.params[index] = plan.params.get(index: Int32(index))
+            values.spreadParams[index] = spread.params.get(index: Int32(index))
+        }
+        (values.usesEffects, values.usesEffectsWhenSpread, values.remixesChannels) = (plan.isActive, spread.isActive, plan.remixesChannels)
         return values
     }
 
     @Test func untouchedSoundIsLeftAlone() throws {
-        #expect(try values(SoundShape()).isNeutral, "开着音效但什么都没调，不该接进处理")
+        #expect(try Self.values(SoundShape()).isNeutral, "开着音效但什么都没调，不该接进处理")
         var shape = SoundShape()
         shape.bassDb = 6
-        #expect(try values(shape, enabled: false).isNeutral, "调过但没打开开关，不能影响声音")
-        #expect(try !values(shape).isNeutral)
+        #expect(try Self.values(shape, enabled: false).isNeutral, "调过但没打开开关，不能影响声音")
+        #expect(try !Self.values(shape).isNeutral)
     }
 
     @Test func androidPresetsAllLoad() throws {
@@ -76,7 +80,7 @@ struct SoundTests {
         // 关掉限幅，量到的就是均衡器本身
         shape.limiterEnabled = false
         let curve = Self.studio.curve(sound: String(decoding: try JSONEncoder().encode(shape), as: UTF8.self), points: 97)
-        let target = try values(shape)
+        let target = try Self.values(shape)
         // 自动余量会把整条线一起压低，比较形状就行
         let offsets = [16, 32, 48, 64, 80].map { index -> Double in
             let frequency = 20 * pow(1000, Double(index) / 96)

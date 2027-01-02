@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lyrics.align
 
+import moe.ouom.neriplayer.common.io.EvictionMark
 import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
@@ -55,8 +56,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     /** 怎么都对不上的，只在这次运行里记着；音频、歌词或模型变了，键也跟着变 */
     private val unmatched = LinkedHashSet<String>()
 
-    /** 还没读过时为空 */
-    private var evictedUntilMs: Long? = null
+    private val evicted = EvictionMark(File(directory, EVICTED_FILE))
 
     @Synchronized
     fun read(key: String): StoredAlignment? {
@@ -111,7 +111,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     fun clear() {
         unsaved.clear()
         unmatched.clear()
-        evictedUntilMs = null
+        evicted.clear()
         directory.listFiles()?.forEach(File::delete)
     }
 
@@ -128,24 +128,9 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         }
     }
 
-    /** 存满时删到了哪一刻：在这之前算好、后来没再用过的已经不在了。没有删过时为 0 */
+    /** 存满时删到了哪一天，见 [EvictionMark] */
     @Synchronized
-    fun evictedUntilMs(): Long = evictedUntilMs ?: try {
-        File(directory, EVICTED_FILE).takeIf(File::isFile)?.readText()?.toLongOrNull() ?: 0L
-    } catch (error: IOException) {
-        NPLogger.w(TAG, "eviction time is unreadable", error)
-        0L
-    }.also { evictedUntilMs = it }
-
-    private fun noteEviction(untilMs: Long) {
-        if (untilMs <= evictedUntilMs()) return
-        evictedUntilMs = untilMs
-        try {
-            File(directory, EVICTED_FILE).writeTextAtomically(untilMs.toString())
-        } catch (error: IOException) {
-            NPLogger.w(TAG, "eviction time was not stored", error)
-        }
-    }
+    fun evictedUntilDay(): Long? = evicted.untilDay()
 
     private fun fileOf(key: String) = File(directory, key + EXTENSION)
 
@@ -156,7 +141,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         // 多删一成，不用每存一首都来排一次；先取出时间，排序时不再反复读文件信息
         val oldest = files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - limit + limit / 10)
         oldest.forEach { it.first.delete() }
-        oldest.lastOrNull()?.let { noteEviction(it.second) }
+        oldest.lastOrNull()?.let { evicted.note(it.second) }
     }
 
     private fun encode(stored: StoredAlignment, output: DataOutputStream) {
