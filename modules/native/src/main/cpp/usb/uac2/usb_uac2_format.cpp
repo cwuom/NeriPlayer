@@ -19,6 +19,8 @@ constexpr uint8_t kClockSelectorSubtype = 0x0B;
 constexpr uint8_t kClockMultiplierSubtype = 0x0C;
 constexpr uint8_t kFormatTypeI = 0x01;
 constexpr uint8_t kControlCapabilityMask = 0x03;
+constexpr uint8_t kClockValidityControlShift = 2;
+constexpr uint8_t kClockTypeMask = 0x03;
 constexpr uint8_t kIsoSyncTypeMask = 0x0C;
 constexpr uint8_t kIsoAsyncSyncType = 0x04;
 constexpr uint8_t kIsoUsageTypeMask = 0x30;
@@ -133,6 +135,19 @@ std::string TypeIFormat::formatSummary() const {
 
 ControlCapability ClockSource::samplingFrequencyControl() const {
     return parseControlCapability(controls);
+}
+
+bool ClockSource::validityReadable() const {
+    return parseControlCapability(static_cast<uint8_t>(controls >> kClockValidityControlShift)) !=
+        ControlCapability::None;
+}
+
+bool ClockSource::isInternal() const {
+    return (attributes & kClockTypeMask) != 0;
+}
+
+bool ClockRouting::selectorWritable() const {
+    return selector && parseControlCapability(controls) == ControlCapability::ReadWrite;
 }
 
 bool SampleRateSubrange::supports(int sampleRate) const {
@@ -334,6 +349,9 @@ bool parseClockRoutingDescriptor(
         parsed.selector = true;
         for (int pin = 0; pin < pins; ++pin) {
             parsed.sourceIds.push_back(descriptor[5 + pin]);
+        }
+        if (descriptorLength > 5 + pins) {
+            parsed.controls = descriptor[5 + pins];
         }
     } else if (descriptor[2] == kClockMultiplierSubtype) {
         parsed.sourceIds.push_back(descriptor[4]);

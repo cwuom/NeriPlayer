@@ -11,6 +11,7 @@
 #include "libusb/libusb.h"
 #include "usb/control/usb_feature_unit.h"
 #include "usb/control/usb_hardware_volume.h"
+#include "usb/exclusive/usb_exclusive_clock_source.h"
 #include "usb/exclusive/usb_exclusive_device_selection.h"
 #include "usb/exclusive/usb_player_replay_buffer.h"
 #include "usb/exclusive/usb_player_startup_preroll.h"
@@ -83,6 +84,8 @@ struct UsbDeviceState {
     bool completeAudioFunctionClaim = false;
     int uacVersion = 0;
     int uacClockSourceId = 0;
+    int uac2TerminalLink = 0;
+    neri::usb::exclusive::Uac2ClockRouteMemory uac2ClockRoute;
     neri::usb::uac1::TypeIFormat uac1Format;
     neri::usb::uac1::EndpointControls uac1EndpointControls;
     neri::usb::uac2::ControlCapability uac2SampleRateControl =

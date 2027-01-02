@@ -38,6 +38,8 @@ struct ClockSource {
     uint8_t controls = 0;
 
     [[nodiscard]] ControlCapability samplingFrequencyControl() const;
+    [[nodiscard]] bool validityReadable() const;
+    [[nodiscard]] bool isInternal() const;
 };
 
 struct TerminalClockSource {
@@ -50,6 +52,10 @@ struct ClockRouting {
     int id = 0;
     bool selector = false;
     std::vector<int> sourceIds;
+    /** 只解析选择器的控制位图 */
+    uint8_t controls = 0;
+
+    [[nodiscard]] bool selectorWritable() const;
 };
 
 struct SampleRateSubrange {

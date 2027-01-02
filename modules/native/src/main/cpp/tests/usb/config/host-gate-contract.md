@@ -20,8 +20,8 @@
 
 #### 源码声明的 CTest 清单
 
-- 源码共声明 42 个 CTest 条目
-- 37 个 native C++ host 模型测试，使用环境种子 `324508639`
+- 源码共声明 44 个 CTest 条目
+- 39 个 native C++ host 模型测试，使用环境种子 `324508639`
 - 1 个 runner 自检
 - 4 个失败关闭夹具，覆盖警告、源码指纹、端口和 daemon 失败
 - 每个条目声明 60 秒超时
@@ -75,8 +75,8 @@ If this contract changes, update `planSha256` in `run-manifest.example.yaml` to 
 
 #### Source-declared CTest inventory
 
-- Source declares 42 CTest entries
-- 37 native C++ host model tests, using environment seed `324508639`
+- Source declares 44 CTest entries
+- 39 native C++ host model tests, using environment seed `324508639`
 - 1 runner self-check
 - 4 fail-closed fixtures covering warning, source-fingerprint, port, and daemon failures
 - Every entry declares a 60-second timeout
