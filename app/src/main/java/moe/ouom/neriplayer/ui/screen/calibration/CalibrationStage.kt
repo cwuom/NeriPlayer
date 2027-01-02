@@ -191,7 +191,7 @@ private const val LOUDEST = 9f
 /** 一行是一段：先随着声音从左到右画一条平线，算完就按量到的样子鼓起来 */
 private fun DrawScope.ridges(geometry: CalibrationGeometry, colors: StageColors, paths: StagePaths, motion: CalibrationMotion, progress: CalibrationProgress) {
     val open = motion.open.value.coerceIn(0f, 1f)
-    val shown = 1 - (open * 1.6f).coerceAtMost(1f)
+    val shown = motion.rows.value * (1 - (open * 1.6f).coerceAtMost(1f))
     if (shown == 0f) return
     val pitch = geometry.plot.height / (progress.total + 1)
     val step = motion.step.floatValue

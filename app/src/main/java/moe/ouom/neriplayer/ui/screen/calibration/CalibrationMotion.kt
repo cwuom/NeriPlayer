@@ -59,6 +59,9 @@ internal class CalibrationMotion {
     /** 正在传的声波有多明显 */
     val sounding = Animatable(0f)
 
+    /** 屏幕上一行行的曲线有多明显。进度里一直留着上一次的曲线，没在量的时候不能画出来 */
+    val rows = Animatable(0f)
+
     /** 最新那条曲线画到哪了 */
     val drawn = Animatable(1f)
 
@@ -168,6 +171,7 @@ private suspend fun CalibrationMotion.quieten() = coroutineScope {
     launch { open.animateTo(0f, NeriMotion.smooth()) }
     launch { sounding.animateTo(0f, tween(200)) }
     launch { found.animateTo(0f, tween(160)) }
+    launch { rows.animateTo(0f, tween(200)) }
     launch { ring.animateTo(1f, tween(260)) }
     step.floatValue = 0f
 }
@@ -251,6 +255,7 @@ private suspend fun CalibrationMotion.listen() = coroutineScope {
     launch { open.animateTo(0f, NeriMotion.smooth()) }
     launch { ring.animateTo(0f, tween(260)) }
     fix.snapTo(0f)
+    rows.snapTo(1f)
     step.floatValue = 0f
     snapOn()
     sounding.animateTo(1f, tween(300, easing = LinearEasing))
