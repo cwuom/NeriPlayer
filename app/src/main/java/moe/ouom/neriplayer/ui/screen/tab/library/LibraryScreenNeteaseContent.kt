@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.account.NeteaseAccountSelectorChips
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -222,6 +223,9 @@ internal fun NeteaseLibraryHeaderContent(
         NeteaseCategoryTabs(
             selectedCategory = selectedCategory,
             onCategoryChange = onCategoryChange
+        )
+        NeteaseAccountSelectorChips(
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)
         )
     }
 }

@@ -539,7 +539,13 @@ object AppContainer {
     val podcastReadState by lazy { PodcastReadStateRepository.getInstance(application) }
 
     internal val neteaseFavoriteSync by lazy {
-        moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
+        moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(
+            settings = settingsRepo,
+            client = { neteaseClient },
+            accountCookies = {
+                neteaseCookieRepo.getAccountsOnce().map { it.accountId to it.cookies }
+            }
+        ) {
             LocalPlaylistRepository.getInstance(application)
         }
     }

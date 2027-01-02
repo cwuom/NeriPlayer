@@ -51,8 +51,10 @@ import moe.ouom.neriplayer.network.http.parsing.parseRawCookieText
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneLoginClient
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneLoginResult
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneNumber
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.failureReason
+import org.json.JSONObject
 
 private const val TAG = "NeteaseAuthViewModel"
 private const val NETEASE_DEFAULT_COUNTRY_CODE = "86"
@@ -162,6 +164,33 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
                     UiText.Resource(CoreCommonR.string.auth_cookie_cleared)
                 )
             )
+        }
+    }
+
+    /** 切换当前账号；客户端通过 cookieFlow 观察者自动跟随 */
+    fun switchAccount(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (cookieRepo.switchAccount(accountId)) {
+                NPLogger.i(TAG, "NetEase account switched: ${accountId.take(8)}")
+            }
+        }
+    }
+
+    /** 移除单个账号，不影响其余账号；移除主账号时第一个剩余账号自动补位 */
+    fun removeAccount(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                cookieRepo.removeAccount(accountId)
+            } catch (_: IOException) {
+                emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_clear_failed))
+            }
+        }
+    }
+
+    /** 把某个账号设为主账号，用于主页个性化内容 */
+    fun setPrimaryAccount(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            cookieRepo.setPrimaryAccount(accountId)
         }
     }
 
@@ -290,15 +319,46 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
         cookieStore.clear()
         cookieStore.putAll(validation.sanitizedCookies)
 
-        if (!cookieRepo.saveCookies(cookieStore)) {
+        val accountId = cookieRepo.saveAccount(cookieStore)
+        if (accountId == null) {
             emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_save_failed))
             return false
         }
 
         uiState.update { it.copy(isLoggedIn = true) }
-        NPLogger.i(TAG, "NetEase login saved: keys=${cookieStore.keys}")
+        NPLogger.i(TAG, "NetEase login saved: accountId=${accountId.take(8)}, keys=${cookieStore.keys}")
         events.tryEmit(NeteaseAuthEvent.LoginSuccess)
+        refreshAccountProfile(accountId)
         return true
+    }
+
+    /** 登录后异步回填账号资料，让多账号列表能显示昵称与头像 */
+    private fun refreshAccountProfile(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cookies = cookieRepo.getCookiesOnce()
+            if (cookies.isEmpty()) return@launch
+            // 独立只读会话避免共享客户端尚未切换授权时读到旧账号
+            val client = NeteaseClient { "" }.also { it.setPersistedCookies(cookies) }
+            try {
+                val raw = client.getCurrentUserAccount()
+                val root = JSONObject(raw)
+                if (root.optInt("code", -1) != 200) return@launch
+                val profileJson = root.optJSONObject("profile") ?: return@launch
+                val userId = profileJson.optLong("userId", 0L).takeIf { it > 0L }
+                val nickname = profileJson.optString("nickname").trim()
+                    .takeIf { it.isNotEmpty() && it != "null" }
+                val avatarUrl = profileJson.optString("avatarUrl").trim().takeIf { it.isNotEmpty() }
+                if (userId != null || nickname != null || avatarUrl != null) {
+                    cookieRepo.updateAccountProfile(accountId, userId = userId, nickname = nickname, avatarUrl = avatarUrl)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                NPLogger.fallback(TAG, "NetEase account profile refresh failed", error)
+            } finally {
+                client.evictConnections()
+            }
+        }
     }
 
     private fun startCountdown() {

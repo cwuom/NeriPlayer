@@ -50,6 +50,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.client.mergeNeteaseSessionCookies
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankPeriod
@@ -274,13 +275,20 @@ class HomeViewModel @JvmOverloads constructor(
 
     private val repo = AppContainer.neteaseCookieRepo
     private val client = AppContainer.neteaseClient
+    /** 主页个性化内容专用会话：始终跟随主账号，不随「当前账号」切换 */
+    private val homeClient = NeteaseClient { "" }
     private val youtubeAuthRepo = AppContainer.youtubeAuthRepo
 
     private val initialRecommendCookies = repo.withCurrentCookies { cookies ->
         client.setPersistedCookies(cookies)
         cookies
     }
-    private var hasRecommendLogin = !initialRecommendCookies["MUSIC_U"].isNullOrBlank()
+    /** 主页个性化内容跟随主账号，初始即取主账号 Cookie，避免首屏先按当前账号加载一次 */
+    private val initialPrimaryCookies = repo.getAccountsOnce()
+        .firstOrNull { it.isPrimary }
+        ?.cookies
+        ?: initialRecommendCookies
+    private var hasRecommendLogin = !initialPrimaryCookies["MUSIC_U"].isNullOrBlank()
     val uiState: StateFlow<HomeUiState>
         field = MutableStateFlow(createHomeUiState(hasRecommendLogin, loading = true))
 
@@ -295,7 +303,7 @@ class HomeViewModel @JvmOverloads constructor(
     private var ytMusicHomeLoadGeneration: Long = 0L
     private val firstHomeSource = CompletableDeferred<Unit>()
     private var homeRecommendationsBootstrapped = false
-    private var lastNeteaseRadarCacheContext = neteaseRadarCacheContext(repo.getCookiesOnce())
+    private var lastNeteaseRadarCacheContext = neteaseRadarCacheContext(initialPrimaryCookies)
     private var radarPlaylistLoadGeneration: Long = 0L
     private val podcastFeed = HomePodcastFeed(
         viewModelScope, { hasRecommendLogin },
@@ -420,6 +428,48 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     init {
+        homeClient.setPersistedCookies(initialPrimaryCookies)
+        // 主页个性化内容跟随主账号：主账号变化时切换会话、重置雷达并刷新首页
+        viewModelScope.launch {
+            var isFirstEmission = true
+            repo.accountsFlow.collect { accounts ->
+                val primary = accounts.firstOrNull { it.isPrimary } ?: accounts.firstOrNull()
+                val cookies = primary?.cookies ?: emptyMap()
+                homeClient.setPersistedCookies(cookies)
+                val shouldHandle = shouldHandleInitialNeteaseHomeCookieEmission(
+                    isFirstEmission = isFirstEmission,
+                    initialCookies = initialPrimaryCookies,
+                    emittedCookies = cookies
+                )
+                isFirstEmission = false
+                if (!shouldHandle) return@collect
+                NPLogger.d(TAG, "primary NetEase account updated: keys=${cookies.keys.joinToString()}")
+                val nextHasLogin = !cookies["MUSIC_U"].isNullOrBlank()
+                val nextRadarCacheContext = neteaseRadarCacheContext(cookies)
+                val accountContextChanged = lastNeteaseRadarCacheContext != nextRadarCacheContext
+                lastNeteaseRadarCacheContext = nextRadarCacheContext
+                val loginChanged = hasRecommendLogin != nextHasLogin
+                hasRecommendLogin = nextHasLogin
+                if (loginChanged) {
+                    uiState.value = uiState.value.copy(hasLogin = nextHasLogin)
+                }
+                if (accountContextChanged) {
+                    uiState.update { state ->
+                        state.copy(radarPlaylists = HomeSectionState())
+                    }
+                }
+                if (firstHomeSource.isCompleted &&
+                    shouldRefreshNeteaseHome(
+                        loginChanged = loginChanged,
+                        recommendationsBootstrapped = homeRecommendationsBootstrapped,
+                        accountContextChanged = accountContextChanged
+                    )
+                ) {
+                    homeRecommendationsBootstrapped = true
+                    refreshNeteaseHome()
+                }
+            }
+        }
         viewModelScope.launch {
             combine(
                 AppContainer.settingsRepo.homeCardBilibiliFlow,
@@ -530,48 +580,11 @@ class HomeViewModel @JvmOverloads constructor(
             }.distinctUntilChanged().collect(podcastFeed::show)
         }
 
-        // 登录后自动刷新首页推荐歌单
+        // 当前账号 Cookie 同步到全局客户端；主页个性化内容由上面的主账号观察负责
         viewModelScope.launch {
-            var isFirstCookieEmission = true
             repo.cookieFlow.collect { raw ->
-                if (!repo.withCurrentCookiesIfMatches(raw) { currentCookies ->
-                        client.setPersistedCookies(currentCookies)
-                    }
-                ) {
-                    return@collect
-                }
-                val shouldHandleEmission = shouldHandleInitialNeteaseHomeCookieEmission(
-                    isFirstEmission = isFirstCookieEmission,
-                    initialCookies = initialRecommendCookies,
-                    emittedCookies = raw
-                )
-                isFirstCookieEmission = false
-                if (!shouldHandleEmission) return@collect
-                NPLogger.d(TAG, "cookieFlow updated: keys=${raw.keys.joinToString()}")
-                val nextHasLogin = !raw["MUSIC_U"].isNullOrBlank()
-                val nextRadarCacheContext = neteaseRadarCacheContext(raw)
-                val accountContextChanged =
-                    lastNeteaseRadarCacheContext != nextRadarCacheContext
-                lastNeteaseRadarCacheContext = nextRadarCacheContext
-                val loginChanged = hasRecommendLogin != nextHasLogin
-                hasRecommendLogin = nextHasLogin
-                if (loginChanged) {
-                    uiState.value = uiState.value.copy(hasLogin = nextHasLogin)
-                }
-                if (accountContextChanged) {
-                    uiState.update { state ->
-                        state.copy(radarPlaylists = HomeSectionState())
-                    }
-                }
-                if (firstHomeSource.isCompleted &&
-                    shouldRefreshNeteaseHome(
-                        loginChanged = loginChanged,
-                        recommendationsBootstrapped = homeRecommendationsBootstrapped,
-                        accountContextChanged = accountContextChanged
-                    )
-                ) {
-                    homeRecommendationsBootstrapped = true
-                    refreshNeteaseHome()
+                repo.withCurrentCookiesIfMatches(raw) { currentCookies ->
+                    client.setPersistedCookies(currentCookies)
                 }
             }
         }
@@ -1001,7 +1014,9 @@ class HomeViewModel @JvmOverloads constructor(
             requestGeneration = loadGeneration,
             activeGeneration = radarPlaylistLoadGeneration,
             requestRadarCacheContext = requestRadarCacheContext,
-            activeRadarCacheContext = neteaseRadarCacheContext(repo.getCookiesOnce())
+            activeRadarCacheContext = neteaseRadarCacheContext(
+                repo.getAccountsOnce().firstOrNull { it.isPrimary }?.cookies ?: emptyMap()
+            )
         )
     }
 
@@ -1140,7 +1155,7 @@ class HomeViewModel @JvmOverloads constructor(
                 ) {
                     NPLogger.w(TAG, "refreshRecommend fallback to anonymous due to api_code=${e.code}")
                     val fallbackRaw = withContext(Dispatchers.IO) {
-                        client.getRecommendedPlaylists(
+                        homeClient.getRecommendedPlaylists(
                             limit = HOME_NETEASE_PLAYLIST_LIMIT,
                             usePersistedCookies = false
                         )
@@ -1211,7 +1226,7 @@ class HomeViewModel @JvmOverloads constructor(
             ) {
                 NPLogger.w(TAG, "fetchFullPlaylistSection fallback to anonymous due to api_code=${error.code}")
                 val fallbackRaw = withContext(Dispatchers.IO) {
-                    client.getRecommendedPlaylists(
+                    homeClient.getRecommendedPlaylists(
                         limit = HOME_FULL_PLAYLIST_LIMIT,
                         usePersistedCookies = false
                     )
@@ -1226,23 +1241,23 @@ class HomeViewModel @JvmOverloads constructor(
     /** 二级页使用的完整歌单来源请求参数，比首页那份截断列表取更多。 */
     private fun fetchFullPlaylistSourceRaw(source: NeteaseHomePlaylistSource): String {
         return when (source) {
-            NeteaseHomePlaylistSource.PERSONALIZED -> client.getRecommendedPlaylists(
+            NeteaseHomePlaylistSource.PERSONALIZED -> homeClient.getRecommendedPlaylists(
                 limit = HOME_FULL_PLAYLIST_LIMIT,
                 usePersistedCookies = hasRecommendLogin
             )
-            NeteaseHomePlaylistSource.DAILY_RESOURCE -> client.getDailyRecommendedPlaylists()
-            NeteaseHomePlaylistSource.HIGH_QUALITY -> client.getHighQualityPlaylists(
+            NeteaseHomePlaylistSource.DAILY_RESOURCE -> homeClient.getDailyRecommendedPlaylists()
+            NeteaseHomePlaylistSource.HIGH_QUALITY -> homeClient.getHighQualityPlaylists(
                 cat = "全部",
                 limit = HOME_FULL_PLAYLIST_LIMIT,
                 before = 0L
             )
-            NeteaseHomePlaylistSource.HOT_PLAYLISTS -> client.getTopPlaylists(
+            NeteaseHomePlaylistSource.HOT_PLAYLISTS -> homeClient.getTopPlaylists(
                 cat = "全部",
                 order = "hot",
                 limit = HOME_FULL_PLAYLIST_LIMIT,
                 usePersistedCookies = hasRecommendLogin
             )
-            NeteaseHomePlaylistSource.ACG_PLAYLISTS -> client.getTopPlaylists(
+            NeteaseHomePlaylistSource.ACG_PLAYLISTS -> homeClient.getTopPlaylists(
                 cat = "ACG",
                 order = "hot",
                 limit = HOME_FULL_PLAYLIST_LIMIT,
@@ -1254,30 +1269,30 @@ class HomeViewModel @JvmOverloads constructor(
     /** 二级页使用的完整歌曲来源请求参数，比首页那份截断列表取更多。 */
     private fun fetchFullSongSourceRaw(source: NeteaseHomeSongSource): String {
         return when (source) {
-            NeteaseHomeSongSource.TOP_SOARING -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.TOP_SOARING -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_SOARING_ID,
                 n = HOME_FULL_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.PERSONAL_RADAR -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.PERSONAL_RADAR -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_PRIVATE_RADAR_PLAYLIST_ID,
                 n = HOME_FULL_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.DAILY_RECOMMEND -> client.getDailyRecommendedSongs(
+            NeteaseHomeSongSource.DAILY_RECOMMEND -> homeClient.getDailyRecommendedSongs(
                 afresh = true
             )
-            NeteaseHomeSongSource.PRIVATE_FM -> client.getPersonalFmSongs()
-            NeteaseHomeSongSource.PERSONALIZED_NEW_SONGS -> client.getPersonalizedNewSongs(
+            NeteaseHomeSongSource.PRIVATE_FM -> homeClient.getPersonalFmSongs()
+            NeteaseHomeSongSource.PERSONALIZED_NEW_SONGS -> homeClient.getPersonalizedNewSongs(
                 limit = HOME_FULL_SONG_LIMIT,
                 usePersistedCookies = hasRecommendLogin
             )
-            NeteaseHomeSongSource.TOP_HOT -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.TOP_HOT -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_HOT_ID,
                 n = HOME_FULL_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.TOP_NEW -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.TOP_NEW -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_NEW_ID,
                 n = HOME_FULL_SONG_LIMIT,
                 s = 0
@@ -1298,30 +1313,30 @@ class HomeViewModel @JvmOverloads constructor(
     /** 将首页来源的请求参数集中在一起，避免登录态契约在调用点分散 */
     private fun fetchSongSourceRaw(source: NeteaseHomeSongSource): String {
         return when (source) {
-            NeteaseHomeSongSource.TOP_SOARING -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.TOP_SOARING -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_SOARING_ID,
                 n = HOME_NETEASE_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.PERSONAL_RADAR -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.PERSONAL_RADAR -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_PRIVATE_RADAR_PLAYLIST_ID,
                 n = HOME_NETEASE_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.DAILY_RECOMMEND -> client.getDailyRecommendedSongs(
+            NeteaseHomeSongSource.DAILY_RECOMMEND -> homeClient.getDailyRecommendedSongs(
                 afresh = true
             )
-            NeteaseHomeSongSource.PRIVATE_FM -> client.getPersonalFmSongs()
-            NeteaseHomeSongSource.PERSONALIZED_NEW_SONGS -> client.getPersonalizedNewSongs(
+            NeteaseHomeSongSource.PRIVATE_FM -> homeClient.getPersonalFmSongs()
+            NeteaseHomeSongSource.PERSONALIZED_NEW_SONGS -> homeClient.getPersonalizedNewSongs(
                 limit = HOME_NETEASE_SONG_LIMIT,
                 usePersistedCookies = hasRecommendLogin
             )
-            NeteaseHomeSongSource.TOP_HOT -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.TOP_HOT -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_HOT_ID,
                 n = HOME_NETEASE_SONG_LIMIT,
                 s = 0
             )
-            NeteaseHomeSongSource.TOP_NEW -> client.getPlaylistDetail(
+            NeteaseHomeSongSource.TOP_NEW -> homeClient.getPlaylistDetail(
                 playlistId = NETEASE_TOPLIST_NEW_ID,
                 n = HOME_NETEASE_SONG_LIMIT,
                 s = 0
@@ -1333,7 +1348,7 @@ class HomeViewModel @JvmOverloads constructor(
         var songs = emptyList<SongItem>()
         for (batchIndex in 0 until HOME_PRIVATE_FM_MAX_BATCHES) {
             val raw = withContext(Dispatchers.IO) {
-                client.getPersonalFmSongs()
+                homeClient.getPersonalFmSongs()
             }
             val batch = parseSongsOnWorker(raw)
             if (batch.isEmpty()) break
@@ -1358,23 +1373,23 @@ class HomeViewModel @JvmOverloads constructor(
     ): List<PlaylistSummary> {
         val raw = withContext(Dispatchers.IO) {
             when (source) {
-                NeteaseHomePlaylistSource.PERSONALIZED -> client.getRecommendedPlaylists(
+                NeteaseHomePlaylistSource.PERSONALIZED -> homeClient.getRecommendedPlaylists(
                     limit = HOME_NETEASE_PLAYLIST_LIMIT,
                     usePersistedCookies = hasRecommendLogin
                 )
-                NeteaseHomePlaylistSource.DAILY_RESOURCE -> client.getDailyRecommendedPlaylists()
-                NeteaseHomePlaylistSource.HIGH_QUALITY -> client.getHighQualityPlaylists(
+                NeteaseHomePlaylistSource.DAILY_RESOURCE -> homeClient.getDailyRecommendedPlaylists()
+                NeteaseHomePlaylistSource.HIGH_QUALITY -> homeClient.getHighQualityPlaylists(
                     cat = "全部",
                     limit = HOME_NETEASE_PLAYLIST_LIMIT,
                     before = 0L
                 )
-                NeteaseHomePlaylistSource.HOT_PLAYLISTS -> client.getTopPlaylists(
+                NeteaseHomePlaylistSource.HOT_PLAYLISTS -> homeClient.getTopPlaylists(
                     cat = "全部",
                     order = "hot",
                     limit = HOME_NETEASE_PLAYLIST_LIMIT,
                     usePersistedCookies = hasRecommendLogin
                 )
-                NeteaseHomePlaylistSource.ACG_PLAYLISTS -> client.getTopPlaylists(
+                NeteaseHomePlaylistSource.ACG_PLAYLISTS -> homeClient.getTopPlaylists(
                     cat = "ACG",
                     order = "hot",
                     limit = HOME_NETEASE_PLAYLIST_LIMIT,
@@ -1395,7 +1410,7 @@ class HomeViewModel @JvmOverloads constructor(
         val summaries = loadNeteaseRadarPlaylistSummaries(
             definitions = NeteaseRadarPlaylistDefinitions,
             loadMetadata = { playlistId ->
-                client.getRadarPlaylistMetadataCancellable(playlistId)
+                homeClient.getRadarPlaylistMetadataCancellable(playlistId)
             },
             onLoadFailure = { definition, error ->
                 NPLogger.w(TAG, "radar metadata failed: playlistId=${definition.id}", error)
@@ -1410,7 +1425,7 @@ class HomeViewModel @JvmOverloads constructor(
     private suspend fun prepareNeteaseRadarSession() {
         try {
             withContext(Dispatchers.IO) {
-                client.ensurePersonalizedSession()
+                homeClient.ensurePersonalizedSession()
             }
         } catch (error: CancellationException) {
             throw error
@@ -1420,18 +1435,20 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     private fun persistNeteaseRadarSessionCookies(expectedRadarCacheContext: String) {
-        val persisted = repo.getCookiesOnce()
-        if (neteaseRadarCacheContext(persisted) != expectedRadarCacheContext) return
+        // 雷达会话 Cookie 归属主账号；主账号不是当前账号时无法经 saveCookiesIfCurrent 落盘，跳过本次持久化
+        val primary = repo.getAccountsOnce().firstOrNull { it.isPrimary } ?: return
+        if (repo.getActiveAccountIdOnce() != primary.accountId) return
+        if (neteaseRadarCacheContext(primary.cookies) != expectedRadarCacheContext) return
         val updated = mergeNeteaseSessionCookies(
-            persistedCookies = persisted,
-            runtimeCookies = client.getNeteaseRequestCookies()
+            persistedCookies = primary.cookies,
+            runtimeCookies = homeClient.getNeteaseRequestCookies()
         )
         if (
-            updated != persisted &&
-                repo.saveCookiesIfCurrent(
-                    expectedCookies = persisted,
-                    cookies = updated
-                )
+            updated != primary.cookies &&
+            repo.saveCookiesIfCurrent(
+                expectedCookies = primary.cookies,
+                cookies = updated
+            )
         ) {
             NPLogger.d(TAG, "persisted NetEase radar session context")
         }

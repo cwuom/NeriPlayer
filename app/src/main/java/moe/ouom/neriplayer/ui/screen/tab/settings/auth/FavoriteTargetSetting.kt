@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSyncResult
@@ -28,6 +29,8 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
     val sync = remember { AppContainer.neteaseFavoriteSync }
     val target by AppContainer.settingsRepo.favoriteTargetFlow.collectAsStateWithLifecycle(FavoriteTarget.LOCAL)
+    val neteaseAccountCount by remember { AppContainer.neteaseCookieRepo.accountsFlow.map { it.size } }
+        .collectAsStateWithLifecycle(initialValue = 0)
     val scope = rememberStorageSafeScope()
     var showDialog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -43,6 +46,19 @@ internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
             try {
                 sync.setTarget(selected)
                 if (selected != FavoriteTarget.LOCAL) feedback = sync.refresh(retrySkipped = true)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun syncToAllAccounts() {
+        if (busy) return
+        busy = true
+        feedback = null
+        scope.launch {
+            try {
+                feedback = sync.refreshAll(retrySkipped = true)
             } finally {
                 busy = false
             }
@@ -66,6 +82,14 @@ internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
                             title = stringResource(option.labelRes()),
                             selected = target == option,
                             onClick = { applyTarget(option) },
+                            enabled = !busy
+                        )
+                    }
+                    if (neteaseAccountCount > 1 && target != FavoriteTarget.LOCAL) {
+                        MiuixSettingsChoiceRow(
+                            title = stringResource(CoreCommonR.string.favorite_target_all_accounts),
+                            selected = false,
+                            onClick = { syncToAllAccounts() },
                             enabled = !busy
                         )
                     }

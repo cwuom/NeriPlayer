@@ -47,7 +47,9 @@ internal class NeteasePlaybackUrls(
     private val neteaseFallbackResolver: NeteaseFallbackResolver,
     private val listenTogetherStreams: ListenTogetherStreams,
     private val events: PlaybackUrlEventsPort,
-    private val mods: ModPlaybackUrls
+    private val mods: ModPlaybackUrls,
+    /** 其它已登录账号的独立会话，当前账号无权限时按顺序尝试 */
+    private val alternateAccountClients: () -> List<NeteaseClient> = { emptyList() }
 ) {
     internal suspend fun getNeteaseSongUrl(
         song: SongItem,
@@ -139,6 +141,8 @@ internal class NeteasePlaybackUrls(
             if (previewFallback != null ||
                 lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
             ) {
+                // 当前账号没有整首权限时，先试其它已登录账号，再走本地 / 模组 / B 站换源
+                resolveNeteaseOtherAccountSource(song, qualityCandidates)?.let { return@withContext it }
                 resolveNeteaseAlternateSource(song, allowLocalFallback, allowAutoBiliFallback, deferAutoBiliAlternates)
                     ?.let { return@withContext it }
                 searchedAutoBiliSource = allowAutoBiliFallback && neteaseFallbackResolver.isAutoBiliSourceEnabled()
@@ -221,6 +225,43 @@ internal class NeteasePlaybackUrls(
         if (!allowAutoBiliFallback) return null
         mods.replacement(song, unavailable = true)?.let { return it }
         return neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)
+    }
+
+    /**
+     * 当前账号无版权或无权限时，依次尝试其它已登录账号。
+     *
+     * 找到能整首播放的地址就返回；只有试听片段时留作兜底继续试下一个账号，
+     * 全部账号都只能试听时返回最后一个试听地址。
+     */
+    private suspend fun resolveNeteaseOtherAccountSource(
+        song: SongItem,
+        qualityCandidates: List<String>
+    ): SongUrlResult.Success? {
+        var preview: SongUrlResult.Success? = null
+        for (client in alternateAccountClients()) {
+            for (quality in qualityCandidates) {
+                val parsed = try {
+                    NeteasePlaybackResponseParser.parsePlayback(
+                        client.getSongDownloadUrl(song.id, level = quality),
+                        song.durationMs
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    NPLogger.d("NERI-PlayerManager", "Netease alternate account request failed: id=${song.id}", error)
+                    break
+                }
+                if (parsed is NeteasePlaybackResponseParser.PlaybackResult.Success) {
+                    val success = buildNeteaseResolutionSuccess(song, parsed, quality)
+                    if (parsed.notice != NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
+                        NPLogger.d("NERI-PlayerManager", "Netease alternate account resolved full audio: id=${song.id}, level=$quality")
+                        return success
+                    }
+                    preview = success
+                }
+            }
+        }
+        return preview
     }
 
     /** 预取刚确认服务端拒绝时沿用它的结论，提示和本轮解析失败时一致 */

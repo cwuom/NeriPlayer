@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.auth
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +11,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,6 +22,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountCards
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
@@ -26,6 +30,8 @@ import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.collectAsStateWithLifecycleCompat
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.formatSyncTime
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -125,6 +131,9 @@ internal fun SettingsLoginExpandedContent(
     }
 
     val international = rememberIsInternational()
+    val neteaseAccounts by AppContainer.neteaseCookieRepo.accountsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val neteaseActiveAccountId by AppContainer.neteaseCookieRepo.activeAccountIdFlow.collectAsStateWithLifecycle(initialValue = null)
+    var pendingRemoveAccount by remember { mutableStateOf<NeteaseAccount?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RegionalAccountCards(
             international = international,
@@ -158,6 +167,18 @@ internal fun SettingsLoginExpandedContent(
             onLogin = controller.actions::openPlatformLogin,
             onManageSaved = controller.actions::openPlatformSavedAuthorization
         )
+        if (neteaseAccounts.isNotEmpty()) {
+            SettingsNeteaseAccountsSection(
+                accounts = neteaseAccounts,
+                activeAccountId = neteaseActiveAccountId,
+                onAddAccount = controller::openNeteaseSheet,
+                onSwitch = neteaseVm::switchAccount,
+                onSetPrimary = neteaseVm::setPrimaryAccount,
+                onRemove = { accountId ->
+                    pendingRemoveAccount = neteaseAccounts.firstOrNull { it.accountId == accountId }
+                }
+            )
+        }
         SettingsPlatformSyncCard(
             neteaseSignedIn = neteaseAuthorization.neteaseSignedIn,
             biliSignedIn = biliAuthorization.biliSignedIn,
@@ -166,6 +187,31 @@ internal fun SettingsLoginExpandedContent(
         )
         SettingsMusicServerCard(onOpenMusicServers)
         ModAccountCards()
+    }
+
+    pendingRemoveAccount?.let { account ->
+        MiuixSettingsDialog(
+            onDismissRequest = { pendingRemoveAccount = null },
+            title = { Text(stringResource(CoreCommonR.string.settings_netease_remove_confirm_title)) },
+            text = {
+                Text(stringResource(CoreCommonR.string.settings_netease_remove_confirm_message, account.displayName()))
+            },
+            confirmButton = {
+                MiuixSettingsTextButton(
+                    onClick = {
+                        neteaseVm.removeAccount(account.accountId)
+                        pendingRemoveAccount = null
+                    }
+                ) {
+                    Text(stringResource(CoreCommonR.string.action_delete))
+                }
+            },
+            dismissButton = {
+                MiuixSettingsTextButton(onClick = { pendingRemoveAccount = null }) {
+                    Text(stringResource(CoreCommonR.string.action_cancel))
+                }
+            }
+        )
     }
 }
 

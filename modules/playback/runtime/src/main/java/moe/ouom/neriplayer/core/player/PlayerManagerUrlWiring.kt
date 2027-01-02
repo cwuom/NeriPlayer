@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.NeteaseLocalCopyIndex
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 
 internal object PlayerManagerUrlWiring {
     fun createPlaybackMediaItems(
@@ -74,7 +75,13 @@ internal object PlayerManagerUrlWiring {
         )
         val netease = NeteasePlaybackUrls(
             engine, { PlayerManager.neteaseClient }, trafficAwarePlaybackQuality,
-            neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort, mods
+            neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort, mods,
+            alternateAccountClients = {
+                val currentMusicU = PlayerManager.neteaseClient.getCookies()["MUSIC_U"]
+                PlayerDependencies.repositories.neteaseCookieRepo.getAccountsOnce()
+                    .filterNot { it.cookies["MUSIC_U"] == currentMusicU }
+                    .map { account -> NeteaseClient { "" }.also { it.setPersistedCookies(account.cookies) } }
+            }
         )
         val bili = BiliPlaybackUrls(
             engine, runtimeSession, { PlayerManager.biliClient }, { PlayerManager.biliRepo },

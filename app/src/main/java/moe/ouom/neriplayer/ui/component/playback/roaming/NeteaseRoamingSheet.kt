@@ -69,6 +69,7 @@ import moe.ouom.neriplayer.core.roaming.NeteaseRoamingState
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingGroup
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingModes
+import moe.ouom.neriplayer.ui.component.account.NeteaseAccountSelectorChips
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -110,6 +111,8 @@ internal fun NeteaseRoamingSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
         ) {
             RoamingSheetHeader(active = state.mode != null, onStop = onStop)
+            Spacer(Modifier.height(16.dp))
+            NeteaseAccountSelectorChips()
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NeteaseRoamingModes.inGroup(NeteaseRoamingGroup.MODE).forEach { mode ->

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Radio
 import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.account.NeteaseAccountSelectorChips
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -155,13 +156,20 @@ internal fun HomeForYouCards(sources: List<NeteaseHomeSongSource>, env: HomeMajo
 private fun HomeForYouCard(source: NeteaseHomeSongSource, env: HomeMajorSectionEnv, modifier: Modifier) {
     if (source == NeteaseHomeSongSource.DAILY_RECOMMEND) {
         val section = env.ui.radarSongSections.firstOrNull { it.source == source }?.section ?: return
-        HomeDailyRecommendCard(
-            section = section,
-            onOpen = { env.onSongSectionMore(source) },
-            onPlay = { env.onSongClick(section.items, playAllStartIndex(section.items, shuffled = false)) },
-            offlineMode = env.offlineMode,
-            modifier = modifier
-        )
+        Column(modifier) {
+            // 多账号时在卡片上方提供账号切换，切换后首页日推自动刷新到所选账号
+            NeteaseAccountSelectorChips(
+                idleContainer = Color.White.copy(alpha = 0.14f),
+                idleContent = Color.White
+            )
+            HomeDailyRecommendCard(
+                section = section,
+                onOpen = { env.onSongSectionMore(source) },
+                onPlay = { env.onSongClick(section.items, playAllStartIndex(section.items, shuffled = false)) },
+                offlineMode = env.offlineMode,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     } else {
         HomeRoamingCard(modifier)
     }
