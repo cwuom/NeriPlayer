@@ -98,11 +98,13 @@ class NeteaseLyricsRefreshTest {
     /** 被拒绝时照样返回一段 JSON，不能当成这首歌没有歌词 */
     @Test
     fun `only an accepted reply without lyrics means that there are none`() = runTest {
-        for ((reply, expected) in listOf("""{"code":200}""" to emptyList<LyricEntry>(), """{"code":301,"msg":"login"}""" to null)) {
-            PlayerLyricsProvider.clearLyricsCaches()
+        val replies = listOf("""{"code":200}""" to emptyList<LyricEntry>(), """{"code":301,"msg":"login"}""" to null)
+        replies.forEachIndexed { at, (reply, expected) ->
+            // 每个回答换一首歌，不然会读到上一个回答存下的文件
+            val song = SONG + 1 + at
             val netease = mock(NeteaseClient::class.java)
-            `when`(netease.getLyricNew(SONG)).thenReturn(reply)
-            assertEquals(reply, expected, LoadFailure.watch { PlayerLyricsProvider.getNeteaseLyrics(SONG, netease, LruCache(1)) })
+            `when`(netease.getLyricNew(song)).thenReturn(reply)
+            assertEquals(reply, expected, LoadFailure.watch { PlayerLyricsProvider.getNeteaseLyrics(song, netease, LruCache(1)) })
         }
     }
 
