@@ -92,10 +92,12 @@ class AppCustomFontRenderingTest {
     @Test
     fun `a variable font follows the weight instead of staying at its thin default`() {
         showWith(install(WEIGHTS)) {
+            // 字号够大，像素取整才不影响量出来的宽度
+            val style = TextStyle(fontSize = 100.sp).inAppFont()
             Column(Modifier.fillMaxSize()) {
-                Text("Normal", fontWeight = FontWeight.Normal)
-                Text("Medium", fontWeight = FontWeight.Medium)
-                Text("Bold", fontWeight = FontWeight.Bold)
+                Text("Normal", style = style, fontWeight = FontWeight.Normal)
+                Text("Medium", style = style, fontWeight = FontWeight.Medium)
+                Text("Bold", style = style, fontWeight = FontWeight.Bold)
             }
         }
 
