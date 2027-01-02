@@ -35,20 +35,19 @@ internal class LyricIndexFile(directory: String) {
     private fun openOnce(): LyricIndex {
         val connection = createSqliteDriver().open(file.path)
         try {
-            val isNew = connection.rows("PRAGMA user_version") { it.getLong(0) }.single() != VERSION
-            if (isNew) connection.recreate()
-            return OpenIndex(connection, isNew)
+            val version = connection.rows("PRAGMA user_version") { it.getLong(0) }.single()
+            if (version != NOT_CREATED && version != VERSION) throw SQLiteException("The index has version $version, not $VERSION")
+            if (version == NOT_CREATED) connection.create()
+            return OpenIndex(connection, isNew = version == NOT_CREATED)
         } catch (error: SQLiteException) {
             connection.close()
             throw error
         }
     }
 
-    private fun SQLiteConnection.recreate() {
-        execSQL("DROP TABLE IF EXISTS lyric")
-        // 一首歌的歌词有两三 KB，默认 4 KB 的页常常只放得下一首，近一半空着
+    private fun SQLiteConnection.create() {
+        // 一首歌的歌词有两三 KB，默认 4 KB 的页常常只放得下一首，近一半空着。要在建第一张表以前设
         execSQL("PRAGMA page_size = 16384")
-        execSQL("VACUUM")
         execSQL("CREATE TABLE lyric(id INTEGER PRIMARY KEY, key TEXT NOT NULL, stamp INTEGER NOT NULL, body TEXT NOT NULL)")
         execSQL("CREATE UNIQUE INDEX lyric_stamp ON lyric(key, stamp)")
         execSQL("PRAGMA user_version = $VERSION")
@@ -57,8 +56,11 @@ internal class LyricIndexFile(directory: String) {
     private companion object {
         const val TAG = "LyricIndexFile"
 
-        /** 归一的规则或表结构变了就加一，旧索引整个重建 */
+        /** 归一的规则或表结构变了就加一，旧索引整个删掉重建 */
         const val VERSION = 1L
+
+        /** 刚建出来的空文件 */
+        const val NOT_CREATED = 0L
     }
 }
 
@@ -105,8 +107,12 @@ private class OpenIndex(private val connection: SQLiteConnection, override val i
             change()
             connection.execSQL("COMMIT")
         } catch (error: SQLiteException) {
-            // 有的错误已经自己回滚了，再回滚会报错，要告诉外面的是原来那个
-            try { connection.execSQL("ROLLBACK") } catch (_: SQLiteException) {}
+            try {
+                connection.execSQL("ROLLBACK")
+            } catch (rollback: SQLiteException) {
+                // 有的错误已经自己回滚了，再回滚会报错，要告诉外面的还是原来那个
+                error.addSuppressed(rollback)
+            }
             throw error
         }
     }
