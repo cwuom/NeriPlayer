@@ -773,6 +773,42 @@ void implicitFeedbackReportsTheCaptureFamily() {
     assert(!snapshot.realPcmReleased);
 }
 
+void measuringAgainStillLeavesTimeToLock() {
+    // 录音端启动较慢，首次稳定的估计出现在获取期限末尾；偏低约 5%，不属于任何一族
+    constexpr uint64_t kUnusualFrames = 182;
+    constexpr uint64_t kPacketsInFlight = 1'280;
+    ExplicitFeedbackRuntime runtime;
+    ExplicitFeedbackRuntimeConfig config = rateCheckedConfig(48'000);
+    config.expectedReportPeriodNs = kCapturePeriodNs;
+    config.implicitFeedback = true;
+    config.implicitMeter = { 8'000, 1, 1 };
+    config.bootstrapPacketLimit = bootstrapLimit(config);
+    const bool configured = runtime.configure(config);
+    assert(configured);
+    assert(runtime.start(0));
+    for (uint64_t packet = 0; packet < kPacketsInFlight; ++packet) {
+        runtime.nextPacket(true);
+    }
+    int64_t batch = 1;
+    while (!runtime.snapshot().feedbackReady) {
+        assert(batch < 300);
+        for (int packet = 0; packet < 32; ++packet) {
+            runtime.nextPacket(true);
+        }
+        assert(runtime.onFeedbackInCompletion(capture(batch, batch <= 220 ? 0U : kUnusualFrames)));
+        ++batch;
+    }
+
+    // 在途的包按标称速率多发了约 5%，锁定后要少发同样多的帧，DAC 的缓冲才不会偏移
+    uint64_t frames = 0;
+    for (uint64_t packet = 0; packet < kPacketsInFlight; ++packet) {
+        frames += runtime.nextPacket(true).packet.frames;
+    }
+    const uint64_t played = kPacketsInFlight * kUnusualFrames / 32U;
+    const uint64_t surplus = kPacketsInFlight * 6U - played;
+    assert(frames < played - surplus * 3U / 4U);
+}
+
 /** 返回锁定所用的批数；每批 8 ms、64 个包，同时按总线节奏排入播放包 */
 int64_t batchesUntilLock(uint32_t sampleRate, uint32_t earlierRate, int64_t switchAfterBatch) {
     constexpr int64_t kBatchNs = 8'000'000;
@@ -905,6 +941,7 @@ int main() {
     otherLargeDeviationsStillLock();
     implicitFeedbackReportsTheCaptureFamily();
     implicitFeedbackFindsAMismatchThatStartsLate();
+    measuringAgainStillLeavesTimeToLock();
     implicitFeedbackLocksAfterAClockSwitchAtAnyTime();
     silentPacketsLastUntilTheAcquireTimeout();
     return 0;

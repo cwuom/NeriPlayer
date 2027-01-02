@@ -403,7 +403,7 @@ bool ExplicitFeedbackRuntime::acceptSampleLocked(const NormalizedFeedbackSample&
     if (rateSwitchExpiredLocked(sample.receivedAtNs)) {
         return failLocked(ExplicitFeedbackRuntimeFailure::RateMismatch);
     }
-    FeedbackEstimateResult estimate = estimator_.ingest(sample);
+    const FeedbackEstimateResult estimate = estimator_.ingest(sample);
     const bool acquiring = gate_.snapshot().clock.state == FeedbackClockState::Acquiring;
     if (estimate.status != FeedbackEstimateStatus::Accepted) {
         incrementSaturated(&invalidPackets_);
@@ -428,7 +428,9 @@ bool ExplicitFeedbackRuntime::acceptSampleLocked(const NormalizedFeedbackSample&
             !ratesMatch(estimate.trustedRateQ32, config_.nominalRateQ32)) {
             unusualRateRemeasured_ = true;
             forgetMeasurementsLocked();
-            estimate.stable = false;
+            // 首次稳定可能已在获取期限末尾，重测只有一次，所以重新计时也不会无限拖延
+            return restartGateLocked(sample.receivedAtNs) ||
+                failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
         }
     }
     const FeedbackMathStatus status = gate_.onEstimate(estimate, sample.receivedAtNs);
@@ -565,6 +567,11 @@ bool ExplicitFeedbackRuntime::restartAcquisitionLocked(int64_t startedAtNs) {
 bool ExplicitFeedbackRuntime::resetAcquisitionLocked(int64_t startedAtNs) {
     estimator_.reset();
     implicitMeter_.reset();
+    return restartGateLocked(startedAtNs);
+}
+
+// 不清除已排入但尚未结算的时长，锁定后还要据此修正这些包多发或少发的帧
+bool ExplicitFeedbackRuntime::restartGateLocked(int64_t startedAtNs) {
     gate_.stop();
     if (!gate_.configure(
             clockConfig(config_, rateMismatchSinceNs_ >= 0),
