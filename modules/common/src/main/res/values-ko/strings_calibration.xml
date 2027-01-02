@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s 보정 안 됨</string>
     <string name="headphone_calibration_remove">이 헤드폰의 보정을 삭제할까요?</string>
     <string name="calibration_prompt_title">%1$s 보정하기</string>
-    <string name="calibration_prompt_text">공간 음향은 음색을 바꿉니다. 측정은 약 30초 걸립니다. 소리가 크니 먼저 헤드폰을 벗으세요.</string>
+    <string name="calibration_prompt_text">공간 음향은 음색을 바꿉니다. 측정은 1분도 걸리지 않습니다. 소리가 크니 먼저 헤드폰을 벗으세요.</string>
     <string name="calibration_now">보정</string>
     <string name="calibration_skip">나중에</string>
     <string name="calibration_take_off">헤드폰을 벗으세요. 소리가 큽니다</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">보정 파일이 아닙니다</string>
     <string name="calibration_import_other_phone">다른 휴대폰에서 측정한 파일입니다</string>
     <string name="calibration_exported">내보냈습니다</string>
-    <string name="calibration_listening">먼저 주변 소리를 듣는 중</string>
+    <string name="calibration_find">마이크 찾기</string>
+    <string name="calibration_loop">왼쪽 이어버드의 소리 나는 곳을 휴대폰 가장자리를 따라 천천히 한 바퀴 돌리세요</string>
+    <string name="calibration_back">조금 되돌아가세요</string>
+    <string name="calibration_back_text">방금 더 크게 들린 곳이 있습니다</string>
+    <string name="calibration_hold">거기서 멈추세요</string>
+    <string name="calibration_hold_text">바로 여기입니다. 움직이지 마세요</string>
+    <string name="calibration_touch_again">한 번 더 대세요</string>
+    <string name="calibration_touch_again_text">이어버드를 뗐다가 다시 대세요</string>
+    <string name="calibration_found">찾았습니다</string>
+    <string name="calibration_not_found">마이크를 찾지 못했습니다</string>
     <string name="calibration_listening_text">이어버드를 마이크에 대고 조용히 해 주세요</string>
     <string name="calibration_trying">시험 소리 재생 중</string>
     <string name="calibration_not_heard">아직 이어버드 소리가 들리지 않습니다</string>

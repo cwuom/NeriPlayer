@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s: ainda não calibrado</string>
     <string name="headphone_calibration_remove">Excluir a calibração destes fones?</string>
     <string name="calibration_prompt_title">Calibrar %1$s</string>
-    <string name="calibration_prompt_text">O áudio espacial muda o timbre. A medição leva cerca de 30 segundos. Tire os fones antes, o som será alto.</string>
+    <string name="calibration_prompt_text">O áudio espacial muda o timbre. A medição leva menos de um minuto. Tire os fones antes, o som será alto.</string>
     <string name="calibration_now">Calibrar</string>
     <string name="calibration_skip">Agora não</string>
     <string name="calibration_take_off">Tire os fones, o som será alto</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">Não é um arquivo de calibração</string>
     <string name="calibration_import_other_phone">Foi medido em outro telefone</string>
     <string name="calibration_exported">Exportado</string>
-    <string name="calibration_listening">Primeiro, ouvindo o ruído do ambiente</string>
+    <string name="calibration_find">Encontre o microfone</string>
+    <string name="calibration_loop">Deslize devagar a saída de som do fone esquerdo pela borda do telefone</string>
+    <string name="calibration_back">Volte um pouco</string>
+    <string name="calibration_back_text">Há pouco estava mais alto</string>
+    <string name="calibration_hold">Pare aí</string>
+    <string name="calibration_hold_text">É aqui, não mexa</string>
+    <string name="calibration_touch_again">Encoste mais uma vez</string>
+    <string name="calibration_touch_again_text">Afaste o fone e encoste de novo</string>
+    <string name="calibration_found">Encontrado</string>
+    <string name="calibration_not_found">Microfone não encontrado</string>
     <string name="calibration_listening_text">Mantenha o fone no microfone e fique em silêncio</string>
     <string name="calibration_trying">Testando o som</string>
     <string name="calibration_not_heard">Ainda não se ouve o fone</string>

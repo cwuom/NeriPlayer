@@ -60,22 +60,22 @@ internal sealed interface CalibrationOutcome {
     class Failed(val problem: CalibrationProblem) : CalibrationOutcome
 }
 
-/** 正在放的是第几遍：试音、头一遍、不够响调大重来、补录被吵到的、校正好以后复测 */
+/** 正在放的是第几遍：找麦克风和试音、头一遍、不够响调大重来、补录被吵到的、校正好以后复测 */
 enum class CalibrationRound { TRY, FIRST, LOUDER, AGAIN, CHECK }
 
-/** 校准走到哪了。[curves] 是已经听完的每一段，比普通立体声高多少分贝；补录的 [extra] 段不多画曲线；[hint] 只在试音时有用 */
+/** 校准走到哪了。[curves] 是已经听完的每一段，比普通立体声高多少分贝；补录的 [extra] 段不多画曲线；[hint] 只在找麦克风和试音时有用 */
 data class CalibrationProgress(
     val curves: List<List<Float>> = emptyList(),
     val total: Int = CalibrationStep.entries.size,
     val extra: Int = 0,
     val round: CalibrationRound = CalibrationRound.FIRST,
-    val hint: CalibrationHint = CalibrationHint.QUIET_PLEASE
+    val hint: CalibrationHint = CalibrationHint.LOOP
 ) {
     /** 连最后的复测一共要放几段 */
     val all: Int get() = total + CalibrationStep.check.size + extra
 }
 
-/** 一次完整的校准：先试音，再放普通立体声当参照，再放经过空间音频的，最后按量到的校正好再放一遍核对 */
+/** 一次完整的校准：先找麦克风、试音，再放普通立体声当参照，再放经过空间音频的，最后按量到的校正好再放一遍核对 */
 internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private val analysis: CoroutineDispatcher, private val tone: CalibrationTone) {
     private val sweep = CalibrationSweep.sound(LEVEL)
     private val ping = TryOutSound.left(LEVEL)
@@ -87,8 +87,14 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
     /** 正放到第几段，小数是这一段放了几成；补录的接着往下数 */
     val position: StateFlow<Float> = mutablePosition
 
+    private val mutableNear = MutableStateFlow(0f)
+
+    /** 找麦克风时，耳机离它有多近；最近是 1 */
+    val near: StateFlow<Float> = mutableNear
+
     private val takes = CalibrationTakes()
-    private val tryOut = CalibrationTryOut(deck, analysis) { hint -> mutableProgress.update { it.copy(hint = hint) } }
+    private val finder = MicrophoneFinder(deck, analysis, ::tell) { mutableNear.value = it }
+    private val tryOut = CalibrationTryOut(deck, analysis, ::tell)
     private var tried: TryOutResult? = null
     private var effect: CalibrationEffect? = null
     private var played = 0
@@ -116,9 +122,11 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
     }
 
     /** 这一次听得怎么样，写进日志给人查 */
-    fun describe(): String = "volume $loudness, late $late ms, tried ${tryOut.last?.run { "$left $right" }}, apart ${effect?.apart}, ${takes.describe()}"
+    fun describe(): String = "volume $loudness, found ${finder.describe()}, late $late ms, tried ${tryOut.last?.run { "$left $right" }}, apart ${effect?.apart}, ${takes.describe()}"
 
     private var loudness = Loudness.QUIET
+
+    private fun tell(hint: CalibrationHint) = mutableProgress.update { it.copy(hint = hint) }
 
     private fun startOver(round: CalibrationRound) {
         takes.clear()
@@ -134,7 +142,7 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
     }
 
     private suspend fun measure() {
-        val ready = tryOut.run()
+        val ready = finder.run()?.let { TryOutResult(Loudness.QUIET, Loudness.LOUDEST, it) } ?: tryOut.run()
         tried = ready
         if (ready.problem != null) return
         loudness = ready.loudness

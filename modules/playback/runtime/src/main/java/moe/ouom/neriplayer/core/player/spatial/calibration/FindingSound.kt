@@ -1,0 +1,158 @@
+package moe.ouom.neriplayer.core.player.spatial.calibration
+
+import java.util.Random
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * 找麦克风时一直响的沙沙声：很短的一段，一遍一遍地重复，左右两只耳机的不一样
+ *
+ * 每一遍都相同，录音里和前一遍对得上的就是耳机放的，对不上的是周围的杂音。不用管蓝牙晚多久，耳机挪到哪里马上就听得出来
+ */
+internal object FindingSound {
+    /** 一遍约 85 毫秒 */
+    const val PERIOD = 4_096
+    private const val LOUDEST = 0.3
+    private const val LOW = 800
+    private const val HIGH = 10_000
+
+    val left = murmur(seed = 1)
+    val right = murmur(seed = 2)
+
+    /** 各个频率的起点是打乱的，听起来就是沙沙声；越高越轻，不刺耳 */
+    private fun murmur(seed: Long): FloatArray {
+        val random = Random(seed)
+        val spectrum = Spectrum(PERIOD)
+        for (bin in binAt(LOW)..binAt(HIGH)) {
+            val turn = 2 * PI * random.nextDouble()
+            val loud = 1 / sqrt(bin.toDouble())
+            spectrum.re[bin] = loud * cos(turn)
+            spectrum.im[bin] = loud * sin(turn)
+            spectrum.re[PERIOD - bin] = spectrum.re[bin]
+            spectrum.im[PERIOD - bin] = -spectrum.im[bin]
+        }
+        spectrum.transform(backwards = true)
+        val most = spectrum.re.maxOf(::abs)
+        return FloatArray(PERIOD) { (spectrum.re[it] / most * LOUDEST).toFloat() }
+    }
+
+    fun binAt(hertz: Int): Int = hertz * PERIOD / CalibrationSweep.RATE
+}
+
+/** 沙沙声一直放到没人听为止，开头慢慢响起来 */
+internal class FindingScore : LiveSound(spatial = false) {
+    override fun write(out: ShortArray, from: Int, until: Int) {
+        for (frame in maxOf(from, 0) until until) {
+            val loud = min(1f, frame.toFloat() / FADE) * Short.MAX_VALUE
+            out[(frame - from) * width] = (FindingSound.left[frame % FindingSound.PERIOD] * loud).toInt().toShort()
+            out[(frame - from) * width + 1] = (FindingSound.right[frame % FindingSound.PERIOD] * loud).toInt().toShort()
+        }
+    }
+
+    private companion object {
+        const val FADE = CalibrationSweep.RATE / 5
+    }
+}
+
+/**
+ * 这一刻录到的，只算耳机放的那一份
+ *
+ * @param level 各频段平均有多少分贝
+ * @param shape 每个频段比平均高多少分贝，挪了地方就会变
+ * @param ours 录到的里面有几成是耳机放的
+ */
+internal class Nearness(val level: Double, private val shape: DoubleArray, val ours: Double) {
+    val heard: Boolean get() = ours >= ENOUGH
+
+    /** 和[passing]滑过去的那次是不是同一个地方：音色一样，也差不多响。滑得快时录到的比停住时小，所以响一些也算 */
+    fun isSameAs(passing: Nearness): Boolean =
+        level - passing.level in -SAME_LEVEL..LOUDER_AT_REST && shape.indices.sumOf { abs(shape[it] - passing.shape[it]) } / shape.size <= SAME_SHAPE
+
+    private companion object {
+        /** 只有周围的声音时不到一成 */
+        const val ENOUGH = 0.4
+
+        /** 两次贴上去的力气和角度总有点不同 */
+        const val SAME_LEVEL = 4.0
+        const val LOUDER_AT_REST = 8.0
+        const val SAME_SHAPE = 4.0
+    }
+}
+
+/**
+ * 听录音里最近的两遍
+ *
+ * 不拿原来的声音去对：耳机和手机的快慢差一点点，一遍里错开几帧，高音就对不上了；相邻两遍错开得一样多，不受影响
+ */
+internal object FindingEar {
+    /** 听一次要用到这么多帧 */
+    const val NEEDED = 2 * FindingSound.PERIOD
+
+    /** 两遍之间最多错开这么多帧 */
+    private const val SLIP = 16
+    private const val CLEARLY = 1.5
+
+    private val bands: List<IntRange> = listOf(1_000, 1_400, 2_000, 2_800, 4_000, 5_600, 8_000).map(FindingSound::binAt).zipWithNext { from, until -> from until until }
+    private val whole = bands.first().first..bands.last().last
+
+    /** [samples] 到第 [until] 帧为止的两遍 */
+    fun hear(samples: FloatArray, until: Int): Nearness {
+        val now = spectrumOf(samples, until - FindingSound.PERIOD)
+        val before = spectrumOf(samples, until - NEEDED)
+        val match = match(now, before)
+        val slip = (-SLIP..SLIP).maxBy { match[it.mod(match.size)] }
+        // 取中间那个：啸叫只占一两个频率，再响也不算数；对不上的有正有负，也就没有了
+        val shares = bands.map { band ->
+            val all = band.middle { (now.power(it) + before.power(it)) / 2 }
+            if (all == 0.0) 0.0 else (band.middle { same(now, before, it, slip) } / all).coerceIn(0.0, 1.0)
+        }
+        // 多响只看最近的一遍，滑得快时才不会慢半拍
+        val levels = bands.mapIndexed { at, band -> decibels(band.middle(now::power) * shares[at]) }
+        val level = levels.average()
+        return Nearness(level, DoubleArray(levels.size) { levels[it] - level }, shares.average())
+    }
+
+    /** 这个频率上，两遍里一样的有多少；[slip] 是 [now] 晚了几帧 */
+    private fun same(now: Spectrum, before: Spectrum, bin: Int, slip: Int): Double {
+        val turn = 2 * PI * bin * slip / FindingSound.PERIOD
+        return (now.re[bin] * before.re[bin] + now.im[bin] * before.im[bin]) * cos(turn) -
+            (now.im[bin] * before.re[bin] - now.re[bin] * before.im[bin]) * sin(turn)
+    }
+
+    private fun IntRange.middle(of: (Int) -> Double): Double = DoubleArray(count()) { of(first + it) }.also { it.sort() }.let { it[it.size / 2] }
+
+    private val left by lazy { spectrumOf(FindingSound.left, 0) }
+    private val right by lazy { spectrumOf(FindingSound.right, 0) }
+
+    /** 听到的是右耳机。左右合成一路时两份一样清楚，不算 */
+    fun isRight(samples: FloatArray, until: Int): Boolean {
+        val now = spectrumOf(samples, until - FindingSound.PERIOD)
+        return match(now, right).maxOf(::abs) > match(now, left).maxOf(::abs) * CLEARLY
+    }
+
+    /** 第 n 个是把 [other] 往后挪 n 帧以后，和 [now] 有多像。每个频率一票，哪怕啸叫比耳机还响也盖不过去 */
+    private fun match(now: Spectrum, other: Spectrum): DoubleArray {
+        val both = Spectrum(FindingSound.PERIOD)
+        for (bin in whole) {
+            val size = sqrt(now.power(bin) * other.power(bin))
+            if (size == 0.0) continue
+            both.re[bin] = (now.re[bin] * other.re[bin] + now.im[bin] * other.im[bin]) / size
+            both.im[bin] = (now.im[bin] * other.re[bin] - now.re[bin] * other.im[bin]) / size
+            both.re[both.re.size - bin] = both.re[bin]
+            both.im[both.im.size - bin] = -both.im[bin]
+        }
+        both.transform(backwards = true)
+        return both.re
+    }
+
+    private fun spectrumOf(samples: FloatArray, from: Int): Spectrum {
+        val spectrum = Spectrum(FindingSound.PERIOD)
+        for (i in spectrum.re.indices) spectrum.re[i] = samples[from + i].toDouble()
+        spectrum.transform(backwards = false)
+        return spectrum
+    }
+}

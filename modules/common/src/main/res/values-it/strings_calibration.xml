@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s: non ancora calibrato</string>
     <string name="headphone_calibration_remove">Eliminare la calibrazione di queste cuffie?</string>
     <string name="calibration_prompt_title">Calibra %1$s</string>
-    <string name="calibration_prompt_text">L\'audio spaziale cambia il timbro. La misura dura circa 30 secondi. Prima togli le cuffie, il suono sarà forte.</string>
+    <string name="calibration_prompt_text">L\'audio spaziale cambia il timbro. La misura dura meno di un minuto. Prima togli le cuffie, il suono sarà forte.</string>
     <string name="calibration_now">Calibra</string>
     <string name="calibration_skip">Non ora</string>
     <string name="calibration_take_off">Togli le cuffie, il suono sarà forte</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">Non è un file di calibrazione</string>
     <string name="calibration_import_other_phone">Misurato su un altro telefono</string>
     <string name="calibration_exported">Esportato</string>
-    <string name="calibration_listening">Prima si ascolta il rumore della stanza</string>
+    <string name="calibration_find">Trova il microfono</string>
+    <string name="calibration_loop">Fai scorrere lentamente l\'uscita dell\'auricolare sinistro lungo il bordo del telefono</string>
+    <string name="calibration_back">Torna un po\' indietro</string>
+    <string name="calibration_back_text">Un attimo fa era più forte</string>
+    <string name="calibration_hold">Fermati lì</string>
+    <string name="calibration_hold_text">Proprio qui, non muoverlo</string>
+    <string name="calibration_touch_again">Appoggialo ancora una volta</string>
+    <string name="calibration_touch_again_text">Allontana l\'auricolare e riappoggialo</string>
+    <string name="calibration_found">Trovato</string>
+    <string name="calibration_not_found">Microfono non trovato</string>
     <string name="calibration_listening_text">Tieni l\'auricolare sul microfono e resta in silenzio</string>
     <string name="calibration_trying">Prova del suono</string>
     <string name="calibration_not_heard">L\'auricolare non si sente ancora</string>

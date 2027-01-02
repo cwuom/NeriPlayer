@@ -27,7 +27,7 @@ internal enum class CalibrationStep(val spatial: Boolean, val strong: Boolean, v
 }
 
 /** 校准没成的原因，都是用户能解决的 */
-enum class CalibrationProblem { TOO_QUIET, TOO_NOISY, WRONG_SIDE, ONE_CHANNEL, STOPPED, MOVED, NOT_SPATIAL, NO_BETTER, NO_MICROPHONE, INTERRUPTED, NOT_SAVED }
+enum class CalibrationProblem { TOO_QUIET, TOO_NOISY, WRONG_SIDE, ONE_CHANNEL, STOPPED, MOVED, NOT_SPATIAL, NO_BETTER, NO_MICROPHONE, INTERRUPTED, NOT_SAVED, NOT_FOUND }
 
 /** 听到的一段：每个频段里的声音和杂音各有多少能量 */
 internal class HeardStep(private val sound: DoubleArray, val noise: DoubleArray) {

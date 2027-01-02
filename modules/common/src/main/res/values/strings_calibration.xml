@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s is not calibrated yet</string>
     <string name="headphone_calibration_remove">Delete the calibration of these headphones?</string>
     <string name="calibration_prompt_title">Calibrate %1$s</string>
-    <string name="calibration_prompt_text">Spatial audio changes the tone. Measuring it takes about 30 seconds. Take your headphones off first, it gets loud.</string>
+    <string name="calibration_prompt_text">Spatial audio changes the tone. Measuring it takes less than a minute. Take your headphones off first, it gets loud.</string>
     <string name="calibration_now">Calibrate</string>
     <string name="calibration_skip">Not now</string>
     <string name="calibration_take_off">Take your headphones off, it gets loud</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">This is not a calibration file</string>
     <string name="calibration_import_other_phone">This was measured on another phone</string>
     <string name="calibration_exported">Exported</string>
-    <string name="calibration_listening">Listening to the room first</string>
+    <string name="calibration_find">Find the microphone</string>
+    <string name="calibration_loop">Slide the sound opening of the left earbud slowly around the edge of the phone</string>
+    <string name="calibration_back">Go back a little</string>
+    <string name="calibration_back_text">It was louder a moment ago</string>
+    <string name="calibration_hold">Hold it there</string>
+    <string name="calibration_hold_text">Right here, keep still</string>
+    <string name="calibration_touch_again">Touch it once more</string>
+    <string name="calibration_touch_again_text">Lift the earbud and put it back</string>
+    <string name="calibration_found">Found it</string>
+    <string name="calibration_not_found">Could not find the microphone</string>
     <string name="calibration_listening_text">Hold the earbud in place and stay quiet</string>
     <string name="calibration_trying">Trying out the sound</string>
     <string name="calibration_not_heard">No sound from the earbud yet</string>

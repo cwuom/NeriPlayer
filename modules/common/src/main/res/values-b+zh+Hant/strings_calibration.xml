@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s 尚未校準</string>
     <string name="headphone_calibration_remove">刪除這副耳機的校準？</string>
     <string name="calibration_prompt_title">為 %1$s 校準一次</string>
-    <string name="calibration_prompt_text">空間音訊會改變音色，約 30 秒就能量好。先摘下耳機，聲音會很大。</string>
+    <string name="calibration_prompt_text">空間音訊會改變音色，不到一分鐘就能量好。先摘下耳機，聲音會很大。</string>
     <string name="calibration_now">校準</string>
     <string name="calibration_skip">先不校準</string>
     <string name="calibration_take_off">先摘下耳機，聲音會很大</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">這不是校準檔案</string>
     <string name="calibration_import_other_phone">這是用別的手機量的，無法使用</string>
     <string name="calibration_exported">已匯出</string>
-    <string name="calibration_listening">先聽聽周圍有多吵</string>
+    <string name="calibration_find">尋找麥克風</string>
+    <string name="calibration_loop">讓左耳機的出聲口貼著手機邊緣慢慢繞一圈</string>
+    <string name="calibration_back">往回一點</string>
+    <string name="calibration_back_text">剛才有一處很響，繞回去</string>
+    <string name="calibration_hold">停在這裡</string>
+    <string name="calibration_hold_text">就是這裡，別動</string>
+    <string name="calibration_touch_again">再貼一次</string>
+    <string name="calibration_touch_again_text">拿開，再貼回來</string>
+    <string name="calibration_found">找到了</string>
+    <string name="calibration_not_found">沒找到麥克風</string>
     <string name="calibration_listening_text">耳機貼好麥克風，保持安靜</string>
     <string name="calibration_trying">正在試音</string>
     <string name="calibration_not_heard">還沒聽到耳機的聲音</string>

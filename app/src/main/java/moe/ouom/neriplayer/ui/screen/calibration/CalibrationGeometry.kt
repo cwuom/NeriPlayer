@@ -7,7 +7,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.util.lerp
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.ln
+import kotlin.math.sin
 
 /**
  * 校准页中间那一块的位置关系，都按画布大小算
@@ -35,6 +39,27 @@ internal class CalibrationGeometry(size: Size, open: Float) {
     /** 耳机贴上去之前飘在哪里 */
     val leftAway = Offset(size.width * 0.21f, size.height * 0.67f)
     val rightAway = Offset(size.width * 0.79f, size.height * 0.69f)
+
+    /** 找麦克风时的圆环，在看得见的那块屏幕正中 */
+    val ring = Offset(microphone.x, size.height * 0.27f)
+    val ringRadius = size.width * 0.13f
+
+    private val round = size.width * 0.1f
+    private val flat = closed.width / 2 - round
+    private val bend = round * PI.toFloat() / 2
+    private val side = closed.bottom - round - size.height * 0.17f
+
+    /** 贴着手机边缘滑到了哪里：麦克风是 0，往右往左各到 1 和 -1；另一个数是出声口要转多少度才正对着手机 */
+    fun edgeAt(place: Float): Pair<Offset, Float> {
+        val gone = abs(place).coerceAtMost(1f) * (flat + bend + side)
+        val (across, angle) = when {
+            gone <= flat -> Offset(gone, 0f) to 0f
+            gone <= flat + bend -> ((gone - flat) / round).let { turned -> Offset(flat + round * sin(turned), round * (1 - cos(turned))) to Math.toDegrees(turned.toDouble()).toFloat() }
+            else -> Offset(flat + round, round + gone - flat - bend) to 90f
+        }
+        val way = if (place < 0) -1f else 1f
+        return Offset(microphone.x + way * across.x, microphone.y - across.y) to -way * angle
+    }
 }
 
 /**

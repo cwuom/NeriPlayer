@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">ยังไม่ได้ปรับเทียบ %1$s</string>
     <string name="headphone_calibration_remove">ลบการปรับเทียบของหูฟังนี้ไหม</string>
     <string name="calibration_prompt_title">ปรับเทียบ %1$s</string>
-    <string name="calibration_prompt_text">เสียงรอบทิศทางทำให้โทนเสียงเปลี่ยน ใช้เวลาวัดราว 30 วินาที ถอดหูฟังก่อน เสียงจะดังมาก</string>
+    <string name="calibration_prompt_text">เสียงรอบทิศทางทำให้โทนเสียงเปลี่ยน ใช้เวลาวัดไม่ถึงหนึ่งนาที ถอดหูฟังก่อน เสียงจะดังมาก</string>
     <string name="calibration_now">ปรับเทียบ</string>
     <string name="calibration_skip">ไว้ก่อน</string>
     <string name="calibration_take_off">ถอดหูฟังก่อน เสียงจะดังมาก</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">นี่ไม่ใช่ไฟล์ปรับเทียบ</string>
     <string name="calibration_import_other_phone">ไฟล์นี้วัดจากโทรศัพท์เครื่องอื่น</string>
     <string name="calibration_exported">ส่งออกแล้ว</string>
-    <string name="calibration_listening">ฟังเสียงรอบ ๆ ก่อน</string>
+    <string name="calibration_find">หาไมโครโฟน</string>
+    <string name="calibration_loop">เลื่อนช่องเสียงของหูฟังข้างซ้ายไปตามขอบโทรศัพท์ช้า ๆ ให้ครบรอบ</string>
+    <string name="calibration_back">ย้อนกลับไปเล็กน้อย</string>
+    <string name="calibration_back_text">เมื่อครู่มีจุดที่ดังกว่านี้</string>
+    <string name="calibration_hold">หยุดตรงนั้น</string>
+    <string name="calibration_hold_text">ตรงนี้เลย อย่าขยับ</string>
+    <string name="calibration_touch_again">แนบอีกครั้ง</string>
+    <string name="calibration_touch_again_text">ยกหูฟังออก แล้วแนบกลับเข้าไป</string>
+    <string name="calibration_found">เจอแล้ว</string>
+    <string name="calibration_not_found">ไม่พบไมโครโฟน</string>
     <string name="calibration_listening_text">แนบหูฟังไว้กับไมโครโฟนและอยู่เงียบ ๆ</string>
     <string name="calibration_trying">กำลังลองเสียง</string>
     <string name="calibration_not_heard">ยังไม่ได้ยินเสียงจากหูฟัง</string>

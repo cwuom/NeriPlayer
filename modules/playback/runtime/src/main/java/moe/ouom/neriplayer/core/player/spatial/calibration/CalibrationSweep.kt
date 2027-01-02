@@ -99,7 +99,7 @@ internal object CalibrationBands {
 }
 
 /** 长度是 2 的整数次方的傅里叶变换 */
-private class Spectrum(private val size: Int) {
+internal class Spectrum(private val size: Int) {
     val re = DoubleArray(size)
     val im = DoubleArray(size)
 

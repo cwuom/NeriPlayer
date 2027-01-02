@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s henüz kalibre edilmedi</string>
     <string name="headphone_calibration_remove">Bu kulaklığın kalibrasyonu silinsin mi?</string>
     <string name="calibration_prompt_title">%1$s kalibrasyonu</string>
-    <string name="calibration_prompt_text">Uzamsal ses tınıyı değiştirir. Ölçüm yaklaşık 30 saniye sürer. Önce kulaklığı çıkarın, ses yüksek olacak.</string>
+    <string name="calibration_prompt_text">Uzamsal ses tınıyı değiştirir. Ölçüm bir dakikadan az sürer. Önce kulaklığı çıkarın, ses yüksek olacak.</string>
     <string name="calibration_now">Kalibre et</string>
     <string name="calibration_skip">Şimdi değil</string>
     <string name="calibration_take_off">Kulaklığı çıkarın, ses yüksek olacak</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">Bu bir kalibrasyon dosyası değil</string>
     <string name="calibration_import_other_phone">Başka bir telefonda ölçülmüş</string>
     <string name="calibration_exported">Dışa aktarıldı</string>
-    <string name="calibration_listening">Önce ortam sesi dinleniyor</string>
+    <string name="calibration_find">Mikrofonu bulun</string>
+    <string name="calibration_loop">Sol kulaklığın ses çıkışını telefonun kenarında yavaşça gezdirin</string>
+    <string name="calibration_back">Biraz geri gidin</string>
+    <string name="calibration_back_text">Az önce ses daha yüksekti</string>
+    <string name="calibration_hold">Orada durun</string>
+    <string name="calibration_hold_text">Tam burası, oynatmayın</string>
+    <string name="calibration_touch_again">Bir kez daha dayayın</string>
+    <string name="calibration_touch_again_text">Kulaklığı uzaklaştırıp yeniden dayayın</string>
+    <string name="calibration_found">Bulundu</string>
+    <string name="calibration_not_found">Mikrofon bulunamadı</string>
     <string name="calibration_listening_text">Kulaklığı mikrofonda tutun ve sessiz kalın</string>
     <string name="calibration_trying">Ses deneniyor</string>
     <string name="calibration_not_heard">Kulaklıktan henüz ses gelmiyor</string>

@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s chưa hiệu chỉnh</string>
     <string name="headphone_calibration_remove">Xóa hiệu chỉnh của tai nghe này?</string>
     <string name="calibration_prompt_title">Hiệu chỉnh %1$s</string>
-    <string name="calibration_prompt_text">Âm thanh không gian làm đổi âm sắc. Việc đo mất khoảng 30 giây. Hãy tháo tai nghe trước, âm thanh sẽ rất to.</string>
+    <string name="calibration_prompt_text">Âm thanh không gian làm đổi âm sắc. Việc đo mất chưa đến một phút. Hãy tháo tai nghe trước, âm thanh sẽ rất to.</string>
     <string name="calibration_now">Hiệu chỉnh</string>
     <string name="calibration_skip">Để sau</string>
     <string name="calibration_take_off">Tháo tai nghe ra, âm thanh sẽ rất to</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">Đây không phải tệp hiệu chỉnh</string>
     <string name="calibration_import_other_phone">Tệp này đo trên điện thoại khác</string>
     <string name="calibration_exported">Đã xuất</string>
-    <string name="calibration_listening">Nghe tiếng ồn xung quanh trước</string>
+    <string name="calibration_find">Tìm micrô</string>
+    <string name="calibration_loop">Rê chậm lỗ phát âm của tai nghe trái quanh viền điện thoại</string>
+    <string name="calibration_back">Lùi lại một chút</string>
+    <string name="calibration_back_text">Vừa rồi có chỗ to hơn</string>
+    <string name="calibration_hold">Dừng ở đó</string>
+    <string name="calibration_hold_text">Đúng chỗ này, đừng di chuyển</string>
+    <string name="calibration_touch_again">Áp lại lần nữa</string>
+    <string name="calibration_touch_again_text">Nhấc tai nghe ra rồi áp lại</string>
+    <string name="calibration_found">Đã tìm thấy</string>
+    <string name="calibration_not_found">Không tìm thấy micrô</string>
     <string name="calibration_listening_text">Giữ tai nghe ở micrô và im lặng</string>
     <string name="calibration_trying">Đang thử âm thanh</string>
     <string name="calibration_not_heard">Chưa nghe thấy tai nghe</string>

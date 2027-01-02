@@ -18,6 +18,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
@@ -41,11 +47,13 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
     MiniPlayerRevealOnPageChange { state.phase }
     KeepScreenOn(state.phase == CalibrationPhase.MEASURING)
     EndHaptic(state.phase, failed = state.problem != null)
+    FoundHaptic(viewModel.progress)
     HeadphoneCalibrationContent(
         state = state,
         headphones = headphones,
         progress = viewModel.progress,
         position = viewModel.position,
+        near = viewModel.near,
         actions = remember(viewModel, start, onBack) {
             HeadphoneCalibrationActions(
                 onBack = onBack,
@@ -80,6 +88,21 @@ private fun EndHaptic(phase: CalibrationPhase, failed: Boolean) {
         val ended = before == CalibrationPhase.MEASURING && (phase == CalibrationPhase.DONE || failed)
         if (ended) context.performHapticFeedback(HapticFeedbackEffect.Confirm)
         before = phase
+    }
+}
+
+/** 找麦克风时手机拿在手里，不看屏幕也知道该停还是该再贴一次 */
+@Composable
+private fun FoundHaptic(progress: StateFlow<CalibrationProgress>) {
+    val context = LocalContext.current
+    LaunchedEffect(progress) {
+        progress.map { it.hint }.distinctUntilChanged().drop(1).collect { hint ->
+            when (hint) {
+                CalibrationHint.AGAIN -> context.performHapticFeedback(HapticFeedbackEffect.Click)
+                CalibrationHint.FOUND -> context.performHapticFeedback(HapticFeedbackEffect.Confirm)
+                else -> Unit
+            }
+        }
     }
 }
 

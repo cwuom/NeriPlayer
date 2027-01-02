@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 试音时告诉用户现在怎样，照着做就会自动往下走 */
-enum class CalibrationHint { QUIET_PLEASE, TRYING, NOT_HEARD, WRONG_SIDE, ONE_CHANNEL }
+/** 找麦克风和试音时告诉用户怎么做，照着做就会自动往下走。前五个依次是绕一圈、绕回最响的地方、停住、拿开再贴一次、找到了 */
+enum class CalibrationHint { LOOP, BACK, HOLD, AGAIN, FOUND, TRYING, NOT_HEARD, WRONG_SIDE, ONE_CHANNEL }
 
 /** 放多响。耳机离开耳朵以后，有的比别的小得多，不够响就换下一档 */
 internal enum class Loudness(val volume: Float) {

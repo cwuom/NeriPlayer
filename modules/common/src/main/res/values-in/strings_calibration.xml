@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s belum dikalibrasi</string>
     <string name="headphone_calibration_remove">Hapus kalibrasi headphone ini?</string>
     <string name="calibration_prompt_title">Kalibrasi %1$s</string>
-    <string name="calibration_prompt_text">Audio spasial mengubah warna suara. Pengukuran sekitar 30 detik. Lepas headphone dulu, suaranya keras.</string>
+    <string name="calibration_prompt_text">Audio spasial mengubah warna suara. Pengukuran kurang dari satu menit. Lepas headphone dulu, suaranya keras.</string>
     <string name="calibration_now">Kalibrasi</string>
     <string name="calibration_skip">Nanti saja</string>
     <string name="calibration_take_off">Lepas headphone dulu, suaranya keras</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">Ini bukan file kalibrasi</string>
     <string name="calibration_import_other_phone">Diukur di ponsel lain</string>
     <string name="calibration_exported">Diekspor</string>
-    <string name="calibration_listening">Mendengarkan kebisingan sekitar dulu</string>
+    <string name="calibration_find">Cari mikrofon</string>
+    <string name="calibration_loop">Geser lubang suara earbud kiri perlahan mengelilingi tepi ponsel</string>
+    <string name="calibration_back">Mundur sedikit</string>
+    <string name="calibration_back_text">Tadi ada bagian yang lebih keras</string>
+    <string name="calibration_hold">Tahan di situ</string>
+    <string name="calibration_hold_text">Tepat di sini, jangan bergerak</string>
+    <string name="calibration_touch_again">Tempelkan sekali lagi</string>
+    <string name="calibration_touch_again_text">Angkat earbud, lalu tempelkan lagi</string>
+    <string name="calibration_found">Ketemu</string>
+    <string name="calibration_not_found">Mikrofon tidak ditemukan</string>
     <string name="calibration_listening_text">Tahan earbud di mikrofon dan tetap tenang</string>
     <string name="calibration_trying">Mencoba suara</string>
     <string name="calibration_not_heard">Suara earbud belum terdengar</string>

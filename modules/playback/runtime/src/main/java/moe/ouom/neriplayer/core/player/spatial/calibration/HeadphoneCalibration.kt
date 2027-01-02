@@ -113,7 +113,10 @@ object HeadphoneCalibration {
     /** 正放到第几段，小数是这一段放了几成 */
     val position: StateFlow<Float> get() = calibrator.position
 
-    /** 约 30 秒，不够响或被吵到会久一点；先停掉正在放的歌。要先有录音权限，中途取消就什么都不留 */
+    /** 找麦克风时，耳机离它有多近；最近是 1 */
+    val near: StateFlow<Float> get() = calibrator.near
+
+    /** 不到一分钟，不够响或被吵到会久一点；先停掉正在放的歌。要先有录音权限，中途取消就什么都不留 */
     suspend fun calibrate(headphones: String): HeadphoneResult {
         if (PlayerManager.isPlayingFlow.value) PlayerManager.pause()
         return when (val outcome = calibrator.run()) {

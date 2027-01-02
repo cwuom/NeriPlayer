@@ -176,7 +176,7 @@ class HeadphoneCalibratorTest {
         val room = CalibrationRoom(gain = { 1e-4 })
         assertEquals(CalibrationProblem.TOO_QUIET, problemOf(room))
         assertTrue("nothing is measured", room.asked.isEmpty())
-        assertEquals(listOf(0.4f, 0.6f, 0.8f, 1f), room.tried)
+        assertEquals(listOf(0.4f, 0.6f, 0.8f, 1f), room.searched)
     }
 
     @Test

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.spatial.calibration
 
 import java.util.Random
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.pow
@@ -26,6 +27,9 @@ import kotlinx.coroutines.yield
  * @param noiseLater 试完音以后，周围有多吵
  * @param late 第几次放，晚多少帧才到耳机；试音是第 0 次
  * @param sleeps 试完音以后，每次一开始放的这么多帧都不出声
+ * @param hand 找麦克风时，录了这么多秒的时候耳机离麦克风几厘米；每放一次从头数
+ * @param held 找麦克风时，第这么多秒贴上来的左右耳机各有多响
+ * @param reach 离麦克风这么多厘米时，录到的是贴准时的几倍
  */
 internal class CalibrationRoom(
     private val plain: List<Double> = listOf(0.5, 0.01),
@@ -47,7 +51,10 @@ internal class CalibrationRoom(
     private val oneChannel: Int = 0,
     private val plainLater: List<Double> = plain,
     private val noiseLater: Double = noise,
-    private val sleeps: Int = 0
+    private val sleeps: Int = 0,
+    private val hand: (Double) -> Double = ::onceAround,
+    private val held: (Double) -> List<Double> = { plain },
+    private val reach: (Double) -> Double = ::reachAt
 ) : CalibrationDeck {
     private val random = Random(1)
     private var played = 0
@@ -58,12 +65,17 @@ internal class CalibrationRoom(
     /** 试音时音量开到几成 */
     val tried = mutableListOf<Float>()
 
+    /** 找麦克风时音量开到几成，和最后一次找了几秒 */
+    val searched = mutableListOf<Float>()
+    var searchedFor = 0.0
+        private set
+
     override suspend fun hold(block: suspend () -> Unit) = block()
 
     override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) {
         val score = sound as? CalibrationScore
         val air = Air(sound, if (score == null) asked.size else asked.size + 1)
-        if (score == null) tried += volume else asked += volume to score.steps
+        if (score != null) asked += volume to score.steps else if (sound is FindingScore) searched += volume else tried += volume
         surround(into.samples, if (score == null) noise else noiseLater)
         into.start = LiveSound.LEAD * 2
         var at = 0
@@ -71,7 +83,11 @@ internal class CalibrationRoom(
         while (at < into.until) {
             val until = minOf(at + CHUNK, into.until)
             air.write(until)
-            for (i in at until until) into.samples[i] += (gain(volume) * air.heardAt(i - into.start)).toFloat()
+            for (i in at until until) {
+                val seconds = i.toDouble() / CalibrationSweep.RATE
+                val near = if (sound is FindingScore) reach(hand(seconds)).also { searchedFor = seconds } else 1.0
+                into.samples[i] += (gain(volume) * near * air.heardAt(i - into.start)).toFloat()
+            }
             score?.steps?.indices?.filter { played + it in knocks }?.forEach { index ->
                 val knock = into.begins + index * CalibrationSweep.SLOT + CalibrationSweep.LENGTH * 3 / 5
                 if (into.begins >= 0 && knock in at until until) knock(into.samples, knock)
@@ -87,7 +103,7 @@ internal class CalibrationRoom(
     private inner class Air(private val sound: LiveSound, private val turn: Int) {
         private val score = sound as? CalibrationScore
         private val heard = ArrayList<FloatArray>()
-        private val asleep = if (score != null) sleeps else if (tried.isEmpty()) wakesAfter else 0
+        private val asleep = if (score != null) sleeps else if (searched.isEmpty()) wakesAfter else 0
         private val merged = score == null && tried.size < oneChannel
 
         /** 录到第 [recorded] 帧时，该写到哪里 */
@@ -100,6 +116,7 @@ internal class CalibrationRoom(
         }
 
         private fun levelAt(frame: Int, channel: Int): Double {
+            if (sound is FindingScore) return if (stopsAfter == 0) 0.0 else held(frame.toDouble() / CalibrationSweep.RATE)[channel]
             if (score == null) return if (stopsAfter == 0) 0.0 else plain[if (merged) 0 else channel]
             val gain = (if (sound.spatial) spread else plainLater)[channel]
             if (score.first < 0 || frame < score.first) return if (played < stopsAfter) gain else 0.0
@@ -136,6 +153,12 @@ internal class CalibrationRoom(
     }
 
     companion object {
+        /** 从十二厘米外滑过来，经过麦克风滑走，再绕回来停住 */
+        fun onceAround(seconds: Double): Double = if (seconds < 5) abs(3.5 - seconds) * 8 else maxOf(0.0, 6.5 - seconds) * 8
+
+        /** 离得远一倍就小一半，再远也还有房间里的回声 */
+        fun reachAt(centimetres: Double): Double = 0.4 / (0.4 + centimetres) + 0.01
+
         private const val ECHO_AFTER = 3
 
         /** 正好抵消 [echo] */

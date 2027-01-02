@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s は未補正</string>
     <string name="headphone_calibration_remove">このヘッドホンの補正を削除しますか？</string>
     <string name="calibration_prompt_title">%1$s を補正</string>
-    <string name="calibration_prompt_text">空間オーディオは音色を変えます。測定は約 30 秒です。大きな音が出るので、先にヘッドホンを外してください。</string>
+    <string name="calibration_prompt_text">空間オーディオは音色を変えます。測定は1 分もかかりません。大きな音が出るので、先にヘッドホンを外してください。</string>
     <string name="calibration_now">補正する</string>
     <string name="calibration_skip">今はしない</string>
     <string name="calibration_take_off">ヘッドホンを外してください。大きな音が出ます</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">補正ファイルではありません</string>
     <string name="calibration_import_other_phone">別のスマホで測定されたものです</string>
     <string name="calibration_exported">書き出しました</string>
-    <string name="calibration_listening">先に周囲の音を測っています</string>
+    <string name="calibration_find">マイクを探しています</string>
+    <string name="calibration_loop">左イヤホンの音が出る部分を、スマホの縁に沿ってゆっくり一周させてください</string>
+    <string name="calibration_back">少し戻してください</string>
+    <string name="calibration_back_text">さっき大きく聞こえた場所があります</string>
+    <string name="calibration_hold">そこで止めてください</string>
+    <string name="calibration_hold_text">ここです。動かさないでください</string>
+    <string name="calibration_touch_again">もう一度当ててください</string>
+    <string name="calibration_touch_again_text">いったん離して、また当ててください</string>
+    <string name="calibration_found">見つかりました</string>
+    <string name="calibration_not_found">マイクが見つかりません</string>
     <string name="calibration_listening_text">イヤホンをマイクに当てたまま静かに</string>
     <string name="calibration_trying">試しに鳴らしています</string>
     <string name="calibration_not_heard">イヤホンの音がまだ聞こえません</string>

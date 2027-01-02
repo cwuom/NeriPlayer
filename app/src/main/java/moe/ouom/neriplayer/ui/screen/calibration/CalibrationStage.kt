@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -64,6 +65,7 @@ internal fun CalibrationStage(motion: CalibrationMotion, progress: State<Calibra
         val geometry = CalibrationGeometry(size, open.coerceIn(0f, 1.1f))
         phone(geometry, colors, paths, open) {
             waves(geometry, colors, motion)
+            ring(geometry, colors, paths, motion)
             ridges(geometry, colors, paths, motion, progress.value)
             if (effect != null) chart(geometry, colors, paths, motion, effect, text)
         }
@@ -104,13 +106,38 @@ private fun DrawScope.fadeTop(open: Float) {
 private fun DrawScope.microphone(geometry: CalibrationGeometry, colors: StageColors, motion: CalibrationMotion) {
     val shown = (1 - motion.open.value * 2).coerceIn(0f, 1f)
     if (shown == 0f) return
-    val lit = maxOf(motion.sounding.value, motion.dock.value.coerceIn(0f, 1f))
+    val lit = maxOf(motion.sounding.value, motion.near.floatValue * motion.ring.value)
     val half = size.width * lerp(0.022f, 0.03f, lit)
     val thick = size.width * 0.018f
     drawLine(
         lerp(colors.quiet, colors.accent, lit).copy(alpha = shown),
         geometry.microphone + Offset(-half, -thick / 2), geometry.microphone + Offset(half, -thick / 2), thick, StrokeCap.Round
     )
+}
+
+/** 离麦克风越近越满，从靠麦克风的那一头往两边长；找到了就变成一个对勾 */
+private fun DrawScope.ring(geometry: CalibrationGeometry, colors: StageColors, paths: StagePaths, motion: CalibrationMotion) {
+    val shown = motion.ring.value * (1 - motion.open.value * 2).coerceIn(0f, 1f)
+    if (shown == 0f) return
+    val near = motion.near.floatValue.coerceIn(0f, 1f)
+    val found = motion.found.value.coerceAtLeast(0f)
+    val radius = geometry.ringRadius * (1 + 0.06f * found)
+    val corner = geometry.ring - Offset(radius, radius)
+    val line = Stroke(size.width * 0.026f, cap = StrokeCap.Round)
+    drawCircle(Brush.radialGradient(listOf(colors.accent.copy(alpha = 0.34f * near * shown), Color.Transparent), geometry.ring, radius * 1.9f), radius * 1.9f, geometry.ring)
+    drawCircle(colors.quiet.copy(alpha = 0.2f * shown), radius, geometry.ring, style = line)
+    drawArc(colors.accent.copy(alpha = shown), 90 - 180 * near, 360 * near, useCenter = false, corner, Size(radius * 2, radius * 2), style = line)
+    if (found == 0f) return
+    drawCircle(colors.accent.copy(alpha = shown), radius * found.coerceAtMost(1f), geometry.ring)
+    paths.tick(geometry.ring, radius)
+    drawPath(paths.curve, colors.onAccent.copy(alpha = shown * found.coerceAtMost(1f)), style = Stroke(size.width * 0.03f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+private fun StagePaths.tick(at: Offset, radius: Float) {
+    curve.reset()
+    curve.moveTo(at.x - radius * 0.42f, at.y + radius * 0.02f)
+    curve.lineTo(at.x - radius * 0.1f, at.y + radius * 0.34f)
+    curve.lineTo(at.x + radius * 0.46f, at.y - radius * 0.3f)
 }
 
 private const val LONGEST_WAVE = 0.95
@@ -215,9 +242,14 @@ private fun DrawScope.buds(geometry: CalibrationGeometry, colors: StageColors, m
     // 沿弧线靠过去，不是直直地滑
     val straight = Offset(lerp(geometry.leftAway.x, geometry.microphone.x, dock), lerp(geometry.leftAway.y, geometry.microphone.y, dock))
     val arc = Offset(0f, size.height * 0.09f * sin(PI * dock.coerceIn(0f, 1f)).toFloat() + drift(3.6, 0.0) * away)
-    bud(straight + arc, geometry.bud, tilt = lerp(-30f, 0f, dock), mirrored = false, shade = colors.accent, letter = "L" to colors.onAccent, alpha = shown, text)
+    val sliding = motion.sliding.value
+    val (edge, turned) = geometry.edgeAt(motion.edge.value)
+    bud(
+        lerp(straight + arc, edge, sliding), geometry.bud * lerp(1f, 0.56f, sliding), tilt = lerp(lerp(-30f, 0f, dock), turned, sliding),
+        mirrored = false, shade = colors.accent, letter = "L" to colors.onAccent, alpha = shown, text
+    )
     val right = geometry.rightAway + Offset(0f, drift(4.3, 1.7))
-    bud(right, geometry.bud * 0.92f, tilt = 26f, mirrored = true, shade = colors.quiet.copy(alpha = 0.3f), letter = "R" to colors.screen, alpha = shown, text)
+    bud(right, geometry.bud * 0.92f, tilt = 26f, mirrored = true, shade = colors.quiet.copy(alpha = 0.3f), letter = "R" to colors.screen, alpha = shown * (1 - sliding.coerceIn(0f, 1f)), text)
 }
 
 private fun DrawScope.bud(

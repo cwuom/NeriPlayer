@@ -27,6 +27,13 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
     /** 校准最后一次把音量设成了多少，没设过是负数 */
     private var steady = -1
 
+    /** 上一次放到一半就停了 */
+    private var cut = false
+
+    /** 来电、导航这些把声音抢走了 */
+    @Volatile
+    private var lost = false
+
     override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) = withContext(dispatcher) {
         val layout = if (sound.spatial) AudioFormat.CHANNEL_OUT_5POINT1 else AudioFormat.CHANNEL_OUT_STEREO
         steady = (manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * volume).roundToInt()
@@ -46,6 +53,8 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
 
     private suspend fun run(input: AudioRecord, output: AudioTrack, sound: LiveSound, into: LiveRecording) {
         input.startRecording()
+        if (cut) drain(input)
+        cut = true
         read(input, into, LiveSound.LEAD)
         output.play()
         into.start = into.recorded.value + LiveSound.LEAD
@@ -62,11 +71,19 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
             sent += written
             read(input, into, CHUNK)
         }
+        cut = false
+    }
+
+    /** 蓝牙里还排着没放完的，等它放完，不然会当成周围的杂音 */
+    private fun drain(input: AudioRecord) {
+        val rest = LiveRecording(FloatArray(CalibrationSweep.RATE * 3 / 2))
+        read(input, rest, rest.samples.size)
     }
 
     private fun read(input: AudioRecord, into: LiveRecording, frames: Int) {
         var left = minOf(frames, into.until - into.recorded.value)
         while (left > 0) {
+            if (lost) throw IOException("something else is playing")
             val at = into.recorded.value
             val count = input.read(into.samples, at, left, AudioRecord.READ_BLOCKING)
             if (count <= 0) throw IOException("recording stopped: $count")
@@ -76,10 +93,14 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
     }
 
     override suspend fun hold(block: suspend () -> Unit) {
-        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(attributes(spatial = false)).build()
-        manager.requestAudioFocus(focus)
+        lost = false
+        // 系统悄悄压低音量也会量错，所以宁可停下来
+        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(attributes(spatial = false))
+            .setWillPauseWhenDucked(true).setOnAudioFocusChangeListener { change -> if (change < 0) lost = true }.build()
+        if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw IOException("something else keeps playing")
         val before = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
         steady = -1
+        cut = false
         try {
             block()
         } finally {

@@ -98,11 +98,13 @@ internal fun HeadphoneCalibrationContent(
     headphones: HeadphoneStatus?,
     progress: StateFlow<CalibrationProgress>,
     position: StateFlow<Float>,
+    near: StateFlow<Float>,
     actions: HeadphoneCalibrationActions
 ) {
     val heard = progress.collectAsState()
-    val curves by remember { derivedStateOf { if (state.phase == CalibrationPhase.MEASURING) heard.value.curves.size else 0 } }
-    val motion = rememberCalibrationMotion(state, position, curves)
+    val curves by remember(state.phase) { derivedStateOf { if (state.phase == CalibrationPhase.MEASURING) heard.value.curves.size else 0 } }
+    val act by remember(state.phase) { derivedStateOf { actOf(state.phase, heard.value) } }
+    val motion = rememberCalibrationMotion(state, act, position, near, curves)
     val stage: @Composable (Modifier) -> Unit = { CalibrationStage(motion, heard, state.effect, it.aspectRatio(1 / STAGE_SHAPE)) }
     val words: @Composable () -> Unit = { CalibrationWords(state, headphones, heard, position) }
     val controls: @Composable () -> Unit = { CalibrationControls(state, headphones, actions) }
@@ -166,7 +168,7 @@ private fun CalibrationWords(state: HeadphoneCalibrationState, headphones: Headp
         phase == CalibrationPhase.MEASURING -> MeasuringWords(progress, position)
         absent -> Words(stringResource(CoreCommonR.string.calibration_connect), stringResource(CoreCommonR.string.calibration_connect_text))
         problem != null -> Words(stringResource(problem.title), stringResource(problem.advice), wrong = true)
-        else -> Words(stringResource(CoreCommonR.string.calibration_take_off), stringResource(CoreCommonR.string.calibration_place), stringResource(CoreCommonR.string.calibration_effects_off))
+        else -> Words(stringResource(CoreCommonR.string.calibration_take_off), stringResource(CoreCommonR.string.calibration_loop), stringResource(CoreCommonR.string.calibration_effects_off))
     }
 }
 
@@ -209,7 +211,11 @@ private val HintsToFollow = setOf(CalibrationHint.NOT_HEARD, CalibrationHint.WRO
 
 private val CalibrationHint.title: Int
     get() = when (this) {
-        CalibrationHint.QUIET_PLEASE -> CoreCommonR.string.calibration_listening
+        CalibrationHint.LOOP -> CoreCommonR.string.calibration_find
+        CalibrationHint.BACK -> CoreCommonR.string.calibration_back
+        CalibrationHint.HOLD -> CoreCommonR.string.calibration_hold
+        CalibrationHint.AGAIN -> CoreCommonR.string.calibration_touch_again
+        CalibrationHint.FOUND -> CoreCommonR.string.calibration_found
         CalibrationHint.TRYING -> CoreCommonR.string.calibration_trying
         CalibrationHint.NOT_HEARD -> CoreCommonR.string.calibration_not_heard
         CalibrationHint.WRONG_SIDE -> CoreCommonR.string.calibration_wrong_side
@@ -218,8 +224,12 @@ private val CalibrationHint.title: Int
 
 private val CalibrationHint.advice: Int
     get() = when (this) {
-        CalibrationHint.QUIET_PLEASE -> CoreCommonR.string.calibration_listening_text
-        CalibrationHint.TRYING, CalibrationHint.NOT_HEARD -> CoreCommonR.string.calibration_place
+        CalibrationHint.LOOP -> CoreCommonR.string.calibration_loop
+        CalibrationHint.BACK -> CoreCommonR.string.calibration_back_text
+        CalibrationHint.HOLD, CalibrationHint.FOUND -> CoreCommonR.string.calibration_hold_text
+        CalibrationHint.AGAIN -> CoreCommonR.string.calibration_touch_again_text
+        CalibrationHint.TRYING -> CoreCommonR.string.calibration_listening_text
+        CalibrationHint.NOT_HEARD -> CoreCommonR.string.calibration_place
         CalibrationHint.WRONG_SIDE -> CoreCommonR.string.calibration_wrong_side_text
         CalibrationHint.ONE_CHANNEL -> CoreCommonR.string.calibration_one_channel_text
     }
@@ -260,6 +270,7 @@ private val CalibrationProblem.title: Int
         CalibrationProblem.NO_MICROPHONE -> CoreCommonR.string.calibration_no_microphone
         CalibrationProblem.INTERRUPTED -> CoreCommonR.string.calibration_interrupted
         CalibrationProblem.NOT_SAVED -> CoreCommonR.string.calibration_not_saved
+        CalibrationProblem.NOT_FOUND -> CoreCommonR.string.calibration_not_found
     }
 
 private val CalibrationProblem.advice: Int
@@ -273,6 +284,7 @@ private val CalibrationProblem.advice: Int
         CalibrationProblem.NO_MICROPHONE -> CoreCommonR.string.calibration_no_microphone_text
         CalibrationProblem.INTERRUPTED -> CoreCommonR.string.calibration_interrupted_text
         CalibrationProblem.NOT_SAVED -> CoreCommonR.string.calibration_not_saved_text
+        CalibrationProblem.NOT_FOUND -> CoreCommonR.string.calibration_loop
     }
 
 @Composable

@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -41,6 +40,7 @@ internal interface HeadphoneCalibrationPort {
     val headphones: Flow<HeadphoneStatus?>
     val progress: StateFlow<CalibrationProgress>
     val position: StateFlow<Float>
+    val near: StateFlow<Float>
     suspend fun calibrate(headphones: String): HeadphoneResult
     fun skip(headphones: String)
     fun compare(uncorrected: Boolean)
@@ -50,6 +50,7 @@ internal object AppHeadphoneCalibrationPort : HeadphoneCalibrationPort {
     override val headphones get() = HeadphoneCalibration.headphones
     override val progress get() = HeadphoneCalibration.progress
     override val position get() = HeadphoneCalibration.position
+    override val near get() = HeadphoneCalibration.near
     override suspend fun calibrate(headphones: String) = HeadphoneCalibration.calibrate(headphones)
     override fun skip(headphones: String) { HeadphoneCalibration.skip(headphones) }
     override fun compare(uncorrected: Boolean) { HeadphoneCalibration.comparing = uncorrected }
@@ -61,16 +62,19 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     val headphones: StateFlow<HeadphoneStatus?> = port.headphones.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val progress: StateFlow<CalibrationProgress> get() = port.progress
     val position: StateFlow<Float> get() = port.position
+    val near: StateFlow<Float> get() = port.near
 
     private var measuring: Job? = null
 
     init {
         // 校准过的耳机，打开就是上次的结果；在这一页上换了耳机也跟着换
-        headphones.filterNotNull().distinctUntilChangedBy(HeadphoneStatus::name).onEach { showLast(it) }.launchIn(viewModelScope)
+        headphones.distinctUntilChangedBy { it?.name }.onEach { showLast(it) }.launchIn(viewModelScope)
     }
 
-    private fun showLast(now: HeadphoneStatus) {
+    private fun showLast(now: HeadphoneStatus?) {
         if (state.value.phase == CalibrationPhase.MEASURING) return
+        // 断开以后不能还说它校准好了；为什么没量成要留着
+        if (now == null) return if (state.value.phase == CalibrationPhase.DONE) again() else Unit
         compare(uncorrected = false)
         mutableState.value = now.profile?.let(::done) ?: HeadphoneCalibrationState()
     }
@@ -84,7 +88,10 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
         if (measuring?.isActive == true) return
         compare(uncorrected = false)
         mutableState.value = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
+        val before = measuring
         measuring = viewModelScope.launch {
+            // 上一次还在还原音量、关麦克风，等它收拾完，不然两次会混在一起
+            before?.join()
             // 耳机断开后声音会改从扬声器出来，要停；状态偶尔会跳一下，隔一会儿还是这样才算
             val watch = launch {
                 headphones.collectLatest { now ->
@@ -114,8 +121,11 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
         running.cancel(CancellationException("calibration stopped"))
     }
 
-    /** 点了取消，或者应用退到后台，在后台录不到音 */
-    fun cancel() = cancelWith(problem = null)
+    /** 点了取消，或者离开了这一页：在后台录不到音，也不能一直放着没校准的声音 */
+    fun cancel() {
+        compare(uncorrected = false)
+        cancelWith(problem = null)
+    }
 
     /** 从结果回到准备的样子 */
     fun again() {

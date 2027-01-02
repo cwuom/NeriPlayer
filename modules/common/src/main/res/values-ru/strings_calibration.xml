@@ -6,7 +6,7 @@
     <string name="headphone_not_calibrated">%1$s: не откалибровано</string>
     <string name="headphone_calibration_remove">Удалить калибровку этих наушников?</string>
     <string name="calibration_prompt_title">Откалибровать %1$s</string>
-    <string name="calibration_prompt_text">Пространственный звук меняет тембр. Измерение займёт около 30 секунд. Сначала снимите наушники, будет громко.</string>
+    <string name="calibration_prompt_text">Пространственный звук меняет тембр. Измерение займёт меньше минуты. Сначала снимите наушники, будет громко.</string>
     <string name="calibration_now">Калибровать</string>
     <string name="calibration_skip">Не сейчас</string>
     <string name="calibration_take_off">Снимите наушники, будет громко</string>
@@ -47,7 +47,16 @@
     <string name="calibration_import_unreadable">Это не файл калибровки</string>
     <string name="calibration_import_other_phone">Измерено на другом телефоне</string>
     <string name="calibration_exported">Экспортировано</string>
-    <string name="calibration_listening">Сначала слушаем шум вокруг</string>
+    <string name="calibration_find">Найдите микрофон</string>
+    <string name="calibration_loop">Медленно ведите звуковым отверстием левого наушника по краю телефона</string>
+    <string name="calibration_back">Вернитесь немного назад</string>
+    <string name="calibration_back_text">Только что было громче</string>
+    <string name="calibration_hold">Остановитесь здесь</string>
+    <string name="calibration_hold_text">Именно здесь, не двигайте</string>
+    <string name="calibration_touch_again">Приложите ещё раз</string>
+    <string name="calibration_touch_again_text">Уберите наушник и снова приложите</string>
+    <string name="calibration_found">Найден</string>
+    <string name="calibration_not_found">Микрофон не найден</string>
     <string name="calibration_listening_text">Держите наушник у микрофона и не шумите</string>
     <string name="calibration_trying">Проверяем звук</string>
     <string name="calibration_not_heard">Наушник пока не слышно</string>
