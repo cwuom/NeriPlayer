@@ -12,6 +12,9 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -334,6 +337,118 @@ class PlaybackWidgetLauncherHostTest {
         assertFalse(PlaybackWidgetSelfCheck.check(withoutWidgetService, 7, R.layout.widget_playback_4x2, false))
     }
 
+    @Test
+    fun `a slot smaller than reported keeps the layout of the current orientation`() {
+        PlaybackWidgetHostCompat.replaceHonorHostForTest(false)
+        widgets.filter { it.layout != R.layout.widget_playback_4x1 }.forEach { widget ->
+            val square = widget.layout == R.layout.widget_playback_2x2
+            val upright = if (square) PlaybackWidgetSize(156, 194) else PlaybackWidgetSize(332, 194)
+            val sideways = PlaybackWidgetSize(if (square) 360 else 620, 77)
+            val own = if (square) R.id.widget_album_scrim else R.id.widget_progress
+            for (order in listOf(listOf(upright, sideways), listOf(sideways, upright))) {
+                val views = parcelled(PlaybackWidgetUpdater.buildRemoteViewsForSizes(context, widget.layout,
+                    state(0), buildPlaybackWidgetVisuals(cover()), order, transparent = widget.transparent))
+                // 桌面还没量过格子时，系统会先用面积最小的那套
+                val firstFrame = views.apply(context, FrameLayout(context))
+                assertNotNull("${widget.provider.simpleName} before the slot is measured", firstFrame.findViewById(own))
+                for (height in listOf(194, 180, 164, 150)) {
+                    val host = host(widget, async = false)
+                    host.show(views, upright.copy(heightDp = height))
+                    assertNotNull("${widget.provider.simpleName} in ${upright.widthDp}x$height", host.findViewById(own))
+                }
+                for (height in listOf(77, 66)) {
+                    val host = host(widget, async = false)
+                    host.show(views, sideways.copy(heightDp = height))
+                    assertNull("${widget.provider.simpleName} in ${sideways.widthDp}x$height", host.findViewById(own))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `every reported size is shown by the layout that was built for it`() {
+        PlaybackWidgetHostCompat.replaceHonorHostForTest(false)
+        val folding = listOf(PlaybackWidgetSize(156, 164), PlaybackWidgetSize(310, 77),
+            PlaybackWidgetSize(176, 186), PlaybackWidgetSize(240, 120))
+        val views = PlaybackWidgetUpdater.buildRemoteViewsForSizes(context, R.layout.widget_playback_4x2, state(0),
+            buildPlaybackWidgetVisuals(null), folding)
+        folding.forEach { size ->
+            val host = host(widgets.first(), async = false)
+            host.show(parcelled(views), size)
+            val alone = parcelled(PlaybackWidgetUpdater.buildRemoteViews(context,
+                R.layout.widget_playback_4x2, state(0), buildPlaybackWidgetVisuals(null), size))
+                .apply(context, FrameLayout(context)).also { place(it, size) }
+            listOf(R.id.widget_main_content, R.id.widget_album_shell, R.id.widget_title).forEach { id ->
+                val shown = host.findViewById<View>(id)
+                val expected = alone.findViewById<View>(id)
+                assertEquals("$size ${name(id)}", expected.width to expected.height, shown.width to shown.height)
+            }
+        }
+    }
+
+    @Test
+    fun `extra sizes never send the same pictures twice`() {
+        PlaybackWidgetHostCompat.replaceHonorHostForTest(false)
+        val sizes = listOf(PlaybackWidgetSize(156, 194), PlaybackWidgetSize(360, 180))
+        val visuals = buildPlaybackWidgetVisuals(cover())
+        fun pictureBytes(shown: List<PlaybackWidgetSize>): Int = ReflectionHelpers.callInstanceMethod(
+            PlaybackWidgetUpdater.buildRemoteViewsForSizes(context, R.layout.widget_playback_2x2, state(0), visuals,
+                shown), "estimateMemoryUsage")
+        val separate = sizes.sumOf { pictureBytes(listOf(it)) }
+        assertTrue(separate > 0)
+        assertEquals(separate, pictureBytes(sizes))
+    }
+
+    @Test
+    fun `card corners stay round and inside a slot that is smaller than reported`() {
+        val slots = mapOf(
+            R.layout.widget_playback_4x1 to (PlaybackWidgetSize(360, 97) to PlaybackWidgetSize(300, 77)),
+            R.layout.widget_playback_4x2 to (PlaybackWidgetSize(360, 200) to PlaybackWidgetSize(300, 160)),
+        )
+        widgets.filter { !it.transparent && it.layout in slots }.forEach { widget ->
+            val (reported, real) = slots.getValue(widget.layout)
+            PlaybackWidgetHostCompat.replaceHonorHostForTest(false)
+            val root = parcelled(PlaybackWidgetUpdater.buildRemoteViews(context, widget.layout, state(0),
+                buildPlaybackWidgetVisuals(cover()), reported)).apply(context, FrameLayout(context))
+            place(root, real)
+            val background = root.findViewById<View>(R.id.widget_theme_background)
+            assertEquals(Rect(0, 0, root.width, root.height),
+                Rect(background.left, background.top, background.right, background.bottom))
+            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            background.draw(Canvas(bitmap))
+            val along = (0 until bitmap.width / 2).first { Color.alpha(bitmap.getPixel(it, 0)) > 127 }
+            val down = (0 until bitmap.height / 2).first { Color.alpha(bitmap.getPixel(0, it)) > 127 }
+            assertTrue(widget.provider.simpleName, along > 0)
+            assertEquals(widget.provider.simpleName, along, down)
+        }
+    }
+
+    @Test
+    fun `the square cover is cut to the real slot instead of being squeezed`() {
+        for (honor in listOf(true, false)) {
+            PlaybackWidgetHostCompat.replaceHonorHostForTest(honor)
+            val views = PlaybackWidgetUpdater.buildRemoteViews(context, R.layout.widget_playback_2x2, state(0),
+                buildPlaybackWidgetVisuals(cover()), PlaybackWidgetSize(156, 194))
+            val root = parcelled(views).apply(context, FrameLayout(context))
+            place(root, PlaybackWidgetSize(156, 164))
+            // 背景的尺寸要到绘制时才定下来
+            root.draw(Canvas(Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)))
+            val shell = root.findViewById<View>(R.id.widget_album_shell)
+            val outline = Outline().also { shell.outlineProvider.getOutline(shell, it) }
+            val bounds = Rect().also { assertTrue(outline.getRect(it)) }
+            assertTrue("honor=$honor", shell.clipToOutline)
+            assertEquals(Rect(0, 0, dp(156), dp(164)), bounds)
+            val radius = if (honor) PLAYBACK_WIDGET_FALLBACK_RADIUS_DP else playbackWidgetCornerRadiusDp(context)
+            assertEquals(radius * context.resources.displayMetrics.density, outline.radius, 1f)
+            // fitXY 直接改图片的边界、不留下缩放矩阵，只有两者合起来才是画出来的大小
+            val art = root.findViewById<ImageView>(R.id.widget_album_art)
+            val drawn = RectF(art.drawable.bounds).also { art.imageMatrix.mapRect(it) }
+            val picture = art.drawable.intrinsicWidth.toFloat() / art.drawable.intrinsicHeight
+            assertEquals("honor=$honor", picture, drawn.width() / drawn.height(), 0.005f)
+            assertTrue("honor=$honor $drawn", drawn.width() >= dp(156) - 1 && drawn.height() >= dp(164) - 1)
+        }
+    }
+
     private fun forgetWidgetIds() = widgets.forEach { PlaybackWidgetUpdater.invalidateInstalledWidgetIds(it.provider) }
 
     private fun state(positionMs: Long) = buildPlaybackWidgetState(
@@ -348,6 +463,9 @@ class PlaybackWidgetLauncherHostTest {
         size: PlaybackWidgetSize = PlaybackWidgetSize(320, 160),
     ): RemoteViews = parcelled(PlaybackWidgetUpdater.buildRemoteViewsForSizes(context, widget.layout, state,
         buildPlaybackWidgetVisuals(null), listOf(size), transparent = widget.transparent))
+
+    private fun cover(): Bitmap =
+        Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(150, 30, 40)) }
 
     private fun parcelled(views: RemoteViews): RemoteViews {
         val parcel = Parcel.obtain()
@@ -382,15 +500,19 @@ class PlaybackWidgetLauncherHostTest {
                 ClassParameter.from(Int::class.javaPrimitiveType, id),
                 ClassParameter.from(AppWidgetProviderInfo::class.java, info))
             host.setExecutor(if (async) Executor(Runnable::run) else null)
+            host.setPadding(0, 0, 0, 0)
         }
     }
 
     /** Robolectric 的替身会跳过系统自己的加载和报错流程，这里直接调用系统实现，再量一遍、排一遍。 */
-    private fun AppWidgetHostView.show(views: RemoteViews?) {
+    private fun AppWidgetHostView.show(
+        views: RemoteViews?,
+        size: PlaybackWidgetSize = PlaybackWidgetSize(320, 160),
+    ) {
         Shadow.directlyOn<Any, AppWidgetHostView>(this, AppWidgetHostView::class.java, "updateAppWidget",
             ClassParameter.from(RemoteViews::class.java, views))
         shadowOf(Looper.getMainLooper()).idle()
-        place(this, PlaybackWidgetSize(320, 160))
+        place(this, size)
         shadowOf(Looper.getMainLooper()).idle()
     }
 

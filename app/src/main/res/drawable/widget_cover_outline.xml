@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- 只提供裁切用的轮廓，填色透明，封面边缘才不会透出浅色。布局填充时就会加载，圆角写死，不引用系统圆角 -->
+    <corners android:radius="24dp" />
+    <solid android:color="@android:color/transparent" />
+</shape>

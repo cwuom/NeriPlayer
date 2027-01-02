@@ -2,8 +2,9 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_playback_background">
     <ImageView android:id="@+id/widget_fallback_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:visibility="gone" />
     <ImageView android:id="@+id/widget_theme_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:visibility="gone" />
-    <FrameLayout android:id="@+id/widget_album_shell" android:layout_width="match_parent" android:layout_height="match_parent">
-        <ImageView android:id="@+id/widget_album_art" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/widget_album_art" android:scaleType="fitXY" android:src="@drawable/widget_default_artwork" />
+    <!-- 圆角由外层按实际大小裁，封面只裁切不拉伸，格子比上报的小时才不会变形 -->
+    <FrameLayout android:id="@+id/widget_album_shell" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_cover_outline" android:clipToOutline="true">
+        <ImageView android:id="@+id/widget_album_art" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/widget_album_art" android:scaleType="centerCrop" android:src="@drawable/widget_default_artwork" />
         <ImageView android:id="@+id/widget_album_scrim" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_compact_scrim" />
     </FrameLayout>
     <RelativeLayout android:id="@+id/widget_main_content" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingStart="6dp" android:paddingTop="8dp" android:paddingEnd="6dp" android:paddingBottom="6dp">
