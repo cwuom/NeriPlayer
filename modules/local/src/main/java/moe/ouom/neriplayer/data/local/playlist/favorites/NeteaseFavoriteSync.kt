@@ -144,23 +144,27 @@ class NeteaseFavoriteSync(
                     var syncedAccounts = 0
                     for ((_, cookies) in accounts) {
                         val accountClient = newClient(cookies)
-                        val session = accountClient.openFavoriteSession() ?: continue
                         try {
-                            val account = session.accountId()
-                            val remote = session.likedIds(account)
-                            val toAdd = (localIds - remote).toList()
-                            if (toAdd.isNotEmpty()) {
-                                val result = addLikedSongs(accountClient, session, toAdd)
-                                if (result != null) {
-                                    val confirmed = toAdd.toSet() intersect result.addedIds
-                                    report.recordAdded(toAdd.toSet(), confirmed, result)
+                            val session = accountClient.openFavoriteSession() ?: continue
+                            try {
+                                val account = session.accountId()
+                                val remote = session.likedIds(account)
+                                val toAdd = (localIds - remote).toList()
+                                if (toAdd.isNotEmpty()) {
+                                    val result = addLikedSongs(accountClient, session, toAdd)
+                                    if (result != null) {
+                                        val confirmed = toAdd.toSet() intersect result.addedIds
+                                        report.recordAdded(toAdd.toSet(), confirmed, result)
+                                    }
                                 }
+                                syncedAccounts++
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                NPLogger.w(TAG, "refreshAll: sync to one account failed", error)
                             }
-                            syncedAccounts++
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            NPLogger.w(TAG, "refreshAll: sync to one account failed", error)
+                        } finally {
+                            accountClient.evictConnections()
                         }
                     }
                     if (syncedAccounts == 0) NeteaseFavoriteSyncResult.Failed else report.toResult()

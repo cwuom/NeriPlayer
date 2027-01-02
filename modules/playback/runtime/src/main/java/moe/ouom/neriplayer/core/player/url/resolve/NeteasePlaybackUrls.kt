@@ -140,10 +140,7 @@ internal class NeteasePlaybackUrls(
 
             val askedMods = allowAutoBiliFallback && mods.canRescue(song)
             var searchedAutoBiliSource = false
-            if (previewFallback != null ||
-                requiresLogin ||
-                lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
-            ) {
+            if (shouldTryAlternateNeteaseSource(previewFallback, requiresLogin, lastFailureReason)) {
                 // 当前账号无版权、无权限或登录失效时，先试其它已登录账号，再走本地 / 模组 / B 站换源
                 resolveNeteaseOtherAccountSource(song, qualityCandidates) { previewFallback = it }
                     ?.let { return@withContext it }
@@ -230,6 +227,13 @@ internal class NeteasePlaybackUrls(
         mods.replacement(song, unavailable = true)?.let { return it }
         return neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)
     }
+
+    private fun shouldTryAlternateNeteaseSource(
+        previewFallback: SongUrlResult.Success?,
+        requiresLogin: Boolean,
+        lastFailureReason: NeteasePlaybackResponseParser.FailureReason?
+    ): Boolean = previewFallback != null || requiresLogin ||
+        lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
 
     /**
      * 当前账号无版权、无权限或登录失效时，依次尝试其它已登录账号。

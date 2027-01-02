@@ -296,7 +296,11 @@ class ConfigFileManagerSectionImportTest {
     @Test
     fun `cookie logins keep their timestamps and a rejected netease login becomes a warning`() = runTest {
         doReturn("netease rejected").`when`(context).getString(CoreCommonR.string.config_import_warning_netease_cookie)
-        doReturn(false).`when`(netease).saveCookies(mapOf("MUSIC_U" to "bad"), 77L)
+        var rejectedAccounts = emptyList<NeteaseAccount>()
+        doAnswer { invocation ->
+            rejectedAccounts = invocation.getArgument(0)
+            false
+        }.`when`(netease).restoreAccounts(anyList() ?: emptyList(), any())
 
         val result = importSections(
             """"neteaseAuth":{"cookies":{"MUSIC_U":"bad"},"savedAt":77},""" +
@@ -311,14 +315,20 @@ class ConfigFileManagerSectionImportTest {
             result
         )
         verify(bili).saveCookies(mapOf("SESSDATA" to "session"), 88L)
+        assertEquals(77L, rejectedAccounts.single().savedAt)
+        assertEquals(mapOf("MUSIC_U" to "bad"), rejectedAccounts.single().cookies)
+        assertTrue(rejectedAccounts.single().isPrimary)
         verifyNoInteractions(youtube)
     }
 
     @Test
     fun `accepted cookie logins without a timestamp are saved at import time`() = runTest {
         val savedAt = mutableListOf<Long>()
-        doAnswer { savedAt += it.getArgument<Long>(1); true }
-            .`when`(netease).saveCookies(anyMap(), anyLong())
+        doAnswer { invocation ->
+            val accounts = invocation.getArgument<List<NeteaseAccount>>(0)
+            savedAt += accounts.single().savedAt
+            true
+        }.`when`(netease).restoreAccounts(anyList() ?: emptyList(), any())
         doAnswer { savedAt += it.getArgument<Long>(1); Unit }
             .`when`(bili).saveCookies(anyMap(), anyLong())
         val before = System.currentTimeMillis()
@@ -341,6 +351,7 @@ class ConfigFileManagerSectionImportTest {
         assertFalse(result.isSuccess)
         verifyNoInteractions(listenTogether)
         verify(netease, never()).saveCookies(anyMap(), anyLong())
+        verify(netease, never()).restoreAccounts(anyList() ?: emptyList(), any())
     }
 
     @Test

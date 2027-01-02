@@ -931,6 +931,46 @@ class NeteaseFavoriteSyncTest {
         }
     }
 
+    @Test
+    fun `refreshing all accounts releases clients after successful and empty sessions`() = runBlocking {
+        setLocal(1L)
+        val released = mutableListOf<String>()
+        fun tempClient(id: String, open: NeteaseClient.FavoriteSession?) =
+            mock(NeteaseClient::class.java) { call ->
+                when (call.method.name) {
+                    "openFavoriteSession" -> open
+                    "evictConnections" -> {
+                        released += id
+                        Unit
+                    }
+                    else -> error("Unexpected call: ${call.method.name}")
+                }
+            }
+        val first = tempClient("one", session(owner = 1L))
+        val second = tempClient("two", null)
+        val sync = NeteaseFavoriteSync(
+            settings = settings(FavoriteTarget.BOTH),
+            client = { client() },
+            addLikedSongs = { _, _, ids ->
+                addRequests += ids
+                add(ids)
+            },
+            likeSong = { _, _, id -> like(id) },
+            accountCookies = {
+                listOf(
+                    "one" to mapOf("MUSIC_U" to "one"),
+                    "two" to mapOf("MUSIC_U" to "two")
+                )
+            },
+            newClient = { cookies -> if (cookies["MUSIC_U"] == "one") first else second },
+            local = { repository() }
+        )
+
+        sync.refreshAll()
+
+        assertEquals(listOf("one", "two"), released)
+    }
+
     private fun sync(target: FavoriteTarget = FavoriteTarget.BOTH): NeteaseFavoriteSync {
         val client = client()
         val settings = settings(target)

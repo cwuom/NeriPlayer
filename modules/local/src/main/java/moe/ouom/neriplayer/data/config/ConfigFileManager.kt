@@ -358,17 +358,19 @@ class ConfigFileManager(
             neteaseRepository.clear()
             return false
         }
-        val saved = if (snapshot.accounts.isNotEmpty()) {
-            neteaseRepository.restoreAccounts(
-                accounts = snapshot.accounts.map { it.toNeteaseAccount() },
-                activeAccountId = snapshot.activeAccountId
-            )
+        val accounts = if (snapshot.accounts.isNotEmpty()) {
+            snapshot.accounts.map { it.toNeteaseAccount() }
         } else {
-            neteaseRepository.saveCookies(
-                cookies = snapshot.cookies,
-                savedAt = importedSavedAt(snapshot.savedAt)
+            listOf(
+                NeteaseAccount(
+                    accountId = "",
+                    cookies = snapshot.cookies,
+                    savedAt = importedSavedAt(snapshot.savedAt),
+                    isPrimary = true
+                )
             )
         }
+        val saved = neteaseRepository.restoreAccounts(accounts, snapshot.activeAccountId)
         if (!saved) {
             warnings.addConfigImportWarning(context, AppConfigImportWarning.NETEASE_COOKIE)
         }
