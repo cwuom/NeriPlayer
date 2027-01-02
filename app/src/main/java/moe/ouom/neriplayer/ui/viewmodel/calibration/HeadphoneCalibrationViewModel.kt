@@ -40,6 +40,7 @@ internal data class HeadphoneCalibrationState(
 /** 页面要用到的那一小部分，测试里换成假的 */
 internal interface HeadphoneCalibrationPort {
     val headphones: Flow<HeadphoneStatus?>
+    val saved: Flow<List<HeadphoneProfile>>
     val progress: StateFlow<CalibrationProgress>
     val position: StateFlow<Float>
     val near: StateFlow<Float>
@@ -51,6 +52,7 @@ internal interface HeadphoneCalibrationPort {
 
 internal object AppHeadphoneCalibrationPort : HeadphoneCalibrationPort {
     override val headphones get() = HeadphoneCalibration.headphones
+    override val saved get() = HeadphoneCalibration.saved
     override val progress get() = HeadphoneCalibration.progress
     override val position get() = HeadphoneCalibration.position
     override val near get() = HeadphoneCalibration.near
@@ -64,6 +66,7 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     private val mutableState = MutableStateFlow(HeadphoneCalibrationState())
     val state: StateFlow<HeadphoneCalibrationState> = mutableState.asStateFlow()
     val headphones: StateFlow<HeadphoneStatus?> = port.headphones.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val saved: StateFlow<List<HeadphoneProfile>> = port.saved.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val progress: StateFlow<CalibrationProgress> get() = port.progress
     val position: StateFlow<Float> get() = port.position
     val near: StateFlow<Float> get() = port.near
@@ -73,8 +76,8 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     private var measuring: Job? = null
 
     init {
-        // 校准过的耳机，打开就是上次的结果；在这一页上换了耳机也跟着换
-        headphones.distinctUntilChangedBy { it?.name }.onEach { showLast(it) }.launchIn(viewModelScope)
+        // 校准过的耳机，打开就是上次的结果；在这一页上换了耳机，或者把它的结果删了，也跟着换
+        headphones.distinctUntilChangedBy { it?.name to (it?.profile != null) }.onEach { showLast(it) }.launchIn(viewModelScope)
     }
 
     private fun showLast(now: HeadphoneStatus?) {

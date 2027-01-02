@@ -66,4 +66,5 @@
     <string name="calibration_prompt_borrowed">Уже используется результат других наушников. Можно измерить и эти. Сначала снимите их, будет громко.</string>
     <string name="calibration_keep_borrowed">Оставить от %1$s</string>
     <string name="headphone_borrowed">%1$s: используется калибровка %2$s</string>
+    <string name="calibration_saved">Откалиброванные наушники</string>
 </resources>

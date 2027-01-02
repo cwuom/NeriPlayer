@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +76,8 @@ internal class HeadphoneCalibrationActions(
     val onCancel: () -> Unit,
     val onSkip: () -> Unit,
     val onAgain: () -> Unit,
-    val onCompare: (Boolean) -> Unit
+    val onCompare: (Boolean) -> Unit,
+    val onSaved: () -> Unit
 )
 
 private val LargestStage = 380.dp
@@ -101,6 +103,7 @@ internal fun HeadphoneCalibrationContent(
     position: StateFlow<Float>,
     near: StateFlow<Float>,
     microphone: MicrophonePlace,
+    anySaved: Boolean,
     actions: HeadphoneCalibrationActions
 ) {
     val heard = progress.collectAsState()
@@ -114,7 +117,7 @@ internal fun HeadphoneCalibrationContent(
     Scaffold(
         contentWindowInsets = NavigationHostPageContentWindowInsets,
         containerColor = Color.Transparent,
-        topBar = { CalibrationTopBar(actions.onBack) }
+        topBar = { CalibrationTopBar(actions.onBack, actions.onSaved.takeIf { anySaved && state.phase != CalibrationPhase.MEASURING }) }
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalMiniPlayerHeight.current)) {
             val sideBySide = maxWidth >= SideBySideWidth || maxHeight < SideBySideHeight && maxWidth >= SideBySideLeastWidth
@@ -337,10 +340,13 @@ private fun MainButton(title: Int, enabled: Boolean, onClick: () -> Unit) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CalibrationTopBar(onBack: () -> Unit) = TopAppBar(
+private fun CalibrationTopBar(onBack: () -> Unit, onSaved: (() -> Unit)?) = TopAppBar(
     title = { Text(stringResource(CoreCommonR.string.headphone_calibration)) },
     navigationIcon = {
         HapticIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreCommonR.string.cd_back)) }
+    },
+    actions = {
+        if (onSaved != null) HapticIconButton(onClick = onSaved) { Icon(Icons.Outlined.History, contentDescription = stringResource(CoreCommonR.string.calibration_saved)) }
     },
     windowInsets = WindowInsets.statusBars,
     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)

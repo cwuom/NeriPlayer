@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.calibration
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -71,7 +73,7 @@ internal fun CalibrationStage(motion: CalibrationMotion, progress: State<Calibra
                 ring(geometry, colors, paths, motion)
                 upright(geometry) {
                     ridges(geometry, colors, paths, motion, progress.value)
-                    if (effect != null) chart(geometry, colors, paths, motion, effect, text)
+                    if (effect != null) chart(geometry.plot, colors, paths, ((motion.open.value - 0.45f) / 0.55f).coerceIn(0f, 1f), motion.fix.value, effect, text)
                 }
             }
             microphone(geometry, colors, motion)
@@ -226,19 +228,29 @@ private fun heightOf(curve: List<Float>, point: Int): Float = ((curve[point] - c
 
 private val marks = listOf(2_000f to "2k", 4_000f to "4k", 8_000f to "8k")
 
+/** 单独的一张曲线图：先是校准前的样子，再压平 */
+@Composable
+internal fun CalibrationChart(effect: CalibrationEffect, modifier: Modifier = Modifier) {
+    val colors = stageColors()
+    val text = rememberTextMeasurer()
+    val paths = remember { StagePaths() }
+    val fix = remember(effect) { Animatable(0f) }
+    LaunchedEffect(fix) { fix.flatten() }
+    Canvas(modifier.clearAndSetSemantics {}) {
+        chart(Rect(0f, 0f, size.width, size.height - 24.dp.toPx()), colors, paths, shown = 1f, fix.value, effect, text)
+    }
+}
+
 private fun DrawScope.chart(
-    geometry: CalibrationGeometry, colors: StageColors, paths: StagePaths, motion: CalibrationMotion, effect: CalibrationEffect, text: TextMeasurer
+    plot: Rect, colors: StageColors, paths: StagePaths, shown: Float, fix: Float, effect: CalibrationEffect, text: TextMeasurer
 ) {
-    val shown = ((motion.open.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
     if (shown == 0f) return
-    val plot = geometry.plot
     scale(plot, colors, text, shown)
     curvePath(paths.curve, plot, effect.before.size, 1f) { (effect.before[it] / LOUDEST).coerceIn(-1f, 1f) * shown }
     drawPath(
         paths.curve, colors.quiet.copy(alpha = 0.45f * shown),
         style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())))
     )
-    val fix = motion.fix.value
     val end = curvePath(paths.curve, plot, effect.before.size, 1f) { (lerp(effect.before[it], effect.after[it], fix) / LOUDEST).coerceIn(-1f, 1f) * shown }
     paths.area.reset()
     paths.area.addPath(paths.curve)

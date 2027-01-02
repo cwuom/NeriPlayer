@@ -4,7 +4,10 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,8 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.sin
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationCurve
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
@@ -83,18 +89,40 @@ class HeadphoneCalibrationPicturesTest {
     @Config(qualifiers = "de-w360dp-h760dp-port-xhdpi")
     fun `the prompt with long words is drawn for comparison`() = prompt("material-long", UiStyle.Material, dark = true)
 
-    private fun prompt(name: String, style: UiStyle, dark: Boolean) {
+    /** 以前校准过的列表，和点开其中一副 */
+    @Test
+    fun `the saved results are drawn for comparison`() {
+        val checked = List(CalibrationCurve.POINTS) { 0.7f * sin(it * 0.5f) }
+        val saved = listOf(sampleProfile().copy(checked = checked), sampleProfile("AirPods Pro").copy(checked = checked), sampleProfile("wired"))
         rule.setContent {
-            NeriTheme(followSystemDark = false, forceDark = dark, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
-                HeadphoneCalibrationPromptDialog(sampleHeadphones(), {}, {}, {})
+            Themed(UiStyle.Clean, dark = false) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { SavedCalibrations(saved, SavedCalibrationActions({ _, _ -> }, {})) }
             }
         }
+        save("saved-list", CoreCommonR.string.calibration_saved)
+        rule.onNodeWithText("AirPods Pro").performClick()
+        rule.mainClock.advanceTimeBy(3_000)
+        saveDialog("saved-one")
+    }
+
+    @Composable
+    private fun Themed(style: UiStyle, dark: Boolean, content: @Composable () -> Unit) = NeriTheme(
+        followSystemDark = false, forceDark = dark, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false, content = content
+    )
+
+    private fun saveDialog(name: String) {
+        rule.waitForIdle()
+        val window = checkNotNull(ShadowDialog.getLatestDialog().window)
+        rule.runOnUiThread { PagePictures.save("headphone-calibration-$name", window.decorView) }
+    }
+
+    private fun prompt(name: String, style: UiStyle, dark: Boolean) {
+        rule.setContent { Themed(style, dark) { HeadphoneCalibrationPromptDialog(sampleHeadphones(), {}, {}, {}) } }
         rule.waitForIdle()
         for (button in listOf(CoreCommonR.string.calibration_now, CoreCommonR.string.calibration_skip, CoreCommonR.string.calibration_never)) {
             rule.onNodeWithText(rule.activity.getString(button)).assertIsDisplayed()
         }
-        val window = checkNotNull(ShadowDialog.getLatestDialog().window)
-        rule.runOnUiThread { PagePictures.save("headphone-calibration-prompt-$name", window.decorView) }
+        saveDialog("prompt-$name")
     }
 
     private fun hint(name: String, hint: CalibrationHint, near: Float, shown: Int, after: Long = 1_500) {
@@ -107,10 +135,10 @@ class HeadphoneCalibrationPicturesTest {
     private fun show(style: UiStyle, dark: Boolean) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            NeriTheme(followSystemDark = false, forceDark = dark, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
+            Themed(style, dark) {
                 Box(Modifier.background(MaterialTheme.colorScheme.background)) {
                     HeadphoneCalibrationContent(
-                        state, sampleHeadphones(), measurement.progress, measurement.position, measurement.near, microphone, HeadphoneCalibrationActions({}, {}, {}, {}, {}, {})
+                        state, sampleHeadphones(), measurement.progress, measurement.position, measurement.near, microphone, anySaved = true, HeadphoneCalibrationActions({}, {}, {}, {}, {}, {}, {})
                     )
                 }
             }

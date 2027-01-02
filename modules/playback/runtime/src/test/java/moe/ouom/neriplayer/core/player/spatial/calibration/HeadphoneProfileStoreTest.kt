@@ -33,6 +33,7 @@ class HeadphoneProfileStoreTest {
         store.save(profile("other phone", phone = "B", measuredAt = 9L))
         val known = HeadphoneProfileStore(directory, "A").known.value
         assertEquals(newest, known.borrowedFor("AirPods"))
+        assertEquals("the list starts with the newest", listOf("X3", "old"), known.newestFirst.map { it.headphones })
         assertNull("its own result comes first", known.borrowedFor("X3"))
     }
 

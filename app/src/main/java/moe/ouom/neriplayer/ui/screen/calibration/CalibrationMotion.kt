@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.calibration
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
@@ -268,8 +269,13 @@ private suspend fun CalibrationMotion.reveal(comparing: () -> Boolean) = corouti
     launch { sliding.animateTo(0f, tween(220)) }
     launch { dock.animateTo(0f, tween(420, easing = NeriMotion.EmphasizedAccelerate)) }
     open.animateTo(1f, NeriMotion.spring(dampingRatio = 0.82f, stiffness = 170f))
+    fix.flatten { if (comparing()) 0f else 1f }
+}
+
+/** 停一下，看清原来的样子，再压平 */
+internal suspend fun Animatable<Float, AnimationVector1D>.flatten(target: () -> Float = { 1f }) {
     delay(HOLD_MS)
-    fix.animateTo(if (comparing()) 0f else 1f, NeriMotion.spring(dampingRatio = 0.74f, stiffness = 90f))
+    animateTo(target(), NeriMotion.spring(dampingRatio = 0.74f, stiffness = 90f))
 }
 
 private const val HOLD_MS = 420L

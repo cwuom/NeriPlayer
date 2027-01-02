@@ -9,13 +9,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationCurve
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneImport
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
+import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
+import moe.ouom.neriplayer.ui.screen.calibration.SavedCalibrationActions
+import moe.ouom.neriplayer.ui.screen.calibration.SavedCalibrations
+import moe.ouom.neriplayer.ui.screen.calibration.profileFileName
 import moe.ouom.neriplayer.ui.screen.calibration.sampleHeadphones
 import moe.ouom.neriplayer.ui.screen.calibration.sampleProfile
 import org.junit.Assert.assertEquals
@@ -38,34 +42,52 @@ class HeadphoneCalibrationSettingsTest {
     private fun text(id: Int, vararg with: Any) = context.getString(id, *with)
 
     @Test
-    fun `what can be done follows the headphones`() {
+    fun `what it says follows the headphones`() {
         rule.setContent {
-            MaterialTheme {
-                Column {
-                    HeadphoneCalibrationSection(
-                        headphones,
-                        HeadphoneCalibrationSettingsActions({ done += "calibrate" }, { done += "export" }, { done += "import" }, { done += "remove" })
-                    )
-                }
-            }
+            MaterialTheme { Column { HeadphoneCalibrationSection(headphones, { done += "calibrate" }, { done += "import" }) } }
         }
         rule.onNodeWithText(text(CoreCommonR.string.headphone_calibration_desc)).assertExists()
         headphones = sampleHeadphones()
         rule.onNodeWithText(text(CoreCommonR.string.headphone_not_calibrated, "OPPO Enco X3")).assertExists()
-        rule.onAllNodesWithText(text(CoreCommonR.string.settings_backup_action_export)).assertCountEquals(0)
         rule.onNodeWithText(text(CoreCommonR.string.calibration_now)).performClick()
         rule.onNodeWithText(text(CoreCommonR.string.settings_backup_action_import)).performClick()
         headphones = sampleHeadphones(title = "AirPods Pro", borrowed = sampleProfile())
         rule.onNodeWithText(text(CoreCommonR.string.headphone_borrowed, "AirPods Pro", "OPPO Enco X3")).assertExists()
-        rule.onAllNodesWithText(text(CoreCommonR.string.action_delete)).assertCountEquals(0)
         headphones = sampleHeadphones(calibrated = true)
         rule.onNodeWithText(text(CoreCommonR.string.headphone_calibrated, "OPPO Enco X3")).assertExists()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_again)).performClick()
+        assertEquals(listOf("calibrate", "import", "calibrate"), done)
+    }
+
+    /** 列表不看现在接着哪副耳机 */
+    @Test
+    fun `every saved result can be opened, exported and deleted`() {
+        var saved by mutableStateOf(emptyList<HeadphoneProfile>())
+        val checked = List(CalibrationCurve.POINTS) { 0.5f }
+        rule.setContent {
+            MaterialTheme {
+                Column { SavedCalibrations(saved, SavedCalibrationActions({ profile, title -> done += "export ${profile.headphones} as $title" }, { done += "remove ${it.headphones}"; saved = saved - it })) }
+            }
+        }
+        rule.onAllNodesWithText(text(CoreCommonR.string.calibration_saved)).assertCountEquals(0)
+        saved = listOf(sampleProfile("AirPods Pro").copy(checked = checked), sampleProfile("wired"))
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_saved)).assertExists()
+        rule.onAllNodesWithText("→", substring = true).assertCountEquals(1)
+        val wired = text(CoreCommonR.string.device_wired_headset)
+        rule.onNodeWithText(wired).performClick()
         rule.onNodeWithText(text(CoreCommonR.string.settings_backup_action_export)).performClick()
+        rule.onNodeWithText(text(CoreCommonR.string.action_close)).performClick()
+        rule.onNodeWithText("AirPods Pro").performClick()
         rule.onNodeWithText(text(CoreCommonR.string.action_delete)).performClick()
         // 删除要再确认一次
-        assertEquals(listOf("calibrate", "import", "export"), done)
-        rule.onAllNodesWithText(text(CoreCommonR.string.action_delete)).onLast().performClick()
-        assertEquals("remove", done.last())
+        rule.onNodeWithText(text(CoreCommonR.string.headphone_calibration_remove)).assertExists()
+        rule.onNodeWithText(text(CoreCommonR.string.action_cancel)).performClick()
+        rule.onNodeWithText(text(CoreCommonR.string.action_delete)).performClick()
+        assertEquals(listOf("export wired as $wired"), done)
+        rule.onNodeWithText(text(CoreCommonR.string.action_delete)).performClick()
+        assertEquals("remove AirPods Pro", done.last())
+        rule.onAllNodesWithText("AirPods Pro").assertCountEquals(0)
+        rule.onNodeWithText(wired).assertExists()
     }
 
     @Test

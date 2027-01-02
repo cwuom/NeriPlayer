@@ -66,4 +66,5 @@
     <string name="calibration_prompt_borrowed">Kết quả của tai nghe khác đang được dùng. Bạn cũng có thể đo riêng tai nghe này. Hãy tháo ra trước, âm thanh sẽ rất to.</string>
     <string name="calibration_keep_borrowed">Dùng kết quả của %1$s</string>
     <string name="headphone_borrowed">%1$s đang dùng hiệu chỉnh của %2$s</string>
+    <string name="calibration_saved">Tai nghe đã hiệu chỉnh</string>
 </resources>

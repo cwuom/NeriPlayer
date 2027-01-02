@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -38,6 +39,8 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val headphones by viewModel.headphones.collectAsStateWithLifecycle()
     val microphone by viewModel.microphone.collectAsStateWithLifecycle()
+    val saved by viewModel.saved.collectAsStateWithLifecycle()
+    var listing by rememberSaveable { mutableStateOf(false) }
     val start = rememberCalibrationStarter(viewModel)
     val activity = LocalActivity.current
     LifecycleStartEffect(viewModel) {
@@ -56,6 +59,7 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
         position = viewModel.position,
         near = viewModel.near,
         microphone = microphone,
+        anySaved = saved.isNotEmpty(),
         actions = remember(viewModel, start, onBack) {
             HeadphoneCalibrationActions(
                 onBack = onBack,
@@ -66,10 +70,13 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
                     onBack()
                 },
                 onAgain = viewModel::again,
-                onCompare = viewModel::compare
+                onCompare = viewModel::compare,
+                onSaved = { listing = true }
             )
         }
     )
+    val savedActions = rememberSavedCalibrationActions()
+    if (listing) SavedCalibrationsSheet(saved, savedActions) { listing = false }
 }
 
 @Composable

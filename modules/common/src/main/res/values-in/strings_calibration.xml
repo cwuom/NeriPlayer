@@ -66,4 +66,5 @@
     <string name="calibration_prompt_borrowed">Hasil dari headphone lain sudah dipakai. Headphone ini juga bisa diukur sendiri. Lepas dulu, suaranya keras.</string>
     <string name="calibration_keep_borrowed">Pakai hasil %1$s</string>
     <string name="headphone_borrowed">%1$s memakai kalibrasi %2$s</string>
+    <string name="calibration_saved">Headphone yang sudah dikalibrasi</string>
 </resources>

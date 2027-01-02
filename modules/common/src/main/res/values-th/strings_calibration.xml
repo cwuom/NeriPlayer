@@ -66,4 +66,5 @@
     <string name="calibration_prompt_borrowed">ใช้ผลวัดจากหูฟังอีกตัวอยู่แล้ว จะวัดตัวนี้แยกก็ได้ ถอดหูฟังก่อน เสียงจะดังมาก</string>
     <string name="calibration_keep_borrowed">ใช้ผลของ %1$s ต่อ</string>
     <string name="headphone_borrowed">%1$s ใช้การปรับเทียบของ %2$s</string>
+    <string name="calibration_saved">หูฟังที่ปรับเทียบแล้ว</string>
 </resources>

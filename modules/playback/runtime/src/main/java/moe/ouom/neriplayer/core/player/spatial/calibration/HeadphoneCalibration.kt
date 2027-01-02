@@ -74,6 +74,9 @@ object HeadphoneCalibration {
         combine(connected, SpatialAudio.playable) { now, playable -> now.takeIf { playable } }.distinctUntilChanged()
     }
 
+    /** 校准过的每一副，最近量的在前面。和现在接着哪副没有关系 */
+    val saved: Flow<List<HeadphoneProfile>> by lazy { store.known.map { it.newestFirst }.distinctUntilChanged() }
+
     /** 该提示校准的耳机：空间音频开着、交给系统渲染，而这副既没校准过，也没说过先不校准 */
     val waiting: Flow<HeadphoneStatus?> by lazy {
         val settings = PlayerDependencies.repositories.settingsRepo

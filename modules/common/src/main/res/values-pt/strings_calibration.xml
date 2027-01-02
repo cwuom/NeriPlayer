@@ -66,4 +66,5 @@
     <string name="calibration_prompt_borrowed">O resultado dos seus outros fones já está em uso. Você também pode medir estes. Tire-os antes, o som será alto.</string>
     <string name="calibration_keep_borrowed">Usar o de %1$s</string>
     <string name="headphone_borrowed">%1$s usa a calibração de %2$s</string>
+    <string name="calibration_saved">Fones calibrados</string>
 </resources>

@@ -13,6 +13,9 @@ import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfileCodec
 
 /** 每副耳机一份校准结果，和说过先不校准的那些耳机 */
 internal data class KnownHeadphones(val profiles: Map<String, HeadphoneProfile> = emptyMap(), val skipped: Set<String> = emptySet()) {
+    /** 最近量的排在前面 */
+    val newestFirst: List<HeadphoneProfile> get() = profiles.values.sortedByDescending(HeadphoneProfile::measuredAt)
+
     /**
      * 这副没校准过时，先用别的耳机最近一次的。耳机自己的音色在算的时候已经除掉了，剩下的是手机的空间音频改的，换一副也差不多
      */

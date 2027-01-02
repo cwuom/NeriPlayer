@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneResult
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
 import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
+import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 import moe.ouom.neriplayer.ui.screen.calibration.sampleHeadphones
 import moe.ouom.neriplayer.ui.screen.calibration.sampleProfile
 import org.junit.After
@@ -42,6 +43,7 @@ class HeadphoneCalibrationViewModelTest {
 
     private class Port : HeadphoneCalibrationPort {
         override val headphones = MutableStateFlow<HeadphoneStatus?>(sampleHeadphones())
+        override val saved = MutableStateFlow(emptyList<HeadphoneProfile>())
         override val progress = MutableStateFlow(CalibrationProgress())
         override val position = MutableStateFlow(0f)
         override val near = MutableStateFlow(0f)
@@ -184,6 +186,19 @@ class HeadphoneCalibrationViewModelTest {
         assertEquals(CalibrationPhase.MEASURING, model.state.value.phase)
         advanceTimeBy(200)
         assertEquals(listOf("calibrate OPPO Enco X3", "tidy", "calibrate OPPO Enco X3"), port.done.filter { "compare" !in it })
+    }
+
+    /** 在这一页的列表里把正接着的这副删掉，不能还说它校准好了 */
+    @Test
+    fun `deleting the result of these headphones goes back to the start`() = run { model ->
+        port.saved.value = listOf(sampleProfile())
+        port.headphones.value = sampleHeadphones(calibrated = true)
+        runCurrent()
+        assertEquals(CalibrationPhase.DONE to 1, model.state.value.phase to model.saved.value.size)
+        port.saved.value = emptyList()
+        port.headphones.value = sampleHeadphones()
+        runCurrent()
+        assertEquals(CalibrationPhase.READY to 0, model.state.value.phase to model.saved.value.size)
     }
 
     @Test

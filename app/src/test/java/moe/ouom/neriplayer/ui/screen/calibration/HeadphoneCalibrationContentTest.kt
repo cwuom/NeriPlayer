@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -47,6 +48,7 @@ class HeadphoneCalibrationContentTest {
     private var state by mutableStateOf(HeadphoneCalibrationState())
     private var headphones by mutableStateOf<HeadphoneStatus?>(sampleHeadphones())
     private val measurement = SampleMeasurement()
+    private var anySaved by mutableStateOf(false)
     private val done = mutableListOf<String>()
 
     private fun show() = rule.setContent { Page() }
@@ -54,10 +56,10 @@ class HeadphoneCalibrationContentTest {
     @Composable
     private fun Page() = MaterialTheme {
         HeadphoneCalibrationContent(
-            state, headphones, measurement.progress, measurement.position, measurement.near, MicrophonePlace(),
+            state, headphones, measurement.progress, measurement.position, measurement.near, MicrophonePlace(), anySaved,
             HeadphoneCalibrationActions(
                 onBack = { done += "back" }, onStart = { done += "start" }, onCancel = { done += "cancel" },
-                onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }
+                onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }, onSaved = { done += "saved" }
             )
         )
     }
@@ -89,6 +91,20 @@ class HeadphoneCalibrationContentTest {
         headphones = sampleHeadphones(calibrated = true)
         rule.onNodeWithText(text(CoreCommonR.string.calibration_start)).assertIsEnabled()
         rule.onNodeWithText(text(CoreCommonR.string.calibration_never)).assertDoesNotExist()
+    }
+
+    /** 没连耳机也能看以前校准过的；正在量的时候不打断 */
+    @Test
+    fun `earlier results can be opened without headphones`() {
+        headphones = null
+        show()
+        val list = rule.onNodeWithContentDescription(text(CoreCommonR.string.calibration_saved))
+        list.assertDoesNotExist()
+        anySaved = true
+        list.performClick()
+        assertEquals(listOf("saved"), done)
+        state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
+        list.assertDoesNotExist()
     }
 
     @Test
