@@ -130,6 +130,26 @@ def drawing_tests(sources):
     return sorted(found)
 
 
+def write_comment_pictures(found, before, after, commit, exact, folder):
+    """What the comment on the pull request shows; page_picture_comment.py reads it in a workflow that may write."""
+    from page_picture_comment import MOST_PICTURES
+    from page_picture_crops import changed_page, new_page
+
+    folder.mkdir(parents=True, exist_ok=True)
+    pages, pictures = [], 0
+    for kind, names in found.items():
+        for name in names:
+            if kind != "Gone":
+                picture = changed_page(before[name], after[name]) if kind == "Changed" else new_page(after[name])
+                if picture is None:
+                    continue
+                if pictures < MOST_PICTURES:
+                    (folder / f"{name}.png").write_bytes(picture)
+                    pictures += 1
+            pages.append({"name": name, "kind": kind})
+    (folder / "pages.json").write_text(json.dumps({"commit": commit, "exact": exact, "pages": pages}), encoding="utf-8")
+
+
 def append(file, text):
     if file:
         with Path(file).open("a", encoding="utf-8") as output:
@@ -153,6 +173,7 @@ def main(arguments=None, environment=None, api=github):
     parser.add_argument("--after", type=Path)
     parser.add_argument("--drawn-base", type=Path, help="pictures drawn for the commit the change starts from")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--comment", type=Path, help="folder for what the comment on the pull request shows")
     options = parser.parse_args(arguments)
     if options.tests_in:
         print("\n".join(drawing_tests(options.tests_in)))
@@ -181,6 +202,8 @@ def main(arguments=None, environment=None, api=github):
     if not exact:
         source += f" The change starts from {base[:9]}, so a difference may come from someone else."
     compare(before, after, options.output, source, environment)
+    if options.comment:
+        write_comment_pictures(differences(before, after), before, after, commit, exact, options.comment)
     return 0
 
 
