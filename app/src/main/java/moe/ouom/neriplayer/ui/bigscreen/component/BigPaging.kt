@@ -45,9 +45,10 @@ internal class BigMore(
 /**
  * 新内容不一定接在末尾的列表，重试以后靠它找新来的在哪
  *
- * [keys] 是现在的每一项，[place] 是眼前最上面那一项，变了就是人已经滚到别处
+ * [keys] 是现在的每一项，[topRow] 是眼前最上面那一行，原来的都不在了就是人已经滚到别处。
+ * 前面插进新的以后每一行会错开，所以不能只认那一行的第一项
  */
-internal class BigArrivals(val keys: () -> List<Any>, val place: () -> Any?, val scrollTo: suspend (Int) -> Unit)
+internal class BigArrivals(val keys: () -> List<Any>, val topRow: () -> List<Any>, val scrollTo: suspend (Int) -> Unit)
 
 /**
  * 滚到底自动取下一页，没取到就停下来等人按重试
@@ -62,7 +63,7 @@ internal class BigPaging {
     private var landingIndex by mutableIntStateOf(-1)
     private val landing = FocusRequester()
     private var known: Set<Any> = emptySet()
-    private var place: Any? = null
+    private var place: List<Any> = emptyList()
     private var pressedWithKeys = false
 
     /** 新内容只会接在末尾的列表不用管 */
@@ -97,7 +98,7 @@ internal class BigPaging {
     fun retry(count: Int, more: BigMore) {
         landingIndex = count
         known = arrivals?.keys?.invoke().orEmpty().toSet()
-        place = arrivals?.place?.invoke()
+        place = arrivals?.topRow?.invoke().orEmpty()
         pressedWithKeys = onButton
         grownPage = more.page ?: 0
         ask(count, more.load)
@@ -140,7 +141,7 @@ internal class BigPaging {
         if (stillWaiting(list, nearEnd)) {
             // 插到前面的在屏幕外，要先滚过去
             if (first in 0..<known.size) list.scrollTo(first)
-            place = list.place()
+            place = list.topRow()
             // 什么新的都没有，按钮也要消失了，就落到它旁边的最后一项
             landingIndex = if (first < 0) count - 1 else first
             landing.requestWhenLaidOut()
@@ -151,7 +152,7 @@ internal class BigPaging {
 
     /** 等的时候焦点已经走开，或者已经滚到别处，就不把人拉走 */
     private fun stillWaiting(list: BigArrivals, nearEnd: () -> Boolean) =
-        (onButton || !pressedWithKeys) && (nearEnd() || list.place() == place)
+        (onButton || !pressedWithKeys) && (nearEnd() || list.topRow().any { it in place })
 
     fun Modifier.landing(index: Int): Modifier = if (index == landingIndex) focusRequester(landing) else this
 }

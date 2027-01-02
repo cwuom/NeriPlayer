@@ -178,7 +178,7 @@ internal fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: D
     SideEffect {
         paging.arrivals = BigArrivals(
             keys = { shown.map { it.collection.key } },
-            place = { state.layoutInfo.visibleItemsInfo.firstOrNull()?.key },
+            topRow = { state.layoutInfo.visibleItemsInfo.let { all -> all.takeWhile { it.row == all.first().row }.map { it.key } } },
             scrollTo = { state.scrollToItem(it) }
         )
     }
