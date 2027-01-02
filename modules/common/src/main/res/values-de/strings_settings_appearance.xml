@@ -94,6 +94,7 @@
     <string name="settings_favorite_heart_shape_outlined">Umrandet</string>
     <string name="settings_favorite_heart_color_title">Farbe</string>
     <string name="settings_favorite_heart_color_default">Standard</string>
+    <string name="settings_favorite_heart_color_theme">Designfarbe übernehmen</string>
     <string name="settings_favorite_heart_color_custom">Eigene Farbe</string>
     <string name="settings_favorite_heart_color_dialog">Herzfarbe wählen</string>
     <string name="settings_favorite_heart_source_title">Favoriten-Quelle</string>

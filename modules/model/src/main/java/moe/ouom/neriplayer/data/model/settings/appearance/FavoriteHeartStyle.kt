@@ -18,11 +18,14 @@ enum class FavoriteHeartSource(val storageValue: String) {
     }
 }
 
-/** 红心的颜色，存成不带 # 的 6 位大写 HEX */
+/** 红心的颜色，存成不带 # 的 6 位大写 HEX，或者下面两个特殊值 */
 object FavoriteHeartColors {
     /** 没有选过颜色：柔和的红，深浅跟着主题走 */
     const val DEFAULT = ""
 
-    /** 默认、网易云的亮红、正红、粉、白 */
-    val PRESETS = listOf(DEFAULT, "FF3B00", "FF1744", "FF5C8A", "FFFFFF")
+    /** 跟随主题色，换主题时红心一起变 */
+    const val THEME = "theme"
+
+    /** 默认、主题色、网易云的亮红、正红、粉、白 */
+    val PRESETS = listOf(DEFAULT, THEME, "FF3B00", "FF1744", "FF5C8A", "FFFFFF")
 }

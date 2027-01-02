@@ -41,7 +41,7 @@ private val SoftRedOnLight = Color(0xFFC75A5E)
 @Immutable
 internal data class FavoriteHeartLook(
     val filled: Boolean = true,
-    val colorHex: String = FavoriteHeartColors.DEFAULT,
+    val color: String = FavoriteHeartColors.DEFAULT,
     val source: FavoriteHeartSource = FavoriteHeartSource.BOTH,
     val neteaseIds: Set<Long>? = null
 ) {
@@ -65,15 +65,16 @@ internal fun rememberFavoriteHeartLook(
     neteaseFavorites: Flow<NeteaseFavoriteSync.FavoriteState?>
 ): FavoriteHeartLook {
     val filled by settings.favoriteHeartFilledFlow.collectAsStateWithLifecycle(initialValue = true)
-    val colorHex by settings.favoriteHeartColorFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartColors.DEFAULT)
+    val color by settings.favoriteHeartColorFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartColors.DEFAULT)
     val source by settings.favoriteHeartSourceFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartSource.BOTH)
     val favorites by neteaseFavorites.collectAsStateWithLifecycle(initialValue = null)
-    return remember(filled, colorHex, source, favorites) { FavoriteHeartLook(filled, colorHex, source, favorites?.ids) }
+    return remember(filled, color, source, favorites) { FavoriteHeartLook(filled, color, source, favorites?.ids) }
 }
 
 @Composable
-internal fun favoriteHeartColor(hex: String): Color =
-    favoriteHeartColor(hex, darkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+internal fun favoriteHeartColor(value: String): Color =
+    if (value == FavoriteHeartColors.THEME) MaterialTheme.colorScheme.primary
+    else favoriteHeartColor(value, darkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
 /** 自己选过的颜色原样使用，默认的红按底色深浅各配一个 */
 internal fun favoriteHeartColor(hex: String, darkSurface: Boolean): Color =
@@ -85,7 +86,7 @@ internal fun FavoriteHeart(look: FavoriteHeartLook, modifier: Modifier = Modifie
     Icon(
         imageVector = if (look.filled) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
         contentDescription = stringResource(CoreCommonR.string.favorite_added),
-        tint = favoriteHeartColor(look.colorHex),
+        tint = favoriteHeartColor(look.color),
         modifier = modifier.size(14.dp)
     )
 }

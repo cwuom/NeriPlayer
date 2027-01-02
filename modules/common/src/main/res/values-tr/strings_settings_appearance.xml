@@ -94,6 +94,7 @@
     <string name="settings_favorite_heart_shape_outlined">Anahat</string>
     <string name="settings_favorite_heart_color_title">Renk</string>
     <string name="settings_favorite_heart_color_default">Varsayılan</string>
+    <string name="settings_favorite_heart_color_theme">Tema rengini izle</string>
     <string name="settings_favorite_heart_color_custom">Özel renk</string>
     <string name="settings_favorite_heart_color_dialog">Kalp rengini seç</string>
     <string name="settings_favorite_heart_source_title">Favori kaynağı</string>

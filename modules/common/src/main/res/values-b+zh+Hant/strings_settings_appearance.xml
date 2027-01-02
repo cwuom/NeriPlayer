@@ -94,6 +94,7 @@
     <string name="settings_favorite_heart_shape_outlined">空心</string>
     <string name="settings_favorite_heart_color_title">顏色</string>
     <string name="settings_favorite_heart_color_default">預設</string>
+    <string name="settings_favorite_heart_color_theme">跟隨主題色</string>
     <string name="settings_favorite_heart_color_custom">自訂顏色</string>
     <string name="settings_favorite_heart_color_dialog">選擇紅心顏色</string>
     <string name="settings_favorite_heart_source_title">收藏來源</string>

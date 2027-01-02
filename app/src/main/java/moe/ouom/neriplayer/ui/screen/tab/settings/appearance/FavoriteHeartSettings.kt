@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
@@ -12,6 +11,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,8 +72,9 @@ internal fun FavoriteHeartSettings(
         modifier = Modifier.padding(horizontal = 16.dp)
     )
 
-    SectionLabel(stringResource(CoreCommonR.string.settings_favorite_heart_color_title))
-    HeartColorRow(look.colorHex, onColorChange)
+    // 圆点本身没有文字，选中的叫什么写在标题后面
+    SectionLabel("${stringResource(CoreCommonR.string.settings_favorite_heart_color_title)} · ${heartColorName(look.color)}")
+    HeartColorRow(look.color, onColorChange)
 
     SectionLabel(stringResource(CoreCommonR.string.settings_favorite_heart_source_title))
     val sources = FavoriteHeartSource.entries
@@ -102,17 +103,22 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun HeartColorRow(colorHex: String, onColorChange: (String) -> Unit) {
+private fun HeartColorRow(selected: String, onColorChange: (String) -> Unit) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
-    val current = favoriteHeartColor(colorHex)
-    val custom = colorHex !in FavoriteHeartColors.PRESETS
+    val current = favoriteHeartColor(selected)
+    val custom = selected !in FavoriteHeartColors.PRESETS
     // 圆点四周留出的点按范围也占地方，左边少缩进一点才和标题对齐
     FlowRow(
-        modifier = Modifier.padding(start = 10.dp, end = 10.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp).selectableGroup()
     ) {
         FavoriteHeartColors.PRESETS.forEach { preset ->
-            ColorDot(heartColorName(preset), favoriteHeartColor(preset), selected = preset == colorHex, onClick = { onColorChange(preset) })
+            val color = favoriteHeartColor(preset)
+            ColorDot(heartColorName(preset), color, selected = preset == selected, onClick = { onColorChange(preset) }) {
+                // 主题色可能和旁边的红很像，用调色板图标区分
+                if (preset == FavoriteHeartColors.THEME) {
+                    Icon(Icons.Rounded.Palette, contentDescription = null, tint = color.readableInk(), modifier = Modifier.size(18.dp))
+                }
+            }
         }
         ColorDot(
             name = stringResource(CoreCommonR.string.settings_favorite_heart_color_custom),
@@ -133,9 +139,11 @@ private fun HeartColorRow(colorHex: String, onColorChange: (String) -> Unit) {
 }
 
 @Composable
-private fun heartColorName(hex: String): String =
-    if (hex == FavoriteHeartColors.DEFAULT) stringResource(CoreCommonR.string.settings_favorite_heart_color_default)
-    else stringResource(CoreCommonR.string.lyric_card_color_value, hex)
+private fun heartColorName(value: String): String = when (value) {
+    FavoriteHeartColors.DEFAULT -> stringResource(CoreCommonR.string.settings_favorite_heart_color_default)
+    FavoriteHeartColors.THEME -> stringResource(CoreCommonR.string.settings_favorite_heart_color_theme)
+    else -> "#$value"
+}
 
 private fun Color.readableInk(): Color = if (luminance() > 0.5f) Color.Black else Color.White
 

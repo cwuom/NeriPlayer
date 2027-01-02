@@ -94,6 +94,7 @@
     <string name="settings_favorite_heart_shape_outlined">輪郭</string>
     <string name="settings_favorite_heart_color_title">色</string>
     <string name="settings_favorite_heart_color_default">標準</string>
+    <string name="settings_favorite_heart_color_theme">テーマカラーに合わせる</string>
     <string name="settings_favorite_heart_color_custom">カスタム色</string>
     <string name="settings_favorite_heart_color_dialog">ハートの色を選択</string>
     <string name="settings_favorite_heart_source_title">判定元</string>

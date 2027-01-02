@@ -94,6 +94,7 @@
     <string name="settings_favorite_heart_shape_outlined">Viền</string>
     <string name="settings_favorite_heart_color_title">Màu sắc</string>
     <string name="settings_favorite_heart_color_default">Mặc định</string>
+    <string name="settings_favorite_heart_color_theme">Theo màu chủ đề</string>
     <string name="settings_favorite_heart_color_custom">Màu tùy chỉnh</string>
     <string name="settings_favorite_heart_color_dialog">Chọn màu trái tim</string>
     <string name="settings_favorite_heart_source_title">Nguồn yêu thích</string>

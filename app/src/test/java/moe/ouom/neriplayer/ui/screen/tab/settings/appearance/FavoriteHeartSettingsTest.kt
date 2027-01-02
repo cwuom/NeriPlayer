@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -42,7 +43,7 @@ class FavoriteHeartSettingsTest {
                     FavoriteHeartSettings(
                         look,
                         onFilledChange = { look = look.copy(filled = it) },
-                        onColorChange = { look = look.copy(colorHex = it) },
+                        onColorChange = { look = look.copy(color = it) },
                         onSourceChange = { look = look.copy(source = it) }
                     )
                 }
@@ -54,12 +55,16 @@ class FavoriteHeartSettingsTest {
     fun `presets can be picked and taken back to the default`() {
         rule.onNodeWithContentDescription("Default").assertIsSelected()
 
-        rule.onNodeWithContentDescription("Color #FF3B00").performClick().assertIsSelected()
+        rule.onNodeWithContentDescription("#FF3B00").performClick().assertIsSelected()
         rule.onNodeWithContentDescription("Default").assertIsNotSelected()
-        rule.runOnIdle { assertEquals("FF3B00", look.colorHex) }
+        rule.runOnIdle { assertEquals("FF3B00", look.color) }
+
+        rule.onNodeWithContentDescription("Follow theme color").performClick().assertIsSelected()
+        rule.onNodeWithText("Color · Follow theme color").assertIsDisplayed()
+        rule.runOnIdle { assertEquals(FavoriteHeartColors.THEME, look.color) }
 
         rule.onNodeWithContentDescription("Default").performClick().assertIsSelected()
-        rule.runOnIdle { assertEquals(FavoriteHeartColors.DEFAULT, look.colorHex) }
+        rule.runOnIdle { assertEquals(FavoriteHeartColors.DEFAULT, look.color) }
     }
 
     @Test
@@ -67,13 +72,13 @@ class FavoriteHeartSettingsTest {
         rule.onNodeWithContentDescription("Custom color").performClick()
         rule.onNodeWithTag(HEX_INPUT_TEST_TAG).performTextReplacement("3366CC")
         rule.onNodeWithText("Cancel").performClick()
-        rule.runOnIdle { assertEquals(FavoriteHeartColors.DEFAULT, look.colorHex) }
+        rule.runOnIdle { assertEquals(FavoriteHeartColors.DEFAULT, look.color) }
 
         rule.onNodeWithContentDescription("Custom color").assertIsNotSelected().performClick()
         rule.onNodeWithTag(HEX_INPUT_TEST_TAG).performTextReplacement("3366CC")
         rule.onNodeWithText("OK").performClick()
         rule.onNodeWithContentDescription("Custom color").assertIsSelected()
-        rule.runOnIdle { assertEquals("3366CC", look.colorHex) }
+        rule.runOnIdle { assertEquals("3366CC", look.color) }
     }
 
     @Test

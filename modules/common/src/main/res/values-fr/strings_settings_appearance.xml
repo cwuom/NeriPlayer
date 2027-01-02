@@ -94,6 +94,7 @@
     <string name="settings_favorite_heart_shape_outlined">Contour</string>
     <string name="settings_favorite_heart_color_title">Couleur</string>
     <string name="settings_favorite_heart_color_default">Par défaut</string>
+    <string name="settings_favorite_heart_color_theme">Suivre la couleur du thème</string>
     <string name="settings_favorite_heart_color_custom">Couleur personnalisée</string>
     <string name="settings_favorite_heart_color_dialog">Choisir la couleur du cœur</string>
     <string name="settings_favorite_heart_source_title">Source des favoris</string>

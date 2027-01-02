@@ -94,6 +94,7 @@
     <string name="settings_favorite_heart_shape_outlined">เส้นขอบ</string>
     <string name="settings_favorite_heart_color_title">สี</string>
     <string name="settings_favorite_heart_color_default">ค่าเริ่มต้น</string>
+    <string name="settings_favorite_heart_color_theme">ใช้สีธีม</string>
     <string name="settings_favorite_heart_color_custom">สีกำหนดเอง</string>
     <string name="settings_favorite_heart_color_dialog">เลือกสีหัวใจ</string>
     <string name="settings_favorite_heart_source_title">แหล่งที่มาของรายการโปรด</string>

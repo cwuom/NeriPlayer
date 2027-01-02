@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.component.song
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,20 @@ class FavoriteHeartTest {
             assertEquals(Color(0xFFFF3B00), favoriteHeartColor("FF3B00", dark))
             assertEquals(favoriteHeartColor(FavoriteHeartColors.DEFAULT, dark), favoriteHeartColor("nonsense", dark))
         }
+    }
+
+    @Test
+    fun `the theme choice changes together with the theme`() {
+        var primary by mutableStateOf(Color(0xFF3366CC))
+        var heart = Color.Unspecified
+        rule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = primary)) { heart = favoriteHeartColor(FavoriteHeartColors.THEME) }
+        }
+        rule.runOnIdle {
+            assertEquals(Color(0xFF3366CC), heart)
+            primary = Color(0xFF2E7D32)
+        }
+        rule.runOnIdle { assertEquals(Color(0xFF2E7D32), heart) }
     }
 
     private fun Color.chroma(): Float = maxOf(red, green, blue) - minOf(red, green, blue)

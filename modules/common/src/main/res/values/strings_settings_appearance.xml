@@ -95,6 +95,7 @@
     <string name="settings_favorite_heart_shape_outlined">Outlined</string>
     <string name="settings_favorite_heart_color_title">Color</string>
     <string name="settings_favorite_heart_color_default">Default</string>
+    <string name="settings_favorite_heart_color_theme">Follow theme color</string>
     <string name="settings_favorite_heart_color_custom">Custom color</string>
     <string name="settings_favorite_heart_color_dialog">Choose heart color</string>
     <string name="settings_favorite_heart_source_title">Liked source</string>

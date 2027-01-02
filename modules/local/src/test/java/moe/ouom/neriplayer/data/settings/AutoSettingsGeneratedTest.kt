@@ -118,6 +118,9 @@ class AutoSettingsGeneratedTest {
             assertEquals("FF5C8A", repository.favoriteHeartColorFlow.first())
             assertEquals(FavoriteHeartSource.NETEASE, repository.favoriteHeartSourceFlow.first())
 
+            repository.setFavoriteHeartColor(FavoriteHeartColors.THEME)
+            assertEquals(FavoriteHeartColors.THEME, repository.favoriteHeartColorFlow.first())
+
             repository.setFavoriteHeartColor("red")
             assertEquals(FavoriteHeartColors.DEFAULT, repository.favoriteHeartColorFlow.first())
         }
