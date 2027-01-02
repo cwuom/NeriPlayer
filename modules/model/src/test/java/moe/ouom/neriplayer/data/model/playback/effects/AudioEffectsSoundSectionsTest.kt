@@ -106,7 +106,8 @@ class AudioEffectsSoundSectionsTest {
         )
         val neutral = neutralDspParams()
         replaced.forEach { assertEquals("parameter $it", neutral[it], beside[it]) }
-        alone.indices.filter { alone[it] != beside[it] }.forEach { assertTrue("parameter $it changed", it in replaced) }
+        alone.indices.filter { alone[it] != beside[it] && it != NeriDspParams.PREAMP_DB }.forEach { assertTrue("parameter $it changed", it in replaced) }
+        assertTrue("less is held back without the bass", beside[NeriDspParams.PREAMP_DB] >= alone[NeriDspParams.PREAMP_DB])
         assertEquals("the treble stays", 3f, beside[NeriDspParams.TREBLE_GAIN_DB])
         assertEquals("the stored settings stay", 1.6f, settings.main.sound.stereoWidth)
         assertEquals("the stored settings stay", 4f, settings.main.sound.bassDb)

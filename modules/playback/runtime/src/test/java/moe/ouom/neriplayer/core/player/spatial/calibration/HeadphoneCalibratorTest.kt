@@ -137,7 +137,10 @@ class HeadphoneCalibratorTest {
                 near("side without $missing", 0.145, (outcome as CalibrationOutcome.Measured).ears[band * HEADPHONE_PARTS + 2])
             }
             assertTrue("$missing is repeated", room.asked.count { missing in it.second } > 1)
-            assertTrue("the curves stay near", calibrator.progress.value.curves.last().all { abs(it + 1.94f) < 0.4f })
+            val curves = calibrator.progress.value.curves
+            for ((step, level) in mapOf(CalibrationStep.PLAIN_LEFT_AGAIN to 0f, CalibrationStep.CENTRE to -1.94f, CalibrationStep.CENTRE_AGAIN to -1.94f)) {
+                assertTrue("$step without $missing is drawn again", curves[step.ordinal].all { abs(it - level) < 0.4f })
+            }
         }
     }
 
@@ -280,7 +283,7 @@ class HeadphoneCalibratorTest {
     fun `what goes wrong after the try-out is noticed too`() {
         assertEquals("the earbuds were swapped", CalibrationProblem.WRONG_SIDE, problemOf(CalibrationRoom(plainLater = listOf(0.01, 0.5))))
         assertEquals("the other earbud was put away", CalibrationProblem.ONE_CHANNEL, problemOf(CalibrationRoom(plainLater = listOf(0.5, 0.5))))
-        assertEquals("the earbud fell down", CalibrationProblem.TOO_QUIET, problemOf(CalibrationRoom(plainLater = listOf(0.0, 0.0))))
+        assertEquals("the earbud fell down", CalibrationProblem.STOPPED, problemOf(CalibrationRoom(plainLater = listOf(0.0, 0.0))))
     }
 
     @Test

@@ -75,7 +75,7 @@ internal class SpatialTasteEditor(private val scope: CoroutineScope, private val
 private fun rememberSpatialTasteEditor(): SpatialTasteEditor {
     val repository = rememberAutoSettingSpecRepository()
     val scope = rememberStorageSafeScope()
-    return remember(repository, scope) { SpatialTasteEditor(scope, repository, HeadphoneCalibration.headphones.map { it?.name }) }
+    return remember(repository, scope) { SpatialTasteEditor(scope, repository, HeadphoneCalibration.connected.map { it?.name }) }
 }
 
 /** 现在拖动滑块听不听得出变化；听不出时不能动，并说明为什么 */
@@ -126,7 +126,7 @@ private fun SpatialReason(reach: SpatialReach, way: SpatialWay, retry: () -> Uni
 internal fun SpatialPlacementSettings() {
     val editor = rememberSpatialTasteEditor()
     val taste by editor.taste.collectAsState(SpatialTaste())
-    val headphones by HeadphoneCalibration.headphones.collectAsStateWithLifecycle(null)
+    val headphones by HeadphoneCalibration.connected.collectAsStateWithLifecycle(null)
     SpatialPlacementContent(taste, rememberSpatialReach(), headphones?.title, SpatialAudio::downloadModel, editor::change)
 }
 

@@ -204,16 +204,17 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
         val finder = StepFinder(steps, sweep, begins)
         steps.forEachIndexed { index, step ->
             live.recorded.first { it >= minOf(finder.neededFor(index), live.until) }
-            val found = finder.hear(live.samples, index)
-            into.add(step, found)
-            if (step.ordinal == progress.value.curves.size) draw(found)
+            into.add(step, finder.hear(live.samples, index))
+            if (into === takes) draw()
         }
     }
 
-    private fun draw(found: HeardStep) {
-        val plain = takes.best().getValue(CalibrationStep.PLAIN_LEFT)
-        val curve = CalibrationCurve.of { decibels(found.power(it)) - decibels(plain.power(it)) }
-        mutableProgress.update { it.copy(curves = it.curves + listOf(curve)) }
+    /** 补录过的比第一次准，所以每次全部重画 */
+    private fun draw() {
+        val best = takes.best()
+        val plain = best.getValue(CalibrationStep.PLAIN_LEFT)
+        val curves = best.values.map { found -> CalibrationCurve.of { decibels(found.power(it)) - decibels(plain.power(it)) } }
+        mutableProgress.update { it.copy(curves = curves) }
     }
 
     private companion object {

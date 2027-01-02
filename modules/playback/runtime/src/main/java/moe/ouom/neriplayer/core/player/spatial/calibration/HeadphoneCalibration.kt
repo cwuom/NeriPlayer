@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.spatial.PlayerManagerSpatialPort
 import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.core.player.spatial.SpatialNativeBridge
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
@@ -39,6 +40,10 @@ sealed interface HeadphoneResult {
     data class Failed(val problem: CalibrationProblem) : HeadphoneResult
 }
 
+/** 认耳机用的名字；扬声器、电视这些不是耳机，为空 */
+internal fun headphonesOn(output: AudioEffectsOutput): String? =
+    if (output.route in PlayerManagerSpatialPort.headphones) output.displayName ?: output.route.storageValue else null
+
 /** 导入一份校准文件的结果 */
 enum class HeadphoneImport { DONE, UNREADABLE, OTHER_PHONE, NOT_SAVED }
 
@@ -57,11 +62,16 @@ object HeadphoneCalibration {
     /** 这台手机能不能校准：要有系统的空间音频和麦克风 */
     fun supported(): Boolean = SpatialAudio.systemSupported() && context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
 
-    /** 现在接着能用空间音频的耳机，没有时为空 */
-    val headphones: Flow<HeadphoneStatus?> by lazy {
-        combine(PlayerManager.audioEffectsOutputFlow, SpatialAudio.playable, store.known) { output, playable, known ->
-            if (playable) statusOf(output, known) else null
+    /** 现在接着的耳机，没有时为空。调整记在它名下，由谁来渲染都一样 */
+    val connected: Flow<HeadphoneStatus?> by lazy {
+        combine(PlayerManager.audioEffectsOutputFlow, store.known) { output, known ->
+            headphonesOn(output)?.let { HeadphoneStatus(it, known.profiles[it], it in known.skipped, output.displayName, known.borrowedFor(it)) }
         }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }
+
+    /** 现在接着能用系统空间音频的耳机，没有时为空 */
+    val headphones: Flow<HeadphoneStatus?> by lazy {
+        combine(connected, SpatialAudio.playable) { now, playable -> now.takeIf { playable } }.distinctUntilChanged()
     }
 
     /** 该提示校准的耳机：空间音频开着、交给系统渲染，而这副既没校准过，也没说过先不校准 */
@@ -72,15 +82,8 @@ object HeadphoneCalibration {
         combine(enabled, inApp, headphones) { on, app, now -> now?.takeIf { on && !app && it.profile == null && !it.skipped } }.distinctUntilChanged()
     }
 
-    private fun statusOf(output: AudioEffectsOutput, known: KnownHeadphones): HeadphoneStatus {
-        val name = nameOf(output)
-        return HeadphoneStatus(name, known.profiles[name], name in known.skipped, output.displayName, known.borrowedFor(name))
-    }
-
-    private fun nameOf(output: AudioEffectsOutput): String = output.displayName ?: output.route.storageValue
-
-    /** 声音正送到哪副耳机，和 [HeadphoneStatus.name] 是同一个 */
-    internal fun nameNow(): String = nameOf(PlayerManager.audioEffectsOutputFlow.value)
+    /** 声音正送到哪副耳机，和 [connected] 是同一副 */
+    internal fun nameNow(): String? = headphonesOn(PlayerManager.audioEffectsOutputFlow.value)
 
     /** 正在听没校准时的样子，只在校准页上开着 */
     @Volatile
@@ -89,7 +92,7 @@ object HeadphoneCalibration {
     /** 播放线程经常问；没校准过时为空，同一份结果每次都是同一个 */
     internal fun earsNow(): List<Float>? {
         if (comparing) return null
-        val name = nameNow()
+        val name = nameNow() ?: return null
         return store.known.value.run { profiles[name] ?: borrowedFor(name) }?.ears
     }
 

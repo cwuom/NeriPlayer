@@ -25,7 +25,7 @@ import kotlinx.coroutines.yield
  * @param plainLater 试完音以后，左右耳机各有多响
  * @param noiseLater 试完音以后，周围有多吵
  * @param late 第几次放，晚多少帧才到耳机；试音是第 0 次
- * @param sleeps 每次一开始放的这么多帧都不出声
+ * @param sleeps 试完音以后，每次一开始放的这么多帧都不出声
  */
 internal class CalibrationRoom(
     private val plain: List<Double> = listOf(0.5, 0.01),
@@ -87,7 +87,7 @@ internal class CalibrationRoom(
     private inner class Air(private val sound: LiveSound, private val turn: Int) {
         private val score = sound as? CalibrationScore
         private val heard = ArrayList<FloatArray>()
-        private val asleep = (if (score == null && tried.isEmpty()) wakesAfter else 0) + sleeps
+        private val asleep = if (score != null) sleeps else if (tried.isEmpty()) wakesAfter else 0
         private val merged = score == null && tried.size < oneChannel
 
         /** 录到第 [recorded] 帧时，该写到哪里 */

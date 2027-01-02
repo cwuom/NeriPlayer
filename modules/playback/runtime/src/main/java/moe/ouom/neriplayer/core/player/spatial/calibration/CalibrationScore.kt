@@ -62,6 +62,8 @@ internal object CalibrationPings {
 /** 先放探路音，等听的那边认出耳机晚多少，再接着依次放 [steps]；[sweep] 是每一段放的声音 */
 internal class CalibrationScore(val steps: List<CalibrationStep>, private val sweep: FloatArray, private val ping: FloatArray) :
     LiveSound(steps.first().spatial) {
+    private var pings = (0 until CalibrationPings.COUNT).map(CalibrationPings::placeOf)
+
     @Volatile
     private var found = false
 
@@ -80,16 +82,14 @@ internal class CalibrationScore(val steps: List<CalibrationStep>, private val sw
 
     override fun write(out: ShortArray, from: Int, until: Int) {
         if (found && first == NOT_YET) {
-            first = maxOf(from, pings(from).maxOfOrNull { it + ping.size } ?: 0) + PAUSE
+            // 响到一半的那一声放完，后面的不再放
+            pings = pings.filter { it < from }
+            first = maxOf(from, pings.maxOfOrNull { it + ping.size } ?: 0) + PAUSE
             begins.complete(first)
         }
-        // 已经接着放正式的了，就只把响到一半的那一声放完
-        for (place in pings(if (first == NOT_YET) until else from)) out.put(ping, place, from, until, 0)
+        for (place in pings) out.put(ping, place, from, until, 0)
         if (first != NOT_YET) steps.forEachIndexed { index, step -> out.put(sweep, first + index * CalibrationSweep.SLOT, from, until, *step.channels) }
     }
-
-    /** 第 [before] 帧以前开始的每一声 */
-    private fun pings(before: Int): List<Int> = (0 until CalibrationPings.COUNT).map(CalibrationPings::placeOf).filter { it < before }
 
     private companion object {
         const val NOT_YET = -1

@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.player.spatial.calibration
 
 import java.io.File
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_BANDS
 import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_PARTS
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
@@ -32,6 +34,14 @@ class HeadphoneProfileStoreTest {
         val known = HeadphoneProfileStore(directory, "A").known.value
         assertEquals(newest, known.borrowedFor("AirPods"))
         assertNull("its own result comes first", known.borrowedFor("X3"))
+    }
+
+    /** 设置页和播放时都靠它认耳机，系统有没有空间音频都一样 */
+    @Test
+    fun `only headphones have a name of their own`() {
+        assertEquals("X3", headphonesOn(AudioEffectsOutput(AudioOutputRoute.BLUETOOTH, "X3")))
+        assertEquals("wired", headphonesOn(AudioEffectsOutput(AudioOutputRoute.WIRED)))
+        for (route in listOf(AudioOutputRoute.SPEAKER, AudioOutputRoute.HDMI, AudioOutputRoute.OTHER)) assertNull(headphonesOn(AudioEffectsOutput(route, "TV")))
     }
 
     @Test

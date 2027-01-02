@@ -640,8 +640,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(62, settings.size)
-        assertEquals(62, settings.map { it.keyName }.toSet().size)
+        assertEquals(64, settings.size)
+        assertEquals(64, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -658,6 +658,7 @@ class AutoSettingsGeneratedTest {
         assertFalse(AutoSettingsSchema.playback.autoPrepareSongsEnabled.defaultValue)
         assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
         assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.playback.spatialAppRenderEnabled.defaultValue)
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
         assertEquals("favorite_target", settings.first().keyName)
