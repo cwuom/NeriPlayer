@@ -644,12 +644,12 @@ class LanPlayerAdapter internal constructor(
         }
         LanPlaybackBinding.externalAudio = true
         LanPlaybackBinding.interruptAudio = { reason -> audioFailure(reason) }
-        playerHost.holdFocusForMixedPlayback()
         engine = LanMedia3AudioEngine(playerHost.application,
             !playerHost.allowMixedPlaybackEnabled,
             presentation::update, ::updateAudioFormat, { LanPlaybackBinding.ended() }, { audioFailure("SOURCE") },
             { audioFailure("AUDIO_SUSPENDED") }, { preparationError = "AUDIO_NOT_SEEKABLE" },
-            onRefilled = playbackRefilled, resumeUnseekableLocally = hosting())
+            onRefilled = playbackRefilled, resumeUnseekableLocally = hosting(),
+            beforeStart = playerHost::holdFocusForMixedPlayback)
         ntp = LanNtpEstimator()
         LanPlaybackBinding.command = onCommand
         LanPlaybackBinding.stopped = onStop

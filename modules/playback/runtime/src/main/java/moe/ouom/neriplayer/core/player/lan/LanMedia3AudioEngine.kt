@@ -62,6 +62,7 @@ internal class LanMedia3AudioEngine(
     private val onSeekUnavailable: () -> Unit = {},
     private val onRefilled: ((String) -> Unit)? = null,
     private val resumeUnseekableLocally: Boolean = false,
+    private val beforeStart: () -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -346,7 +347,7 @@ internal class LanMedia3AudioEngine(
                 return armFailed(ticket, if (ready(id)) "output-bind" else "media-ready")
             }
             prerollOutputUsed = true
-            player.play()
+            startPlayer()
             val ready = withTimeoutOrNull(OUTPUT_ARM_TIMEOUT_MS) {
                 while (generation == ticket && mediaId == id && player.playerError == null && player.playWhenReady &&
                     player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && timing.hardware.prerollValid(ticket)) {
@@ -474,7 +475,7 @@ internal class LanMedia3AudioEngine(
     private suspend fun playAtDeadline(id: String, ticket: Long, plan: LanMedia3StartPlan, offsetMs: Double, nudgeMs: Int): Boolean {
         currentNudgeMs = nudgeMs
         timing.arm(ticket, plan, offsetMs, nudgeMs)
-        player.play()
+        startPlayer()
         // 输出线程已接收计划，房间在约定时刻才收到播放完成回报
         try {
             delay((plan.deadlineMs - now()).coerceAtLeast(0L))
@@ -530,7 +531,7 @@ internal class LanMedia3AudioEngine(
             resetPrerollOutput(target)
             if (resume) {
                 timing.hardware.arm(generation, now())
-                player.play()
+                startPlayer()
             }
             return true
         }
@@ -628,6 +629,11 @@ internal class LanMedia3AudioEngine(
         clearTiming()
         if (prerollOutputUsed) resetPrerollOutput(player.currentPosition)
         timing.hardware.arm(++generation, now())
+        startPlayer()
+    }
+
+    private fun startPlayer() {
+        beforeStart()
         player.play()
     }
 

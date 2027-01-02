@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.MixedPlaybackNotice
 
 /**
  * 开着“允许与其他应用同时播放”时播放器不申请焦点。有一台华为手机重开应用后一直没有声音，关掉这个开关就没再出现（#1413），
@@ -29,6 +30,18 @@ internal class MixedPlaybackFocusLease(
         port.runInPlayerOrder { if (canHold()) take(ownSounds) }
     }
 
+    /** 一起听房间用的是另一个播放器，它起播前先停下了自己的声音；在主线程调用 */
+    fun beforeRoomPlaybackStart() {
+        if (canHold()) take(ownSounds = 0)
+    }
+
+    /** 关掉同时播放后马上交还，不然播放器或 USB 独占随后申请焦点时，会被当成别的应用开始播放 */
+    fun releaseUnlessAllowed() {
+        if (port.allowsMixedPlayback()) return
+        release()
+        MixedPlaybackNotice.dismiss()
+    }
+
     fun release() {
         val lease = held.getAndSet(null) ?: return
         audioManager().abandonAudioFocusRequest(lease.request)
@@ -47,7 +60,7 @@ internal class MixedPlaybackFocusLease(
             return
         }
         val lease = Lease()
-        held.set(lease)
+        if (!held.compareAndSet(null, lease)) return
         val granted = manager.requestAudioFocus(lease.request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         if (!granted) held.compareAndSet(lease, null)
         NPLogger.i(TAG, "asked for focus, granted=$granted")
@@ -70,6 +83,8 @@ internal class MixedPlaybackFocusLease(
             .build()
 
         override fun onAudioFocusChange(change: Int) {
+            // 交还之后才送到的通知已经过期
+            if (held.get() !== this) return
             NPLogger.i(TAG, "focus change=$change")
             // 永久失去后系统不会再还回来，下次起播要重新申请
             if (change == AudioManager.AUDIOFOCUS_LOSS) held.compareAndSet(this, null)

@@ -201,10 +201,38 @@ class HuaweiMixedPlaybackFocusTest {
     }
 
     @Test
-    fun `a nearby room also gets the focus`() = withPlayer("HUAWEI") { player ->
-        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+    fun `mixed playback turned off gives the focus back while USB exclusive is on`() = withPlayer("HUAWEI") { player ->
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
+        startAudibly(player)
+        val own = audio.lastAudioFocusRequest.audioFocusRequest
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+
+        setMixed(false)
         player.settle()
-        assertNotNull(audio.lastAudioFocusRequest)
+
+        assertSame(own, audio.lastAbandonedAudioFocusRequest)
+        assertFalse(MixedPlaybackNotice.pending.value)
+    }
+
+    @Test
+    fun `a loss that arrives after the focus was given back is not reported`() = withPlayer("HUAWEI") { player ->
+        startAudibly(player)
+        val listener = audio.lastAudioFocusRequest.listener
+        setMixed(false)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(MixedPlaybackNotice.pending.value)
+    }
+
+    @Test
+    fun `a nearby room gets the focus and asks again after it was lost for good`() = withPlayer("HUAWEI") {
+        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+        val first = checkNotNull(audio.lastAudioFocusRequest)
+        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+        assertSame(first, audio.lastAudioFocusRequest)
+
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS)
+        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+        assertNotSame(first, audio.lastAudioFocusRequest)
     }
 
     private fun startAudibly(player: ExoPlayer) {
@@ -252,6 +280,7 @@ class HuaweiMixedPlaybackFocusTest {
                 player.settle()
                 block(player)
             } finally {
+                PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
                 setMixed(false)
                 player.release()
                 PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
