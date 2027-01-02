@@ -690,9 +690,11 @@ object PlayerLyricsProvider {
         neteaseClient: NeteaseClient,
         neteaseLyricsCache: LruCache<Long, NeteaseLyricsCacheEntry>
     ): NeteaseLyricsCacheEntry {
-        return getOrLoadNeteaseLyricsCacheEntry(songId, neteaseLyricsCache) { id ->
+        val entry = getOrLoadNeteaseLyricsCacheEntry(songId, neteaseLyricsCache) { id ->
             neteaseClient.getLyricNew(id)
         }
+        // 限流和登录失效不会抛出异常，里面没有歌词不代表这首没有
+        return if (isNeteaseLyricReply(entry.rawResponse)) entry else LoadFailure.note(instead = entry)
     }
 
     internal fun parseLocalLyricOverride(

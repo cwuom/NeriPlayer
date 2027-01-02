@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.core.player.metadata
 
 import android.app.Application
+import android.util.LruCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.host.PlayerEnvironment
@@ -12,6 +14,8 @@ import moe.ouom.neriplayer.core.player.host.PlayerListenTogetherAccess
 import moe.ouom.neriplayer.core.player.host.PlayerPresentationHost
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.data.local.storage.source.lyricsCacheDirectory
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +93,17 @@ class NeteaseLyricsRefreshTest {
 
         assertEquals(2, requests)
         assertEquals("new line", read { reply("new line") })
+    }
+
+    /** 被拒绝时照样返回一段 JSON，不能当成这首歌没有歌词 */
+    @Test
+    fun `only an accepted reply without lyrics means that there are none`() = runTest {
+        for ((reply, expected) in listOf("""{"code":200}""" to emptyList<LyricEntry>(), """{"code":301,"msg":"login"}""" to null)) {
+            PlayerLyricsProvider.clearLyricsCaches()
+            val netease = mock(NeteaseClient::class.java)
+            `when`(netease.getLyricNew(SONG)).thenReturn(reply)
+            assertEquals(reply, expected, LoadFailure.watch { PlayerLyricsProvider.getNeteaseLyrics(SONG, netease, LruCache(1)) })
+        }
     }
 
     @Test
