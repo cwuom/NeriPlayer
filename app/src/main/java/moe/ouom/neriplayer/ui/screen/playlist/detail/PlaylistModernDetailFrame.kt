@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.playlist.detail
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -29,17 +27,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -48,7 +42,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
@@ -63,28 +56,17 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.playlist.LOCAL_PLAYLIST_ACTIONS_KEY
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernActionSheet
-import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernDockedSearchSlotHeight
+import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernDockedSearchSlot
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroHeader
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroHeight
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroSearchField
-import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroSearchHeight
-import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernStableSearchField
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernVisualColorsProvider
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistTwoPaneBody
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistTwoPaneListTopGap
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistTwoPaneAllowed
 import moe.ouom.neriplayer.ui.screen.playlist.isPlaylistTwoPaneWindow
-import moe.ouom.neriplayer.ui.screen.playlist.interpolatePlaylistDp
-import moe.ouom.neriplayer.ui.screen.playlist.playlistModernDockedSearchGlassColor
-import moe.ouom.neriplayer.ui.screen.playlist.playlistModernSearchVisibilityProgress
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistModernHeroBackgroundColor
-import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistDockedSearchRevealProgress
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistDockedSearchSlotProgress
-import moe.ouom.neriplayer.ui.screen.playlist.shouldComposePlaylistSearchSlot
-import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import moe.ouom.neriplayer.ui.screen.playlist.shouldShowPlaylistSearch
-import moe.ouom.neriplayer.ui.screen.playlist.shouldTransferPlaylistSearchFocus
-import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
@@ -115,9 +97,7 @@ internal class PlaylistModernDetailSearch(
     val headerFocused: Boolean,
     val onHeaderFocusChanged: (Boolean) -> Unit,
     val dockedFocused: Boolean,
-    val onDockedFocusChanged: (Boolean) -> Unit,
-    /** 页面一出现搜索就已经开着（从下一级返回）时传 true，不去抢焦点、弹键盘 */
-    val holdFocus: Boolean = false
+    val onDockedFocusChanged: (Boolean) -> Unit
 )
 
 /** 歌单、专辑这类歌曲列表页共用的框架，多选时底部升起处理选中歌曲的托盘 */
@@ -183,9 +163,6 @@ private fun PlaylistModernDetailFrame(
     MiniPlayerRevealOnPageChange { searchQuery }
     val searchInputState = search.inputState
     val searchFocusRequester = search.focusRequester
-    val autoShowKeyboard = search.autoShowKeyboard
-    val headerSearchFocused = search.headerFocused
-    val dockedSearchFocused = search.dockedFocused
     val selectionMode = selectionCount != null
     val searchPlaceholderText = searchPlaceholder ?: stringResource(CoreCommonR.string.search_playlist)
     val focusManager = LocalFocusManager.current
@@ -198,89 +175,32 @@ private fun PlaylistModernDetailFrame(
             coverUrl = headerCover,
             offlineMode = offlineMode
         ) {
-            val playlistChromeColor = rememberPlaylistModernHeroBackgroundColor(
-                coverUrl = headerCover,
-                offlineMode = offlineMode
-            )
-            val density = LocalDensity.current
             val searchVisible = shouldShowPlaylistSearch(
                 showSearch = showSearch,
                 selectionMode = selectionMode
             )
-            val searchVisibilityProgress = playlistModernSearchVisibilityProgress(
-                searchVisible = searchVisible,
-                label = "playlist-search-visibility"
-            )
-            val searchSlotProgress = searchVisibilityProgress.coerceIn(0f, 1f)
-            val searchVisibilityEased = FastOutSlowInEasing.transform(searchSlotProgress)
-            val searchDockedRevealProgress = rememberPlaylistDockedSearchRevealProgress(
-                listState = listState,
-                enabled = !twoPane && (searchVisible || searchVisibilityProgress > 0f)
-            )
-            val searchDockedVisualProgress = FastOutSlowInEasing.transform(
-                searchDockedRevealProgress
-            )
-            val dockedSearchProgress = resolvePlaylistDockedSearchSlotProgress(
-                searchVisibilityProgress = searchSlotProgress,
-                dockedRevealProgress = searchDockedRevealProgress
-            )
-            val searchSlotVisible = shouldComposePlaylistSearchSlot(
-                searchVisible = searchVisible,
-                visibilityProgress = dockedSearchProgress
-            )
-            val searchSlotHeight = interpolatePlaylistDp(
-                start = 0.dp,
-                end = PlaylistModernDockedSearchSlotHeight,
-                fraction = dockedSearchProgress
-            )
-            val searchSlotAlpha = FastOutSlowInEasing.transform(dockedSearchProgress)
-            val playlistHeroHeight = interpolatePlaylistDp(
-                start = PlaylistModernHeroHeight,
-                end = PlaylistModernHeroSearchHeight,
-                fraction = searchVisibilityEased
-            )
+            val reveal = rememberPlaylistSearchReveal(listState, searchVisible, searchInputState, twoPane)
             val collapse = rememberPlaylistChromeCollapse(
                 listState = listState,
-                heroHeight = playlistHeroHeight,
+                heroHeight = PlaylistModernHeroHeight,
                 twoPane = twoPane,
-                playlistColor = playlistChromeColor
-            )
-            val headerSearchAlpha = collapse.headerSearchAlpha(searchSlotProgress)
-            val headerSearchVisible = shouldComposePlaylistSearchSlot(
-                searchVisible = searchVisible,
-                visibilityProgress = headerSearchAlpha
-            )
-            val dockedSearchGlassColor = playlistModernDockedSearchGlassColor(
-                playlistColor = playlistChromeColor
-            )
-            val searchFieldFocusInHeader =
-                headerSearchVisible && searchDockedRevealProgress < 0.5f
-            val searchFieldComposed = headerSearchVisible || searchSlotVisible
-            LaunchedEffect(
-                showSearch,
-                selectionMode,
-                autoShowKeyboard,
-                searchFieldComposed,
-                searchFieldFocusInHeader
-            ) {
-                if (!searchFieldComposed || search.holdFocus) return@LaunchedEffect
-                val shouldAutoFocus = shouldRequestPlaylistSearchFocus(
-                    showSearch,
-                    selectionMode,
-                    autoShowKeyboard
+                playlistColor = rememberPlaylistModernHeroBackgroundColor(
+                    coverUrl = headerCover,
+                    offlineMode = offlineMode
                 )
-                val shouldTransferFocus = shouldTransferPlaylistSearchFocus(
-                    showSearch = showSearch,
-                    selectionMode = selectionMode,
-                    searchFieldComposed = searchFieldComposed,
-                    searchInputFocused = headerSearchFocused || dockedSearchFocused,
-                    searchQuery = searchQuery
-                )
-                if (!shouldAutoFocus && !shouldTransferFocus) return@LaunchedEffect
-                if (shouldAutoFocus) delay(120.milliseconds)
-                searchFocusRequester.requestFocus()
-                keyboardController?.show()
-            }
+            )
+            PlaylistSearchFocusEffects(
+                reveal = reveal,
+                showSearch = showSearch,
+                selectionMode = selectionMode,
+                autoShowKeyboard = search.autoShowKeyboard,
+                inputFocused = { search.headerFocused || search.dockedFocused },
+                focusRequester = searchFocusRequester,
+                onClose = {
+                    search.onQueryChange("")
+                    search.onVisibleChange(false)
+                }
+            )
             Scaffold(
                 contentWindowInsets = NavigationHostPageContentWindowInsets,
                 modifier = Modifier.fillMaxSize(),
@@ -374,42 +294,18 @@ private fun PlaylistModernDetailFrame(
                         .fillMaxSize()
                 ) {
                     PlaylistChromeSlot(collapse, beforeList)
-                    if (searchSlotVisible) {
-                        PlaylistModernVisualColorsProvider(
-                            coverUrl = headerCover,
-                            offlineMode = offlineMode
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(searchSlotHeight)
-                                    .clipToBounds()
-                                    .graphicsLayer {
-                                        alpha = searchSlotAlpha
-                                    }
-                            ) {
-                                PlaylistModernStableSearchField(
-                                    query = searchQuery,
-                                    onQueryChange = search.onQueryChange,
-                                    placeholder = searchPlaceholderText,
-                                    inputState = searchInputState,
-                                    onFocusChanged = search.onDockedFocusChanged,
-                                    focusRequester = if (searchFieldFocusInHeader) {
-                                        null
-                                    } else {
-                                        searchFocusRequester
-                                    },
-                                    dockedProgress = searchDockedVisualProgress,
-                                    glassColor = dockedSearchGlassColor,
-                                    modifier = Modifier.graphicsLayer {
-                                        translationY = with(density) {
-                                            ((1f - searchSlotAlpha) * -8.dp.toPx())
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    PlaylistModernDockedSearchSlot(
+                        revealProgress = { reveal.dockedSlotProgress },
+                        coverUrl = headerCover,
+                        offlineMode = offlineMode,
+                        query = searchQuery,
+                        onQueryChange = search.onQueryChange,
+                        placeholder = searchPlaceholderText,
+                        inputState = searchInputState,
+                        onFocusChanged = search.onDockedFocusChanged,
+                        focusRequester = searchFocusRequester.takeUnless { reveal.focusInHeader },
+                        dockedProgress = { reveal.dockedVisualProgress }
+                    )
                     Box(Modifier.fillMaxSize()) {
                         key(header.key) {
                             PlaylistModernVisualColorsProvider(
@@ -422,14 +318,14 @@ private fun PlaylistModernDetailFrame(
                                         coverUrl = headerCover,
                                         subtitle = header.subtitle,
                                         offlineMode = offlineMode,
-                                        height = playlistHeroHeight,
+                                        height = PlaylistModernHeroHeight,
                                         metaItems = header.metaItems,
-                                        actionsRevealProgress = searchVisibilityEased,
-                                        actions = if (headerSearchVisible) {
+                                        actionsRevealProgress = { reveal.visibility },
+                                        actions = if (searchVisible || reveal.composed) {
                                             {
                                                 Box(
                                                     modifier = Modifier.graphicsLayer {
-                                                        alpha = headerSearchAlpha
+                                                        alpha = collapse.headerSearchAlpha(reveal.visibility)
                                                     }
                                                 ) {
                                                     PlaylistModernHeroSearchField(
@@ -440,11 +336,7 @@ private fun PlaylistModernDetailFrame(
                                                         onFocusChanged = {
                                                             search.onHeaderFocusChanged(it)
                                                         },
-                                                        focusRequester = if (searchFieldFocusInHeader) {
-                                                            searchFocusRequester
-                                                        } else {
-                                                            null
-                                                        }
+                                                        focusRequester = searchFocusRequester.takeIf { reveal.focusInHeader }
                                                     )
                                                 }
                                             }

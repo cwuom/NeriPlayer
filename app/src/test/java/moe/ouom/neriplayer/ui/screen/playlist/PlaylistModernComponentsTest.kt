@@ -345,14 +345,14 @@ class PlaylistModernComponentsTest {
             MaterialTheme(colorScheme = if (glassBackground) darkColorScheme() else lightColorScheme()) {
                 Column {
                     PlaylistModernDockedSearchSlot(
-                        revealProgress = reveal,
+                        revealProgress = { reveal },
                         coverUrl = null,
                         offlineMode = true,
                         query = "",
                         onQueryChange = {},
                         placeholder = "slot-search",
                         focusRequester = remember { FocusRequester() },
-                        dockedProgress = reveal
+                        dockedProgress = { reveal }
                     )
                     PlaylistModernStableSearchField(
                         query = "",
@@ -496,7 +496,7 @@ class PlaylistModernComponentsTest {
                         inputState = inputState
                     )
                     PlaylistModernDockedSearchSlot(
-                        revealProgress = 1f,
+                        revealProgress = { 1f },
                         coverUrl = null,
                         offlineMode = true,
                         query = title,
@@ -505,7 +505,7 @@ class PlaylistModernComponentsTest {
                         focusRequester = null,
                         modifier = Modifier.testTag("slot"),
                         onFocusChanged = {},
-                        dockedProgress = 0.5f,
+                        dockedProgress = { 0.5f },
                         inputState = inputState
                     )
                     PlaylistModernActionSheet(

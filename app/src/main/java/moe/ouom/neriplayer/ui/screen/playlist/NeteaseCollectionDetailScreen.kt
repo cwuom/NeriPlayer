@@ -439,11 +439,10 @@ fun DetailScreen(
         showSearch = showSearch,
         selectionMode = selectionMode,
         listState = listState,
-        searchVisibilityLabel = "netease-playlist-search-visibility",
+        searchInput = searchInputState,
         searchInputFocused = { headerSearchFocused || dockedSearchFocused },
-        searchQuery = { searchQuery },
         searchFocusRequester = searchFocusRequester,
-        keyboardController = keyboardController
+        onCloseSearch = { showSearch = false; searchQuery = "" }
     )
 
     val detailVisibilityState = rememberMainTabDetailVisibilityState(playlistId)
@@ -579,7 +578,7 @@ fun DetailScreen(
                     }
 
                     PlaylistModernDockedSearchSlot(
-                        revealProgress = chrome.dockedSearchProgress,
+                        revealProgress = { chrome.dockedSearchProgress },
                         coverUrl = displayCoverUrl,
                         offlineMode = offlineMode,
                         query = searchQuery,
@@ -592,7 +591,7 @@ fun DetailScreen(
                         } else {
                             searchFocusRequester
                         },
-                        dockedProgress = chrome.searchDockedVisualProgress
+                        dockedProgress = { chrome.searchDockedVisualProgress }
                     )
                     val trackCount = ui.header?.trackCount ?: tracks.size
                     val heroTitle = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title)
@@ -653,9 +652,9 @@ fun DetailScreen(
                                         coverUrl = displayCoverUrl,
                                         subtitle = heroSubtitle,
                                         offlineMode = offlineMode,
-                                        height = chrome.heroHeight,
+                                        height = PlaylistModernHeroHeight,
                                         metaItems = heroMeta,
-                                        actionsRevealProgress = chrome.searchVisibilityEased,
+                                        actionsRevealProgress = { chrome.searchVisibility },
                                         coverContentDescription = heroTitle,
                                         actions = if (chrome.headerSearchVisible) {
                                             {

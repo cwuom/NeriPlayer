@@ -327,11 +327,10 @@ fun BiliPlaylistDetailScreen(
         showSearch = showSearch,
         selectionMode = selectionMode,
         listState = listState,
-        searchVisibilityLabel = "bili-playlist-search-visibility",
+        searchInput = searchInputState,
         searchInputFocused = { headerSearchFocused || dockedSearchFocused },
-        searchQuery = { searchQuery },
         searchFocusRequester = searchFocusRequester,
-        keyboardController = keyboardController
+        onCloseSearch = { showSearch = false; searchQuery = "" }
     )
     fun playBiliPlaylist(shuffle: Boolean) {
         if (vm.uiState.value.error != null) return
@@ -469,7 +468,7 @@ fun BiliPlaylistDetailScreen(
                 }
 
                 PlaylistModernDockedSearchSlot(
-                    revealProgress = chrome.dockedSearchProgress,
+                    revealProgress = { chrome.dockedSearchProgress },
                     coverUrl = displayHeaderCoverUrl,
                     offlineMode = offlineMode,
                     query = searchQuery,
@@ -482,7 +481,7 @@ fun BiliPlaylistDetailScreen(
                     } else {
                         searchFocusRequester
                     },
-                    dockedProgress = chrome.searchDockedVisualProgress
+                    dockedProgress = { chrome.searchDockedVisualProgress }
                 )
 
                 Box(modifier = Modifier
@@ -514,8 +513,8 @@ fun BiliPlaylistDetailScreen(
                                         displayHeader.count
                                     ),
                                     offlineMode = offlineMode,
-                                    height = chrome.heroHeight,
-                                    actionsRevealProgress = chrome.searchVisibilityEased,
+                                    height = PlaylistModernHeroHeight,
+                                    actionsRevealProgress = { chrome.searchVisibility },
                                     coverContentDescription = displayHeader.title,
                                     actions = if (chrome.headerSearchVisible) {
                                         {

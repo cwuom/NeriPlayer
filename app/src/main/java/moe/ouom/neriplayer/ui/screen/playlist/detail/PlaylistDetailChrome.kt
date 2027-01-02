@@ -5,41 +5,26 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.SoftwareKeyboardController
-import androidx.compose.ui.unit.Dp
-import kotlinx.coroutines.delay
+import androidx.compose.ui.text.input.TextFieldValue
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroHeight
-import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroSearchHeight
-import moe.ouom.neriplayer.ui.screen.playlist.interpolatePlaylistDp
-import moe.ouom.neriplayer.ui.screen.playlist.playlistModernSearchVisibilityProgress
-import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistDockedSearchRevealProgress
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistModernHeroBackgroundColor
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistTwoPaneLayout
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistDockedSearchSlotProgress
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistEasedProgress
-import moe.ouom.neriplayer.ui.screen.playlist.shouldComposePlaylistSearchSlot
-import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import moe.ouom.neriplayer.ui.screen.playlist.shouldShowPlaylistSearch
-import moe.ouom.neriplayer.ui.screen.playlist.shouldTransferPlaylistSearchFocus
-import kotlin.time.Duration.Companion.milliseconds
 
 /** 远程歌单详情页（B 站、网易云、YouTube Music）共用的头部、顶栏和搜索框呈现参数 */
+@Stable
 internal data class PlaylistDetailChrome(
-    val searchVisibilityEased: Float,
-    val heroHeight: Dp,
     val twoPane: Boolean,
     private val collapse: PlaylistChromeCollapse,
-    val searchDockedVisualProgress: Float,
-    val dockedSearchProgress: Float,
-    val headerSearchAlpha: Float,
+    private val search: PlaylistSearchReveal,
     val headerSearchVisible: Boolean,
-    val searchFieldFocusInHeader: Boolean,
     val hasCustomBackground: Boolean
 ) {
     val visualProgress: Float get() = collapse.visualProgress
@@ -47,14 +32,19 @@ internal data class PlaylistDetailChrome(
     val topBarContentColor: Color get() = collapse.topBarContentColor
     val selectionTopBarColor: Color get() = collapse.selectionTopBarColor
     val selectionTopBarContentColor: Color get() = collapse.selectionTopBarContentColor
+    val searchVisibility: Float get() = search.visibility
+    val searchDockedVisualProgress: Float get() = search.dockedVisualProgress
+    val dockedSearchProgress: Float get() = search.dockedSlotProgress
+    val headerSearchAlpha: Float get() = collapse.headerSearchAlpha(search.visibility)
+    val searchFieldFocusInHeader: Boolean get() = search.focusInHeader
 }
 
 /**
  * 按封面取色、列表折叠进度和搜索开关算出详情页的头部与顶栏状态，
- * 并在搜索框出现或在头部与吸顶位置之间切换时转移焦点
+ * 并照管搜索框的焦点和键盘
  *
- * @param searchInputFocused 协程启动时读取，返回头部或吸顶搜索框当前是否持有焦点
- * @param searchQuery 协程启动时读取的当前搜索词
+ * @param searchInputFocused 头部或吸顶搜索框当前是否持有焦点
+ * @param onCloseSearch 没有输入内容的搜索框被滚走，页面应当收起搜索
  */
 @Composable
 internal fun rememberPlaylistDetailChrome(
@@ -63,104 +53,42 @@ internal fun rememberPlaylistDetailChrome(
     showSearch: Boolean,
     selectionMode: Boolean,
     listState: LazyListState,
-    searchVisibilityLabel: String,
+    searchInput: State<TextFieldValue>,
     searchInputFocused: () -> Boolean,
-    searchQuery: () -> String,
     searchFocusRequester: FocusRequester,
-    keyboardController: SoftwareKeyboardController?
+    onCloseSearch: () -> Unit
 ): PlaylistDetailChrome {
-    val playlistChromeColor = rememberPlaylistModernHeroBackgroundColor(
-        coverUrl = coverUrl,
-        offlineMode = offlineMode
-    )
-    val searchVisible = shouldShowPlaylistSearch(
-        showSearch = showSearch,
-        selectionMode = selectionMode
-    )
-    val searchVisibilityProgress = playlistModernSearchVisibilityProgress(
-        searchVisible = searchVisible,
-        label = searchVisibilityLabel
-    )
-    val searchVisibilityEased = resolvePlaylistEasedProgress(searchVisibilityProgress)
-    val playlistHeroHeight = interpolatePlaylistDp(
-        start = PlaylistModernHeroHeight,
-        end = PlaylistModernHeroSearchHeight,
-        fraction = searchVisibilityEased
-    )
+    val searchVisible = shouldShowPlaylistSearch(showSearch = showSearch, selectionMode = selectionMode)
     // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
     val twoPane = rememberPlaylistTwoPaneLayout()
     val collapse = rememberPlaylistChromeCollapse(
         listState = listState,
-        heroHeight = playlistHeroHeight,
+        heroHeight = PlaylistModernHeroHeight,
         twoPane = twoPane,
-        playlistColor = playlistChromeColor
+        playlistColor = rememberPlaylistModernHeroBackgroundColor(coverUrl = coverUrl, offlineMode = offlineMode)
     )
-    val dockedSearchRevealProgress = rememberPlaylistDockedSearchRevealProgress(
-        listState = listState,
-        enabled = !twoPane && (searchVisible || searchVisibilityProgress > 0f)
-    )
-    val searchDockedVisualProgress = resolvePlaylistEasedProgress(
-        dockedSearchRevealProgress
-    )
-    val dockedSearchProgress = resolvePlaylistDockedSearchSlotProgress(
-        searchVisibilityProgress = searchVisibilityProgress,
-        dockedRevealProgress = dockedSearchRevealProgress
-    )
-    val searchSlotVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = dockedSearchProgress
-    )
-    val headerSearchAlpha = collapse.headerSearchAlpha(searchVisibilityProgress)
-    val headerSearchVisible = shouldComposePlaylistSearchSlot(
-        searchVisible = searchVisible,
-        visibilityProgress = headerSearchAlpha
-    )
-    val searchFieldFocusInHeader =
-        headerSearchVisible && dockedSearchRevealProgress < 0.5f
-    val searchFieldComposed = headerSearchVisible || searchSlotVisible
+    val search = rememberPlaylistSearchReveal(listState, searchVisible, searchInput, twoPane)
     val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsState(
         initial = false
     )
     val backgroundImageUri by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsState(
         initial = null
     )
-    val hasCustomBackground = backgroundImageUri != null
-    LaunchedEffect(
-        showSearch,
-        selectionMode,
-        searchFieldComposed,
-        autoShowKeyboard,
-        searchFieldFocusInHeader
-    ) {
-        if (!searchFieldComposed) return@LaunchedEffect
-        val shouldAutoFocus = shouldRequestPlaylistSearchFocus(
-            showSearch,
-            selectionMode,
-            autoShowKeyboard
-        )
-        val shouldTransferFocus = shouldTransferPlaylistSearchFocus(
-            showSearch = showSearch,
-            selectionMode = selectionMode,
-            searchFieldComposed = searchFieldComposed,
-            searchInputFocused = searchInputFocused(),
-            searchQuery = searchQuery()
-        )
-        if (!shouldAutoFocus && !shouldTransferFocus) return@LaunchedEffect
-        if (shouldAutoFocus) delay(120.milliseconds)
-        searchFocusRequester.requestFocus()
-        keyboardController?.show()
-    }
+    PlaylistSearchFocusEffects(
+        reveal = search,
+        showSearch = showSearch,
+        selectionMode = selectionMode,
+        autoShowKeyboard = autoShowKeyboard,
+        inputFocused = searchInputFocused,
+        focusRequester = searchFocusRequester,
+        onClose = onCloseSearch
+    )
     return PlaylistDetailChrome(
-        searchVisibilityEased = searchVisibilityEased,
-        heroHeight = playlistHeroHeight,
         twoPane = twoPane,
         collapse = collapse,
-        searchDockedVisualProgress = searchDockedVisualProgress,
-        dockedSearchProgress = dockedSearchProgress,
-        headerSearchAlpha = headerSearchAlpha,
-        headerSearchVisible = headerSearchVisible,
-        searchFieldFocusInHeader = searchFieldFocusInHeader,
-        hasCustomBackground = hasCustomBackground
+        search = search,
+        headerSearchVisible = searchVisible || search.composed,
+        hasCustomBackground = backgroundImageUri != null
     )
 }
 
