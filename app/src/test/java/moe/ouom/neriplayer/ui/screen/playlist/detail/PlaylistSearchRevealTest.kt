@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.playlist.detail
 
 import android.content.Context
 import android.view.View
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -119,15 +121,7 @@ class PlaylistSearchRevealTest {
     @Test
     fun `typing goes on in the box below the top bar`() {
         showPage()
-        // Robolectric 没有软键盘，直接告诉页面它开着
-        composeRule.runOnUiThread {
-            val insets = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 1))
-                .setVisible(WindowInsetsCompat.Type.ime(), true)
-                .build()
-            ViewCompat.dispatchApplyWindowInsets(view, insets)
-        }
-        composeRule.waitForIdle()
+        openSoftKeyboard()
         tapSearch()
         type("song")
 
@@ -136,6 +130,36 @@ class PlaylistSearchRevealTest {
 
         scrollAndSettle(0)
         assertTrue("the focus did not return to the header", headerFocused)
+    }
+
+    @Test
+    fun `typing goes on while the list is dragged past the header and back`() {
+        showPage()
+        openSoftKeyboard()
+        tapSearch()
+        type("song")
+
+        creepWhileTyping(CREEP_STEP) { listState.firstVisibleItemIndex >= 4 }
+        assertTrue("the focus did not move below the top bar", dockedFocused)
+        creepWhileTyping(-CREEP_STEP) { !listState.canScrollBackward }
+        assertTrue("the focus did not return to the header", headerFocused)
+        assertEquals(1, visibleSearchBoxes())
+    }
+
+    @Test
+    fun `selecting songs right after opening the search keeps the keyboard closed`() {
+        showPage()
+        composeRule.mainClock.autoAdvance = false
+        searchButton().performClick()
+        repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+        selecting.value = true
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals("the keyboard opened while selecting", 0, keyboard.shown)
+
+        selecting.value = false
+        composeRule.waitForIdle()
+        assertEquals("leaving the selection opened the keyboard", 0, keyboard.shown)
     }
 
     @Test
@@ -247,6 +271,33 @@ class PlaylistSearchRevealTest {
         composeRule.waitForIdle()
     }
 
+    /** Robolectric 没有软键盘，直接告诉页面它开着 */
+    private fun openSoftKeyboard() {
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 1))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** 像手指拖动那样一小段一小段地滚，每停一下都要有一个输入框握着焦点 */
+    private fun creepWhileTyping(step: Float, arrived: () -> Boolean) {
+        repeat(CREEP_LIMIT) {
+            if (arrived()) return
+            composeRule.runOnUiThread { scope.launch { listState.scrollBy(step) } }
+            composeRule.waitForIdle()
+            val place = "${listState.firstVisibleItemIndex}+${listState.firstVisibleItemScrollOffset}"
+            assertEquals("no box had the focus at $place", 1, focusedSearchBoxes())
+        }
+        assertTrue("the list never arrived", arrived())
+    }
+
+    private fun focusedSearchBoxes(): Int =
+        composeRule.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().size
+
     private fun scrollTo(index: Int) {
         composeRule.runOnUiThread { scope.launch { listState.scrollToItem(index) } }
     }
@@ -275,5 +326,7 @@ class PlaylistSearchRevealTest {
 
     private companion object {
         const val SONG_COUNT = 60
+        const val CREEP_STEP = 24f
+        const val CREEP_LIMIT = 60
     }
 }
