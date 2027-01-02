@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">끌어서 방향을 바꾸고, 가까이 당기면 커져요</string>
+    <string name="spatial_stage_voice">보컬</string>
+    <string name="spatial_stage_others">악기</string>
+    <string name="spatial_stage_left">왼쪽</string>
+    <string name="spatial_stage_right">오른쪽</string>
+    <string name="spatial_stage_front">앞</string>
+    <string name="spatial_stage_sides">양옆</string>
+    <string name="spatial_stage_behind">뒤</string>
+    <string name="spatial_kept_for">%1$s 전용</string>
+    <string name="spatial_centre_desc">작을수록 원곡 위치에 가까워요</string>
+    <string name="spatial_behind_desc">클수록 악기가 뒤로 가요</string>
+    <string name="spatial_drums_behind_desc">드럼을 앞에서 뒤로 옮겨요</string>
+    <string name="spatial_open_desc">가운데 몰린 소리를 양쪽으로 벌려요</string>
+    <string name="spatial_voice_backing_desc">오른쪽은 보컬, 왼쪽은 반주가 커져요</string>
+    <string name="spatial_drums_desc">드럼과 심벌의 크기</string>
+    <string name="spatial_bass_desc">베이스의 크기</string>
+    <string name="spatial_others_desc">기타, 피아노, 현악기 등의 크기</string>
+    <string name="spatial_low_desc">곡 전체의 가장 낮은 소리</string>
+    <string name="spatial_high_desc">곡 전체의 밝기, 지나치면 날카로워요</string>
+    <string name="spatial_balance_desc">좌우 크기가 다르게 들릴 때</string>
+    <string name="spatial_tone_desc">이어폰이 바꾼 음색을 되돌려요. 답답하면 줄이세요</string>
+    <string name="spatial_room_desc">방에서 듣는 느낌, 지나치면 멀게 들려요</string>
+</resources>

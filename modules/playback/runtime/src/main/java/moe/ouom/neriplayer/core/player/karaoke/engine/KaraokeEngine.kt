@@ -21,9 +21,6 @@ private const val NANOS_PER_SECOND = 1_000_000_000.0
 
 /** 把一个窗口的立体声分离出人声；实现不要求线程安全，只在推理线程上使用 */
 internal interface VocalSeparator {
-    /** 用几个线程在处理器上算；交给加速处理器的为空 */
-    val threads: Int? get() = null
-
     /** 换一套频谱布局，不重新载入模型；模型不支持时返回 false */
     fun useLayout(layout: KaraokeStftLayout): Boolean
 
@@ -90,11 +87,6 @@ internal class KaraokeEngine(
     /** 空闲太久卸载过模型，要等真的有窗口要算再载入 */
     @Volatile
     private var resting = false
-
-    /** 播放侧正载着或者正要载入模型；停了一阵放掉以后为假，别的地方可以拿去用 */
-    @Volatile
-    var holdsModel = false
-        private set
 
     /** 这一步在用的模型；载入或推理途中可能又换了一个，出错时只能停用真正出错的那个 */
     private var workingModel: KaraokeModelSpec? = null
@@ -354,17 +346,14 @@ internal class KaraokeEngine(
             disableForMemory(model)
             return null
         }
-        holdsModel = true
         return adopt(separators.create(model, threads), model, threads)
     }
 
     private fun adopt(created: VocalSeparator?, model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         if (created == null) {
-            holdsModel = false
             markFailed(model, null)
             return null
         }
-        holdsModel = true
         resting = false
         separator = created
         loadedModel = model
@@ -474,7 +463,6 @@ internal class KaraokeEngine(
     }
 
     private fun closeSeparator() {
-        holdsModel = false
         val previous = separator ?: return
         separator = null
         loadedModel = null

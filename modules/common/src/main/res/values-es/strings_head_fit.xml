@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Tamaño de la cabeza</string>
+    <string name="spatial_head_desc">Cuánto se abren los lados. Justo junto al oído suena más natural</string>
+    <string name="head_fit">Calibrar dirección</string>
+    <string name="head_fit_desc">Coloca los lados según tu cabeza</string>
+    <string name="head_fit_start">Listo, empezar</string>
+    <string name="head_fit_ready">Ponte los dos auriculares. Tarda cerca de un minuto</string>
+    <string name="head_fit_drag">Lleva el sonido al oído</string>
+    <string name="head_fit_drag_text">Desliza despacio a la derecha y para cuando llegue al oído</string>
+    <string name="head_fit_round">Vez %1$d de %2$d</string>
+    <string name="head_fit_side">¿De qué lado está?</string>
+    <string name="head_fit_left">Izquierda</string>
+    <string name="head_fit_right">Derecha</string>
+    <string name="head_fit_done">Listo</string>
+    <string name="head_fit_out">Los lados están un %1$d%% más afuera</string>
+    <string name="head_fit_in">Los lados están un %1$d%% más adentro</string>
+    <string name="head_fit_same">Ya te queda bien</string>
+    <string name="head_fit_unsteady">Hubo demasiada diferencia entre veces</string>
+    <string name="head_fit_unsteady_text">No se cambió nada. Puedes repetirlo</string>
+    <string name="head_fit_reversed">Izquierda y derecha parecen cambiadas</string>
+    <string name="head_fit_reversed_text">Comprueba que cada auricular esté en su oído</string>
+    <string name="head_fit_stopped">El sonido se detuvo</string>
+    <string name="head_fit_stopped_text">Mantén los auriculares conectados y repite</string>
+</resources>

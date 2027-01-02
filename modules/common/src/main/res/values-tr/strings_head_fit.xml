@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Baş boyutu</string>
+    <string name="spatial_head_desc">Yanların ne kadar dışta durduğu. Kulağın hemen yanı en doğalıdır</string>
+    <string name="head_fit">Yön kalibrasyonu</string>
+    <string name="head_fit_desc">Yanların yerini başınıza göre ayarlar</string>
+    <string name="head_fit_start">Hazır, başla</string>
+    <string name="head_fit_ready">İki kulaklığı da takın. Yaklaşık bir dakika sürer</string>
+    <string name="head_fit_drag">Sesi kulağınıza getirin</string>
+    <string name="head_fit_drag_text">Yavaşça sağa sürükleyin, kulağınıza gelince durun</string>
+    <string name="head_fit_round">%2$d denemeden %1$d.</string>
+    <string name="head_fit_side">Ses hangi tarafta?</string>
+    <string name="head_fit_left">Sol</string>
+    <string name="head_fit_right">Sağ</string>
+    <string name="head_fit_done">Ayarlandı</string>
+    <string name="head_fit_out">Yanlar %1$d%% daha dışta</string>
+    <string name="head_fit_in">Yanlar %1$d%% daha içte</string>
+    <string name="head_fit_same">Böyle zaten uygun</string>
+    <string name="head_fit_unsteady">Denemeler çok farklıydı</string>
+    <string name="head_fit_unsteady_text">Hiçbir şey değişmedi. Yeniden deneyebilirsiniz</string>
+    <string name="head_fit_reversed">Sol ve sağ ters görünüyor</string>
+    <string name="head_fit_reversed_text">Kulaklıkları doğru kulağa taktığınızı kontrol edin</string>
+    <string name="head_fit_stopped">Ses kesildi</string>
+    <string name="head_fit_stopped_text">Kulaklığı bağlı tutup yeniden deneyin</string>
+</resources>

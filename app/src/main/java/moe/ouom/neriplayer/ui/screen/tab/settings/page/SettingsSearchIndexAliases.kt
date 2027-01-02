@@ -74,6 +74,9 @@ private val PageSearchAliases = mapOf(
     SettingsPage.Motion to listOf("motion", "animation", "glass", "blur", "dynamic", "dongxiao", "mohu"),
     SettingsPage.ThemePalette to listOf("palette", "monet", "material", "color spec", "seban", "quse", "色板", "取色"),
     SettingsPage.LyricOffsets to listOf("lyric offset", "delay", "sync", "pianyi", "yanchi", "歌词偏移", "延迟", "对不上"),
+    SettingsPage.SpatialAudio to listOf(
+        "spatial", "surround", "headphones", "airpods", "kongjian", "huanrao", "空间音频", "环绕", "全景声", "三维声", "耳机"
+    ),
     SettingsPage.Ai to listOf(
         "ai", "model", "karaoke", "vocal", "separation", "alignment", "mood", "chorus",
         "moxing", "renshengfenli", "zhuzi", "模型", "人声分离", "卡拉 OK", "逐字", "对齐", "情绪", "副歌"
@@ -412,6 +415,7 @@ private val SettingSearchAliases = mapOf(
     "spatial_audio_enabled" to listOf(
         "空间音频", "环绕", "全景声", "三维声", "耳机", "spatial", "surround", "headphones", "airpods", "kongjian", "huanrao"
     ),
+    "spatial_app_render_enabled" to listOf("软件渲染", "双耳", "耳机", "render", "binaural", "headphones", "xuanran", "erji"),
     "track_insight_source" to listOf("高潮来源", "情绪来源", "本地分析", "chorus source", "mood source"),
     "bili_sponsor_block_enabled" to listOf(
         "哔哩哔哩",

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Тяните, чтобы повернуть, ближе — громче</string>
+    <string name="spatial_stage_voice">Вокал</string>
+    <string name="spatial_stage_others">Инструменты</string>
+    <string name="spatial_stage_left">Слева</string>
+    <string name="spatial_stage_right">Справа</string>
+    <string name="spatial_stage_front">спереди</string>
+    <string name="spatial_stage_sides">по бокам</string>
+    <string name="spatial_stage_behind">сзади</string>
+    <string name="spatial_kept_for">Только для %1$s</string>
+    <string name="spatial_centre_desc">Меньше — ближе к исходной записи</string>
+    <string name="spatial_behind_desc">Больше — инструменты дальше за спиной</string>
+    <string name="spatial_drums_behind_desc">Переносит ударные спереди назад</string>
+    <string name="spatial_open_desc">Раздвигает то, что столпилось в центре</string>
+    <string name="spatial_voice_backing_desc">Вправо больше вокала, влево больше аккомпанемента</string>
+    <string name="spatial_drums_desc">Громкость барабанов и тарелок</string>
+    <string name="spatial_bass_desc">Громкость бас-гитары</string>
+    <string name="spatial_others_desc">Громкость гитары, фортепиано, струнных и прочего</string>
+    <string name="spatial_low_desc">Самые низкие звуки всей песни</string>
+    <string name="spatial_high_desc">Яркость всей песни, избыток режет слух</string>
+    <string name="spatial_balance_desc">Если одна сторона звучит громче</string>
+    <string name="spatial_tone_desc">Убирает изменение тембра наушниками, уменьшите при глухом звуке</string>
+    <string name="spatial_room_desc">Как в комнате, избыток отдаляет звук</string>
+</resources>

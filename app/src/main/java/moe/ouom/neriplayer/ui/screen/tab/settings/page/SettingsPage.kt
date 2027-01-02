@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.SurroundSound
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Album
@@ -54,6 +55,11 @@ internal enum class SettingsPage(
         titleRes = AppR.string.settings_audio_effects_title,
         descriptionRes = AppR.string.settings_audio_effects_desc,
         icon = Icons.Outlined.GraphicEq
+    ),
+    SpatialAudio(
+        titleRes = CoreCommonR.string.settings_spatial_audio,
+        descriptionRes = CoreCommonR.string.settings_page_spatial_desc,
+        icon = Icons.Outlined.SurroundSound
     ),
     Theme(
         AutoSettingsSchema.theme.metadata,
@@ -226,6 +232,7 @@ internal val SettingsHomeGroups: List<SettingsHomeGroup> = listOf(
             SettingsPage.Playback,
             SettingsPage.AudioQuality,
             SettingsPage.AudioEffects,
+            SettingsPage.SpatialAudio,
             SettingsPage.UsbExclusive
         )
     ),

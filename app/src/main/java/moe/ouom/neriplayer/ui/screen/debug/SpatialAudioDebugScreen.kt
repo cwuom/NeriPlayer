@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.debug
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ internal fun SpatialAudioDebugScreen() {
             delay(STATUS_REFRESH_MS)
         }
     }
+    val context = LocalContext.current
     var circling by remember { mutableStateOf(SpatialAudioDebug.circling) }
     val seat = if (circling) rememberSeat() else 0
     // 离开这一页就停，免得忘了关，以后听歌一直在转
@@ -71,6 +73,7 @@ internal fun SpatialAudioDebugScreen() {
             circling = it
             SpatialAudioDebug.circling = it
         },
+        export = { folder -> exportTakes(context.contentResolver, folder) },
         measure = SpatialAudioDebug::measure
     )
 }
@@ -93,6 +96,7 @@ internal fun SpatialAudioDebugContent(
     circling: Boolean,
     seat: Int,
     onCirclingChange: (Boolean) -> Unit,
+    export: suspend (folder: Uri) -> TakesResult,
     measure: suspend (report: (SpatialSpeed) -> Unit) -> Boolean
 ) {
     DebugProbePage(stringResource(AppR.string.debug_spatial_title), stringResource(AppR.string.debug_spatial_desc)) {
@@ -112,6 +116,7 @@ internal fun SpatialAudioDebugContent(
                 divider = false
             )
         }
+        TakesSection(export)
         SpeedSection(status, measure)
     }
 }
@@ -130,7 +135,7 @@ private fun StatusSection(status: SpatialAudioStatus) {
             AppR.string.debug_spatial_stored,
             stringResource(AppR.string.debug_spatial_stored_value, status.storedSongs, Formatter.formatShortFileSize(context, status.storedBytes))
         )
-        Report(status.system)
+        SpatialReport(status.system)
     }
 }
 
@@ -138,7 +143,6 @@ private val SpatialSongState.label: Int
     get() = when (this) {
         SpatialSongState.NO_SONG -> AppR.string.debug_spatial_song_none
         SpatialSongState.NOT_PREPARED -> AppR.string.debug_spatial_song_unprepared
-        SpatialSongState.KEEPS_ORIGINAL -> AppR.string.debug_spatial_song_original
         SpatialSongState.PLACED -> AppR.string.debug_spatial_song_placed
     }
 
@@ -154,7 +158,7 @@ private fun Fact(label: Int, value: String) {
 }
 
 @Composable
-private fun Report(text: String) = SelectionContainer {
+internal fun SpatialReport(text: String) = SelectionContainer {
     Text(
         text,
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -190,9 +194,9 @@ private fun SpeedSection(status: SpatialAudioStatus?, measure: suspend (report: 
                 }
             }
         )
-        if (missing) Report(stringResource(AppR.string.debug_spatial_speed_no_song))
+        if (missing) SpatialReport(stringResource(AppR.string.debug_spatial_speed_no_song))
         if (lines.isNotEmpty()) {
-            Report(text)
+            SpatialReport(text)
             DebugProbeAction(stringResource(AppR.string.debug_usb_exclusive_copy_report), Icons.Outlined.ContentCopy, onClick = {
                 copyReport(context, listOfNotNull(text, status?.system).joinToString("\n"))
             }, copiesResult = false)
@@ -205,8 +209,7 @@ private fun SpatialSpeed.describe(): String {
     val name = when (step) {
         SpatialStep.DECODE -> stringResource(AppR.string.debug_spatial_step_decode)
         SpatialStep.FEATURES -> stringResource(AppR.string.debug_spatial_step_features)
-        SpatialStep.PROCESSOR -> stringResource(AppR.string.debug_spatial_step_processor, model, threads)
-        SpatialStep.ACCELERATOR -> stringResource(AppR.string.debug_spatial_step_accelerator, model)
+        SpatialStep.PLACEMENT -> stringResource(AppR.string.debug_spatial_step_placement, threads)
     }
     val taken = seconds?.takeIf { it > 0 } ?: return stringResource(AppR.string.debug_spatial_step_failed, name)
     return stringResource(AppR.string.debug_spatial_step_result, name, String.format(Locale.ROOT, "%.2f", taken), (songSeconds / taken).toInt())

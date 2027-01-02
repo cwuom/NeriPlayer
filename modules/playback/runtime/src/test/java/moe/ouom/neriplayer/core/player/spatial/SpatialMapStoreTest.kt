@@ -20,39 +20,44 @@ class SpatialMapStoreTest {
 
     @Test
     fun `a result survives a restart and does not name the song`() {
-        SpatialMapStore(directory).write("recording|netease-1-", SpatialResult.Map(byteArrayOf(1, 2, 3)))
+        SpatialMapStore(directory).write("recording|netease-1-", byteArrayOf(1, 2, 3))
 
         val store = SpatialMapStore(directory)
         assertTrue(store.contains("recording|netease-1-"))
-        assertArrayEquals(byteArrayOf(1, 2, 3), (store.read("recording|netease-1-") as SpatialResult.Map).data)
+        assertArrayEquals(byteArrayOf(1, 2, 3), store.read("recording|netease-1-"))
         assertNull(store.read("recording|netease-2-"))
         val names = directory.list().orEmpty()
-        assertEquals(1, names.size)
-        assertFalse(names.single().contains("netease"))
+        assertEquals(1, store.usage().songs)
+        assertTrue("$names", names.isNotEmpty() && names.none { "netease" in it })
     }
 
     @Test
-    fun `a song that should stay as it is is remembered too`() {
+    fun `a file that lost its content is made again`() {
         val store = SpatialMapStore(directory)
-        store.write("a", SpatialResult.KeepOriginal)
-        assertEquals(SpatialResult.KeepOriginal, store.read("a"))
-        store.forget("a")
+        store.write("a", ByteArray(400))
+        directory.listFiles().orEmpty().filter { it.name.endsWith(".map") }.forEach { it.writeBytes(ByteArray(0)) }
+
+        assertFalse(store.contains("a"))
         assertNull(store.read("a"))
+        store.write("a", ByteArray(400))
+        assertTrue(store.contains("a"))
+        store.forget("a")
+        assertFalse(store.contains("a"))
     }
 
     @Test
     fun `the least recently used results make room`() {
         val store = SpatialMapStore(directory, limitBytes = 1_000)
-        repeat(9) { store.write("song$it", SpatialResult.Map(ByteArray(100))) }
+        repeat(9) { store.write("song$it", ByteArray(100)) }
         val noon = { day: Long -> LocalDate.ofEpochDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
         directory.listFiles().orEmpty().forEach { it.setLastModified(noon(10)) }
         assertFalse("nearly full", store.hasRoom())
         store.read("song0")
-        store.write("song9", SpatialResult.Map(ByteArray(100)))
+        store.write("song9", ByteArray(100))
         assertEquals(10, store.usage().songs)
         assertNull("nothing had to go yet", store.evictedUntilDay())
 
-        store.write("song10", SpatialResult.Map(ByteArray(100)))
+        store.write("song10", ByteArray(100))
 
         assertTrue(store.contains("song0"))
         assertTrue(store.contains("song9"))
@@ -68,19 +73,20 @@ class SpatialMapStoreTest {
     @Test
     fun `placements made by an older algorithm are deleted and made again`() {
         val old = SpatialMapStore(directory, limitBytes = 1_000, revision = 1)
-        repeat(12) { old.write("song$it", SpatialResult.Map(ByteArray(100))) }
-        old.write("plain", SpatialResult.KeepOriginal)
+        repeat(12) { old.write("song$it", ByteArray(100)) }
         checkNotNull(old.evictedUntilDay())
+
+        // 最早的版本没有把版本号写进文件名
+        File(directory, "0123.map").writeBytes(ByteArray(9))
 
         val store = SpatialMapStore(directory, limitBytes = 1_000, revision = 2)
 
         assertEquals(0, store.usage().songs)
         assertNull(store.read("song11"))
-        assertFalse(store.keepsOriginal("plain"))
         assertNull("nothing of this revision had to go", store.evictedUntilDay())
         assertTrue(directory.listFiles().orEmpty().none { it.name.endsWith(".map") })
 
-        store.write("song0", SpatialResult.Map(byteArrayOf(7)))
+        store.write("song0", byteArrayOf(7))
         assertTrue("a restart keeps the new ones", SpatialMapStore(directory, revision = 2).contains("song0"))
         assertFalse("going back to an older app clears them too", SpatialMapStore(directory, revision = 1).contains("song0"))
         assertEquals(0, SpatialMapStore(directory, revision = 1).usage().songs)

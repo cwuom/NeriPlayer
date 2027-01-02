@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.player.prepare
 import com.google.gson.Gson
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
@@ -10,6 +12,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -140,6 +143,22 @@ class PrepareRunnerTest {
         assertEquals(PrepareEnd.DONE, end)
         assertEquals(listOf(2, 1), queue.progress.value.let { listOf(it.finished, it.failed) })
         assertEquals(PrepareRunner.SONG_LIMIT_MS, currentTime)
+    }
+
+    @Test
+    fun `a song that is playing waits for a cool phone, but not for the battery saver`() = runTest {
+        var condition = KaraokePowerCondition(powerSave = true)
+        val conditions = PrepareConditions { condition }
+        conditions.awaitCool()
+        assertEquals(0L, currentTime)
+
+        condition = KaraokePowerCondition(thermalStatus = 3)
+        val waiting = launch { conditions.awaitCool() }
+        advanceTimeBy(10 * CHECK_MS)
+        assertTrue(waiting.isActive)
+        condition = KaraokePowerCondition(thermalStatus = 1)
+        advanceTimeBy(CHECK_MS + 1)
+        assertFalse(waiting.isActive)
     }
 
     @Test

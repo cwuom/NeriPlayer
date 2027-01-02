@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Ukuran kepala</string>
+    <string name="spatial_head_desc">Seberapa jauh suara samping diletakkan. Tepat di samping telinga paling alami</string>
+    <string name="head_fit">Kalibrasi arah</string>
+    <string name="head_fit_desc">Menempatkan suara samping sesuai kepala Anda</string>
+    <string name="head_fit_start">Siap, mulai</string>
+    <string name="head_fit_ready">Pakai kedua earbud. Perlu sekitar satu menit</string>
+    <string name="head_fit_drag">Seret suara ke telinga</string>
+    <string name="head_fit_drag_text">Seret pelan ke kanan, berhenti saat sampai di samping telinga</string>
+    <string name="head_fit_round">Percobaan %1$d dari %2$d</string>
+    <string name="head_fit_side">Suaranya di sisi mana?</string>
+    <string name="head_fit_left">Kiri</string>
+    <string name="head_fit_right">Kanan</string>
+    <string name="head_fit_done">Selesai</string>
+    <string name="head_fit_out">Suara samping kini %1$d%% lebih ke luar</string>
+    <string name="head_fit_in">Suara samping kini %1$d%% lebih ke dalam</string>
+    <string name="head_fit_same">Sudah pas seperti ini</string>
+    <string name="head_fit_unsteady">Hasilnya terlalu berbeda</string>
+    <string name="head_fit_unsteady_text">Tidak ada yang diubah. Anda bisa coba lagi</string>
+    <string name="head_fit_reversed">Kiri dan kanan tampaknya tertukar</string>
+    <string name="head_fit_reversed_text">Periksa apakah earbud terpasang di telinga yang benar</string>
+    <string name="head_fit_stopped">Suara terputus</string>
+    <string name="head_fit_stopped_text">Biarkan headphone terhubung lalu coba lagi</string>
+</resources>

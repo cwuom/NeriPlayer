@@ -234,7 +234,7 @@ struct FlacAudioTests {
         target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
         let feed = VocalFeed(target: target), item = AVPlayerItem(asset: asset), player = AVPlayer(playerItem: item)
         player.isMuted = true
-        item.audioMix = SoundTap.makeMix(for: track, target: SoundTarget(), origin: .other, vocals: feed, pulse: SoundPulse(), ear: SoundEar(), shiftsPitch: false, prior: NeriLoudness()) { _ in }
+        item.audioMix = SoundTap.makeMix(for: track.trackID, target: SoundTarget(), origin: .other, vocals: feed, pulse: SoundPulse(), ear: SoundEar(), shiftsPitch: false, prior: NeriLoudness()) { _ in }
         if start > 0 { await player.seek(to: CMTime(seconds: start, preferredTimescale: 100_000), toleranceBefore: .zero, toleranceAfter: .zero) }
         player.play()
         var probe: VocalFeed.Probe?

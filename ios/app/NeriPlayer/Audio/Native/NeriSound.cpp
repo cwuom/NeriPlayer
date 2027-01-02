@@ -78,6 +78,15 @@ void neri_sound_reset(NeriSound *sound) {
 
 namespace {
 
+/// 应用自己的音效，在模组和音量均衡以后
+void shape(NeriSound *sound, float *block, int length) {
+    if (sound->usesEffects || !sound->engine.idle()) {
+        auto *bytes = reinterpret_cast<uint8_t *>(block);
+        sound->engine.process(bytes, bytes, static_cast<size_t>(length) * 2 * sizeof(float));
+    }
+    if (sound->balance != 0 || sound->wantedBalance != 0) sound->balanced(block, length);
+}
+
 /// `stage` 不为空时在音量均衡以后、音效以前铺开
 void process(NeriSound *sound, float *const *channels, int count, int stride, int frames, NeriSpatialStage *stage, int64_t frame, bool allowed) {
     for (int start = 0; start < frames; start += sound->maxFrames) {
@@ -106,11 +115,7 @@ void process(NeriSound *sound, float *const *channels, int count, int stride, in
         sound->chain.process(block, length);
         if (sound->levels) sound->leveller.process(block, length);
         if (stage) neri_spatial_stage_play(stage, frame + start, allowed, sound->levels ? sound->leveller.gains() : nullptr, block, length);
-        if (sound->usesEffects || !sound->engine.idle()) {
-            auto *bytes = reinterpret_cast<uint8_t *>(block);
-            sound->engine.process(bytes, bytes, static_cast<size_t>(length) * 2 * sizeof(float));
-        }
-        if (sound->balance != 0 || sound->wantedBalance != 0) sound->balanced(block, length);
+        shape(sound, block, length);
         for (int i = 0; i < length; ++i) {
             if (count == 1) {
                 channels[0][(start + i) * stride] = 0.5f * (block[2 * i] + block[2 * i + 1]);
@@ -135,6 +140,24 @@ void neri_sound_process(NeriSound *sound, float *const *channels, int count, int
 
 void neri_sound_spread(NeriSound *sound, NeriSpatialStage *stage, int64_t frame, bool allowed, float *const *channels, int stride, int frames) {
     if (sound->maxFrames > 0) process(sound, channels, 2, stride, frames, stage, frame, allowed);
+}
+
+void neri_sound_surround(NeriSound *sound, NeriSpatialBed *bed, int64_t frame, float *const *channels, int stride, int frames) {
+    float *const block = sound->interleaved.data();
+    const int most = std::min(sound->maxFrames, static_cast<int>(NeriSpatialBedLongest));
+    for (int start = 0; start < frames && most > 0; start += most) {
+        const int length = std::min(most, frames - start);
+        float *part[NeriSpatialChannels];
+        for (int channel = 0; channel < NeriSpatialChannels; ++channel) part[channel] = channels[channel] + start * stride;
+        // 换了地方，上一处的尾音不能带过来
+        if (neri_spatial_bed_take(bed, frame + start, part, stride, length)) neri_sound_reset(sound);
+        while (const int count = neri_spatial_bed_next(bed, block, sound->maxFrames)) {
+            if (sound->levels) sound->leveller.process(block, count);
+            shape(sound, block, count);
+            neri_spatial_bed_push(bed, block, count);
+        }
+        neri_spatial_bed_give(bed, frame + start, part, stride, length);
+    }
 }
 
 NeriChain *neri_sound_chain(NeriSound *sound) { return &sound->chain; }

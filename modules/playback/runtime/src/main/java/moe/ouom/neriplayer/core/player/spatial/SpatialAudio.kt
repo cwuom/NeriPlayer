@@ -4,32 +4,38 @@ package moe.ouom.neriplayer.core.player.spatial
 
 import android.content.Context
 import android.os.Process
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
-import moe.ouom.neriplayer.core.player.inference.InferenceThreadPoolGate
 import moe.ouom.neriplayer.core.player.insight.AppLocalInsightPort
 import moe.ouom.neriplayer.core.player.insight.PcmConsumer
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.insight.TrackAudioDecoder
-import moe.ouom.neriplayer.core.player.karaoke.Karaoke
-import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
-import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
-import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
-import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
-import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
 import moe.ouom.neriplayer.core.player.prepare.PrepareItem
 import moe.ouom.neriplayer.core.player.prepare.SongPreparation
+import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneCalibration
 import moe.ouom.neriplayer.core.player.spatial.probe.ProbedRenderer
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeed
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeedTest
-import moe.ouom.neriplayer.core.player.spatial.probe.SpatialStep
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialTakeFile
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialTakes
 import moe.ouom.neriplayer.core.player.spatial.probe.SurroundProbe
-import moe.ouom.neriplayer.core.player.spatial.probe.VocalWay
 import moe.ouom.neriplayer.core.player.spatial.sink.NativeSurroundRenderer
 import moe.ouom.neriplayer.core.player.spatial.sink.SpatialSinkHost
+import moe.ouom.neriplayer.data.settings.update.gitHubProxyPreferenceFlow
 import java.io.File
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -37,16 +43,36 @@ import java.util.concurrent.Executors
 /** 空间音频：提前算好每首歌的摆法，戴耳机播放时再按它把立体声铺开 */
 object SpatialAudio {
     private const val DIRECTORY = "spatial-maps"
-    private const val BACKGROUND_THREADS = 2
+    private const val MODEL_DIRECTORY = "spatial-model"
+
+    /** 再多就轮到小核，几乎不再变快 */
+    private const val MOST_LANES = 4
+
+    private val lanes = Runtime.getRuntime().availableProcessors().coerceIn(1, MOST_LANES)
 
     private class Parts(context: Context) {
         val output = SpatialOutput.of(context)
         val store = SpatialMapStore(File(context.noBackupFilesDir, DIRECTORY))
         val playback = SpatialPlayback(
-            store, output, placementReader(), PlayerManagerSpatialPort::allowed, onDamaged = { SongPreparation.redo(it, PrepareItem.SPATIAL) }
-        ) { map, format ->
-            NativeSurroundRenderer.create(map, format)?.let { ProbedRenderer(it, format, probe) }
+            store, output, placementReader(), PlayerManagerSpatialPort::allowed, PlayerManagerSpatialPort::rendersInApp,
+            onDamaged = { SongPreparation.redo(it, PrepareItem.SPATIAL) }
+        ) { map, format, route ->
+            NativeSurroundRenderer.create(map, format, route, PlayerManagerSpatialPort::taste, HeadphoneCalibration::earsNow)?.let { ProbedRenderer(it, format, probe) }
         }
+        val model = SpatialModel(
+            files = KaraokeAssetStore(File(context.noBackupFilesDir, MODEL_DIRECTORY)),
+            downloader = { permitted ->
+                val all = PlayerDependencies.repositories
+                KaraokeDownloader(all.sharedOkHttpClient, all.settingsRepo.gitHubProxyPreferenceFlow.map { it.proxies }, permitted)
+            },
+            dispatcher = Dispatchers.IO
+        )
+
+        init {
+            // 播放线程要用，先在后台从磁盘读好
+            PlayerDependencies.launchBackgroundIo { HeadphoneCalibration.warmUp() }
+        }
+
         val listener = object : SongListener {
             private val decoder = TrackAudioDecoder(context)
             override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R? =
@@ -54,24 +80,64 @@ object SpatialAudio {
         }
         val preparer = SpatialPreparer(
             store = store,
-            openVocals = { openVocals(context) },
             listener = listener,
-            dispatcher = AppLocalInsightPort.analysisDispatcher
-        )
+            dispatcher = AppLocalInsightPort.analysisDispatcher,
+            model = model::load,
+            onPrepared = playback::placed
+        ) { rate, network -> NativeSpatialMapBuilder(rate, network, lanes) }
+        private val followPort = PlayerManagerSpatialFollowPort(context, store, model, playback.systemPlays)
+        private val follower = SpatialFollower(followPort, preparer)
+        val song: StateFlow<SpatialSong> get() = follower.state
+
+        suspend fun follow() = follower.follow(followPort.songs)
     }
+
+    private val alwaysFits = MutableStateFlow(true)
+    private val nothingPlaying = MutableStateFlow(SpatialSong.OFF)
+    private val nothingMissing = MutableStateFlow(SpatialModelState.READY)
 
     internal val probe = SurroundProbe()
 
     private val parts by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { Parts(PlayerDependencies.applicationContext) }
 
-    /** 这台手机有没有系统空间音频；没有时不用给用户看这个功能 */
-    fun supported(): Boolean = PlayerDependencies.isInitialized() && parts.output.supported
+    /** 系统没有空间音频时还可以由应用渲染，所以只看有没有核心库 */
+    fun supported(): Boolean = PlayerDependencies.isInitialized() && SpatialNativeBridge.available
 
-    /** 现在接着的耳机能不能放出来，还没开始用时也能看 */
+    /** 这台手机自己有没有空间音频 */
+    fun systemSupported(): Boolean = supported() && parts.output.supported
+
+    /** 现在接着耳机没有，还没开始用时也能看 */
+    val onHeadphones: Flow<Boolean> by lazy {
+        AudioEffectsRuntimeState.stats.map { it.route in PlayerManagerSpatialPort.headphones }.distinctUntilChanged()
+    }
+
+    /** 现在接着的耳机，系统能不能放出来 */
     val playable: Flow<Boolean> by lazy {
-        combine(parts.output.state, AudioEffectsRuntimeState.stats) { ready, stats ->
-            ready && stats.route in PlayerManagerSpatialPort.headphones
-        }.distinctUntilChanged()
+        combine(parts.output.state, onHeadphones) { ready, worn -> ready && worn }.distinctUntilChanged()
+    }
+
+    /** 正在放的这首能不能铺开，单声道的不能 */
+    val fits: StateFlow<Boolean> get() = if (supported()) parts.playback.fits else alwaysFits
+
+    /** 正在放的这首拆开了没有 */
+    val song: StateFlow<SpatialSong> get() = if (supported()) parts.song else nothingPlaying
+
+    /** 认乐器的模型下载了没有 */
+    val model: StateFlow<SpatialModelState> get() = if (supported()) parts.model.state else nothingMissing
+
+    /** 用户点了重试；离开页面也接着下 */
+    fun downloadModel() {
+        if (supported()) PlayerDependencies.launchBackgroundIo { parts.model.retry() }
+    }
+
+    /** 模型在不在手机上，不在时先下载 */
+    internal suspend fun hasModel(permitted: () -> Boolean): Boolean = supported() && parts.model.load(permitted) != null
+
+    /** 开着的时候一直跟着正在放的歌算 */
+    internal fun follow(scope: CoroutineScope, enabled: Flow<Boolean>) {
+        if (!supported()) return
+        scope.launch { parts.follow() }
+        scope.launch { enabled.distinctUntilChanged().collectLatest { if (it) parts.model.load() } }
     }
 
     internal val sinkHost: SpatialSinkHost get() = parts.playback
@@ -96,19 +162,23 @@ object SpatialAudio {
         system = parts.output.describe()
     )
 
-    /** 处理器上从一个线程试到这台手机建议的上限，再试现在用的加速芯片 */
-    internal suspend fun measure(audio: TrackAudio, report: (SpatialSpeed) -> Unit) {
-        val most = adviseKaraoke(readKaraokeDeviceProfile(PlayerDependencies.applicationContext)).maxThreads
-        val ways = Karaoke.controllerOrNull()?.backgroundChoices().orEmpty().flatMap { model ->
-            if (model.accelerated != null) listOf(model.way(SpatialStep.ACCELERATOR, threads = 1))
-            else listOf(1, 2, 4).filter { it <= most }.map { model.way(SpatialStep.PROCESSOR, it) }
-        }
-        SpatialSpeedTest(parts.listener, AppLocalInsightPort.analysisDispatcher, ::NativeSpatialMapBuilder).run(audio, ways, report)
+    /** 从一个线程试到平时用的那么多；模型没下成时返回假 */
+    internal suspend fun measure(audio: TrackAudio, report: (SpatialSpeed) -> Unit): Boolean {
+        val network = parts.model.load() ?: return false
+        val choices = generateSequence(1) { it * 2 }.takeWhile { it <= lanes }.toList()
+        SpatialSpeedTest(parts.listener, AppLocalInsightPort.analysisDispatcher, { rate, lanes -> NativeSpatialMapBuilder(rate, network, lanes) })
+            .run(audio, choices, report)
+        return true
     }
 
-    private fun KaraokeModelSpec.way(step: SpatialStep, threads: Int) = VocalWay(step, threads, id) {
-        val vocals = BackgroundVocals(this, shouldYield = { busyWithPlayback() }) { KaraokeRuntime.openForBackground(it, threads) }
-        OpenVocals(vocals, vocals.threads, vocals::close)
+    /** 把这首歌从 [from] 秒起的一段做成三个版本；还没算过摆法时先算。模型没下成、没有声音时为空 */
+    internal suspend fun takes(recording: String, audio: TrackAudio, from: Double): List<SpatialTakeFile>? {
+        val network = parts.model.load() ?: return null
+        if (!preparer.prepare(recording, network) { audio }) return null
+        val placement = withContext(Dispatchers.IO) { store.read(recording) } ?: return null
+        return SpatialTakes(parts.listener, AppLocalInsightPort.analysisDispatcher) { map, excerpt, lead ->
+            SpatialNativeBridge.nativeTakes(map, excerpt.stereo, excerpt.frames, excerpt.sampleRate, excerpt.seconds, lead)?.toList()
+        }.make(audio, placement, from)
     }
 
     private fun placementReader(): Executor = Executors.newSingleThreadExecutor { task ->
@@ -117,17 +187,4 @@ object SpatialAudio {
             task.run()
         }, "neri-spatial-map").apply { isDaemon = true }
     }
-
-    private suspend fun openVocals(context: Context): OpenVocals? {
-        val karaoke = Karaoke.controllerOrNull() ?: return null
-        if (context.isOnFreeNetwork()) karaoke.addLightModel()
-        val model = karaoke.backgroundModel() ?: return null
-        // 两个线程快一半；再加线程几乎不再变快，只会更热
-        val threads = minOf(BACKGROUND_THREADS, adviseKaraoke(readKaraokeDeviceProfile(context)).maxThreads)
-        val vocals = BackgroundVocals(model, shouldYield = { model.busyWithPlayback() }) { KaraokeRuntime.openForBackground(it, threads) }
-        return OpenVocals(vocals, vocals.threads, vocals::close)
-    }
-
-    private fun KaraokeModelSpec.busyWithPlayback(): Boolean =
-        if (accelerated == null) InferenceThreadPoolGate.shared.backgroundShouldYield else KaraokeRuntime.separatesPlayback
 }

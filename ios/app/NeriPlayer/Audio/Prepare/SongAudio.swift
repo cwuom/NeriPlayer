@@ -1,7 +1,7 @@
 import AVFoundation
 import NeriCore
 
-/// 预处理要听的一份声音：本机有就用本机的，没有就取一份最低音质，用完即删
+/// 预处理要听的一份声音：本机有就用本机的，没有就取一份最低音质。几处可以一起用，最后一处用完就删
 @MainActor
 final class SongAudio {
     enum Trouble: Error { case metered, unreachable }
@@ -19,8 +19,12 @@ final class SongAudio {
     private var local: Task<URL?, Never>?
     private var hold: StreamCache.Hold?
     private var fetched: String?
-    private var getting: Task<(source: SongSource, seconds: Double), any Error>?
-    private var isClosed = false
+    private var getting: Task<Void, Never>?
+    private var found: Result<(source: SongSource, seconds: Double), any Error>?
+    private let arrival = Wakeup()
+    /// 有几处在用
+    private var users = 1
+    private var isClosed: Bool { users <= 0 }
     /// 下载花了多久，本机有的歌是空的
     private(set) var downloadTime: Duration?
 
@@ -42,27 +46,45 @@ final class SongAudio {
         return await task.value
     }
 
-    /// 几项共用同一份，第一次要用时才取。同时来要也只取一次，取不到时一起知道
+    /// 又有一处要听同一首，用完也要 `close`。已经收掉的用不了
+    func join() -> Bool {
+        guard !isClosed else { return false }
+        users += 1
+        return true
+    }
+
+    /// 第一次要用时才取。同时来要也只取一次，取不到时一起知道。谁不等了马上就走，不耽误别处
     func get() async throws -> (source: SongSource, seconds: Double) {
         // 提前下载的那首还在查要不要声音时，用户可能已经不做了
         guard !isClosed else { throw CancellationError() }
-        let task = getting ?? Task { try await find() }
-        getting = task
-        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        getting = getting ?? Task {
+            do { found = .success(try await find()) } catch { found = .failure(error) }
+            arrival.ring()
+        }
+        while true {
+            if let found { return try found.get() }
+            try await arrival.next()
+        }
     }
 
     private func find() async throws -> (source: SongSource, seconds: Double) {
         let source: SongSource = if let file = await file() { .file(file) } else { try await fetch() }
         guard case .file(let url, _) = source else { throw CocoaError(.fileReadUnknown) }
-        let duration = try await AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]).load(.duration)
+        return (source, try await Self.measure(url))
+    }
+
+    /// 整首到底有多长，秒
+    static func measure(_ file: URL) async throws -> Double {
+        let duration = try await AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]).load(.duration)
         guard duration.isNumeric, duration.seconds > 1 else { throw CocoaError(.fileReadCorruptFile) }
-        return (source, duration.seconds)
+        return duration.seconds
     }
 
     func close() {
-        isClosed = true
+        users -= 1
+        guard isClosed else { return }
         getting?.cancel()
-        (getting, hold) = (nil, nil)
+        (getting, found, hold) = (nil, nil, nil)
         // 播放时要的是用户选的音质，这份留着只占地方
         if let fetched { cache.drop(key: fetched) }
         fetched = nil

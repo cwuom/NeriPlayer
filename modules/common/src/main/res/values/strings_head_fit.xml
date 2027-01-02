@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Head size</string>
+    <string name="spatial_head_desc">How far out the sides sit. Right beside the ears sounds most natural</string>
+    <string name="head_fit">Direction calibration</string>
+    <string name="head_fit_desc">Places the sides to suit your head</string>
+    <string name="head_fit_start">Ready, start</string>
+    <string name="head_fit_ready">Put on both earbuds. It takes about a minute</string>
+    <string name="head_fit_drag">Drag the sound to your ear</string>
+    <string name="head_fit_drag_text">Drag right slowly and stop as soon as it reaches your ear</string>
+    <string name="head_fit_round">Round %1$d of %2$d</string>
+    <string name="head_fit_side">Which side is it on?</string>
+    <string name="head_fit_left">Left</string>
+    <string name="head_fit_right">Right</string>
+    <string name="head_fit_done">All set</string>
+    <string name="head_fit_out">The sides now sit %1$d%% further out</string>
+    <string name="head_fit_in">The sides now sit %1$d%% further in</string>
+    <string name="head_fit_same">It already suits you</string>
+    <string name="head_fit_unsteady">The rounds differed too much</string>
+    <string name="head_fit_unsteady_text">Nothing was changed. You can try again</string>
+    <string name="head_fit_reversed">Left and right seem swapped</string>
+    <string name="head_fit_reversed_text">Check that each earbud is in the right ear</string>
+    <string name="head_fit_stopped">The sound stopped</string>
+    <string name="head_fit_stopped_text">Keep your headphones connected and try again</string>
+</resources>

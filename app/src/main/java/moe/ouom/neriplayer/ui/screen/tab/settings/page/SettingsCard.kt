@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.Network
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.NowPlaying
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.Personalization
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.Playback
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.SpatialAudio
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.Storage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.Theme
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage.ThemePalette
@@ -87,6 +88,11 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     UsbExclusiveOutput(UsbExclusive, "usb_exclusive_playback"),
     UsbExclusiveDevice(UsbExclusive, "usb_device_attach_handling_enabled"),
 
+    SpatialSwitch(SpatialAudio, "spatial_audio_enabled", "spatial_app_render_enabled", "manual:head_fit"),
+    SpatialHeadphones(SpatialAudio, "manual:headphone_calibration"),
+    SpatialPlacement(SpatialAudio, "manual:spatial_placement"),
+    SpatialStrength(SpatialAudio, "manual:spatial_strength"),
+
     LyricsAppearance(
         Lyrics,
         "show_lyric_translation", "lyric_translation_use_phonetic", "lyric_chinese_conversion_enabled",
@@ -119,10 +125,10 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "bluetooth_metadata_mode", "lyricon_enabled"
     ),
 
+    AiPrepare(Ai, "manual:song_prepare_queue", "auto_prepare_songs_enabled"),
     AiWordAlignment(Ai, "lyric_word_alignment_enabled", "lyric_word_alignment_always_calibrate"),
     AiVocalSeparation(Ai, "karaoke_settings"),
     AiSongAnalysis(Ai, "track_chorus_enabled", "track_mood_enabled", "track_insight_source"),
-    AiPrepare(Ai, "auto_prepare_songs_enabled", "spatial_audio_enabled"),
 
     ThemeStyle(Theme, "ui_style"),
     ThemeMode(Theme, "manual:theme_mode"),

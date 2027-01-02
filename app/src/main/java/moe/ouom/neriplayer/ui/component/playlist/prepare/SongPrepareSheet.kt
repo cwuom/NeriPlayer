@@ -8,7 +8,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,12 +35,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.prepare.PrepareAdmission
-import moe.ouom.neriplayer.core.player.prepare.PrepareHold
 import moe.ouom.neriplayer.core.player.prepare.PrepareItem
 import moe.ouom.neriplayer.core.player.prepare.PrepareProgress
 import moe.ouom.neriplayer.core.player.prepare.SongPreparation
@@ -50,7 +46,6 @@ import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
-import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentStatusContent
@@ -58,11 +53,8 @@ import moe.ouom.neriplayer.ui.component.lyrics.installStatus
 import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricAlignController
 import moe.ouom.neriplayer.ui.component.lyrics.rememberWordAlignmentActions
 import moe.ouom.neriplayer.ui.haptic.HapticButton
-import moe.ouom.neriplayer.ui.haptic.HapticTextButton
-import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationProgressCard
 import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationSheetFrame
 import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationSheetHeader
-import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationStatPill
 import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationSwitchRow
 import moe.ouom.neriplayer.ui.screen.playlist.curation.localCurationMaxHeight
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
@@ -89,26 +81,21 @@ internal fun SongPrepareSheet(songs: List<SongItem>, onStarted: () -> Unit, onDi
             songs = songs.size,
             progress = progress,
             setup = setup,
-            spatial = rememberSpatialPrepareSetup(),
+            spatialEnabled = rememberSpatialEnabled(),
             actions = remember(controller, songs) { controller.actions(songs, onStarted) },
             onModelAction = rememberWordAlignmentActions(alignment, enableOnImport = false) {}
         )
     }
 }
 
-/** 算空间摆法要先分离人声，所以要有装好的分离模型 */
-@Immutable
-internal data class SpatialPrepareSetup(val enabled: Boolean, val modelReady: Boolean)
-
-/** 手机没有系统空间音频时为空，不显示这一项 */
+/** 空间音频开着没有；手机没有系统空间音频时为空，不显示这一项 */
 @Composable
-private fun rememberSpatialPrepareSetup(): SpatialPrepareSetup? {
+private fun rememberSpatialEnabled(): Boolean? {
     if (!remember { SpatialAudio.supported() }) return null
     val setting = AutoSettingsSchema.playback.spatialAudioEnabled
     val repository = rememberAutoSettingSpecRepository()
     val enabled by remember(repository) { repository.flow(setting) }.collectAsStateWithLifecycle(setting.defaultValue)
-    val vocals by remember { Karaoke.controllerOrNull()?.state ?: flowOf(KaraokeUiState()) }.collectAsStateWithLifecycle(KaraokeUiState())
-    return SpatialPrepareSetup(enabled, vocals.ready)
+    return enabled
 }
 
 @Immutable
@@ -121,7 +108,7 @@ internal class SongPrepareActions(
     val onClear: () -> Unit
 )
 
-private fun SongPreparationController.actions(songs: List<SongItem>, onStarted: () -> Unit) = SongPrepareActions(
+internal fun SongPreparationController.actions(songs: List<SongItem>, onStarted: () -> Unit) = SongPrepareActions(
     onStart = { start(songs, it) },
     onStarted = onStarted,
     onPause = ::pause,
@@ -134,7 +121,7 @@ internal fun SongPrepareContent(
     songs: Int,
     progress: PrepareProgress,
     setup: LyricAlignSetup,
-    spatial: SpatialPrepareSetup?,
+    spatialEnabled: Boolean?,
     actions: SongPrepareActions,
     onModelAction: (WordAlignmentAction) -> Unit
 ) {
@@ -145,7 +132,7 @@ internal fun SongPrepareContent(
     var mood by rememberSaveable { mutableStateOf(true) }
     // 没碰过时跟着设置走：没开的话，算了也听不到
     var surround by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val placed = spatial != null && spatial.modelReady && (surround ?: spatial.enabled)
+    val placed = spatialEnabled != null && (surround ?: spatialEnabled)
     val chosen = buildSet {
         if (lyrics && setup.installed) add(PrepareItem.LYRICS)
         if (mood) add(PrepareItem.MOOD)
@@ -170,7 +157,7 @@ internal fun SongPrepareContent(
                         checked = mood,
                         onCheckedChange = { mood = it }
                     )
-                    spatial?.let { state -> SpatialRow(state, placed) { surround = it } }
+                    spatialEnabled?.let { enabled -> SpatialRow(enabled, placed) { surround = it } }
                 }
             }
             Note(stringResource(CoreCommonR.string.song_prepare_intro))
@@ -227,58 +214,14 @@ private fun LyricsRow(setup: LyricAlignSetup, checked: Boolean, onModelAction: (
 }
 
 @Composable
-private fun SpatialRow(setup: SpatialPrepareSetup, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SpatialRow(enabled: Boolean, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     CurationSwitchRow(
         title = stringResource(CoreCommonR.string.settings_spatial_audio),
         description = stringResource(CoreCommonR.string.song_prepare_spatial_desc),
         checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = setup.modelReady
+        onCheckedChange = onCheckedChange
     )
-    val note = when {
-        !setup.modelReady -> CoreCommonR.string.song_prepare_spatial_model
-        checked && !setup.enabled -> CoreCommonR.string.song_prepare_spatial_off
-        else -> return
-    }
-    Note(stringResource(note), Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
-}
-
-@Composable
-private fun PrepareProgressCard(progress: PrepareProgress, actions: SongPrepareActions) {
-    CurationProgressCard(
-        label = stringResource(CoreCommonR.string.song_prepare_progress, progress.finished, progress.total),
-        progress = progress.finished.toFloat() / progress.total.coerceAtLeast(1)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            progress.describe()?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (progress.waitingForNetwork > 0) {
-                    CurationStatPill(
-                        stringResource(CoreCommonR.string.song_prepare_waiting_wifi, progress.waitingForNetwork),
-                        MaterialTheme.colorScheme.tertiary
-                    )
-                }
-                if (progress.failed > 0) {
-                    CurationStatPill(stringResource(CoreCommonR.string.song_prepare_failed, progress.failed), MaterialTheme.colorScheme.error)
-                }
-            }
-            FlowRow {
-                HapticTextButton(onClick = if (progress.working) actions.onPause else actions.onResume) {
-                    Text(stringResource(if (progress.working) CoreCommonR.string.player_pause else CoreCommonR.string.song_prepare_resume))
-                }
-                HapticTextButton(onClick = actions.onClear) { Text(stringResource(CoreCommonR.string.song_prepare_clear)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PrepareProgress.describe(): String? = when (hold) {
-    PrepareHold.POWER_SAVER -> stringResource(CoreCommonR.string.song_prepare_hold_power_saver)
-    PrepareHold.HOT -> stringResource(CoreCommonR.string.song_prepare_hold_hot)
-    null -> song?.name
+    if (checked && !enabled) Note(stringResource(CoreCommonR.string.song_prepare_spatial_off), Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
 }
 
 @Composable

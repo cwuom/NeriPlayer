@@ -65,7 +65,7 @@ class SoundStudio internal constructor(private val http: HttpTransport, private 
     /**
      * [route] 是 speaker、wired、bluetooth、usb、hdmi 或 other；[device] 是输出设备的名字
      *
-     * [besideSpatialAudio] 是正由空间音频铺开的歌用的：宽度、环绕、混响和低频的位置都交给它
+     * [besideSpatialAudio] 是正由空间音频铺开的歌用的：宽度、环绕、混响和低音都交给它
      */
     fun plan(settings: String, route: String, device: String?, besideSpatialAudio: Boolean): SoundPlan {
         val output = AudioOutputRoute.fromStorageValue(route) ?: AudioOutputRoute.OTHER

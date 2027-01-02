@@ -5,7 +5,7 @@ package moe.ouom.neriplayer.core.player.spatial.probe
 import android.os.SystemClock
 import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
-import moe.ouom.neriplayer.core.player.spatial.sink.SURROUND_CHANNELS
+import moe.ouom.neriplayer.core.player.spatial.sink.SpatialRoute
 import moe.ouom.neriplayer.core.player.spatial.sink.SurroundRenderer
 import java.nio.ByteBuffer
 import kotlin.math.floor
@@ -45,10 +45,10 @@ internal class ProbedRenderer(
     private val format: PcmFormat,
     private val probe: SurroundProbe
 ) : SurroundRenderer by inner {
-    private val blockFrameBytes = SURROUND_CHANNELS * format.frameBytes / format.channelCount
+    private val blockFrameBytes = inner.channels * format.frameBytes / format.channelCount
     private val turn = format.sampleRate * SurroundProbe.SECONDS_PER_SEAT
     private val fade = turn / 40
-    private val frame = FloatArray(SURROUND_CHANNELS)
+    private val frame = FloatArray(inner.channels)
 
     /** 下一帧在歌里的位置。按歌的进度换位置，页面才能按听到的进度算出同一个答案 */
     private var at = 0L
@@ -62,7 +62,7 @@ internal class ProbedRenderer(
         val block = inner.pull() ?: return null
         val frames = block.remaining() / blockFrameBytes
         probe.heard()
-        if (probe.circling) repeat(frames) { circle(block, it) }
+        if (probe.circling && channels == SpatialRoute.SYSTEM.channels) repeat(frames) { circle(block, it) }
         at += frames
         return block
     }

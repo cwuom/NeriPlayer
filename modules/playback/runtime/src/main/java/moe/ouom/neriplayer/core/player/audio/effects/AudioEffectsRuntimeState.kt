@@ -72,6 +72,11 @@ internal object AudioEffectsRuntimeState : AudioEffectsRuntimePublisher {
     private val mutableStats = MutableStateFlow(AudioEffectsRuntimeStats())
     val stats: StateFlow<AudioEffectsRuntimeStats> = mutableStats.asStateFlow()
 
+    private val mutableRemixing = MutableStateFlow(false)
+
+    /** 见 [AudioEffectsRuntimeSnapshot.remixesChannels]；[stats] 里看不出它变了 */
+    val remixing: StateFlow<Boolean> = mutableRemixing.asStateFlow()
+
     fun current(): AudioEffectsRuntimeSnapshot = snapshot.get()
 
     override fun publish(
@@ -98,6 +103,7 @@ internal object AudioEffectsRuntimeState : AudioEffectsRuntimePublisher {
             )
             if (snapshot.compareAndSet(previous, next)) break
         }
+        mutableRemixing.update { snapshot.get().remixesChannels }
         mutableStats.update { current ->
             current.copy(
                 active = resolution.active,

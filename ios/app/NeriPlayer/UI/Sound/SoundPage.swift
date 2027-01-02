@@ -64,10 +64,9 @@ struct SoundPage: View {
     private var spatial: some View {
         Section {
             SpatialSwitch()
+            if app.settings.preparing.spreadsSound { link("摆位和强弱", "slider.horizontal.3", app.spatial.taste.isChanged ? "已调整" : nil) { SpatialPage() } }
             link("预处理", "clock.badge.checkmark", nil) { PreparePage() }
-        } footer: {
-            Text("人声在前，乐器在四周。只对预处理过的歌有效。")
-        }
+        } footer: { Text("人声在前，乐器在四周。没预处理的歌边放边算。") }
         .animation(Motion.gentle, value: app.settings.preparing.spreadsSound)
     }
 

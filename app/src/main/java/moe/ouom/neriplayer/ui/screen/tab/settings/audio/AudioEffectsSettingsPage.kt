@@ -180,7 +180,7 @@ private fun AudioEffectsSectionContent(
             }
         }
         AudioEffectsSection.TONE -> {
-            MiuixSettingsSectionCard { AudioEffectsToneCard(sound, editor) }
+            MiuixSettingsSectionCard { AudioEffectsToneCard(sound, editor, replaced = rememberSpatialAudioUse().active) }
             MiuixSettingsSectionCard { AudioEffectsCharacterCard(sound, editor) }
         }
         AudioEffectsSection.SPACE -> {

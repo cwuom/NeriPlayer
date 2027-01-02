@@ -64,6 +64,9 @@ void neri_sound_process(NeriSound *sound, float *_Nonnull const *_Nonnull channe
 /// `frame` 是歌里的第几帧，`allowed` 为假时放原来的
 void neri_sound_spread(NeriSound *sound, NeriSpatialStage *stage, int64_t frame, bool allowed, float *_Nonnull const *_Nonnull channels, int stride, int frames);
 
+/// 收六声道的，摆法见 `NeriSpatialBed`：先加音效，再铺成六路交给系统。模组的效果链不经过这里
+void neri_sound_surround(NeriSound *sound, NeriSpatialBed *bed, int64_t frame, float *_Nonnull const *_Nonnull channels, int stride, int frames);
+
 /// 模组的效果链，和这首歌的处理一起创建和释放
 NeriChain *neri_sound_chain(NeriSound *sound);
 

@@ -236,7 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">ダイナミクスを有効にする</string>
     <string name="audio_effects_section_switch_speed">速度とピッチを有効にする</string>
     <string name="audio_effects_section_switch_desc">オフでこの項目をバイパスします。調整内容は保たれます。</string>
-    <string name="audio_effects_space_replaced">空間オーディオがオンです。音を広げる曲では、幅・サラウンド・リバーブ・低音の位置を空間オーディオが決めるため、これらは一時停止します。ほかの曲では今の調整をそのまま使います。</string>
+    <string name="audio_effects_space_replaced">空間オーディオの再生中は一時停止します</string>
     <string name="audio_effects_section_switch_dynamics_desc">オフで圧縮とゲインをバイパス。音割れ防止は有効のままです。</string>
     <string name="audio_effects_section_switch_speed_desc">オフで通常の速度になります。速度とピッチの設定は保たれます。</string>
     <string name="audio_effects_status_limiter_idle">音割れ防止は待機中</string>

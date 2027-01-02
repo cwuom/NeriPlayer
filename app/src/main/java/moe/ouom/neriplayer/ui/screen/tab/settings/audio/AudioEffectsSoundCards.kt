@@ -15,12 +15,44 @@ import moe.ouom.neriplayer.data.model.playback.effects.withCompressorAmount
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.R as AppR
 
+/** @param replaced 空间音频开着，低音在它的设置里调，这里的低音先停用；高音照常 */
 @Composable
-internal fun AudioEffectsToneCard(sound: AudioEffectsSound, editor: AudioEffectsEditor) {
+internal fun AudioEffectsToneCard(sound: AudioEffectsSound, editor: AudioEffectsEditor, replaced: Boolean) {
     AudioEffectsCardIntro(
         title = stringResource(AppR.string.audio_effects_tone_title),
         description = stringResource(AppR.string.audio_effects_tone_desc)
     )
+    AudioEffectsReplacedSliders(replaced) { AudioEffectsBassSliders(sound, editor) }
+    AudioEffectsSliderRow(
+        title = stringResource(AppR.string.audio_effects_treble),
+        value = sound.trebleDb,
+        valueRange = -12f..12f,
+        step = 0.5f,
+        formatValue = ::formatSignedDb,
+        input = AudioEffectsInputs.Db,
+        onValueChange = { value -> editor.sound { it.copy(trebleDb = value) } }
+    )
+    AudioEffectsSliderRow(
+        title = stringResource(AppR.string.audio_effects_treble_frequency),
+        value = sound.trebleFrequencyHz,
+        valueRange = 2_000f..14_000f,
+        step = 250f,
+        formatValue = ::formatFrequency,
+        input = AudioEffectsInputs.Hz,
+        onValueChange = { value -> editor.sound { it.copy(trebleFrequencyHz = value) } }
+    )
+    AudioEffectsReplacedSliders(replaced, explains = false) { AudioEffectsVirtualBassSliders(sound, editor) }
+}
+
+/** 由空间音频接管的滑块：停用并说明原因，数值不动 */
+@Composable
+private fun AudioEffectsReplacedSliders(replaced: Boolean, explains: Boolean = true, sliders: @Composable () -> Unit) {
+    if (replaced && explains) AudioEffectsNote(stringResource(AppR.string.audio_effects_space_replaced))
+    CompositionLocalProvider(LocalAudioEffectsSectionEnabled provides (LocalAudioEffectsSectionEnabled.current && !replaced), content = sliders)
+}
+
+@Composable
+private fun AudioEffectsBassSliders(sound: AudioEffectsSound, editor: AudioEffectsEditor) {
     AudioEffectsSliderRow(
         title = stringResource(AppR.string.audio_effects_bass),
         value = sound.bassDb,
@@ -40,24 +72,10 @@ internal fun AudioEffectsToneCard(sound: AudioEffectsSound, editor: AudioEffects
         input = AudioEffectsInputs.Hz,
         onValueChange = { value -> editor.sound { it.copy(bassFrequencyHz = value) } }
     )
-    AudioEffectsSliderRow(
-        title = stringResource(AppR.string.audio_effects_treble),
-        value = sound.trebleDb,
-        valueRange = -12f..12f,
-        step = 0.5f,
-        formatValue = ::formatSignedDb,
-        input = AudioEffectsInputs.Db,
-        onValueChange = { value -> editor.sound { it.copy(trebleDb = value) } }
-    )
-    AudioEffectsSliderRow(
-        title = stringResource(AppR.string.audio_effects_treble_frequency),
-        value = sound.trebleFrequencyHz,
-        valueRange = 2_000f..14_000f,
-        step = 250f,
-        formatValue = ::formatFrequency,
-        input = AudioEffectsInputs.Hz,
-        onValueChange = { value -> editor.sound { it.copy(trebleFrequencyHz = value) } }
-    )
+}
+
+@Composable
+private fun AudioEffectsVirtualBassSliders(sound: AudioEffectsSound, editor: AudioEffectsEditor) {
     AudioEffectsSliderRow(
         title = stringResource(AppR.string.audio_effects_virtual_bass),
         description = stringResource(AppR.string.audio_effects_virtual_bass_desc),
@@ -147,10 +165,7 @@ internal fun AudioEffectsSpaceCard(sound: AudioEffectsSound, editor: AudioEffect
         title = stringResource(AppR.string.audio_effects_space_title),
         description = stringResource(AppR.string.audio_effects_space_desc)
     )
-    if (replaced) AudioEffectsNote(stringResource(AppR.string.audio_effects_space_replaced))
-    CompositionLocalProvider(LocalAudioEffectsSectionEnabled provides (LocalAudioEffectsSectionEnabled.current && !replaced)) {
-        AudioEffectsSpaceSliders(sound, editor)
-    }
+    AudioEffectsReplacedSliders(replaced) { AudioEffectsSpaceSliders(sound, editor) }
     AudioEffectsSwitchRow(
         title = stringResource(AppR.string.audio_effects_mono),
         description = stringResource(AppR.string.audio_effects_mono_desc),

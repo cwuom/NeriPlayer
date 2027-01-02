@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.core.player.engine
 
 import moe.ouom.neriplayer.core.player.audio.processing.StereoBalanceAudioProcessor
 import moe.ouom.neriplayer.core.player.audio.loudness.ReplayGainTagAudioSink
+import moe.ouom.neriplayer.core.player.audio.processing.LoudnessHandOver
 import moe.ouom.neriplayer.core.player.audio.processing.VolumeNormalizationAudioProcessor
 import android.content.Context
 import android.media.AudioTrack
@@ -189,7 +190,9 @@ open class ReactiveRenderersFactory(
     ): AudioSink {
         forceFfmpegPcm16Output = !enableFloatOutput
         val spatialOutput = AtomicBoolean()
-        val volumeNormalization = VolumeNormalizationAudioProcessor(alreadyLeveled = spatialOutput::get)
+        // 空间音频开着时由它自己调音量，开关时两边接着用同一份测量
+        val loudness = LoudnessHandOver()
+        val volumeNormalization = VolumeNormalizationAudioProcessor(alreadyLeveled = spatialOutput::get, handOver = loudness)
         val balance = StereoBalanceAudioProcessor()
         val tee = TeeAudioProcessor(AudioReactive.teeSink)
         val outputProvider = AudioTrackAudioOutputProvider.Builder(context.applicationContext)
@@ -212,7 +215,7 @@ open class ReactiveRenderersFactory(
         // 紧贴系统输出：独占 USB 输出时声音不经过这里，前面的音效都按双声道算完了
         val spatialSink = if (SpatialAudio.supported()) {
             SpatialAudioSink(
-                systemSink, SpatialAudio.sinkHost, leveling = VolumeNormalizationAudioProcessor(), onSurround = spatialOutput::set
+                systemSink, SpatialAudio.sinkHost, leveling = VolumeNormalizationAudioProcessor(handOver = loudness), onSurround = spatialOutput::set
             )
         } else {
             systemSink

@@ -421,6 +421,42 @@ struct DownloadTests {
         #expect(!isAsked)
     }
 
+    /// 边放边算和预处理同时要一首：只取一次。谁不等了马上就走，别处照样拿得到；都不用了才收掉
+    @Test func twoListenersShareOneCopy() async throws {
+        let track = song("9300000034"), file = try SpatialTests.song(in: scratch.folder)
+        var asked = 0, isOpen = false
+        let audio = prepared(track) {
+            asked += 1
+            while !isOpen, (try? await Task.sleep(for: .milliseconds(5))) != nil {}
+            return file
+        }
+        #expect(audio.join() && audio.join())
+        let waiting = (0..<3).map { _ in
+            Task {
+                defer { audio.close() }
+                return try await audio.get().seconds
+            }
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        waiting[0].cancel()
+        await #expect(throws: CancellationError.self) { try await waiting[0].value }
+        isOpen = true
+        #expect(try await waiting[1].value == 8)
+        #expect(try await waiting[2].value == 8)
+        #expect(asked == 1 && !audio.join())
+    }
+
+    @Test func aSongInUseIsNotOpenedAgain() {
+        let preparer = app.preparer, one = preparer.sound(of: song("9300000035")), same = preparer.sound(of: song("9300000035")), other = preparer.sound(of: song("9300000036"))
+        #expect(one === same && one !== other)
+        one.close()
+        #expect(preparer.sound(of: song("9300000035")) === same)
+        for _ in 0..<2 { same.close() }
+        let later = preparer.sound(of: song("9300000035"))
+        #expect(later !== same)
+        [later, other].forEach { $0.close() }
+    }
+
     /// 名字定了以后才下载好的可能是另一份录音，不能算到这个名字下
     @Test func aDownloadThatArrivesLateIsNotMixedIn() async throws {
         let track = song("9300000031")

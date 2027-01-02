@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">ขนาดศีรษะ</string>
+    <string name="spatial_head_desc">เสียงด้านข้างอยู่ไกลออกไปแค่ไหน ชิดข้างหูฟังเป็นธรรมชาติที่สุด</string>
+    <string name="head_fit">ปรับเทียบทิศทาง</string>
+    <string name="head_fit_desc">วางเสียงด้านข้างให้เข้ากับศีรษะของคุณ</string>
+    <string name="head_fit_start">ใส่แล้ว เริ่มเลย</string>
+    <string name="head_fit_ready">ใส่หูฟังทั้งสองข้าง ใช้เวลาราวหนึ่งนาที</string>
+    <string name="head_fit_drag">ลากเสียงมาที่ข้างหู</string>
+    <string name="head_fit_drag_text">ค่อย ๆ ลากไปทางขวา แล้วหยุดเมื่อเสียงมาถึงข้างหู</string>
+    <string name="head_fit_round">ครั้งที่ %1$d จาก %2$d</string>
+    <string name="head_fit_side">เสียงอยู่ข้างไหน</string>
+    <string name="head_fit_left">ซ้าย</string>
+    <string name="head_fit_right">ขวา</string>
+    <string name="head_fit_done">ปรับแล้ว</string>
+    <string name="head_fit_out">เสียงด้านข้างออกไปอีก %1$d%%</string>
+    <string name="head_fit_in">เสียงด้านข้างเข้ามาอีก %1$d%%</string>
+    <string name="head_fit_same">แบบนี้พอดีอยู่แล้ว</string>
+    <string name="head_fit_unsteady">แต่ละครั้งต่างกันเกินไป</string>
+    <string name="head_fit_unsteady_text">ยังไม่ได้เปลี่ยนอะไร ลองใหม่ได้</string>
+    <string name="head_fit_reversed">ซ้ายกับขวาดูเหมือนสลับกัน</string>
+    <string name="head_fit_reversed_text">ตรวจดูว่าใส่หูฟังสลับข้างหรือไม่</string>
+    <string name="head_fit_stopped">เสียงหยุดกลางคัน</string>
+    <string name="head_fit_stopped_text">เชื่อมต่อหูฟังไว้แล้วลองใหม่</string>
+</resources>

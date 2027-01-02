@@ -89,6 +89,14 @@ fun AudioEffectsSound.effective(): AudioEffectsSound =
 /** 把左右声道重新混过。摆法是按原来的左右声道算的，这时对不上；只用一只耳朵听歌的人也需要单声道 */
 val AudioEffectsSound.remixesChannels: Boolean get() = effective().let { it.mono || it.swapChannels || it.vocalRemoval > 0f }
 
-/** 空间音频自己决定宽度、环绕、混响和低频的位置，再叠一层会发虚，所以“空间”分区先按默认值处理，用户的调节不动 */
+/**
+ * 空间音频自己决定宽度、环绕、混响和低频的位置，低音也在它的设置里调，再叠一层会发虚，还容易顶到满幅。
+ * 所以“空间”分区和低音先按默认值处理，用户的调节不动
+ */
 fun AudioEffectsSound.besideSpatialAudio(): AudioEffectsSound =
-    if (remixesChannels) this else withSectionDefaults(AudioEffectsSoundSection.SPACE)
+    if (remixesChannels) this else withSectionDefaults(AudioEffectsSoundSection.SPACE).copy(
+        bassDb = SoundDefaults.bassDb,
+        bassFrequencyHz = SoundDefaults.bassFrequencyHz,
+        virtualBass = SoundDefaults.virtualBass,
+        virtualBassFrequencyHz = SoundDefaults.virtualBassFrequencyHz
+    )

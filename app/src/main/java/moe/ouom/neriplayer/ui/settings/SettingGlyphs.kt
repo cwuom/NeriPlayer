@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.HighQuality
@@ -237,6 +238,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "track_mood_enabled" -> g(Icons.Rounded.Mood, Pink)
     "auto_prepare_songs_enabled" -> g(Icons.Rounded.BatteryChargingFull, Green)
     "spatial_audio_enabled" -> g(Icons.Rounded.SpatialAudio, Purple)
+    "spatial_app_render_enabled" -> g(Icons.Rounded.Headphones, Indigo)
     "track_insight_source" -> g(Icons.Rounded.Source, Teal)
     // home & startup
     "default_start_destination" -> g(Icons.Rounded.RocketLaunch, Blue)

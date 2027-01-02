@@ -1,11 +1,14 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
+import moe.ouom.neriplayer.data.model.playback.spatial.SpatialTastesCodec
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -69,10 +72,23 @@ internal class OutputSettingsObservers(
     }
 
     private fun observeSpatialAudio() {
+        val enabling = settingsRepo().settingFlow(AutoSettingsSchema.playback.spatialAudioEnabled)
+        port.followSpatialAudio(runtimeSession.ioScope, enabling)
         runtimeSession.ioScope.launch {
-            settingsRepo().settingFlow(AutoSettingsSchema.playback.spatialAudioEnabled).collect { enabled ->
+            enabling.collect { enabled ->
                 val previous = playerPreferences.updateOutput { it.copy(spatialAudioEnabled = enabled) }
                 if (previous.spatialAudioEnabled != enabled) runtimeSession.mainScope.launch { port.applySpatialAudio() }
+            }
+        }
+        // 播放线程每次收声音时都会看，不用另外通知
+        runtimeSession.ioScope.launch {
+            settingsRepo().settingFlow(AutoSettingsSchema.playback.spatialAppRenderEnabled).collect { enabled ->
+                playerPreferences.updateOutput { it.copy(spatialAppRenderEnabled = enabled) }
+            }
+        }
+        runtimeSession.ioScope.launch {
+            settingsRepo().settingFlow(AutoSettingsSchema.playback.spatialTaste).collect { raw ->
+                playerPreferences.updateOutput { it.copy(spatialTastes = SpatialTastesCodec.decode(raw)) }
             }
         }
     }
@@ -96,5 +112,6 @@ internal interface OutputSettingsObserversPort {
     fun isUsbExclusiveNativePlaybackStable(): Boolean
     fun applyAudioFocusPolicy()
     fun applyCompatiblePlayback()
+    fun followSpatialAudio(scope: CoroutineScope, enabled: Flow<Boolean>)
     fun applySpatialAudio()
 }

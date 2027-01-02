@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudSync
@@ -69,6 +70,7 @@ internal fun SettingsPage.cleanGlyph(): SettingsPageGlyph = when (this) {
     SettingsPage.Playback -> SettingsPageGlyph(Icons.Rounded.PlayCircle, Red)
     SettingsPage.AudioQuality -> SettingsPageGlyph(Icons.Rounded.HighQuality, Orange)
     SettingsPage.AudioEffects -> SettingsPageGlyph(Icons.Rounded.GraphicEq, Pink)
+    SettingsPage.SpatialAudio -> SettingsPageGlyph(Icons.Rounded.SpatialAudio, Purple)
     SettingsPage.PlaybackSource -> SettingsPageGlyph(Icons.Rounded.HighQuality, Orange)
     SettingsPage.HeartbeatDislike -> SettingsPageGlyph(Icons.Rounded.ThumbDown, Pink)
     SettingsPage.UsbExclusive -> SettingsPageGlyph(Icons.Rounded.Usb, Green)

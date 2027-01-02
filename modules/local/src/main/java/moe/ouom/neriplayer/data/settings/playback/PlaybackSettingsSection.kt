@@ -485,6 +485,26 @@ abstract class PlaybackSettingsSection protected constructor() {
         icon = AutoSettingIcon.AutoAwesome
     )
 
+    @AutoSetting(order = 145)
+    val spatialAppRenderEnabled = autoSwitchSetting(
+        key = "spatial_app_render_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.spatial_app_render,
+        descriptionRes = CoreCommonR.string.spatial_app_render_desc,
+        icon = AutoSettingIcon.AutoAwesome
+    )
+
+    // 空间音频的个人设置，整体存成一段 JSON
+    @AutoSetting(
+        key = "spatial_taste",
+        type = SettingValueType.String,
+        defaultString = "",
+        order = 146,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val spatialTaste = autoStringSetting(key = "spatial_taste")
+
     @AutoSetting(
         key = "keep_playback_mode_state",
         type = SettingValueType.Boolean,

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">ドラッグで向き、近づけると大きく</string>
+    <string name="spatial_stage_voice">ボーカル</string>
+    <string name="spatial_stage_others">楽器</string>
+    <string name="spatial_stage_left">左</string>
+    <string name="spatial_stage_right">右</string>
+    <string name="spatial_stage_front">前</string>
+    <string name="spatial_stage_sides">横</string>
+    <string name="spatial_stage_behind">後ろ</string>
+    <string name="spatial_kept_for">%1$s 専用</string>
+    <string name="spatial_centre_desc">小さいほど元の位置に近づきます</string>
+    <string name="spatial_behind_desc">大きいほど楽器が後ろへ回ります</string>
+    <string name="spatial_drums_behind_desc">ドラムを前から後ろへ移します</string>
+    <string name="spatial_open_desc">中央に集まった音を左右に広げます</string>
+    <string name="spatial_voice_backing_desc">右でボーカル、左で伴奏が大きく</string>
+    <string name="spatial_drums_desc">ドラムとシンバルの大きさ</string>
+    <string name="spatial_bass_desc">ベースの大きさ</string>
+    <string name="spatial_others_desc">ギター、ピアノ、弦などの大きさ</string>
+    <string name="spatial_low_desc">曲全体のいちばん低い音</string>
+    <string name="spatial_high_desc">曲全体の明るさ。上げすぎると耳に刺さります</string>
+    <string name="spatial_balance_desc">左右の大きさが違って聞こえるときに</string>
+    <string name="spatial_tone_desc">イヤホンによる音色の変化を打ち消します。こもるなら下げて</string>
+    <string name="spatial_room_desc">部屋で聴く感じ。上げすぎると遠くなります</string>
+</resources>

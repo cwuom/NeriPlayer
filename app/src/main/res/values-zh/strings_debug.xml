@@ -215,7 +215,6 @@
     <string name="debug_spatial_song">当前歌曲</string>
     <string name="debug_spatial_song_none">无</string>
     <string name="debug_spatial_song_unprepared">未预处理</string>
-    <string name="debug_spatial_song_original">保持原曲</string>
     <string name="debug_spatial_song_placed">已处理</string>
     <string name="debug_spatial_playing">5.1 输出</string>
     <string name="debug_spatial_refused">5.1 打开失败</string>
@@ -230,14 +229,19 @@
     <string name="debug_spatial_front_right">右前</string>
     <string name="debug_spatial_back_right">右后</string>
     <string name="debug_spatial_back_left">左后</string>
+    <string name="debug_spatial_takes">同一段音乐的三个版本</string>
+    <string name="debug_spatial_takes_start">从正在放的地方导出</string>
+    <string name="debug_spatial_takes_running">正在导出</string>
+    <string name="debug_spatial_takes_desc">30 秒、48 kHz 的 WAV，一样响：原曲、摆位、摆位加房间反射</string>
+    <string name="debug_spatial_takes_saved">已存好 3 个文件</string>
+    <string name="debug_spatial_takes_failed">没能存进这个文件夹</string>
     <string name="debug_spatial_speed">测速</string>
     <string name="debug_spatial_speed_start">测当前歌曲</string>
-    <string name="debug_spatial_speed_running">测速中，最多 2 分钟</string>
+    <string name="debug_spatial_speed_running">测速中，约 1 分钟</string>
     <string name="debug_spatial_speed_no_song">没有可用的音频，请先播放一首歌</string>
     <string name="debug_spatial_step_decode">解码</string>
     <string name="debug_spatial_step_features">解码 + 情绪</string>
-    <string name="debug_spatial_step_processor">CPU %1$s，%2$d 线程</string>
-    <string name="debug_spatial_step_accelerator">NPU/GPU %1$s</string>
+    <string name="debug_spatial_step_placement">空间音频，%1$d 线程</string>
     <string name="debug_spatial_step_result">%1$s：%2$s 秒，%3$d×</string>
     <string name="debug_spatial_step_failed">%1$s：失败</string>
 </resources>

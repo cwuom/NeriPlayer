@@ -126,9 +126,6 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
         engine.wake()
     }
 
-    /** 正在给播放的歌分离人声，或者刚停下、模型还没放掉。只看开关的话，停止播放以后也一直算占着 */
-    val separatesPlayback: Boolean get() = KaraokeRuntimeState.current().separates && engine.holdsModel
-
     /** 模型文件变化后，允许重新尝试载入 */
     fun retryLoading() = engine.forgetFailure()
 
@@ -226,14 +223,8 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
         KaraokeRuntimeState.updateStats { it.copy(status = status, blocker = blocker, bufferedSeconds = buffered) }
     }
 
-    /** 给没在播放的歌分离用，和播放各用各的一份；内存不够或载入不了时为空 */
-    fun openForBackground(model: KaraokeModelSpec, preferredThreads: Int): VocalSeparator? =
-        if (Separators.hasRoomFor(model)) Separators.open(model) { ExecuTorchVocalSeparator.loadForBackground(model, preferredThreads) } else null
-
     private object Separators : VocalSeparatorFactory {
-        override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? = open(model) { ExecuTorchVocalSeparator.load(model, threads) }
-
-        fun open(model: KaraokeModelSpec, loadOnCpu: () -> VocalSeparator?): VocalSeparator? {
+        override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
             val current = host ?: return null
             val accelerated = model.accelerated
             if (accelerated != null) {
@@ -245,7 +236,7 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
             }
             val abi = current.abi ?: return null
             if (!KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, abi)) return null
-            return loadOnCpu()
+            return ExecuTorchVocalSeparator.load(model, threads)
         }
 
         override fun hasRoomFor(model: KaraokeModelSpec): Boolean =

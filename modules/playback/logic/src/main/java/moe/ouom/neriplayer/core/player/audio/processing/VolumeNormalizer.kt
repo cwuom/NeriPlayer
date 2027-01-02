@@ -91,6 +91,16 @@ internal abstract class VolumeNormalizer {
         ).takeIf { it.isUsable }
     }
 
+    /** 现在知道的全部，含先验；接手的拿去用，音量就不会从头找起 */
+    fun knownLoudness(sampleRate: Int, channelCount: Int): LoudnessMeasurement? {
+        if (analyzedSampleCount <= 0L || sampleRate <= 0 || channelCount <= 0) return null
+        return LoudnessMeasurement(
+            rms = sqrt(accumulatedSumSquares / analyzedSampleCount).toFloat(),
+            peak = analyzedPeak,
+            durationSeconds = analyzedSampleCount.toFloat() / (sampleRate * channelCount)
+        ).takeIf { it.isUsable }
+    }
+
     fun process(
         inputBuffer: ByteBuffer,
         outputBuffer: ByteBuffer,

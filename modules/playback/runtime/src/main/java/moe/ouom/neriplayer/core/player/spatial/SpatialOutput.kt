@@ -8,6 +8,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.Spatializer
 import android.os.Build
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +27,7 @@ internal interface SpatialOutput {
     val ready: Boolean get() = state.value
 
     /** 断开过几次，用来分辨还是原来那次连接，还是重新接上的 */
-    val disconnections: Int
+    val disconnections: StateFlow<Int>
 
     fun canPlay(format: PcmFormat): Boolean
 
@@ -43,10 +44,37 @@ internal interface SpatialOutput {
     }
 }
 
+/**
+ * 系统说能不能用，和说了以后稳没稳
+ *
+ * 说可以用了以后，还要过一会才把空间输出开好；太早打开的声音会留在普通输出里，一直没有空间感
+ */
+internal class SettlingSignal(now: Boolean, private val clock: () -> Long = SystemClock::elapsedRealtime) {
+    val state = MutableStateFlow(now)
+
+    val disconnections = MutableStateFlow(0)
+
+    @Volatile
+    private var settlesAt = 0L
+
+    val ready: Boolean get() = state.value && clock() >= settlesAt
+
+    @Synchronized
+    fun update(now: Boolean) {
+        if (state.value && !now) disconnections.value++
+        if (!state.value && now) settlesAt = clock() + SETTLE_MS
+        state.value = now
+    }
+
+    private companion object {
+        const val SETTLE_MS = 1_000L
+    }
+}
+
 private object NoSpatialOutput : SpatialOutput {
     override val supported = false
     override val state = MutableStateFlow(false)
-    override val disconnections = 0
+    override val disconnections = MutableStateFlow(0)
     override fun canPlay(format: PcmFormat) = false
 }
 
@@ -55,11 +83,10 @@ private class SystemSpatialOutput(private val spatializer: Spatializer) : Spatia
     private val music = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
 
     override val supported = spatializer.immersiveAudioLevel != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE
-    override val state = MutableStateFlow(spatializer.isAvailable && spatializer.isEnabled)
-
-    @Volatile
-    override var disconnections = 0
-        private set
+    private val signal = SettlingSignal(spatializer.isAvailable && spatializer.isEnabled)
+    override val state: StateFlow<Boolean> get() = signal.state
+    override val disconnections: StateFlow<Int> get() = signal.disconnections
+    override val ready: Boolean get() = signal.ready
 
     init {
         // 换耳机、在系统设置里开关时系统会通知；回调只记一个值，不用另开线程
@@ -84,10 +111,5 @@ private class SystemSpatialOutput(private val spatializer: Spatializer) : Spatia
 
     override fun onSpatializerEnabledChanged(spat: Spatializer, enabled: Boolean) = refresh()
 
-    @Synchronized
-    private fun refresh() {
-        val now = spatializer.isAvailable && spatializer.isEnabled
-        if (state.value && !now) disconnections++
-        state.value = now
-    }
+    private fun refresh() = signal.update(spatializer.isAvailable && spatializer.isEnabled)
 }
