@@ -316,6 +316,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "bypass_proxy" -> g(Icons.Rounded.VpnKeyOff, Graphite)
     "listening_mcp_mods" -> g(Icons.Rounded.Extension, Purple)
     "listening_mcp_usb_only" -> g(Icons.Rounded.Usb, Graphite)
+    "download_ask_audio_quality" -> g(Icons.Rounded.Tune, Purple)
     "download_follow_playback_audio_quality" -> g(Icons.Rounded.Link, Green)
     "auto_download_favorites_enabled" -> g(Icons.Rounded.Favorite, Red)
     "download_metadata_post_processing_enabled" -> g(Icons.Rounded.LocalOffer, Orange)

@@ -38,6 +38,9 @@ import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
 import moe.ouom.neriplayer.core.download.manager.state.DownloadNetworkPolicyState
 import moe.ouom.neriplayer.core.download.policy.shouldDeferQueuedDownloadStartForNetwork
 import moe.ouom.neriplayer.core.download.presentation.selectBatchDownloadCandidates
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityChoice
+import moe.ouom.neriplayer.core.download.quality.DownloadQualityQuestions
+import moe.ouom.neriplayer.core.download.quality.chosen
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -58,7 +61,8 @@ private class BatchDownloadStartupSelection(
     val cleanupBeforeStart: Boolean,
     val deferForNetworkPolicy: Boolean,
     val userInitiated: Boolean,
-    val onStarted: () -> Unit
+    val onStarted: () -> Unit,
+    val quality: DownloadQualityChoice
 ) {
     fun logStartupPhase(phase: String, count: Int) {
         val elapsedMs = elapsedMillisSince(startupStartedAtNs).coerceAtLeast(0L)
@@ -124,7 +128,8 @@ internal class DownloadBatchStartup(
         userInitiated: Boolean = true,
         requestedAdmissionTicket: Long? = null,
         awaitAdmissionWhenUnavailable: Boolean = true,
-        onStarted: () -> Unit = {}
+        onStarted: () -> Unit = {},
+        quality: DownloadQualityChoice = DownloadQualityChoice.FromSettings
     ): Job? {
         if (songs.isEmpty()) return null
 
@@ -150,7 +155,8 @@ internal class DownloadBatchStartup(
             cleanupBeforeStart = cleanupBeforeStart,
             deferForNetworkPolicy = deferForNetworkPolicy,
             userInitiated = userInitiated,
-            onStarted = onStarted
+            onStarted = onStarted,
+            quality = quality
         )
         selection.logStartupPhase("requested", requestedSongs.size)
         // 在等待其它批次准备前固定票据，避免旧请求跨过一次清空后获取新代次
@@ -185,6 +191,7 @@ internal class DownloadBatchStartup(
             true
         }
         if (!deletionSettled) {
+            if (DownloadQualityQuestions.ask(selection.appContext, selection.requestedSongs, isBatch = true, selection.quality, selection.onStarted)) return null
             val networkType = selection.appContext.currentDownloadNetworkTypeOrNull()
             if (capturedAdmissionTicket != null &&
                 admission.isDownloadAdmissionTicketCurrentForStableKeys(
@@ -197,7 +204,8 @@ internal class DownloadBatchStartup(
                     isBatch = true,
                     skipTrafficRiskPrompt = selection.skipTrafficRiskPrompt,
                     networkType = networkType,
-                    onStarted = selection.onStarted
+                    onStarted = selection.onStarted,
+                    quality = selection.quality.chosen
                 )
             ) {
                 return null
@@ -209,7 +217,8 @@ internal class DownloadBatchStartup(
                 admissionTicket = capturedAdmissionTicket,
                 batchPresentationId = selection.batchPresentationId,
                 requiresWifiNetworkOverride = !selection.userInitiated ||
-                    networkType == null || networkType == TrafficNetworkType.WIFI
+                    networkType == null || networkType == TrafficNetworkType.WIFI,
+                chosenAudioQuality = selection.quality.chosen
             )
             if (!deferred) {
                 if (selection.batchPresentationId != 0L) {
@@ -258,6 +267,9 @@ internal class DownloadBatchStartup(
             return
         }
         val preflight = preflightBatchDownloadStartup(selection)
+        // 只为还没下好的歌问。问过就先放下，回答以后带着选好的音质重新开始
+        val missingSongs = selection.requestedSongs.filterNot { it.stableKey() in preflight.initiallyCompletedSongKeys }
+        if (DownloadQualityQuestions.ask(selection.appContext, missingSongs, isBatch = true, selection.quality, selection.onStarted)) return
         val batchCreated = admission.admitDownloadMutationForStableKeys(
             context = selection.appContext,
             admissionTicket = admissionTicket,
@@ -347,7 +359,8 @@ internal class DownloadBatchStartup(
             isBatch = true,
             skipTrafficRiskPrompt = selection.skipTrafficRiskPrompt,
             networkType = networkType,
-            onStarted = selection.onStarted
+            onStarted = selection.onStarted,
+            quality = selection.quality.chosen
         )
         if (preflight.trafficRiskConfirmationRequested) {
             return
@@ -370,7 +383,8 @@ internal class DownloadBatchStartup(
             initiallyCompletedSongKeys = preflight.initiallyCompletedSongKeys,
             excludedOperationIds = selection.requestedSongKeys.flatMap { key ->
                 downloadCancellation.operationIdsOrEmpty(key)
-            }.toSet()
+            }.toSet(),
+            chosenAudioQuality = selection.quality.chosen
         )
         val prepared = preflight.preparedSnapshot ?: return
         preflight.durableBatchIdentity = prepared.identity
@@ -765,6 +779,7 @@ internal class DownloadBatchStartup(
             userInitiated = selection.userInitiated,
             batchIdentity = preflight.durableBatchIdentity,
             requiresWifiNetworkOverride = preflight.requiresWifiNetwork,
+            chosenAudioQuality = selection.quality.chosen,
             // 首页 operation 已和持久批次绑定，立即唤醒共享泵
             // 后续页按原队列顺序提升，不再阻塞第一首开始传输
             onPageReady = { _, page ->

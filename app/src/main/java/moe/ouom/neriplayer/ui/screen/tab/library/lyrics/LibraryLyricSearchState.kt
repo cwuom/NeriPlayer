@@ -27,6 +27,8 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.history.toSongItem
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrary
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrarySong
+import moe.ouom.neriplayer.data.local.lyrics.LyricPlace
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
@@ -57,13 +59,24 @@ internal fun rememberLibraryLyricSearch(
     typedHere: Boolean,
     otherMatches: Boolean?
 ): LibraryLyricSearch {
-    val search = remember { LibraryLyricSearch() }
     val words = if (LocalPlayLyricHits.current == null) "" else query.trim()
     val online = !offlineMode && !rememberLocalOnlySetting()
     val context = LocalContext.current
-    val latestOtherMatches = rememberUpdatedState(otherMatches)
     val songs = remember(playlists, words.isEmpty()) { LyricLibrarySource(context.applicationContext, playlists) }
     val sources = remember(songs, online, typedHere) { songs.searchSources(online, typedHere) }
+    return rememberLyricSearch(words, sources, online, otherMatches)
+}
+
+/** 搜 [words] 对上的歌词，为空时不搜。[otherMatches] 是同时按名字搜的结果有没有，还没搜完时为空 */
+@Composable
+internal fun rememberLyricSearch(
+    words: String,
+    sources: LyricSearchSources,
+    online: Boolean,
+    otherMatches: Boolean?
+): LibraryLyricSearch {
+    val search = remember { LibraryLyricSearch() }
+    val latestOtherMatches = rememberUpdatedState(otherMatches)
     SideEffect { search.online = online }
     // 切走的页面还留在组合里，看不见时不能继续搜，更不能过一会儿自己联网
     val onScreen = LocalPageOnScreen.current
@@ -145,6 +158,8 @@ private class LyricLibrarySource(private val context: Context, private val playl
 /**
  * 先给出的歌单写在结果里，所以用户自己建的歌单排在最前，播放历史排在最后
  *
+ * 能从结果里打开的歌单要写明来源和编号。“本地音乐”的页面只列出下载过的歌，所以下载的歌指向它，它自己存的歌只写名字
+ *
  * [visible] 去掉用户设置了不看的歌；[playlists] 是页面上显示的那些，已经去掉过
  */
 internal fun lyricLibrarySongs(
@@ -157,11 +172,15 @@ internal fun lyricLibrarySongs(
 ): Sequence<LyricLibrarySong> = sequence {
     playlists.forEach { playlist ->
         val name = SystemLocalPlaylists.displayName(playlist.id, playlist.name, context) ?: playlist.name
-        yieldAll(playlist.songs.toList().map { LyricLibrarySong(it, name) })
+        val place = if (LocalFilesPlaylist.isSystemPlaylist(playlist, context)) LyricPlace(name) else LyricPlace(name, LyricPlace.LOCAL, playlist.id)
+        yieldAll(playlist.songs.toList().map { LyricLibrarySong(it, place) })
     }
     favorites.filterNot { it.isDeleted }.forEach { favorite ->
-        yieldAll(visible(favorite.songs).map { LyricLibrarySong(it, favorite.name) })
+        val place = if (favorite.hasLyricPlacePage) LyricPlace(favorite.name, favorite.source, favorite.id) else LyricPlace(favorite.name)
+        yieldAll(visible(favorite.songs).map { LyricLibrarySong(it, place) })
     }
-    yieldAll(visible(downloads).map { LyricLibrarySong(it, context.getString(CoreCommonR.string.downloaded_songs)) })
-    yieldAll(visible(history.map { it.toSongItem() }).map { LyricLibrarySong(it, context.getString(CoreCommonR.string.library_recent_played)) })
+    val downloaded = LyricPlace(context.getString(CoreCommonR.string.downloaded_songs), LyricPlace.LOCAL, LocalFilesPlaylist.SYSTEM_ID)
+    yieldAll(visible(downloads).map { LyricLibrarySong(it, downloaded) })
+    val recent = LyricPlace(context.getString(CoreCommonR.string.library_recent_played))
+    yieldAll(visible(history.map { it.toSongItem() }).map { LyricLibrarySong(it, recent) })
 }

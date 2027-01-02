@@ -232,6 +232,8 @@ struct LyricRow: Identifiable {
         var text: String
         var start: Double
         var end: Double
+        /// 拖长音时才有
+        var held: HeldWord?
     }
 
     let id: Int
@@ -251,7 +253,8 @@ struct LyricRow: Identifiable {
             if lyrics.isSynced, start - previousEnd >= 5_000 {
                 rows.append(LyricRow(id: rows.count, text: "", translation: nil, romanized: nil, words: [], startMs: previousEnd, endMs: start, isInterlude: true))
             }
-            let words = line.words.map { Word(text: $0.text, start: Double($0.startMs), end: Double($0.endMs)) }
+            var words = line.words.map { Word(text: $0.text, start: Double($0.startMs), end: Double($0.endMs)) }
+            for (index, held) in HeldWord.find(in: words).enumerated() { words[index].held = held }
             rows.append(LyricRow(id: rows.count, text: line.text, translation: line.translation, romanized: line.romanized, words: words, startMs: start, endMs: line.endMs))
             // 没有逐字时间时，结束时间往往就是下一句开头，不能拿来判断间奏
             previousEnd = max(previousEnd, words.last.map { Int64($0.end) } ?? line.endMs)

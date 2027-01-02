@@ -9,6 +9,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -152,13 +153,18 @@ internal fun Modifier.nowPlayingBackdropRecede(flight: SharedCoverFlightState): 
         clip = true
     }
 
-/** Window and player side effects that follow the Now Playing overlay visibility. */
+/**
+ * Window and player side effects that follow the Now Playing overlay visibility.
+ *
+ * [overlayMounted] is given by hosts whose player page appears and leaves with an animation.
+ */
 @Composable
 internal fun NowPlayingPresentationEffects(
     nowPlayingShown: () -> Boolean,
     lifecycleResumed: Boolean,
     audioReactiveEnabled: Boolean,
-    keepScreenOn: Boolean
+    keepScreenOn: Boolean,
+    overlayMounted: () -> Boolean = nowPlayingShown
 ) {
     val showNowPlaying = nowPlayingShown()
     DisposableEffect(showNowPlaying, audioReactiveEnabled, lifecycleResumed) {
@@ -171,7 +177,22 @@ internal fun NowPlayingPresentationEffects(
         onDispose { PlayerManager.updateInteractiveNowPlayingVisible(false) }
     }
 
-    NowPlayingKeepScreenOnEffect(showNowPlaying, lifecycleResumed, keepScreenOn)
+    val onScreen = rememberPlayerOnScreen(showNowPlaying, overlayMounted())
+    NowPlayingKeepScreenOnEffect(onScreen, lifecycleResumed, keepScreenOn)
+}
+
+private class OpenedPlayer(var value: Boolean = false)
+
+/**
+ * 打开后从挂载到卸载都算在屏幕上，只拖出来预览、还没松手打开的不算
+ * 系统栏图标也在挂载和卸载时切换，常亮跟它同一帧改，系统就只用重新布置一次窗口
+ */
+@Composable
+private fun rememberPlayerOnScreen(shown: Boolean, mounted: Boolean): Boolean {
+    val opened = remember { OpenedPlayer() }
+    val onScreen = mounted && (shown || opened.value)
+    SideEffect { opened.value = onScreen }
+    return onScreen
 }
 
 @Composable

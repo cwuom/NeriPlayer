@@ -119,10 +119,13 @@ internal class SyncLocalRestoreMapping(
 
     private fun preservedLocalSongs(playlist: LocalPlaylist?, isFavorites: Boolean): List<SongItem> =
         playlist?.songs.orEmpty().filter {
-            LocalSongSupport.isLocalSong(it, localizedContext) &&
+            staysOnDevice(it) &&
                 !(isFavorites && FavoritesPlaylist.toSyncableSongOrNull(it, localizedContext) != null) &&
                 !(it.validExplicitLocalSourceReference() != null && it.remoteSourceIdentityOrNull() != null)
         }
+
+    private fun staysOnDevice(song: SongItem): Boolean =
+        LocalSongSupport.isLocalSong(song, localizedContext) || LocalSongSupport.isComputerFile(song)
 
     fun history(data: SyncData, current: List<PlayedEntry>): List<PlayedEntry> {
         val candidates = mutableListOf<SyncSong>()
@@ -166,7 +169,7 @@ internal class SyncLocalRestoreMapping(
 
     private fun isLocalOnlyHistory(entry: PlayedEntry): Boolean =
         !entry.localFilePath.isNullOrBlank() ||
-            LocalSongSupport.isLocalSong(entry.album, entry.mediaUri, entry.albumId, localizedContext)
+            staysOnDevice(entry.toSongItem())
 
     private fun mergeLocalOnlySongs(
         syncedSongs: List<moe.ouom.neriplayer.data.model.SongItem>,

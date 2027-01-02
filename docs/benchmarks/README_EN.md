@@ -193,8 +193,19 @@ The rules of 1.1.0 recognize more shortcuts. The history of [NeriPlayer-Desktop]
 | Static check (1.1.0) | This repository, 668 changes | NeriPlayer-Desktop, 517 changes |
 |---|---:|---:|
 | Changes that need a decision, before anybody read the findings | 69 (10.3%) | 160 (31%) |
-| Reviewed findings that are wrong ↓ | 7 / 248 (3%; the rules were corrected with these, so do not trust it) | 16 / 52 (**31%**, 95% interval 20%–44%, drawn at random) |
-| Changes that need a decision after the rules were repaired with the labels | 69 (10.3%) | 112 (22%, repaired with these very answers) |
+| Reviewed findings that are wrong ↓ | not counted, because the rules were corrected with this history | 16 / 52 (**31%**, 95% interval 20%–44%, drawn at random) |
+| Changes that need a decision after the rules were repaired with the labels | 69 (10.3%) | 112 (22%) |
+
+The rules of 2027-01-01 with the settings of each repository, on its newest 300 changes:
+
+| Changes that need a decision ↓ | 1.1.0 | New rules with own settings |
+|---|---:|---:|
+| NeriPlayer | 29 | 28 |
+| NeriPlayer-Desktop | 96 | 59 |
+
+Later that day, new lines that delete or overwrite something began to turn the check red (`data-at-risk`). On the 300 changes that were newest by then, those that need a decision rose from 26 to 37 in NeriPlayer and from 59 to 61 in NeriPlayer-Desktop. The 26 differs from the 28 in the table because these 300 changes are a few commits newer.
+
+The check for unreadable old data stopped none of 1,302 changes by mistake.
 
 Made-up changes, written by models that had never seen the rules; nobody opened these two sets before the rules were finished:
 

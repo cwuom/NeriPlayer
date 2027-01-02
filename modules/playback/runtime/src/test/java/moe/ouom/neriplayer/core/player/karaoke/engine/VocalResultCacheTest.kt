@@ -214,6 +214,11 @@ class VocalResultCacheTest {
         val onGpu = model.copy(accelerated = accelerated(checkNotNull(KaraokeGpuCatalog.runtimeFor(phone("SM8450"), sdk = 31))))
         val onDimensity = model.copy(accelerated = accelerated(checkNotNull(KaraokeDimensityCatalog.runtimeFor(phone("MT6991"), sdk = 31))))
         assertEquals(4, (listOf(onNpu, onGpu, onDimensity).map { vocalResultKey(it, format, work(8), pcm) } + key).toSet().size)
+        // 换了新一代的运行库，以前保存的结果接着用
+        for (spec in listOf(onNpu, onGpu, onDimensity)) {
+            val before = spec.copy(accelerated = accelerated(checkNotNull(spec.accelerated?.runtime?.previous)))
+            assertEquals(vocalResultKey(before, format, work(8), pcm), vocalResultKey(spec, format, work(8), pcm))
+        }
         assertNotEquals(key, vocalResultKey(model.copy(layout = model.layout.copy(fftSize = 8_192)), format, work(8), pcm))
         val faster = checkNotNull(KaraokePcmFormat.of(48_000, 2, C.ENCODING_PCM_16BIT))
         assertNotEquals(key, vocalResultKey(model, faster, work(8), pcm))

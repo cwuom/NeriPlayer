@@ -531,34 +531,35 @@ bool resolveExplicitFeedbackProfile(
     return true;
 }
 
+std::string describeFeedbackEndpoint(const char* kind, uint8_t endpointAddress) {
+    char buffer[24];
+    snprintf(buffer, sizeof(buffer), "%s:0x%02X", kind, endpointAddress);
+    return buffer;
+}
+
 std::string describeFeedback(
     const libusb_interface_descriptor& alt,
     const libusb_endpoint_descriptor& outputEndpoint
 ) {
     if (outputEndpoint.bSynchAddress != 0) {
-        char buffer[24];
-        snprintf(
-            buffer,
-            sizeof(buffer),
-            "explicit:0x%02X",
-            outputEndpoint.bSynchAddress
-        );
-        return buffer;
+        return describeFeedbackEndpoint("explicit", outputEndpoint.bSynchAddress);
     }
     const int outputUsage = usbIsoUsageType(outputEndpoint.bmAttributes);
     if (outputUsage == kLibusbIsoUsageImplicit) {
         return "implicit";
     }
+    std::string unidentified;
     for (int index = 0; index < alt.bNumEndpoints; ++index) {
         const libusb_endpoint_descriptor& endpoint = alt.endpoint[index];
-        const int usage = usbIsoUsageType(endpoint.bmAttributes);
-        if (isIsoInEndpoint(endpoint) && usage == kLibusbIsoUsageFeedback) {
-            char buffer[24];
-            snprintf(buffer, sizeof(buffer), "explicit:0x%02X", endpoint.bEndpointAddress);
-            return buffer;
+        if (!isIsoInEndpoint(endpoint)) {
+            continue;
         }
+        if (usbIsoUsageType(endpoint.bmAttributes) == kLibusbIsoUsageFeedback) {
+            return describeFeedbackEndpoint("explicit", endpoint.bEndpointAddress);
+        }
+        unidentified = describeFeedbackEndpoint("unidentified", endpoint.bEndpointAddress);
     }
-    return "none";
+    return unidentified.empty() ? "none" : unidentified;
 }
 
 struct Uac2ClockPath {

@@ -79,7 +79,7 @@ internal data class KaraokeAcceleratorSpec(
     val needsSetup: Boolean get() = networks != null && !hasCompiledNetwork(networks)
 
     /** 编译要多占的内存 */
-    val setupMemoryMb: Int get() = runtime.setup?.takeIf { needsSetup }?.memoryMb ?: 0
+    val setupMemoryMb: Int get() = runtime.setup?.takeIf { needsSetup }?.memoryMb(file.length()) ?: 0
 }
 
 /** 已安装并可以载入的模型 */

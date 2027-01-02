@@ -122,7 +122,8 @@ internal class AudioDownloadSongExecution(
                     DownloadAudioQualitySelection.normalized(
                         neteaseQuality = quality.neteaseQuality,
                         youtubeQuality = quality.youtubeQuality,
-                        biliQuality = quality.biliQuality
+                        biliQuality = quality.biliQuality,
+                        modQualities = quality.modQualities
                     )
                 }
                 ?: resolveDownloadAudioQualitySelection(context)

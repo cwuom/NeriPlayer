@@ -10,4 +10,7 @@
     <string name="library_lyric_same_title">Mismo título; puede ser otra versión</string>
     <string name="library_lyric_unchecked">Encontrada en línea, letra sin comprobar</string>
     <string name="library_lyric_empty_hint">Prueba con una lista, un artista, una canción o un verso de la letra</string>
+    <string name="library_lyric_show_in_playlist">Ver en la lista</string>
+    <string name="library_lyric_elsewhere_playlist">Este verso es de «%1$s», de %2$s, que no está en esta lista</string>
+    <string name="library_lyric_no_more_playlist">No se encontraron más canciones de esta lista en línea</string>
 </resources>

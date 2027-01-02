@@ -49,6 +49,13 @@ class NeteaseApiErrorsTest {
     }
 
     @Test
+    fun `a playlist that is gone does not stop the others`() {
+        assertFalse(IOException("HTTP 404").isNeteaseRefusal())
+        assertTrue(IOException("HTTP 403").isNeteaseRefusal())
+        assertFalse(IOException("timeout").isNeteaseRefusal())
+    }
+
+    @Test
     fun `success and responses without a code are not failures`() {
         assertNull(neteaseApiFailureOrNull(JSONObject("""{"code":200,"result":{}}""")))
         assertNull(neteaseApiFailureOrNull(JSONObject("""{"result":{"songs":[]}}""")))

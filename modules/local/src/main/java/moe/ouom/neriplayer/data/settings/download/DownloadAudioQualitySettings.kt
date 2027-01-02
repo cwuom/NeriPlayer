@@ -119,6 +119,11 @@ suspend fun resolveDownloadAudioQualitySelection(
     }
 }
 
+/** 用户要不要在下载前挑一次音质 */
+suspend fun asksDownloadAudioQuality(context: Context): Boolean = runCatchingNonCancellation {
+    context.applicationContext.dataStore.data.first().valueOf(AutoSettingsSchema.download.downloadAskAudioQuality)
+}.logFailure("DownloadQuality") { "Failed to read the ask-before-download setting, not asking" }.getOrDefault(false)
+
 fun readDownloadFollowPlaybackAudioQualityStartupValue(context: Context): Boolean {
     return readBootstrapSettingsSnapshotSync(context)
         .downloadFollowPlaybackAudioQuality
@@ -149,11 +154,13 @@ fun updateDownloadFollowPlaybackAudioQualityStartupValue(
 fun DownloadAudioQualitySelection.Companion.normalized(
     neteaseQuality: String?,
     youtubeQuality: String?,
-    biliQuality: String?
+    biliQuality: String?,
+    modQualities: Map<String, String> = emptyMap()
 ): DownloadAudioQualitySelection {
     return DownloadAudioQualitySelection(
         neteaseQuality = normalizeDownloadNeteaseAudioQuality(neteaseQuality),
         youtubeQuality = normalizeDownloadYouTubeAudioQuality(youtubeQuality),
-        biliQuality = normalizeDownloadBiliAudioQuality(biliQuality)
+        biliQuality = normalizeDownloadBiliAudioQuality(biliQuality),
+        modQualities = modQualities
     )
 }

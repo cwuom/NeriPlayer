@@ -351,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">Tags, Songtexte und Cover mit Downloads speichern</string>
     <string name="settings_standardized_lyric_embedding">Standardisierte Songtext-Einbettung</string>
     <string name="settings_standardized_lyric_embedding_desc">Einfache LRC-Texte einbetten, die andere Player lesen</string>
+    <string name="settings_download_ask_audio_quality">Vor dem Laden nach Qualität fragen</string>
+    <string name="settings_download_ask_audio_quality_desc">Automatische Downloads behalten ihre Qualität</string>
+    <string name="download_quality_title">Downloadqualität wählen</string>
+    <string name="download_quality_confirm">Herunterladen</string>
     <string name="settings_download_follow_playback_audio_quality">Wiedergabequalität übernehmen</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Ausschalten, um Qualität je Plattform zu wählen</string>
     <string name="settings_download_netease_audio_quality">NetEase-Downloadqualität</string>

@@ -348,6 +348,27 @@ class ConnectedTestsRecoveryTest(ConnectedTestsFixture):
                 self.assertNotEqual(self.run_fixture(), 0)
                 self.assertEqual(self.app_runs, 1)
 
+    def test_a_lane_without_app_arguments_runs_the_libraries_only(self):
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
+        self.env["INSTRUMENTATION_APP_ARGUMENTS"] = ""
+        self.assertEqual(self.run_fixture(), 0)
+        self.assertEqual((self.module_runs, self.app_runs), (1, 0))
+        self.module_result = 7
+        self.assertEqual(self.run_fixture(), 7)
+        self.assertEqual((self.module_runs, self.app_runs), (2, 0))
+
+    def test_libraries_that_skipped_everything_are_no_success(self):
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
+        self.env["INSTRUMENTATION_APP_ARGUMENTS"] = ""
+        self.case = lambda *_, **__: ("LibraryTest", "case", ("skipped", {}, "no screen"))
+        self.assertEqual(self.run_fixture(), 1)
+        self.assertIn("Every test was skipped in modules/database", self.stdout.getvalue())
+
+    def test_a_lane_that_selects_nothing_is_an_error(self):
+        self.env["INSTRUMENTATION_APP_ARGUMENTS"] = ""
+        self.assertEqual(self.run_fixture(), 1)
+        self.assertEqual(self.commands, [])
+
     def test_failed_module_does_not_run_app_or_attempt_recovery(self):
         self.env["INSTRUMENTATION_MODULE_TASKS"] = ":database:connectedDebugAndroidTest"
         self.module_result = 7

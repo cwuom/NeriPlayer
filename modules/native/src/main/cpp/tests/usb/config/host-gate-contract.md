@@ -49,7 +49,8 @@ host 回归矩阵检查各 USB Audio Class 同步模式下的传输建立准入�
 | --- | --- | --- |
 | UAC1 | Adaptive、Synchronous | 接受 |
 | UAC1 | 显式反馈 Asynchronous | 接受，须有显式反馈 profile |
-| UAC1 | 隐式反馈或无反馈 Asynchronous | 拒绝（失败关闭） |
+| UAC1 | 没有反馈端点的 Asynchronous | 接受，按标称速率发送 |
+| UAC1 | 隐式反馈或带有用途不明的等时 IN 端点的 Asynchronous | 拒绝（失败关闭） |
 | UAC2 | Adaptive、Synchronous | 接受 |
 | UAC2 | 声明显式反馈或无反馈的 Asynchronous | 接受，传输建立前须有显式反馈 profile |
 | UAC2 | 隐式反馈 Asynchronous | 拒绝（失败关闭） |
@@ -101,7 +102,8 @@ The host regression matrix checks transport-setup admission across USB Audio Cla
 | --- | --- | --- |
 | UAC1 | Adaptive, Synchronous | Accepted |
 | UAC1 | Explicit-feedback Asynchronous | Accepted, needs an explicit-feedback profile |
-| UAC1 | Implicit-feedback or No-feedback Asynchronous | Rejected (fail-closed) |
+| UAC1 | Asynchronous without any feedback endpoint | Accepted, paced at the nominal rate |
+| UAC1 | Asynchronous with implicit feedback or an unidentified isochronous IN endpoint | Rejected (fail-closed) |
 | UAC2 | Adaptive, Synchronous | Accepted |
 | UAC2 | Asynchronous with explicit or no feedback declared | Accepted, needs an explicit-feedback profile before transport setup |
 | UAC2 | Implicit-feedback Asynchronous | Rejected (fail-closed) |

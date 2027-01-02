@@ -351,6 +351,10 @@
     <string name="settings_download_metadata_post_processing_desc">Guarda etiquetas, letras y portadas con las descargas</string>
     <string name="settings_standardized_lyric_embedding">Letra incrustada estándar</string>
     <string name="settings_standardized_lyric_embedding_desc">Incrusta LRC simple que otros reproductores leen</string>
+    <string name="settings_download_ask_audio_quality">Preguntar la calidad antes de descargar</string>
+    <string name="settings_download_ask_audio_quality_desc">Las descargas automáticas mantienen su calidad</string>
+    <string name="download_quality_title">Elegir calidad de descarga</string>
+    <string name="download_quality_confirm">Descargar</string>
     <string name="settings_download_follow_playback_audio_quality">Usar la calidad de reproducción</string>
     <string name="settings_download_follow_playback_audio_quality_desc">Desactívalo para elegir calidad por plataforma</string>
     <string name="settings_download_netease_audio_quality">Calidad de descarga de NetEase</string>

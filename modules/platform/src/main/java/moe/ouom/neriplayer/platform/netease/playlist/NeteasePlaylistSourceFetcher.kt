@@ -240,7 +240,8 @@ class NeteasePlaylistSourceFetcher internal constructor(
 
     private fun MutableMap<Long, SongItem>.mergeTrackDetails(tracks: List<SongItem>) {
         for (track in tracks) {
-            this[track.id] = track.withCachedNeteaseSubtitle(this[track.id]?.subtitle)
+            val known = this[track.id]
+            this[track.id] = if (known == null) track else track.filledFrom(known)
         }
     }
 
@@ -403,7 +404,7 @@ private fun JSONObject.addsUp(playlistId: Long): Boolean {
     val listed = (optJSONArray("trackIds") ?: return false).entryIds()
     val shown = optJSONArray("tracks").entryIds()
     return optLong("id") == playlistId && optInt("trackCount", -1) == listed.size &&
-        listed.namesEachOnce() && shown.namesEachOnce() && listed.containsAll(shown)
+        listed.namesEachOnce() && shown.namesEachOnce() && listed.toHashSet().containsAll(shown)
 }
 
 private fun List<Long>.namesEachOnce(): Boolean = none { it <= 0L } && distinct().size == size
@@ -451,6 +452,32 @@ private fun httpsUrlOrNull(raw: String): String? = raw
     .trim()
     .replaceFirst("http://", "https://")
     .takeIf { it.isNotEmpty() }
+
+/** 有的回答只给一部分，没给的沿用已经存下的，给了的以新的为准 */
+private fun SongItem.filledFrom(known: SongItem): SongItem {
+    val artistsFrom = if (artist.isBlank()) known else this
+    return withCachedNeteaseSubtitle(known.subtitle).copy(
+        artist = artistsFrom.artist,
+        neteaseArtists = artistsFrom.neteaseArtists,
+        durationMs = if (durationMs > 0L) durationMs else known.durationMs
+    ).withAlbumFrom(known)
+}
+
+/** 换了专辑时旧封面不再适用，只有没说换才补 */
+private fun SongItem.withAlbumFrom(known: SongItem): SongItem {
+    if (namesOtherAlbumThan(known)) return this
+    val cover = coverUrl ?: known.coverUrl
+    return copy(
+        album = if (hasAlbumName()) album else known.album,
+        albumId = known.albumId,
+        coverUrl = cover,
+        originalCoverUrl = cover
+    )
+}
+
+private fun SongItem.hasAlbumName(): Boolean = album != SongSourceTags.NETEASE
+
+private fun SongItem.namesOtherAlbumThan(known: SongItem): Boolean = albumId != known.albumId && (albumId != 0L || hasAlbumName())
 
 private fun resolveNeteaseAlbumObject(track: JSONObject): JSONObject =
     track.optJSONObject("al") ?: track.optJSONObject("album") ?: JSONObject()

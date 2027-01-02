@@ -135,6 +135,8 @@ data class PlatformPlaylistCacheTrackArtistEntity(
 data class PlatformPlaylistCacheFoundTrack(
     @Embedded
     val track: PlatformPlaylistCacheTrackEntity,
+    @ColumnInfo(name = "playlist_id")
+    val playlistId: Long?,
     @ColumnInfo(name = "playlist_title")
     val playlistTitle: String?
 )

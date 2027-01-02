@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadTask
+import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 
 data class TrafficRiskDownloadRequest(
@@ -11,7 +12,9 @@ data class TrafficRiskDownloadRequest(
     val networkType: TrafficNetworkType,
     val isBatch: Boolean,
     /** 用户确认、批次真的建好以后调用 */
-    val onStarted: () -> Unit = {}
+    val onStarted: () -> Unit = {},
+    /** 下载前已经选好的音质，确认以后接着用它；null 就按设置来 */
+    val quality: DownloadAudioQualitySelection? = null
 ) {
     val songCount: Int
         get() = songs.size

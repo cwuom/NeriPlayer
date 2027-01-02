@@ -139,7 +139,7 @@ class NeteasePlaylistCachedFailureTest {
             errorThreads += Thread.currentThread()
             "api code 405"
         }
-        val ids = (3001L downTo 1L).toList() + 7L
+        val ids = (3001L downTo 1L) - 7L + 7L
         val trackIds = ids.joinToString(",") { """{"id":$it}""" }
         `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
             """{"code":200,"playlist":{"id":41,"name":"Mix","tracks":[{"id":7,"name":"Existing"}],"trackIds":[$trackIds]}}"""
@@ -216,7 +216,7 @@ class NeteasePlaylistCachedFailureTest {
     }
 
     @Test
-    fun `successful partial refresh keeps listed legacy tracks without overwriting the offline cache`() = runBlocking {
+    fun `a partial refresh fills the gaps from the offline copy and saves the result`() = runBlocking {
         val old = cached().tracks.single()
         `when`(cacheRepo.read(41L, null)).thenReturn(cached().copy(
             tracks = listOf(old, old.copy(id = 8L), old.copy(id = 10L))
@@ -238,12 +238,68 @@ class NeteasePlaylistCachedFailureTest {
         val tracks = vm.uiState.value.tracks
         assertEquals(listOf("First", "Cached song", "New"), tracks.map { it.name })
         assertEquals("译名", tracks.last().subtitle)
-        assertEquals(0, writes().size)
+        assertEquals(tracks.map { it.name }, writes().single().getArgument<CachedNeteasePlaylistDetail>(0).tracks.map { it.name })
 
         vm.retry()
         withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
-        val saved = writes().single().getArgument<CachedNeteasePlaylistDetail>(0)
+        val saved = writes().last().getArgument<CachedNeteasePlaylistDetail>(0)
         assertEquals(listOf("First", "Recovered", "New"), saved.tracks.map { it.name })
+    }
+
+    @Test
+    fun `a playlist with songs the server no longer describes can be opened offline`() = runBlocking {
+        `when`(cacheRepo.read(41L, null)).thenReturn(null)
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"trackCount":2,"tracks":[{"id":9,"name":"First"}],"trackIds":[{"id":9},{"id":7}]}}"""
+        )
+        `when`(client.getSongDetailCancellable(listOf(7L))).thenReturn("""{"code":200,"songs":[]}""")
+        assertEquals(listOf("First"), savedAfterOpening())
+    }
+
+    @Test
+    fun `a cut off list of ids never replaces a fuller offline copy`() = runBlocking {
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"trackCount":3,"tracks":[{"id":9,"name":"First"}],"trackIds":[{"id":9}]}}"""
+        )
+        assertNull(savedAfterOpening())
+    }
+
+    @Test
+    fun `a cut off list of ids does not replace what a sync saved while it was loading`() = runBlocking {
+        val song = cached().tracks.single()
+        `when`(cacheRepo.read(41L, null)).thenReturn(cached(), cached().copy(tracks = listOf(song, song.copy(id = 8L))))
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"trackCount":2,"tracks":[{"id":7,"name":"Song"}],"trackIds":[{"id":7}]}}"""
+        )
+        assertNull(savedAfterOpening())
+    }
+
+    @Test
+    fun `a song the server lists twice is saved and shown once`() = runBlocking {
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"trackCount":2,"tracks":[{"id":7,"name":"Twice"}],"trackIds":[{"id":7},{"id":7}]}}"""
+        )
+        assertEquals(listOf("Twice"), savedAfterOpening())
+    }
+
+    @Test
+    fun `an offline copy that holds a song twice opens with one row for it`() = runBlocking {
+        val song = cached().tracks.single()
+        `when`(cacheRepo.read(41L, null)).thenReturn(cached().copy(tracks = listOf(song, song, song.copy(id = 8L))))
+        val vm = viewModel()
+        vm.startPlaylist(playlist(), offlineMode = true)
+        val shown = withTimeout(5_000L) { vm.uiState.first { !it.loading } }
+        assertEquals(listOf(7L, 8L), shown.tracks.map { it.id })
+    }
+
+    private suspend fun savedAfterOpening(): List<String>? {
+        val vm = viewModel()
+        val scope = checkNotNull(vm.viewModelScope.coroutineContext[Job])
+        val observers = scope.children.toSet()
+        vm.startPlaylist(playlist())
+        withTimeout(5_000L) { scope.children.filterNot { it in observers }.toList().joinAll() }
+        return mockingDetails(cacheRepo).invocations.singleOrNull { it.method.name == "saveIfNewer" }
+            ?.getArgument<CachedNeteasePlaylistDetail>(0)?.tracks?.map { it.name }
     }
 
     @Test

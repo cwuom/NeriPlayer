@@ -34,6 +34,8 @@ void verifiesFeedbackDescriptionClassification() {
         UsbStreamingFeedbackMode::Implicit);
     assert(neri::usb::usbStreamingFeedbackModeForDescription("explicit:0x86") ==
         UsbStreamingFeedbackMode::Explicit);
+    assert(neri::usb::usbStreamingFeedbackModeForDescription("unidentified:0x86") ==
+        UsbStreamingFeedbackMode::Unidentified);
     assert(neri::usb::usbStreamingFeedbackModeForDescription("unsupported") ==
         UsbStreamingFeedbackMode::None);
 }
@@ -44,7 +46,7 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
     constexpr uint8_t kSynchronousData = 0x0D;
     constexpr uint8_t kImplicitAsynchronousData = 0x25;
 
-    constexpr std::array<SyncPolicyCase, 10> cases {
+    constexpr std::array<SyncPolicyCase, 11> cases {
         SyncPolicyCase {
             1,
             kAdaptiveData,
@@ -65,6 +67,14 @@ void verifiesUac1AndUac2SynchronizationMatrix() {
             1,
             kAsynchronousData,
             UsbStreamingFeedbackMode::None,
+            true,
+            false,
+            UsbStreamingSyncPolicyReason::Accepted
+        },
+        SyncPolicyCase {
+            1,
+            kAsynchronousData,
+            UsbStreamingFeedbackMode::Unidentified,
             false,
             false,
             UsbStreamingSyncPolicyReason::Uac1AsyncFeedbackSchedulerUnavailable

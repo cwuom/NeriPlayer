@@ -1497,6 +1497,15 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Download
         )
 
+        @AutoSetting(order = 5)
+        val downloadAskAudioQuality = autoSwitchSetting(
+            key = "download_ask_audio_quality",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_download_ask_audio_quality,
+            descriptionRes = CoreCommonR.string.settings_download_ask_audio_quality_desc,
+            icon = AutoSettingIcon.Tune
+        )
+
         @AutoSetting(order = 10, access = SettingAccessMode.Wrapped)
         val downloadFollowPlaybackAudioQuality = autoSwitchSetting(
             key = "download_follow_playback_audio_quality",

@@ -12,10 +12,8 @@ import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
-import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
-import moe.ouom.neriplayer.data.settings.download.normalized
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import org.json.JSONObject
 
@@ -168,14 +166,7 @@ internal class DownloadExecutionRoomReadStore(
                         } else {
                             false
                         },
-                        downloadAudioQuality = root.optJSONObject("downloadAudioQuality")
-                            ?.let { quality ->
-                                DownloadAudioQualitySelection.normalized(
-                                    neteaseQuality = quality.optString("neteaseQuality"),
-                                    youtubeQuality = quality.optString("youtubeQuality"),
-                                    biliQuality = quality.optString("biliQuality")
-                                )
-                            }
+                        downloadAudioQuality = journalDownloadAudioQuality(root)
                     )
                 }
             }

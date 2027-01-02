@@ -52,6 +52,28 @@ internal fun FavoritePlaylist.toBiliPlaylist(): BiliPlaylist {
     )
 }
 
+internal fun FavoritePlaylist.toNeteasePlaylist() =
+    PlaylistSummary(id = id, name = name, picUrl = coverUrl.orEmpty(), playCount = 0, trackCount = trackCount)
+
+internal fun FavoritePlaylist.toNeteaseAlbum() =
+    AlbumSummary(id = id, name = name, picUrl = coverUrl.orEmpty(), size = trackCount)
+
+/** 旧收藏可能只存了两个编号里的一个，都没有时打不开 */
+internal fun FavoritePlaylist.toYouTubeMusicPlaylist(): YouTubeMusicPlaylist? {
+    val savedPlaylistId = playlistId?.takeIf { it.isNotBlank() }
+    val resolvedBrowseId = browseId?.takeIf { it.isNotBlank() } ?: savedPlaylistId?.let { "VL$it" } ?: return null
+    val resolvedPlaylistId = savedPlaylistId ?: resolvedBrowseId.removePrefix("VL")
+    if (resolvedPlaylistId.isBlank()) return null
+    return YouTubeMusicPlaylist(
+        browseId = resolvedBrowseId,
+        playlistId = resolvedPlaylistId,
+        title = name,
+        subtitle = subtitle.orEmpty(),
+        coverUrl = coverUrl.orEmpty(),
+        trackCount = trackCount
+    )
+}
+
 private data class BiliFavoriteReference(
     val kind: BiliPlaylistKind,
     val fid: Long,
