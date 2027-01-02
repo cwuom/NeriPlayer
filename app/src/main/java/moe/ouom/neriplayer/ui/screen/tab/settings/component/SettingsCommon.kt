@@ -56,6 +56,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -179,7 +181,9 @@ internal fun UiScaleListItem(currentScale: Float, onClick: () -> Unit) {
 @Composable
 internal fun ThemeModeActionButton(
     isDarkTheme: Boolean,
-    onToggleRequest: (Offset, Float) -> Unit
+    onToggleRequest: (Offset, Float) -> Unit,
+    modifier: Modifier = Modifier.size(36.dp),
+    iconSize: Dp = 20.dp
 ) {
     var centerInWindow by remember { mutableStateOf<Offset?>(null) }
     var revealStartRadiusPx by remember { mutableFloatStateOf(18f) }
@@ -206,7 +210,7 @@ internal fun ThemeModeActionButton(
 
     AdvancedGlassSurface(
         role = AdvancedGlassRole.ThemeModeToggle,
-        modifier = Modifier.size(36.dp),
+        modifier = modifier,
         shape = CircleShape,
         fallbackColor = containerColor,
         tintColor = if (isDarkTheme) {
@@ -241,7 +245,7 @@ internal fun ThemeModeActionButton(
                     contentDescription = contentDescription,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(iconSize)
                         .graphicsLayer {
                             alpha = 1f - iconProgress
                             val scale = 0.56f + (1f - iconProgress) * 0.44f
@@ -255,7 +259,7 @@ internal fun ThemeModeActionButton(
                     contentDescription = contentDescription,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(iconSize)
                         .graphicsLayer {
                             alpha = iconProgress
                             val scale = 0.56f + iconProgress * 0.44f
@@ -267,6 +271,20 @@ internal fun ThemeModeActionButton(
             }
         }
     }
+}
+
+/** 设置顶栏右侧的明暗切换动作，圆形与图标尺寸对齐其它顶栏按钮 */
+@Composable
+internal fun SettingsThemeAction(
+    isDarkTheme: Boolean,
+    onToggleRequest: (Offset, Float) -> Unit
+) {
+    ThemeModeActionButton(
+        isDarkTheme = isDarkTheme,
+        onToggleRequest = onToggleRequest,
+        modifier = Modifier.minimumInteractiveComponentSize().size(40.dp),
+        iconSize = 24.dp
+    )
 }
 
 /** 内嵌提示条 */

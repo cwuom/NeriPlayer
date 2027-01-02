@@ -14,6 +14,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Job
@@ -163,11 +164,12 @@ internal fun testSettingsEnvironment(
     onPageRequestConsumed: () -> Unit = {},
     onReturnFromShortcut: () -> Unit = {},
     settingsVisible: () -> Boolean = { true },
-    dark: Boolean = false
+    dark: Boolean = false,
+    onThemeToggleRequest: (Offset, Float) -> Unit = { _, _ -> }
 ) = AppSettingsHostEnvironment(
     isDarkTheme = dark,
     themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
-    onThemeToggleRequest = { _, _ -> },
+    onThemeToggleRequest = onThemeToggleRequest,
     onThemeModeRequest = { _, _, _ -> },
     backgroundImageAlpha = 1f,
     defaultStartDestination = Destinations.Home.route,

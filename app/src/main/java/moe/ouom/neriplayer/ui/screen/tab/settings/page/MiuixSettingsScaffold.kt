@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.height
@@ -39,7 +40,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
-import moe.ouom.neriplayer.ui.component.navigation.isExpandedTitleSlot
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -47,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +83,6 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
-import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdropRegistrationEnabled
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsPageTransitionHost
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
@@ -151,6 +149,7 @@ internal fun MiuixSettingsHomeScaffold(
     topAppBarState: TopAppBarState,
     title: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
@@ -165,7 +164,6 @@ internal fun MiuixSettingsHomeScaffold(
             )
         }
     )
-    val showExpandedTitleMask = scrollBehavior.state.collapsedFraction < 0.5f
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val isTabletLayout = currentWindowWidthDp() >= 720.dp
     val horizontalPadding = settingsHorizontalPadding(isTabletLayout)
@@ -182,20 +180,8 @@ internal fun MiuixSettingsHomeScaffold(
         ),
         topBar = {
             NeriLargeTopAppBar(
-                title = {
-                    // large top app bars compose both title slots, but only one is visible
-                    val isExpandedTitleSlot = isExpandedTitleSlot()
-                    CompositionLocalProvider(
-                        LocalAdvancedGlassBackdropRegistrationEnabled provides
-                            if (isExpandedTitleSlot) {
-                                showExpandedTitleMask
-                            } else {
-                                !showExpandedTitleMask
-                            }
-                    ) {
-                        title()
-                    }
-                },
+                title = title,
+                actions = actions,
                 modifier = Modifier.scrollToTopOnTitleBarTap {
                     scrollMainTabToTop(topAppBarState) { listState.scrollToTopForReselect() }
                 },
@@ -545,6 +531,7 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
     homeTopAppBarState: TopAppBarState,
     homeTitle: @Composable () -> Unit,
     homeContent: LazyListScope.() -> Unit,
+    homeActions: @Composable RowScope.() -> Unit = {},
     detailContent: (LazyListScope.(SettingsPage) -> Unit)? = null,
     detailListStates: Map<SettingsPage, LazyListState>? = null,
     detailTopAppBarStates: Map<SettingsPage, TopAppBarState>? = null,
@@ -579,6 +566,7 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
                 listState = homeListState,
                 topAppBarState = homeTopAppBarState,
                 title = homeTitle,
+                actions = homeActions,
                 content = homeContent
             )
         }

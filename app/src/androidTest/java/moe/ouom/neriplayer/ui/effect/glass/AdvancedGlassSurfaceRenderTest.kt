@@ -69,6 +69,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.captureCommittedFrame
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreGlassPillSurface
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingsThemeAction
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsHomeScaffold
 import org.junit.Assert.assertEquals
@@ -1321,8 +1322,9 @@ class AdvancedGlassSurfaceRenderTest {
                         MiuixSettingsHomeScaffold(
                             listState = rememberLazyListState(),
                             topAppBarState = topAppBarState,
-                            title = {
-                                ThemeModeActionButton(
+                            title = {},
+                            actions = {
+                                SettingsThemeAction(
                                     isDarkTheme = false,
                                     onToggleRequest = { _, _ -> }
                                 )
@@ -1435,8 +1437,9 @@ class AdvancedGlassSurfaceRenderTest {
                         MiuixSettingsHomeScaffold(
                             listState = rememberLazyListState(),
                             topAppBarState = rememberTopAppBarState(),
-                            title = {
-                                ThemeModeActionButton(
+                            title = {},
+                            actions = {
+                                SettingsThemeAction(
                                     isDarkTheme = isDarkTheme.value,
                                     onToggleRequest = { _, _ ->
                                         toggleRequests += 1
