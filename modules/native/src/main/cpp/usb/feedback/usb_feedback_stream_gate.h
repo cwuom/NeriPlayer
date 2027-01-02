@@ -55,6 +55,8 @@ public:
     FeedbackMathStatus onRejectedSample(int64_t receivedAtNs);
     FeedbackMathStatus onTick(int64_t nowNs);
 
+    void addCorrection(int64_t correctionQ32);
+
     StreamGatePacket next(bool playerPcmAvailable);
     void stop();
 

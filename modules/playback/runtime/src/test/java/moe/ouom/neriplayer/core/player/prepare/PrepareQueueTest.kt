@@ -180,6 +180,17 @@ class PrepareQueueTest {
     }
 
     @Test
+    fun `a position that does not belong to the list starts over`() {
+        queue().add(tasks(1, 2))
+        for (position in listOf("3 0 0 ", "-1 0 0 ", "1 0 0 2", "1 0 0 -1")) {
+            File(directory, "position").writeText(position)
+            assertEquals(position, 1L, queue().next()?.song?.id)
+        }
+        File(directory, "position").writeText("1 0 0 ")
+        assertEquals(2L, queue().next()?.song?.id)
+    }
+
+    @Test
     fun `a list that could not be stored does not bring back the one before it`() {
         queue().add(tasks(1, 2))
         val broken = GsonBuilder().registerTypeAdapter(SongItem::class.java, FullDisk()).create()

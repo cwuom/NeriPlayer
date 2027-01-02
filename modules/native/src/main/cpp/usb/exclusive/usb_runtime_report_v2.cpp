@@ -287,4 +287,31 @@ bool buildUsbRuntimeReportV2Fields(
     return true;
 }
 
+const char* usbTransportFailureCode(const std::string& lastError) {
+    struct Rule {
+        const char* text;
+        const char* code;
+    };
+    // 按顺序匹配，包含其他条目文本的要排在前面
+    static constexpr Rule kRules[] = {
+        { "first_completion_timeout", "TransferFirstCompletionTimeout" },
+        { "completion_stalled", "TransferCompletionStalled" },
+        { "implicit_feedback_transfer", "ImplicitFeedbackTransferFailed" },
+        { "feedback_initial_lock_timeout", "FeedbackInitialLockTimeout" },
+        { "feedback_payload", "FeedbackPayloadInvalid" },
+        { "feedback_transfer", "FeedbackTransferFailed" },
+        { "feedback_lost", "FeedbackLost" },
+        { "feedback_packet_capacity", "FeedbackPacketCapacityExceeded" },
+        { "iso_packet", "IsoPacketErrorBurst" },
+        { "cancel_drain", "CancelDrainTimeout" },
+        { "quarantine", "Quarantined" }
+    };
+    for (const Rule& rule : kRules) {
+        if (lastError.find(rule.text) != std::string::npos) {
+            return rule.code;
+        }
+    }
+    return "TransportFailed";
+}
+
 } // namespace neri::usb

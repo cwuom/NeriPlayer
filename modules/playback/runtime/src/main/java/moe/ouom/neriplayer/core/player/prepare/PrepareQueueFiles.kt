@@ -75,9 +75,11 @@ internal class PrepareQueueFiles(private val directory: File, private val gson: 
 
     /** 进度读不出来，或者和名单对不上时，从头做 */
     private fun readPosition(count: Int): PreparePosition {
-        val at = runCatching { position.readText().decoded() }.getOrNull() ?: return PreparePosition()
-        return if (at.next in 0..count && at.deferred.all { it in 0 until count }) at else PreparePosition()
+        val at = runCatching { position.readText().decoded() }.getOrNull()
+        return at?.takeIf { it.fits(count) } ?: PreparePosition()
     }
+
+    private fun PreparePosition.fits(count: Int): Boolean = next in 0..count && deferred.all { it in 0 until count }
 
     private fun readTasks(json: JsonReader): List<PrepareTask> = buildList {
         json.beginArray()
