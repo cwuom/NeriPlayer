@@ -27,6 +27,17 @@
     <string name="calibration_before">Sebelum</string>
     <string name="calibration_after">Sesudah</string>
     <string name="calibration_again">Kalibrasi ulang</string>
+    <string name="calibration_tune">Setel halus dengan telinga</string>
+    <string name="calibration_tune_title">Mana yang lebih alami?</string>
+    <string name="calibration_tune_text">Pakai kedua earbud lalu beralih bolak-balik; jika ragu, pilih yang lebih mirip suara asli</string>
+    <string name="calibration_tune_round">Pasangan %1$d, paling banyak %2$d</string>
+    <string name="calibration_tune_original">Asli</string>
+    <string name="calibration_tune_pick">Pilih %1$s</string>
+    <string name="calibration_tune_same">Hampir sama</string>
+    <string name="calibration_tune_skip">Lewati</string>
+    <string name="calibration_tune_done">Sudah disetel sesuai telinga Anda</string>
+    <string name="calibration_tune_kept">Terdengar hampir sama, tidak ada yang diubah</string>
+    <string name="calibration_tune_stopped">Penyetelan terputus, tidak ada yang diubah</string>
     <string name="calibration_too_quiet">Suara terlalu pelan</string>
     <string name="calibration_too_noisy">Sekitar terlalu berisik</string>
     <string name="calibration_too_noisy_text">Coba lagi di tempat yang lebih tenang</string>

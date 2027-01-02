@@ -3,11 +3,13 @@ package moe.ouom.neriplayer.core.player.spatial.calibration
 import java.io.File
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
+import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
 import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_BANDS
 import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_PARTS
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +37,21 @@ class HeadphoneProfileStoreTest {
         assertEquals(newest, known.borrowedFor("AirPods"))
         assertEquals("the list starts with the newest", listOf("X3", "old"), known.newestFirst.map { it.headphones })
         assertNull("its own result comes first", known.borrowedFor("X3"))
+    }
+
+    /** 播放线程拿到的已经带着微调，没换耳机时每次都是同一份 */
+    @Test
+    fun `playback gets the result together with what was tuned by ear`() {
+        val store = HeadphoneProfileStore(directory, "A")
+        assertNull(store.known.value.playedOn("X3"))
+        val plain = profile("X3")
+        store.save(plain)
+        assertEquals(plain.ears, store.known.value.playedOn("X3"))
+        store.save(plain.copy(tuned = EarTuning(presence = -3f)))
+        val known = HeadphoneProfileStore(directory, "A").known.value
+        assertEquals(plain.ears.tunedBy(EarTuning(presence = -3f)), known.playedOn("X3"))
+        assertSame(known.playedOn("X3"), known.playedOn("X3"))
+        assertSame("borrowed headphones too", known.playedOn("X3"), known.playedOn("AirPods"))
     }
 
     /** 设置页和播放时都靠它认耳机，系统有没有空间音频都一样 */

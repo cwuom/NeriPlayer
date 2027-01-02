@@ -27,6 +27,17 @@
     <string name="calibration_before">Önce</string>
     <string name="calibration_after">Sonra</string>
     <string name="calibration_again">Yeniden kalibre et</string>
+    <string name="calibration_tune">Dinleyerek ince ayar</string>
+    <string name="calibration_tune_title">Hangisi daha doğal?</string>
+    <string name="calibration_tune_text">İki kulaklığı da takıp geçiş yapın; emin değilseniz orijinale yakın olanı seçin</string>
+    <string name="calibration_tune_round">%1$d. çift, en fazla %2$d</string>
+    <string name="calibration_tune_original">Orijinal</string>
+    <string name="calibration_tune_pick">%1$s seç</string>
+    <string name="calibration_tune_same">Hemen hemen aynı</string>
+    <string name="calibration_tune_skip">Atla</string>
+    <string name="calibration_tune_done">Kulağınıza göre ayarlandı</string>
+    <string name="calibration_tune_kept">Hemen hemen aynıydı, hiçbir şey değişmedi</string>
+    <string name="calibration_tune_stopped">İnce ayar yarıda kaldı, hiçbir şey değişmedi</string>
     <string name="calibration_too_quiet">Ses çok kısık</string>
     <string name="calibration_too_noisy">Çevre çok gürültülü</string>
     <string name="calibration_too_noisy_text">Daha sessiz bir yerde yeniden deneyin</string>

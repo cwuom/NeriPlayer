@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.spatial.PlayerManagerSpatialPort
 import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.core.player.spatial.SpatialNativeBridge
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
+import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfileCodec
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
@@ -100,7 +101,7 @@ object HeadphoneCalibration {
     internal fun earsNow(): List<Float>? {
         if (comparing) return null
         val name = nameNow() ?: return null
-        return store.known.value.run { profiles[name] ?: borrowedFor(name) }?.ears
+        return store.known.value.playedOn(name)
     }
 
     /** 在界面打开之前先从磁盘读好，播放线程就不会碰到磁盘 */
@@ -135,6 +136,24 @@ object HeadphoneCalibration {
         }.also { NPLogger.i(TAG, "calibration ended: ${(it as? HeadphoneResult.Failed)?.problem ?: "done"}, ${calibrator.describe()}") }
     }
 
+    private val tuningDeck by lazy { TuningDeck(context, Dispatchers.IO) }
+
+    /** 戴着听 [pair] 里的两种和原声，一直放到取消为止；放不出来或者被别的声音打断时才返回 */
+    suspend fun listen(profile: HeadphoneProfile, pair: TuningPair, choice: StateFlow<TuningSound>) {
+        if (PlayerManager.isPlayingFlow.value) PlayerManager.pause()
+        try {
+            val loops = withContext(Dispatchers.Default) { TuningTone.loops(profile.ears, pair, PlayerTone::placed) } ?: return
+            tuningDeck.play(loops, choice)
+        } catch (error: IOException) {
+            NPLogger.w(TAG, "listening stopped", error)
+        }
+    }
+
+    /** 记下凭耳朵调的；存不下时为空 */
+    suspend fun tune(profile: HeadphoneProfile, tuning: EarTuning): HeadphoneProfile? = withContext(Dispatchers.IO) {
+        profile.copy(tuned = tuning).takeIf { usable(it.ears.tunedBy(tuning)) && save(it) }
+    }
+
     private suspend fun keep(profile: HeadphoneProfile): HeadphoneResult = withContext(Dispatchers.IO) {
         when {
             !usable(profile.ears) -> HeadphoneResult.Failed(CalibrationProblem.MOVED)
@@ -155,7 +174,7 @@ object HeadphoneCalibration {
 
     /** 文件是用户自己选的，内容当作不可信的来核对 */
     suspend fun import(text: String): HeadphoneImport = withContext(Dispatchers.IO) {
-        val profile = HeadphoneProfileCodec.decode(text)?.takeIf { usable(it.ears) }
+        val profile = HeadphoneProfileCodec.decode(text)?.takeIf { usable(it.ears.tunedBy(it.tuned)) }
         when {
             profile == null -> HeadphoneImport.UNREADABLE
             profile.phone != Build.MODEL -> HeadphoneImport.OTHER_PHONE

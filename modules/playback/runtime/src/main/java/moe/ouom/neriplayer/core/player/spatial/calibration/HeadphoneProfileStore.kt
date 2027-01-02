@@ -21,6 +21,11 @@ internal data class KnownHeadphones(val profiles: Map<String, HeadphoneProfile> 
      */
     fun borrowedFor(headphones: String): HeadphoneProfile? =
         if (headphones in profiles) null else profiles.values.maxByOrNull(HeadphoneProfile::measuredAt)
+
+    /** 连同微调一起，播放时用的。播放线程问得很勤，所以先算好 */
+    private val played = profiles.mapValues { (_, profile) -> profile.ears.tunedBy(profile.tuned) }
+
+    fun playedOn(headphones: String): List<Float>? = played[headphones] ?: borrowedFor(headphones)?.let { played[it.headphones] }
 }
 
 /** 校准结果各存一个文件，按耳机名字找；[phone] 不一样的是从别的手机搬来的，不能用 */

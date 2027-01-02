@@ -27,6 +27,17 @@
     <string name="calibration_before">Avant</string>
     <string name="calibration_after">Après</string>
     <string name="calibration_again">Recalibrer</string>
+    <string name="calibration_tune">Affiner à l\'oreille</string>
+    <string name="calibration_tune_title">Lequel est plus naturel ?</string>
+    <string name="calibration_tune_text">Mettez les deux écouteurs et passez de l\'un à l\'autre ; en cas de doute, choisissez le plus proche de l\'original</string>
+    <string name="calibration_tune_round">Paire %1$d sur %2$d au plus</string>
+    <string name="calibration_tune_original">Original</string>
+    <string name="calibration_tune_pick">Choisir %1$s</string>
+    <string name="calibration_tune_same">À peu près pareil</string>
+    <string name="calibration_tune_skip">Passer</string>
+    <string name="calibration_tune_done">Affiné selon votre oreille</string>
+    <string name="calibration_tune_kept">C\'était à peu près pareil, rien n\'a changé</string>
+    <string name="calibration_tune_stopped">Réglage interrompu, rien n\'a changé</string>
     <string name="calibration_too_quiet">Son trop faible</string>
     <string name="calibration_too_noisy">Trop de bruit autour</string>
     <string name="calibration_too_noisy_text">Réessayez dans un endroit plus calme</string>

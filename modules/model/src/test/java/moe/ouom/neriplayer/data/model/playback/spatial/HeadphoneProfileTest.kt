@@ -27,6 +27,17 @@ class HeadphoneProfileTest {
         assertEquals(checked, HeadphoneProfileCodec.decode(HeadphoneProfileCodec.encode(checked)))
     }
 
+    /** 以前的文件没有微调；写得离谱的不认，不然会刺耳 */
+    @Test
+    fun `tuning by ear is exported too`() {
+        val plain = HeadphoneProfileCodec.encode(profile)
+        assertFalse(plain.contains("tuned"))
+        assertEquals(EarTuning(), HeadphoneProfileCodec.decode(plain)?.tuned)
+        val tuned = profile.copy(tuned = EarTuning(presence = -3f, treble = 1f))
+        assertEquals(tuned, HeadphoneProfileCodec.decode(HeadphoneProfileCodec.encode(tuned)))
+        for (wild in listOf(EarTuning(presence = 7f), EarTuning(treble = -7f))) assertNull(HeadphoneProfileCodec.decode(HeadphoneProfileCodec.encode(profile.copy(tuned = wild))))
+    }
+
     @Test
     fun `other files are refused`() {
         val text = HeadphoneProfileCodec.encode(profile)

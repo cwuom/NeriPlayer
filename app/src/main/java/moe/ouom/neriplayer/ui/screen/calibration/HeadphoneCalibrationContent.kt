@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -59,6 +61,8 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningAnswer
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
@@ -69,6 +73,8 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
 import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState
+import moe.ouom.neriplayer.ui.viewmodel.calibration.TuningEnd
+import moe.ouom.neriplayer.ui.viewmodel.calibration.TuningState
 
 internal class HeadphoneCalibrationActions(
     val onBack: () -> Unit,
@@ -77,8 +83,11 @@ internal class HeadphoneCalibrationActions(
     val onSkip: () -> Unit,
     val onAgain: () -> Unit,
     val onCompare: (Boolean) -> Unit,
-    val onSaved: () -> Unit
+    val onSaved: () -> Unit,
+    val tuning: TuningActions
 )
+
+internal class TuningActions(val onStart: () -> Unit, val onHear: (TuningSound) -> Unit, val onAnswer: (TuningAnswer) -> Unit, val onSkip: () -> Unit)
 
 private val LargestStage = 380.dp
 private val SideBySideWidth = 720.dp
@@ -111,13 +120,20 @@ internal fun HeadphoneCalibrationContent(
     val act by remember(state.phase) { derivedStateOf { actOf(state.phase, heard.value) } }
     val drawing by remember(state.phase) { derivedStateOf { isDrawing(state.phase, heard.value) } }
     val motion = rememberCalibrationMotion(state, act, drawing, position, near, curves)
-    val stage: @Composable (Modifier) -> Unit = { CalibrationStage(motion, heard, state.effect, microphone, it.aspectRatio(1 / STAGE_SHAPE)) }
+    val stage: @Composable (Modifier) -> Unit = { size ->
+        AnimatedContent(
+            state.tuning?.playing, contentKey = { it != null }, transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(320)) }, label = "calibration-stage"
+        ) { playing ->
+            val shape = size.aspectRatio(1 / STAGE_SHAPE)
+            if (playing != null) TuningStage(playing, shape) else CalibrationStage(motion, heard, state.effect, microphone, shape)
+        }
+    }
     val words: @Composable () -> Unit = { CalibrationWords(state, headphones, heard, position) }
     val controls: @Composable () -> Unit = { CalibrationControls(state, headphones, actions) }
     Scaffold(
         contentWindowInsets = NavigationHostPageContentWindowInsets,
         containerColor = Color.Transparent,
-        topBar = { CalibrationTopBar(actions.onBack, actions.onSaved.takeIf { anySaved && state.phase != CalibrationPhase.MEASURING }) }
+        topBar = { CalibrationTopBar(actions.onBack, actions.onSaved.takeIf { anySaved && state.phase != CalibrationPhase.MEASURING && state.tuning == null }) }
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalMiniPlayerHeight.current)) {
             val sideBySide = maxWidth >= SideBySideWidth || maxHeight < SideBySideHeight && maxWidth >= SideBySideLeastWidth
@@ -163,29 +179,47 @@ private fun SideBySide(side: Dp, stage: @Composable (Modifier) -> Unit, words: @
 /** 换一步时文字一起换；每一步的剩余时间自己变，不牵动别的 */
 @Composable
 private fun CalibrationWords(state: HeadphoneCalibrationState, headphones: HeadphoneStatus?, progress: State<CalibrationProgress>, position: StateFlow<Float>) = AnimatedContent(
-    targetState = Triple(state.phase, state.problem, headphones == null),
+    targetState = state to (headphones == null),
+    // 同一步里只有数字在变时不用淡出淡入
+    contentKey = { (now, absent) -> listOf(now.phase, now.problem, absent, now.tuning != null, now.tuned) },
     transitionSpec = { (fadeIn(tween(240, delayMillis = 90)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = false)) },
     contentAlignment = Alignment.TopCenter,
     label = "calibration-words",
     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-) { (phase, problem, absent) ->
+) { (now, absent) ->
+    val problem = now.problem
     when {
-        phase == CalibrationPhase.DONE -> DoneWords(headphoneTitle(headphones), state.effect?.apart)
-        phase == CalibrationPhase.MEASURING -> MeasuringWords(progress, position)
+        now.tuning != null -> TuningWords(now.tuning)
+        now.phase == CalibrationPhase.DONE -> DoneWords(headphoneTitle(headphones), now)
+        now.phase == CalibrationPhase.MEASURING -> MeasuringWords(progress, position)
         absent -> Words(stringResource(CoreCommonR.string.calibration_connect), stringResource(CoreCommonR.string.calibration_connect_text))
         problem != null -> Words(stringResource(problem.title), stringResource(problem.advice), wrong = true)
         else -> Words(stringResource(CoreCommonR.string.calibration_take_off), stringResource(CoreCommonR.string.calibration_loop), stringResource(CoreCommonR.string.calibration_effects_off))
     }
 }
 
-/** [apart] 是校准前后各偏了多少分贝 */
 @Composable
-private fun DoneWords(title: String, apart: Pair<Float, Float>?) {
+private fun DoneWords(title: String, state: HeadphoneCalibrationState) {
     val done = stringResource(CoreCommonR.string.calibration_done, title)
-    val tryIt = stringResource(CoreCommonR.string.calibration_done_text)
+    val tryIt = stringResource(
+        when (state.tuned) {
+            TuningEnd.TUNED -> CoreCommonR.string.calibration_tune_done
+            TuningEnd.SAME -> CoreCommonR.string.calibration_tune_kept
+            TuningEnd.STOPPED -> CoreCommonR.string.calibration_tune_stopped
+            null -> CoreCommonR.string.calibration_done_text
+        }
+    )
+    // 校准前后各偏了多少分贝
+    val apart = state.effect?.apart
     if (apart == null) return Words(done, tryIt)
     Words(done, stringResource(CoreCommonR.string.calibration_apart, apart.first, apart.second), tryIt)
 }
+
+@Composable
+private fun TuningWords(now: TuningState) = Words(
+    stringResource(CoreCommonR.string.calibration_tune_title), stringResource(CoreCommonR.string.calibration_tune_text),
+    stringResource(CoreCommonR.string.calibration_tune_round, now.number, now.all)
+)
 
 /** 不校准也行的那个按钮。已经先用着别的耳机的结果时，说清楚用的是哪一副；说过不再提示的就没有可说的了 */
 @Composable
@@ -302,17 +336,19 @@ private val CalibrationProblem.advice: Int
 
 @Composable
 private fun CalibrationControls(state: HeadphoneCalibrationState, headphones: HeadphoneStatus?, actions: HeadphoneCalibrationActions) = AnimatedContent(
-    targetState = state.phase,
+    targetState = state,
+    contentKey = { it.phase to (it.tuning != null) },
     transitionSpec = { (fadeIn(tween(240, delayMillis = 90)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = false)) },
     contentAlignment = Alignment.BottomCenter,
     label = "calibration-controls",
     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-) { phase ->
+) { now ->
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (phase) {
-            CalibrationPhase.READY -> ReadyControls(state, headphones, actions)
-            CalibrationPhase.MEASURING -> HapticTextButton(onClick = actions.onCancel) { Text(stringResource(CoreCommonR.string.action_cancel)) }
-            CalibrationPhase.DONE -> DoneControls(state.comparing, actions)
+        when {
+            now.tuning != null -> TuningControls(now.tuning, actions.tuning)
+            now.phase == CalibrationPhase.READY -> ReadyControls(now, headphones, actions)
+            now.phase == CalibrationPhase.MEASURING -> HapticTextButton(onClick = actions.onCancel) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+            else -> DoneControls(now.comparing, actions)
         }
     }
 }
@@ -331,8 +367,37 @@ private fun DoneControls(comparing: Boolean, actions: HeadphoneCalibrationAction
         NeriChoiceChip(selected = !comparing, onClick = { actions.onCompare(false) }, label = stringResource(CoreCommonR.string.calibration_after))
     }
     MainButton(CoreCommonR.string.action_done, enabled = true, actions.onBack)
-    HapticTextButton(onClick = actions.onAgain) { Text(stringResource(CoreCommonR.string.calibration_again)) }
+    SmallButtons {
+        HapticTextButton(onClick = actions.tuning.onStart) { Text(stringResource(CoreCommonR.string.calibration_tune)) }
+        HapticTextButton(onClick = actions.onAgain) { Text(stringResource(CoreCommonR.string.calibration_again)) }
+    }
 }
+
+/** 先来回听，两种都听过了才选 */
+@Composable
+private fun TuningControls(now: TuningState, actions: TuningActions) {
+    Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (sound in TuningSound.entries) NeriChoiceChip(selected = sound == now.playing, onClick = { actions.onHear(sound) }, label = soundName(sound))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PickButton(TuningSound.FIRST, now.ready) { actions.onAnswer(TuningAnswer.FIRST) }
+        PickButton(TuningSound.SECOND, now.ready) { actions.onAnswer(TuningAnswer.SECOND) }
+    }
+    SmallButtons {
+        HapticTextButton(onClick = { actions.onAnswer(TuningAnswer.SAME) }, enabled = now.ready) { Text(stringResource(CoreCommonR.string.calibration_tune_same)) }
+        HapticTextButton(onClick = actions.onSkip) { Text(stringResource(CoreCommonR.string.calibration_tune_skip)) }
+    }
+}
+
+@Composable
+private fun RowScope.PickButton(sound: TuningSound, enabled: Boolean, onClick: () -> Unit) =
+    HapticButton(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+        Text(stringResource(CoreCommonR.string.calibration_tune_pick, soundName(sound)))
+    }
+
+/** 字长的语言放不下一行时换行 */
+@Composable
+private fun SmallButtons(buttons: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { buttons() }
 
 @Composable
 private fun MainButton(title: Int, enabled: Boolean, onClick: () -> Unit) =

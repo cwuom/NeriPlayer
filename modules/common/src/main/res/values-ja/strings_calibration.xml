@@ -27,6 +27,17 @@
     <string name="calibration_before">補正前</string>
     <string name="calibration_after">補正後</string>
     <string name="calibration_again">もう一度補正</string>
+    <string name="calibration_tune">聴きながら微調整</string>
+    <string name="calibration_tune_title">どちらが自然ですか</string>
+    <string name="calibration_tune_text">両耳につけて聴き比べ、迷ったら原音に近いほうを選んでください</string>
+    <string name="calibration_tune_round">%1$d 組目（最大 %2$d 組）</string>
+    <string name="calibration_tune_original">原音</string>
+    <string name="calibration_tune_pick">%1$s を選ぶ</string>
+    <string name="calibration_tune_same">ほぼ同じ</string>
+    <string name="calibration_tune_skip">スキップ</string>
+    <string name="calibration_tune_done">耳に合わせて微調整しました</string>
+    <string name="calibration_tune_kept">ほぼ同じだったので変更していません</string>
+    <string name="calibration_tune_stopped">微調整が中断されました。変更はありません</string>
     <string name="calibration_too_quiet">音が小さすぎます</string>
     <string name="calibration_too_noisy">周りがうるさすぎます</string>
     <string name="calibration_too_noisy_text">静かな場所でもう一度お試しください</string>

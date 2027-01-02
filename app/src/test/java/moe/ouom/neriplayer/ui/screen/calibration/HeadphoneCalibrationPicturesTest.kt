@@ -25,11 +25,13 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
 import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.pictures.PagePictures
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
 import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState
+import moe.ouom.neriplayer.ui.viewmodel.calibration.TuningState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -138,7 +140,7 @@ class HeadphoneCalibrationPicturesTest {
             Themed(style, dark) {
                 Box(Modifier.background(MaterialTheme.colorScheme.background)) {
                     HeadphoneCalibrationContent(
-                        state, sampleHeadphones(), measurement.progress, measurement.position, measurement.near, microphone, anySaved = true, HeadphoneCalibrationActions({}, {}, {}, {}, {}, {}, {})
+                        state, sampleHeadphones(), measurement.progress, measurement.position, measurement.near, microphone, anySaved = true, HeadphoneCalibrationActions({}, {}, {}, {}, {}, {}, {}, TuningActions({}, {}, {}, {}))
                     )
                 }
             }
@@ -160,6 +162,11 @@ class HeadphoneCalibrationPicturesTest {
         save("$name-measuring", CoreCommonR.string.calibration_measuring)
         turnTo(HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect), 4_000)
         save("$name-done", CoreCommonR.string.calibration_after)
+        val tuning = TuningState(number = 2, all = 5, playing = TuningSound.FIRST, heard = setOf(TuningSound.FIRST))
+        turnTo(state.copy(tuning = tuning), 1_200)
+        save("$name-tuning", CoreCommonR.string.calibration_tune_title)
+        turnTo(state.copy(tuning = tuning.copy(playing = TuningSound.SECOND, heard = setOf(TuningSound.FIRST, TuningSound.SECOND))), 300)
+        save("$name-tuning-other", CoreCommonR.string.calibration_tune_title)
     }
 
     private fun save(name: String, shown: Int) {

@@ -49,7 +49,7 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
     }
     UnderFullPlayer(onCovered = viewModel::cancel, onUncovered = {})
     MiniPlayerRevealOnPageChange { state.phase }
-    KeepScreenOn(state.phase == CalibrationPhase.MEASURING)
+    KeepScreenOn(state.phase == CalibrationPhase.MEASURING || state.tuning != null)
     EndHaptic(state.phase, failed = state.problem != null)
     FoundHaptic(viewModel.progress)
     HeadphoneCalibrationContent(
@@ -71,7 +71,8 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
                 },
                 onAgain = viewModel::again,
                 onCompare = viewModel::compare,
-                onSaved = { listing = true }
+                onSaved = { listing = true },
+                tuning = TuningActions(onStart = viewModel::tune, onHear = viewModel::hear, onAnswer = viewModel::answer, onSkip = viewModel::stopTuning)
             )
         }
     )

@@ -27,6 +27,17 @@
     <string name="calibration_before">ก่อน</string>
     <string name="calibration_after">หลัง</string>
     <string name="calibration_again">ปรับเทียบใหม่</string>
+    <string name="calibration_tune">ฟังแล้วปรับละเอียด</string>
+    <string name="calibration_tune_title">แบบไหนเป็นธรรมชาติกว่า</string>
+    <string name="calibration_tune_text">ใส่หูฟังทั้งสองข้างแล้วสลับฟัง ถ้าไม่แน่ใจให้เลือกแบบที่ใกล้เสียงต้นฉบับ</string>
+    <string name="calibration_tune_round">คู่ที่ %1$d จากมากสุด %2$d</string>
+    <string name="calibration_tune_original">ต้นฉบับ</string>
+    <string name="calibration_tune_pick">เลือก %1$s</string>
+    <string name="calibration_tune_same">ใกล้เคียงกัน</string>
+    <string name="calibration_tune_skip">ข้าม</string>
+    <string name="calibration_tune_done">ปรับตามหูของคุณแล้ว</string>
+    <string name="calibration_tune_kept">ฟังใกล้เคียงกัน จึงไม่ได้เปลี่ยน</string>
+    <string name="calibration_tune_stopped">การปรับถูกขัดจังหวะ ไม่มีอะไรเปลี่ยน</string>
     <string name="calibration_too_quiet">เสียงเบาเกินไป</string>
     <string name="calibration_too_noisy">รอบข้างเสียงดังเกินไป</string>
     <string name="calibration_too_noisy_text">ลองใหม่ในที่เงียบกว่านี้</string>

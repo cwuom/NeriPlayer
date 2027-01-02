@@ -24,6 +24,10 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneCalibration
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneResult
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningAnswer
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningPair
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
+import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 
 internal enum class CalibrationPhase { READY, MEASURING, DONE }
@@ -34,7 +38,10 @@ internal data class HeadphoneCalibrationState(
     val problem: CalibrationProblem? = null,
     val effect: CalibrationEffect? = null,
     /** 正在听没校准时的样子，离开页面就恢复 */
-    val comparing: Boolean = false
+    val comparing: Boolean = false,
+    /** 量完以后正在凭耳朵微调 */
+    val tuning: TuningState? = null,
+    val tuned: TuningEnd? = null
 )
 
 /** 页面要用到的那一小部分，测试里换成假的 */
@@ -48,6 +55,8 @@ internal interface HeadphoneCalibrationPort {
     suspend fun calibrate(headphones: String): HeadphoneResult
     fun skip(headphones: String)
     fun compare(uncorrected: Boolean)
+    suspend fun listen(profile: HeadphoneProfile, pair: TuningPair, choice: StateFlow<TuningSound>)
+    suspend fun tune(profile: HeadphoneProfile, tuning: EarTuning): HeadphoneProfile?
 }
 
 internal object AppHeadphoneCalibrationPort : HeadphoneCalibrationPort {
@@ -60,6 +69,8 @@ internal object AppHeadphoneCalibrationPort : HeadphoneCalibrationPort {
     override suspend fun calibrate(headphones: String) = HeadphoneCalibration.calibrate(headphones)
     override fun skip(headphones: String) { HeadphoneCalibration.skip(headphones) }
     override fun compare(uncorrected: Boolean) { HeadphoneCalibration.comparing = uncorrected }
+    override suspend fun listen(profile: HeadphoneProfile, pair: TuningPair, choice: StateFlow<TuningSound>) = HeadphoneCalibration.listen(profile, pair, choice)
+    override suspend fun tune(profile: HeadphoneProfile, tuning: EarTuning) = HeadphoneCalibration.tune(profile, tuning)
 }
 
 internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrationPort = AppHeadphoneCalibrationPort) : ViewModel() {
@@ -74,6 +85,8 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     val microphone: StateFlow<MicrophonePlace> = port::microphone.asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, MicrophonePlace())
 
     private var measuring: Job? = null
+    private var listening: Job? = null
+    private var session: TuningSession? = null
 
     init {
         // 校准过的耳机，打开就是上次的结果；在这一页上换了耳机，或者把它的结果删了，也跟着换
@@ -82,6 +95,7 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
 
     private fun showLast(now: HeadphoneStatus?) {
         if (state.value.phase == CalibrationPhase.MEASURING) return
+        stopTuning()
         // 断开以后不能还说它校准好了；为什么没量成要留着
         if (now == null) return if (state.value.phase == CalibrationPhase.DONE) again() else Unit
         compare(uncorrected = false)
@@ -89,7 +103,10 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     }
 
     private fun done(profile: HeadphoneProfile) =
-        HeadphoneCalibrationState(CalibrationPhase.DONE, effect = CalibrationEffect(profile.ears, profile.checked.ifEmpty { null }))
+        HeadphoneCalibrationState(
+            CalibrationPhase.DONE, effect = CalibrationEffect(profile.ears, profile.checked.ifEmpty { null }),
+            tuned = TuningEnd.TUNED.takeIf { profile.tuned != EarTuning() }
+        )
 
     /** 要先有录音权限 */
     fun start() {
@@ -135,6 +152,7 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     /** 点了取消，或者离开了这一页：在后台录不到音，也不能一直放着没校准的声音 */
     fun cancel() {
         compare(uncorrected = false)
+        stopTuning()
         cancelWith(problem = null)
     }
 
@@ -151,6 +169,38 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     fun compare(uncorrected: Boolean) {
         port.compare(uncorrected)
         mutableState.value = state.value.copy(comparing = uncorrected)
+    }
+
+    /** 量完以后戴上耳机，凭耳朵再调一点；不做也可以 */
+    fun tune() {
+        val profile = headphones.value?.profile ?: return
+        if (state.value.tuning != null) return
+        compare(uncorrected = false)
+        val before = listening
+        val asking = TuningSession(port, profile) { mutableState.value = state.value.copy(tuning = it, tuned = null) }
+        session = asking
+        listening = viewModelScope.launch {
+            before?.join()
+            val kept = asking.run()?.let { port.tune(profile, it) }
+            mutableState.value = done(kept ?: profile).copy(tuned = endOf(kept))
+        }
+    }
+
+    private fun endOf(kept: HeadphoneProfile?): TuningEnd = when (kept?.tuned) {
+        null -> TuningEnd.STOPPED
+        EarTuning() -> TuningEnd.SAME
+        else -> TuningEnd.TUNED
+    }
+
+    fun hear(sound: TuningSound) { session?.hear(sound) }
+
+    fun answer(answer: TuningAnswer) { session?.answer(answer) }
+
+    /** 跳过，或者离开了这一页：调到一半的不算，以前调过的还在 */
+    fun stopTuning() {
+        listening?.cancel()
+        if (state.value.tuning == null) return
+        mutableState.value = headphones.value?.profile?.let(::done) ?: HeadphoneCalibrationState()
     }
 
     override fun onCleared() = port.compare(uncorrected = false)

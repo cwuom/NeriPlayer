@@ -27,6 +27,17 @@
     <string name="calibration_before">校準前</string>
     <string name="calibration_after">校準後</string>
     <string name="calibration_again">重新校準</string>
+    <string name="calibration_tune">戴上聽著微調</string>
+    <string name="calibration_tune_title">哪個更自然</string>
+    <string name="calibration_tune_text">戴好兩隻耳機來回切換，拿不準就選更像原聲的</string>
+    <string name="calibration_tune_round">第 %1$d 組，最多 %2$d 組</string>
+    <string name="calibration_tune_original">原聲</string>
+    <string name="calibration_tune_pick">選 %1$s</string>
+    <string name="calibration_tune_same">差不多</string>
+    <string name="calibration_tune_skip">略過</string>
+    <string name="calibration_tune_done">已按你的耳朵微調</string>
+    <string name="calibration_tune_kept">聽起來差不多，沒有更動</string>
+    <string name="calibration_tune_stopped">微調中斷了，沒有更動</string>
     <string name="calibration_too_quiet">聲音太小</string>
     <string name="calibration_too_noisy">周圍太吵</string>
     <string name="calibration_too_noisy_text">換個安靜的地方再試</string>

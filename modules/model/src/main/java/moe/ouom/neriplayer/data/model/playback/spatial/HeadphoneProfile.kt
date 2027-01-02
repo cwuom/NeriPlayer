@@ -27,12 +27,14 @@ data class HeadphoneProfile(
     val ears: List<Float>,
     /** 校正好以后复测出来的起伏；没复测过的是空的 */
     val checked: List<Float> = emptyList(),
+    /** 校准以后又凭耳朵调了多少 */
+    val tuned: EarTuning = EarTuning(),
     /** 导出的文件靠这一项认出来 */
     @EncodeDefault val format: String = FORMAT,
     @EncodeDefault val version: Int = VERSION
 ) {
     val valid: Boolean
-        get() = format == FORMAT && version == VERSION && phone.isNotBlank() && headphones.isNotBlank() &&
+        get() = format == FORMAT && version == VERSION && phone.isNotBlank() && headphones.isNotBlank() && tuned.valid &&
             ears.size == HEADPHONE_BANDS * HEADPHONE_PARTS && ears.all(Float::isFinite) &&
             checked.size in setOf(0, HEADPHONE_CURVE) && checked.all(Float::isFinite)
 

@@ -27,6 +27,17 @@
     <string name="calibration_before">Trước</string>
     <string name="calibration_after">Sau</string>
     <string name="calibration_again">Hiệu chỉnh lại</string>
+    <string name="calibration_tune">Tinh chỉnh bằng tai</string>
+    <string name="calibration_tune_title">Cái nào tự nhiên hơn?</string>
+    <string name="calibration_tune_text">Đeo cả hai tai rồi chuyển qua lại; nếu phân vân, chọn cái giống bản gốc hơn</string>
+    <string name="calibration_tune_round">Cặp %1$d, tối đa %2$d</string>
+    <string name="calibration_tune_original">Bản gốc</string>
+    <string name="calibration_tune_pick">Chọn %1$s</string>
+    <string name="calibration_tune_same">Gần như nhau</string>
+    <string name="calibration_tune_skip">Bỏ qua</string>
+    <string name="calibration_tune_done">Đã tinh chỉnh theo tai bạn</string>
+    <string name="calibration_tune_kept">Nghe gần như nhau nên không thay đổi gì</string>
+    <string name="calibration_tune_stopped">Tinh chỉnh bị gián đoạn, không thay đổi gì</string>
     <string name="calibration_too_quiet">Âm thanh quá nhỏ</string>
     <string name="calibration_too_noisy">Xung quanh quá ồn</string>
     <string name="calibration_too_noisy_text">Hãy thử lại ở nơi yên tĩnh hơn</string>

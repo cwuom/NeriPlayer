@@ -3,14 +3,12 @@ package moe.ouom.neriplayer.core.player.spatial.calibration
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
-import android.os.Build
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,11 +33,10 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
     private var lost = false
 
     override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) = withContext(dispatcher) {
-        val layout = if (sound.spatial) AudioFormat.CHANNEL_OUT_5POINT1 else AudioFormat.CHANNEL_OUT_STEREO
         turnUp(volume)
         val input = open { microphone() }
         try {
-            val output = open { headphones(attributes(sound.spatial), layout, sound.width) }
+            val output = open { soundTrack(sound.spatial, CalibrationSweep.RATE / 4) }
             try {
                 run(input, output, sound, into)
             } finally {
@@ -99,7 +96,7 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
     override suspend fun hold(block: suspend () -> Unit) {
         lost = false
         // 系统悄悄压低音量也会量错，所以宁可停下来
-        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(attributes(spatial = false))
+        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(soundAttributes(spatial = false))
             .setWillPauseWhenDucked(true).setOnAudioFocusChangeListener { change -> if (change < 0) lost = true }.build()
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw IOException("something else keeps playing")
         val before = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -144,22 +141,6 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
         // 用手机自己的麦克风，免得耳机切到通话模式
         input.preferredDevice = manager.phoneMicrophone()
         return input
-    }
-
-    private fun headphones(attributes: AudioAttributes, layout: Int, width: Int): AudioTrack {
-        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(CalibrationSweep.RATE).setChannelMask(layout).build()
-        val least = AudioTrack.getMinBufferSize(CalibrationSweep.RATE, layout, AudioFormat.ENCODING_PCM_16BIT)
-        return AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format).setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(maxOf(least, CalibrationSweep.RATE / 4 * width * Short.SIZE_BYTES)).build()
-    }
-
-    /** 参照那一份不能经过空间音频 */
-    private fun attributes(spatial: Boolean): AudioAttributes {
-        val builder = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) {
-            builder.setSpatializationBehavior(if (spatial) AudioAttributes.SPATIALIZATION_BEHAVIOR_AUTO else AudioAttributes.SPATIALIZATION_BEHAVIOR_NEVER)
-        }
-        return builder.build()
     }
 
     private companion object {

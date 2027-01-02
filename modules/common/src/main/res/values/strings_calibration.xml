@@ -27,6 +27,17 @@
     <string name="calibration_before">Before</string>
     <string name="calibration_after">After</string>
     <string name="calibration_again">Calibrate again</string>
+    <string name="calibration_tune">Fine-tune by ear</string>
+    <string name="calibration_tune_title">Which sounds more natural?</string>
+    <string name="calibration_tune_text">Wear both earbuds and switch back and forth; if unsure, pick the one closer to the original</string>
+    <string name="calibration_tune_round">Pair %1$d of up to %2$d</string>
+    <string name="calibration_tune_original">Original</string>
+    <string name="calibration_tune_pick">Pick %1$s</string>
+    <string name="calibration_tune_same">About the same</string>
+    <string name="calibration_tune_skip">Skip</string>
+    <string name="calibration_tune_done">Fine-tuned to your ears</string>
+    <string name="calibration_tune_kept">They sounded about the same, so nothing changed</string>
+    <string name="calibration_tune_stopped">Fine-tuning was interrupted, nothing changed</string>
     <string name="calibration_too_quiet">Too quiet</string>
     <string name="calibration_too_noisy">Too noisy here</string>
     <string name="calibration_too_noisy_text">Try again somewhere quieter</string>

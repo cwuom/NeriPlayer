@@ -19,6 +19,8 @@
     "moe/ouom/neriplayer/core/player/spatial/calibration/HeadphoneReading.kt",
     "moe/ouom/neriplayer/core/player/spatial/calibration/MicrophoneFinder.kt",
     "moe/ouom/neriplayer/core/player/spatial/calibration/PingFinder.kt",
+    "moe/ouom/neriplayer/core/player/spatial/calibration/TuningLoop.kt",
+    "moe/ouom/neriplayer/core/player/spatial/calibration/TuningQuestions.kt",
     "moe/ouom/neriplayer/core/player/spatial/probe/ProbedRenderer.kt",
     "moe/ouom/neriplayer/core/player/spatial/probe/SpatialSpeedTest.kt",
     "moe/ouom/neriplayer/core/player/presentation/command/LocalRoomControlPresentation.kt",

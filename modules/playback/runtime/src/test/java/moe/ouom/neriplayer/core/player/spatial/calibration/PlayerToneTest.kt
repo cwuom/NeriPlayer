@@ -14,7 +14,7 @@ class PlayerToneTest {
     @Test
     fun `the left front speaker is taken out of the blocks the player would send`() {
         val renderer = Slow(late = 300)
-        val out = PlayerTone.leftFront(renderer, sweep)
+        val out = leftFront(renderer)
         assertArrayEquals(FloatArray(sweep.size) { if (it < 300) 0f else sweep[it - 300] * Slow.LOUDER }, out, 1e-6f)
         assertEquals("the same on both sides", 0f, renderer.apart)
     }
@@ -22,8 +22,13 @@ class PlayerToneTest {
     /** 给得比扫频还长时，多出来的不要 */
     @Test
     fun `what comes after the sweep is dropped`() {
-        val out = PlayerTone.leftFront(Slow(late = 0, more = 500), sweep)
+        val out = leftFront(Slow(late = 0, more = 500))
         assertArrayEquals(FloatArray(sweep.size) { sweep[it] * Slow.LOUDER }, out, 1e-6f)
+    }
+
+    private fun leftFront(renderer: SurroundRenderer): FloatArray {
+        val out = PlayerTone.through(renderer, FloatArray(sweep.size * 2) { sweep[it / 2] })
+        return FloatArray(sweep.size) { out[it * renderer.channels] }
     }
 
     private class Slow(late: Int, private val more: Int = 0) : SurroundRenderer {

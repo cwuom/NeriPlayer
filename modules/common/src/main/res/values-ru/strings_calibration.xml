@@ -27,6 +27,17 @@
     <string name="calibration_before">До</string>
     <string name="calibration_after">После</string>
     <string name="calibration_again">Калибровать заново</string>
+    <string name="calibration_tune">Подстроить на слух</string>
+    <string name="calibration_tune_title">Что звучит естественнее?</string>
+    <string name="calibration_tune_text">Наденьте оба наушника и переключайтесь; если сомневаетесь, выберите то, что ближе к оригиналу</string>
+    <string name="calibration_tune_round">Пара %1$d, всего не больше %2$d</string>
+    <string name="calibration_tune_original">Оригинал</string>
+    <string name="calibration_tune_pick">Выбрать %1$s</string>
+    <string name="calibration_tune_same">Почти одинаково</string>
+    <string name="calibration_tune_skip">Пропустить</string>
+    <string name="calibration_tune_done">Подстроено под ваш слух</string>
+    <string name="calibration_tune_kept">Звучало почти одинаково, ничего не изменилось</string>
+    <string name="calibration_tune_stopped">Подстройка прервана, ничего не изменилось</string>
     <string name="calibration_too_quiet">Слишком тихо</string>
     <string name="calibration_too_noisy">Вокруг слишком шумно</string>
     <string name="calibration_too_noisy_text">Попробуйте там, где тише</string>

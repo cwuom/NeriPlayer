@@ -29,9 +29,12 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
 import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState
+import moe.ouom.neriplayer.ui.viewmodel.calibration.TuningEnd
+import moe.ouom.neriplayer.ui.viewmodel.calibration.TuningState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,7 +62,8 @@ class HeadphoneCalibrationContentTest {
             state, headphones, measurement.progress, measurement.position, measurement.near, MicrophonePlace(), anySaved,
             HeadphoneCalibrationActions(
                 onBack = { done += "back" }, onStart = { done += "start" }, onCancel = { done += "cancel" },
-                onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }, onSaved = { done += "saved" }
+                onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }, onSaved = { done += "saved" },
+                tuning = TuningActions({ done += "tune" }, { done += "hear $it" }, { done += "answer $it" }, { done += "stop" })
             )
         )
     }
@@ -129,6 +133,39 @@ class HeadphoneCalibrationContentTest {
         tap(CoreCommonR.string.calibration_again)
         tap(CoreCommonR.string.action_done)
         assertEquals(listOf("compare true", "compare false", "again", "back"), done)
+    }
+
+    /** 两种都听过了才能选；不想听了随时跳过 */
+    @Test
+    fun `sounds can be compared by ear or skipped`() {
+        state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect)
+        anySaved = true
+        show()
+        tap(CoreCommonR.string.calibration_tune)
+        state = state.copy(tuning = TuningState(number = 2, all = 5, playing = TuningSound.FIRST, heard = setOf(TuningSound.FIRST)))
+        see(CoreCommonR.string.calibration_tune_title)
+        see(CoreCommonR.string.calibration_tune_round, 2, 5)
+        rule.onNodeWithContentDescription(text(CoreCommonR.string.calibration_saved)).assertDoesNotExist()
+        val picks = listOf("A", "B").map { rule.onNodeWithText(text(CoreCommonR.string.calibration_tune_pick, it)) } + rule.onNodeWithText(text(CoreCommonR.string.calibration_tune_same))
+        picks.forEach { it.assertIsNotEnabled() }
+        rule.onNodeWithText("B").performScrollTo().performClick()
+        tap(CoreCommonR.string.calibration_tune_original)
+        state = state.copy(tuning = TuningState(number = 2, all = 5, playing = TuningSound.ORIGINAL, heard = TuningSound.entries.toSet()))
+        picks.forEach { it.performScrollTo().performClick() }
+        tap(CoreCommonR.string.calibration_tune_skip)
+        assertEquals(listOf("tune", "hear SECOND", "hear ORIGINAL", "answer FIRST", "answer SECOND", "answer SAME", "stop"), done)
+    }
+
+    @Test
+    fun `it says how comparing by ear ended`() {
+        show()
+        for ((end, words) in mapOf(
+            null to CoreCommonR.string.calibration_done_text, TuningEnd.TUNED to CoreCommonR.string.calibration_tune_done,
+            TuningEnd.SAME to CoreCommonR.string.calibration_tune_kept, TuningEnd.STOPPED to CoreCommonR.string.calibration_tune_stopped
+        )) {
+            state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect, tuned = end)
+            see(words)
+        }
     }
 
     /** 底下有迷你播放器时，以前“完成”要往上滑才点得到 */

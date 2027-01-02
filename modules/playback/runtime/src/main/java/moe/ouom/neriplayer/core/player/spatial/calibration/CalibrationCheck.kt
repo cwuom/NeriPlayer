@@ -26,25 +26,33 @@ internal object PlayerTone : CalibrationTone {
     private val stereo = PcmFormat(CalibrationSweep.RATE, channelCount = 2, encoding = C.ENCODING_PCM_FLOAT, frameBytes = 2 * FLOAT_BYTES)
 
     override fun corrected(sweep: FloatArray, ears: List<Float>): FloatArray? {
+        // 左右放一样的，原样铺开时各去各的音箱，取左前那一路
+        val placed = placed(FloatArray(sweep.size * stereo.channelCount) { sweep[it / stereo.channelCount] }, ears) ?: return null
+        val channels = placed.size / sweep.size
+        return FloatArray(sweep.size) { placed[it * channels] }
+    }
+
+    /** [sound] 左右交错，铺开以后各声道交错，帧数不变 */
+    fun placed(sound: FloatArray, ears: List<Float>): FloatArray? {
         val renderer = NativeSurroundRenderer.create(null, stereo, SpatialRoute.SYSTEM, { PLAIN }, { ears }) ?: return null
         try {
-            return leftFront(renderer, sweep)
+            return through(renderer, sound)
         } finally {
             renderer.release()
         }
     }
 
-    /** 左右放一样的，原样铺开时各去各的音箱，取左前那一路 */
-    internal fun leftFront(renderer: SurroundRenderer, sweep: FloatArray): FloatArray {
-        val input = ByteBuffer.allocateDirect(sweep.size * stereo.frameBytes).order(ByteOrder.nativeOrder())
-        for (value in sweep) input.putFloat(value).putFloat(value)
-        input.flip()
-        val out = FloatArray(sweep.size)
+    internal fun through(renderer: SurroundRenderer, sound: FloatArray): FloatArray {
+        val input = ByteBuffer.allocateDirect(sound.size * FLOAT_BYTES).order(ByteOrder.nativeOrder())
+        input.asFloatBuffer().put(sound)
+        val out = FloatArray(sound.size / stereo.channelCount * renderer.channels)
         var at = 0
         fun drain() {
             while (true) {
                 val block = renderer.pull()?.asFloatBuffer() ?: return
-                for (frame in 0 until block.remaining() / renderer.channels) if (at < out.size) out[at++] = block.get(frame * renderer.channels)
+                val count = minOf(block.remaining(), out.size - at)
+                block.get(out, at, count)
+                at += count
             }
         }
         renderer.start(0.0)

@@ -27,6 +27,17 @@
     <string name="calibration_before">Vorher</string>
     <string name="calibration_after">Nachher</string>
     <string name="calibration_again">Neu kalibrieren</string>
+    <string name="calibration_tune">Nach Gehör anpassen</string>
+    <string name="calibration_tune_title">Was klingt natürlicher?</string>
+    <string name="calibration_tune_text">Beide Ohrhörer einsetzen und hin- und herschalten; im Zweifel das wählen, was dem Original näher ist</string>
+    <string name="calibration_tune_round">Paar %1$d von höchstens %2$d</string>
+    <string name="calibration_tune_original">Original</string>
+    <string name="calibration_tune_pick">%1$s wählen</string>
+    <string name="calibration_tune_same">Etwa gleich</string>
+    <string name="calibration_tune_skip">Überspringen</string>
+    <string name="calibration_tune_done">An dein Gehör angepasst</string>
+    <string name="calibration_tune_kept">Klang etwa gleich, nichts geändert</string>
+    <string name="calibration_tune_stopped">Anpassung unterbrochen, nichts geändert</string>
     <string name="calibration_too_quiet">Zu leise</string>
     <string name="calibration_too_noisy">Hier ist es zu laut</string>
     <string name="calibration_too_noisy_text">Versuche es an einem ruhigeren Ort</string>

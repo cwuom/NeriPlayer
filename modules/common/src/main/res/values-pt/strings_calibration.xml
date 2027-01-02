@@ -27,6 +27,17 @@
     <string name="calibration_before">Antes</string>
     <string name="calibration_after">Depois</string>
     <string name="calibration_again">Calibrar de novo</string>
+    <string name="calibration_tune">Ajustar de ouvido</string>
+    <string name="calibration_tune_title">Qual soa mais natural?</string>
+    <string name="calibration_tune_text">Coloque os dois fones e alterne; na dúvida, escolha o mais próximo do original</string>
+    <string name="calibration_tune_round">Par %1$d de no máximo %2$d</string>
+    <string name="calibration_tune_original">Original</string>
+    <string name="calibration_tune_pick">Escolher %1$s</string>
+    <string name="calibration_tune_same">Quase igual</string>
+    <string name="calibration_tune_skip">Pular</string>
+    <string name="calibration_tune_done">Ajustado ao seu ouvido</string>
+    <string name="calibration_tune_kept">Soaram quase iguais, nada mudou</string>
+    <string name="calibration_tune_stopped">O ajuste foi interrompido, nada mudou</string>
     <string name="calibration_too_quiet">Som muito baixo</string>
     <string name="calibration_too_noisy">Há muito ruído aqui</string>
     <string name="calibration_too_noisy_text">Tente de novo em um lugar mais silencioso</string>

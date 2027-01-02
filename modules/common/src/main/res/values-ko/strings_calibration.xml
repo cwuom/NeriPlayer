@@ -27,6 +27,17 @@
     <string name="calibration_before">보정 전</string>
     <string name="calibration_after">보정 후</string>
     <string name="calibration_again">다시 보정</string>
+    <string name="calibration_tune">들으며 미세 조정</string>
+    <string name="calibration_tune_title">어느 쪽이 더 자연스럽나요</string>
+    <string name="calibration_tune_text">양쪽을 착용하고 번갈아 들어 보세요. 모르겠으면 원음에 가까운 쪽을 고르세요</string>
+    <string name="calibration_tune_round">%1$d번째, 최대 %2$d번</string>
+    <string name="calibration_tune_original">원음</string>
+    <string name="calibration_tune_pick">%1$s 선택</string>
+    <string name="calibration_tune_same">비슷함</string>
+    <string name="calibration_tune_skip">건너뛰기</string>
+    <string name="calibration_tune_done">귀에 맞게 미세 조정했습니다</string>
+    <string name="calibration_tune_kept">비슷하게 들려 바꾸지 않았습니다</string>
+    <string name="calibration_tune_stopped">미세 조정이 중단되어 바뀐 것이 없습니다</string>
     <string name="calibration_too_quiet">소리가 너무 작습니다</string>
     <string name="calibration_too_noisy">주변이 너무 시끄럽습니다</string>
     <string name="calibration_too_noisy_text">조용한 곳에서 다시 시도하세요</string>
