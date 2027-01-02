@@ -231,9 +231,39 @@ void resolvesXmosStyleSelectorBetweenTerminalAndSources() {
     assert(missing.status == ClockGraphStatus::MissingEntity);
 }
 
+void sharedClockNeedsAKnownRouteUpToTheMeetingPoint() {
+    using neri::usb::uac2::ClockRouting;
+    using neri::usb::uac2::clockRoutesRunTogether;
+    const std::vector<ClockRouting> routings {
+        ClockRouting { 40, true, { 41, 42 } },
+        ClockRouting { 50, false, { 41 } },
+        ClockRouting { 60, true, { 41 } }
+    };
+    const auto route = [&routings](int terminal, int clock, int pin) {
+        return neri::usb::uac2::resolveTerminalClockSource(
+            0, terminal, clock, { 41, 42 }, routings, [pin](int, int) { return pin; }
+        );
+    };
+    const auto playback = route(2, 41, 0);
+    assert(clockRoutesRunTogether(playback, route(5, 41, 0)));
+    assert(clockRoutesRunTogether(playback, route(5, 40, 0)));
+    assert(!clockRoutesRunTogether(playback, route(5, 40, 1)));
+    // 引脚读不到时按第一个引脚走到 41，但实际可能是 42
+    assert(!clockRoutesRunTogether(playback, route(5, 40, -1)));
+    assert(!clockRoutesRunTogether(route(5, 40, -1), playback));
+    // 共用同一个选择器或倍频器，不必知道引脚与倍频比
+    assert(clockRoutesRunTogether(route(2, 40, -1), route(5, 40, -1)));
+    assert(clockRoutesRunTogether(route(2, 50, 0), route(5, 50, 0)));
+    assert(!clockRoutesRunTogether(playback, route(5, 50, 0)));
+    // 只有一个引脚的选择器没有歧义
+    assert(clockRoutesRunTogether(playback, route(5, 60, -1)));
+    assert(!clockRoutesRunTogether(playback, route(5, 99, 0)));
+}
+
 } // namespace
 
 int main() {
+    sharedClockNeedsAKnownRouteUpToTheMeetingPoint();
     resolvesXmosStyleSelectorBetweenTerminalAndSources();
     resolvesDirectSourceAndPreservesValidityState();
     resolvesSelectedSelectorPinAndRejectsUnselectedMultiplePins();

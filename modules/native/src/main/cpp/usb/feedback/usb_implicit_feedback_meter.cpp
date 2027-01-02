@@ -3,7 +3,6 @@
 namespace neri::usb::feedback {
 namespace {
 
-constexpr uint32_t kMaximumIntervalUnits = 8;
 constexpr uint32_t kWarmupMs = 64;
 
 } // namespace
@@ -15,8 +14,9 @@ bool ImplicitFeedbackMeter::configure(
     configured_ = false;
     reset();
     if (config.busUnitsPerSecond == 0 ||
-        config.captureIntervalUnits == 0 || config.captureIntervalUnits > kMaximumIntervalUnits ||
-        config.playbackIntervalUnits == 0 || config.playbackIntervalUnits > kMaximumIntervalUnits ||
+        config.captureIntervalUnits == 0 || config.captureIntervalUnits > kMaximumImplicitFeedbackIntervalUnits ||
+        config.playbackIntervalUnits == 0 ||
+        config.playbackIntervalUnits > kMaximumImplicitFeedbackIntervalUnits ||
         nominalRateQ32 == 0 || nominalRateQ32 > kMaxSupportedRateQ32) {
         return false;
     }
@@ -31,6 +31,11 @@ void ImplicitFeedbackMeter::reset() {
     windowSize_ = 0;
     windowFrames_ = 0;
     windowBusUnits_ = 0;
+    unsettledBusUnits_ = 0;
+}
+
+void ImplicitFeedbackMeter::onPacketScheduled() {
+    unsettledBusUnits_ += config_.playbackIntervalUnits;
 }
 
 uint64_t ImplicitFeedbackMeter::spanQ32(FeedbackRateQ32 rateQ32, uint64_t busUnits) const {
@@ -38,7 +43,13 @@ uint64_t ImplicitFeedbackMeter::spanQ32(FeedbackRateQ32 rateQ32, uint64_t busUni
 }
 
 ImplicitFeedbackObservation ImplicitFeedbackMeter::observe(const FeedbackCaptureCount& count) {
-    if (!configured_ || count.measuredPackets == 0 || count.frames == 0) {
+    if (!configured_) {
+        return ImplicitFeedbackObservation::Empty;
+    }
+    // 无法计数的包同样占用播放时长，这段时间就按当前速率发送
+    unsettledBusUnits_ -= (static_cast<int64_t>(count.measuredPackets) + count.lostPackets) *
+        config_.captureIntervalUnits;
+    if (count.measuredPackets == 0 || count.frames == 0) {
         return ImplicitFeedbackObservation::Empty;
     }
     const uint32_t busUnits = count.measuredPackets * config_.captureIntervalUnits;
@@ -77,15 +88,19 @@ FeedbackRateQ32 ImplicitFeedbackMeter::rateQ32() const {
 
 int64_t ImplicitFeedbackMeter::correctionQ32(
     const FeedbackCaptureCount& count,
-    FeedbackRateQ32 scheduledRateQ32
+    FeedbackRateQ32 previousRateQ32,
+    FeedbackRateQ32 currentRateQ32
 ) const {
     if (!configured_) {
         return 0;
     }
     const uint64_t measuredUnits =
         static_cast<uint64_t>(count.measuredPackets) * config_.captureIntervalUnits;
+    const int64_t rateChange =
+        static_cast<int64_t>(currentRateQ32) - static_cast<int64_t>(previousRateQ32);
     return static_cast<int64_t>(count.frames << 32U) -
-        static_cast<int64_t>(spanQ32(scheduledRateQ32, measuredUnits));
+        static_cast<int64_t>(spanQ32(previousRateQ32, measuredUnits)) +
+        rateChange * unsettledBusUnits_ / static_cast<int64_t>(config_.playbackIntervalUnits);
 }
 
 } // namespace neri::usb::feedback

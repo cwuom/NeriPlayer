@@ -160,6 +160,13 @@ void rejectsEndpointsThatCannotCarryTheRate() {
     request.sharesPlaybackClock = nullptr;
     assert(!findImplicitFeedbackSource(request).valid());
     request = configuration.request();
+    request.playbackIntervalUnits = 8;
+    assert(findImplicitFeedbackSource(request).valid());
+    for (const int unsupportedInterval : { 0, 16 }) {
+        request.playbackIntervalUnits = unsupportedInterval;
+        assert(!findImplicitFeedbackSource(request).valid());
+    }
+    request = configuration.request();
     request.config = nullptr;
     assert(!findImplicitFeedbackSource(request).valid());
 }
