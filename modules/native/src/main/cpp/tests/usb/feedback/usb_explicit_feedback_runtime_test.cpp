@@ -46,7 +46,9 @@ void configureRuntime(
         8,
         128,
         1024,
-        true
+        true,
+        false,
+        {}
     });
     assert(configured);
 }
@@ -66,7 +68,8 @@ FeedbackInCompletion completion(
         payload,
         payloadBytes,
         receivedAtNs,
-        sequence
+        sequence,
+        {}
     };
 }
 
@@ -414,6 +417,114 @@ void productionTickCadenceGapBeyondHardHoldoverStillFailsClosed() {
     assert(snapshot.longGapReacquisitions == 0U);
 }
 
+constexpr int64_t kCapturePeriodNs = 4'000'000;
+
+void configureImplicitRuntime(ExplicitFeedbackRuntime* runtime) {
+    ExplicitFeedbackRuntimeConfig config;
+    config.generation = 7;
+    config.nominalRateQ32 = q32(6);
+    config.expectedReportPeriodNs = kCapturePeriodNs;
+    config.frameBytes = 8;
+    config.endpointCapacityBytes = 64;
+    config.bootstrapPacketLimit = 16'384;
+    config.implicitFeedback = true;
+    config.implicitMeter = { 8'000, 1, 1 };
+    const bool configured = runtime->configure(config);
+    assert(configured);
+}
+
+FeedbackInCompletion capture(
+    int64_t batch,
+    uint64_t frames,
+    FeedbackInCompletionStatus status = FeedbackInCompletionStatus::Completed
+) {
+    FeedbackInCompletion result =
+        completion(7, static_cast<uint64_t>(batch), batch * kCapturePeriodNs, nullptr, 0, status);
+    result.capture = status == FeedbackInCompletionStatus::Completed
+        ? neri::usb::feedback::FeedbackCaptureCount { frames, 32, 0 }
+        : neri::usb::feedback::FeedbackCaptureCount { 0, 0, 32 };
+    return result;
+}
+
+/** 返回下一批的序号 */
+int64_t lockImplicitRuntime(ExplicitFeedbackRuntime* runtime) {
+    configureImplicitRuntime(runtime);
+    assert(runtime->start(0));
+    int64_t batch = 1;
+    while (!runtime->snapshot().feedbackReady) {
+        assert(batch < 40);
+        assert(runtime->onFeedbackInCompletion(capture(batch++, 192)));
+    }
+    assert(runtime->nextPacket(true).status == StreamGatePacketStatus::PlayerPacket);
+    return batch;
+}
+
+void implicitFeedbackWaitsForTheCaptureClock() {
+    ExplicitFeedbackRuntime runtime;
+    configureImplicitRuntime(&runtime);
+    assert(runtime.start(0));
+    // 转换器启动期间的空包不算错误，也不能放出音乐
+    for (int64_t batch = 1; batch <= 100; ++batch) {
+        assert(runtime.onFeedbackInCompletion(capture(batch, 0)));
+        assert(runtime.nextPacket(true).status == StreamGatePacketStatus::ZeroBootstrap);
+    }
+    assert(!runtime.snapshot().feedbackReady);
+    for (int64_t batch = 101; batch <= 130; ++batch) {
+        assert(runtime.onFeedbackInCompletion(capture(batch, 192)));
+    }
+    assert(runtime.snapshot().feedbackReady);
+    assert(runtime.nextPacket(true).status == StreamGatePacketStatus::PlayerPacket);
+}
+
+void implicitFeedbackFailsWhenCaptureNeverStarts() {
+    ExplicitFeedbackRuntime runtime;
+    configureImplicitRuntime(&runtime);
+    assert(runtime.start(0));
+    int64_t batch = 1;
+    while (runtime.onFeedbackInCompletion(capture(batch, 0))) {
+        ++batch;
+        assert(batch < 1'000);
+    }
+    assert(batch * kCapturePeriodNs >= 1'000'000'000);
+    const auto snapshot = runtime.snapshot();
+    assert(snapshot.failure == ExplicitFeedbackRuntimeFailure::FeedbackClock);
+    assert(snapshot.gate.clock.failureReason == FeedbackClockFailureReason::AcquireTimeout);
+}
+
+void implicitFeedbackHoldsThroughShortLossThenFails() {
+    ExplicitFeedbackRuntime runtime;
+    int64_t batch = lockImplicitRuntime(&runtime);
+    for (int lost = 0; lost < 20; ++lost) {
+        assert(runtime.onFeedbackInCompletion(
+            capture(batch++, 0, FeedbackInCompletionStatus::PacketError)
+        ));
+        assert(runtime.nextPacket(true).status == StreamGatePacketStatus::PlayerPacket);
+    }
+    for (int index = 0; index < 20; ++index) {
+        assert(runtime.onFeedbackInCompletion(capture(batch++, 192)));
+    }
+    assert(runtime.snapshot().feedbackReady);
+
+    int lost = 0;
+    while (runtime.onFeedbackInCompletion(
+        capture(batch++, 0, FeedbackInCompletionStatus::PacketError)
+    )) {
+        assert(++lost < 100);
+    }
+    assert(runtime.snapshot().terminalFailure);
+}
+
+void implicitFeedbackSendsExactlyTheExtraCapturedFrames() {
+    ExplicitFeedbackRuntime runtime;
+    int64_t batch = lockImplicitRuntime(&runtime);
+    assert(runtime.onFeedbackInCompletion(capture(batch++, 195)));
+    uint64_t frames = 0;
+    for (int packet = 0; packet < 32; ++packet) {
+        frames += runtime.nextPacket(true).packet.frames;
+    }
+    assert(frames >= 194U && frames <= 195U);
+}
+
 } // namespace
 
 int main() {
@@ -428,5 +539,9 @@ int main() {
     longSchedulingGapWithoutValidFeedbackStillFailsClosed();
     reacquiresUnderProductionTickCadenceAfterLongGap();
     productionTickCadenceGapBeyondHardHoldoverStillFailsClosed();
+    implicitFeedbackWaitsForTheCaptureClock();
+    implicitFeedbackFailsWhenCaptureNeverStarts();
+    implicitFeedbackHoldsThroughShortLossThenFails();
+    implicitFeedbackSendsExactlyTheExtraCapturedFrames();
     return 0;
 }

@@ -177,9 +177,23 @@ void rejectsOutOfRangeFeedbackEndpointAddress() {
     assert(error == "invalid_active_feedback");
 }
 
+void classifiesTransportFailures() {
+    struct Case { const char* error; const char* code; };
+    for (const Case& item : {
+        Case { "implicit_feedback_transfer_failed:set_alt:LIBUSB_ERROR_IO", "ImplicitFeedbackTransferFailed" },
+        Case { "feedback_transfer_failed", "FeedbackTransferFailed" },
+        Case { "feedback_initial_lock_timeout", "FeedbackInitialLockTimeout" },
+        Case { "iso_packet_error_burst", "IsoPacketErrorBurst" },
+        Case { "something_else", "TransportFailed" }
+    }) {
+        assert(std::string(neri::usb::usbTransportFailureCode(item.error)) == item.code);
+    }
+}
+
 } // namespace
 
 int main() {
+    classifiesTransportFailures();
     readsPublishedStreamGenerationAndFrameSize();
     verifiesDisabledReport();
     rejectsReadinessMismatch();

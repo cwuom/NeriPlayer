@@ -643,6 +643,9 @@ internal fun String.usbExclusiveErrorCode(): UsbExclusiveErrorCode {
             UsbExclusiveErrorCode.FeedbackInitialLockTimeout
         errorProbe.contains("feedback_payload_invalid") ->
             UsbExclusiveErrorCode.FeedbackPayloadInvalid
+        // 显式反馈的错误名是它的子串，必须先判断隐式反馈
+        errorProbe.contains("implicit_feedback_transfer_failed") ->
+            UsbExclusiveErrorCode.ImplicitFeedbackTransferFailed
         errorProbe.contains("feedback_transfer_failed") ->
             UsbExclusiveErrorCode.FeedbackTransferFailed
         errorProbe.contains("feedback_lost") ->
@@ -651,8 +654,6 @@ internal fun String.usbExclusiveErrorCode(): UsbExclusiveErrorCode {
             UsbExclusiveErrorCode.FeedbackPacketCapacityExceeded
         errorProbe.contains("implicit_feedback_topology_unsupported") ->
             UsbExclusiveErrorCode.ImplicitFeedbackTopologyUnsupported
-        errorProbe.contains("implicit_feedback_transfer_failed") ->
-            UsbExclusiveErrorCode.ImplicitFeedbackTransferFailed
         errorProbe.contains("feedback_quirk_required") ->
             UsbExclusiveErrorCode.FeedbackQuirkRequired
         errorProbe.contains("sample_rate_negotiation_failed") ->
