@@ -23,7 +23,7 @@ void rejectsUnusableConfiguration() {
     assert(!meter.configure({ 8'000, 1, 16 }, kSixFrames));
     assert(!meter.configure({ 8'000, 1, 1 }, 0));
     assert(meter.observe({ 192, 32, 0 }) == ImplicitFeedbackObservation::Empty);
-    assert(meter.correctionQ32({ 192, 32, 0 }, kSixFrames) == 0);
+    assert(meter.correctionQ32({ 192, 32, 0 }, kSixFrames, kSixFrames) == 0);
 }
 
 void waitsForEnoughHistoryBeforeReportingARate() {
@@ -52,7 +52,7 @@ void measuresOnlyPacketsWithKnownLength() {
     ImplicitFeedbackMeter meter = highSpeedMeter();
     assert(meter.observe({ 96, 16, 16 }) == ImplicitFeedbackObservation::Warming);
     assert(meter.rateQ32() == kSixFrames);
-    assert(meter.correctionQ32({ 96, 16, 16 }, kSixFrames) == 0);
+    assert(meter.correctionQ32({ 96, 16, 16 }, kSixFrames, kSixFrames) == 0);
 }
 
 void convertsBetweenServiceIntervals() {
@@ -70,8 +70,25 @@ void convertsBetweenServiceIntervals() {
 void reportsSignedDifferenceAgainstTheScheduledRate() {
     const ImplicitFeedbackMeter meter = highSpeedMeter();
     constexpr auto kOneFrame = static_cast<int64_t>(kQ32One);
-    assert(meter.correctionQ32({ 193, 32, 0 }, kSixFrames) == kOneFrame);
-    assert(meter.correctionQ32({ 190, 32, 0 }, kSixFrames) == -2 * kOneFrame);
+    assert(meter.correctionQ32({ 193, 32, 0 }, kSixFrames, kSixFrames) == kOneFrame);
+    assert(meter.correctionQ32({ 190, 32, 0 }, kSixFrames, kSixFrames) == -2 * kOneFrame);
+}
+
+void chargesARateChangeToThePacketsAlreadyScheduled() {
+    constexpr auto kOneFrame = static_cast<int64_t>(kQ32One);
+    constexpr FeedbackRateQ32 kFaster = kSixFrames + kQ32One / 32U;
+    ImplicitFeedbackMeter playbackAhead = highSpeedMeter();
+    for (int packet = 0; packet < 64; ++packet) {
+        playbackAhead.onPacketScheduled();
+    }
+    assert(playbackAhead.observe({ 192, 24, 8 }) == ImplicitFeedbackObservation::Implausible);
+    // 还有 32 个包按旧速率排入，每个少 1/32 帧
+    assert(playbackAhead.correctionQ32({ 192, 32, 0 }, kSixFrames, kFaster) == kOneFrame);
+
+    ImplicitFeedbackMeter captureAhead = highSpeedMeter();
+    assert(captureAhead.observe({ 192, 32, 0 }) == ImplicitFeedbackObservation::Warming);
+    // 对应的包还没排入，之后会按新速率多发，这里先扣掉
+    assert(captureAhead.correctionQ32({ 192, 32, 0 }, kSixFrames, kFaster) == -kOneFrame);
 }
 
 } // namespace
@@ -83,5 +100,6 @@ int main() {
     measuresOnlyPacketsWithKnownLength();
     convertsBetweenServiceIntervals();
     reportsSignedDifferenceAgainstTheScheduledRate();
+    chargesARateChangeToThePacketsAlreadyScheduled();
     return 0;
 }

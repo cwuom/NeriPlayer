@@ -96,7 +96,7 @@ private:
     bool handleCaptureLocked(const FeedbackInCompletion& completion);
     bool handleIdleReportLocked(int64_t receivedAtNs);
     bool acceptSampleLocked(const NormalizedFeedbackSample& sample);
-    void settleCaptureLocked(const FeedbackCaptureCount& capture);
+    void settleCaptureLocked(const FeedbackCaptureCount& capture, FeedbackRateQ32 previousRateQ32);
     bool shouldReacquireAfterLongGapLocked(int64_t receivedAtNs) const;
     bool restartAcquisitionLocked(int64_t startedAtNs);
     bool resetAcquisitionLocked(int64_t startedAtNs);

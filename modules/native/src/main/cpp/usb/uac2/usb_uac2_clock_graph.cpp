@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <utility>
 
 namespace neri::usb::uac2 {
 namespace {
@@ -340,6 +341,7 @@ ClockGraphResult resolveTerminalClockSource(
     terminal.kind = ClockEntityKind::Terminal;
     terminal.sourceIds.push_back(terminalClockId);
     function.entities.push_back(terminal);
+    std::vector<int> assumedEntities;
     for (const int sourceId : clockSourceIds) {
         ClockEntity source;
         source.id = sourceId;
@@ -354,11 +356,44 @@ ClockGraphResult resolveTerminalClockSource(
         const int pinCount = static_cast<int>(routing.sourceIds.size());
         if (routing.selector && pinCount > 1) {
             const int pin = readSelectorPin ? readSelectorPin(routing.id, pinCount) : -1;
-            entity.selectedSourceIndex = pin >= 0 && pin < pinCount ? pin : 0;
+            const bool known = pin >= 0 && pin < pinCount;
+            entity.selectedSourceIndex = known ? pin : 0;
+            if (!known) {
+                assumedEntities.push_back(routing.id);
+            }
+        } else if (!routing.selector) {
+            assumedEntities.push_back(routing.id);
         }
         function.entities.push_back(entity);
     }
-    return resolveClockGraph({ function }, terminalLink);
+    ClockGraphResult result = resolveClockGraph({ function }, terminalLink);
+    result.assumedEntities = std::move(assumedEntities);
+    return result;
+}
+
+bool clockRoutesRunTogether(const ClockGraphResult& first, const ClockGraphResult& second) {
+    if (first.status != ClockGraphStatus::Valid || second.status != ClockGraphStatus::Valid ||
+        first.audioControlInterface != second.audioControlInterface) {
+        return false;
+    }
+    const auto contains = [](const std::vector<int>& entities, int id) {
+        return std::find(entities.begin(), entities.end(), id) != entities.end();
+    };
+    const auto isKnownUntilMeeting = [&contains](
+        const ClockGraphResult& route,
+        const ClockGraphResult& other
+    ) {
+        for (const int id : route.traversedEntities) {
+            if (contains(other.traversedEntities, id)) {
+                return true;
+            }
+            if (contains(route.assumedEntities, id)) {
+                return false;
+            }
+        }
+        return false;
+    };
+    return isKnownUntilMeeting(first, second) && isKnownUntilMeeting(second, first);
 }
 
 const char* clockGraphStatusName(ClockGraphStatus status) {

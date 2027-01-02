@@ -569,10 +569,11 @@ struct Uac2ClockPath {
     int clockSourceId = 0;
     neri::usb::uac2::ControlCapability sampleRateControl =
         neri::usb::uac2::ControlCapability::None;
+    neri::usb::uac2::ClockGraphResult route;
 };
 
 // 终端直连时钟源时原样返回；经选择器/倍频器时按选择器当前输入脚走到最终时钟源
-int resolveUac2FinalClockId(
+neri::usb::uac2::ClockGraphResult resolveUac2ClockRoute(
     libusb_device_handle* deviceHandle,
     int audioControlInterface,
     int terminalLink,
@@ -586,7 +587,13 @@ int resolveUac2FinalClockId(
     }
     const bool direct = std::find(sourceIds.begin(), sourceIds.end(), terminalClockId) != sourceIds.end();
     if (direct || topology.routings.empty()) {
-        return terminalClockId;
+        neri::usb::uac2::ClockGraphResult route;
+        route.status = neri::usb::uac2::ClockGraphStatus::Valid;
+        route.audioControlInterface = audioControlInterface;
+        route.terminalLink = terminalLink;
+        route.finalClockSourceId = terminalClockId;
+        route.traversedEntities = { terminalLink, terminalClockId };
+        return route;
     }
     const auto route = neri::usb::uac2::resolveTerminalClockSource(
         audioControlInterface,
@@ -603,7 +610,7 @@ int resolveUac2FinalClockId(
             *failureReason = std::string("uac2_clock_route_") +
                 neri::usb::uac2::clockGraphStatusName(route.status) + ":" + route.reason;
         }
-        return 0;
+        return route;
     }
     LOGI(
         "UAC2 clock routed: terminal=%d entry=%d source=%d hops=%zu",
@@ -612,7 +619,7 @@ int resolveUac2FinalClockId(
         route.finalClockSourceId,
         route.traversedEntities.size()
     );
-    return route.finalClockSourceId;
+    return route;
 }
 
 bool findUac2ClockPath(
@@ -650,7 +657,7 @@ bool findUac2ClockPath(
             if (topology.terminalClockId <= 0) {
                 continue;
             }
-            const int finalClockId = resolveUac2FinalClockId(
+            const neri::usb::uac2::ClockGraphResult route = resolveUac2ClockRoute(
                 deviceHandle,
                 alt.bInterfaceNumber,
                 terminalLink,
@@ -660,8 +667,8 @@ bool findUac2ClockPath(
             const auto clock = std::find_if(
                 topology.sources.begin(),
                 topology.sources.end(),
-                [finalClockId](const neri::usb::uac2::ClockSource& candidate) {
-                    return candidate.id == finalClockId;
+                [&route](const neri::usb::uac2::ClockSource& candidate) {
+                    return candidate.id == route.finalClockSourceId;
                 }
             );
             if (clock == topology.sources.end()) {
@@ -675,6 +682,7 @@ bool findUac2ClockPath(
             result.audioControlInterface = alt.bInterfaceNumber;
             result.clockSourceId = clock->id;
             result.sampleRateControl = clock->samplingFrequencyControl();
+            result.route = route;
         }
     }
 
@@ -711,11 +719,16 @@ int busUnitsPerSecond(int usbSpeed) {
     }
 }
 
+int intervalBusUnits(int usbSpeed, int interval) {
+    return busUnitsPerSecond(usbSpeed) / computeIntervalsPerSecond(usbSpeed, interval);
+}
+
 neri::usb::ImplicitFeedbackSource findUac2ImplicitFeedbackSource(
     libusb_device_handle* deviceHandle,
     const libusb_config_descriptor* config,
     int playbackInterface,
     const Uac2ClockPath& playbackClock,
+    int playbackInterval,
     int sampleRate,
     int usbSpeed
 ) {
@@ -727,9 +740,9 @@ neri::usb::ImplicitFeedbackSource findUac2ImplicitFeedbackSource(
         [deviceHandle, config, &playbackClock](int terminalLink) {
             Uac2ClockPath captureClock;
             return findUac2ClockPath(deviceHandle, config, terminalLink, &captureClock, nullptr) &&
-                captureClock.audioControlInterface == playbackClock.audioControlInterface &&
-                captureClock.clockSourceId == playbackClock.clockSourceId;
-        }
+                neri::usb::uac2::clockRoutesRunTogether(captureClock.route, playbackClock.route);
+        },
+        intervalBusUnits(usbSpeed, playbackInterval)
     });
 }
 
@@ -1266,6 +1279,7 @@ bool findStreamingAltUac2(
                         config,
                         alt.bInterfaceNumber,
                         clockPath,
+                        endpoint.bInterval,
                         sampleRate,
                         usbSpeed
                     );

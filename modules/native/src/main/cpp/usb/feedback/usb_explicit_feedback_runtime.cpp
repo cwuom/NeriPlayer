@@ -198,6 +198,9 @@ StreamGatePacket ExplicitFeedbackRuntime::nextPacket(bool playerPcmAvailable) {
         return result;
     }
     StreamGatePacket result = gate_.next(playerPcmAvailable);
+    if (config_.implicitFeedback && result.packet.status == FeedbackMathStatus::Ok) {
+        implicitMeter_.onPacketScheduled();
+    }
     if (result.status == StreamGatePacketStatus::TerminalFailure) {
         failLocked(
             result.packet.status == FeedbackMathStatus::CapacityExceeded
@@ -333,6 +336,7 @@ bool ExplicitFeedbackRuntime::handleCaptureLocked(const FeedbackInCompletion& co
             break;
     }
     lastRawValue_ = capture.frames;
+    const FeedbackRateQ32 previousRateQ32 = gate_.snapshot().scheduler.rateQ32;
     if (!acceptSampleLocked(NormalizedFeedbackSample {
             implicitMeter_.rateQ32(),
             completion.receivedAtNs,
@@ -340,7 +344,7 @@ bool ExplicitFeedbackRuntime::handleCaptureLocked(const FeedbackInCompletion& co
         })) {
         return false;
     }
-    settleCaptureLocked(capture);
+    settleCaptureLocked(capture, previousRateQ32);
     return true;
 }
 
@@ -390,13 +394,18 @@ bool ExplicitFeedbackRuntime::holdForRateSwitchLocked(int64_t receivedAtNs) {
         failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
 }
 
-void ExplicitFeedbackRuntime::settleCaptureLocked(const FeedbackCaptureCount& capture) {
+void ExplicitFeedbackRuntime::settleCaptureLocked(
+    const FeedbackCaptureCount& capture,
+    FeedbackRateQ32 previousRateQ32
+) {
     const FeedbackStreamGateSnapshot gate = gate_.snapshot();
     // 锁定前只发静音，此时的差值不影响之后的播放
     if (gate.clock.state == FeedbackClockState::Acquiring) {
         return;
     }
-    gate_.addCorrection(implicitMeter_.correctionQ32(capture, gate.scheduler.rateQ32));
+    gate_.addCorrection(implicitMeter_.correctionQ32(
+        capture, previousRateQ32, gate.scheduler.rateQ32
+    ));
 }
 
 ExplicitFeedbackRuntimeSnapshot ExplicitFeedbackRuntime::snapshot() const {

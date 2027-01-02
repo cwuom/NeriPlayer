@@ -862,6 +862,13 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
         return false;
     }
+    // 接下来会换成新的录音接口信息，旧接口没关上就再也关不掉，只能重新打开设备
+    if (handle->device.implicitFeedbackAlternateActive) {
+        if (error != nullptr) {
+            *error = "reconfigure_requires_reopen:capture_interface_not_idle";
+        }
+        return false;
+    }
 
     if (selection.uacVersion == 1) {
         std::lock_guard<std::mutex> transitionGuard(g_usbInterfaceTransitionLock);
