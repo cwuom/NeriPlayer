@@ -392,7 +392,8 @@ jobs:
         continue-on-error: true
         run: |
           cp .github/scripts/page_pictures.py "$RUNNER_TEMP/page_pictures.py"
-          base="$(git rev-parse HEAD^1)"
+          git fetch --quiet --depth 1 origin c53ac1839cca9182fe7c64784589e3cdb9bb782a || git fetch --quiet --depth 5 origin master
+          base=c53ac1839cca9182fe7c64784589e3cdb9bb782a
           echo "BASE_SHA=$base" >> "$GITHUB_ENV"
           BASE_SHA="$base" python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" --output "$RUNNER_TEMP/report"
 

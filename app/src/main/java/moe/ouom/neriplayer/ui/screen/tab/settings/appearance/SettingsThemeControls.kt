@@ -255,7 +255,7 @@ internal fun ThemePaletteStyleSelector(
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(CoreCommonR.string.settings_theme_palette_style),
-            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp),
+            modifier = Modifier.padding(start = 48.dp, top = 10.dp, bottom = 2.dp),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
