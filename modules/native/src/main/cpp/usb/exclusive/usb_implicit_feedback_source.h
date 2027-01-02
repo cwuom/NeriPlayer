@@ -25,8 +25,10 @@ struct ImplicitFeedbackSourceRequest {
     int sampleRate = 0;
     /** 每秒总线单位数：全速 1000，高速 8000；其他速度不支持 */
     int busUnitsPerSecond = 0;
-    /** 判断录音端子与播放端子是否使用同一个时钟源 */
+    /** 判断录音端子与播放端子的时钟是否必然同速 */
     std::function<bool(int terminalLink)> sharesPlaybackClock;
+    /** 播放端点的服务间隔，以总线单位计 */
+    int playbackIntervalUnits = 1;
 };
 
 /**

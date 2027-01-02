@@ -1,5 +1,6 @@
 #include "usb/exclusive/usb_implicit_feedback_source.h"
 
+#include "usb/feedback/usb_implicit_feedback_meter.h"
 #include "usb/uac2/usb_uac2_format.h"
 
 #include <string>
@@ -9,7 +10,8 @@ namespace {
 
 constexpr int kAudioStreamingSubclass = 0x02;
 constexpr int kUac2Protocol = 0x20;
-constexpr int kMaximumIntervalUnits = 8;
+constexpr int kMaximumIntervalUnits =
+    static_cast<int>(feedback::kMaximumImplicitFeedbackIntervalUnits);
 constexpr int kMaximumPacketBytes = 3072;
 // 运行报告用 8 位记录每帧字节数，超出的多声道格式不参与选择
 constexpr int kMaximumFrameBytes = 255;
@@ -84,7 +86,8 @@ ImplicitFeedbackSource sourceFromAlternate(
 ImplicitFeedbackSource findImplicitFeedbackSource(const ImplicitFeedbackSourceRequest& request) {
     ImplicitFeedbackSource best;
     if (request.config == nullptr ||
-        (request.busUnitsPerSecond != 1000 && request.busUnitsPerSecond != 8000)) {
+        (request.busUnitsPerSecond != 1000 && request.busUnitsPerSecond != 8000) ||
+        request.playbackIntervalUnits < 1 || request.playbackIntervalUnits > kMaximumIntervalUnits) {
         return best;
     }
     for (int index = 0; index < request.config->bNumInterfaces; ++index) {

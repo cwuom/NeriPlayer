@@ -56,37 +56,7 @@ std::string runtimeErrorCode(
     if (!handle->recovery.transportFailed.load()) {
         return "None";
     }
-    if (lastError.find("first_completion_timeout") != std::string::npos) {
-        return "TransferFirstCompletionTimeout";
-    }
-    if (lastError.find("completion_stalled") != std::string::npos) {
-        return "TransferCompletionStalled";
-    }
-    if (lastError.find("feedback_initial_lock_timeout") != std::string::npos) {
-        return "FeedbackInitialLockTimeout";
-    }
-    if (lastError.find("feedback_payload") != std::string::npos) {
-        return "FeedbackPayloadInvalid";
-    }
-    if (lastError.find("feedback_transfer") != std::string::npos) {
-        return "FeedbackTransferFailed";
-    }
-    if (lastError.find("feedback_lost") != std::string::npos) {
-        return "FeedbackLost";
-    }
-    if (lastError.find("feedback_packet_capacity") != std::string::npos) {
-        return "FeedbackPacketCapacityExceeded";
-    }
-    if (lastError.find("iso_packet") != std::string::npos) {
-        return "IsoPacketErrorBurst";
-    }
-    if (lastError.find("cancel_drain") != std::string::npos) {
-        return "CancelDrainTimeout";
-    }
-    if (lastError.find("quarantine") != std::string::npos) {
-        return "Quarantined";
-    }
-    return "TransportFailed";
+    return usbTransportFailureCode(lastError);
 }
 
 bool feedbackClockCanStream(

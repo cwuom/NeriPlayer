@@ -26,6 +26,8 @@ struct Scenario {
     double clockErrorPpm = 0.0;
     uint32_t seconds = 20;
     double lostCaptureRatio = 0.0;
+    /** 事件线程被占用时，积压的录音回调会一次处理完，之后才补播放包 */
+    uint32_t captureBatchesPerWakeup = 1;
 };
 
 struct LevelRange {
@@ -144,18 +146,29 @@ LevelRange simulateImplicit(const Scenario& scenario) {
                 captureDelay = delay(random);
             }
         }
+        bool captureHandled = false;
         // 两个方向的回调各自晚到几个间隔，模拟事件线程的调度抖动
-        if (!pendingCapture.empty() && captureDelay-- <= 0) {
-            FeedbackInCompletion completion;
-            completion.generation = kGeneration;
-            completion.status = FeedbackInCompletionStatus::Completed;
-            completion.receivedAtNs = nowNs;
-            completion.sequence = ++sequence;
-            completion.capture = pendingCapture.front();
-            pendingCapture.pop_front();
-            assert(runtime.onFeedbackInCompletion(completion));
+        if (pendingCapture.size() >= scenario.captureBatchesPerWakeup && captureDelay-- <= 0) {
+            int64_t callbackOffsetNs = 0;
+            while (!pendingCapture.empty()) {
+                FeedbackInCompletion completion;
+                completion.generation = kGeneration;
+                completion.status = FeedbackInCompletionStatus::Completed;
+                completion.receivedAtNs = nowNs + callbackOffsetNs;
+                callbackOffsetNs += 1'000;
+                completion.sequence = ++sequence;
+                completion.capture = pendingCapture.front();
+                pendingCapture.pop_front();
+                assert(runtime.onFeedbackInCompletion(completion));
+            }
+            captureHandled = true;
         }
-        if (pendingRefill >= scenario.packetsPerTransfer && refillDelay-- <= 0) {
+        if (scenario.captureBatchesPerWakeup > 1) {
+            if (captureHandled) {
+                refill(pendingRefill);
+                pendingRefill = 0;
+            }
+        } else if (pendingRefill >= scenario.packetsPerTransfer && refillDelay-- <= 0) {
             refill(scenario.packetsPerTransfer);
             pendingRefill -= scenario.packetsPerTransfer;
             refillDelay = delay(random);
@@ -249,6 +262,18 @@ void lostCapturePacketsDoNotBecomeDrift() {
     assertBounded(scenario, 8.0);
 }
 
+void queuedCaptureCallbacksDoNotBecomeDrift() {
+    Scenario scenario;
+    // 这个偏差恰好让速率估计的起伏与四批一组的节奏同步，误差会一直朝一个方向累积
+    scenario.sampleRate = 88'200;
+    scenario.busUnitsPerSecond = 1'000;
+    scenario.packetsPerTransfer = 8;
+    scenario.clockErrorPpm = 354.30839;
+    scenario.seconds = 1'200;
+    scenario.captureBatchesPerWakeup = 4;
+    assertBounded(scenario, 3.0);
+}
+
 } // namespace
 
 int main() {
@@ -256,5 +281,6 @@ int main() {
     highSpeedStaysLevelAcrossRatesAndClockErrors();
     differentServiceIntervalsStayLevel();
     lostCapturePacketsDoNotBecomeDrift();
+    queuedCaptureCallbacksDoNotBecomeDrift();
     return 0;
 }
