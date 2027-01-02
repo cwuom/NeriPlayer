@@ -10,7 +10,7 @@
     <string name="calibration_now">Hiệu chỉnh</string>
     <string name="calibration_skip">Để sau</string>
     <string name="calibration_take_off">Tháo tai nghe ra, âm thanh sẽ rất to</string>
-    <string name="calibration_place">Áp lỗ phát âm của tai nghe trái vào micrô ở cạnh dưới điện thoại</string>
+    <string name="calibration_place">Áp lỗ phát âm của tai nghe trái vào micrô của điện thoại, thường ở cạnh dưới</string>
     <string name="calibration_effects_off">Theo dõi đầu để cố định, tắt hiệu ứng. Có thể để bật kiểm soát tiếng ồn, chỉ đừng chuyển đổi</string>
     <string name="calibration_start">Đã tháo, bắt đầu</string>
     <string name="calibration_connect">Hãy kết nối tai nghe</string>

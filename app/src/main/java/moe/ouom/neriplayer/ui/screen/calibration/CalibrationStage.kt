@@ -42,6 +42,8 @@ import kotlin.math.sin
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationCurve
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationEffect
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
 
 /** 画面用到的颜色，全部来自主题 */
 private class StageColors(val body: Color, val screen: Color, val line: Color, val accent: Color, val quiet: Color, val onAccent: Color)
@@ -52,28 +54,44 @@ private fun stageColors(): StageColors = with(MaterialTheme.colorScheme) {
 }
 
 /**
- * 从头到尾只有一幅画：耳机贴到手机底部，声波传进去，屏幕上一行一行长出真正量到的曲线；
+ * 从头到尾只有一幅画：耳机贴到 [place] 说的麦克风那里，声波传进去，屏幕上一行一行长出真正量到的曲线；
  * 量完以后手机的外框长成卡片，那些曲线合成一条，再被压平
  */
 @Composable
-internal fun CalibrationStage(motion: CalibrationMotion, progress: State<CalibrationProgress>, effect: CalibrationEffect?, modifier: Modifier = Modifier) {
+internal fun CalibrationStage(motion: CalibrationMotion, progress: State<CalibrationProgress>, effect: CalibrationEffect?, place: MicrophonePlace, modifier: Modifier = Modifier) {
     val colors = stageColors()
     val text = rememberTextMeasurer()
     val paths = remember { StagePaths() }
     Canvas(modifier.clearAndSetSemantics {}.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val open = motion.open.value
-        val geometry = CalibrationGeometry(size, open.coerceIn(0f, 1.1f))
-        phone(geometry, colors, paths, open) {
-            waves(geometry, colors, motion)
-            ring(geometry, colors, paths, motion)
-            ridges(geometry, colors, paths, motion, progress.value)
-            if (effect != null) chart(geometry, colors, paths, motion, effect, text)
+        val geometry = CalibrationGeometry(size, open.coerceIn(0f, 1.1f), place)
+        turned(geometry) {
+            phone(geometry, colors, paths, open) {
+                waves(geometry, colors, motion)
+                ring(geometry, colors, paths, motion)
+                upright(geometry) {
+                    ridges(geometry, colors, paths, motion, progress.value)
+                    if (effect != null) chart(geometry, colors, paths, motion, effect, text)
+                }
+            }
+            microphone(geometry, colors, motion)
         }
-        microphone(geometry, colors, motion)
-        fadeTop(open)
-        buds(geometry, colors, motion, text)
+        fadeFar(place.edge, open)
+        turned(geometry) { buds(geometry, colors, motion, text) }
     }
 }
+
+/** 麦克风那条边转到它真正的方向 */
+private fun DrawScope.turned(geometry: CalibrationGeometry, block: DrawScope.() -> Unit) = withTransform({
+    translate(geometry.shift.x, geometry.shift.y)
+    rotate(geometry.turn)
+}, block)
+
+/** 在 [turned] 里面再转回来，曲线要一直横着 */
+private fun DrawScope.upright(geometry: CalibrationGeometry, block: DrawScope.() -> Unit) = withTransform({
+    rotate(-geometry.turn)
+    translate(-geometry.shift.x, -geometry.shift.y)
+}, block)
 
 /** 每一帧都重新填，不重新创建 */
 private class StagePaths {
@@ -97,10 +115,17 @@ private fun DrawScope.phone(geometry: CalibrationGeometry, colors: StageColors, 
     clipPath(paths.screen) { screen() }
 }
 
-/** 手机的上半截看不见，往上渐渐淡掉；长成卡片后整张都在画面里 */
-private fun DrawScope.fadeTop(open: Float) {
+/** 手机离麦克风远的那半截看不见，往那边渐渐淡掉；长成卡片后整张都在画面里 */
+private fun DrawScope.fadeFar(edge: PhoneEdge, open: Float) {
+    val near = Offset(size.width / 2, size.height / 2)
+    val (far, over) = when (edge) {
+        PhoneEdge.BOTTOM -> Offset(near.x, 0f) to 0.4f
+        PhoneEdge.TOP -> Offset(near.x, size.height) to 0.4f
+        PhoneEdge.LEFT -> Offset(size.width, near.y) to 0.26f
+        PhoneEdge.RIGHT -> Offset(0f, near.y) to 0.26f
+    }
     val hidden = Color.Black.copy(alpha = open.coerceIn(0f, 1f))
-    drawRect(Brush.verticalGradient(0f to hidden, 0.2f to Color.Black, startY = 0f, endY = size.height), blendMode = BlendMode.DstIn)
+    drawRect(Brush.linearGradient(0f to hidden, over to Color.Black, start = far, end = near), blendMode = BlendMode.DstIn)
 }
 
 private fun DrawScope.microphone(geometry: CalibrationGeometry, colors: StageColors, motion: CalibrationMotion) {
@@ -130,7 +155,9 @@ private fun DrawScope.ring(geometry: CalibrationGeometry, colors: StageColors, p
     if (found == 0f) return
     drawCircle(colors.accent.copy(alpha = shown), radius * found.coerceAtMost(1f), geometry.ring)
     paths.tick(geometry.ring, radius)
-    drawPath(paths.curve, colors.onAccent.copy(alpha = shown * found.coerceAtMost(1f)), style = Stroke(size.width * 0.03f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    withTransform({ rotate(-geometry.turn, geometry.ring) }) {
+        drawPath(paths.curve, colors.onAccent.copy(alpha = shown * found.coerceAtMost(1f)), style = Stroke(size.width * 0.03f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
 }
 
 private fun StagePaths.tick(at: Offset, radius: Float) {
@@ -246,14 +273,14 @@ private fun DrawScope.buds(geometry: CalibrationGeometry, colors: StageColors, m
     val (edge, turned) = geometry.edgeAt(motion.edge.value)
     bud(
         lerp(straight + arc, edge, sliding), geometry.bud * lerp(1f, 0.56f, sliding), tilt = lerp(lerp(-30f, 0f, dock), turned, sliding),
-        mirrored = false, shade = colors.accent, letter = "L" to colors.onAccent, alpha = shown, text
+        mirrored = false, shade = colors.accent, letter = "L" to colors.onAccent, alpha = shown, text, geometry.turn
     )
     val right = geometry.rightAway + Offset(0f, drift(4.3, 1.7))
-    bud(right, geometry.bud * 0.92f, tilt = 26f, mirrored = true, shade = colors.quiet.copy(alpha = 0.3f), letter = "R" to colors.screen, alpha = shown * (1 - sliding.coerceIn(0f, 1f)), text)
+    bud(right, geometry.bud * 0.92f, tilt = 26f, mirrored = true, shade = colors.quiet.copy(alpha = 0.3f), letter = "R" to colors.screen, alpha = shown * (1 - sliding.coerceIn(0f, 1f)), text, geometry.turn)
 }
 
 private fun DrawScope.bud(
-    at: Offset, long: Float, tilt: Float, mirrored: Boolean, shade: Color, letter: Pair<String, Color>, alpha: Float, text: TextMeasurer
+    at: Offset, long: Float, tilt: Float, mirrored: Boolean, shade: Color, letter: Pair<String, Color>, alpha: Float, text: TextMeasurer, turn: Float
 ) {
     val side = if (mirrored) -1f else 1f
     drawContext.canvas.saveLayer(Rect(at - Offset(long * 1.4f, long * 1.4f), Size(long * 2.8f, long * 2.8f)), Paint().apply { this.alpha = alpha * shade.alpha })
@@ -274,12 +301,15 @@ private fun DrawScope.bud(
             drawPath(EarbudShape.slit, letter.second.copy(alpha = 0.3f))
         }
     }
+    val middle = EarbudShape.middle * long
+    // 整幅画转过去以后，字还是朝上的
     withTransform({
         translate(at.x, at.y)
         rotate(tilt, Offset.Zero)
+        rotate(-turn, middle)
     }) {
         val mark = text.measure(letter.first, TextStyle(fontSize = (long * 0.19f).toSp(), fontWeight = FontWeight.Bold))
-        drawText(mark, letter.second, EarbudShape.middle * long - Offset(mark.size.width / 2f, mark.size.height / 2f))
+        drawText(mark, letter.second, middle - Offset(mark.size.width / 2f, mark.size.height / 2f))
     }
     drawContext.canvas.restore()
 }

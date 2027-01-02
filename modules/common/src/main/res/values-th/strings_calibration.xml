@@ -10,7 +10,7 @@
     <string name="calibration_now">ปรับเทียบ</string>
     <string name="calibration_skip">ไว้ก่อน</string>
     <string name="calibration_take_off">ถอดหูฟังก่อน เสียงจะดังมาก</string>
-    <string name="calibration_place">แนบช่องเสียงของหูฟังข้างซ้ายกับไมโครโฟนด้านล่างโทรศัพท์</string>
+    <string name="calibration_place">แนบช่องเสียงของหูฟังข้างซ้ายกับไมโครโฟนของโทรศัพท์ ส่วนใหญ่อยู่ด้านล่าง</string>
     <string name="calibration_effects_off">ตั้งการติดตามศีรษะเป็นคงที่และปิดเอฟเฟกต์ เปิดการควบคุมเสียงรบกวนไว้ได้ แต่อย่าสลับระหว่างวัด</string>
     <string name="calibration_start">ถอดแล้ว เริ่มเลย</string>
     <string name="calibration_connect">เชื่อมต่อหูฟังก่อน</string>

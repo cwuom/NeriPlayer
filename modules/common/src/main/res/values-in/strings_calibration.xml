@@ -10,7 +10,7 @@
     <string name="calibration_now">Kalibrasi</string>
     <string name="calibration_skip">Nanti saja</string>
     <string name="calibration_take_off">Lepas headphone dulu, suaranya keras</string>
-    <string name="calibration_place">Tempelkan lubang suara earbud kiri ke mikrofon di bagian bawah ponsel</string>
+    <string name="calibration_place">Tempelkan lubang suara earbud kiri ke mikrofon ponsel, biasanya di bagian bawah</string>
     <string name="calibration_effects_off">Pelacakan kepala tetap, matikan efek. Kontrol kebisingan boleh aktif, asal tidak diganti</string>
     <string name="calibration_start">Sudah dilepas, mulai</string>
     <string name="calibration_connect">Sambungkan headphone</string>

@@ -10,7 +10,7 @@
     <string name="calibration_now">補正する</string>
     <string name="calibration_skip">今はしない</string>
     <string name="calibration_take_off">ヘッドホンを外してください。大きな音が出ます</string>
-    <string name="calibration_place">左イヤホンの音が出る部分を、スマホ下部のマイクに当ててください</string>
+    <string name="calibration_place">左イヤホンの音が出る部分を、スマホのマイクに当ててください。多くは下部にあります</string>
     <string name="calibration_effects_off">ヘッドトラッキングは固定、音響効果はオフに。ノイズ制御はオンのままでよく、途中で切り替えないでください</string>
     <string name="calibration_start">外したので開始</string>
     <string name="calibration_connect">ヘッドホンを接続してください</string>

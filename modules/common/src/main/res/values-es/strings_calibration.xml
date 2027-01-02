@@ -10,7 +10,7 @@
     <string name="calibration_now">Calibrar</string>
     <string name="calibration_skip">Ahora no</string>
     <string name="calibration_take_off">Quítate los auriculares, sonará fuerte</string>
-    <string name="calibration_place">Apoya la salida de sonido del auricular izquierdo en el micrófono de la parte inferior del teléfono</string>
+    <string name="calibration_place">Apoya la salida de sonido del auricular izquierdo en el micrófono del teléfono, casi siempre abajo</string>
     <string name="calibration_effects_off">Seguimiento de cabeza en fijo y sin efectos. El control de ruido puede seguir activo, pero no lo cambies</string>
     <string name="calibration_start">Ya están fuera, empezar</string>
     <string name="calibration_connect">Conecta los auriculares</string>

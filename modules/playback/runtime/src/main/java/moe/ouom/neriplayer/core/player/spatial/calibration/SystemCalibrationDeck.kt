@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -138,7 +137,7 @@ internal class SystemCalibrationDeck(private val context: Context, private val d
             .setBufferSizeInBytes(CalibrationSweep.RATE * Float.SIZE_BYTES)
             .build()
         // 用手机自己的麦克风，免得耳机切到通话模式
-        input.preferredDevice = manager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+        input.preferredDevice = manager.phoneMicrophone()
         return input
     }
 

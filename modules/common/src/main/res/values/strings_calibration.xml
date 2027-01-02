@@ -10,7 +10,7 @@
     <string name="calibration_now">Calibrate</string>
     <string name="calibration_skip">Not now</string>
     <string name="calibration_take_off">Take your headphones off, it gets loud</string>
-    <string name="calibration_place">Hold the sound opening of the left earbud against the microphone at the bottom of the phone</string>
+    <string name="calibration_place">Hold the sound opening of the left earbud against the phone\'s microphone, usually at the bottom</string>
     <string name="calibration_effects_off">Set head tracking to fixed and turn off headphone effects. Noise control can stay on, just don\'t switch it</string>
     <string name="calibration_start">They are off, start</string>
     <string name="calibration_connect">Connect your headphones</string>

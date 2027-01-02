@@ -10,7 +10,7 @@
     <string name="calibration_now">Calibrer</string>
     <string name="calibration_skip">Plus tard</string>
     <string name="calibration_take_off">Retirez le casque, le son sera fort</string>
-    <string name="calibration_place">Placez la sortie de l\'écouteur gauche contre le micro en bas du téléphone</string>
+    <string name="calibration_place">Placez la sortie de l\'écouteur gauche contre le micro du téléphone, le plus souvent en bas</string>
     <string name="calibration_effects_off">Suivi de la tête sur fixe, effets désactivés. Le contrôle du bruit peut rester actif, sans en changer</string>
     <string name="calibration_start">C\'est retiré, commencer</string>
     <string name="calibration_connect">Connectez votre casque</string>

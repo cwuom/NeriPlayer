@@ -38,6 +38,7 @@ internal val sampleEffect = CalibrationEffect(sampleEars(), List(CalibrationCurv
 internal class SampleMeasurement {
     val position = MutableStateFlow(0f)
     val progress = MutableStateFlow(CalibrationProgress())
+    val near = MutableStateFlow(0f)
 
     fun at(step: Float) {
         position.value = step

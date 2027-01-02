@@ -116,6 +116,9 @@ object HeadphoneCalibration {
     /** 找麦克风时，耳机离它有多近；最近是 1 */
     val near: StateFlow<Float> get() = calibrator.near
 
+    /** 录音的麦克风在手机的哪条边上，动画照着它画 */
+    suspend fun microphone(): MicrophonePlace = withContext(Dispatchers.IO) { microphonePlace(context) }
+
     /** 不到一分钟，不够响或被吵到会久一点；先停掉正在放的歌。要先有录音权限，中途取消就什么都不留 */
     suspend fun calibrate(headphones: String): HeadphoneResult {
         if (PlayerManager.isPlayingFlow.value) PlayerManager.pause()

@@ -10,7 +10,7 @@
     <string name="calibration_now">校准</string>
     <string name="calibration_skip">先不校准</string>
     <string name="calibration_take_off">先摘下耳机，声音会很大</string>
-    <string name="calibration_place">把左耳机的出声口贴住手机底部的麦克风</string>
+    <string name="calibration_place">把左耳机的出声口贴住手机的麦克风，多数在底部</string>
     <string name="calibration_effects_off">头部跟踪选固定，关掉耳机音效；降噪、通透可以开着，中途别切换</string>
     <string name="calibration_start">已摘下，开始</string>
     <string name="calibration_connect">先连接耳机</string>

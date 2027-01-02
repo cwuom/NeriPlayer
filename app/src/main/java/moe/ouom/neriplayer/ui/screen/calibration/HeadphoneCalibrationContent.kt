@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProblem
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
@@ -99,13 +100,14 @@ internal fun HeadphoneCalibrationContent(
     progress: StateFlow<CalibrationProgress>,
     position: StateFlow<Float>,
     near: StateFlow<Float>,
+    microphone: MicrophonePlace,
     actions: HeadphoneCalibrationActions
 ) {
     val heard = progress.collectAsState()
     val curves by remember(state.phase) { derivedStateOf { if (state.phase == CalibrationPhase.MEASURING) heard.value.curves.size else 0 } }
     val act by remember(state.phase) { derivedStateOf { actOf(state.phase, heard.value) } }
     val motion = rememberCalibrationMotion(state, act, position, near, curves)
-    val stage: @Composable (Modifier) -> Unit = { CalibrationStage(motion, heard, state.effect, it.aspectRatio(1 / STAGE_SHAPE)) }
+    val stage: @Composable (Modifier) -> Unit = { CalibrationStage(motion, heard, state.effect, microphone, it.aspectRatio(1 / STAGE_SHAPE)) }
     val words: @Composable () -> Unit = { CalibrationWords(state, headphones, heard, position) }
     val controls: @Composable () -> Unit = { CalibrationControls(state, headphones, actions) }
     Scaffold(

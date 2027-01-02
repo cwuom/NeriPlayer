@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneCalibration
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneResult
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
 
 internal enum class CalibrationPhase { READY, MEASURING, DONE }
@@ -41,6 +42,7 @@ internal interface HeadphoneCalibrationPort {
     val progress: StateFlow<CalibrationProgress>
     val position: StateFlow<Float>
     val near: StateFlow<Float>
+    suspend fun microphone(): MicrophonePlace
     suspend fun calibrate(headphones: String): HeadphoneResult
     fun skip(headphones: String)
     fun compare(uncorrected: Boolean)
@@ -51,6 +53,7 @@ internal object AppHeadphoneCalibrationPort : HeadphoneCalibrationPort {
     override val progress get() = HeadphoneCalibration.progress
     override val position get() = HeadphoneCalibration.position
     override val near get() = HeadphoneCalibration.near
+    override suspend fun microphone() = HeadphoneCalibration.microphone()
     override suspend fun calibrate(headphones: String) = HeadphoneCalibration.calibrate(headphones)
     override fun skip(headphones: String) { HeadphoneCalibration.skip(headphones) }
     override fun compare(uncorrected: Boolean) { HeadphoneCalibration.comparing = uncorrected }
@@ -64,9 +67,13 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     val position: StateFlow<Float> get() = port.position
     val near: StateFlow<Float> get() = port.near
 
+    private val mutableMicrophone = MutableStateFlow(MicrophonePlace())
+    val microphone: StateFlow<MicrophonePlace> = mutableMicrophone.asStateFlow()
+
     private var measuring: Job? = null
 
     init {
+        viewModelScope.launch { mutableMicrophone.value = port.microphone() }
         // 校准过的耳机，打开就是上次的结果；在这一页上换了耳机也跟着换
         headphones.distinctUntilChangedBy { it?.name }.onEach { showLast(it) }.launchIn(viewModelScope)
     }

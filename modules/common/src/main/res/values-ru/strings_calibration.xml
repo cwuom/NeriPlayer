@@ -10,7 +10,7 @@
     <string name="calibration_now">Калибровать</string>
     <string name="calibration_skip">Не сейчас</string>
     <string name="calibration_take_off">Снимите наушники, будет громко</string>
-    <string name="calibration_place">Приложите звуковое отверстие левого наушника к микрофону внизу телефона</string>
+    <string name="calibration_place">Приложите звуковое отверстие левого наушника к микрофону телефона, обычно он внизу</string>
     <string name="calibration_effects_off">Отслеживание головы — фиксированно, эффекты выключены. Режим шума можно оставить, но не переключайте</string>
     <string name="calibration_start">Снял, начать</string>
     <string name="calibration_connect">Подключите наушники</string>

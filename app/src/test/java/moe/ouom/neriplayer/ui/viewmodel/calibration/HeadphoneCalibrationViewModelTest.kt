@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.viewmodel.calibration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -11,10 +13,13 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProblem
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneResult
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
 import moe.ouom.neriplayer.ui.screen.calibration.sampleHeadphones
 import moe.ouom.neriplayer.ui.screen.calibration.sampleProfile
 import org.junit.After
@@ -39,11 +44,20 @@ class HeadphoneCalibrationViewModelTest {
         override val headphones = MutableStateFlow<HeadphoneStatus?>(sampleHeadphones())
         override val progress = MutableStateFlow(CalibrationProgress())
         override val position = MutableStateFlow(0f)
+        override val near = MutableStateFlow(0f)
+        override suspend fun microphone() = MicrophonePlace(PhoneEdge.TOP)
+        /** 取消以后还要这么久才收拾完 */
+        var tidying = 0L
         var answer = CompletableDeferred<HeadphoneResult>()
         val done = mutableListOf<String>()
         override suspend fun calibrate(headphones: String): HeadphoneResult {
             done += "calibrate $headphones"
-            return answer.await()
+            try {
+                return answer.await()
+            } finally {
+                if (tidying > 0) withContext(NonCancellable) { delay(tidying) }
+                done += "tidy"
+            }
         }
         override fun skip(headphones: String) { done += "skip $headphones" }
         override fun compare(uncorrected: Boolean) { done += "compare $uncorrected" }
@@ -129,6 +143,47 @@ class HeadphoneCalibrationViewModelTest {
         port.headphones.value = HeadphoneStatus("AirPods", sampleProfile("AirPods"), skipped = false)
         runCurrent()
         assertEquals(CalibrationPhase.MEASURING, model.state.value.phase)
+    }
+
+    @Test
+    fun `the picture shows where the microphone is`() = run { model -> assertEquals(MicrophonePlace(PhoneEdge.TOP), model.microphone.value) }
+
+    /** 断开以后还说“校准好了”，接着点“校准前”就会作用到别的声音上 */
+    @Test
+    fun `a result goes away with its headphones`() = run { model ->
+        port.headphones.value = HeadphoneStatus("AirPods", sampleProfile("AirPods"), skipped = false)
+        runCurrent()
+        model.compare(uncorrected = true)
+        port.headphones.value = null
+        runCurrent()
+        assertEquals(HeadphoneCalibrationState(), model.state.value)
+        assertEquals("compare false", port.done.last())
+    }
+
+    @Test
+    fun `leaving the page ends the comparison`() = run { model ->
+        port.headphones.value = HeadphoneStatus("AirPods", sampleProfile("AirPods"), skipped = false)
+        runCurrent()
+        model.compare(uncorrected = true)
+        model.cancel()
+        assertEquals("compare false", port.done.last())
+        assertEquals(CalibrationPhase.DONE, model.state.value.phase)
+        assertEquals(false, model.state.value.comparing)
+    }
+
+    /** 上一次还在还原音量时就开始下一次，音量和麦克风会被它弄乱 */
+    @Test
+    fun `a new measurement waits until the last one has tidied up`() = run { model ->
+        port.tidying = 500
+        model.start()
+        runCurrent()
+        model.cancel()
+        model.start()
+        advanceTimeBy(400)
+        assertEquals(1, port.done.count { it.startsWith("calibrate") })
+        assertEquals(CalibrationPhase.MEASURING, model.state.value.phase)
+        advanceTimeBy(200)
+        assertEquals(listOf("calibrate OPPO Enco X3", "tidy", "calibrate OPPO Enco X3"), port.done.filter { "compare" !in it })
     }
 
     @Test

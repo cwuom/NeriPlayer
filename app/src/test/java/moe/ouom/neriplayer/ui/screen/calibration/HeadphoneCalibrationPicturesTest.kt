@@ -17,6 +17,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.pictures.PagePictures
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -28,7 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 两种外观各留四张图：准备、试音时的提示、正在量、量完 */
+/** 两种外观各留一组图：准备、找麦克风、试音时的提示、正在量、量完；另外看看麦克风在别的边上时怎么画 */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "zh-w400dp-h860dp-port-xhdpi")
@@ -38,6 +40,7 @@ class HeadphoneCalibrationPicturesTest {
 
     private var state by mutableStateOf(HeadphoneCalibrationState())
     private val measurement = SampleMeasurement()
+    private var microphone by mutableStateOf(MicrophonePlace())
 
     @Test
     fun `the page in the clean look is drawn for comparison`() = draw("clean", UiStyle.Clean, dark = false)
@@ -45,23 +48,57 @@ class HeadphoneCalibrationPicturesTest {
     @Test
     fun `the page in the material look is drawn for comparison`() = draw("material", UiStyle.Material, dark = true)
 
-    private fun draw(name: String, style: UiStyle, dark: Boolean) {
+    /** 耳机要从麦克风真正所在的那条边贴过来，字和对勾都还是正的 */
+    @Test
+    fun `the earbud comes to the edge where the microphone is`() {
+        show(UiStyle.Clean, dark = false)
+        for ((name, place) in listOf("top" to MicrophonePlace(PhoneEdge.TOP, 0.2f), "left" to MicrophonePlace(PhoneEdge.LEFT), "right" to MicrophonePlace(PhoneEdge.RIGHT, 0.8f))) {
+            microphone = place
+            state = HeadphoneCalibrationState()
+            rule.mainClock.advanceTimeBy(1_200)
+            save("$name-ready", CoreCommonR.string.calibration_take_off)
+            state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
+            hint("$name-loop", CalibrationHint.LOOP, 0.35f, CoreCommonR.string.calibration_find, after = 2_400)
+            hint("$name-found", CalibrationHint.FOUND, 1f, CoreCommonR.string.calibration_found)
+            measurement.at(9.6f)
+            rule.mainClock.advanceTimeBy(1_500)
+            save("$name-measuring", CoreCommonR.string.calibration_measuring)
+            state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect)
+            rule.mainClock.advanceTimeBy(4_000)
+            save("$name-done", CoreCommonR.string.calibration_after)
+        }
+    }
+
+    private fun hint(name: String, hint: CalibrationHint, near: Float, shown: Int, after: Long = 1_500) {
+        measurement.near.value = near
+        measurement.progress.value = CalibrationProgress(round = CalibrationRound.TRY, hint = hint)
+        rule.mainClock.advanceTimeBy(after)
+        save(name, shown)
+    }
+
+    private fun show(style: UiStyle, dark: Boolean) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             NeriTheme(followSystemDark = false, forceDark = dark, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
                 Box(Modifier.background(MaterialTheme.colorScheme.background)) {
                     HeadphoneCalibrationContent(
-                        state, sampleHeadphones(), measurement.progress, measurement.position, HeadphoneCalibrationActions({}, {}, {}, {}, {}, {})
+                        state, sampleHeadphones(), measurement.progress, measurement.position, measurement.near, microphone, HeadphoneCalibrationActions({}, {}, {}, {}, {}, {})
                     )
                 }
             }
         }
+    }
+
+    private fun draw(name: String, style: UiStyle, dark: Boolean) {
+        show(style, dark)
         rule.mainClock.advanceTimeBy(1_200)
         save("$name-ready", CoreCommonR.string.calibration_take_off)
         state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
-        measurement.progress.value = CalibrationProgress(round = CalibrationRound.TRY, hint = CalibrationHint.ONE_CHANNEL)
-        rule.mainClock.advanceTimeBy(1_500)
-        save("$name-hint", CoreCommonR.string.calibration_one_channel)
+        hint("$name-loop", CalibrationHint.LOOP, 0.35f, CoreCommonR.string.calibration_find, after = 2_400)
+        hint("$name-hold", CalibrationHint.HOLD, 0.9f, CoreCommonR.string.calibration_hold)
+        hint("$name-again", CalibrationHint.AGAIN, 0.7f, CoreCommonR.string.calibration_touch_again)
+        hint("$name-found", CalibrationHint.FOUND, 1f, CoreCommonR.string.calibration_found)
+        hint("$name-hint", CalibrationHint.ONE_CHANNEL, 0f, CoreCommonR.string.calibration_one_channel)
         measurement.at(9.6f)
         rule.mainClock.advanceTimeBy(1_500)
         save("$name-measuring", CoreCommonR.string.calibration_measuring)

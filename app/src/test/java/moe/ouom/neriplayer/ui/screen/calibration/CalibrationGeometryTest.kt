@@ -4,7 +4,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
+import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +37,59 @@ class CalibrationGeometryTest {
         for (open in listOf(0f, 0.3f, 0.7f, 1f)) CalibrationGeometry(size, open).run {
             assertTrue(plot.left > phone.left && plot.right < phone.right && plot.bottom < phone.bottom && plot.top >= 0)
         }
+    }
+
+    /** 贴着边缘滑：出声口一直在手机的边上，也一直正对着手机 */
+    @Test
+    fun `the earbud slides along the edge of the phone`() {
+        val geometry = CalibrationGeometry(size, 0f)
+        assertEquals(geometry.microphone to 0f, geometry.edgeAt(0f))
+        for (way in listOf(-1f, 1f)) {
+            val places = List(50) { geometry.edgeAt(way * it / 49f) }
+            val (end, turned) = places.last()
+            assertEquals(if (way < 0) geometry.phone.left else geometry.phone.right, end.x, 0.5f)
+            assertTrue(end.y in 0f..geometry.phone.bottom - size.height * 0.2f)
+            assertEquals(-way * 90f, turned, 0.5f)
+            assertTrue("no jumps", places.zipWithNext().all { (a, b) -> (a.first - b.first).getDistance() < size.width * 0.03f })
+        }
+    }
+
+    /** 麦克风在哪条边，耳机就从哪边贴过来；整只都在画面里，量完以后都是同一张卡片 */
+    @Test
+    fun `the picture turns to the edge where the microphone is`() {
+        val card = CalibrationGeometry(size, 1f)
+        for ((edge, towards) in mapOf(PhoneEdge.BOTTOM to Offset(0f, 1f), PhoneEdge.TOP to Offset(0f, -1f), PhoneEdge.LEFT to Offset(-1f, 0f), PhoneEdge.RIGHT to Offset(1f, 0f))) {
+            val closed = CalibrationGeometry(size, 0f, MicrophonePlace(edge))
+            val hole = closed.onScreen(closed.microphone)
+            val body = closed.onScreen(closed.microphone + Offset(0f, closed.bud)) - hole
+            assertEquals("$edge", towards, body / closed.bud)
+            val whole = hole + towards * (closed.bud * 1.05f)
+            assertTrue("$edge $whole", whole.x in 0f..size.width && whole.y in 0f..size.height)
+            assertTrue("$edge ${closed.plot}", closed.plot.width > size.width * 0.2f && closed.plot.height > size.height * 0.2f)
+            assertTrue("$edge ring", closed.plot.inflate(closed.ringRadius).contains(closed.onScreen(closed.ring)))
+            val opened = CalibrationGeometry(size, 1f, MicrophonePlace(edge))
+            for ((a, b) in listOf(card.plot.topLeft to opened.plot.topLeft, card.plot.bottomRight to opened.plot.bottomRight)) assertEquals("$edge", 0f, (a - b).getDistance(), 0.01f)
+        }
+    }
+
+    /** 正对着屏幕看，偏左的麦克风在哪条边上都画在左边，偏上的画在上面 */
+    @Test
+    fun `a microphone off the middle is drawn where it is`() {
+        fun hole(edge: PhoneEdge, along: Float) = CalibrationGeometry(size, 0f, MicrophonePlace(edge, along)).run { onScreen(microphone) }
+        for (edge in listOf(PhoneEdge.BOTTOM, PhoneEdge.TOP)) assertTrue("$edge", hole(edge, 0.1f).x < hole(edge, 0.9f).x - 50)
+        for (edge in listOf(PhoneEdge.LEFT, PhoneEdge.RIGHT)) assertTrue("$edge", hole(edge, 0.1f).y < hole(edge, 0.9f).y - 50)
+    }
+
+    @Test
+    fun `each hint has its own picture`() {
+        fun act(hint: CalibrationHint) = actOf(CalibrationPhase.MEASURING, CalibrationProgress(round = CalibrationRound.TRY, hint = hint))
+        assertEquals(CalibrationAct.SHOW, actOf(CalibrationPhase.READY, CalibrationProgress()))
+        assertEquals(CalibrationAct.REVEAL, actOf(CalibrationPhase.DONE, CalibrationProgress()))
+        assertEquals(CalibrationAct.LISTEN, actOf(CalibrationPhase.MEASURING, CalibrationProgress(round = CalibrationRound.CHECK)))
+        assertEquals(
+            listOf(CalibrationAct.LOOP, CalibrationAct.BACK, CalibrationAct.STAY, CalibrationAct.AGAIN, CalibrationAct.FOUND, CalibrationAct.LISTEN),
+            listOf(CalibrationHint.LOOP, CalibrationHint.BACK, CalibrationHint.HOLD, CalibrationHint.AGAIN, CalibrationHint.FOUND, CalibrationHint.TRYING).map(::act)
+        )
     }
 
     /** 声音越来越高，圈就越来越密，走远的不再画 */

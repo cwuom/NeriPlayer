@@ -12,28 +12,49 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.sin
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
 
 /**
  * 校准页中间那一块的位置关系，都按画布大小算
  *
- * 平时是手机的下半截，麦克风孔在底边上；[open] 到 1 时手机的外框长成一张曲线卡片，同一个框从头用到尾
+ * 平时是手机的半截，麦克风孔在边上；[open] 到 1 时手机的外框长成一张曲线卡片，同一个框从头用到尾
+ *
+ * 手机、耳机都先按麦克风朝下来摆，画的时候整个绕中心转 [turn] 度，再挪 [shift]；曲线和字不跟着转，只有 [plot] 是最后看到的位置
  */
-internal class CalibrationGeometry(size: Size, open: Float) {
+internal class CalibrationGeometry(size: Size, open: Float, place: MicrophonePlace = MicrophonePlace()) {
+    val turn = when (place.edge) {
+        PhoneEdge.BOTTOM -> 0f
+        PhoneEdge.LEFT -> 90f
+        PhoneEdge.TOP -> 180f
+        PhoneEdge.RIGHT -> -90f
+    }
+    private val sideways = place.edge == PhoneEdge.LEFT || place.edge == PhoneEdge.RIGHT
+    private val centre = Offset(size.width / 2, size.height / 2)
+
+    /** 横着时画面没那么宽，手机往里让一点，耳机才放得下 */
+    val shift = Offset(if (!sideways) 0f else size.width * lerp(0.1f, 0f, open) * if (turn > 0) 1 else -1, 0f)
+
     private val closed = Rect(size.width * 0.2f, -size.height * 0.34f, size.width * 0.8f, size.height * 0.56f)
-    private val card = Rect(0f, size.height * 0.14f, size.width, size.height * 0.86f)
+    private val card = Size(size.width, size.height * 0.72f).let { Rect(centre - (if (sideways) Offset(it.height, it.width) else Offset(it.width, it.height)) / 2f, if (sideways) Size(it.height, it.width) else it) }
 
     val phone = Rect(
         lerp(closed.left, card.left, open), lerp(closed.top, card.top, open), lerp(closed.right, card.right, open), lerp(closed.bottom, card.bottom, open)
     )
     val corner = lerp(size.width * 0.1f, size.width * 0.07f, open)
 
-    /** 曲线画在屏幕里面；手机的上半截在画布外面，只用看得见的那一块 */
-    val plot = Rect(
-        phone.left + size.width * 0.05f, maxOf(phone.top, 0f) + size.height * 0.07f, phone.right - size.width * 0.05f, phone.bottom - size.height * lerp(0.12f, 0.1f, open)
-    )
+    /** 曲线画在屏幕里面；手机的另外半截在画布外面，只用看得见的那一块。靠麦克风的那头留得多一些 */
+    val plot = onScreen(phone).intersect(Rect(Offset.Zero, size)).let { seen ->
+        fun inset(edge: PhoneEdge, usual: Float) = if (place.edge == edge) lerp(0.12f, usual, open) else usual
+        Rect(
+            seen.left + size.width * inset(PhoneEdge.LEFT, 0.05f), seen.top + size.height * inset(PhoneEdge.TOP, 0.07f),
+            seen.right - size.width * inset(PhoneEdge.RIGHT, 0.05f), seen.bottom - size.height * inset(PhoneEdge.BOTTOM, lerp(0.07f, 0.1f, open))
+        )
+    }
 
-    /** 麦克风孔，也是声音传进来的地方 */
-    val microphone = Offset(closed.center.x, closed.bottom)
+    /** 麦克风孔，也是声音传进来的地方。[MicrophonePlace.along] 是看到的方向，转过去以后有两条边是反的 */
+    private val aside = (place.along.coerceIn(0f, 1f) - 0.5f) * size.width * 0.3f * if (place.edge == PhoneEdge.BOTTOM || place.edge == PhoneEdge.LEFT) 1 else -1
+    val microphone = Offset(closed.center.x + aside, closed.bottom)
     val bud = size.width * 0.36f
 
     /** 耳机贴上去之前飘在哪里 */
@@ -41,24 +62,41 @@ internal class CalibrationGeometry(size: Size, open: Float) {
     val rightAway = Offset(size.width * 0.79f, size.height * 0.69f)
 
     /** 找麦克风时的圆环，在看得见的那块屏幕正中 */
-    val ring = Offset(microphone.x, size.height * 0.27f)
+    val ring = Offset(closed.center.x, closed.bottom - if (sideways) size.width * 0.19f else size.height * 0.29f)
     val ringRadius = size.width * 0.13f
 
     private val round = size.width * 0.1f
-    private val flat = closed.width / 2 - round
     private val bend = round * PI.toFloat() / 2
-    private val side = closed.bottom - round - size.height * 0.17f
+    private val side = if (sideways) size.width * 0.22f else closed.bottom - round - size.height * 0.17f
 
     /** 贴着手机边缘滑到了哪里：麦克风是 0，往右往左各到 1 和 -1；另一个数是出声口要转多少度才正对着手机 */
     fun edgeAt(place: Float): Pair<Offset, Float> {
+        val way = if (place < 0) -1f else 1f
+        val flat = closed.width / 2 - round - way * aside
         val gone = abs(place).coerceAtMost(1f) * (flat + bend + side)
         val (across, angle) = when {
             gone <= flat -> Offset(gone, 0f) to 0f
             gone <= flat + bend -> ((gone - flat) / round).let { turned -> Offset(flat + round * sin(turned), round * (1 - cos(turned))) to Math.toDegrees(turned.toDouble()).toFloat() }
             else -> Offset(flat + round, round + gone - flat - bend) to 90f
         }
-        val way = if (place < 0) -1f else 1f
         return Offset(microphone.x + way * across.x, microphone.y - across.y) to -way * angle
+    }
+
+    /** 摆好的 [point] 最后画在哪里 */
+    fun onScreen(point: Offset): Offset {
+        val from = point - centre
+        return centre + shift + when (turn) {
+            90f -> Offset(-from.y, from.x)
+            180f -> -from
+            -90f -> Offset(from.y, -from.x)
+            else -> from
+        }
+    }
+
+    private fun onScreen(rect: Rect): Rect {
+        val a = onScreen(rect.topLeft)
+        val b = onScreen(rect.bottomRight)
+        return Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
     }
 }
 

@@ -10,7 +10,7 @@
     <string name="calibration_now">Kalibrieren</string>
     <string name="calibration_skip">Nicht jetzt</string>
     <string name="calibration_take_off">Kopfhörer abnehmen, es wird laut</string>
-    <string name="calibration_place">Halte die Schallöffnung des linken Ohrhörers an das Mikrofon unten am Handy</string>
+    <string name="calibration_place">Halte die Schallöffnung des linken Ohrhörers an das Mikrofon des Handys, meist unten</string>
     <string name="calibration_effects_off">Kopfverfolgung auf fest, Klangeffekte aus. Geräuschkontrolle darf an bleiben, nur nicht umschalten</string>
     <string name="calibration_start">Abgenommen, los</string>
     <string name="calibration_connect">Kopfhörer verbinden</string>

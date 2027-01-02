@@ -37,6 +37,7 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
     val viewModel: HeadphoneCalibrationViewModel = viewModel { HeadphoneCalibrationViewModel() }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val headphones by viewModel.headphones.collectAsStateWithLifecycle()
+    val microphone by viewModel.microphone.collectAsStateWithLifecycle()
     val start = rememberCalibrationStarter(viewModel)
     val activity = LocalActivity.current
     LifecycleStartEffect(viewModel) {
@@ -54,6 +55,7 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
         progress = viewModel.progress,
         position = viewModel.position,
         near = viewModel.near,
+        microphone = microphone,
         actions = remember(viewModel, start, onBack) {
             HeadphoneCalibrationActions(
                 onBack = onBack,

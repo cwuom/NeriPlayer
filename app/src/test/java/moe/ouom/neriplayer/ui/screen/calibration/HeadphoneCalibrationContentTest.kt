@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProblem
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
+import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
 import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState
@@ -53,7 +54,7 @@ class HeadphoneCalibrationContentTest {
     @Composable
     private fun Page() = MaterialTheme {
         HeadphoneCalibrationContent(
-            state, headphones, measurement.progress, measurement.position,
+            state, headphones, measurement.progress, measurement.position, measurement.near, MicrophonePlace(),
             HeadphoneCalibrationActions(
                 onBack = { done += "back" }, onStart = { done += "start" }, onCancel = { done += "cancel" },
                 onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }
@@ -121,7 +122,7 @@ class HeadphoneCalibrationContentTest {
         rule.setContent { CompositionLocalProvider(LocalMiniPlayerHeight provides mini) { Page() } }
         val last = rule.onNodeWithText(text(CoreCommonR.string.calibration_again)).assertIsDisplayed().getUnclippedBoundsInRoot()
         val page = rule.onRoot().getUnclippedBoundsInRoot()
-        assertTrue("${last.bottom} is above ${page.bottom - mini}", last.bottom <= page.bottom - mini)
+        assertTrue("${last.top}..${last.bottom} is above ${page.bottom - mini} in ${page.size}", last.bottom <= page.bottom - mini)
     }
 
     @Test
@@ -147,14 +148,18 @@ class HeadphoneCalibrationContentTest {
         }
     }
 
-    /** 试音时照着提示做就会自动继续，所以每一种都要看得到 */
+    /** 找麦克风和试音时照着提示做就会自动继续，所以每一种都要看得到 */
     @Test
     fun `it says what to do while trying the sound`() {
         show()
         state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
         for ((hint, words) in mapOf(
-            CalibrationHint.QUIET_PLEASE to (CoreCommonR.string.calibration_listening to CoreCommonR.string.calibration_listening_text),
-            CalibrationHint.TRYING to (CoreCommonR.string.calibration_trying to CoreCommonR.string.calibration_place),
+            CalibrationHint.LOOP to (CoreCommonR.string.calibration_find to CoreCommonR.string.calibration_loop),
+            CalibrationHint.BACK to (CoreCommonR.string.calibration_back to CoreCommonR.string.calibration_back_text),
+            CalibrationHint.HOLD to (CoreCommonR.string.calibration_hold to CoreCommonR.string.calibration_hold_text),
+            CalibrationHint.AGAIN to (CoreCommonR.string.calibration_touch_again to CoreCommonR.string.calibration_touch_again_text),
+            CalibrationHint.FOUND to (CoreCommonR.string.calibration_found to CoreCommonR.string.calibration_hold_text),
+            CalibrationHint.TRYING to (CoreCommonR.string.calibration_trying to CoreCommonR.string.calibration_listening_text),
             CalibrationHint.NOT_HEARD to (CoreCommonR.string.calibration_not_heard to CoreCommonR.string.calibration_place),
             CalibrationHint.WRONG_SIDE to (CoreCommonR.string.calibration_wrong_side to CoreCommonR.string.calibration_wrong_side_text),
             CalibrationHint.ONE_CHANNEL to (CoreCommonR.string.calibration_one_channel to CoreCommonR.string.calibration_one_channel_text)
