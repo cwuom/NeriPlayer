@@ -131,6 +131,7 @@ class SpatialAudioSinkTest {
         feed(0, 100, 9_000_000L)
 
         assertEquals(listOf(1, 2, 2), output.channels)
+        assertEquals("whoever shows it can tell", listOf(false, true, true), host.fitting)
         assertTrue("a renderer that is not used is given back", host.renderers.all { it.released })
     }
 

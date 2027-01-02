@@ -86,6 +86,8 @@ final class SpatialPlacer {
             current = nil
         }
         if let now, current == nil { current = begin(now) }
+        // 后面没有歌了，提前算着的也不要了
+        if now != nil, next == nil { dropAhead() }
         lookAhead()
     }
 
@@ -124,6 +126,11 @@ final class SpatialPlacer {
             self?.lookAhead()
         }
         return job
+    }
+
+    private func dropAhead() {
+        ahead?.task?.cancel()
+        ahead = nil
     }
 
     // MARK: 一首歌

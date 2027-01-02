@@ -27,7 +27,7 @@ internal interface SpatialOutput {
     val ready: Boolean get() = state.value
 
     /** 断开过几次，用来分辨还是原来那次连接，还是重新接上的 */
-    val disconnections: Int
+    val disconnections: StateFlow<Int>
 
     fun canPlay(format: PcmFormat): Boolean
 
@@ -52,9 +52,7 @@ internal interface SpatialOutput {
 internal class SettlingSignal(now: Boolean, private val clock: () -> Long = SystemClock::elapsedRealtime) {
     val state = MutableStateFlow(now)
 
-    @Volatile
-    var disconnections = 0
-        private set
+    val disconnections = MutableStateFlow(0)
 
     @Volatile
     private var settlesAt = 0L
@@ -63,7 +61,7 @@ internal class SettlingSignal(now: Boolean, private val clock: () -> Long = Syst
 
     @Synchronized
     fun update(now: Boolean) {
-        if (state.value && !now) disconnections++
+        if (state.value && !now) disconnections.value++
         if (!state.value && now) settlesAt = clock() + SETTLE_MS
         state.value = now
     }
@@ -76,7 +74,7 @@ internal class SettlingSignal(now: Boolean, private val clock: () -> Long = Syst
 private object NoSpatialOutput : SpatialOutput {
     override val supported = false
     override val state = MutableStateFlow(false)
-    override val disconnections = 0
+    override val disconnections = MutableStateFlow(0)
     override fun canPlay(format: PcmFormat) = false
 }
 
@@ -87,7 +85,7 @@ private class SystemSpatialOutput(private val spatializer: Spatializer) : Spatia
     override val supported = spatializer.immersiveAudioLevel != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE
     private val signal = SettlingSignal(spatializer.isAvailable && spatializer.isEnabled)
     override val state: StateFlow<Boolean> get() = signal.state
-    override val disconnections: Int get() = signal.disconnections
+    override val disconnections: StateFlow<Int> get() = signal.disconnections
     override val ready: Boolean get() = signal.ready
 
     init {

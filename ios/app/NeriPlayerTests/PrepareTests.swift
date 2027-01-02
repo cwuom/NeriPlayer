@@ -301,6 +301,27 @@ struct PrepareTests {
         #expect(queue.next?.key == "a" && queue.deferred.isEmpty)
     }
 
+    /// 模型有了、Wi-Fi 却断了：只差模型的先做，差 Wi-Fi 的接着等，进度不乱
+    @Test func songsThatOnlyLackedTheModelDoNotWaitForWifi() {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        var queue = PrepareQueue(folder: scratch.folder)
+        queue.add([task("a", [.spatial]), task("b"), task("c"), task("d")])
+        for outcome in [PrepareOutcome.needsModel, .needsNetwork, .ready] { queue.finish(outcome) }
+        queue.retryDeferred(only: ["x"])
+        #expect(queue.next?.key == "d" && queue.deferred == ["a", "b"])
+        queue.retryDeferred(only: ["a"])
+        #expect(queue.next?.key == "d" && queue.following?.key == "a" && queue.deferred == ["b"])
+        #expect(queue.total == 4 && queue.finished == 1)
+        #expect(PrepareQueue(folder: scratch.folder).deferred == ["b"], "重新打开也一样")
+        for _ in 0..<2 { queue.finish(.ready) }
+        #expect(queue.next == nil && !queue.isDone && queue.finished == 3)
+        queue.retryDeferred()
+        #expect(queue.next?.key == "b" && queue.deferred.isEmpty)
+        queue.finish(.ready)
+        #expect(queue.isDone && queue.finished == 4 && queue.total == 4)
+    }
+
     /// 假的模型，要的时候变成什么由测试说了算
     @MainActor private final class Model: InstallableModel {
         let wakeup = Wakeup()

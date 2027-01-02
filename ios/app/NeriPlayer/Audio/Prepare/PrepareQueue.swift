@@ -70,15 +70,20 @@ nonisolated struct PrepareQueue {
         }
         at = left.isEmpty ? Position() : Position(before: finished, failed: at.failed)
         tasks = Array(merged.prefix(Self.limit))
-        id = UUID()
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        write(Saved(id: id, tasks: tasks), to: list)
-        mark()
+        save()
         return Set(added.map(\.key)).intersection(tasks.map(\.key)).count
     }
 
-    /// 网络可以用了，把跳过去的重新排上
-    mutating func retryDeferred() { if !at.deferred.isEmpty { add([]) } }
+    /// 可以再试了，把跳过去的重新排上。`ready` 不为空时只排这几首，别的接着等
+    mutating func retryDeferred(only ready: Set<String>? = nil) {
+        let waiting = at.deferred.filter { ready?.contains(tasks[$0].key) == false }, again = at.deferred.filter { !waiting.contains($0) }
+        guard !again.isEmpty else { return }
+        let list = waiting.map { tasks[$0] } + tasks.dropFirst(at.next) + again.map { tasks[$0] }
+        // 接着等的挪到最前面，算是已经跳过去了
+        at = Position(next: waiting.count, before: finished, failed: at.failed, deferred: Array(waiting.indices))
+        tasks = list
+        save()
+    }
 
     mutating func finish(_ outcome: PrepareOutcome) {
         guard next != nil else { return }
@@ -92,6 +97,13 @@ nonisolated struct PrepareQueue {
         (tasks, at) = ([], Position())
         try? FileManager.default.removeItem(at: list)
         try? FileManager.default.removeItem(at: place)
+    }
+
+    private mutating func save() {
+        id = UUID()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        write(Saved(id: id, tasks: tasks), to: list)
+        mark()
     }
 
     private func mark() { write(Marked(list: id, at: at), to: place) }

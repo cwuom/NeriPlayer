@@ -25,9 +25,10 @@ internal object PlayerManagerSpatialPort {
         get() = combine(
             PlayerDependencies.repositories.settingsRepo.settingFlow(AutoSettingsSchema.playback.spatialAudioEnabled),
             AudioEffectsRuntimeState.stats,
+            AudioEffectsRuntimeState.remixing,
             LanPlaybackBinding.activeFlow,
             KaraokeRuntimeState.stats
-        ) { enabled, _, _, _ -> allowedWhen(enabled) }.distinctUntilChanged()
+        ) { enabled, _, _, _, _ -> allowedWhen(enabled) }.distinctUntilChanged()
 
     /** 声音现在真的会铺开；[systemPlays] 是系统能不能放 */
     fun usedFlow(systemPlays: Flow<Boolean>): Flow<Boolean> {

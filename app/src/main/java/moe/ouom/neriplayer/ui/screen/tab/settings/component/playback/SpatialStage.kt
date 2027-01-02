@@ -93,11 +93,24 @@ internal class StageHand {
     var last by mutableStateOf<StagePart?>(null)
         private set
 
-    fun move(part: StagePart, to: StageSpot) {
+    /** 按下去以后真的挪过。只是碰一下的，不能把存着的吸到别处去 */
+    var moved by mutableStateOf(false)
+        private set
+
+    fun hold(part: StagePart, at: StageSpot) {
         this.part = part
         last = part
-        spot = to
+        spot = at
+        moved = false
     }
+
+    fun move(to: StageSpot) {
+        spot = to
+        moved = true
+    }
+
+    /** 挪到的地方，松手就停在这里；没在挪时为空 */
+    fun settled(): Pair<StagePart, StageSpot>? = part?.takeIf { moved }?.let { it to it.settled(spot) }
 
     fun release() {
         part = null
@@ -114,7 +127,9 @@ internal fun SpatialStage(taste: SpatialTaste, whole: Boolean, enabled: Boolean,
     val hand = remember { StageHand() }
     val latest by rememberUpdatedState(change)
     LaunchedEffect(hand) {
-        snapshotFlow { hand.part?.let { it to it.settled(hand.spot) } }.filterNotNull().conflate().collect { (part, spot) ->
+        snapshotFlow { hand.settled() }.filterNotNull().conflate().collect {
+            // 等的那一会儿里可能已经松手，最后停在哪里已经存好了，不能再用旧的盖掉
+            val (part, spot) = hand.settled() ?: return@collect
             latest { it.with(part, spot) }
             delay(LISTEN_EVERY_MS)
         }
@@ -148,7 +163,7 @@ private fun StageWords(hand: StageHand, taste: SpatialTaste) {
     val words = if (part == null) {
         stringResource(CoreCommonR.string.spatial_stage_hint)
     } else {
-        val spot = part.settled(if (hand.part == part) hand.spot else taste.spotOf(part))
+        val spot = hand.settled()?.takeIf { it.first == part }?.second ?: taste.spotOf(part)
         listOfNotNull(stringResource(part.title), part.sideOf(spot)?.let { stringResource(it) }, formatSignedDb(spot.level)).joinToString(" · ")
     }
     Text(words, Modifier.padding(horizontal = 16.dp).clearAndSetSemantics {}, MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
@@ -225,20 +240,23 @@ private class StageDrag(
         val far = part.distanceAt(from.level)
         finger = Offset((side * sin(turned) * far).toFloat(), (-cos(turned) * far).toFloat())
         level = from.level
-        hand.move(part, from)
+        hand.hold(part, from)
     }
 
     /** [by] 以最外面那一圈的半径为 1 */
     fun move(by: Offset) {
+        if (by == Offset.Zero) return
         finger += by
         // 拖过了正前方就停在那里，不会跳到对面去
-        hand.move(part, part.spotAt((finger.x * side).coerceAtLeast(0f), finger.y))
+        hand.move(part.spotAt((finger.x * side).coerceAtLeast(0f), finger.y))
         val settled = part.settled(hand.spot).level
         if (settled == 0f && level != 0f) tick()
         level = settled
     }
 
-    fun end() = change(part.settled(hand.spot))
+    fun end() {
+        hand.settled()?.let { change(it.second) }
+    }
 
     fun release() = hand.release()
 }

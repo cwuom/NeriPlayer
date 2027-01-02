@@ -18,6 +18,11 @@ struct PlacementStage: View {
         let part: StagePart
         let start: StageSpot
         var spot: StageSpot
+        /// 只是碰一下的不能动它，不然存着的会被吸到别处去
+        var hasMoved = false
+
+        /// 松手就停在这里
+        var place: StageSpot { hasMoved ? part.settled(spot) : start }
     }
 
     var body: some View {
@@ -55,10 +60,10 @@ struct PlacementStage: View {
         .onChange(of: held) { _, now in
             guard let now else { return }
             last = now.part
-            now.part.put(now.part.settled(now.spot), in: &taste)
+            if now.hasMoved { now.part.put(now.place, in: &taste) }
         }
         // 吸到平常那么响的时候轻轻一下，不看也知道
-        .haptic(.selection, trigger: held.map { $0.part.settled($0.spot).level == 0 }) { $0 == false && $1 == true }
+        .haptic(.selection, trigger: held.map { $0.place.level == 0 }) { $0 == false && $1 == true }
         .accessibilityHidden(true)
     }
 
@@ -81,7 +86,8 @@ struct PlacementStage: View {
             let turned = start.angle * .pi / 180, far = part.distance(at: start.level)
             // 拖过了正前方就停在那里，不会跳到对面去
             let x = max(0, sin(turned) * far + Float(touch.translation.width / reach) * Float(side)), y = -cos(turned) * far + Float(touch.translation.height / reach)
-            held = Held(part: part, start: start, spot: touch.translation == .zero ? start : part.spot(x: x, y: y))
+            let hasMoved = held?.hasMoved == true || touch.translation != .zero
+            held = Held(part: part, start: start, spot: hasMoved ? part.spot(x: x, y: y) : start, hasMoved: hasMoved)
         }
     }
 
@@ -109,7 +115,7 @@ struct PlacementStage: View {
 
     private var words: Text {
         guard let part = held?.part ?? last else { return Text("拖动换方向，拉近更响") }
-        let spot = part.settled(held?.spot ?? part.spot(in: taste)), level = Text(verbatim: SoundFormat.decibels(spot.level))
+        let spot = held?.place ?? part.spot(in: taste), level = Text(verbatim: SoundFormat.decibels(spot.level))
         guard let side = part.side(of: spot) else { return Text("\(Text(part.title)) · \(level)") }
         return Text("\(Text(part.title)) · \(Text(side.title)) · \(level)")
     }

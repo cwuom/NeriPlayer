@@ -28,6 +28,7 @@ internal class FakeHost : SpatialSinkHost {
     val known = mutableSetOf("a", "b")
     val renderers = mutableListOf<FakeRenderer>()
     var refusals = 0
+    val fitting = mutableListOf<Boolean>()
     private var waiting: CompletableFuture<SurroundRenderer?>? = null
 
     override fun onRefused() {
@@ -36,6 +37,10 @@ internal class FakeHost : SpatialSinkHost {
     }
 
     override fun canPlay(format: PcmFormat): Boolean = playable
+
+    override fun onSong(fits: Boolean) {
+        fitting += fits
+    }
 
     override fun prepare(item: MediaItem, format: PcmFormat, route: SpatialRoute): CompletableFuture<SurroundRenderer?> {
         channels = route.channels

@@ -30,10 +30,12 @@ internal data class SpatialAudioUse(
     /** 接着的耳机现在放得出来 */
     val playable: Boolean,
     val remixesChannels: Boolean,
-    val rendersInApp: Boolean = false
+    val rendersInApp: Boolean = false,
+    /** 正在放的这首铺得开，单声道的不行 */
+    val fits: Boolean = true
 ) {
     /** 正在铺开，音效里的“空间”分区让给它 */
-    val active: Boolean get() = enabled && playable && !remixesChannels
+    val active: Boolean get() = enabled && playable && fits && !remixesChannels
 }
 
 @Composable
@@ -44,10 +46,11 @@ internal fun rememberSpatialAudioUse(): SpatialAudioUse {
     val enabled by remember(repository) { repository.flow(playback.spatialAudioEnabled) }.collectAsState(playback.spatialAudioEnabled.defaultValue)
     val inApp by remember(repository) { repository.flow(playback.spatialAppRenderEnabled) }.collectAsState(playback.spatialAppRenderEnabled.defaultValue)
     val playable by remember(inApp) { if (inApp) SpatialAudio.onHeadphones else SpatialAudio.playable }.collectAsState(true)
+    val fits by SpatialAudio.fits.collectAsStateWithLifecycle()
     val settings by PlayerManager.audioEffectsSettingsFlow.collectAsStateWithLifecycle()
     val output by PlayerManager.audioEffectsOutputFlow.collectAsStateWithLifecycle()
     val profile = settings.profileFor(output.route, output.deviceKey)
-    return SpatialAudioUse(enabled, playable, remixesChannels = profile.enabled && profile.sound.remixesChannels, rendersInApp = inApp)
+    return SpatialAudioUse(enabled, playable, remixesChannels = profile.enabled && profile.sound.remixesChannels, rendersInApp = inApp, fits = fits)
 }
 
 /** 空间音频的开关 */

@@ -157,6 +157,11 @@ internal object PlaybackMediaItemFactory {
 
     private fun playingRecording(song: SongItem, url: String, cacheKey: String) = when {
         isLocalMediaUrl(url) -> PlayingRecording(localUrl = url, song = song.stableKey())
+        else -> streamedRecording(song, cacheKey)
+    }
+
+    /** 缓存键是 [cacheKey] 的那份录音 */
+    fun streamedRecording(song: SongItem, cacheKey: String): PlayingRecording = when {
         isOwnPlatformKey(song, cacheKey) -> PlayingRecording(stream = ownRecording(song), song = song.stableKey())
         PlayingAudioLookup.isPreviewCacheKey(cacheKey) -> PlayingRecording()
         else -> PlayingRecording(stream = cacheKey, song = song.stableKey())

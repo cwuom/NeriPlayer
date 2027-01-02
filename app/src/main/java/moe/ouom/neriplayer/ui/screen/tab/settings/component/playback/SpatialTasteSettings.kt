@@ -57,7 +57,6 @@ internal const val SHARE_STEP = 0.05f
 internal class SpatialTasteEditor(private val scope: CoroutineScope, private val repository: AutoSettingSpecRepository, headphones: Flow<String?>) {
     private val setting = AutoSettingsSchema.playback.spatialTaste
     private val saved = combine(repository.flow(setting).map(SpatialTastesCodec::decode), headphones, ::Pair)
-    private val turn = Mutex()
     val taste = saved.map { (tastes, now) -> tastes.of(now) }
 
     fun change(transform: (SpatialTaste) -> SpatialTaste) {
@@ -68,6 +67,11 @@ internal class SpatialTasteEditor(private val scope: CoroutineScope, private val
                 repository.set(setting, SpatialTastesCodec.encode(tastes.with(now, transform(tastes.of(now)))))
             }
         }
+    }
+
+    private companion object {
+        /** 摆位和强弱两张卡各有一个，存的是同一份，要一个一个来 */
+        val turn = Mutex()
     }
 }
 

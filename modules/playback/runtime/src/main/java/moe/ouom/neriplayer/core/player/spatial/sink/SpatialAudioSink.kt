@@ -52,6 +52,9 @@ internal interface SpatialSinkHost {
 
     /** 系统答应了，六声道却没能打开；播放器接着会从原处重试，那时要放得出原曲 */
     fun onRefused()
+
+    /** 开始放一首新的；[fits] 是它能不能铺开，单声道一类的一直原样放 */
+    fun onSong(fits: Boolean)
 }
 
 /**
@@ -142,6 +145,7 @@ internal class SpatialAudioSink(
         begun = false
         stereo = next.format.takeIf { next.outputChannelMapping == null }?.let { PcmFormat.from(it, STEREO) }?.takeIf { it.channelCount == STEREO }
         decidedFor = null
+        host.onSong(fits = stereo != null)
         super.configure(next)
         host.route?.let(::startLoading)
     }

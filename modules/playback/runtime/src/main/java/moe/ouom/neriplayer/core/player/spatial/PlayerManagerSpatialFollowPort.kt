@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.insight.PlayingAudioLookup
-import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.FetchedAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.playingFetcher
 import moe.ouom.neriplayer.core.player.prefetch.isOnFreeNetwork
@@ -56,7 +55,7 @@ internal class PlayerManagerSpatialFollowPort(
     override suspend fun source(song: SongItem): SpatialSource? {
         val playing = playing(song) ?: return null
         val recording = playing.identity()
-        val ready = audio.find(song)?.ready?.takeIf { it.isOf(playing) }
+        val ready = audio.find(song)?.takeIf { it.isOf(song, playing) }?.ready
         // 找音频的时候可能正好换了音源，两边对不上就下次再看
         return if (playing(song) == playing) SpatialSource(recording, ready) else null
     }
@@ -67,8 +66,6 @@ internal class PlayerManagerSpatialFollowPort(
         item?.takeIf { it.song == null || it.song == song.stableKey() }
     }
 
-    private fun TrackAudio.isOf(playing: PlayingRecording): Boolean =
-        if (this is TrackAudio.Local) playing.localUrl == uri else playing.localUrl == null
 
     override fun lengthMs(song: SongItem): Long = PlayerManager.playbackDurationFlow.value.takeIf { it > 0L } ?: song.durationMs
 

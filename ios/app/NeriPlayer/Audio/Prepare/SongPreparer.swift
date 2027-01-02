@@ -118,7 +118,7 @@ final class SongPreparer {
     private func run() async {
         defer { dropAhead() }
         while !Task.isCancelled {
-            if canDownload, await canRetry() { queue.retryDeferred() }
+            await retry()
             guard let next = queue.next else {
                 guard queue.waiting > 0 else { break }
                 publish(hold: canDownload ? .model : .network)
@@ -147,12 +147,14 @@ final class SongPreparer {
         }
     }
 
-    /// 只差模型的等有了模型再排，不然每一首都白跑一遍
-    private func canRetry() async -> Bool {
-        guard queue.waiting > 0 else { return false }
-        if queue.deferred.allSatisfy(lacking.contains), !(await errand.run()) { return false }
+    /// 跳过去的再试一次。只差模型的等有了模型再排，不然每一首都白跑一遍；模型有了，没有 Wi-Fi 也能做
+    private func retry() async {
+        guard queue.waiting > 0 else { return }
+        if queue.deferred.allSatisfy(lacking.contains) || !canDownload {
+            guard !lacking.isEmpty, await errand.run() else { return }
+        }
+        queue.retryDeferred(only: canDownload ? nil : lacking)
         lacking = []
-        return true
     }
 
     /// 网络和芯片各忙各的：这一首在算，下一首已经在下载

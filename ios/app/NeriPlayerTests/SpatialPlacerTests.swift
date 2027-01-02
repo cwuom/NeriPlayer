@@ -299,6 +299,20 @@ struct SpatialPlacerTests {
         #expect(stand.returned == ["b"], "不要了的也要还")
     }
 
+    /// 后面没有歌了，提前算着的就停下
+    @Test func theNextSongIsDroppedWhenNothingFollows() async throws {
+        let stand = try Stand()
+        defer { stand.clear() }
+        stand.arrived = ["a", "b"]
+        try stand.store.write("a", SpatialTests.map)
+        stand.open(false)
+        stand.placer.follow(stand.track("a"), next: stand.track("b"))
+        try await wait("开始算下一首") { stand.made == ["b"] }
+        stand.placer.follow(stand.track("a"), next: nil)
+        try await wait("停下了") { stand.stopped == ["b"] }
+        #expect(stand.placer.phase == Self.ready && stand.placed.isEmpty)
+    }
+
     // MARK: 一次一首
 
     /// 预处理正在算的那首放了出来：等它算完直接用，不算第二遍

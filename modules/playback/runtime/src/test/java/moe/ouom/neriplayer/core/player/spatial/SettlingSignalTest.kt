@@ -35,6 +35,6 @@ class SettlingSignalTest {
         assertFalse(signal.ready)
         signal.update(true)
         signal.update(false)
-        assertEquals(2, signal.disconnections)
+        assertEquals(2, signal.disconnections.value)
     }
 }

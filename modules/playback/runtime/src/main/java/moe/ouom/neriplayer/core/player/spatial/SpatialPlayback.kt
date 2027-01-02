@@ -4,7 +4,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
@@ -34,10 +37,16 @@ internal class SpatialPlayback(
     private val refusedConnection = MutableStateFlow(NONE)
 
     /** 这次接上的耳机，系统说能放却打不开 */
-    val refused: Boolean get() = refusedConnection.value == output.disconnections
+    val refused: Boolean get() = refusedConnection.value == output.disconnections.value
 
-    /** 系统现在真的放得出来 */
-    val systemPlays: Flow<Boolean> get() = combine(output.state, refusedConnection) { ready, _ -> ready && !refused }
+    /** 系统现在真的放得出来。断开后马上又接上时，[SpatialOutput.state] 看不出变化，所以也看断开过几次 */
+    val systemPlays: Flow<Boolean>
+        get() = combine(output.state, output.disconnections, refusedConnection) { ready, _, _ -> ready && !refused }.distinctUntilChanged()
+
+    private val mutableFits = MutableStateFlow(true)
+
+    /** 正在放的这首是能铺开的立体声，不是单声道一类的 */
+    val fits: StateFlow<Boolean> = mutableFits.asStateFlow()
 
     /** 没有摆法就开始放的，最近的排在最后；只在 [executor] 上读写 */
     private val unplaced = ArrayDeque<Unplaced>()
@@ -53,7 +62,7 @@ internal class SpatialPlayback(
         }
 
     override fun onRefused() {
-        refusedConnection.value = output.disconnections
+        refusedConnection.value = output.disconnections.value
     }
 
     /** 用户关掉再打开，就是想再试一次 */
@@ -62,6 +71,10 @@ internal class SpatialPlayback(
     }
 
     override fun canPlay(format: PcmFormat): Boolean = output.canPlay(format)
+
+    override fun onSong(fits: Boolean) {
+        mutableFits.value = fits
+    }
 
     override fun prepare(item: MediaItem, format: PcmFormat, route: SpatialRoute): CompletableFuture<SurroundRenderer?> {
         val recording = item.localConfiguration?.tag as? PlayingRecording

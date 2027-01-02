@@ -7,8 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
+import moe.ouom.neriplayer.core.player.insight.PlayingAudio
+import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.insight.localAudioIdentity
 import moe.ouom.neriplayer.core.player.lyrics.align.recordingIdentity
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
@@ -180,6 +183,37 @@ class SpatialPlaybackTest {
     }
 
     @Test
+    fun `connecting again right away counts as a new connection`() = runTest {
+        val seen = mutableListOf<Boolean>()
+        playback.onRefused()
+        backgroundScope.launch { playback.systemPlays.collect(seen::add) }
+        runCurrent()
+        // 断开又接上，中间没有人来得及看
+        output.disconnect()
+        output.state.value = true
+        runCurrent()
+        assertEquals(listOf(false, true), seen)
+    }
+
+    @Test
+    fun `a song that cannot be spread is known`() {
+        assertTrue(playback.fits.value)
+        playback.onSong(fits = false)
+        assertFalse(playback.fits.value)
+    }
+
+    @Test
+    fun `sound from the cache is only used for its own recording`() {
+        val playing = item("https://example.com/a", "netease-7-exhigh").localConfiguration?.tag as PlayingRecording
+        assertTrue(PlayingAudio("netease-7-lossless", null).isOf(song, playing))
+        assertFalse(PlayingAudio("auto-bili-1", null).isOf(song, playing))
+        assertFalse(PlayingAudio("file", TrackAudio.Local("/music/a.mp3")).isOf(song, playing))
+        val local = item("/music/a.mp3", "local-1").localConfiguration?.tag as PlayingRecording
+        assertTrue(PlayingAudio("file", TrackAudio.Local("/music/a.mp3")).isOf(song, local))
+        assertFalse(PlayingAudio("netease-7-lossless", null).isOf(song, local))
+    }
+
+    @Test
     fun `the item says which recording it plays`() {
         assertEquals(PlayingRecording(stream = "netease-7-", song = song.stableKey()), item("https://example.com/a", "netease-7-exhigh").localConfiguration?.tag)
         assertEquals(PlayingRecording(localUrl = "/music/a.mp3", song = song.stableKey()), item("/music/a.mp3", "local-1").localConfiguration?.tag)
@@ -239,14 +273,14 @@ class SpatialPlaybackTest {
     private class FakeOutput : SpatialOutput {
         override val supported = true
         override val state = MutableStateFlow(true)
-        override var disconnections = 0
+        override val disconnections = MutableStateFlow(0)
         var settled = true
         override val ready get() = state.value && settled
         override fun canPlay(format: PcmFormat) = true
 
         fun disconnect() {
             state.value = false
-            disconnections++
+            disconnections.value++
         }
     }
 }

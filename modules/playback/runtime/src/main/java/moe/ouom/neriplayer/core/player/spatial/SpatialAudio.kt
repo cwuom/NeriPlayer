@@ -89,6 +89,7 @@ object SpatialAudio {
         suspend fun follow() = follower.follow(followPort.songs)
     }
 
+    private val alwaysFits = MutableStateFlow(true)
     private val nothingPlaying = MutableStateFlow(SpatialSong.OFF)
     private val nothingMissing = MutableStateFlow(SpatialModelState.READY)
 
@@ -111,6 +112,9 @@ object SpatialAudio {
     val playable: Flow<Boolean> by lazy {
         combine(parts.output.state, onHeadphones) { ready, worn -> ready && worn }.distinctUntilChanged()
     }
+
+    /** 正在放的这首能不能铺开，单声道的不能 */
+    val fits: StateFlow<Boolean> get() = if (supported()) parts.playback.fits else alwaysFits
 
     /** 正在放的这首拆开了没有 */
     val song: StateFlow<SpatialSong> get() = if (supported()) parts.song else nothingPlaying

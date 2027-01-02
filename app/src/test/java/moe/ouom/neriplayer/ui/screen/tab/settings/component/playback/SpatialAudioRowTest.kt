@@ -97,5 +97,6 @@ class SpatialAudioRowTest {
         assertFalse(SpatialAudioUse(enabled = false, playable = true, remixesChannels = false).active)
         assertFalse(SpatialAudioUse(enabled = true, playable = false, remixesChannels = false).active)
         assertFalse(SpatialAudioUse(enabled = true, playable = true, remixesChannels = true).active)
+        assertFalse("mono songs stay as they are", SpatialAudioUse(enabled = true, playable = true, remixesChannels = false, fits = false).active)
     }
 }

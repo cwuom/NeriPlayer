@@ -92,8 +92,11 @@ nonisolated final class SpatialBed: NSObject, AVAssetResourceLoaderDelegate, @un
         hasMap = map.withUnsafeBytes { bytes in neri_spatial_bed_place(core, bytes.bindMemory(to: UInt8.self).baseAddress!, Int32(bytes.count)) }
     }
 
-    /// 换掉了，不再等下载
-    func retire() { isRetired.store(true, ordering: .relaxed) }
+    /// 换掉了，不再等下载，正在打开的也不用打开了
+    func retire() {
+        isRetired.store(true, ordering: .relaxed)
+        desk.async { [weak self] in self?.opening?.cancel() }
+    }
 
     // MARK: 音频线程
 
@@ -196,7 +199,7 @@ nonisolated final class SpatialBed: NSObject, AVAssetResourceLoaderDelegate, @un
     private func fail(_ error: any Error) {
         let isUnreachable = if case SongDecoder.Trouble.unreachable = error { true } else { false }
         guard isUnreachable || isNetworkTrouble(error) else { return refuse(errorTrail(error)) }
-        guard !isBroken else { return }
+        guard !isBroken, !isRetired.load(ordering: .relaxed) else { return }
         isBroken = true
         let reason = isUnreachable ? URLError(.networkConnectionLost) : error
         desk.async { [self] in
