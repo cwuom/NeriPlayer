@@ -103,16 +103,22 @@ internal fun actOf(phase: CalibrationPhase, progress: CalibrationProgress): Cali
     }
 }
 
+/** 正式在量了，屏幕上才一行一行地画；找麦克风和试音时还没有东西可画 */
+internal fun isDrawing(phase: CalibrationPhase, progress: CalibrationProgress): Boolean = phase == CalibrationPhase.MEASURING && progress.round != CalibrationRound.TRY
+
 @Composable
-internal fun rememberCalibrationMotion(state: HeadphoneCalibrationState, act: CalibrationAct, position: StateFlow<Float>, near: StateFlow<Float>, curves: Int): CalibrationMotion {
+internal fun rememberCalibrationMotion(
+    state: HeadphoneCalibrationState, act: CalibrationAct, drawing: Boolean, position: StateFlow<Float>, near: StateFlow<Float>, curves: Int
+): CalibrationMotion {
     val motion = remember { CalibrationMotion().apply { if (state.phase == CalibrationPhase.DONE) step.floatValue = 1f } }
+    val running by rememberUpdatedState(drawing)
     LaunchedEffect(state.phase, position, near) {
         var last = 0L
         // 结果出来以后画面是静止的，不用再逐帧画
         while (state.phase != CalibrationPhase.DONE) withInfiniteAnimationFrameNanos { now ->
             val elapsed = if (last == 0L) 0.0 else (now - last) / NANOS_PER_SECOND
             last = now
-            motion.advance(elapsed, position.value, state.phase == CalibrationPhase.MEASURING)
+            motion.advance(elapsed, position.value, running)
             motion.approach(elapsed, if (state.phase == CalibrationPhase.MEASURING) near.value else motion.shownNear)
         }
     }
@@ -147,6 +153,14 @@ private const val DOCKED_MS = 1_800L
 private const val SLIDE_MS = 3_000
 private const val FAR = 0.94f
 
+/** 一遍一遍地演示。每遍之间让出一帧，界面测试就知道它不会停，不用等 */
+private suspend inline fun forever(round: () -> Unit) {
+    while (true) {
+        round()
+        withInfiniteAnimationFrameNanos { }
+    }
+}
+
 /** 系统里关掉了动画 */
 private suspend fun still(): Boolean = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
 
@@ -169,7 +183,7 @@ private suspend fun CalibrationMotion.snapOn() = coroutineScope {
 private suspend fun CalibrationMotion.show() = coroutineScope {
     launch { quieten() }
     if (still()) return@coroutineScope snapOn()
-    while (true) {
+    forever {
         snapOn()
         delay(DOCKED_MS)
         slideAround()
@@ -187,7 +201,7 @@ private suspend fun CalibrationMotion.slideAround() = coroutineScope {
 private suspend fun CalibrationMotion.loop() = coroutineScope {
     launch { quieten() }
     if (still()) return@coroutineScope snapOn()
-    while (true) {
+    forever {
         slideAround()
         edge.animateTo(-FAR, tween(SLIDE_MS, easing = NeriMotion.SmoothInOut))
     }
@@ -200,7 +214,7 @@ private suspend fun CalibrationMotion.comeBack() = coroutineScope {
     launch { dock.animateTo(1f, NeriMotion.smooth()) }
     launch { sliding.animateTo(1f, NeriMotion.smooth()) }
     var away = if (edge.value < 0) -0.5f else 0.5f
-    while (true) {
+    forever {
         edge.animateTo(0f, NeriMotion.spring(dampingRatio = 0.8f, stiffness = 60f))
         delay(500)
         edge.animateTo(away, tween(700, easing = NeriMotion.SmoothInOut))
@@ -217,7 +231,8 @@ private suspend fun CalibrationMotion.stay() = coroutineScope {
 private suspend fun CalibrationMotion.touchAgain() = coroutineScope {
     launch { quieten() }
     snapOn()
-    while (!still()) {
+    if (still()) return@coroutineScope
+    forever {
         dock.animateTo(0.3f, NeriMotion.spring(dampingRatio = 0.9f, stiffness = 90f))
         delay(250)
         dock.animateTo(1f, NeriMotion.spring(dampingRatio = 0.66f, stiffness = 150f))

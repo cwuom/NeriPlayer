@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -67,13 +68,11 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     val position: StateFlow<Float> get() = port.position
     val near: StateFlow<Float> get() = port.near
 
-    private val mutableMicrophone = MutableStateFlow(MicrophonePlace())
-    val microphone: StateFlow<MicrophonePlace> = mutableMicrophone.asStateFlow()
+    val microphone: StateFlow<MicrophonePlace> = port::microphone.asFlow().stateIn(viewModelScope, SharingStarted.Eagerly, MicrophonePlace())
 
     private var measuring: Job? = null
 
     init {
-        viewModelScope.launch { mutableMicrophone.value = port.microphone() }
         // 校准过的耳机，打开就是上次的结果；在这一页上换了耳机也跟着换
         headphones.distinctUntilChangedBy { it?.name }.onEach { showLast(it) }.launchIn(viewModelScope)
     }
@@ -99,20 +98,22 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
         measuring = viewModelScope.launch {
             // 上一次还在还原音量、关麦克风，等它收拾完，不然两次会混在一起
             before?.join()
-            // 耳机断开后声音会改从扬声器出来，要停；状态偶尔会跳一下，隔一会儿还是这样才算
-            val watch = launch {
-                headphones.collectLatest { now ->
-                    if (now?.name == name) return@collectLatest
-                    delay(GONE_MS)
-                    cancelWith(CalibrationProblem.INTERRUPTED)
-                }
-            }
-            when (val result = port.calibrate(name)) {
-                is HeadphoneResult.Done -> mutableState.value = done(result.profile)
-                is HeadphoneResult.Failed -> fail(result.problem)
-            }
+            val watch = launch { headphones.collectLatest { stopWithout(name, it) } }
+            conclude(port.calibrate(name))
             watch.cancel()
         }
+    }
+
+    /** 耳机断开后声音会改从扬声器出来，要停；状态偶尔会跳一下，隔一会儿还是这样才算 */
+    private suspend fun stopWithout(name: String, now: HeadphoneStatus?) {
+        if (now?.name == name) return
+        delay(GONE_MS)
+        cancelWith(CalibrationProblem.INTERRUPTED)
+    }
+
+    private fun conclude(result: HeadphoneResult) = when (result) {
+        is HeadphoneResult.Done -> mutableState.value = done(result.profile)
+        is HeadphoneResult.Failed -> fail(result.problem)
     }
 
     /** 没给录音权限 */

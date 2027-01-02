@@ -71,7 +71,7 @@ class HeadphoneCalibrationContentTest {
     fun `it warns before anything is played`() {
         show()
         see(CoreCommonR.string.calibration_take_off)
-        see(CoreCommonR.string.calibration_place)
+        see(CoreCommonR.string.calibration_loop)
         tap(CoreCommonR.string.calibration_start)
         tap(CoreCommonR.string.calibration_skip)
         assertEquals(listOf("start", "skip"), done)
@@ -188,7 +188,8 @@ class HeadphoneCalibrationContentTest {
             rule.onNodeWithText(text(CoreCommonR.string.calibration_take_off)).assertDoesNotExist()
             rule.onNodeWithText(text(CoreCommonR.string.spatial_model_retry)).performScrollTo().assertIsEnabled()
         }
-        see(CoreCommonR.string.calibration_not_saved)
+        see(CoreCommonR.string.calibration_not_found)
+        see(CoreCommonR.string.calibration_loop)
     }
 
     /** 横屏、小窗和特大字体下，按钮都够得着 */

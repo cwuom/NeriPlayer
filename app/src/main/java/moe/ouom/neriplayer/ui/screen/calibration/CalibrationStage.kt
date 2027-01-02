@@ -174,7 +174,9 @@ private fun DrawScope.waves(geometry: CalibrationGeometry, colors: StageColors, 
     val strength = motion.sounding.value
     if (strength == 0f) return
     val length = STEP_SECONDS * CalibrationWaves.SOUNDING
-    val seconds = (motion.step.floatValue % 1f) * STEP_SECONDS
+    val step = motion.step.floatValue
+    // 试音时还没有进度，圈自己一遍遍地走
+    val seconds = if (step > 0f) (step % 1f) * STEP_SECONDS else motion.seconds.doubleValue % STEP_SECONDS
     for (age in CalibrationWaves.ages(seconds, length, LONGEST_WAVE)) {
         val way = (age / LONGEST_WAVE).toFloat()
         drawCircle(

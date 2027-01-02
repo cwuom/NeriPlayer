@@ -106,7 +106,8 @@ internal fun HeadphoneCalibrationContent(
     val heard = progress.collectAsState()
     val curves by remember(state.phase) { derivedStateOf { if (state.phase == CalibrationPhase.MEASURING) heard.value.curves.size else 0 } }
     val act by remember(state.phase) { derivedStateOf { actOf(state.phase, heard.value) } }
-    val motion = rememberCalibrationMotion(state, act, position, near, curves)
+    val drawing by remember(state.phase) { derivedStateOf { isDrawing(state.phase, heard.value) } }
+    val motion = rememberCalibrationMotion(state, act, drawing, position, near, curves)
     val stage: @Composable (Modifier) -> Unit = { CalibrationStage(motion, heard, state.effect, microphone, it.aspectRatio(1 / STAGE_SHAPE)) }
     val words: @Composable () -> Unit = { CalibrationWords(state, headphones, heard, position) }
     val controls: @Composable () -> Unit = { CalibrationControls(state, headphones, actions) }

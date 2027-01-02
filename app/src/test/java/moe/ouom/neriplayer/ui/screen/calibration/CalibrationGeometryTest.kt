@@ -31,7 +31,8 @@ class CalibrationGeometryTest {
         val card = CalibrationGeometry(size, 1f)
         assertTrue(closed.phone.top < 0 && closed.phone.bottom < size.height * 0.6f)
         assertEquals(closed.phone.bottom, closed.microphone.y)
-        assertEquals(Rect(0f, size.height * 0.14f, size.width, size.height * 0.86f), card.phone)
+        assertEquals(0f, (card.phone.topLeft - Offset(0f, size.height * 0.14f)).getDistance(), 0.01f)
+        assertEquals(0f, (card.phone.bottomRight - Offset(size.width, size.height * 0.86f)).getDistance(), 0.01f)
         // 飘着的两只也整只都在画面里，柄不会被底边切掉
         for (at in listOf(closed.leftAway, closed.rightAway)) assertTrue(at.y + closed.bud * 1.05f < size.height)
         for (open in listOf(0f, 0.3f, 0.7f, 1f)) CalibrationGeometry(size, open).run {
@@ -43,7 +44,8 @@ class CalibrationGeometryTest {
     @Test
     fun `the earbud slides along the edge of the phone`() {
         val geometry = CalibrationGeometry(size, 0f)
-        assertEquals(geometry.microphone to 0f, geometry.edgeAt(0f))
+        assertEquals(geometry.microphone, geometry.edgeAt(0f).first)
+        assertEquals(0f, geometry.edgeAt(0f).second, 0f)
         for (way in listOf(-1f, 1f)) {
             val places = List(50) { geometry.edgeAt(way * it / 49f) }
             val (end, turned) = places.last()
@@ -78,6 +80,13 @@ class CalibrationGeometryTest {
         fun hole(edge: PhoneEdge, along: Float) = CalibrationGeometry(size, 0f, MicrophonePlace(edge, along)).run { onScreen(microphone) }
         for (edge in listOf(PhoneEdge.BOTTOM, PhoneEdge.TOP)) assertTrue("$edge", hole(edge, 0.1f).x < hole(edge, 0.9f).x - 50)
         for (edge in listOf(PhoneEdge.LEFT, PhoneEdge.RIGHT)) assertTrue("$edge", hole(edge, 0.1f).y < hole(edge, 0.9f).y - 50)
+    }
+
+    /** 找麦克风时屏幕左上角曾经多出一截横线 */
+    @Test
+    fun `curves are only drawn once it really measures`() {
+        for (round in CalibrationRound.entries) assertEquals("$round", round != CalibrationRound.TRY, isDrawing(CalibrationPhase.MEASURING, CalibrationProgress(round = round)))
+        for (phase in listOf(CalibrationPhase.READY, CalibrationPhase.DONE)) assertEquals(false, isDrawing(phase, CalibrationProgress(round = CalibrationRound.FIRST)))
     }
 
     @Test

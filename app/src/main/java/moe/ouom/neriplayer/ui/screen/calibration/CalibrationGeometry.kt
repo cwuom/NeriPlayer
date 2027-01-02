@@ -23,20 +23,15 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
  * 手机、耳机都先按麦克风朝下来摆，画的时候整个绕中心转 [turn] 度，再挪 [shift]；曲线和字不跟着转，只有 [plot] 是最后看到的位置
  */
 internal class CalibrationGeometry(size: Size, open: Float, place: MicrophonePlace = MicrophonePlace()) {
-    val turn = when (place.edge) {
-        PhoneEdge.BOTTOM -> 0f
-        PhoneEdge.LEFT -> 90f
-        PhoneEdge.TOP -> 180f
-        PhoneEdge.RIGHT -> -90f
-    }
-    private val sideways = place.edge == PhoneEdge.LEFT || place.edge == PhoneEdge.RIGHT
+    val turn = place.edge.turn
+    private val sideways = place.edge.isSide
     private val centre = Offset(size.width / 2, size.height / 2)
 
     /** 横着时画面没那么宽，手机往里让一点，耳机才放得下 */
     val shift = Offset(if (!sideways) 0f else size.width * lerp(0.1f, 0f, open) * if (turn > 0) 1 else -1, 0f)
 
     private val closed = Rect(size.width * 0.2f, -size.height * 0.34f, size.width * 0.8f, size.height * 0.56f)
-    private val card = Size(size.width, size.height * 0.72f).let { Rect(centre - (if (sideways) Offset(it.height, it.width) else Offset(it.width, it.height)) / 2f, if (sideways) Size(it.height, it.width) else it) }
+    private val card = Size(size.width, size.height * 0.72f).let { if (sideways) Size(it.height, it.width) else it }.let { Rect(centre - Offset(it.width, it.height) / 2f, it) }
 
     val phone = Rect(
         lerp(closed.left, card.left, open), lerp(closed.top, card.top, open), lerp(closed.right, card.right, open), lerp(closed.bottom, card.bottom, open)
@@ -45,7 +40,7 @@ internal class CalibrationGeometry(size: Size, open: Float, place: MicrophonePla
 
     /** 曲线画在屏幕里面；手机的另外半截在画布外面，只用看得见的那一块。靠麦克风的那头留得多一些 */
     val plot = onScreen(phone).intersect(Rect(Offset.Zero, size)).let { seen ->
-        fun inset(edge: PhoneEdge, usual: Float) = if (place.edge == edge) lerp(0.12f, usual, open) else usual
+        fun inset(edge: PhoneEdge, usual: Float) = place.edge.inset(edge, usual, open)
         Rect(
             seen.left + size.width * inset(PhoneEdge.LEFT, 0.05f), seen.top + size.height * inset(PhoneEdge.TOP, 0.07f),
             seen.right - size.width * inset(PhoneEdge.RIGHT, 0.05f), seen.bottom - size.height * inset(PhoneEdge.BOTTOM, lerp(0.07f, 0.1f, open))
@@ -53,7 +48,7 @@ internal class CalibrationGeometry(size: Size, open: Float, place: MicrophonePla
     }
 
     /** 麦克风孔，也是声音传进来的地方。[MicrophonePlace.along] 是看到的方向，转过去以后有两条边是反的 */
-    private val aside = (place.along.coerceIn(0f, 1f) - 0.5f) * size.width * 0.3f * if (place.edge == PhoneEdge.BOTTOM || place.edge == PhoneEdge.LEFT) 1 else -1
+    private val aside = (place.along.coerceIn(0f, 1f) - 0.5f) * size.width * 0.3f * place.edge.along
     val microphone = Offset(closed.center.x + aside, closed.bottom)
     val bud = size.width * 0.36f
 
@@ -99,6 +94,23 @@ internal class CalibrationGeometry(size: Size, open: Float, place: MicrophonePla
         return Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
     }
 }
+
+/** 麦克风朝下的画面要转多少度，麦克风才在这条边上 */
+private val PhoneEdge.turn: Float
+    get() = when (this) {
+        PhoneEdge.BOTTOM -> 0f
+        PhoneEdge.LEFT -> 90f
+        PhoneEdge.TOP -> 180f
+        PhoneEdge.RIGHT -> -90f
+    }
+
+private val PhoneEdge.isSide: Boolean get() = this == PhoneEdge.LEFT || this == PhoneEdge.RIGHT
+
+/** 转过去以后，从左到右、从上到下还是不是原来的方向 */
+private val PhoneEdge.along: Int get() = if (this == PhoneEdge.BOTTOM || this == PhoneEdge.LEFT) 1 else -1
+
+/** 曲线离 [edge] 这条边多远；麦克风就在这条边上时，没展开前要让开它 */
+private fun PhoneEdge.inset(edge: PhoneEdge, usual: Float, open: Float): Float = if (this == edge) lerp(0.12f, usual, open) else usual
 
 /**
  * 一只左耳机，出声口在原点、朝上，长按 1 算

@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
@@ -108,7 +110,8 @@ class HeadphoneCalibrationPicturesTest {
     }
 
     private fun save(name: String, shown: Int) {
-        rule.onNodeWithText(rule.activity.getString(shown)).assertIsDisplayed()
         rule.runOnUiThread { PagePictures.save("headphone-calibration-$name", rule.activity.window.decorView) }
+        println("TREE $name\n" + rule.onRoot().printToString())
+        rule.onNodeWithText(rule.activity.getString(shown)).assertIsDisplayed()
     }
 }
