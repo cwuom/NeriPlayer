@@ -107,7 +107,8 @@ internal fun EnhancedDropdownMenu(
     if (!LocalPageOnScreen.current) return
     val visibleState = remember { MutableTransitionState(false) }
     visibleState.targetState = expanded
-    if (!visibleState.currentState && !visibleState.targetState) return
+    // 展开到一半就关闭时 currentState 仍是 false，只看它会先拆掉弹窗，再重建一张完整的卡片来淡出
+    if (visibleState.isIdle && !visibleState.currentState) return
 
     val frostedSnapshot = rememberFrostedSnapshot(enabled = frosted)
     val hostView = LocalView.current

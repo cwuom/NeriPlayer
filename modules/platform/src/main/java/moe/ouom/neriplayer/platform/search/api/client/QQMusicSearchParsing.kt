@@ -26,6 +26,8 @@ private const val QQ_MUSIC_THROTTLED = 429
 private const val QQ_MUSIC_COVER_URL = "https://y.qq.com/music/photo_new/T002R800x800M000%s.jpg"
 private val QQ_MUSIC_JSONP = Regex("""^[\w.$]+\s*\(([\s\S]*)\)\s*;?$""")
 private val QQ_MUSIC_TAG = Regex("<[^>]*>")
+private val QQ_MUSIC_TRANSLATED_NAMES = Regex("""译名\s*[:：]\s*([^|]+)""")
+private val QQ_MUSIC_TITLE_NOTE = Regex("""\(([^()]+)\)""")
 
 internal fun buildQQMusicuPayload(key: String, module: String, method: String, param: JSONObject): String =
     JSONObject()
@@ -71,6 +73,7 @@ internal fun parseQQMusicuSearchSongs(root: JSONObject): List<SongSearchInfo> {
             albumName = album?.optCleanString("name"),
             intervalSeconds = item.optLong("interval", 0L)
         )?.withKeys(item.optLong("id"), item.optJSONObject("file")?.optCleanString("media_mid"), album?.optCleanString("mid"))
+            ?.copy(otherNames = item.qqMusicOtherNames())
     }
 }
 
@@ -144,6 +147,13 @@ private fun qqMusicSong(
         albumName = albumName,
         coverUrl = albumMid?.let { String.format(Locale.ROOT, QQ_MUSIC_COVER_URL, it) }
     )
+}
+
+/** 译名写在说明里（`译名: A、B`），或者写在 title 歌名后面的括号里；括号里也可能只是版本 */
+private fun JSONObject.qqMusicOtherNames(): List<String> {
+    val listed = QQ_MUSIC_TRANSLATED_NAMES.find(optCleanString("desc").orEmpty())?.groupValues?.get(1).orEmpty().split('、')
+    val noted = QQ_MUSIC_TITLE_NOTE.findAll(optCleanString("title").orEmpty()).map { it.groupValues[1] }
+    return (listed + noted).map(String::trim).filter(String::isNotEmpty).distinct()
 }
 
 private fun SongSearchInfo.withKeys(songId: Long, mediaMid: String?, albumMid: String?): SongSearchInfo =

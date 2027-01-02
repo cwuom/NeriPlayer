@@ -1,7 +1,18 @@
 package moe.ouom.neriplayer.platform.bilibili.api.client
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.model.bilibili.uploader.UploaderProfile
+import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -39,6 +50,34 @@ class BiliClientExploreSearchTest {
         assertEquals(31000L, song.play)
         assertEquals(2L, song.danmaku)
         assertEquals(music, video)
+    }
+
+    /** 第几个请求卡住都一样：设备指纹、签名用的密钥，还有搜索本身 */
+    @Test(timeout = 20_000L)
+    fun aSearchNobodyWaitsForIsHungUp() {
+        for (path in listOf(FINGERPRINT_PATH, NAV_PATH, SEARCH_PATH)) {
+            val stuck = CompletableDeferred<Call>()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                if (chain.request().url.encodedPath == path) {
+                    stuck.complete(chain.call())
+                    while (!chain.call().isCanceled()) Thread.sleep(5L)
+                    throw IOException("Canceled")
+                }
+                val body = if (chain.request().url.encodedPath == NAV_PATH) wbiNavResponse() else """{"code":0,"data":{"b_3":"device"}}"""
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+            }.build()
+            val client = BiliClient(BiliCookieSource { emptyMap() }, http)
+
+            val finished = runBlocking {
+                val search = launch(Dispatchers.Default) { client.searchMusicVideos("纸船") }
+                val call = stuck.await()
+                search.cancel()
+                // 没断开的话请求会一直占着线程，这里替它断开，测试才能结束
+                (withTimeoutOrNull(2_000L) { search.join() } != null).also { call.cancel() }
+            }
+
+            assertTrue("$path keeps the search waiting", finished)
+        }
     }
 
     @Test
@@ -96,5 +135,6 @@ class BiliClientExploreSearchTest {
 
     private companion object {
         const val SEARCH_PATH = "/x/web-interface/wbi/search/type"
+        const val FINGERPRINT_PATH = "/x/frontend/finger/spi"
     }
 }

@@ -43,7 +43,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.rememberLyricSearch
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 
 /**
- * 歌单里的搜索结果：歌名、歌手对上的在前，只有歌词对上的接在后面
+ * 歌单里的搜索结果：歌名、歌手对上的在前，靠歌词或译名才对上的接在后面
  *
  * 两种结果放在同一个列表里，播放、菜单和多选不用分开处理
  */
@@ -61,7 +61,7 @@ internal class PlaylistSongSearch<T>(
     /** 不会再有结果了，可以显示“没有匹配” */
     val foundNothing: Boolean get() = items.isEmpty() && lyrics.foundNothing
 
-    /** 要写在这一行里的歌词：靠歌词才搜到的歌，或者从媒体库的歌词结果跳过来的那首 */
+    /** 要写在这一行里的歌词或译名：靠它们才搜到的歌，或者从媒体库的歌词结果跳过来的那首 */
     fun lyricOf(song: SongItem): LyricHit? {
         val target = located?.takeIf { it.row != null }
         if (foundByLyric.isEmpty() && target == null) return null

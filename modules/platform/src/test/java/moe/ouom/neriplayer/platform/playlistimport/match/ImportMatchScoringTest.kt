@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoItem
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportReading
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -138,6 +139,14 @@ class ImportMatchScoringTest {
         assertTrue(importVersionMarkers("晴天 伴奏").isNotEmpty())
         assertTrue(importVersionMarkers("Alive").isEmpty())
         assertTrue(importVersionMarkers("Remixed Feelings").isEmpty())
+    }
+
+    @Test
+    fun `a note is about the version only when nothing else is written`() {
+        listOf("Live", "2019 Live", "钢琴版", "完整版", "Piano Ver.", "Club Mix", "TV Size", "feat. 某人")
+            .forEach { assertTrue(it, isImportVersionNote(it)) }
+        listOf("钢琴人", "Alive", "Forever", "Piano Man", "Featherlight", "1999", "")
+            .forEach { assertFalse(it, isImportVersionNote(it)) }
     }
 
     @Test

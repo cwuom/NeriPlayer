@@ -49,7 +49,7 @@ internal data class LyricSearchView(
 /** 一次歌词搜索要用到的东西，测试时换成假的 */
 internal class LyricSearchSources(
     val cached: (key: String) -> Flow<CachedLyricResult>,
-    /** 不能联网时为空 */
+    /** 联网按译名和歌词找，不能联网时为空 */
     val online: (suspend (words: String, key: String) -> OnlineLyricResult)?,
     /** 可以不等用户点就联网 */
     val asksItself: Boolean = true,
@@ -58,7 +58,7 @@ internal class LyricSearchSources(
 )
 
 /**
- * 先搜本机存过的歌词，再决定要不要联网
+ * 先搜本机存过的歌词，再决定要不要联网按译名和歌词找
  *
  * 本机什么都没找到时自己去联网；已经有结果的，用户点了才去，免得每输入几个字就发一次请求
  */
@@ -96,19 +96,16 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         val key = keyAfterPause(words)
         if (lyricSearchWeight(key) < MIN_WEIGHT) return clear()
         val complete = searchSaved(sources, key)
-        val online = sources.onlineFor(key)
+        val online = sources.online
         if (online == null) {
             view = view.copy(step = LyricSearchStep.DONE)
         } else {
-            // 本机没搜完整时，没有结果不代表真的没有，不能就这样把歌词发出去
+            // 本机没搜完整时，没有结果不代表真的没有，不能就这样把输入的字发出去
             waitToAsk(sources.asksItself && complete, otherMatches)
             while (!ask(online, words, key, sources.everyVersion)) requests.receive()
         }
         answered = question
     }
-
-    /** 不能联网，或者词太短不值得问时为空 */
-    private fun LyricSearchSources.onlineFor(key: String) = online.takeIf { lyricSearchWeight(key) >= MIN_ONLINE_WEIGHT }
 
     /** 接着输入时留着上一批结果，列表不会每敲一个字就闪一下；整句换掉了就不留 */
     private fun startReading(words: String) {
@@ -162,9 +159,8 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
     }
 
     private companion object {
-        /** 两个汉字或四个字母起搜；联网要再长一点，短词平台给的多半不相干 */
+        /** 两个汉字或四个字母起搜，译名常常只有两个字 */
         const val MIN_WEIGHT = 4
-        const val MIN_ONLINE_WEIGHT = 8
         const val TYPING_PAUSE_MS = 250L
         const val ONLINE_PAUSE_MS = 600L
     }
