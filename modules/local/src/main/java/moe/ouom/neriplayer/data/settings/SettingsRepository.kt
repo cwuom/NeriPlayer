@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import moe.ouom.neriplayer.common.locale.DeviceLocale
 import moe.ouom.neriplayer.common.locale.DeviceRegion
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackSourcePreference
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
@@ -192,6 +193,14 @@ class SettingsRepository private constructor(
 
     val favoriteTargetFlow: Flow<FavoriteTarget> =
         dataStoreSettingFlow { FavoriteTarget.fromStorage(it[AutoSettingsKeys.FAVORITE_TARGET]) }
+
+    /** 歌名旁的红心看哪里的收藏 */
+    val favoriteHeartSourceFlow: Flow<FavoriteHeartSource> =
+        dataStoreSettingFlow { FavoriteHeartSource.fromStorage(it[AutoSettingsKeys.FAVORITE_HEART_SOURCE]) }
+
+    suspend fun setFavoriteHeartSource(source: FavoriteHeartSource) {
+        context.dataStore.edit { it[AutoSettingsKeys.FAVORITE_HEART_SOURCE] = source.storageValue }
+    }
 
     suspend fun setFavoriteTarget(target: FavoriteTarget) {
         context.dataStore.edit { preferences ->
