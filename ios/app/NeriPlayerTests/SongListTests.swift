@@ -70,10 +70,11 @@ struct SongListTests {
             return place() == wanted
         }
         #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
+        // “没有这首”够长，歌后面多一行“联网查找这句歌词”；“第 199 首”太短，没有
         try await search("第 199 首", in: window)
         #expect(try await settles(at: [2 + top, 3 + top]))
         try await search("没有这首", in: window)
-        #expect(try await settles(at: [top, 2 + top]))
+        #expect(try await settles(at: [top, 2 + top + offers("没有这首")]))
         try await search("", in: window)
         #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
     }
@@ -107,12 +108,18 @@ struct SongListTests {
         #expect(try await settles(at: 3))
         for (text, count) in [("qingtian", 1), ("zjl", 2), ("zjl yq", 1), ("quet", 1), ("", 3), ("zhoujielun", 2)] {
             try await search(text, in: window)
-            #expect(try await settles(at: count), "\(text)")
+            #expect(try await settles(at: count + offers(text)), "\(text)")
         }
         shelf.songs.removeFirst()
-        #expect(try await settles(at: 1))
+        #expect(try await settles(at: 1 + offers("zhoujielun")))
         shelf.songs += [Self.named("彩虹", by: "周杰伦"), Self.named("稻香", by: "周杰伦")]
-        #expect(try await settles(at: 3))
+        #expect(try await settles(at: 3 + offers("zhoujielun")))
+    }
+
+    /// 搜的字够一句歌词时，结果后面有一行可以联网查找。没有网就没有这一行
+    private func offers(_ text: String) -> Int {
+        let isLong = text.reduce(0) { $0 + ($1 == " " ? 0 : $1.isASCII ? 1 : 2) } >= 8
+        return isLong && !AppModel.shared.isOffline ? 1 : 0
     }
 
     /// 在线歌曲的信息只在本地歌单里一次补全；存在本机的文件在哪张列表里都能补

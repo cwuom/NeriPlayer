@@ -41,8 +41,12 @@ data class LyricFinding(
     val spots: List<LyricSpot>
 )
 
-/** [elsewhereTitle] 是联网认出来、但这里没有的那首歌；[foundNoMore] 是联网问过，没有更多了 */
+/**
+ * [words] 是搜的哪一句，和搜索框里的不一样时说明还没轮到它。[elsewhereTitle] 是联网认出来、但这里没有的那首歌；
+ * [foundNoMore] 是联网问过，没有更多了
+ */
 data class LyricFindings(
+    val words: String = "",
     val stage: LyricStage = LyricStage.IDLE,
     val songs: List<LyricFinding> = emptyList(),
     val elsewhereTitle: String? = null,
@@ -77,9 +81,9 @@ class LyricSongSearch internal constructor(
 
     fun observe(onChange: (LyricFindings) -> Unit): Subscription = Subscription(scope.launch { shown.collect { onChange(it) } })
 
-    /** 界面上列着的歌换了。只在一张列表里找时用 */
-    fun setSongs(songs: List<Song>) {
-        (shelf as? LyricShelf.Listed)?.songs = songs
+    /** 界面上列着的歌换了。只在一张列表里找时用。[isComplete] 为 false 时后面还有没载入的，没找到不代表没有 */
+    fun setSongs(songs: List<Song>, isComplete: Boolean) {
+        (shelf as? LyricShelf.Listed)?.show(songs, isComplete)
     }
 
     /**
@@ -91,7 +95,8 @@ class LyricSongSearch internal constructor(
         if (text.isEmpty()) return clear()
         asking?.cancel()
         asking = scope.launch {
-            val wanted = Question(text, isOnline, asksItself, contents() ?: return@launch)
+            val contents = contents() ?: return@launch run { shown.value = LyricFindings(text) }
+            val wanted = Question(text, isOnline, asksItself, contents)
             if (wanted == question && running?.isCancelled == false) return@launch
             running?.cancel()
             question = wanted
@@ -101,9 +106,10 @@ class LyricSongSearch internal constructor(
 
     fun askOnline() = steps.askOnline()
 
-    /** 页面看不见了。没搜完的停下，回来时 [search] 会接着搜 */
+    /** 页面看不见了。没搜完的停下，回来时 [search] 会接着搜；只是在等用户点的留着，回来还是原来的样子 */
     fun pause() {
         asking?.cancel()
+        if (shown.value.stage == LyricStage.OFFERING || shown.value.stage == LyricStage.FAILED) return
         running?.takeUnless { it.isCompleted }?.cancel()
     }
 
@@ -144,6 +150,7 @@ class LyricSongSearch internal constructor(
     }
 
     private fun LyricSearchView.toFindings() = LyricFindings(
+        words = question?.words.orEmpty(),
         stage = when (step) {
             LyricSearchStep.IDLE -> LyricStage.IDLE
             LyricSearchStep.READING -> LyricStage.READING

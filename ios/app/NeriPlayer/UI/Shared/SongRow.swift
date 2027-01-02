@@ -15,6 +15,10 @@ struct SongRow: View {
     var isEpisode = false
     /// 第三行小字，例如每日推荐的理由
     var note: String?
+    /// 靠歌词找到的，第三行写对上的那一句
+    var lyric: LyricFinding?
+    /// 行尾换成“在歌单中查看”，按住仍有完整的菜单
+    var showsPlace = false
     /// 多选时整行只负责勾选，不播放也不出菜单
     var isSelecting = false
     let play: () -> Void
@@ -68,7 +72,7 @@ struct SongRow: View {
     private func buttons(_ isCurrent: Bool) -> some View {
         Button { if let reason = song.blockedReason { app.refuse(reason) } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
-        MoreButton(song: song)
+        if showsPlace, let lyric { LyricPlaceButton(finding: lyric) } else { MoreButton(song: song) }
     }
 
     private func titles(_ isCurrent: Bool) -> some View {
@@ -83,6 +87,7 @@ struct SongRow: View {
                 .lineLimit(isRoomy ? 2 : 1)
             songSubtitle(song, line: line, isDownloaded: isDownloaded, lines: song.blockedReason != nil && typeSize.isAccessibilitySize ? 2 : 1)
             if let note { Text(note).font(.caption).foregroundStyle(.tint).lineLimit(1) }
+            if let lyric { LyricReason(finding: lyric) }
         }
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }

@@ -157,13 +157,18 @@ class LyricSongSearchTest {
             play(boat, "[00:01.00]纸船漂过清晨的河")
             play(copy, "[00:01.00]纸船漂过清晨的河")
             play(tower, "[00:01.00]清晨的河边有灯塔")
-            search.setSongs(listOf(copy, kite, boat))
+            search.setSongs(listOf(copy, kite, boat), isComplete = true)
             val found = find("清晨的河")
             assertEquals(setOf("netease:9", "netease:1"), found.songs.map { it.song.key }.toSet())
             assertTrue(found.songs.all { it.spots.isEmpty() })
 
-            search.setSongs(listOf(boat))
+            search.setSongs(listOf(boat), isComplete = true)
             assertEquals(listOf("netease:1"), find("清晨的河").songs.map { it.song.key }, "列表变了，同一句话再搜一遍")
+
+            // 后面还有没载入的歌，没找到也不自己去问
+            search.setSongs(listOf(boat), isComplete = false)
+            assertEquals(LyricStage.OFFERING, find("没有载入的那首歌", isOnline = true).stage)
+            assertEquals(emptyList(), asked)
         }
     }
 
@@ -232,6 +237,9 @@ class LyricSongSearchTest {
         stages.clear()
         search.search("短", isOnline = false, asksItself = true, hasOtherMatches = false)
         delay(400)
+        assertEquals(LyricFindings("短"), latest, "太短不搜，但要知道轮到它了")
+        search.clear()
+        delay(50)
         assertEquals(LyricFindings(), latest)
     }
 

@@ -57,22 +57,20 @@ internal sealed class LyricShelf(private val edits: SongEditStore) {
 
     /** 一页里列着的那些歌 */
     class Listed(edits: SongEditStore) : LyricShelf(edits) {
-        @Volatile
-        private var version = 0
+        private data class Shown(val songs: List<Song>, val isComplete: Boolean, val version: Int)
 
         @Volatile
-        var songs: List<Song> = emptyList()
-            set(value) {
-                if (field == value) return
-                field = value
-                version++
-            }
+        private var shown = Shown(emptyList(), isComplete = true, version = 0)
 
-        override fun version(): Any = version
+        fun show(songs: List<Song>, isComplete: Boolean) {
+            if (shown.songs != songs || shown.isComplete != isComplete) shown = Shown(songs, isComplete, shown.version + 1)
+        }
 
-        override suspend fun contents(): Any = version
+        override fun version(): Any = shown.version
 
-        override suspend fun read(): LyricSongs = arrange(sequenceOf(null to songs), onlyThese = true)
+        override suspend fun contents(): Any = shown.version
+
+        override suspend fun read(): LyricSongs = shown.let { arrange(sequenceOf(null to it.songs), it.isComplete, onlyThese = true) }
     }
 
     /** 整个媒体库。先给出的歌单写在结果里，所以用户自己的歌单排在最前，播放历史排在最后 */
@@ -92,12 +90,14 @@ internal sealed class LyricShelf(private val edits: SongEditStore) {
             library.playlists().forEach { groups += LyricSpot(LyricSpotKind.PLAYLIST, it.name, it.id) to library.playlistSongs(it.id) }
             collections.saved().forEach { groups += LyricSpot(LyricSpotKind.COLLECTION, it.title, collection = it) to collections.songs(it) }
             groups += LyricSpot(LyricSpotKind.DOWNLOADS) to library.downloads().map { it.song }
-            groups += LyricSpot(LyricSpotKind.HISTORY) to library.recentlyPlayed(MAX_HISTORY).map { it.song }
-            return arrange(groups.asSequence(), onlyThese = false)
+            val heard = library.recentlyPlayed(MAX_HISTORY).map { it.song }
+            groups += LyricSpot(LyricSpotKind.HISTORY) to heard.take(HISTORY_PAGE)
+            groups += null to heard.drop(HISTORY_PAGE)
+            return arrange(groups.asSequence(), isComplete = true, onlyThese = false)
         }
     }
 
-    protected suspend fun arrange(groups: Sequence<Pair<LyricSpot?, List<Song>>>, onlyThese: Boolean): LyricSongs {
+    protected suspend fun arrange(groups: Sequence<Pair<LyricSpot?, List<Song>>>, isComplete: Boolean, onlyThese: Boolean): LyricSongs {
         val songs = LinkedHashMap<String, Song>()
         val spots = HashMap<LyricPlace, LyricSpot>()
         val members = ArrayList<Pair<String, LyricPlace?>>()
@@ -112,7 +112,7 @@ internal sealed class LyricShelf(private val edits: SongEditStore) {
         currentCoroutineContext().ensureActive()
         val edited = edits.stored(songs.keys)
         val items = songs.mapValues { (key, song) -> song.toItem(edited[key]) }
-        val library = LyricLibrary(members.asSequence().map { (key, place) -> LyricLibrarySong(items.getValue(key), place) }, onlyThese = onlyThese)
+        val library = LyricLibrary(members.asSequence().map { (key, place) -> LyricLibrarySong(items.getValue(key), place) }, isComplete, onlyThese)
         return LyricSongs(library, songs, spots)
     }
 
@@ -123,5 +123,10 @@ internal sealed class LyricShelf(private val edits: SongEditStore) {
         LyricSpotKind.DOWNLOADS, LyricSpotKind.HISTORY -> LyricPlace(name, kind.name)
     }
 
-    private companion object { const val MAX_HISTORY = 2_000 }
+    private companion object {
+        const val MAX_HISTORY = 2_000
+
+        /** “最近播放”那一页只列这么多，更早的搜得到，但没有地方可以翻过去看 */
+        const val HISTORY_PAGE = 500
+    }
 }

@@ -67,6 +67,8 @@ final class Router {
     var songSheet: SongSheetRequest?
     /// 从提示里的按钮打开的模组登录
     var signingIn: ModSignInRequest?
+    /// 从歌词结果过去时要滑到的那首歌，页面打开后取走
+    @ObservationIgnored var locating: LyricFinding?
     /// 从外面打开过几次。短链接要联网才知道是什么，等的时候又点了别的，就不用再跳过去
     @ObservationIgnored var arrivals = 0
 
