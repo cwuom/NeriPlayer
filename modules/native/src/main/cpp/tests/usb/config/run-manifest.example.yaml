@@ -5,7 +5,7 @@ artifactRoot: .report/usb/execution
 batch: B0
 baselineCommit: HEAD
 planPath: modules/native/src/main/cpp/tests/usb/config/host-gate-contract.md
-planSha256: 6c0350801909f14ec0a8be7237d8b707880c1b51cfa30fffe3e7be0520928dda
+planSha256: f3cdd5c88c3daededb23c880ea38570e90c5edd3d145ce510865024c5698faff
 logPath:
 logSha256:
 issue247SnapshotPath:

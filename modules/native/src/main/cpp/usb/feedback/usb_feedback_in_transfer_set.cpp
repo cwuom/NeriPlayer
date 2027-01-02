@@ -11,6 +11,7 @@ namespace {
 
 constexpr uint32_t kMaximumTransferCount = 64;
 constexpr uint32_t kMaximumPacketCapacityBytes = 3072;
+constexpr uint32_t kMaximumPacketsPerTransfer = 128;
 
 int64_t steadyClockNanoseconds() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -43,6 +44,11 @@ bool configValid(const FeedbackInTransferConfig& config) {
         config.packetCapacityBytes <= kMaximumPacketCapacityBytes &&
         config.transferCount > 0 &&
         config.transferCount <= kMaximumTransferCount &&
+        config.packetsPerTransfer > 0 &&
+        config.packetsPerTransfer <= kMaximumPacketsPerTransfer &&
+        // 反馈值每个传输只读一个包，多包只用于录音计数
+        (config.packetsPerTransfer == 1 || config.captureFrameBytes > 0) &&
+        config.captureFrameBytes <= config.packetCapacityBytes &&
         config.generation > 0;
 }
 
@@ -92,13 +98,18 @@ bool FeedbackInTransferSet::allocate(
     try {
         for (uint32_t index = 0; index < config.transferCount; ++index) {
             Slot slot;
-            slot.transfer = backend_->allocateTransfer(1);
+            slot.transfer = backend_->allocateTransfer(
+                static_cast<int>(config.packetsPerTransfer)
+            );
             if (slot.transfer == nullptr) {
                 assignError(error, "feedback_transfer_allocate_failed");
                 releaseSlotsLocked();
                 return false;
             }
-            slot.buffer.assign(config.packetCapacityBytes, 0);
+            slot.buffer.assign(
+                static_cast<size_t>(config.packetCapacityBytes) * config.packetsPerTransfer,
+                0
+            );
             slot.userData = SlotUserData { this, config.generation, index };
             slots_.push_back(std::move(slot));
             Slot& stored = slots_.back();
@@ -108,12 +119,12 @@ bool FeedbackInTransferSet::allocate(
                 config.endpointAddress,
                 stored.buffer.data(),
                 static_cast<int>(stored.buffer.size()),
-                1,
+                static_cast<int>(config.packetsPerTransfer),
                 transferCallback,
                 &stored.userData,
                 0
             );
-            stored.transfer->iso_packet_desc[0].length = config.packetCapacityBytes;
+            libusb_set_iso_packet_lengths(stored.transfer, config.packetCapacityBytes);
         }
     } catch (const std::exception&) {
         assignError(error, "feedback_transfer_allocation_exception");
@@ -138,9 +149,10 @@ bool FeedbackInTransferSet::submitSlotLocked(Slot* slot, std::string* error) {
     }
     slot->transfer->length = static_cast<int>(slot->buffer.size());
     slot->transfer->actual_length = 0;
-    slot->transfer->iso_packet_desc[0].length =
-        static_cast<unsigned int>(slot->buffer.size());
-    slot->transfer->iso_packet_desc[0].actual_length = 0;
+    for (int index = 0; index < slot->transfer->num_iso_packets; ++index) {
+        slot->transfer->iso_packet_desc[index].length = config_.packetCapacityBytes;
+        slot->transfer->iso_packet_desc[index].actual_length = 0;
+    }
     const int rc = backend_->submitTransfer(slot->transfer);
     if (rc != LIBUSB_SUCCESS) {
         ++transferErrors_;
@@ -281,23 +293,13 @@ void FeedbackInTransferSet::onTransferCompletion(
                 completion.status = FeedbackInCompletionStatus::StaleGeneration;
                 ++staleCallbacks_;
             } else if (completion.status == FeedbackInCompletionStatus::Completed) {
-                const libusb_iso_packet_descriptor& packet = transfer->iso_packet_desc[0];
-                if (packet.status == LIBUSB_TRANSFER_NO_DEVICE) {
-                    completion.status = FeedbackInCompletionStatus::NoDevice;
-                } else if (packet.status != LIBUSB_TRANSFER_COMPLETED) {
-                    completion.status = FeedbackInCompletionStatus::PacketError;
-                    ++packetErrors_;
-                } else if (packet.actual_length > packet.length ||
-                    packet.actual_length > slot.buffer.size()) {
-                    completion.status = FeedbackInCompletionStatus::InvalidLength;
-                    ++invalidLengths_;
-                } else {
-                    completion.payload = slot.buffer.data();
-                    completion.payloadBytes = packet.actual_length;
-                }
+                readPacketsLocked(slot, *transfer, &completion);
             }
             if (completion.status == FeedbackInCompletionStatus::TransferError) {
                 ++transferErrors_;
+                if (config_.captureFrameBytes > 0) {
+                    completion.capture.lostPackets = config_.packetsPerTransfer;
+                }
             }
             consumer = consumer_;
             mayResubmit = state_ == FeedbackInTransferSetState::Running &&
@@ -344,6 +346,66 @@ void FeedbackInTransferSet::onTransferCompletion(
             state_ = FeedbackInTransferSetState::Failed;
         } catch (...) {
         }
+    }
+}
+
+void FeedbackInTransferSet::readPacketsLocked(
+    const Slot& slot,
+    const libusb_transfer& transfer,
+    FeedbackInCompletion* completion
+) {
+    if (config_.captureFrameBytes > 0) {
+        countCaptureLocked(transfer, completion);
+        return;
+    }
+    const libusb_iso_packet_descriptor& packet = transfer.iso_packet_desc[0];
+    if (packet.status == LIBUSB_TRANSFER_NO_DEVICE) {
+        completion->status = FeedbackInCompletionStatus::NoDevice;
+    } else if (packet.status != LIBUSB_TRANSFER_COMPLETED) {
+        completion->status = FeedbackInCompletionStatus::PacketError;
+        ++packetErrors_;
+    } else if (packet.actual_length > packet.length ||
+        packet.actual_length > slot.buffer.size()) {
+        completion->status = FeedbackInCompletionStatus::InvalidLength;
+        ++invalidLengths_;
+    } else {
+        completion->payload = slot.buffer.data();
+        completion->payloadBytes = packet.actual_length;
+    }
+}
+
+void FeedbackInTransferSet::countCaptureLocked(
+    const libusb_transfer& transfer,
+    FeedbackInCompletion* completion
+) {
+    FeedbackCaptureCount& count = completion->capture;
+    bool invalidLength = false;
+    for (int index = 0; index < transfer.num_iso_packets; ++index) {
+        const libusb_iso_packet_descriptor& packet = transfer.iso_packet_desc[index];
+        if (packet.status == LIBUSB_TRANSFER_NO_DEVICE) {
+            completion->status = FeedbackInCompletionStatus::NoDevice;
+            return;
+        }
+        if (packet.status != LIBUSB_TRANSFER_COMPLETED) {
+            ++packetErrors_;
+            ++count.lostPackets;
+            continue;
+        }
+        if (packet.actual_length > packet.length ||
+            packet.actual_length % config_.captureFrameBytes != 0) {
+            invalidLength = true;
+            ++invalidLengths_;
+            ++count.lostPackets;
+            continue;
+        }
+        count.frames += packet.actual_length / config_.captureFrameBytes;
+        ++count.measuredPackets;
+    }
+    // 个别包丢失时其余包长仍然可信，整批都没有才算一次错误
+    if (count.measuredPackets == 0) {
+        completion->status = invalidLength
+            ? FeedbackInCompletionStatus::InvalidLength
+            : FeedbackInCompletionStatus::PacketError;
     }
 }
 

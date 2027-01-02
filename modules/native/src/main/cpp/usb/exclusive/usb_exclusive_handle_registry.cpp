@@ -149,7 +149,7 @@ void pumpParkedHandleUntilReclaimed(
                     consecutiveErrors,
                     backoffMs,
                     handle->transfer.inFlightTransfers.load(),
-                    handle->device.explicitFeedbackEnabled
+                    handle->device.feedbackSchedulerEnabled
                         ? static_cast<int>(
                             handle->transfer.feedbackInTransferSet.snapshot().inFlight
                         )
@@ -186,7 +186,7 @@ void pumpParkedHandleUntilReclaimed(
                 slotIndex,
                 lowFrequencyAnnounced ? 1 : 0,
                 handle->transfer.inFlightTransfers.load(),
-                handle->device.explicitFeedbackEnabled
+                handle->device.feedbackSchedulerEnabled
                     ? static_cast<int>(
                         handle->transfer.feedbackInTransferSet.snapshot().inFlight
                     )

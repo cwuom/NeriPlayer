@@ -4,6 +4,7 @@ add_library(
     control/usb_feature_unit.cpp
     control/usb_sample_rate_readback.cpp
     exclusive/usb_bus_speed_inference.cpp
+    exclusive/usb_implicit_feedback_source.cpp
     exclusive/usb_recovery_action_latch.cpp
     exclusive/usb_runtime_report_v2.cpp
     feedback/usb_explicit_feedback_runtime.cpp
@@ -15,6 +16,7 @@ add_library(
     feedback/usb_feedback_rate_math.cpp
     feedback/usb_feedback_stream_gate.cpp
     feedback/usb_feedback_types.cpp
+    feedback/usb_implicit_feedback_meter.cpp
     pcm/usb_pcm_codec.cpp
     pcm/usb_pcm_pipeline.cpp
     pcm/usb_pcm_resampler.cpp

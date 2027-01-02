@@ -64,6 +64,8 @@ struct ClockGraphResult {
     uint64_t multiplierDenominator = 1;
     ClockValidityState validity = ClockValidityState::Unchecked;
     std::vector<int> traversedEntities;
+    /** 倍频比没有读取的倍频器，以及引脚读不到、按第一个引脚处理的选择器 */
+    std::vector<int> assumedEntities;
     std::string reason;
 };
 
@@ -85,6 +87,14 @@ ClockGraphResult resolveTerminalClockSource(
     const std::vector<ClockRouting>& routings,
     const ClockSelectorPinReader& readSelectorPin
 );
+
+/**
+ * 两个终端的时钟必然同速时返回 true
+ *
+ * 只比较最终时钟源不够：汇合之前若有倍频器或读不到引脚的选择器，实际速率可能不同。
+ * 汇合之后经过的是同一批实体，不论选中哪个引脚都同速
+ */
+bool clockRoutesRunTogether(const ClockGraphResult& first, const ClockGraphResult& second);
 
 const char* clockGraphStatusName(ClockGraphStatus status);
 const char* clockValidityStateName(ClockValidityState state);

@@ -1,5 +1,6 @@
 #include <jni.h>
 
+#include "native_crash_backtrace.h"
 #include "native_crash_signal.h"
 #include "native_crash_work.h"
 
@@ -11,7 +12,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <dlfcn.h>
 #include <exception>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -569,44 +569,84 @@ size_t CaptureBacktrace(void** frames, size_t max_frames) {
     return state.frame_count;
 }
 
-void DumpBacktrace(int fd, bool symbolize_frames) {
-    WriteText(fd, "\n=== Native Backtrace ===\n");
+// 先写地址再查库名，查找途中再出错时地址也已经落盘
+void WriteFrame(int fd, uintptr_t pc, bool is_return_address) {
+    WriteText(fd, " pc ");
+    WritePointer(fd, reinterpret_cast<const void*>(pc));
+    WriteText(fd, "  ");
 
-    void* frames[kMaxBacktraceFrames] = {};
-    const size_t frame_count = CaptureBacktrace(frames, kMaxBacktraceFrames);
+    const auto location = neri::crash::locateFrame(pc, is_return_address);
+    if (location.module == nullptr) {
+        WriteText(fd, "<unknown>\n");
+        return;
+    }
+    WriteText(fd, location.module);
+    WriteText(fd, " + 0x");
+    WriteHexadecimal(fd, static_cast<uint64_t>(location.module_offset), 1);
+    if (location.symbol != nullptr) {
+        WriteText(fd, " (");
+        WriteText(fd, location.symbol);
+        WriteText(fd, "+0x");
+        WriteHexadecimal(fd, static_cast<uint64_t>(location.symbol_offset), 1);
+        WriteText(fd, ")");
+    }
+    WriteText(fd, "\n");
+}
+
+void WriteNumberedFrame(int fd, size_t number, uintptr_t pc, bool is_return_address) {
+    WriteText(fd, "#");
+    WriteUnsignedDecimal(fd, static_cast<uint64_t>(number), 2);
+    WriteFrame(fd, pc, is_return_address);
+}
+
+void DumpHandlerBacktrace(int fd, void* const* frames, size_t frame_count) {
     if (frame_count == 0) {
         WriteText(fd, "  <empty>\n");
         return;
     }
-
     for (size_t index = 0; index < frame_count; ++index) {
-        if (!symbolize_frames) {
-            WriteText(fd, "#");
-            WriteUnsignedDecimal(fd, static_cast<uint64_t>(index), 2);
-            WriteText(fd, " pc ");
-            WritePointer(fd, frames[index]);
-            WriteText(fd, "  <symbolication deferred>\n");
-            continue;
-        }
-        Dl_info info {};
-        if (dladdr(frames[index], &info) != 0) {
-            const uintptr_t offset = info.dli_saddr == nullptr
-                ? 0
-                : reinterpret_cast<uintptr_t>(frames[index]) -
-                    reinterpret_cast<uintptr_t>(info.dli_saddr);
-            WriteFormat(
-                fd,
-                "#%02zu pc %p  %s (%s+0x%zx)\n",
-                index,
-                frames[index],
-                info.dli_fname == nullptr ? "<unknown>" : info.dli_fname,
-                info.dli_sname == nullptr ? "<unknown>" : info.dli_sname,
-                static_cast<size_t>(offset)
-            );
-        } else {
-            WriteFormat(fd, "#%02zu pc %p  <unknown>\n", index, frames[index]);
-        }
+        WriteNumberedFrame(fd, index, reinterpret_cast<uintptr_t>(frames[index]), true);
     }
+}
+
+void DumpBacktrace(int fd) {
+    WriteText(fd, "\n=== Native Backtrace ===\n");
+    void* frames[kMaxBacktraceFrames] = {};
+    DumpHandlerBacktrace(fd, frames, CaptureBacktrace(frames, kMaxBacktraceFrames));
+}
+
+// 从出错的指令开始列；回溯走不到那里时，返回地址寄存器是唯一的调用者线索
+void DumpFaultBacktrace(int fd, const void* context) {
+    const auto fault = neri::crash::readFaultPoint(context);
+    if (!fault.known) {
+        DumpBacktrace(fd);
+        return;
+    }
+
+    WriteText(fd, "\n=== Native Backtrace ===\n");
+    WriteNumberedFrame(fd, 0, fault.pc, false);
+
+    void* frames[kMaxBacktraceFrames] = {};
+    const size_t frame_count = CaptureBacktrace(frames, kMaxBacktraceFrames);
+    const size_t first_caller = neri::crash::firstCallerFrame(frames, frame_count, fault.pc);
+    for (size_t index = first_caller; index < frame_count; ++index) {
+        WriteNumberedFrame(
+            fd,
+            index - first_caller + 1,
+            reinterpret_cast<uintptr_t>(frames[index]),
+            true
+        );
+    }
+    if (first_caller < frame_count) {
+        return;
+    }
+
+    if (fault.caller != 0) {
+        WriteText(fd, "lr ");
+        WriteFrame(fd, fault.caller, true);
+    }
+    WriteText(fd, "Callers not unwound. Crash handler stack, not the crash itself:\n");
+    DumpHandlerBacktrace(fd, frames, frame_count);
 }
 
 void DumpRegisters(int fd, void* context) {
@@ -782,7 +822,7 @@ void WriteSignalCrashLog(int signal_number, const siginfo_t* info, void* context
 
     WriteCommonMetadata(fd, tid);
     DumpRegisters(fd, context);
-    DumpBacktrace(fd, false);
+    DumpFaultBacktrace(fd, context);
     DumpFileSection(fd, "Process Status (/proc/self/status)", "/proc/self/status");
     DumpFileSection(fd, "Memory Maps (/proc/self/maps)", "/proc/self/maps");
     fsync(fd);
@@ -803,7 +843,7 @@ void WriteTerminateLog(const char* reason) {
     WriteFormat(fd, "Reason: %s\n", reason == nullptr ? "unknown" : reason);
 
     WriteCommonMetadata(fd, tid);
-    DumpBacktrace(fd, true);
+    DumpBacktrace(fd);
     DumpFileSection(fd, "Process Status (/proc/self/status)", "/proc/self/status");
     DumpFileSection(fd, "Memory Maps (/proc/self/maps)", "/proc/self/maps");
     FinalizeCrashFile(fd, file_name);

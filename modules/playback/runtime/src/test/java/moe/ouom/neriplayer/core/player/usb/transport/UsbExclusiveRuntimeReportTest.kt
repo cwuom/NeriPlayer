@@ -211,6 +211,36 @@ class UsbExclusiveRuntimeReportTest {
     }
 
     @Test
+    fun `v2 implicit feedback report is healthy and reusable`() {
+        val metrics = validDisabledV2Report()
+            .replace("syncType=adaptive", "syncType=asynchronous feedback=implicit:0x82")
+            .replace("feedbackMode=disabled", "feedbackMode=implicit feedbackEndpoint=0x82")
+            .replace("feedbackState=disabled", "feedbackState=Locked")
+            .usbRuntimeMetrics()
+
+        assertTrue(metrics.reportInvalidReason, metrics.reportValid)
+        assertEquals(UsbExclusiveFeedbackMode.Implicit, metrics.feedbackMode)
+        assertEquals(0x82, metrics.feedbackEndpointAddress)
+        assertEquals(UsbExclusiveErrorCode.None, metrics.errorCode)
+        assertTrue(metrics.hasHealthyTransport)
+        assertTrue(metrics.canReuseNativePlayerSession)
+    }
+
+    @Test
+    fun `implicit feedback transfer failure keeps its own error code`() {
+        assertEquals(
+            UsbExclusiveErrorCode.ImplicitFeedbackTransferFailed,
+            "lastError=implicit_feedback_transfer_failed:set_alt:LIBUSB_ERROR_IO"
+                .usbRuntimeMetrics()
+                .errorCode
+        )
+        assertEquals(
+            UsbExclusiveErrorCode.FeedbackTransferFailed,
+            "lastError=feedback_transfer_failed".usbRuntimeMetrics().errorCode
+        )
+    }
+
+    @Test
     fun `v2 acquiring report stays nonfatal but not yet reusable`() {
         val metrics = buildString {
             append("reportVersion=2 source=player_pcm syncType=async ")
