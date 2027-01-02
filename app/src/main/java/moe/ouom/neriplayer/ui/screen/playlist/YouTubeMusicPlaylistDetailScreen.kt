@@ -279,11 +279,10 @@ fun YouTubeMusicPlaylistDetailScreen(
         showSearch = showSearch,
         selectionMode = selectionMode,
         listState = listState,
-        searchVisibilityLabel = "youtube-music-playlist-search-visibility",
+        searchInput = searchInputState,
         searchInputFocused = { headerSearchFocused || dockedSearchFocused },
-        searchQuery = { searchQuery },
         searchFocusRequester = searchFocusRequester,
-        keyboardController = keyboardController
+        onCloseSearch = { showSearch = false; searchQuery = "" }
     )
     val playlistFavoriteId = remember(resolvedPlaylist.playlistId, resolvedPlaylist.browseId) {
         resolvedPlaylist.favoriteId()
@@ -487,7 +486,8 @@ fun YouTubeMusicPlaylistDetailScreen(
                 .padding(innerPadding)
         ) {
             PlaylistModernDockedSearchSlot(
-                revealProgress = chrome.dockedSearchProgress,
+                revealProgress = { chrome.dockedSearchProgress },
+                hold = { chrome.holdDockedSearch },
                 coverUrl = resolvedPlaylist.coverUrl,
                 offlineMode = offlineMode,
                 query = searchQuery,
@@ -500,7 +500,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                 } else {
                     searchFocusRequester
                 },
-                dockedProgress = chrome.searchDockedVisualProgress
+                dockedProgress = { chrome.searchDockedVisualProgress }
             )
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -514,8 +514,8 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 coverUrl = resolvedPlaylist.coverUrl,
                                 subtitle = heroSubtitle,
                                 offlineMode = offlineMode,
-                                height = chrome.heroHeight,
-                                actionsRevealProgress = chrome.searchVisibilityEased,
+                                height = PlaylistModernHeroHeight,
+                                actionsRevealProgress = { chrome.searchVisibility },
                                 coverContentDescription = resolvedPlaylist.title,
                                 actions = if (chrome.headerSearchVisible) {
                                     {
