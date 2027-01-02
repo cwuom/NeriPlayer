@@ -146,6 +146,6 @@
     "YouTubeMusicPlaylistDetailViewModel.loadPlaylist(Boolean)": 148
   },
   "app/src/main/java/moe/ouom/neriplayer/widget/PlaybackWidgetUpdater.kt": {
-    "PlaybackWidgetUpdater.buildRemoteViews(Context,Int,PlaybackWidgetState,PlaybackWidgetVisuals,PlaybackWidgetSize,Boolean,Boolean)": 232
+    "PlaybackWidgetUpdater.buildRemoteViews(Context,Int,PlaybackWidgetState,PlaybackWidgetVisuals,PlaybackWidgetSize,Boolean,Boolean)": 225
   }
 }
