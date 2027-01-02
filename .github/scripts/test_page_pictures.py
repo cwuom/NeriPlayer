@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 import zipfile
@@ -162,6 +163,28 @@ class PagePicturesTest(unittest.TestCase):
         self.assertEqual(
             [("home", "Changed"), ("fresh", "New"), ("old", "Gone")], [(page["name"], page["kind"]) for page in result["pages"]])
         self.assertEqual(["fresh.png", "home.png"], sorted(path.name for path in (self.root / "comment").glob("*.png")))
+
+    def test_a_change_to_very_many_pages_hands_over_a_part_but_names_all(self):
+        from page_picture_comment import MOST_PICTURES, read_result
+
+        output = io.BytesIO()
+        Image.new("RGB", (60, 40)).save(output, "PNG")
+        self.draw(**{f"page{index}": output.getvalue() for index in range(MOST_PICTURES + 2)})
+        self.run_main([artifact(4)], {}, more=["--comment", str(self.root / "comment")])
+        handed = io.BytesIO()
+        with zipfile.ZipFile(handed, "w") as content:
+            for path in (self.root / "comment").iterdir():
+                content.write(path, path.name)
+        pages = read_result(handed.getvalue())[2]
+        self.assertEqual(MOST_PICTURES + 2, len(pages))
+        self.assertEqual(MOST_PICTURES, sum(picture is not None for _, _, picture in pages))
+
+    def test_the_workflow_copies_every_script_it_needs(self):
+        # The job checks out the older commit afterwards, so only these copies are left
+        workflow = (SCRIPT.parents[1] / "workflows" / "android_ci.yml").read_text(encoding="utf-8")
+        copied, = re.findall(r'cp \.github/scripts/(\S+) "\$RUNNER_TEMP"', workflow)
+        names = {path.name for path in SCRIPT.parent.glob(copied)}
+        self.assertLessEqual({"page_pictures.py", "page_picture_crops.py", "page_picture_comment.py"}, names)
 
     def test_only_tests_that_save_pages_run_for_the_older_commit(self):
         sources = self.root / "tests" / "ui"

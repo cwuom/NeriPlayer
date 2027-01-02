@@ -132,17 +132,20 @@ def drawing_tests(sources):
 
 def write_comment_pictures(found, before, after, commit, exact, folder):
     """What the comment on the pull request shows; page_picture_comment.py reads it in a workflow that may write."""
+    from page_picture_comment import MOST_PICTURES
     from page_picture_crops import changed_page, new_page
 
     folder.mkdir(parents=True, exist_ok=True)
-    pages = []
+    pages, pictures = [], 0
     for kind, names in found.items():
         for name in names:
             if kind != "Gone":
                 picture = changed_page(before[name], after[name]) if kind == "Changed" else new_page(after[name])
                 if picture is None:
                     continue
-                (folder / f"{name}.png").write_bytes(picture)
+                if pictures < MOST_PICTURES:
+                    (folder / f"{name}.png").write_bytes(picture)
+                    pictures += 1
             pages.append({"name": name, "kind": kind})
     (folder / "pages.json").write_text(json.dumps({"commit": commit, "exact": exact, "pages": pages}), encoding="utf-8")
 

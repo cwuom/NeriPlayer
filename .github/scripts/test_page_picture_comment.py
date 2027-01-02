@@ -112,12 +112,35 @@ class PagePictureCommentTest(unittest.TestCase):
             archive([page("home")], {"home.png": b"<svg>"}),
             archive([page("home")], {"home.png": PICTURE + b"0" * comment.LARGEST_FILE}),
             archive([page("home")], {"home.png": PICTURE}, commit="](https://example.com)"),
+            archive([page("home"), page("home")], {"home.png": PICTURE}),
+            archive([page(f"old{index}", "Gone") for index in range(comment.MOST_PAGES + 1)], {}),
         ]
         for content in broken:
             github = GitHub(content)
             with self.assertRaises(ValueError):
                 self.run_main(github)
             self.assertEqual([], github.writes)
+
+    def test_counts_every_page_and_says_how_many_are_left_out(self):
+        names = [f"page{index}" for index in range(comment.MOST_PICTURES + 3)]
+        content = archive([page(name) for name in names], {f"{name}.png": PICTURE for name in names[:comment.MOST_PICTURES]})
+        body = self.run_main(GitHub(content))[-1][2]["body"]
+        self.assertIn(f"变化 {len(names)} 张", body)
+        self.assertIn("还有 3 张没有放进评论", body)
+        self.assertEqual(comment.MOST_PICTURES, body.count("!["))
+
+    def test_the_longest_comment_still_fits(self):
+        pages = [(f"{index:0100}", "Changed" if index < 50 else "Gone", PICTURE if index < 50 else None) for index in range(comment.MOST_PAGES)]
+        text = comment.comment_text(BASE, False, pages, lambda name: f"https://example.com/{name:>150}", "https://example.com/run")
+        self.assertIn("等 450 个", text)
+        self.assertLess(len(text), 65_000)
+
+    def test_without_pictures_the_earlier_ones_are_removed(self):
+        stored = ["refs/page-pictures/7"]
+        for content in (archive([], {}), archive([page("old", "Gone")], {})):
+            self.assertEqual(("DELETE", "git/refs/page-pictures/7", None), self.run_main(GitHub(content, refs=stored, comments=[said(9)]))[0])
+        self.assertEqual([("DELETE", "git/refs/page-pictures/7", None)], self.run_main(GitHub(archive([], {}), refs=stored)))
+        self.assertEqual([], self.run_main(GitHub(archive([], {}), refs=["refs/page-pictures/77"])))
 
     def test_folds_new_pages_and_more_changes_than_fit(self):
         pages = [(f"page{index}", "Changed", PICTURE) for index in range(8)] + [("fresh", "New", PICTURE)]

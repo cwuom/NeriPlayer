@@ -397,7 +397,7 @@ jobs:
           PYTHONPATH: ${{ runner.temp }}/python
         run: |
           python3 -m pip install --quiet --only-binary :all: --target "$RUNNER_TEMP/python" --requirement .github/scripts/requirements.txt
-          cp .github/scripts/page_pictures.py .github/scripts/page_picture_crops.py "$RUNNER_TEMP"
+          cp .github/scripts/page_picture*.py "$RUNNER_TEMP"
           base="$(git rev-parse HEAD^1)"
           echo "BASE_SHA=$base" >> "$GITHUB_ENV"
           BASE_SHA="$base" python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" \

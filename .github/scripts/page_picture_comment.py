@@ -22,10 +22,13 @@ BOT = "github-actions[bot]"
 PAGE_NAME = re.compile(r"[A-Za-z0-9_-]{1,100}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PNG = b"\x89PNG\r\n\x1a\n"
-MOST_PAGES = 40
-SHOWN_PAGES = 6
+MOST_PAGES = 500
+# So many pictures of this size still fit into the archive and into memory
+MOST_PICTURES = 50
+LARGEST_FILE = 1_000_000
 LARGEST_ARCHIVE = 60_000_000
-LARGEST_FILE = 3_000_000
+SHOWN_PAGES = 6
+MOST_NAMES = 50
 
 
 def github(path, method="GET", data=None):
@@ -37,7 +40,7 @@ def github(path, method="GET", data=None):
 
 
 def read_result(content):
-    """The pages with their pictures; anything that does not look like one is refused."""
+    """The pages, the first ones with their pictures; anything that does not look like a page is refused."""
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         def read(name):
             if archive.getinfo(name).file_size > LARGEST_FILE:
@@ -47,14 +50,22 @@ def read_result(content):
         result = json.loads(read("pages.json"))
         if not COMMIT.fullmatch(result["commit"]):
             raise ValueError("The commit is not a commit")
-        pages = []
+        if len(result["pages"]) > MOST_PAGES:
+            raise ValueError("Too many pages")
+        pages, names, pictures = [], set(), 0
         for page in result["pages"]:
             name, kind = page["name"], page["kind"]
             if not PAGE_NAME.fullmatch(name) or kind not in ("Changed", "New", "Gone"):
                 raise ValueError(f"Not a page: {str(name)[:120]!r}")
-            picture = None if kind == "Gone" else read(f"{name}.png")
-            if picture is not None and not picture.startswith(PNG):
-                raise ValueError(f"{name} is not a PNG")
+            if name in names:
+                raise ValueError(f"{name} is listed twice")
+            names.add(name)
+            picture = None
+            if kind != "Gone" and pictures < MOST_PICTURES:
+                picture = read(f"{name}.png")
+                pictures += 1
+                if not picture.startswith(PNG):
+                    raise ValueError(f"{name} is not a PNG")
             pages.append((name, kind, picture))
     return result["commit"], bool(result["exact"]), pages
 
@@ -80,8 +91,20 @@ def find_comment(repository, number, api):
         page += 1
 
 
+def has_stored(repository, ref, api):
+    # Also lists the longer numbers that start like this one
+    return any(found["ref"] == f"refs/{ref}" for found in json.loads(api(f"repos/{repository}/git/matching-refs/{ref}")))
+
+
 def store(repository, number, pictures, api):
     """Keep only the newest pictures of a pull request; a commit without parents drops the earlier ones."""
+    ref = f"page-pictures/{number}"
+    stored = has_stored(repository, ref, api)
+    if not pictures:
+        if stored:
+            api(f"repos/{repository}/git/refs/{ref}", "DELETE")
+        return ""
+
     def create(kind, data):
         return json.loads(api(f"repos/{repository}/git/{kind}", "POST", data))["sha"]
 
@@ -93,9 +116,7 @@ def store(repository, number, pictures, api):
         for name, picture in pictures.items()
     ]})
     commit = create("commits", {"message": f"Page pictures of #{number}", "tree": tree, "parents": []})
-    ref = f"page-pictures/{number}"
-    existing = json.loads(api(f"repos/{repository}/git/matching-refs/{ref}"))
-    if any(found["ref"] == f"refs/{ref}" for found in existing):
+    if stored:
         api(f"repos/{repository}/git/refs/{ref}", "PATCH", {"sha": commit, "force": True})
     else:
         api(f"repos/{repository}/git/refs", "POST", {"ref": f"refs/{ref}", "sha": commit})
@@ -118,9 +139,11 @@ def comment_text(base, exact, pages, picture_url, run_url):
         for kind in ("Changed", "New")
     }
     gone = [name for name, kind, _ in pages if kind == "Gone"]
+    left_out = len(pages) - len(gone) - len(shown["Changed"]) - len(shown["New"])
+    kinds = [kind for _, kind, _ in pages]
     counts = [
-        f"{text} {count} 张" for text, count in
-        (("变化", len(shown["Changed"])), ("新增", len(shown["New"])), ("不再有", len(gone))) if count
+        f"{text} {kinds.count(kind)} 张"
+        for text, kind in (("变化", "Changed"), ("新增", "New"), ("不再有", "Gone")) if kind in kinds
     ]
     lines += [f"{source}：{'，'.join(counts)}。红框是变化的地方，[完整页面在这次检查的附件里]({run_url}#artifacts)。", ""]
     if not exact:
@@ -128,8 +151,11 @@ def comment_text(base, exact, pages, picture_url, run_url):
     lines += shown["Changed"][:SHOWN_PAGES]
     lines += folded("其余变化的页面", shown["Changed"][SHOWN_PAGES:])
     lines += folded("新增的页面", shown["New"])
+    if left_out:
+        lines += [f"还有 {left_out} 张没有放进评论，请在附件里看。", ""]
     if gone:
-        lines += ["不再有图的页面：" + "、".join(f"`{name}`" for name in gone), ""]
+        more = f" 等 {len(gone)} 个" if len(gone) > MOST_NAMES else ""
+        lines += ["不再有图的页面：" + "、".join(f"`{name}`" for name in gone[:MOST_NAMES]) + more, ""]
     return "\n".join(lines)
 
 
@@ -149,13 +175,12 @@ def main(environment=None, api=github):
         print("The pull request is closed or has newer commits")
         return 0
     base, exact, pages = read_result(api(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip"))
-    pages = pages[:MOST_PAGES]
+    pictures = {name: picture for name, _, picture in pages if picture}
+    commit = store(repository, number, pictures, api)
     comment = find_comment(repository, number, api)
     if not pages and comment is None:
         print("No page looks different; nothing to say")
         return 0
-    pictures = {name: picture for name, _, picture in pages if picture}
-    commit = store(repository, number, pictures, api) if pictures else ""
     text = comment_text(
         base, exact, pages,
         lambda name: f"https://raw.githubusercontent.com/{repository}/{commit}/{name}.png",

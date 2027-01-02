@@ -1,4 +1,5 @@
 import io
+import random
 import unittest
 
 from PIL import Image, ImageDraw
@@ -63,6 +64,19 @@ class PagePictureCropsTest(unittest.TestCase):
         self.assertTrue(tall.width <= crops.LARGEST_PICTURE[0] and tall.height <= crops.LARGEST_PICTURE[1])
         fresh = Image.open(io.BytesIO(crops.new_page(crops.encoded(page((1920, 1200))))))
         self.assertEqual(900, max(fresh.size))
+
+    def test_a_page_that_changed_everywhere_still_has_a_frame(self):
+        sheet = crops.opened(crops.changed_page(crops.encoded(page()), crops.encoded(Image.new("RGB", (800, 1600), "black"))))
+        for left in (0, 800 + crops.GUTTER):
+            half = sheet.crop((left, crops.LABEL_HEIGHT, left + 800, sheet.height))
+            for corner in ((0, 0), (799, 0), (0, half.height - 1), (799, half.height - 1)):
+                self.assertEqual((225, 29, 72), half.getpixel(corner))
+
+    def test_even_a_picture_full_of_detail_stays_below_the_limit(self):
+        noise = random.Random(1)
+        pages = [crops.encoded(Image.frombytes("RGB", (800, 1600), noise.randbytes(800 * 1600 * 3))) for _ in range(2)]
+        for picture in (crops.changed_page(*pages), crops.new_page(pages[0])):
+            self.assertLessEqual(len(picture), crops.LARGEST_FILE)
 
 
 if __name__ == "__main__":

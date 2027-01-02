@@ -4,6 +4,8 @@ import io
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+from page_picture_comment import LARGEST_FILE
+
 
 CELL = 24
 # Changes closer than this many cells belong together
@@ -28,6 +30,14 @@ def encoded(picture):
     output = io.BytesIO()
     picture.save(output, "PNG", optimize=True)
     return output.getvalue()
+
+
+def small_enough(picture, size):
+    """One picture that is too large would keep the whole comment from being written."""
+    picture.thumbnail(size)
+    while len(content := encoded(picture)) > LARGEST_FILE:
+        picture = picture.resize((picture.width * 3 // 4, picture.height * 3 // 4))
+    return content
 
 
 def same_size(first, second):
@@ -133,10 +143,10 @@ def framed(page, crop, regions):
     draw = ImageDraw.Draw(picture)
     for region in regions:
         if touching(region, crop):
-            draw.rectangle(
-                (region[0] - crop[0] - 6, region[1] - crop[1] - 6, region[2] - crop[0] + 5, region[3] - crop[1] + 5),
-                outline=FRAME, width=4,
-            )
+            draw.rectangle((
+                max(0, region[0] - crop[0] - 6), max(0, region[1] - crop[1] - 6),
+                min(picture.width - 1, region[2] - crop[0] + 5), min(picture.height - 1, region[3] - crop[1] + 5),
+            ), outline=FRAME, width=4)
     return picture
 
 
@@ -170,12 +180,8 @@ def changed_page(before, after):
     for crop in crops(regions, after.size):
         pair = [labelled(framed(page, crop, regions), text) for page, text in ((before, "Before"), (after, "After"))]
         rows.append(joined(pair, across=crop[2] - crop[0] <= SIDE_BY_SIDE_WIDTH))
-    sheet = joined(rows, across=False)
-    sheet.thumbnail(LARGEST_PICTURE)
-    return encoded(sheet)
+    return small_enough(joined(rows, across=False), LARGEST_PICTURE)
 
 
 def new_page(content):
-    picture = opened(content)
-    picture.thumbnail(NEW_PAGE)
-    return encoded(picture)
+    return small_enough(opened(content), NEW_PAGE)
