@@ -217,6 +217,38 @@ void anUnconfirmedSwitchIsReported() {
     assert(!untouched.switchUnconfirmed);
 }
 
+void anUnconfirmedSwitchIsRememberedUntilTheRouteIsRead() {
+    FakeDac dac;
+    describeSilentOpticalInput(&dac, kRateReadOnly | kValidityReadable, kRateReadWrite);
+    dac.connect();
+    dac.losesPinsOnWrite = true;
+    g_dac = &dac;
+    neri::usb::exclusive::Uac2ClockRouteMemory route;
+    route.selectorPins[kSelector] = 0;
+
+    // 第二次相当于在同一会话里换一种格式重试
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        Uac2ClockSettlement settlement = settle();
+        route.update(&settlement);
+        assert(settlement.switchUnconfirmed);
+        assert(route.selectorPins.empty());
+    }
+
+    dac.pinsReadable = true;
+    Uac2ClockSettlement readable = settle();
+    route.update(&readable);
+    assert(readable.routeKnown);
+    assert(!readable.switchUnconfirmed);
+    assert(route.selectorPins.at(kSelector) == 1);
+
+    // 已确认的路由在之后读取失败时沿用
+    dac.pinsReadable = false;
+    Uac2ClockSettlement unreadable = settle();
+    route.update(&unreadable);
+    assert(!unreadable.switchUnconfirmed);
+    assert(route.selectorPins.at(kSelector) == 1);
+}
+
 void fixedRateOfASilentInputIsCheckedAfterTheClaim() {
     FakeDac dac;
     describeSilentOpticalInput(&dac, kValidityReadable, 0);
@@ -331,6 +363,7 @@ int main() {
     keepsTheClaimedInterfaceWhenAnotherScoresHigher();
     laterReadFailuresDoNotBringBackTheSilentInput();
     anUnconfirmedSwitchIsReported();
+    anUnconfirmedSwitchIsRememberedUntilTheRouteIsRead();
     fixedRateOfASilentInputIsCheckedAfterTheClaim();
     verifiedOutputsComeBeforeUnverifiedOnes();
     fixedInternalClocksAreStillCheckedBeforeTheClaim();

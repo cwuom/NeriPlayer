@@ -276,6 +276,7 @@ settle_clock(terminal):                      # once after the claim, and before 
     the pin leads to an internal source that does not report "invalid"
                                              -> SET_CUR the pin, read it back, done
        pin unreadable after the write        -> give up, the DAC may use either clock
+                                                this holds for the whole session until the pin is read again
   none found                                 -> keep, log a warning
 ```
 

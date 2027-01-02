@@ -27,6 +27,17 @@ struct Uac2ClockSettlement {
     std::string note;
 };
 
+/** 会话期间记住的时钟路由，某次读取失败时沿用 */
+struct Uac2ClockRouteMemory {
+    /** 设备最近一次答复的引脚，以选择器编号为键 */
+    std::map<int, int> selectorPins;
+    /** 有一次切换无法确认，真正读回路由之前一直有效 */
+    bool switchUnconfirmed = false;
+
+    /** 并入本次结果；之前的切换仍未确认时，本次结果同样标为未确认 */
+    void update(Uac2ClockSettlement* settlement);
+};
+
 /** 必须在认领音频控制接口之后调用，之前内核驱动会让控制请求失败 */
 Uac2ClockSettlement settleUac2ClockSource(
     libusb_device_handle* deviceHandle,

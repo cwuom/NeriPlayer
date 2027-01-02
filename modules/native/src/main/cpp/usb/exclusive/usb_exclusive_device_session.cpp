@@ -556,12 +556,7 @@ Uac2ClockSettlement settleClaimedClockSource(UsbDeviceState* device) {
     Uac2ClockSettlement settlement = settleUac2ClockSource(
         device->devh, device->audioControlInterface, device->uac2TerminalLink
     );
-    if (settlement.switchUnconfirmed) {
-        device->uac2SelectorPins.clear();
-    }
-    for (const auto& [selectorId, pin] : settlement.selectorPins) {
-        device->uac2SelectorPins[selectorId] = pin;
-    }
+    device->uac2ClockRoute.update(&settlement);
     return settlement;
 }
 
@@ -818,7 +813,7 @@ bool reconfigureOpenedPlayerPcmOutput(
         return false;
     }
     const ClaimedSelectionScope claimed {
-        handle->device.audioControlInterface, handle->device.uac2SelectorPins
+        handle->device.audioControlInterface, handle->device.uac2ClockRoute.selectorPins
     };
     StreamingAltSelection selection;
     std::string selectionFailure;
@@ -1082,7 +1077,7 @@ bool refreshClaimedClockRoute(
     }
     const ClaimedSelectionScope claimed {
         handle->device.audioControlInterface,
-        handle->device.uac2SelectorPins,
+        handle->device.uac2ClockRoute.selectorPins,
         handle->device.audioStreamingInterface
     };
     StreamingAltSelection refreshed;

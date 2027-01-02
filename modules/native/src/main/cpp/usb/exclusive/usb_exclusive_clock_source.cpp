@@ -154,6 +154,20 @@ int readUac2ClockSelectorPin(
     return pin - 1;
 }
 
+void Uac2ClockRouteMemory::update(Uac2ClockSettlement* settlement) {
+    // 换一种格式重试时可能连引脚都读不到，这不代表上次的切换没有生效
+    switchUnconfirmed = settlement->switchUnconfirmed ||
+        (switchUnconfirmed && !settlement->routeKnown);
+    settlement->switchUnconfirmed = switchUnconfirmed;
+    if (switchUnconfirmed) {
+        selectorPins.clear();
+        return;
+    }
+    for (const auto& [selectorId, pin] : settlement->selectorPins) {
+        selectorPins[selectorId] = pin;
+    }
+}
+
 Uac2ClockSettlement settleUac2ClockSource(
     libusb_device_handle* deviceHandle,
     int audioControlInterface,
