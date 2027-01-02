@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.settings
 
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartColors
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ADVANCED_BLUR_QUALITY
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ENHANCED_ADVANCED_BLUR_RADIUS_DP
 import android.content.Context
@@ -94,6 +96,35 @@ class AutoSettingsGeneratedTest {
             assertFalse(SettingsRepository(context).showSongSubtitlesFlow.first())
             repository.setShowSongSubtitles(true)
             assertTrue(SettingsRepository(context).showSongSubtitlesFlow.first())
+        }
+    }
+
+    @Test
+    fun favoriteHeartChoicesAreBackedUpAndUnreadableOnesFallBack() = runBlocking {
+        assertTrue(AutoSettingsKeys.FAVORITE_HEART_ENABLED in AutoSettingsBackupKeys.booleanKeys)
+        assertTrue(AutoSettingsKeys.FAVORITE_HEART_FILLED in AutoSettingsBackupKeys.booleanKeys)
+        assertTrue(AutoSettingsKeys.FAVORITE_HEART_COLOR in AutoSettingsBackupKeys.stringKeys)
+        assertTrue(AutoSettingsKeys.FAVORITE_HEART_SOURCE in AutoSettingsBackupKeys.stringKeys)
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            assertTrue(repository.favoriteHeartEnabledFlow.first())
+            assertTrue(repository.favoriteHeartFilledFlow.first())
+            assertEquals(FavoriteHeartColors.DEFAULT, repository.favoriteHeartColorFlow.first())
+            assertEquals(FavoriteHeartSource.BOTH, repository.favoriteHeartSourceFlow.first())
+
+            repository.setFavoriteHeartColor("#ff5c8a")
+            repository.setFavoriteHeartSource(FavoriteHeartSource.NETEASE)
+            assertEquals("FF5C8A", repository.favoriteHeartColorFlow.first())
+            assertEquals(FavoriteHeartSource.NETEASE, repository.favoriteHeartSourceFlow.first())
+
+            repository.setFavoriteHeartColor(FavoriteHeartColors.THEME)
+            assertEquals(FavoriteHeartColors.THEME, repository.favoriteHeartColorFlow.first())
+
+            repository.setFavoriteHeartColor("red")
+            assertEquals(FavoriteHeartColors.DEFAULT, repository.favoriteHeartColorFlow.first())
         }
     }
 
@@ -648,8 +679,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(62, settings.size)
-        assertEquals(62, settings.map { it.keyName }.toSet().size)
+        assertEquals(64, settings.size)
+        assertEquals(64, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -666,6 +697,7 @@ class AutoSettingsGeneratedTest {
         assertFalse(AutoSettingsSchema.playback.autoPrepareSongsEnabled.defaultValue)
         assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
         assertFalse(AutoSettingsSchema.playback.spatialAudioEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.playback.spatialAppRenderEnabled.defaultValue)
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
         assertEquals("favorite_target", settings.first().keyName)

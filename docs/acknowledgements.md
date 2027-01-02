@@ -36,6 +36,8 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型和歌词的逐词对齐模型
 - 标准模型使用 [Free Music Archive](https://github.com/mdeff/fma) 的音乐训练，人声训练目标由 [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 生成
 - 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v5)
+- 空间音频的乐器识别网络使用 Free Music Archive 的音乐训练，训练目标由 [Demucs](https://github.com/facebookresearch/demucs) 和 Mel-Band RoFormer Duality 生成；权重采用 CC BY-SA 4.0
+- 由应用渲染的空间音频参考了 MIT 媒体实验室 Bill Gardner 和 Keith Martin 的 [KEMAR 假人头测量](https://sound.media.mit.edu/resources/KEMAR.html)，只用到由它算出的时间差和大小差
 - 逐词对齐模型使用 [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer)、Free Music Archive 的音乐以及 RWC、CSD、Common Voice 粤语等数据训练，真实歌曲的训练目标由 [ZIPA](https://github.com/lingjzhu/zipa) 生成，全部来源见 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)；权重采用 CC BY-NC-SA 4.0，不可商用
 
 ## 网络、一起听与同步

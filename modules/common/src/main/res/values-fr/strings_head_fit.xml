@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Taille de la tête</string>
+    <string name="spatial_head_desc">À quel point les côtés sont écartés. Juste à côté de l’oreille, c’est le plus naturel</string>
+    <string name="head_fit">Calibrage de la direction</string>
+    <string name="head_fit_desc">Place les côtés selon votre tête</string>
+    <string name="head_fit_start">C’est bon, commencer</string>
+    <string name="head_fit_ready">Mettez les deux écouteurs. Environ une minute</string>
+    <string name="head_fit_drag">Amenez le son à l’oreille</string>
+    <string name="head_fit_drag_text">Glissez lentement vers la droite et arrêtez dès qu’il touche l’oreille</string>
+    <string name="head_fit_round">Essai %1$d sur %2$d</string>
+    <string name="head_fit_side">De quel côté est-il ?</string>
+    <string name="head_fit_left">Gauche</string>
+    <string name="head_fit_right">Droite</string>
+    <string name="head_fit_done">C’est réglé</string>
+    <string name="head_fit_out">Les côtés sont %1$d%% plus à l’extérieur</string>
+    <string name="head_fit_in">Les côtés sont %1$d%% plus à l’intérieur</string>
+    <string name="head_fit_same">C’est déjà bien réglé</string>
+    <string name="head_fit_unsteady">Les essais étaient trop différents</string>
+    <string name="head_fit_unsteady_text">Rien n’a changé. Vous pouvez réessayer</string>
+    <string name="head_fit_reversed">Gauche et droite semblent inversées</string>
+    <string name="head_fit_reversed_text">Vérifiez que chaque écouteur est dans la bonne oreille</string>
+    <string name="head_fit_stopped">Le son s’est arrêté</string>
+    <string name="head_fit_stopped_text">Gardez le casque connecté et réessayez</string>
+</resources>

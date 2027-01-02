@@ -72,6 +72,7 @@ struct SettingsView: View {
             row(.lyrics)
             row(.recommend)
             row(.prepare)
+            row(.spatial)
             row(.together)
         }
         Section("下载与网络") {

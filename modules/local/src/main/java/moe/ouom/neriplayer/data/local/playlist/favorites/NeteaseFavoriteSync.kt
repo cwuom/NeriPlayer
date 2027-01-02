@@ -5,7 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -17,6 +21,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.library.likeNeteaseSong
@@ -93,7 +98,7 @@ class NeteaseFavoriteSync(
     // 本机改好了、但没能发给网易云的歌曲，点的时候的账号下次同步时按本机现在的样子补上；由 mutex 保护
     private var unsentTaps = emptyMap<Long, Tap>()
 
-    // 发过请求又没收到明确的结果，snapshot 可能和网易云对不上了，下次点之前重新读一遍；由 mutex 保护
+    // 发过请求又没收到明确的结果，或者该读的时候跳过了，snapshot 可能和网易云对不上了，下次用之前重新读一遍；由 mutex 保护
     private var snapshotIsStale = false
 
     // 每次回到前台都会自动同步，没有成功过的请求只在手动同步时重试；由 mutex 保护
@@ -116,7 +121,8 @@ class NeteaseFavoriteSync(
         mutex.withLock {
             if (settings.favoriteTargetFlow.first() != target) {
                 settings.setFavoriteTarget(target)
-                snapshot.value = null
+                // 改成只收藏到本机以后不会再写网易云，读到的收藏留给歌单里的红心标记
+                if (target != FavoriteTarget.LOCAL) snapshot.value = null
                 acceptedSongs.clear()
                 unsentTaps = emptyMap()
             }
@@ -228,6 +234,22 @@ class NeteaseFavoriteSync(
         } else {
             NeteaseFavoriteSyncResult.Synced(skipped, pending, reason)
         }
+    }
+
+    /**
+     * 一直看着设置：红心标记变成要看网易云时，收藏没读过或者可能旧了就马上读一次，不用等下次回到前台
+     *
+     * 在设置页里改、恢复备份带来的改动都算。刚启动时不读，那时回到前台的同步会读
+     */
+    suspend fun readWhenHeartsNeedIt() {
+        heartsFollowNetease().distinctUntilChanged().drop(1).collect { needed ->
+            if (needed && (favorites.first() == null || mutex.withLock { snapshotIsStale })) refresh()
+        }
+    }
+
+    /** 现在登录的账号，没登录时为 0，没问到时为 null。只问账号，不读收藏 */
+    suspend fun signedInAccount(): Long? = reporting<Long?>({ null }) {
+        withContext(Dispatchers.IO) { client().openFavoriteSession()?.accountId() ?: 0L }
     }
 
     /**
@@ -366,12 +388,24 @@ class NeteaseFavoriteSync(
     }
 
     private suspend fun synchronize(target: FavoriteTarget, retrySkipped: Boolean): NeteaseFavoriteSyncResult.Synced {
-        if (target == FavoriteTarget.LOCAL) return NeteaseFavoriteSyncResult.Synced()
+        if (target == FavoriteTarget.LOCAL) {
+            if (heartsNeedNetease()) loadSnapshot() else snapshotIsStale = true
+            return NeteaseFavoriteSyncResult.Synced()
+        }
         val current = loadSnapshot()
         if (target == FavoriteTarget.BOTH) return reconcile(current, retrySkipped)
         forgetConfirmed(current)
         return NeteaseFavoriteSyncResult.Synced()
     }
+
+    /** 只收藏到本机时两边都不改，歌单里的红心标记要看网易云、又登录了，才去读一遍 */
+    private suspend fun heartsNeedNetease(): Boolean =
+        heartsFollowNetease().first() && client().openFavoriteSession() != null
+
+    private fun heartsFollowNetease(): Flow<Boolean> =
+        combine(settings.favoriteHeartEnabledFlow, settings.favoriteHeartSourceFlow) { enabled, source ->
+            enabled && source != FavoriteHeartSource.LOCAL
+        }
 
     private fun loadSnapshot(): Snapshot {
         val session = client().openFavoriteSession() ?: error("NetEase login required")

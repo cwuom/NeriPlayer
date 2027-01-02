@@ -49,6 +49,18 @@ class QQMusicSearchParsingTest {
     }
 
     @Test
+    fun `musicu parser keeps the translated titles`() {
+        fun namesOf(fields: String) = parseQQMusicuSearchSongs(
+            JSONObject("""{"code":0,"req":{"code":0,"data":{"body":{"item_song":[{"mid":"m","name":"Paper Boat",$fields}]}}}}""")
+        ).single().otherNames
+
+        assertEquals(listOf("纸船"), namesOf(""""title":"Paper Boat (纸船)","desc":"译名: <em>纸船</em>""""))
+        assertEquals(listOf("纸船", "小纸船"), namesOf(""""title":"Paper Boat","desc":"动画片尾曲|译名: 纸船、小纸船|热门""""))
+        assertEquals(listOf("纸船", "Live"), namesOf(""""title":"Paper Boat (纸船) (Live)","desc":"""""))
+        assertEquals(emptyList<String>(), namesOf(""""title":"Paper Boat","desc":null"""))
+    }
+
+    @Test
     fun `musicu parser accepts the nested song list and requires a body`() {
         val nested = JSONObject(
             """{"code":0,"req":{"code":0,"data":{"body":{"song":{"list":[{"mid":"m","name":"N &lt;Live&gt;"}]}}}}}"""

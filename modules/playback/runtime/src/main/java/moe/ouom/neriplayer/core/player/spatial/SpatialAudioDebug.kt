@@ -4,12 +4,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.prepare.PlayerManagerSongPreparePort
 import moe.ouom.neriplayer.core.player.spatial.probe.SpatialSpeed
+import moe.ouom.neriplayer.core.player.spatial.probe.SpatialTakeFile
 import moe.ouom.neriplayer.core.player.spatial.probe.SurroundProbe
 
 /** 现在放的这首歌算过没有 */
-enum class SpatialSongState { NO_SONG, NOT_PREPARED, KEEPS_ORIGINAL, PLACED }
+enum class SpatialSongState { NO_SONG, NOT_PREPARED, PLACED }
 
 class SpatialAudioStatus internal constructor(
     /** 这台手机有系统空间音频 */
@@ -55,24 +57,28 @@ object SpatialAudioDebug {
             val state = when {
                 song == null -> SpatialSongState.NO_SONG
                 recording == null || !SpatialAudio.store.contains(recording) -> SpatialSongState.NOT_PREPARED
-                SpatialAudio.store.keepsOriginal(recording) -> SpatialSongState.KEEPS_ORIGINAL
                 else -> SpatialSongState.PLACED
             }
             SpatialAudio.statusWith(state, stored)
         }
     }
 
-    /** 拿现在放的歌量一遍，每做完一步报告一次；没有在放歌，或者取不到音频时返回假 */
-    suspend fun measure(report: (SpatialSpeed) -> Unit): Boolean {
-        if (!PlayerDependencies.isInitialized()) return false
-        val song = PlayerManager.currentSongFlow.value ?: return false
+    /** 拿现在放的歌量一遍，每做完一步报告一次；没有在放歌，或者取不到音频、模型时返回假 */
+    suspend fun measure(report: (SpatialSpeed) -> Unit): Boolean = withSong { _, audio -> SpatialAudio.measure(audio, report) } ?: false
+
+    /** 现在放的歌从正在放的地方起，截一段做成三个版本；没有在放歌，或者取不到音频、模型时为空 */
+    suspend fun takes(): List<SpatialTakeFile>? {
+        val from = PlayerManager.playbackPositionFlow.value / 1_000.0
+        return withSong { recording, audio -> SpatialAudio.takes(recording, audio, from) }
+    }
+
+    private suspend fun <R> withSong(work: suspend (recording: String, audio: TrackAudio) -> R): R? {
+        if (!PlayerDependencies.isInitialized()) return null
+        val song = PlayerManager.currentSongFlow.value ?: return null
         val port = PlayerManagerSongPreparePort(PlayerDependencies.applicationContext)
-        port.source(song)?.audio?.let { audio ->
-            SpatialAudio.measure(audio, report)
-            return true
-        }
-        val fetched = port.fetch(song) { true } ?: return false
-        fetched.use { SpatialAudio.measure(it.audio, report) }
-        return true
+        val source = port.source(song) ?: return null
+        source.audio?.let { return work(source.identity, it) }
+        val fetched = port.fetch(song) { true } ?: return null
+        return fetched.use { work(source.identity, it.audio) }
     }
 }

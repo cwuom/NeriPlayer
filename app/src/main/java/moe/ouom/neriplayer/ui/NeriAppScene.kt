@@ -19,7 +19,10 @@ import moe.ouom.neriplayer.ui.animation.LocalUnderFullPlayer
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.component.focus.focusUnderlay
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.component.song.LocalFavoriteHeartLook
 import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
+import moe.ouom.neriplayer.ui.component.song.rememberFavoriteHeartLook
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
 import moe.ouom.neriplayer.ui.navigation.AppStartupDestinationEffect
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
@@ -69,6 +72,9 @@ import moe.ouom.neriplayer.ui.playback.visual.AppNowPlayingOverlay
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayBackground
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayCover
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
+import moe.ouom.neriplayer.ui.screen.calibration.HeadphoneCalibrationPrompt
+import moe.ouom.neriplayer.ui.screen.calibration.LocalOpenHeadFit
+import moe.ouom.neriplayer.ui.screen.calibration.LocalOpenHeadphoneCalibration
 import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPageOpener
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreen
@@ -130,12 +136,16 @@ internal fun NeriAppScene(
         },
         LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
         LocalShowSongSubtitles provides prefs.showSongSubtitles,
+        LocalFavoriteHeartLook provides rememberFavoriteHeartLook(repo, AppContainer.neteaseFavoriteSync.favorites),
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
         LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,
-        LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }
+        LocalPageSongPlayer provides remember(playback) { playback.pageSongs() },
+        LocalOpenHeadphoneCalibration provides detail::navigateToHeadphoneCalibration,
+        LocalOpenHeadFit provides detail::navigateToHeadFit
     ) {
     ModPageOpener(detail::navigateToModPage)
+    HeadphoneCalibrationPrompt({ navigationVisibility.value.currentRoute }, detail::navigateToHeadphoneCalibration)
     AppGlassHost(sceneTheme.glass, activeAdvancedGlassOwners, prefs.hasCustomBackground) {
         Box(modifier = Modifier.fillMaxSize().then(interactionQuiet.observer)) {
             AppSceneBackground(

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Kopfgröße</string>
+    <string name="spatial_head_desc">Wie weit außen die Seiten liegen. Direkt am Ohr klingt es am natürlichsten</string>
+    <string name="head_fit">Richtung kalibrieren</string>
+    <string name="head_fit_desc">Passt die Lage der Seiten an deinen Kopf an</string>
+    <string name="head_fit_start">Sitzt, los geht’s</string>
+    <string name="head_fit_ready">Setze beide Hörer ein. Dauert etwa eine Minute</string>
+    <string name="head_fit_drag">Zieh den Klang ans Ohr</string>
+    <string name="head_fit_drag_text">Langsam nach rechts ziehen und stoppen, sobald er am Ohr ist</string>
+    <string name="head_fit_round">Runde %1$d von %2$d</string>
+    <string name="head_fit_side">Auf welcher Seite ist er?</string>
+    <string name="head_fit_left">Links</string>
+    <string name="head_fit_right">Rechts</string>
+    <string name="head_fit_done">Fertig</string>
+    <string name="head_fit_out">Die Seiten liegen jetzt %1$d%% weiter außen</string>
+    <string name="head_fit_in">Die Seiten liegen jetzt %1$d%% weiter innen</string>
+    <string name="head_fit_same">Es passt schon so</string>
+    <string name="head_fit_unsteady">Die Runden lagen zu weit auseinander</string>
+    <string name="head_fit_unsteady_text">Nichts geändert. Du kannst es noch einmal versuchen</string>
+    <string name="head_fit_reversed">Links und rechts scheinen vertauscht</string>
+    <string name="head_fit_reversed_text">Prüfe, ob beide Hörer im richtigen Ohr sitzen</string>
+    <string name="head_fit_stopped">Der Ton wurde unterbrochen</string>
+    <string name="head_fit_stopped_text">Kopfhörer verbunden lassen und noch einmal versuchen</string>
+</resources>

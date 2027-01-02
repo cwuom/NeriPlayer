@@ -74,6 +74,9 @@ private val PageSearchAliases = mapOf(
     SettingsPage.Motion to listOf("motion", "animation", "glass", "blur", "dynamic", "dongxiao", "mohu"),
     SettingsPage.ThemePalette to listOf("palette", "monet", "material", "color spec", "seban", "quse", "色板", "取色"),
     SettingsPage.LyricOffsets to listOf("lyric offset", "delay", "sync", "pianyi", "yanchi", "歌词偏移", "延迟", "对不上"),
+    SettingsPage.SpatialAudio to listOf(
+        "spatial", "surround", "headphones", "airpods", "kongjian", "huanrao", "空间音频", "环绕", "全景声", "三维声", "耳机"
+    ),
     SettingsPage.Ai to listOf(
         "ai", "model", "karaoke", "vocal", "separation", "alignment", "mood", "chorus",
         "moxing", "renshengfenli", "zhuzi", "模型", "人声分离", "卡拉 OK", "逐字", "对齐", "情绪", "副歌"
@@ -120,6 +123,7 @@ private val PageSearchAliases = mapOf(
 
 private val SettingSearchAliases = mapOf(
     "favorite_target" to listOf("红心", "网易云红心", "收藏同步", "跨平台同步", "NetEase favorites", "heart button", "cross-platform sync"),
+    "favorite_heart_enabled" to listOf("红心", "爱心", "收藏标记", "红心颜色", "主题色", "heart color", "liked songs", "hongxin"),
     "netease_playlist_sync_enabled" to listOf("歌单红心", "网易云歌单", "收藏歌单", "跨平台同步", "NetEase playlist favorites", "subscribe"),
     "coloros_lockscreen_lyrics_enabled" to listOf("ColorOS", "OPlus", "OxygenOS", "root", "shizuku", "锁屏岛", "锁屏歌词"),
     "live_update_lyric_enabled" to listOf("Live Update", "Live Activity", "Now Bar", "实时活动", "灵动岛", "胶囊", "状态栏歌词"),
@@ -411,6 +415,7 @@ private val SettingSearchAliases = mapOf(
     "spatial_audio_enabled" to listOf(
         "空间音频", "环绕", "全景声", "三维声", "耳机", "spatial", "surround", "headphones", "airpods", "kongjian", "huanrao"
     ),
+    "spatial_app_render_enabled" to listOf("软件渲染", "双耳", "耳机", "render", "binaural", "headphones", "xuanran", "erji"),
     "track_insight_source" to listOf("高潮来源", "情绪来源", "本地分析", "chorus source", "mood source"),
     "bili_sponsor_block_enabled" to listOf(
         "哔哩哔哩",

@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.ContextWrapper
 import android.content.IntentFilter
 import android.content.pm.ProviderInfo
 import android.database.Cursor
@@ -21,6 +22,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -355,10 +358,19 @@ class LyricLrcExportWriteTest {
                 steps.trySend(block)
             }
         }
+        // 缓存要是在页面停下来之前就写好了，页面会直接往下走，没有“还没接着做”的那一刻。所以等它停下再开始写
+        val paused = CountDownLatch(1)
+        val storage = object : ContextWrapper(context) {
+            override fun getCacheDir(): File {
+                check(paused.await(10, TimeUnit.SECONDS)) { "the page never stopped to wait" }
+                return super.getCacheDir()
+            }
+        }
         val coordinator = LyricLrcExportWriteCoordinator(scope)
         val exporting = launch(page, CoroutineStart.UNDISPATCHED) {
-            coordinator.stagePayload(REQUEST, context, "[00:01.00]new")
+            coordinator.stagePayload(REQUEST, storage, "[00:01.00]new")
         }
+        paused.countDown()
         val next = withTimeout(10_000) { steps.receive() }
         assertEquals(listOf("$REQUEST.lrc"), cached())
 

@@ -98,8 +98,11 @@ class SettingsPageTest {
             SettingsCard.AiWordAlignment,
             "setting:lyric_word_alignment_enabled", "setting:lyric_word_alignment_always_calibrate"
         )
-        assertCard(SettingsCard.AiPrepare, "setting:auto_prepare_songs_enabled")
-        assertCard(SettingsCard.AiPrepare, "setting:spatial_audio_enabled")
+        assertCard(SettingsCard.AiPrepare, "setting:auto_prepare_songs_enabled", "manual:song_prepare_queue")
+        assertEquals("the queue comes first", SettingsCard.AiPrepare, SettingsPage.Ai.cards.first())
+        assertCard(SettingsCard.SpatialSwitch, "setting:spatial_audio_enabled", "setting:spatial_app_render_enabled", "manual:head_fit")
+        assertCard(SettingsCard.SpatialPlacement, "manual:spatial_placement")
+        assertCard(SettingsCard.SpatialStrength, "manual:spatial_strength")
         assertCard(SettingsCard.LyricSourceOffsets, "setting:cloud_music_lyric_default_offset_ms")
     }
     @Test
@@ -625,7 +628,7 @@ class SettingsPageTest {
         assertTrue(international.none { it.id.startsWith("setting:home_") })
         val order = international.single { it.id == "manual:international_home_order" }
         assertEquals("manual:international_home_spotlight", order.targetId)
-        assertEquals(3, settingsSearchScrollAnchor(order.page, order.targetId).itemIndex)
+        assertEquals(4, settingsSearchScrollAnchor(order.page, order.targetId).itemIndex)
     }
 
     @Test

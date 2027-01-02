@@ -331,12 +331,6 @@ private struct LocalRemovalButton: View {
     }
 }
 
-/// 空格隔开的每个词都要出现，不分大小写和音调
-func matches(_ text: String, _ filter: String) -> Bool {
-    let words = filter.split(separator: " ")
-    return words.allSatisfy { text.localizedStandardContains($0) }
-}
-
 struct HistoryPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router

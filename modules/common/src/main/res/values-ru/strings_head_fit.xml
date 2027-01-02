@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Размер головы</string>
+    <string name="spatial_head_desc">Насколько далеко звучат бока. Естественнее всего — прямо у уха</string>
+    <string name="head_fit">Калибровка направления</string>
+    <string name="head_fit_desc">Подбирает положение боковых звуков под вашу голову</string>
+    <string name="head_fit_start">Готово, начать</string>
+    <string name="head_fit_ready">Наденьте оба наушника. Займёт около минуты</string>
+    <string name="head_fit_drag">Подведите звук к уху</string>
+    <string name="head_fit_drag_text">Медленно ведите вправо и остановитесь, когда звук дойдёт до уха</string>
+    <string name="head_fit_round">Попытка %1$d из %2$d</string>
+    <string name="head_fit_side">С какой стороны звук?</string>
+    <string name="head_fit_left">Слева</string>
+    <string name="head_fit_right">Справа</string>
+    <string name="head_fit_done">Готово</string>
+    <string name="head_fit_out">Боковые звуки теперь на %1$d%% дальше</string>
+    <string name="head_fit_in">Боковые звуки теперь на %1$d%% ближе</string>
+    <string name="head_fit_same">Уже всё подходит</string>
+    <string name="head_fit_unsteady">Попытки слишком разные</string>
+    <string name="head_fit_unsteady_text">Ничего не изменено. Можно повторить</string>
+    <string name="head_fit_reversed">Лево и право, похоже, перепутаны</string>
+    <string name="head_fit_reversed_text">Проверьте, правильно ли надеты наушники</string>
+    <string name="head_fit_stopped">Звук прервался</string>
+    <string name="head_fit_stopped_text">Не отключайте наушники и попробуйте снова</string>
+</resources>

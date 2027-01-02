@@ -75,6 +75,7 @@
 |---|---|---|
 | 歌词对齐 | 网络、整首对齐器、跳过与可信度规则、C++ 实现 | CTC、Viterbi 强制对齐、梅尔谱、以 ZIPA 为教师的蒸馏 |
 | 人声分离 | 标准模型的网络与训练、极致模型的等价改写与微调、流式调度、C++ 变换 | 频带切分 U-Net、RoPE 注意力、Mel-Band RoFormer；极致模型的结构和剪枝来自上游 |
+| 空间音频 | 乐器识别网络与损失函数、摆位与音色补偿、调平的反射、数据格式、渲染器 | 时频遮罩、蒸馏、深度可分离卷积、velvet noise、区间编码；听感量表沿用公开的双耳听觉模型 |
 | 情绪与高潮 | 特征、规则、词表、多来源合成 | 音乐信息检索中的常规声学特征与情绪平面 |
 | 音频 DSP | 效果链与参数 | 双二阶滤波器、动态处理、混响等经典方法 |
 | USB 独占 | UAC1 / UAC2 解析、反馈与调度、恢复策略 | USB 音频规范、libusb |
@@ -83,7 +84,11 @@
 
 ## 4. 模型与训练数据
 
-模型不包含在安装包中，由应用按需下载或由用户导入。模型权重既不适用仓库的 GPL-3.0，也不适用 native 替代授权。唯一的例外是情绪识别的小网络：它只有 754 个参数，写在 Kotlin 源码中，按 GPL-3.0 提供。它由 1,663 首 CC0、公有领域、CC BY 与 CC BY-SA 的 FMA 曲目训练，标签由 GPT-6.3 Astra 听出，逐首署名见[训练歌曲表](./mood-training-data.csv)。
+模型权重既不适用仓库的 GPL-3.0，也不适用 native 替代授权。除下面两个小网络外，模型都不在安装包中，由应用按需下载或由用户导入。
+
+空间音频的乐器识别网络 `nsa-stems-v1.bin` 有 909 KB，不在安装包里，打开空间音频后第一次用到时从[发布页](https://github.com/cwuom/NeriPlayer/releases/tag/spatial-audio-v1)下载，采用 CC BY-SA 4.0。它从零训练，用了 FMA 中 CC0、公有领域、CC BY 与 CC BY-SA 的 10,662 首曲目，训练目标由 Demucs 的六轨模型和 Mel-Band RoFormer Duality 生成；逐首署名见发布页的 `nsa-training-data.csv`，也就是共享仓库的 `spatial/credits.csv`。
+
+情绪识别的小网络只有 754 个参数，写在 Kotlin 源码中，按 GPL-3.0 提供。它由 1,663 首 CC0、公有领域、CC BY 与 CC BY-SA 的 FMA 曲目训练，标签由 GPT-6.3 Astra 听出，逐首署名见[训练歌曲表](./mood-training-data.csv)。
 
 ### 4.1 已公开的文件
 
@@ -124,6 +129,7 @@
 | [JamendoLyrics](https://huggingface.co/datasets/jamendolyrics/jamendolyrics) | 对齐评测 | 以数据集页面为准，逐首许可不同 |
 | [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) | 分离的教师；也用来给对齐训练用的歌分出人声 | Apache-2.0；其训练数据没有公开说明 |
 | BS-RoFormer ViperX 1297（[UVR](https://github.com/Anjok07/ultimatevocalremovergui) 模型清单） | `nvs-p-v5` 的第二个分离教师 | 下载页没有该文件的许可声明，训练数据没有公开说明；权重未随本项目发布 |
+| [Demucs](https://github.com/facebookresearch/demucs) 的 `htdemucs_6s` | 空间音频乐器识别网络的教师 | 代码为 MIT；权重没有单独的许可声明，六轨模型的训练数据没有公开说明；权重未随本项目发布 |
 | [ZIPA](https://github.com/lingjzhu/zipa) | 对齐的教师 | CC BY 4.0（所用版本） |
 
 ### 4.3 来历上的限制

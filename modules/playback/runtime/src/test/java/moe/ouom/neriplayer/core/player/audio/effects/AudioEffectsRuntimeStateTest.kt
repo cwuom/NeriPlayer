@@ -48,6 +48,21 @@ class AudioEffectsRuntimeStateTest {
     }
 
     @Test
+    fun `turning mono off can be seen while everything else stays the same`() {
+        val equalizer = neutralDspParams()
+        val mono = neutralDspParams().also { it[NeriDspParams.MONO_MIX] = 1f }
+        fun publish(params: FloatArray) = AudioEffectsResolution(active = true, params = params, inactiveReason = null)
+            .let { AudioEffectsRuntimeState.publish(it, it, usbNativeAllowed = false, route = AudioOutputRoute.WIRED) }
+
+        publish(mono)
+        val stats = AudioEffectsRuntimeState.stats.value
+        assertTrue(AudioEffectsRuntimeState.remixing.value)
+        publish(equalizer)
+        assertEquals(stats, AudioEffectsRuntimeState.stats.value)
+        assertFalse(AudioEffectsRuntimeState.remixing.value)
+    }
+
+    @Test
     fun `every published set of parameters has its own generation`() {
         val active = AudioEffectsResolution(active = true, params = neutralDspParams(), inactiveReason = null)
         val generations = (1..3).flatMap {

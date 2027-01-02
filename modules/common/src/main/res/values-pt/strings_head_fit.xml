@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">Tamanho da cabeça</string>
+    <string name="spatial_head_desc">Quão para fora ficam os lados. Bem ao lado do ouvido soa mais natural</string>
+    <string name="head_fit">Calibrar direção</string>
+    <string name="head_fit_desc">Posiciona os lados de acordo com sua cabeça</string>
+    <string name="head_fit_start">Pronto, começar</string>
+    <string name="head_fit_ready">Coloque os dois fones. Leva cerca de um minuto</string>
+    <string name="head_fit_drag">Leve o som até o ouvido</string>
+    <string name="head_fit_drag_text">Arraste devagar para a direita e pare quando chegar ao ouvido</string>
+    <string name="head_fit_round">Vez %1$d de %2$d</string>
+    <string name="head_fit_side">De que lado está?</string>
+    <string name="head_fit_left">Esquerda</string>
+    <string name="head_fit_right">Direita</string>
+    <string name="head_fit_done">Tudo certo</string>
+    <string name="head_fit_out">Os lados estão %1$d%% mais para fora</string>
+    <string name="head_fit_in">Os lados estão %1$d%% mais para dentro</string>
+    <string name="head_fit_same">Já está bom assim</string>
+    <string name="head_fit_unsteady">As tentativas variaram demais</string>
+    <string name="head_fit_unsteady_text">Nada foi alterado. Você pode tentar de novo</string>
+    <string name="head_fit_reversed">Esquerda e direita parecem trocadas</string>
+    <string name="head_fit_reversed_text">Veja se cada fone está no ouvido certo</string>
+    <string name="head_fit_stopped">O som parou</string>
+    <string name="head_fit_stopped_text">Mantenha os fones conectados e tente de novo</string>
+</resources>

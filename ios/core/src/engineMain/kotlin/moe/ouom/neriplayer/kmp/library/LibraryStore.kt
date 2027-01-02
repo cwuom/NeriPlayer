@@ -201,6 +201,15 @@ internal class LibraryStore(private val context: LibraryContext) {
         ).filterNotNull()
     }
 
+    /** 每张歌单里有哪些歌名、译名、歌手和专辑，一行一个，搜歌单时用。一个曲库几千首，只取这几样比整首读出来快得多 */
+    suspend fun playlistTexts(): Map<Long, String> = database.use {
+        query(
+            "SELECT i.playlist_id, json_extract(s.payload, '$.title'), json_extract(s.payload, '$.subtitle'), json_extract(s.payload, '$.artist'), " +
+                "json_extract(s.payload, '$.album') FROM (SELECT playlist_id, song_key FROM playlist_items " +
+                "UNION ALL SELECT $LOCAL_FILES_ID, song_key FROM local_songs) i JOIN songs s ON s.song_key = i.song_key WHERE json_valid(s.payload)"
+        ) { row -> row.getLong(0) to (1..4).filterNot(row::isNull).joinToString("\n", transform = row::getText) }
+    }.groupBy({ it.first }, { it.second }).mapValues { it.value.joinToString("\n") }
+
     /** 每首歌的加入时间和播放统计 */
     suspend fun songFacts(id: Long): Map<String, SongFacts> = database.use {
         val source = if (id == LOCAL_FILES_ID) "SELECT song_key, added_at AS joined_at FROM local_songs" else

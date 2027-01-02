@@ -236,7 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">เปิดใช้ไดนามิก</string>
     <string name="audio_effects_section_switch_speed">เปิดใช้ความเร็วและระดับเสียง</string>
     <string name="audio_effects_section_switch_desc">ปิดเพื่อข้ามส่วนนี้ ค่าที่ปรับไว้จะยังอยู่</string>
-    <string name="audio_effects_space_replaced">เสียงรอบทิศทางเปิดอยู่ เพลงที่กระจายเสียงออกไป ระบบจะกำหนดความกว้าง เซอร์ราวด์ รีเวิร์บ และตำแหน่งเบสเอง ค่าเหล่านี้จึงหยุดใช้ชั่วคราว ส่วนเพลงอื่นยังใช้ค่าที่คุณปรับไว้</string>
+    <string name="audio_effects_space_replaced">หยุดใช้ชั่วคราวระหว่างเล่นเสียงรอบทิศทาง</string>
     <string name="audio_effects_section_switch_dynamics_desc">ปิดเพื่อข้ามการบีบอัดและเกน ตัวกันเสียงแตกยังทำงาน</string>
     <string name="audio_effects_section_switch_speed_desc">ปิดเพื่อใช้ความเร็วปกติ ความเร็วและระดับเสียงที่ตั้งไว้จะยังอยู่</string>
     <string name="audio_effects_status_limiter_idle">ตัวกันเสียงแตกพร้อมทำงาน</string>

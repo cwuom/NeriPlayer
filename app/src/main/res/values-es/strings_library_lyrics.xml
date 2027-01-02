@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="library_lyric_section">Letras</string>
+    <string name="library_lyric_section">Letras y otros títulos</string>
     <string name="library_lyric_reading">Buscando en las letras guardadas…</string>
-    <string name="library_lyric_ask_online">Buscar esta letra en línea</string>
-    <string name="library_lyric_asking">Buscando esta letra en línea…</string>
+    <string name="library_lyric_ask_online">Buscar títulos traducidos y letras en línea</string>
+    <string name="library_lyric_asking">Buscando en línea…</string>
     <string name="library_lyric_failed">No se pudo buscar en línea. Toca para reintentar</string>
     <string name="library_lyric_elsewhere">Este verso es de «%1$s», de %2$s, que no está en tus listas</string>
     <string name="library_lyric_no_more">No se encontró en línea ninguna otra canción de tus listas</string>
     <string name="library_lyric_same_title">Mismo título; puede ser otra versión</string>
     <string name="library_lyric_unchecked">Encontrada en línea, letra sin comprobar</string>
-    <string name="library_lyric_empty_hint">Prueba con una lista, un artista, una canción o un verso de la letra</string>
+    <string name="library_lyric_empty_hint">Prueba con una lista, un artista, una canción, un título traducido o un verso de la letra</string>
     <string name="library_lyric_show_in_playlist">Ver en la lista</string>
     <string name="library_lyric_elsewhere_playlist">Este verso es de «%1$s», de %2$s, que no está en esta lista</string>
     <string name="library_lyric_no_more_playlist">No se encontraron más canciones de esta lista en línea</string>
+    <string name="library_other_name">También conocida como %1$s</string>
 </resources>

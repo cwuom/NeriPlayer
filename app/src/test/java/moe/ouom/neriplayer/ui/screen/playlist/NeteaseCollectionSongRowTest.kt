@@ -156,6 +156,40 @@ class NeteaseCollectionSongRowTest {
     }
 
     @Test
+    fun `a favorite shows a heart without asking the menu lookup`() {
+        var liked by mutableStateOf(false)
+        composeRule.setContent {
+            MaterialTheme {
+                SongRow(
+                    downloadPresenceVersion = 0,
+                    index = 4,
+                    song = song(id = 24L, coverUrl = "https://example.invalid/liked.jpg"),
+                    isCurrentSong = false,
+                    animatePlayingIndicator = false,
+                    isFavorite = { error("The menu is closed") },
+                    onFavoriteToggle = { _, _ -> },
+                    showCover = true,
+                    selectionMode = false,
+                    selected = false,
+                    onToggleSelect = {},
+                    onLongPress = {},
+                    onClick = {},
+                    onPlayNext = {},
+                    onAddToQueueEnd = {},
+                    snackbarHostState = SnackbarHostState(),
+                    offlineMode = false,
+                    liked = liked
+                )
+            }
+        }
+        val heart = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.favorite_added), useUnmergedTree = true)
+        heart.assertDoesNotExist()
+        liked = true
+        val title = composeRule.onNodeWithText("Track", useUnmergedTree = true)
+        assertTrue(title.getUnclippedBoundsInRoot().right <= heart.assertIsDisplayed().getUnclippedBoundsInRoot().left)
+    }
+
+    @Test
     fun `selection mode routes row clicks to toggle and hides cover index duration and menu`() {
         var playingColor = Color.Unspecified
         composeRule.setContent {

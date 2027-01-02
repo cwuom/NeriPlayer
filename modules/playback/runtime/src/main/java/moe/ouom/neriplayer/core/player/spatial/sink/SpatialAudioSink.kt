@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.spatial.sink
 
 import android.os.SystemClock
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -28,24 +29,36 @@ private const val LOAD_WAIT_MS = 400L
 /** 时间戳跳得比这还多，说明中间缺了一段，要重新对位置 */
 private const val MAX_GAP_US = 200_000L
 
+/** 谁把摆好的声音变成两只耳朵听到的，[channels] 是交给系统的声道数 */
+internal enum class SpatialRoute(val channels: Int) {
+    /** 交出六声道，由系统按耳机渲染 */
+    SYSTEM(6),
+
+    /** 耳机没有空间音频，应用自己渲染好 */
+    APP(2)
+}
+
 /** 决定要不要用空间音频的那一侧 */
 @UnstableApi
 internal interface SpatialSinkHost {
-    /** 开关、输出设备和播放方式都适合；播放线程经常问，不能慢 */
-    val wanted: Boolean
+    /** 现在该走哪条路，放原曲时为空；播放线程经常问，不能慢 */
+    val route: SpatialRoute?
 
     /** 系统现在能不能把这种采样率和编码的 5.1 放进耳机 */
     fun canPlay(format: PcmFormat): Boolean
 
-    /** 在后台读这首歌的摆法并备好渲染；没有算过，或者这首要放原曲时得到空 */
-    fun prepare(item: MediaItem, format: PcmFormat): CompletableFuture<SurroundRenderer?>
+    /** 在后台读这首歌的摆法并备好渲染，没有算过的左右原样铺开；现在不能渲染时得到空 */
+    fun prepare(item: MediaItem, format: PcmFormat, route: SpatialRoute): CompletableFuture<SurroundRenderer?>
 
     /** 系统答应了，六声道却没能打开；播放器接着会从原处重试，那时要放得出原曲 */
     fun onRefused()
+
+    /** 开始放一首新的；[fits] 是它能不能铺开，单声道一类的一直原样放 */
+    fun onSong(fits: Boolean)
 }
 
 /**
- * 有摆法数据时把立体声变成 5.1，交给系统按耳机渲染；其余情况一个字节都不改
+ * 把立体声变成 5.1 交给系统按耳机渲染，或者由应用自己渲染成双声道；不用空间音频时一个字节都不改
  *
  * 排在所有音效之后。渲染要先攒约 0.1 秒，时间戳按收下的帧数算，进度和歌词不受影响。
  * 中途关掉、换到音箱时先把攒着的放完，再从下一块起放原曲
@@ -71,10 +84,12 @@ internal class SpatialAudioSink(
 
     private var renderer: SurroundRenderer? = null
     private var loading: CompletableFuture<SurroundRenderer?>? = null
+    private var loadingFor: SpatialRoute? = null
     private var loadDeadline = 0L
 
-    /** 上次是按 [SpatialSinkHost.wanted] 等于什么决定的 */
-    private var decidedFor = false
+    /** 上次是按 [SpatialSinkHost.route] 等于什么决定的 */
+    private var decidedFor: SpatialRoute? = null
+    private var attributes: AudioAttributes? = null
 
     /** 上次没有全部收下的那块，要接着收，不能换做法 */
     private var continuing: ByteBuffer? = null
@@ -96,6 +111,16 @@ internal class SpatialAudioSink(
 
     /** 正在等下游放完，放完才能换声道数 */
     private var emptying = false
+
+    /** 应用自己渲染时，要告诉系统别再处理一遍 */
+    override fun setAudioAttributes(audioAttributes: AudioAttributes) {
+        attributes = audioAttributes
+        super.setAudioAttributes(if (renderer != null && decidedFor == SpatialRoute.APP) audioAttributes.rendered() else audioAttributes)
+    }
+
+    private fun restoreAttributes() {
+        attributes?.let { super.setAudioAttributes(it) }
+    }
 
     override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
         offsetUs = outputStreamOffsetUs.takeUnless { it == C.TIME_UNSET } ?: 0L
@@ -119,9 +144,10 @@ internal class SpatialAudioSink(
         config = next
         begun = false
         stereo = next.format.takeIf { next.outputChannelMapping == null }?.let { PcmFormat.from(it, STEREO) }?.takeIf { it.channelCount == STEREO }
-        decidedFor = false
+        decidedFor = null
+        host.onSong(fits = stereo != null)
         super.configure(next)
-        if (host.wanted) startLoading()
+        host.route?.let(::startLoading)
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
@@ -136,28 +162,27 @@ internal class SpatialAudioSink(
     /** 在两块之间决定下一块怎么放；还要等一等时返回假 */
     private fun settle(presentationTimeUs: Long): Boolean {
         if (emptying && !emptied()) return false
-        val wanted = host.wanted
-        renderer?.let { if (!settleSurround(it, presentationTimeUs, wanted)) return false }
+        val route = host.route
+        renderer?.let { if (!settleSurround(it, presentationTimeUs, route)) return false }
         pendingConfigure?.let(::applyPending)
-        if (wanted == decidedFor) return true
-        if (stereo == null || !wanted) {
-            decidedFor = wanted
-            if (renderer != null) leaveSurround()
+        if (route == decidedFor) return true
+        if (renderer != null) leaveSurround()
+        if (stereo == null || route == null) {
+            decidedFor = route
             return true
         }
-        return enterSurround()
+        return enterSurround(route)
     }
 
     /** 接不上前一块，或者后面不再铺开时，先把攒着的放完 */
-    private fun settleSurround(current: SurroundRenderer, presentationTimeUs: Long, wanted: Boolean): Boolean {
+    private fun settleSurround(current: SurroundRenderer, presentationTimeUs: Long, route: SpatialRoute?): Boolean {
         if (!fresh && abs(presentationTimeUs - (startUs + durationUs(taken))) > MAX_GAP_US) discontinuity = true
-        val stays = wanted && current.fits
+        val stays = route == decidedFor
         if (stays && pendingConfigure == null && !discontinuity && !ending) return true
         if (!drained(current)) return false
         if (!stays && pendingConfigure == null && !emptied()) return false
         if (discontinuity) super.handleDiscontinuity()
         rewind()
-        if (!current.fits) giveUp()
         return true
     }
 
@@ -177,16 +202,17 @@ internal class SpatialAudioSink(
         return true
     }
 
-    private fun enterSurround(): Boolean {
-        val found = loading ?: startLoading()
+    private fun enterSurround(route: SpatialRoute): Boolean {
+        if (loadingFor != route) dropLoading()
+        val found = loading ?: startLoading(route)
         if (found != null && !found.isDone && clock() < loadDeadline) return false
         val format = stereo
         val base = config
-        val usable = format != null && base != null && found.hasRenderer() && host.canPlay(format)
+        val usable = format != null && base != null && found.hasRenderer() && (route == SpatialRoute.APP || host.canPlay(format))
         if (usable && !emptied()) return false
-        decidedFor = true
+        decidedFor = route
         val ready = takeLoaded() ?: return true
-        if (!usable || !configureSurround(base)) {
+        if (!usable || !configureSurround(base, route)) {
             ready.release()
             return true
         }
@@ -195,10 +221,11 @@ internal class SpatialAudioSink(
         return true
     }
 
-    private fun configureSurround(base: AudioSink.AudioSinkConfig): Boolean {
+    private fun configureSurround(base: AudioSink.AudioSinkConfig, route: SpatialRoute): Boolean {
         onSurround(true)
+        if (route == SpatialRoute.APP) attributes?.let { super.setAudioAttributes(it.rendered()) }
         return try {
-            super.configure(base.withFormat(base.format.resumed().setChannelCount(SURROUND_CHANNELS).setChannelMask(Format.NO_VALUE).build()))
+            super.configure(base.withFormat(base.format.resumed().setChannelCount(route.channels).setChannelMask(Format.NO_VALUE).build()))
             leveling.configure(AudioProcessor.AudioFormat(base.format.sampleRate, STEREO, base.format.pcmEncoding))
             leveling.flush(AudioProcessor.StreamMetadata.DEFAULT)
             true
@@ -211,12 +238,6 @@ internal class SpatialAudioSink(
 
     private fun Format.resumed(): Format.Builder = buildUpon().apply { if (begun) setEncoderDelay(0) }
 
-    /** 摆法是另一份录音的；决定不变，所以这首歌后面不会再试 */
-    private fun giveUp() {
-        NPLogger.w(TAG, "placement belongs to another recording")
-        leaveSurround()
-    }
-
     private fun leaveSurround() {
         releaseRenderer()
         config?.let(::restoreStereo)
@@ -225,6 +246,7 @@ internal class SpatialAudioSink(
     /** 刚才还能用的格式又被拒绝时，换成播放器能当作播放错误处理的异常 */
     private fun restoreStereo(base: AudioSink.AudioSinkConfig) {
         onSurround(false)
+        restoreAttributes()
         try {
             super.configure(base.withFormat(base.format.resumed().build()))
         } catch (error: AudioSink.ConfigurationException) {
@@ -238,11 +260,12 @@ internal class SpatialAudioSink(
         throw IllegalStateException("audio output rejected the new format", error)
     }
 
-    private fun startLoading(): CompletableFuture<SurroundRenderer?>? {
+    private fun startLoading(route: SpatialRoute): CompletableFuture<SurroundRenderer?>? {
         val format = stereo ?: return null
         val item = config?.mediaItem() ?: return null
         loadDeadline = clock() + LOAD_WAIT_MS
-        return host.prepare(item, format).also { loading = it }
+        loadingFor = route
+        return host.prepare(item, format, route).also { loading = it }
     }
 
     private fun takeLoaded(): SurroundRenderer? {
@@ -312,7 +335,7 @@ internal class SpatialAudioSink(
 
     private fun nextOutput(current: SurroundRenderer): ByteBuffer? {
         val output = current.pull() ?: return null
-        val frameBytes = (stereo?.frameBytes ?: return null) / STEREO * SURROUND_CHANNELS
+        val frameBytes = (stereo?.frameBytes ?: return null) / STEREO * current.channels
         pendingFrames = output.remaining() / frameBytes
         pendingOutput = output
         return output
@@ -373,7 +396,7 @@ internal class SpatialAudioSink(
         pendingConfigure = null
         config = null
         stereo = null
-        decidedFor = false
+        decidedFor = null
         emptying = false
         staging = null
     }
@@ -398,6 +421,7 @@ internal class SpatialAudioSink(
         leveling.reset()
         rewind()
         onSurround(false)
+        restoreAttributes()
     }
 
     private fun durationUs(frames: Long): Long = frames * C.MICROS_PER_SECOND / (stereo?.sampleRate ?: 1)
@@ -407,6 +431,10 @@ internal class SpatialAudioSink(
 @UnstableApi
 private fun AudioSink.InitializationException.retriable() =
     AudioSink.InitializationException("surround output could not be opened", audioTrackState, format, true, this)
+
+@UnstableApi
+private fun AudioAttributes.rendered(): AudioAttributes =
+    buildUpon().setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_NEVER).setIsContentSpatialized(true).build()
 
 private fun CompletableFuture<SurroundRenderer?>?.hasRenderer(): Boolean =
     this != null && isDone && !isCompletedExceptionally && getNow(null) != null

@@ -5,8 +5,11 @@ import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ADVANCED_BLUR_QUALIT
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ENHANCED_ADVANCED_BLUR_RADIUS_DP
 import moe.ouom.neriplayer.data.settings.appearance.DisplaySettingsSection
 import moe.ouom.neriplayer.data.settings.appearance.EnhancedAdvancedBlurPreference
+import moe.ouom.neriplayer.data.settings.appearance.FavoriteHeartColorPreference
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartColors
+import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.download.DEFAULT_DOWNLOAD_BILI_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.settings.download.DEFAULT_DOWNLOAD_NETEASE_AUDIO_QUALITY
@@ -584,6 +587,49 @@ object AutoSettingsSchema {
             descriptionRes = CoreCommonR.string.settings_show_song_subtitles_desc,
             icon = AutoSettingIcon.Subtitles
         )
+
+        // 红心标记的几项在同一张卡片里改，搜索里只出现一条
+        @AutoSetting(
+            key = "favorite_heart_enabled",
+            type = SettingValueType.Boolean,
+            defaultBoolean = true,
+            order = 26,
+            ui = SettingUiType.Custom
+        )
+        val favoriteHeartEnabled = autoSetting(
+            titleRes = CoreCommonR.string.settings_favorite_heart_title,
+            descriptionRes = CoreCommonR.string.settings_favorite_heart_desc,
+            iconRes = CoreCommonR.drawable.ic_baseline_favorite_24
+        )
+
+        @AutoSetting(
+            key = "favorite_heart_filled",
+            type = SettingValueType.Boolean,
+            defaultBoolean = true,
+            order = 27,
+            ui = SettingUiType.None
+        )
+        val favoriteHeartFilled = autoSetting(titleRes = CoreCommonR.string.settings_favorite_heart_shape_title)
+
+        @AutoSetting(
+            key = "favorite_heart_color",
+            type = SettingValueType.String,
+            defaultString = FavoriteHeartColors.DEFAULT,
+            order = 28,
+            ui = SettingUiType.None,
+            normalizer = FavoriteHeartColorPreference::class
+        )
+        val favoriteHeartColor = autoSetting(titleRes = CoreCommonR.string.settings_favorite_heart_color_title)
+
+        @AutoSetting(
+            key = "favorite_heart_source",
+            type = SettingValueType.String,
+            defaultString = FavoriteHeartSource.DEFAULT_STORAGE_VALUE,
+            order = 29,
+            ui = SettingUiType.None,
+            access = SettingAccessMode.KeyOnly
+        )
+        val favoriteHeartSource = autoSetting(titleRes = CoreCommonR.string.settings_favorite_heart_source_title)
 
         @AutoSetting(
             key = "home_card_continue",

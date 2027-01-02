@@ -11,7 +11,7 @@ struct AutomaticRound {
     let remember: (_ song: String, _ items: [PrepareItem: String], _ failed: Bool) -> Void
     /// 现在该做哪几项，带着算它的版本
     let wanted: () async -> [PrepareItem: String]
-    let mayStart: (Set<PrepareItem>) -> Bool
+    let mayStart: () -> Bool
     /// 中途条件变了返回空，这首下次重来
     let prepare: (Song, Set<PrepareItem>) async -> PrepareOutcome?
 
@@ -27,7 +27,7 @@ struct AutomaticRound {
             wanted = await self.wanted()
             let missing = log().missing(song.key, wanted: wanted, today: today)
             if missing.isEmpty { continue }
-            guard mayStart(missing), let outcome = await prepare(song, missing), outcome != .needsNetwork else { return false }
+            guard mayStart(), let outcome = await prepare(song, missing), !outcome.isLater else { return false }
             remember(song.key, wanted.filter { missing.contains($0.key) }, outcome == .failed)
         }
         return true

@@ -4,7 +4,9 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.os.SystemClock
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.Image
@@ -48,12 +50,14 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Velocity
@@ -129,6 +133,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
     private var screenMounted = false
     private var oneDpPx = 0f
     private var coverInsetPx = 0f
+    private var playButtonInsetPx = 0f
     private lateinit var playlistName: String
     private lateinit var songs: List<SongItem>
 
@@ -235,6 +240,65 @@ class LocalPlaylistHeaderScrollRegressionTest {
     @Test
     fun cleanSearchKeepsFocusAndKeyboardWhileFilteringAndClearsThemOnClose() {
         verifySearchFocusAndKeyboard(UiStyle.Clean)
+    }
+
+    @Test
+    fun scrollingDoesNotReopenTheKeyboardOrBringAnEmptySearchBack() {
+        configureAutoShowKeyboard(true)
+        createAndShowPlaylist(UiStyle.Clean, hostedScene = false)
+        searchToggle().performClick()
+        composeRule.waitUntil(KeyboardTimeoutMs) { imeVisible() == true }
+        composeRule.onNode(searchFieldMatcher()).performTextInput("song")
+        playlistList().performScrollToIndex(SongCount / 2)
+        composeRule.waitForIdle()
+        composeRule.onNode(searchFieldMatcher()).assertIsFocused()
+        assertEquals("scrolling closed the keyboard while typing", true, imeVisible())
+        for (index in listOf(3, 2, 1, 0, 1, 2, 3, SongCount / 2)) keepTypingWhileScrollingTo(index)
+        hideIme()
+        scrollSongsAndWatch(0, expectedFields = 1)
+
+        scrollSongsAndWatch(SongCount / 2, expectedFields = 1)
+        scrollSongsAndWatch(0, expectedFields = 1)
+
+        composeRule.onNode(searchFieldMatcher()).performTextClearance()
+        hideIme()
+        scrollSongsAndWatch(SongCount / 2, expectedFields = 0)
+        scrollSongsAndWatch(0, expectedFields = 0)
+    }
+
+    /** 焦点一断，系统过一小会儿才收起键盘，所以停下来多看几眼 */
+    private fun keepTypingWhileScrollingTo(index: Int) {
+        playlistList().performScrollToIndex(index)
+        val end = SystemClock.uptimeMillis() + FocusWatchMs
+        while (SystemClock.uptimeMillis() < end) {
+            composeRule.waitForIdle()
+            assertEquals(
+                "focused search boxes at $index", 1,
+                composeRule.onAllNodes(hasSetTextAction().and(isFocused())).fetchSemanticsNodes().size
+            )
+            assertEquals("scrolling to $index closed the keyboard while typing", true, imeVisible())
+        }
+    }
+
+    /** 点开的键盘收起后，滑动列表期间一帧都不许再出现 */
+    private fun scrollSongsAndWatch(index: Int, expectedFields: Int) {
+        playlistList().performScrollToIndex(index)
+        val end = SystemClock.uptimeMillis() + KeyboardWatchMs
+        while (SystemClock.uptimeMillis() < end) {
+            composeRule.waitForIdle()
+            assertEquals("scrolling to $index opened the keyboard", false, imeVisible())
+            assertEquals("visible search boxes at $index", expectedFields, searchFields().fetchSemanticsNodes().size)
+        }
+    }
+
+    private fun hideIme() {
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val view = requireNotNull(hostView)
+            requireNotNull(view.context.getSystemService(InputMethodManager::class.java))
+                .hideSoftInputFromWindow(view.windowToken, 0)
+        }
+        composeRule.waitUntil(KeyboardTimeoutMs) { imeVisible() == false }
     }
 
     private fun verifySearchTransitionContinuity(style: UiStyle) {
@@ -398,10 +462,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
             captureAllSongs = true,
             captureScreenshot = phase == "search-before" || frame in 1..3 || frame == SearchTransitionFrameCount
         )
-        val playButton = composeRule.onNode(
-            hasContentDescription(context.getString(CoreCommonR.string.player_play_all))
-                .or(hasContentDescription(context.getString(CoreCommonR.string.player_shuffle_play)))
-        ).fetchSemanticsNode()
+        val playButton = requireNotNull(playButtonNode())
         return SearchFrameSample(
             phase = phase,
             frame = frame,
@@ -524,8 +585,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
     private fun verifyHostedFastFlingAndReverse(style: UiStyle) {
         createAndShowPlaylist(style, hostedScene = true)
         val list = playlistList()
-        list.performScrollToIndex(1)
-        composeRule.waitForIdle()
+        measureHeaderInsetsAndStopAtActions(list)
         val root = composeRule.onRoot()
         val rootBounds = root.fetchSemanticsNode().boundsInRoot
         val listBounds = list.fetchSemanticsNode().boundsInRoot
@@ -604,6 +664,8 @@ class LocalPlaylistHeaderScrollRegressionTest {
                     frame.firstSongTop != null &&
                         abs(frame.firstSongTop - (frame.listTop - frame.scrollOffsetPx)) <= tolerance
                 )
+            } else if (!frame.overscrollInProgress) {
+                assertHeaderFollowsList(frame, diagnostics)
             }
         }
         samples.zipWithNext().forEach { (previous, next) ->
@@ -628,11 +690,9 @@ class LocalPlaylistHeaderScrollRegressionTest {
         createAndShowPlaylist(style, hostedScene)
         val list = playlistList()
         val restingList = list.fetchSemanticsNode().boundsInRoot
-        val restingCover = coverBounds()
-        checkNotNull(restingCover)
-        coverInsetPx = restingCover.top - restingList.top
         val restingStartSongTop = captureSongBounds(restingList)
             .firstOrNull { it.index == StartingItemIndex - 2 }?.top
+        measureHeaderInsetsAndStopAtActions(list)
         list.performScrollToIndex(StartingItemIndex)
         composeRule.waitForIdle()
         val root = composeRule.onRoot()
@@ -736,15 +796,30 @@ class LocalPlaylistHeaderScrollRegressionTest {
                     "first visible song left an empty gap above the list: $sample\n$diagnostics",
                     checkNotNull(rowTop) <= sample.listTop + PixelToleranceDp * oneDpPx
                 )
-            } else if (sample.firstVisibleIndex == 0) {
-                val expectedTop = sample.listTop - sample.scrollOffsetPx + coverInsetPx
-                assertTrue("header cover was missing while its item was visible: $sample\n$diagnostics", sample.coverTop != null)
-                assertTrue(
-                    "header cover jumped away from its lazy item position: $sample\n$diagnostics",
-                    abs(checkNotNull(sample.coverTop) - expectedTop) <= PixelToleranceDp * oneDpPx
-                )
+            } else {
+                assertHeaderFollowsList(sample, diagnostics)
             }
         }
+    }
+
+    /** 从列表开头滚到操作区贴顶, 记下封面和播放按钮各自在所属列表项里的位置 */
+    private fun measureHeaderInsetsAndStopAtActions(list: SemanticsNodeInteraction) {
+        coverInsetPx = requireNotNull(coverBounds()).top - list.fetchSemanticsNode().boundsInRoot.top
+        list.performScrollToIndex(1)
+        composeRule.waitForIdle()
+        playButtonInsetPx = requireNotNull(playButtonNode()).positionInRoot.y - list.fetchSemanticsNode().boundsInRoot.top
+    }
+
+    private fun assertHeaderFollowsList(sample: HeaderFrameSample, diagnostics: String) {
+        val coverIsFirst = sample.firstVisibleIndex == 0
+        val part = if (coverIsFirst) "cover" else "playback actions"
+        val top = if (coverIsFirst) sample.coverTop else sample.playButtonTop
+        val expectedTop = sample.listTop - sample.scrollOffsetPx + if (coverIsFirst) coverInsetPx else playButtonInsetPx
+        assertTrue("header $part was missing while its item was visible: $sample\n$diagnostics", top != null)
+        assertTrue(
+            "header $part jumped away from its lazy item position: $sample\n$diagnostics",
+            abs(checkNotNull(top) - expectedTop) <= PixelToleranceDp * oneDpPx
+        )
     }
 
     private fun createAndShowPlaylist(style: UiStyle, hostedScene: Boolean) {
@@ -1013,13 +1088,15 @@ class LocalPlaylistHeaderScrollRegressionTest {
         val testClockTimeMs = composeRule.mainClock.currentTime
         val list = playlistList().fetchSemanticsNode()
         val position = list.config[VerticalScrollAxisRange].value()
-        val index = floor(position / LazyItemSemanticsStep).toInt()
+        val index = firstVisibleIndex(position)
         val row = songs.getOrNull(index - 2)?.let { song ->
             composeRule.onAllNodes(
                 hasClickAction().and(hasAnyDescendant(hasText(song.name))),
                 useUnmergedTree = true
             ).fetchSemanticsNodes().singleOrNull()
         }
+        // 语义滚动值每项只占 500, 歌曲行更高时上面反推的序号就不可信
+        check(row == null || row.size.height < LazyItemSemanticsStep) { "song rows are too tall to decode the list position" }
         val cover = coverBounds()
         val sample = HeaderFrameSample(
             phase = phase,
@@ -1029,6 +1106,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
             scrollOffsetPx = position - index * LazyItemSemanticsStep,
             listTop = list.boundsInRoot.top,
             firstSongTop = row?.positionInRoot?.y,
+            playButtonTop = playButtonNode()?.positionInRoot?.y,
             coverTop = cover?.top,
             overscrollInProgress = composeRule.runOnUiThread { overscrollEffects.any { it.isInProgress } },
             songs = if (captureAllSongs) captureSongBounds(list.boundsInRoot) else emptyList(),
@@ -1076,10 +1154,24 @@ class LocalPlaylistHeaderScrollRegressionTest {
         }
     }
 
-    private fun coverBounds(): Rect? = composeRule.onAllNodes(
+    /** 语义滚动值按每项 500 像素累加, 高密度屏上封面区超过 1000 像素会被错认成歌曲, 所以先看列表实际摆放了哪一项 */
+    private fun firstVisibleIndex(position: Float): Int = when {
+        coverNode()?.layoutInfo?.isPlaced == true -> 0
+        playButtonNode()?.layoutInfo?.isPlaced == true -> 1
+        else -> floor(position / LazyItemSemanticsStep).toInt()
+    }
+
+    private fun playButtonNode(): SemanticsNode? = composeRule.onAllNodes(
+        hasContentDescription(context.getString(CoreCommonR.string.player_play_all))
+            .or(hasContentDescription(context.getString(CoreCommonR.string.player_shuffle_play)))
+    ).fetchSemanticsNodes().also { check(it.size <= 1) { "more than one play button" } }.firstOrNull()
+
+    private fun coverNode(): SemanticsNode? = composeRule.onAllNodes(
         hasContentDescription(playlistName),
         useUnmergedTree = true
-    ).fetchSemanticsNodes().singleOrNull()?.let { node ->
+    ).fetchSemanticsNodes().singleOrNull()
+
+    private fun coverBounds(): Rect? = coverNode()?.let { node ->
         Rect(
             left = node.positionInRoot.x,
             top = node.positionInRoot.y,
@@ -1100,6 +1192,7 @@ class LocalPlaylistHeaderScrollRegressionTest {
         val scrollOffsetPx: Float,
         val listTop: Float,
         val firstSongTop: Float?,
+        val playButtonTop: Float?,
         val coverTop: Float?,
         val overscrollInProgress: Boolean,
         val songs: List<SongFrameBounds> = emptyList(),
@@ -1165,6 +1258,11 @@ class LocalPlaylistHeaderScrollRegressionTest {
         const val LazyItemSemanticsStep = 500f
         const val PixelToleranceDp = 2f
         const val UiTimeoutMs = 5_000L
+
+        /** CI 的模拟器一帧能画一秒多，键盘从请求到出现要好几秒 */
+        const val KeyboardTimeoutMs = 20_000L
+        const val KeyboardWatchMs = 1_200L
+        const val FocusWatchMs = 500L
         const val RepositoryTimeoutMs = 10_000L
     }
 }

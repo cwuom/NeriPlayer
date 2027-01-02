@@ -8,7 +8,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -92,6 +94,11 @@ object SongPreparation {
 
     private val parts by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { Parts(PlayerDependencies.applicationContext) }
 
+    private val mutableAutomatic = MutableStateFlow<SongItem?>(null)
+
+    /** 后台正在自动处理的歌，没有在做时为空 */
+    val automatic: StateFlow<SongItem?> = mutableAutomatic.asStateFlow()
+
     /** 刚停下的那次可能还没退完，新的一次等它让出队列 */
     private val turn = Mutex()
 
@@ -116,9 +123,23 @@ object SongPreparation {
                 SystemClock.elapsedRealtime() - began < AutoPrepareRunner.START_WITHIN_MS && !turn.isLocked && hold() == null && !context.isOnMobileData()
             },
             mayGoOn = { hold() == null },
-            prepare = { task -> turn.withLock { preparer.prepare(task) } }
+            prepare = { task ->
+                turn.withLock {
+                    mutableAutomatic.value = task.song
+                    preparer.prepare(task)
+                }
+            }
         )
-        return runner.run(AutoPrepareSongs(context).all(), AutoPrepareSongs.items())
+        return try {
+            runner.run(AutoPrepareSongs(context).all(), AutoPrepareSongs.items())
+        } finally {
+            mutableAutomatic.value = null
+        }
+    }
+
+    /** 马上要放的这首，趁现在把空间摆法算好；没有在手机上的，只在不花流量时另取 */
+    internal suspend fun placeAhead(context: Context, song: SongItem) {
+        preparer(context)?.prepare(PrepareTask(song, setOf(PrepareItem.SPATIAL)))
     }
 
     /** [song] 的这一项结果坏了，已经删掉；下次自动预处理时重做 */

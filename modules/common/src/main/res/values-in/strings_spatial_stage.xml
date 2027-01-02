@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Seret untuk memutar, dekatkan agar lebih keras</string>
+    <string name="spatial_stage_voice">Vokal</string>
+    <string name="spatial_stage_others">Instrumen</string>
+    <string name="spatial_stage_left">Kiri</string>
+    <string name="spatial_stage_right">Kanan</string>
+    <string name="spatial_stage_front">di depan</string>
+    <string name="spatial_stage_sides">di samping</string>
+    <string name="spatial_stage_behind">di belakang</string>
+    <string name="spatial_kept_for">Hanya untuk %1$s</string>
+    <string name="spatial_centre_desc">Makin kecil makin mirip rekaman aslinya</string>
+    <string name="spatial_behind_desc">Makin besar, instrumen makin ke belakang</string>
+    <string name="spatial_drums_behind_desc">Memindahkan drum dari depan ke belakang</string>
+    <string name="spatial_open_desc">Merenggangkan suara yang menumpuk di tengah</string>
+    <string name="spatial_voice_backing_desc">Kanan lebih banyak vokal, kiri lebih banyak iringan</string>
+    <string name="spatial_drums_desc">Keras lembutnya drum dan simbal</string>
+    <string name="spatial_bass_desc">Keras lembutnya bas</string>
+    <string name="spatial_others_desc">Keras lembutnya gitar, piano, gesek, dan lainnya</string>
+    <string name="spatial_low_desc">Suara terdalam di seluruh lagu</string>
+    <string name="spatial_high_desc">Kecerahan seluruh lagu, terlalu banyak jadi tajam</string>
+    <string name="spatial_balance_desc">Saat satu sisi terdengar lebih keras</string>
+    <string name="spatial_tone_desc">Membatalkan perubahan warna suara earphone, turunkan jika terdengar redup</string>
+    <string name="spatial_room_desc">Seperti di dalam ruangan, terlalu banyak terdengar jauh</string>
+</resources>

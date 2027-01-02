@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.preferences
 
+import moe.ouom.neriplayer.data.model.playback.spatial.SpatialTastes
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 
@@ -53,5 +54,7 @@ internal data class AudioOutputPreferences(
     val usbExclusiveFloatingKeepAliveEnabled: Boolean = false,
     val allowMixedPlaybackEnabled: Boolean = false,
     val compatiblePlaybackEnabled: Boolean = false,
-    val spatialAudioEnabled: Boolean = false
+    val spatialAudioEnabled: Boolean = false,
+    val spatialAppRenderEnabled: Boolean = false,
+    val spatialTastes: SpatialTastes = SpatialTastes()
 )

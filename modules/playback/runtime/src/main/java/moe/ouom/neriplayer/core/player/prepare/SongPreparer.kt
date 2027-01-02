@@ -76,6 +76,9 @@ internal class SongPreparer(
             return found
         }
 
+        /** 网络没断，模型还是没下成 */
+        var lacksModel = false
+
         override fun close() {
             fetched?.close()
         }
@@ -92,31 +95,14 @@ internal class SongPreparer(
                 ready = guarded { timeLyrics(task.song, source, alongside, audio) }
             }
             if (PrepareItem.MOOD in task.items) ready = guarded { findMood(task.song, heard, audio) } && ready
-            if (PrepareItem.SPATIAL in task.items) ready = guarded { spatial.prepare(source.identity, audio::get) } && ready
+            if (PrepareItem.SPATIAL in task.items) ready = guarded { placeSounds(source.identity, audio) } && ready
             when {
                 ready -> PrepareOutcome.READY
                 audio.waitsForNetwork -> PrepareOutcome.NEEDS_NETWORK
+                audio.lacksModel -> PrepareOutcome.NEEDS_MODEL
                 else -> PrepareOutcome.FAILED
             }
         }
-    }
-
-    /** 一项出错不影响下一项 */
-    private suspend fun guarded(work: suspend () -> Boolean): Boolean = try {
-        work()
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (error: IOException) {
-        failed(error)
-    } catch (error: RuntimeException) {
-        failed(error)
-    } catch (error: LinkageError) {
-        failed(error)
-    }
-
-    private fun failed(error: Throwable): Boolean {
-        NPLogger.w(TAG, "song could not be prepared", error)
-        return false
     }
 
     private suspend fun timeLyrics(
@@ -125,7 +111,7 @@ internal class SongPreparer(
         alongside: ((Int) -> PcmConsumer<*>)?,
         audio: SharedAudio
     ): Boolean {
-        val lines = audio.reading { runCatchingNonCancellation { port.lyrics(song) }.onFailure(::failed).getOrNull() }
+        val lines = audio.reading { runCatchingNonCancellation { port.lyrics(song) }.onFailure(::logFailure).getOrNull() }
         return lines != null && lyrics.prepare(source.identity, lines, alongside, audio::get) != LyricPreparation.UNAVAILABLE
     }
 
@@ -136,6 +122,13 @@ internal class SongPreparer(
                 if (insight.shouldDeferAnalysis()) null else audio.get()
             }
         return !moodMissing(song)
+    }
+
+    private suspend fun placeSounds(recording: String, audio: SharedAudio): Boolean {
+        if (spatial.isPrepared(recording)) return true
+        // 模型下不来时每首都一样，留着过一阵再做，不算这首歌做不了
+        val model = audio.reading { permitted -> spatial.model(permitted) } ?: return false.also { audio.lacksModel = true }
+        return spatial.prepare(recording, model, audio::get)
     }
 
     private suspend fun moodMissing(song: SongItem): Boolean {
@@ -156,8 +149,22 @@ internal class SongPreparer(
     private class HeardFeatures(port: LocalInsightPort, private val features: TrackFeatures) : LocalInsightPort by port {
         override suspend fun decode(audio: TrackAudio): TrackFeatures = features
     }
+}
 
-    private companion object {
-        const val TAG = "SongPrepare"
-    }
+/** 一项出错不影响下一项，也不影响播放 */
+internal suspend fun guarded(work: suspend () -> Boolean): Boolean = try {
+    work()
+} catch (cancellation: CancellationException) {
+    throw cancellation
+} catch (error: IOException) {
+    logFailure(error)
+} catch (error: RuntimeException) {
+    logFailure(error)
+} catch (error: LinkageError) {
+    logFailure(error)
+}
+
+private fun logFailure(error: Throwable): Boolean {
+    NPLogger.w("SongPrepare", "song could not be prepared", error)
+    return false
 }

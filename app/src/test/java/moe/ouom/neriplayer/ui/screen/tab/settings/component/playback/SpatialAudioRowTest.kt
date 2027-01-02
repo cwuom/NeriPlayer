@@ -31,12 +31,13 @@ class SpatialAudioRowTest {
     private var enabled by mutableStateOf(false)
     private var playable by mutableStateOf(false)
     private var remixed by mutableStateOf(false)
+    private var inApp by mutableStateOf(false)
     private val changes = mutableListOf<Boolean>()
 
     private fun render() = rule.setContent {
         MaterialTheme {
             Column {
-                SpatialAudioRow(SpatialAudioUse(enabled, playable, remixed)) {
+                SpatialAudioRow(SpatialAudioUse(enabled, playable, remixed, inApp)) {
                     changes += it
                     enabled = it
                 }
@@ -67,6 +68,17 @@ class SpatialAudioRowTest {
     }
 
     @Test
+    fun whenTheAppRendersItOnlyAsksForHeadphones() {
+        enabled = true
+        inApp = true
+        render()
+        text(CoreCommonR.string.spatial_needs_headphones).assertExists()
+        text(CoreCommonR.string.settings_spatial_audio_unavailable).assertDoesNotExist()
+        rule.runOnIdle { playable = true }
+        text(CoreCommonR.string.spatial_needs_headphones).assertDoesNotExist()
+    }
+
+    @Test
     fun aRemixedStereoPictureIsNamedAsTheReason() {
         enabled = true
         remixed = true
@@ -85,5 +97,6 @@ class SpatialAudioRowTest {
         assertFalse(SpatialAudioUse(enabled = false, playable = true, remixesChannels = false).active)
         assertFalse(SpatialAudioUse(enabled = true, playable = false, remixesChannels = false).active)
         assertFalse(SpatialAudioUse(enabled = true, playable = true, remixesChannels = true).active)
+        assertFalse("mono songs stay as they are", SpatialAudioUse(enabled = true, playable = true, remixesChannels = false, fits = false).active)
     }
 }

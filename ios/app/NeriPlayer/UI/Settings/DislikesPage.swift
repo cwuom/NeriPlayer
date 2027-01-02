@@ -48,11 +48,9 @@ struct DislikesPage: View {
     }
 
     private var shown: [Dislike] {
-        let words = query.trimmingCharacters(in: .whitespaces)
-        let list = app.dislikes.filter { item in
-            (kind == .all || item.isArtist == (kind == .artists)) &&
-                (words.isEmpty || item.displayTitle.localizedStandardContains(words) || item.subtitle.localizedStandardContains(words))
-        }
+        let list = app.dislikes.filter { kind == .all || $0.isArtist == (kind == .artists) }
+        // 搜的时候要找的是最像的那条，不是按排序该在最前面的
+        guard query.trimmed.isEmpty else { return list.ranked(by: query) { [$0.displayTitle, $0.subtitle] } }
         return switch order {
         case .recent: list
         case .oldest: list.reversed()

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Faites glisser pour tourner, rapprochez pour monter le son</string>
+    <string name="spatial_stage_voice">Voix</string>
+    <string name="spatial_stage_others">Instruments</string>
+    <string name="spatial_stage_left">Gauche</string>
+    <string name="spatial_stage_right">Droite</string>
+    <string name="spatial_stage_front">devant</string>
+    <string name="spatial_stage_sides">sur les côtés</string>
+    <string name="spatial_stage_behind">derrière</string>
+    <string name="spatial_kept_for">Seulement pour %1$s</string>
+    <string name="spatial_centre_desc">Moins reste plus proche de l’enregistrement</string>
+    <string name="spatial_behind_desc">Plus éloigne les instruments derrière vous</string>
+    <string name="spatial_drums_behind_desc">Déplace la batterie de devant à derrière</string>
+    <string name="spatial_open_desc">Écarte ce qui se serre au centre</string>
+    <string name="spatial_voice_backing_desc">À droite plus de voix, à gauche plus d’accompagnement</string>
+    <string name="spatial_drums_desc">Volume de la batterie et des cymbales</string>
+    <string name="spatial_bass_desc">Volume de la ligne de basse</string>
+    <string name="spatial_others_desc">Volume de la guitare, du piano, des cordes et du reste</string>
+    <string name="spatial_low_desc">Les sons les plus graves du morceau</string>
+    <string name="spatial_high_desc">Brillance du morceau, trop devient agressif</string>
+    <string name="spatial_balance_desc">Si un côté semble plus fort</string>
+    <string name="spatial_tone_desc">Annule le changement de timbre du casque, baissez si le son est sourd</string>
+    <string name="spatial_room_desc">Comme dans une pièce, trop paraît lointain</string>
+</resources>

@@ -3,11 +3,12 @@ import Foundation
 /// 条件可能变了的时候叫一声，等着的再去看一眼。没有人叫时什么都不做，不用隔一会儿醒来看一次
 final class Wakeup {
     private let strain: () -> Bool
+    private let heat: () -> Bool
     private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observers: [any NSObjectProtocol] = []
 
-    init(strain: @escaping () -> Bool = { ProcessInfo.processInfo.isStrained }) {
-        self.strain = strain
+    init(strain: @escaping () -> Bool = { ProcessInfo.processInfo.isStrained }, heat: @escaping () -> Bool = { ProcessInfo.processInfo.isHot }) {
+        (self.strain, self.heat) = (strain, heat)
         observers = [.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification].map {
             NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.ring() }
@@ -19,6 +20,8 @@ final class Wakeup {
 
     /// 低电量模式，或者机身发热：不是用户当场要的重活先等着
     var isStrained: Bool { strain() }
+    /// 机身发热。正在放的歌要用的，省电时也做，这时才停
+    var isHot: Bool { heat() }
 
     func ring() {
         let found = waiting.values
@@ -54,5 +57,6 @@ final class Wakeup {
 }
 
 nonisolated extension ProcessInfo {
-    var isStrained: Bool { isLowPowerModeEnabled || thermalState.rawValue >= ThermalState.serious.rawValue }
+    var isStrained: Bool { isLowPowerModeEnabled || isHot }
+    var isHot: Bool { thermalState.rawValue >= ThermalState.serious.rawValue }
 }

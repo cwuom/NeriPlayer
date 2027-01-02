@@ -200,7 +200,7 @@ final class AppModel {
         aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache, wakeup: wakeup) { [bridge] in bridge.sound(of: $0) }
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
-        spatial = SpatialModel(settings: settings, bridge: bridge)
+        spatial = SpatialModel(settings: settings, bridge: bridge, player: player, cache: cache, wakeup: wakeup)
         together = TogetherModel(core: core.together)
         lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache, local: local), player: player)
         recognition = RecognitionModel(core: core.recognition, bridge: bridge)
@@ -208,6 +208,8 @@ final class AppModel {
         servers = ServersModel(core: core)
         mods.app = self
         servers.app = self
+        spatial.isFree = { [weak self] in self?.wifi != nil }
+        spatial.fetching = { [weak self] in self?.preparer.sound(of: $0) }
         ModMediaProtocol.start(core.mods)
         wallpaper.load(blur: settings.look.wallpaperBlur)
         mods.onScene = { [sound] scene in sound.modsListen = scene.followsMusic }
@@ -296,6 +298,12 @@ final class AppModel {
             await downloads.refresh()
             _ = try? await local.scan()
         }
+    }
+
+    /// 要放校准的声音：正在放的歌先停下，拿到声音的使用权。通话中拿不到
+    func quiet() async -> Bool {
+        player.set(isPlaying: false)
+        return await bridge.claimSession()
     }
 
     /// 小组件、控制中心、快捷指令和桌面图标下的命令。应用可能是刚被系统在后台拉起来的。

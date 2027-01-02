@@ -92,6 +92,21 @@ object SearchTextMatcher {
             .map { it.item }
     }
 
+    /**
+     * 平台搜出来的一页用：对得上的排到前面，对不上的仍按平台给的先后跟在后面，一首都不丢
+     */
+    fun <T> rankMatchesFirst(
+        query: String,
+        items: List<T>,
+        tokens: (T) -> Iterable<Any?>
+    ): List<T> {
+        if (query.isBlank() || items.size <= 1) return items
+        val matched = filterAndRank(query, items.indices.toList()) { tokens(items[it]) }
+        val isMatched = BooleanArray(items.size)
+        matched.forEach { isMatched[it] = true }
+        return (matched + items.indices.filterNot { isMatched[it] }).map { items[it] }
+    }
+
     private fun scoreCandidates(
         queryTokens: List<String>,
         candidates: List<SearchCandidate>

@@ -13,12 +13,14 @@ import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.LocalFile
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.library.unpack
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.SearchKind
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.HttpRequest
 import moe.ouom.neriplayer.kmp.net.HttpResponse
@@ -183,5 +185,25 @@ class CatalogTest {
         context.database.transaction { execute("DROP TRIGGER full") }
         store.setSaved(list, true)
         assertEquals(listOf("netease:7"), store.songs(list).map { it.key })
+    }
+
+    /** 和安卓一样：对得上的排到前面，平台多给的仍然留着 */
+    @Test
+    fun theSongAskedForComesBeforeWhatIsPopular() = runTest {
+        fun item(id: Int, name: String, artist: String) = """{"id":$id,"name":"$name","ar":[{"id":$id,"name":"$artist"}],"al":{"id":1,"name":"专辑"},"dt":200000}"""
+        answer = """{"code":200,"result":{"songCount":3,"songs":[${item(1, "热门", "别人")},${item(2, "晴天 (Live)", "某人")},${item(3, "晴天", "周杰伦")}]}}"""
+        assertEquals(listOf("3", "2", "1"), catalog.find(Platform.NETEASE, "晴天", SearchKind.SONGS, 0, null, null).songs.map { it.id })
+    }
+
+    @Test
+    fun songsOnThisDeviceAreFoundLooselyAndRanked() = runTest {
+        fun file(id: String, title: String, artist: String) =
+            LocalFile(Song(Platform.LOCAL, id, title, artist, durationMs = 1_000, relativePath = "$id.mp3"), "$id.mp3", sizeBytes = 1, modifiedAt = 1)
+        val files = listOf(file("a", "Intro", "Lofi Girl"), file("b", "Lofi Dream", "Somebody"), file("c", "Quiet", "Nobody"))
+        LibraryStore(context).syncLocalFiles(files, files.map { it.relativePath }.toSet())
+        suspend fun found(query: String) = catalog.find(Platform.LOCAL, query, SearchKind.SONGS, 0, null, null).songs.map { it.id }
+        assertEquals(listOf("b", "a"), found("lofi"))
+        assertEquals(listOf("b"), found("lofi drem"))
+        assertEquals(emptyList(), found("nothing"))
     }
 }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_head">頭の大きさ</string>
+    <string name="spatial_head_desc">左右の音をどれだけ外側に置くか。耳のすぐ横が最も自然です</string>
+    <string name="head_fit">方向の調整</string>
+    <string name="head_fit_desc">頭に合わせて左右の音の位置を調整します</string>
+    <string name="head_fit_start">装着したので開始</string>
+    <string name="head_fit_ready">両耳に装着してください。約 1 分で終わります</string>
+    <string name="head_fit_drag">音を耳元まで動かす</string>
+    <string name="head_fit_drag_text">ゆっくり右へ動かし、耳のすぐ横に来たら止めます</string>
+    <string name="head_fit_round">%1$d 回目（全 %2$d 回）</string>
+    <string name="head_fit_side">音はどちらから？</string>
+    <string name="head_fit_left">左</string>
+    <string name="head_fit_right">右</string>
+    <string name="head_fit_done">調整しました</string>
+    <string name="head_fit_out">左右の音を %1$d%% 外側にしました</string>
+    <string name="head_fit_in">左右の音を %1$d%% 内側にしました</string>
+    <string name="head_fit_same">今のままで合っています</string>
+    <string name="head_fit_unsteady">毎回の差が大きすぎます</string>
+    <string name="head_fit_unsteady_text">変更していません。もう一度試せます</string>
+    <string name="head_fit_reversed">左右が逆のようです</string>
+    <string name="head_fit_reversed_text">左右を逆に着けていないか確認してください</string>
+    <string name="head_fit_stopped">音が止まりました</string>
+    <string name="head_fit_stopped_text">接続したまま、もう一度試してください</string>
+</resources>

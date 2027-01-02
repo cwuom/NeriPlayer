@@ -16,7 +16,8 @@ private val OPTION_SETTINGS = setOf(
     "youtube_content_language", "youtube_content_country", "youtube_playlist_suggestion_source", "youtube_playback_source",
     "default_lyric_source", "bili_cc_subtitle_language", "bluetooth_metadata_mode",
     "floating_lyrics_render_style", "floating_lyrics_alignment", "floating_lyrics_long_line_mode",
-    "advanced_blur_quality", "default_start_destination", "favorite_target", "playback_equalizer_preset",
+    "advanced_blur_quality", "default_start_destination", "favorite_target", "favorite_heart_color", "favorite_heart_source",
+    "playback_equalizer_preset",
     "usb_exclusive_sample_rate_mode", "usb_exclusive_bit_depth_mode", "usb_exclusive_buffer_profile",
     "usb_exclusive_unsupported_format_policy",
     "ui_style", "theme_palette_style", "theme_color_spec"

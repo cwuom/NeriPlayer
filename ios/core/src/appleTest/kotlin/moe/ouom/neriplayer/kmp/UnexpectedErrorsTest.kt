@@ -16,13 +16,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.kmp.app.surviveUnexpectedErrors
 
 class UnexpectedErrorsTest {
+    /** 测试库也记下了这里故意报的错，不取走的话，会算到下一个用 `runTest` 的测试头上 */
     @AfterTest
     fun putBack() {
         setUnhandledExceptionHook(null)
+        try {
+            runTest {}
+        } catch (_: IllegalStateException) {
+            // 就是上面故意报的那个
+        }
     }
 
     @Test

@@ -236,7 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">Aktifkan dinamika</string>
     <string name="audio_effects_section_switch_speed">Aktifkan kecepatan dan pitch</string>
     <string name="audio_effects_section_switch_desc">Matikan untuk melewati bagian ini. Penyesuaian Anda tetap disimpan.</string>
-    <string name="audio_effects_space_replaced">Audio spasial aktif. Untuk lagu yang disebarkan, fitur ini mengatur sendiri lebar, surround, reverb, dan posisi bass, jadi pengaturan ini dijeda. Lagu lain tetap memakai penyesuaian Anda.</string>
+    <string name="audio_effects_space_replaced">Dijeda selama audio spasial diputar</string>
     <string name="audio_effects_section_switch_dynamics_desc">Matikan untuk melewati kompresi dan gain. Pelindung clipping tetap aktif.</string>
     <string name="audio_effects_section_switch_speed_desc">Matikan untuk kecepatan normal. Kecepatan dan pitch Anda tetap disimpan.</string>
     <string name="audio_effects_status_limiter_idle">Pelindung clipping siaga</string>

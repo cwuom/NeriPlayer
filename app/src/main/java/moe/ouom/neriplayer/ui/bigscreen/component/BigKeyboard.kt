@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.bigscreen.component
 
+import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -46,6 +48,7 @@ private const val KeyboardSettleMillis = 900L
 @Stable
 internal class BigKeyboardState {
     private var fields by mutableIntStateOf(0)
+    private var finishField: (() -> Unit)? = null
 
     /** 整个界面能画到的最下面，按窗口坐标算 */
     var screenBottom by mutableIntStateOf(Int.MAX_VALUE)
@@ -53,11 +56,31 @@ internal class BigKeyboardState {
     /** 从点开输入框那一刻算起，比键盘真的弹出来要早 */
     val editing: Boolean get() = fields > 0
 
+    /** [finish] 结束这一项的输入，[finishInput] 会用到 */
     @Composable
-    fun TrackField() = DisposableEffect(this) {
+    fun TrackField(finish: () -> Unit) = DisposableEffect(this, finish) {
         fields++
-        onDispose { fields-- }
+        finishField = finish
+        onDispose {
+            fields--
+            if (finishField === finish) finishField = null
+        }
     }
+
+    /** 播放页或面板盖上来时先结束输入，键盘不会跟到上面那一层 */
+    fun finishInput() {
+        finishField?.invoke()
+    }
+}
+
+/**
+ * 直接告诉系统收起键盘，已经看不见键盘时也要说一声
+ *
+ * Compose 结束输入时只告诉窗口，再由输入法转告系统，窗口以为早就收好时连这一步也没有。
+ * 安卓 11 上系统还记着要显示，Compose 接着重新连接输入法，键盘就又弹出来，而这时焦点已经不在输入框上
+ */
+internal fun View.dismissKeyboard() {
+    context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
 }
 
 internal val LocalBigKeyboard = staticCompositionLocalOf { BigKeyboardState() }

@@ -25,7 +25,7 @@ data class LibraryGroup(
     val year: Int = 0,
     /** 认出是哪一张专辑，同名专辑也分得开；歌手分组为空 */
     val key: String = "",
-    /** 搜索时连里面的歌名一起找 */
+    /** 搜索时连里面的歌名和译名一起找，一行一个 */
     val songTitles: String = ""
 )
 
@@ -121,7 +121,7 @@ internal class LibraryShelves(private val entries: List<ShelvedSong>) {
 
     private fun original(item: SongItem): Song = byKey.getValue(item.mediaUri!!).song
     private fun songsOf(album: LocalAlbumSummary): List<Song> = album.songs.map(::original)
-    private fun titles(songs: List<Song>) = songs.joinToString("\n") { it.title }
+    private fun titles(songs: List<Song>) = songs.flatMap { listOfNotNull(it.title, it.subtitle) }.joinToString("\n")
 
     private fun tagsOf(item: SongItem): LocalTrackTags = byKey.getValue(item.mediaUri!!).let { entry ->
         val position = entry.song.albumPosition

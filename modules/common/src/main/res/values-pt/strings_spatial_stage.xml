@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Arraste para girar, aproxime para aumentar o volume</string>
+    <string name="spatial_stage_voice">Voz</string>
+    <string name="spatial_stage_others">Instrumentos</string>
+    <string name="spatial_stage_left">Esquerda</string>
+    <string name="spatial_stage_right">Direita</string>
+    <string name="spatial_stage_front">à frente</string>
+    <string name="spatial_stage_sides">dos lados</string>
+    <string name="spatial_stage_behind">atrás</string>
+    <string name="spatial_kept_for">Só para %1$s</string>
+    <string name="spatial_centre_desc">Menos fica mais perto da gravação</string>
+    <string name="spatial_behind_desc">Mais leva os instrumentos para trás de você</string>
+    <string name="spatial_drums_behind_desc">Leva a bateria da frente para trás</string>
+    <string name="spatial_open_desc">Afasta o que se amontoa no centro</string>
+    <string name="spatial_voice_backing_desc">Direita mais voz, esquerda mais acompanhamento</string>
+    <string name="spatial_drums_desc">Volume da bateria e dos pratos</string>
+    <string name="spatial_bass_desc">Volume da linha de baixo</string>
+    <string name="spatial_others_desc">Volume de guitarra, piano, cordas e o resto</string>
+    <string name="spatial_low_desc">Os sons mais graves da música</string>
+    <string name="spatial_high_desc">Brilho da música, demais fica áspero</string>
+    <string name="spatial_balance_desc">Quando um lado soa mais alto</string>
+    <string name="spatial_tone_desc">Compensa a mudança de timbre dos fones, reduza se soar abafado</string>
+    <string name="spatial_room_desc">Como em uma sala, demais soa distante</string>
+</resources>

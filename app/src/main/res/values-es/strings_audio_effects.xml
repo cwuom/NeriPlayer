@@ -236,7 +236,7 @@
     <string name="audio_effects_section_switch_dynamics">Activar dinámica</string>
     <string name="audio_effects_section_switch_speed">Activar velocidad y tono</string>
     <string name="audio_effects_section_switch_desc">Desactívalo para omitir esta sección. Tus ajustes se conservan.</string>
-    <string name="audio_effects_space_replaced">El audio espacial está activado. En las canciones que reparte, decide la amplitud, el envolvente, la reverberación y la posición de los graves, así que estos ajustes están en pausa. Las demás canciones siguen usando los tuyos.</string>
+    <string name="audio_effects_space_replaced">En pausa mientras suena el audio espacial</string>
     <string name="audio_effects_section_switch_dynamics_desc">Desactívalo para omitir compresión y ganancia. La protección sigue activa.</string>
     <string name="audio_effects_section_switch_speed_desc">Desactívalo para velocidad normal. Se conservan velocidad y tono.</string>
     <string name="audio_effects_status_limiter_idle">Protección antirrecorte en espera</string>
