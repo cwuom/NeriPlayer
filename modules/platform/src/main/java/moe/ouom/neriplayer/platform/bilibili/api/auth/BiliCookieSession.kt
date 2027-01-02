@@ -7,7 +7,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_FINGERPRINT_URL
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_FINGERPRINT_USER_AGENT
-import moe.ouom.neriplayer.platform.bilibili.api.http.executeBiliOrThrow
+import moe.ouom.neriplayer.platform.bilibili.api.http.readBiliText
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -51,9 +51,7 @@ internal class BiliCookieSession(
             .header("User-Agent", BILI_FINGERPRINT_USER_AGENT)
             .get()
             .build()
-        val data = http.newCall(request).executeBiliOrThrow().use { response ->
-            JSONObject(response.body.string()).optJSONObject("data") ?: JSONObject()
-        }
+        val data = JSONObject(http.newCall(request).readBiliText()).optJSONObject("data") ?: JSONObject()
         listOf(
             "buvid3" to data.optString("b_3", data.optString("buvid3", "")),
             "buvid4" to data.optString("b_4", data.optString("buvid4", "")),

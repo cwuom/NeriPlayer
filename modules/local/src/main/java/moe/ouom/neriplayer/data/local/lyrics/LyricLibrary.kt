@@ -23,12 +23,17 @@ data class LyricPlace(val name: String, val source: String? = null, val id: Long
 /** 曲库里的一首歌，和它所在的歌单 */
 data class LyricLibrarySong(val song: SongItem, val place: LyricPlace? = null)
 
-/** 按歌词搜到的一首歌。[excerpt] 是对上的那句，这首歌的歌词没核对过时为空；[sameSong] 为 false 时只有歌名一样 */
+/**
+ * 按歌词或译名搜到的一首歌。[excerpt] 是对上的那句，这首歌的歌词没核对过时为空；[sameSong] 为 false 时只有歌名一样
+ *
+ * [otherName] 是搜到它的那个译名或别名，按歌词搜到的没有
+ */
 data class LyricHit(
     val song: SongItem,
     val places: List<LyricPlace>,
     val excerpt: LyricExcerpt?,
-    val sameSong: Boolean = true
+    val sameSong: Boolean = true,
+    val otherName: String? = null
 ) {
     /** 写在结果里的歌单名，同一首歌在几个歌单里时用先给出的那个，能打开的优先 */
     val playlist: String? get() = (places.firstOrNull { it.source != null } ?: places.firstOrNull())?.name
@@ -73,6 +78,8 @@ internal class LyricLibraryEntry(val song: SongItem) {
     }
 
     fun toHit(excerpt: LyricExcerpt?, sameSong: Boolean = true) = LyricHit(song, places, excerpt, sameSong)
+
+    fun toHit(otherName: String, sameSinger: Boolean) = LyricHit(song, places, excerpt = null, sameSinger, otherName)
 }
 
 /**

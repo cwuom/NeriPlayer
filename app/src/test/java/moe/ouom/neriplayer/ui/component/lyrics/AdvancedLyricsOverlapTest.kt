@@ -9,7 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -85,8 +87,18 @@ class AdvancedLyricsOverlapTest {
         val known = rows.filterKeys { it in rowsBefore }
         rowsBefore = rows.keys
         return known.toSortedMap()
-            .mapValues { (_, node) -> node.positionInRoot.y.let { it to it + node.size.height } }
+            .mapValues { (_, node) -> node.drawnTop().let { it to it + node.size.height } }
             .filterValues { (top, bottom) -> bottom > 0f && top < 640f }
+    }
+
+    /**
+     * 这一行画在哪里。不能用 positionInRoot：它会用 Compose 记下的位置，一行只在自己的弹簧上挪动时，记下的可能还是挪动之前的。
+     * 从外到里一层层加起来的，才和画面一致
+     */
+    private fun SemanticsNode.drawnTop(): Float {
+        val row = layoutInfo.coordinates
+        val page = generateSequence(row) { it.parentLayoutCoordinates }.last()
+        return page.localPositionOf(row, Offset.Zero).y
     }
 
     /** 相邻两行最多压住多少。字的上下各有 8dp 空白，两份空白都用完以后就是字压到字 */

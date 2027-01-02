@@ -136,7 +136,8 @@ class LyricSongSearch internal constructor(
         cached = { key -> flow { emitAll(engine.cached.search(ready().library, key)) } },
         online = if (question.isOnline) { words, key -> engine.online.search(ready().library, words, key) } else null,
         asksItself = question.asksItself,
-        everyVersion = shelf is LyricShelf.Listed
+        everyVersion = shelf is LyricShelf.Listed,
+        shortestOnline = SHORTEST_ONLINE
     )
 
     /** 接着输入时用同一次整理，歌单、下载或播放记录变过才重来 */
@@ -175,5 +176,10 @@ class LyricSongSearch internal constructor(
         )
     }
 
-    private companion object { const val TAG = "LyricSongSearch" }
+    private companion object {
+        const val TAG = "LyricSongSearch"
+
+        /** 四个汉字或八个字母。这里只按歌词找，不像安卓那样还按译名找 */
+        const val SHORTEST_ONLINE = 8
+    }
 }

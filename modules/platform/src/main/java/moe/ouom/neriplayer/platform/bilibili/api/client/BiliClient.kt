@@ -80,6 +80,7 @@ import moe.ouom.neriplayer.platform.bilibili.api.favorite.BiliFavoriteApi
 import moe.ouom.neriplayer.platform.bilibili.api.history.BiliHistoryApi
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_REFERER
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_USER_AGENT
+import moe.ouom.neriplayer.platform.bilibili.api.http.readBiliText
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliSeriesArchivePage
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderContentPage
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderProfile
@@ -1275,9 +1276,7 @@ class BiliClient(
             .get()
             .build()
 
-        return http.newCall(req).executeOrThrow().use { resp ->
-            logBiliRejection(url.encodedPath, resp.body.string())
-        }
+        return logBiliRejection(url.encodedPath, http.newCall(req).readBiliText())
     }
 
     private suspend fun getJsonWbi(baseUrl: String, params: Map<String, String>): JSONObject {
@@ -1392,7 +1391,7 @@ class BiliClient(
             .get()
             .build()
 
-        val text = http.newCall(req).executeOrThrow().use { it.body.string() }
+        val text = http.newCall(req).readBiliText()
         val jo = JSONObject(text)
         val data = jo.optJSONObject("data") ?: JSONObject()
         val wbiImg = data.optJSONObject("wbi_img") ?: JSONObject()
@@ -1421,7 +1420,7 @@ class BiliClient(
             .post(ByteArray(0).toRequestBody(null))
             .build()
 
-        val text = http.newCall(req).executeOrThrow().use { it.body.string() }
+        val text = http.newCall(req).readBiliText()
         val jo = JSONObject(text)
         val data = jo.optJSONObject("data") ?: JSONObject()
         val nav = data.optJSONObject("nav") ?: JSONObject()

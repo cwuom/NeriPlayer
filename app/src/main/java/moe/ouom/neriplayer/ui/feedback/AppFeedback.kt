@@ -45,6 +45,7 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -53,8 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -62,7 +63,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import java.util.WeakHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 private const val StyledToastBackgroundColor = 0xFF323232.toInt()
 private const val StyledToastTextColor = Color.WHITE
@@ -122,11 +122,7 @@ internal fun canUseStyledToastView(
 object AppFeedback {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val startedActivityCount = MutableStateFlow(0)
-    private val snackbarHostCount = AtomicInteger(0)
-    private val events = Channel<AppFeedbackMessage>(
-        capacity = 32,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
+    internal val hosts = FeedbackHosts()
     private val toastDedupLock = Any()
 
     @Volatile
@@ -240,22 +236,6 @@ object AppFeedback {
         )
     }
 
-    internal fun registerSnackbarHost() {
-        snackbarHostCount.incrementAndGet()
-    }
-
-    internal fun unregisterSnackbarHost() {
-        snackbarHostCount.updateAndGet { count -> (count - 1).coerceAtLeast(0) }
-    }
-
-    internal suspend fun collectMessages(
-        onMessage: suspend (AppFeedbackMessage) -> Unit
-    ) {
-        for (message in events) {
-            onMessage(message)
-        }
-    }
-
     private fun showInternal(
         context: Context?,
         message: String,
@@ -276,7 +256,7 @@ object AppFeedback {
         when (
             resolveFeedbackDelivery(
                 isForeground = isForeground,
-                hasSnackbarHost = snackbarHostCount.get() > 0,
+                hasSnackbarHost = hosts.hasFront(),
                 preferSnackbar = preferSnackbar,
                 forceToast = forceToast
             )
@@ -289,7 +269,7 @@ object AppFeedback {
                     withDismissAction = withDismissAction,
                     onActionPerformed = onActionPerformed
                 )
-                if (!events.trySend(event).isSuccess) {
+                if (!hosts.offer(event)) {
                     showToastOnMain(toastContext, text, duration, isForeground)
                 }
             }
@@ -477,12 +457,20 @@ internal fun resolveNeriSnackbarMessageMaxLines(
 
 @Composable
 fun AppFeedbackHostEffect(snackbarHostState: SnackbarHostState) {
-    DisposableEffect(snackbarHostState) {
-        AppFeedback.registerSnackbarHost()
-        onDispose { AppFeedback.unregisterSnackbarHost() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val host = remember(lifecycle) { FeedbackHost(lifecycle) }
+    DisposableEffect(host) {
+        val observer = LifecycleEventObserver { _, _ -> AppFeedback.hosts.refresh() }
+        AppFeedback.hosts.add(host)
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            AppFeedback.hosts.remove(host)
+        }
     }
-    LaunchedEffect(snackbarHostState) {
-        AppFeedback.collectMessages { message ->
+    LaunchedEffect(host, snackbarHostState) {
+        while (true) {
+            val message = AppFeedback.hosts.next(host)
             val result = snackbarHostState.showNeriSnackbar(
                 message = message.text,
                 actionLabel = message.actionLabel,
