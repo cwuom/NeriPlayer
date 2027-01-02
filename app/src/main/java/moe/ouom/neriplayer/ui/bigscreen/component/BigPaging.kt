@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,6 +41,9 @@ internal class BigMore(
     val available: Boolean, val loading: Boolean, val load: () -> Unit, val error: UiText? = null, val page: Int? = null
 )
 
+/** 新内容不一定接在末尾的列表，给出每一项的 key 和滚过去的办法，重试以后才找得到新来的在哪 */
+internal class BigArrivals(val keys: () -> List<Any>, val scrollTo: suspend (Int) -> Unit)
+
 /**
  * 滚到底自动取下一页，没取到就停下来等人按重试
  *
@@ -52,6 +56,9 @@ internal class BigPaging {
     private var grownPage = 0
     private var landingIndex by mutableIntStateOf(-1)
     private val landing = FocusRequester()
+    private var known: Set<Any> = emptySet()
+
+    var arrivals: BigArrivals? = null
 
     var retries by mutableIntStateOf(0)
         private set
@@ -78,6 +85,7 @@ internal class BigPaging {
     /** 重试按钮在取到新内容后会消失，焦点要接到新来的第一项上 */
     fun retry(count: Int, more: BigMore) {
         landingIndex = count
+        known = arrivals?.keys?.invoke().orEmpty().toSet()
         grownPage = more.page ?: 0
         ask(count, more.load)
     }
@@ -99,10 +107,21 @@ internal class BigPaging {
         return page - grownPage
     }
 
-    suspend fun land(count: Int) {
+    suspend fun land(count: Int, nearEnd: () -> Boolean) {
         if (landingIndex !in 0..<count) return
-        landing.requestWhenLaidOut()
+        // 插到前面的在屏幕外，要先滚过去；等的时候已经翻到别处了，就不把人拉走
+        if (reachArrival(nearEnd)) landing.requestWhenLaidOut()
         landingIndex = -1
+    }
+
+    private suspend fun reachArrival(nearEnd: () -> Boolean): Boolean {
+        val shown = arrivals ?: return true
+        val first = shown.keys().indexOfFirst { it !in known }
+        if (first !in 0..<known.size || first == landingIndex) return true
+        if (!nearEnd()) return false
+        shown.scrollTo(first)
+        landingIndex = first
+        return true
     }
 
     fun Modifier.landing(index: Int): Modifier = if (index == landingIndex) focusRequester(landing) else this
@@ -110,13 +129,14 @@ internal class BigPaging {
 
 /** [key] 换了就是另一份内容，重新算 */
 @Composable
-internal fun rememberBigPaging(key: Any?, count: Int, more: BigMore, nearEnd: () -> Boolean): BigPaging {
+internal fun rememberBigPaging(key: Any?, count: Int, more: BigMore, arrivals: BigArrivals? = null, nearEnd: () -> Boolean): BigPaging {
     val paging = remember(key) { BigPaging() }
+    SideEffect { paging.arrivals = arrivals }
     val load by rememberUpdatedState(more.load)
     val failed = more.error != null
     LaunchedEffect(paging, more.available, more.loading, count, failed, more.page, paging.retries) {
         if (!more.loading) paging.settle(count, more)
-        paging.land(count)
+        paging.land(count, nearEnd)
         if (!more.available || more.loading || paging.waiting) return@LaunchedEffect
         snapshotFlow(nearEnd).first { it }
         paging.ask(count, load)

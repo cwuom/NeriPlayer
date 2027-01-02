@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.PlacedButton
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
+import moe.ouom.neriplayer.ui.bigscreen.component.BigArrivals
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigCoverCard
 import moe.ouom.neriplayer.ui.bigscreen.component.BigLoading
@@ -171,7 +172,8 @@ internal fun BigLibraryGrid(tabKey: String, content: BigLibraryContent, start: D
     if (content.items.isEmpty()) return BigLibraryEmpty(content)
     val state = rememberLazyGridState()
     val count = content.items.size
-    val paging = rememberBigPaging(tabKey, count, content.more, state::nearEnd)
+    val arrivals = BigArrivals({ content.items.map { it.collection.key } }, { state.scrollToItem(it) })
+    val paging = rememberBigPaging(tabKey, count, content.more, arrivals, state::nearEnd)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(BigMetrics.cardWidth - 16.dp),
         state = state,
