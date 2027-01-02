@@ -1,6 +1,7 @@
 #include "NeriSpatial.h"
 
 #include "spatial/neri_spatial_analyzer.h"
+#include "spatial/neri_spatial_head.h"
 #include "spatial/neri_spatial_renderer.h"
 
 #include <algorithm>
@@ -48,10 +49,22 @@ Taste taste(const NeriSpatialTaste &given) {
     taste.tone = given.tone;
     taste.balance = given.balance;
     taste.room = given.room;
+    taste.head = given.head;
     return taste;
 }
 
 } // namespace
+
+bool neri_spatial_beside_ear(double size, float *stereo, int frames, int sampleRate) {
+    try {
+        const auto sound = neri::spatial::besideEar(size, frames, sampleRate);
+        if (sound.size() != static_cast<size_t>(frames) * 2) return false;
+        std::copy(sound.begin(), sound.end(), stereo);
+        return true;
+    } catch (const std::bad_alloc &) {
+        return false;
+    }
+}
 
 bool neri_spatial_map_read(const uint8_t *map, int bytes, NeriSpatialFacts *facts) {
     const auto decoded = decode(map, bytes);

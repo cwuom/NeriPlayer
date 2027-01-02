@@ -26,7 +26,12 @@ typedef struct {
     float balance;
     /// 房间感，由应用渲染时才有
     float room;
+    /// 头是普通大小的几倍，由应用渲染时才有
+    float head;
 } NeriSpatialTaste;
+
+/// 让人自己调头的大小时放的声音：左耳边一下一下的沙沙声，左右交错，首尾相接。`frames` 是 2 的幂，`size` 是 0 时两只耳朵同时听到
+bool neri_spatial_beside_ear(double size, float *stereo, int frames, int sampleRate);
 
 /// 一份摆法里要提前知道的
 typedef struct {

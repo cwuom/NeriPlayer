@@ -94,6 +94,12 @@ final class SpatialModel {
         }
     }
 
+    /// 量好了头有多大
+    func set(head: Float) {
+        settings.preparing.set(head: head)
+        apply()
+    }
+
     /// 耳机在系统里的空间音频开着
     var isSystemOn: Bool { if case .bluetooth(_, true) = route { true } else { false } }
 

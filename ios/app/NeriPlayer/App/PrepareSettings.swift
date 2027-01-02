@@ -32,6 +32,12 @@ nonisolated struct PrepareSettings: Codable, Equatable, Sendable {
         if let headphones { ownTastes[headphones] = taste } else { self.taste = taste }
     }
 
+    /// 头只有一个，每副耳机的那套都一起改
+    mutating func set(head: Float) {
+        taste.head = head
+        for key in ownTastes.keys { ownTastes[key]?.head = head }
+    }
+
     /// 戴着耳机时空间音频由谁渲染，两边不能一起来。系统的没开时，六声道会被它折回两个，不如放原来的
     func renderer(hasHeadphones: Bool, isSystemOn: Bool) -> SpatialRenderer {
         guard spreadsSound, hasHeadphones else { return .none }

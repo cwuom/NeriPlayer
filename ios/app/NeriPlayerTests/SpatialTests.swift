@@ -284,6 +284,16 @@ struct SpatialTests {
         #expect((-40 ..< -5).contains(difference(dry, usual)) && (-40 ..< -5).contains(difference(wet, usual)))
     }
 
+    /// 头大一点小一点，两侧的声音就差一点，还是一样响
+    @Test func theHeadCanBeBiggerOrSmaller() throws {
+        let usual = try play(spreads: true)
+        for head in [Float(0.85), 1.15] {
+            let other = try play(spreads: true, taste: SpatialTaste(head: head)), apart = difference(other, usual)
+            #expect((-45 ..< -8).contains(apart), "\(head) 倍时差 \(apart) dB")
+            #expect(abs(level(other.joined().map(\.self)) - level(usual.joined().map(\.self))) < 0.5)
+        }
+    }
+
     /// 放到一半才算好的：已经备好的照放，然后半秒里换过去，和从头就有的一样。中间不断，也不跳
     @Test func aMapThatComesLateIsBlendedIn() throws {
         let placed = try play(spreads: true), plain = try play(spreads: true, map: nil), late = try play(spreads: true, map: nil, lateMap: Self.map)

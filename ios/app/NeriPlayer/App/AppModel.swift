@@ -300,6 +300,12 @@ final class AppModel {
         }
     }
 
+    /// 要放校准的声音：正在放的歌先停下，拿到声音的使用权。通话中拿不到
+    func quiet() async -> Bool {
+        player.set(isPlaying: false)
+        return await bridge.claimSession()
+    }
+
     /// 小组件、控制中心、快捷指令和桌面图标下的命令。应用可能是刚被系统在后台拉起来的。
     /// `shown` 是按下时上面显示的歌，正好换了歌的话不能收藏错
     func run(_ command: PlaybackCommand, song shown: String? = nil) async {

@@ -17,7 +17,7 @@ struct PlacementStageTests {
     }
 
     private func isSame(_ a: SpatialTaste, _ b: SpatialTaste) -> Bool {
-        let values: (SpatialTaste) -> [Float] = { [$0.voice, $0.bass, $0.drums, $0.others, $0.drumsBehind, $0.behind, $0.centre, $0.open, $0.low, $0.high, $0.tone, $0.balance, $0.room] }
+        let values: (SpatialTaste) -> [Float] = { [$0.voice, $0.bass, $0.drums, $0.others, $0.drumsBehind, $0.behind, $0.centre, $0.open, $0.low, $0.high, $0.tone, $0.balance, $0.room, $0.head] }
         return a.way == b.way && a.calibrates == b.calibrates && zip(values(a), values(b)).allSatisfy { abs($0 - $1) < 1e-4 }
     }
 

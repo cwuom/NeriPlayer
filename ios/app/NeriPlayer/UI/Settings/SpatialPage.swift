@@ -18,6 +18,16 @@ struct SpatialPage: View {
                 }
             }
             if isOn {
+                if app.settings.preparing.rendersInApp {
+                    Section {
+                        NavigationLink { HeadFitPage().pageBackdrop() } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("方位校准")
+                                Text("按你的头，调整两侧声音的位置").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
                 placement($spatial.taste)
                 parts($spatial.taste)
                 tone($spatial.taste)
@@ -28,7 +38,7 @@ struct SpatialPage: View {
                 }
             }
         }
-        .animation(Motion.gentle, value: isOn)
+        .animation(Motion.gentle, value: [isOn, app.settings.preparing.rendersInApp])
         .navigationTitle("空间音频")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: app.preparer.progress.finished) {
@@ -92,7 +102,10 @@ struct SpatialPage: View {
             level("高音", taste.high, note: "整首歌有多亮，太多会刺耳")
             level("左右平衡", taste.balance, note: "左右听着不一样响时用")
             SoundSlider(title: "音色校正", note: "抵消耳机改掉的音色，觉得闷就调小", value: taste.tone, standard: 1)
-            if app.settings.preparing.rendersInApp { SoundSlider(title: "房间感", note: "像在屋子里听，太多会显得远", value: taste.room, range: SpatialTaste.depths, standard: 1) }
+            if app.settings.preparing.rendersInApp {
+                SoundSlider(title: "房间感", note: "像在屋子里听，太多会显得远", value: taste.room, range: SpatialTaste.depths, standard: 1)
+                SoundSlider(title: "头部大小", note: "两侧的声音放到多靠外，正好贴着耳边最自然", value: taste.head, range: SpatialTaste.heads, step: 0.01, standard: 1)
+            }
         } header: { Text("音色") }
     }
 

@@ -260,7 +260,7 @@ struct PrepareTests {
         }
     }
 
-    /// 上一版存下来的整份设置，没有房间感。自己调过的都要留着
+    /// 上一版存下来的整份设置，没有房间感和头部大小。自己调过的都要留着
     @Test func theTasteFromTheLastVersionIsKept() {
         func saved(_ way: String) -> Data {
             Data(#"{"spreadsSound":true,"rendersInApp":true,"taste":{"way":"\#(way)","calibrates":false,"voice":-3,"drums":1.5,"bass":0,"others":0.5,"low":2,"high":-1,"centre":0.8,"behind":1.4,"drumsBehind":0.3,"open":0.6,"tone":0.9,"balance":-0.5},"isAutomatic":true,"chosen":["mood","spatial"]}"#.utf8)
@@ -268,11 +268,11 @@ struct PrepareTests {
         for way in SpatialTaste.Way.allCases {
             let old = SettingsCoder.decode(saved(way.rawValue), fallback: PrepareSettings())
             #expect(old.taste == SpatialTaste(
-                way: way, calibrates: false, voice: -3, drums: 1.5, bass: 0, others: 0.5, low: 2, high: -1, centre: 0.8, behind: 1.4, drumsBehind: 0.3, open: 0.6, tone: 0.9, balance: -0.5, room: 1
+                way: way, calibrates: false, voice: -3, drums: 1.5, bass: 0, others: 0.5, low: 2, high: -1, centre: 0.8, behind: 1.4, drumsBehind: 0.3, open: 0.6, tone: 0.9, balance: -0.5, room: 1, head: 1
             ))
             #expect(old.spreadsSound && old.rendersInApp && old.isAutomatic && old.chosen == [.mood, .spatial])
         }
-        #expect(SpatialTaste().way == .placed && SpatialTaste.Way.allCases == [.placed, .auto, .plain] && SpatialTaste().native.room == 1)
+        #expect(SpatialTaste().way == .placed && SpatialTaste.Way.allCases == [.placed, .auto, .plain] && SpatialTaste().native.room == 1 && SpatialTaste().native.head == 1)
     }
 
     /// 每副耳机各记一套，没单独调过的用大家共用的；以后再多一项，存过的也不会丢
@@ -287,6 +287,15 @@ struct PrepareTests {
         let partial = SettingsCoder.decode(Data(#"{"spreadsSound":true,"ownTastes":{"pods":{"way":"auto","high":-2,"drums":"loud"}}}"#.utf8), fallback: PrepareSettings())
         #expect(partial.spreadsSound && partial.ownTastes == ["pods": SpatialTaste(way: .auto, high: -2)])
         #expect(EarRoute.none.key == nil && EarRoute.headphones.key == "wired" && EarRoute.bluetooth(id: "pods", isSpatial: false).key == "pods")
+    }
+
+    /// 头只有一个：量好了每副耳机都用上，各自的其他调整不动
+    @Test func theHeadIsTheSameForEveryPair() throws {
+        var settings = PrepareSettings(taste: SpatialTaste(voice: 1), ownTastes: ["pods": SpatialTaste(high: -2), "other": SpatialTaste(head: 0.9)])
+        settings.set(head: 1.08)
+        #expect(settings.taste == SpatialTaste(voice: 1, head: 1.08) && settings.ownTastes == ["pods": SpatialTaste(high: -2, head: 1.08), "other": SpatialTaste(head: 1.08)])
+        #expect(settings.taste(for: "pods").native.head == 1.08)
+        #expect(SettingsCoder.decode(try JSONEncoder().encode(settings), fallback: PrepareSettings()) == settings)
     }
 
     /// 没有模型的和没有 Wi-Fi 的一样，先跳过去，以后再来

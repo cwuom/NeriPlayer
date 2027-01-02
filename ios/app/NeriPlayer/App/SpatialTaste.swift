@@ -19,6 +19,8 @@ nonisolated struct SpatialTaste: Codable, Equatable, Sendable {
     /// 再大的话，认错乐器的地方就听得出来
     static let strengths: ClosedRange<Float> = -6...6
     static let depths: ClosedRange<Float> = 0...2
+    /// 头最多比普通大小大或者小一成半
+    static let heads: ClosedRange<Float> = 0.85...1.15
 
     var way = Way.placed
     /// 人声和伴奏自动平衡，低音和高音也先调匀，下面的强弱在它的基础上加减
@@ -44,6 +46,8 @@ nonisolated struct SpatialTaste: Codable, Equatable, Sendable {
     var balance: Float = 0
     /// 房间感，由应用渲染时才有
     var room: Float = 1
+    /// 头是普通大小的几倍，越大两侧的声音越靠外；由应用渲染时才有
+    var head: Float = 1
 
     /// 现在这一套和默认的不一样
     var isChanged: Bool { self != SpatialTaste() }
@@ -57,7 +61,7 @@ nonisolated struct SpatialTaste: Codable, Equatable, Sendable {
         }
         return NeriSpatialTaste(
             way: way, calibrates: calibrates, voice: voice, drums: drums, bass: bass, others: others, low: low, high: high,
-            centre: centre, behind: behind, drumsBehind: drumsBehind, open: open, tone: tone, balance: balance, room: room
+            centre: centre, behind: behind, drumsBehind: drumsBehind, open: open, tone: tone, balance: balance, room: room, head: head
         )
     }
 }
@@ -85,5 +89,6 @@ extension SpatialTaste {
         read(.tone, into: &tone)
         read(.balance, into: &balance)
         read(.room, into: &room)
+        read(.head, into: &head)
     }
 }
