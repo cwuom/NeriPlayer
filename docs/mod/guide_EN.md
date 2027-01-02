@@ -88,7 +88,7 @@ Four rules follow from this:
 
 The runtime is QuickJS. It supports ES2023 syntax and the standard library, but has no `Intl`. There is no DOM and there are no built-in Node.js modules. `eval` and `new Function` are not available, and `import` only reads [files of the same package](./packages_EN.md#3-use-other-files). `console`, `setTimeout`, `setInterval` (250 ms at the shortest) and the matching clear functions can be used directly.
 
-Use `neri.has('feature name')` to check whether the app has a feature. Examples are `'ui.icon'` and `'source.explore'`. All names are listed under `Feature` in [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/assets/mod/neri-mod.d.ts).
+Use `neri.has('feature name')` to check whether the app has a feature. Examples are `'ui.icon'` and `'source.explore'`. All names are listed under `Feature` in [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/assets/mod/neri-mod.d.ts).
 
 ```js
 if (neri.has('ui.icon')) neri.ui.icon('nav.home', 'M3 11L12 3L21 11V21H3Z')
@@ -198,9 +198,9 @@ You can store anything that can be turned into JSON, up to 1 MB in total. A key 
 
 ## 6. Music sources
 
-Permission: `source`, and usually `network` too. For a complete example see [platform-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/platform-source.js). For a real one that works right away see [internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/internet-archive.js).
+Permission: `source`, and usually `network` too. For a complete example see [platform-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/platform-source.js). For a real one that works right away see [internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/internet-archive.js).
 
-This section says how to write each field. For the reasons behind it, and for how to make a platform feel built in, read [Making a platform that feels built in](./native-platform_EN.md). Its example is [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/native-platform.js).
+This section says how to write each field. For the reasons behind it, and for how to make a platform feel built in, read [Making a platform that feels built in](./native-platform_EN.md). Its example is [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/native-platform.js).
 
 ```js
 neri.source({
@@ -465,7 +465,7 @@ login: {
 
 The app encrypts and stores the `session` returned by `submit`. Get it back later with `await neri.account.session()`, which is `null` when the user is not signed in. If sign-in fails, throw an error. The text of the error is shown to the user. `submit` receives every field. One the user left empty is an empty string `''`, so check the required ones yourself.
 
-A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. An address without `http://` or `https://` is treated as `https://`. See [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/webdav.js) for how this is written.
+A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. An address without `http://` or `https://` is treated as `https://`. See [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/webdav.js) for how this is written.
 
 With all three ways to sign in, `name` must not be empty or hold only spaces. Otherwise you get the error `… must return { name } with the name of the account` and the user is not signed in. A name longer than 80 characters is cut. As text, `session` holds up to 65536 characters, at the first sign-in and at every renewal, and a longer one makes the sign-in fail. Each sign-in function may run for 20 seconds.
 
@@ -795,7 +795,7 @@ neri.on('library.favorite', ({ song, favorite }) => {})     // permission: libra
 
 ### Accounts of the built-in platforms
 
-On platforms the user has signed in to in the app, a mod can read the playlists and add songs to them. This is what syncing across platforms is built on. The app sends every request and the mod never gets the credentials. For a complete example see [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/playlist-sync.js).
+On platforms the user has signed in to in the app, a mod can read the playlists and add songs to them. This is what syncing across platforms is built on. The app sends every request and the mod never gets the credentials. For a complete example see [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/playlist-sync.js).
 
 ```js
 // permission: platform.read
@@ -920,7 +920,7 @@ Asking for something a platform does not have throws and names what it can list.
 
 ### Listening history
 
-Permission: `history.read`. Read only, nothing can be changed or deleted. For a complete example see [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/listening-report.js).
+Permission: `history.read`. Read only, nothing can be changed or deleted. For a complete example see [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/listening-report.js).
 
 ```js
 const total = await neri.history.summary({ days: 30 })
@@ -1409,7 +1409,7 @@ You write the same for every phone, and the app does what the phone is capable o
 2. Phones that cannot, but come with tuned clicks and heavy clicks, play them one by one. A low `strength` picks a lighter one.
 3. Everything else is imitated with strength that rises and falls. A curve only changes in sharpness on Android 16 with a motor that supports it.
 
-`await neri.ui.haptics()` tells you which it is and needs no permission: `on` is whether it vibrates now, `strength` whether it can tell strengths apart, `curve` whether it can follow a curve, and `tuned` the feels this phone was tuned for. In the API reference of the app, tap a name to feel it. [haptic-lab.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/haptic-lab.js) puts all of them on one page, and [beat-haptics.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/beat-haptics.js) follows the drums.
+`await neri.ui.haptics()` tells you which it is and needs no permission: `on` is whether it vibrates now, `strength` whether it can tell strengths apart, `curve` whether it can follow a curve, and `tuned` the feels this phone was tuned for. In the API reference of the app, tap a name to feel it. [haptic-lab.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/haptic-lab.js) puts all of them on one page, and [beat-haptics.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/beat-haptics.js) follows the drums.
 
 At most 16 parts and 1 second of vibration at a time, 2 seconds with the pauses, and 3 seconds of vibration within any 10. Beyond that it resolves to `false`. A new one takes over from one that has not finished. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
 
@@ -1424,7 +1424,7 @@ await neri.ui.sound('assets/bell.ogg', { volume: 0.4 })   // 0 to 1, 1 by defaul
 
 It follows the volume of the system sounds and neither pauses nor lowers the music. With the phone on silent nothing plays and the result is `false`.
 
-`ogg` `opus` `mp3` `m4a` `aac` `wav` and `flac` work, up to 10 seconds and 1 MB each. ogg is the smallest, a bell takes a few KB. One sound plays at a time, a new one takes over. At most 10 play within 10 seconds, after that the result is `false`. A complete example is [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/favorite-chime).
+`ogg` `opus` `mp3` `m4a` `aac` `wav` and `flac` work, up to 10 seconds and 1 MB each. ogg is the smallest, a bell takes a few KB. One sound plays at a time, a new one takes over. At most 10 play within 10 seconds, after that the result is `false`. A complete example is [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/favorite-chime).
 
 For more content, switches or a list of songs, make a page of your own: [Pages, title bar buttons and tabs](./pages_EN.md).
 
@@ -1644,7 +1644,7 @@ neri.ui.schedule([
 
 Why not check `Date` yourself? Because the script is normally not running. Once something is in `schedule`, the app picks it by the current date. It is applied on the day and removed afterwards, and the script does not have to start even once.
 
-What applies on the day is placed on top of this mod's usual appearance. Calling it again replaces the whole previous schedule, and an empty array cancels it. The built-in [neri.festival.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/assets/mod/bundled/neri.festival.js) is a complete example.
+What applies on the day is placed on top of this mod's usual appearance. Calling it again replaces the whole previous schedule, and an empty array cancels it. The built-in [neri.festival.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/assets/mod/bundled/neri.festival.js) is a complete example.
 
 ## 15. Encryption, encoding and compression
 
@@ -1676,7 +1676,7 @@ The standard `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and 
 
 Users see the same page, so do only what your `@description` says. It holds no contents, address parameters, form values or sign-in data, and no error text of your script, only the line number. A script can neither read nor change it.
 
-**Write on a computer.** Put [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/assets/mod/neri-mod.d.ts) and this `jsconfig.json` into the folder of your mod. VS Code then offers completion and type checking. [pack.py](./packages_EN.md#7-write-on-a-computer) checks the mod, packs it and sends it to the phone:
+**Write on a computer.** Put [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/assets/mod/neri-mod.d.ts) and this `jsconfig.json` into the folder of your mod. VS Code then offers completion and type checking. [pack.py](./packages_EN.md#7-write-on-a-computer) checks the mod, packs it and sends it to the phone:
 
 ```json
 { "compilerOptions": { "checkJs": true, "strict": false, "lib": ["ES2023"], "module": "esnext", "moduleResolution": "bundler", "types": [] }, "include": ["**/*.js", "neri-mod.d.ts"] }

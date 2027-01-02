@@ -59,7 +59,7 @@ The content keeps 16 from both sides of the screen, like the lists of the app. T
 
 A page can be opened without a button: **Settings → Mods**, your mod, then **Pages** lists all of them. For a page that only serves a card, a tab or another page, write `hidden: true` to leave it out of the list. It can still be opened, and older versions of the app act as if it were not there.
 
-[listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
+[listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
 
 ## 2. Blocks
 

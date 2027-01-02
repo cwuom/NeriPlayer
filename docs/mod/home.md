@@ -117,4 +117,4 @@ const sections = await neri.ui.homeSections()
 | `homeSections` | 要有 `ui.home` |
 | 旧版本的应用 | 先用 `neri.has('ui.home')` 看看有没有 |
 
-两个完整的示例：[my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/my-home.js) 用自己的一页换掉首页，[home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/home-order.js) 按时间调整应用自己的首页。
+两个完整的示例：[my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/my-home.js) 用自己的一页换掉首页，[home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/home-order.js) 按时间调整应用自己的首页。

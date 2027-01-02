@@ -59,7 +59,7 @@ load: async () => ({
 
 不放按钮也能打开：用户在 **设置 → 模组** 里点开你的模组，**页面** 一栏列着全部页面。只给卡片、标签或别的页面用的那一页，写上 `hidden: true` 就不列出来，照样能打开；旧版应用会当作没写。
 
-完整的例子见 [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
+完整的例子见 [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
 
 ## 2. 内容块
 

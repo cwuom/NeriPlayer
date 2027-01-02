@@ -192,7 +192,7 @@ neri.t('login.failed', { reason: '密码不对' })  // 登录失败：密码不�
 
 用户换了界面语言，应用会重新运行你的模组，文字跟着换，你不用做什么。
 
-应用有 15 种界面语言，写上中文和英文就够大家看懂了。愿意帮忙翻译的人只要复制一个 JSON 文件，不用懂代码。完整的例子见 [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/share-words)。
+应用有 15 种界面语言，写上中文和英文就够大家看懂了。愿意帮忙翻译的人只要复制一个 JSON 文件，不用懂代码。完整的例子见 [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/share-words)。
 
 ## 5. 图片、数据和大文件
 
@@ -203,7 +203,7 @@ neri.t('login.failed', { reason: '密码不对' })  // 登录失败：密码不�
 { type: 'covers', items: [{ title: neri.t('moods.calm'), coverUrl: 'assets/calm.webp', open: 'calm' }] }
 ```
 
-这样显示的图片每张不超过 4 MB。照片和插画用 WebP，手机屏幕上宽 1080 像素就够清楚，通常只有一两百 KB。歌曲和歌单的封面仍然要写网址，因为它们会存进用户的歌单，模组卸载以后也要能显示。完整的例子见 [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/mood-diary)。
+这样显示的图片每张不超过 4 MB。照片和插画用 WebP，手机屏幕上宽 1080 像素就够清楚，通常只有一两百 KB。歌曲和歌单的封面仍然要写网址，因为它们会存进用户的歌单，模组卸载以后也要能显示。完整的例子见 [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/mood-diary)。
 
 **数据。** 小的、每次都要用的 `import` 就行。`import` 的内容在模组启动时就读进内存，所以大的、或者不一定用得到的，用 `neri.assets` 到用的时候再读：
 
@@ -225,7 +225,7 @@ neri.assets.has('data/poems.txt')     // true
 | 能读什么 | 代码，256 KB 以内的文字和 JSON | 包里的任何文件，4 MB 以内 |
 | 适合 | 着色器、网页、小份数据 | 大份数据、字节 |
 
-**声音。** 短的提示音写路径就能响，权限是 `ui.sound`，例子见 [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/favorite-chime)：
+**声音。** 短的提示音写路径就能响，权限是 `ui.sound`，例子见 [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/favorite-chime)：
 
 ```js
 await neri.ui.sound('assets/bell.ogg', { volume: 0.6 })
@@ -250,7 +250,7 @@ neri.server.listen({ port: 8790, onRequest: ({ path }) => ({ file: `www${path ==
 5. **把函数搬进 `lib`。** 先搬不依赖别人的，比如把接口数据变成歌曲的那几个；搬过去以后在前面加 `export`，原来的地方加一行 `import`。
 6. **`mod.js` 只留下登记。** 音源、菜单、页面各登记一次，每个函数从 `lib` 里拿。
 
-[internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/internet-archive.js) 和 [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/archive-shelves) 是同一个音源的两种写法，对照着看就知道该怎么拆。
+[internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/internet-archive.js) 和 [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/archive-shelves) 是同一个音源的两种写法，对照着看就知道该怎么拆。
 
 手机上的编辑器也能做这件事：给单个脚本添加第一个文件时，它会问要不要变成包，并且先替你检查第 2 步的问题。
 
@@ -260,7 +260,7 @@ neri.server.listen({ port: 8790, onRequest: ({ path }) => ({ file: `www${path ==
 
 用 VS Code 打开模组的文件夹，再放两个文件进去，就有补全和类型检查。它们只给电脑用，装的时候会略过：
 
-- [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/assets/mod/neri-mod.d.ts)，全部接口的类型和说明；
+- [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/assets/mod/neri-mod.d.ts)，全部接口的类型和说明；
 - [jsconfig.json](./tools/jsconfig.json)，告诉 VS Code 怎么看这些文件。
 
 然后把 [pack.py](./tools/pack.py) 存到旁边。它只需要 Python 3.9 或更高版本，不用再装别的：
@@ -292,7 +292,7 @@ export async function overviewPage() {
 }
 ```
 
-`Neri.` 后面可以写 [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/assets/mod/neri-mod.d.ts) 里的任何类型，例如 `Neri.Song`、`Neri.Login`、`Neri.AudioNode[]`。
+`Neri.` 后面可以写 [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/assets/mod/neri-mod.d.ts) 里的任何类型，例如 `Neri.Song`、`Neri.Login`、`Neri.AudioNode[]`。
 
 手机上写的也能拿到电脑上接着写：在编辑器或模组详情里导出 ZIP，解压就是源码。
 
@@ -377,10 +377,10 @@ jobs:
 
 | 文件夹 | 演示什么 |
 |---|---|
-| [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/archive-shelves) | 能直接用的音源，分成请求、条目、格式几个文件，架子写在数据里 |
-| [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/mood-diary) | 两个页面，包里带着图片，三种语言 |
-| [wave-background](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/wave-background) | 着色器和颜色各放各的文件，用设置项切换 |
-| [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/share-words) | 四种语言，代码里没有一句给用户看的话 |
-| [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/favorite-chime) | 包里带着三个小声音，收藏歌曲时响一声 |
+| [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/archive-shelves) | 能直接用的音源，分成请求、条目、格式几个文件，架子写在数据里 |
+| [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/mood-diary) | 两个页面，包里带着图片，三种语言 |
+| [wave-background](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/wave-background) | 着色器和颜色各放各的文件，用设置项切换 |
+| [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/share-words) | 四种语言，代码里没有一句给用户看的话 |
+| [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/favorite-chime) | 包里带着三个小声音，收藏歌曲时响一声 |
 
 它们都在自动测试里打成包，装上运行。直接下载整个文件夹压缩，或者用 `pack.py` 打包就能装。

@@ -8,7 +8,7 @@ A mod can open a port on the phone. When a browser, a shortcut, a script on a co
 - Let shortcuts and automation tools skip songs or ask what is playing
 - Send the current lyrics and titles to a stream overlay or a desktop widget
 
-A complete example that works as it is: [remote-control.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/remote-control.js).
+A complete example that works as it is: [remote-control.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/remote-control.js).
 
 ## The shortest version
 

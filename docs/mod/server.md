@@ -8,7 +8,7 @@
 - 让快捷指令、自动化工具切歌，或者查询正在放什么
 - 把当前的歌词、歌名推给直播画面或桌面小工具
 
-能直接用的完整例子是 [remote-control.js](https://github.com/cwuom/NeriPlayer-Core/blob/39552f1b8f7953ccf1d8e48c24eb2e28059d40a6/mod/examples/remote-control.js)。
+能直接用的完整例子是 [remote-control.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/remote-control.js)。
 
 ## 最短的写法
 
