@@ -19,7 +19,10 @@ import moe.ouom.neriplayer.ui.animation.LocalUnderFullPlayer
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.component.focus.focusUnderlay
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.component.song.LocalFavoriteHeartLook
 import moe.ouom.neriplayer.ui.component.song.LocalShowSongSubtitles
+import moe.ouom.neriplayer.ui.component.song.rememberFavoriteHeartLook
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
 import moe.ouom.neriplayer.ui.navigation.AppStartupDestinationEffect
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
@@ -130,6 +133,7 @@ internal fun NeriAppScene(
         },
         LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
         LocalShowSongSubtitles provides prefs.showSongSubtitles,
+        LocalFavoriteHeartLook provides rememberFavoriteHeartLook(repo, AppContainer.neteaseFavoriteSync.favorites),
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
         LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,

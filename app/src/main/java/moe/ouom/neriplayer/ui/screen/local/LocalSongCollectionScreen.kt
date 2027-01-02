@@ -166,7 +166,8 @@ internal fun LocalSongCollectionScreen(
                 onToggleSelection = { toggleSelection(song) },
                 modifier = modifier,
                 isDragging = isDragging,
-                hint = ordering.sort?.hintFor(song)
+                hint = ordering.sort?.hintFor(song),
+                isFavorite = favorites.contains(song)
             ) {
                 if (selectionMode) {
                     if (canReorder) LocalPlaylistDragHandle(ordering.reorderState, key) else Spacer(Modifier.size(40.dp))

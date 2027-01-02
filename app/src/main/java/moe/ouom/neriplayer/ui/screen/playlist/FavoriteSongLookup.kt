@@ -2,7 +2,11 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.collections.IdentityMemo
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
@@ -80,6 +84,19 @@ internal fun rememberLazyFavoriteSongLookup(
     // 其它歌单的编辑不影响收藏，按需读取的页面也无需在首屏提前构建索引
     return remember(favorites) {
         lazy(LazyThreadSafetyMode.NONE) { FavoriteSongLookup.shared(favorites?.songs.orEmpty()) }
+    }
+}
+
+/**
+ * 整列歌名旁的红心用的索引，在后台建好再用，首屏不用等。还没建好时为 null
+ *
+ * 收藏变了以后先沿用旧的，免得新索引建好之前整列红心闪一下
+ */
+@Composable
+internal fun rememberFavoriteHeartLookup(playlists: List<LocalPlaylist>, context: Context): State<FavoriteSongLookup?> {
+    val favorites = remember(playlists, context) { FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty() }
+    return produceState<FavoriteSongLookup?>(null, favorites) {
+        value = withContext(Dispatchers.Default) { FavoriteSongLookup.shared(favorites) }
     }
 }
 

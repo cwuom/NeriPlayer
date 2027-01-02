@@ -82,6 +82,7 @@ import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.component.song.SongTitle
+import moe.ouom.neriplayer.ui.component.song.SongTitleWithFavoriteHeart
 import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
 import moe.ouom.neriplayer.ui.component.song.disabledReason
 
@@ -416,7 +417,7 @@ internal fun SongRow(
     ) {
         if (state.numbered) SongRowIndex(state.index)
         SongRowCover(state.song, state.offlineMode, state.reserveCoverSlot)
-        SongRowIdentity(state.song, Modifier.weight(1f).padding(end = 8.dp).dimmedWhenDisabled(state.song))
+        SongRowIdentity(state.song, state.isFavorite, Modifier.weight(1f).padding(end = 8.dp).dimmedWhenDisabled(state.song))
         SongRowDuration(state.song.durationMs)
         Spacer(Modifier.width(8.dp))
         SongRowMoreButton(state, actions)
@@ -528,10 +529,10 @@ private fun SongRowCoverPlaceholder() {
 }
 
 @Composable
-private fun SongRowIdentity(song: SongItem, modifier: Modifier) {
+private fun SongRowIdentity(song: SongItem, liked: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     Column(modifier) {
-        SongTitle(song, MaterialTheme.typography.titleMedium, badges = song.modInfo?.badges)
+        SongTitleWithFavoriteHeart(song, liked, MaterialTheme.typography.titleMedium, badges = song.modInfo?.badges)
         Text(
             text = song.disabledReason ?: exploreSongSubtitle(song.displayArtist(), song.displayAlbum(context)),
             maxLines = 1,
