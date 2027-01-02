@@ -57,6 +57,17 @@ struct RecognitionTests {
         await #expect(throws: (any Error).self) { try await FileHearing.read(words, seconds: 60) { _ in true } }
     }
 
+    /// 挑来的是系统拷进来的一份，读不了也要删掉，还要说没听成
+    @MainActor @Test func thePickedCopyIsGoneAfterReading() async throws {
+        let scratch = Scratch(), core = core(in: scratch.folder), words = scratch.folder.appending(path: "不是 声音.mp3")
+        try Data("不是声音".utf8).write(to: words)
+        core.recognition.attach(device: SongEar(begin: { nil }, end: {}) { _, _ in QuietRecording() })
+        core.recognition.readFile(path: words.path)
+        for _ in 0..<500 where core.recognition.current.trouble == nil || FileManager.default.fileExists(atPath: words.path) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!FileManager.default.fileExists(atPath: words.path))
+        #expect(core.recognition.current.trouble != nil)
+    }
+
     /// 一圈九十根都在，一样亮的归到一起画
     @MainActor @Test func everyBarIsDrawnOnce() {
         let frame = SoundprintClock().frame(at: .now, of: AppModel.sharedCore.recognition.ring, settles: true)

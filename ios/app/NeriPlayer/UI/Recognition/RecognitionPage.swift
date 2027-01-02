@@ -55,7 +55,7 @@ struct RecognitionPage: View {
         }
         .tint(ears.accent ?? app.accentColor)
         .haptic(.success, trigger: isFound) { !$0 && $1 }
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.audio, .movie]) { app.hear($0) }
+        .filePicker(isPresented: $isPicking, types: [.audio, .movie]) { ears.read($0) }
         .onAppear { ears.appeared() }
         .onDisappear { ears.disappeared() }
         .onChange(of: scenePhase) { _, phase in if phase == .background { ears.covered() } }
@@ -112,9 +112,6 @@ struct RecognitionPage: View {
 }
 
 extension AppModel {
-    /// 挑来的文件。没拿到就说一声，不然点了像没有反应
-    func hear(_ picked: Result<URL, any Error>) { do { recognition.read(try picked.get()) } catch { report(error) } }
-
     /// 放听出来的歌，原来的播放列表留着
     func play(_ heard: SongGuess) { perform { [self] in try await player.playNow { try await recognition.adopt(heard) } } }
 }

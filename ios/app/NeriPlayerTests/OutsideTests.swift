@@ -210,13 +210,6 @@ struct OutsideTests {
 
     // MARK: 别的页面
 
-    /// 选文件时系统说没拿到，要说一声；取消不算
-    @Test func aFileThatCannotBePickedIsReported() {
-        app.hear(.failure(CocoaError(.fileReadNoPermission)))
-        #expect(app.toast != nil)
-        #expect(app.recognition.state.trouble == nil && !app.recognition.state.isRunning)
-    }
-
     @Test(arguments: [(120.0, true), (99, true), (320, true), (52, false)]) func onlyTheSmallHeaderCoverIsLeftPlain(size: Double, isDrawn: Bool) {
         #expect(ArtworkView.takesLayer(size) == isDrawn)
     }
