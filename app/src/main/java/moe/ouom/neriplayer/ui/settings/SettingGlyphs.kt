@@ -175,6 +175,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "netease_podcast_enabled" -> g(Icons.Rounded.Podcasts, Purple)
     "usb_device_attach_handling_enabled" -> g(Icons.Rounded.Cable, Green)
     "ui_density_scale" -> g(Icons.Rounded.AspectRatio, Blue)
+    "custom_font_path" -> g(Icons.Rounded.TextFields, Purple)
     "playback_service_idle_shutdown_minutes" -> g(Icons.Rounded.PowerSettingsNew, Red)
     "prefer_high_refresh_rate" -> g(Icons.Rounded.Speed, Orange)
     "hide_tablet_navigation_bar" -> g(Icons.Rounded.Fullscreen, Indigo)

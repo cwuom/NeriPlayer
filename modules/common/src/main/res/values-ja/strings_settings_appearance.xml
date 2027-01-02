@@ -101,4 +101,16 @@
     <string name="settings_favorite_heart_source_local">ローカル</string>
     <string name="settings_favorite_heart_source_netease">NetEase</string>
     <string name="settings_favorite_heart_source_both">両方</string>
+    <string name="settings_custom_font">カスタムアプリフォント</string>
+    <string name="settings_custom_font_desc">端末内の TTF または OTF フォントファイルをアプリの表示に適用します</string>
+    <string name="settings_custom_font_default">システム標準</string>
+    <string name="settings_custom_font_importing">フォントをインポート中…</string>
+    <string name="settings_custom_font_reset">システム標準フォントに戻す</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 ・ 音楽と文字を好みの書体で</string>
+    <string name="settings_custom_font_applied">フォントを適用しました：%1$s</string>
+    <string name="settings_custom_font_reset_done">システム標準フォントに戻しました</string>
+    <string name="settings_custom_font_error_format">TTF または OTF 形式のフォントファイルのみ対応しています</string>
+    <string name="settings_custom_font_error_too_large">フォントファイルが大きすぎます（上限 50 MB）</string>
+    <string name="settings_custom_font_error_invalid">フォントファイルを読み込めないか破損しています</string>
+    <string name="settings_custom_font_error_io">フォントファイルの読み込みに失敗しました。再試行してください</string>
 </resources>

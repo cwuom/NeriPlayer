@@ -378,6 +378,14 @@ class AutoSettingsGeneratedTest {
             "theme string should be exportable",
             "theme_color_palette_v2" in stringKeyNames
         )
+        assertFalse(
+            "device-local custom font path should not be exportable",
+            "custom_font_path" in stringKeyNames
+        )
+        assertFalse(
+            "device-local custom font name should not be exportable",
+            "custom_font_name" in stringKeyNames
+        )
         assertTrue(
             "floating lyrics render style should be exportable",
             "floating_lyrics_render_style" in stringKeyNames

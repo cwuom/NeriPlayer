@@ -87,6 +87,7 @@ import androidx.compose.runtime.withFrameNanos
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import moe.ouom.neriplayer.ui.component.common.LazyListItemKeys
+import moe.ouom.neriplayer.ui.theme.inAppFont
 
 private const val LYRIC_TIME_SMOOTHING_DURATION_MS = 96
 private const val LYRIC_TIME_SMOOTHING_MAX_DELTA_MS = 180L
@@ -562,7 +563,7 @@ fun SyncedLyricsView(
                         lineHeight = resolveLyricLineHeight(
                             fontSize, spacedLyricLineHeight(LYRIC_LINE_HEIGHT_MULTIPLIER, lineSpacingScale)
                         )
-                    )
+                    ).inAppFont()
 
                     if (isActive) {
                         Box {

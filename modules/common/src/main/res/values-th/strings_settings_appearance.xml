@@ -101,4 +101,16 @@
     <string name="settings_favorite_heart_source_local">ในเครื่อง</string>
     <string name="settings_favorite_heart_source_netease">NetEase</string>
     <string name="settings_favorite_heart_source_both">ทั้งสอง</string>
+    <string name="settings_custom_font">ฟอนต์แอปแบบกำหนดเอง</string>
+    <string name="settings_custom_font_desc">เลือกไฟล์ฟอนต์ TTF หรือ OTF ในเครื่องเพื่อใช้แสดงผลในแอป</string>
+    <string name="settings_custom_font_default">ค่าเริ่มต้นของระบบ</string>
+    <string name="settings_custom_font_importing">กำลังนำเข้าฟอนต์…</string>
+    <string name="settings_custom_font_reset">รีเซ็ตเป็นฟอนต์ระบบ</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · ดนตรีและตัวอักษรในสไตล์ของคุณ</string>
+    <string name="settings_custom_font_applied">ใช้ฟอนต์แล้ว: %1$s</string>
+    <string name="settings_custom_font_reset_done">คืนค่าเป็นฟอนต์เริ่มต้นของระบบแล้ว</string>
+    <string name="settings_custom_font_error_format">รองรับเฉพาะไฟล์ฟอนต์ TTF และ OTF เท่านั้น</string>
+    <string name="settings_custom_font_error_too_large">ไฟล์ฟอนต์มีขนาดใหญ่เกินไป (สูงสุด 50 MB)</string>
+    <string name="settings_custom_font_error_invalid">ไฟล์ฟอนต์ไม่ถูกต้องหรือเสียหาย</string>
+    <string name="settings_custom_font_error_io">อ่านไฟล์ฟอนต์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</string>
 </resources>

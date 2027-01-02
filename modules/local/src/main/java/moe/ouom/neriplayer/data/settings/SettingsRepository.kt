@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.data.settings.appearance.parseColorPalette
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentBuildDimensity
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentDeviceEntryLevelBlurDevice
+import moe.ouom.neriplayer.data.settings.appearance.persistThemeCustomFont
 import moe.ouom.neriplayer.data.settings.appearance.persistThemeDynamicColor
 import moe.ouom.neriplayer.data.settings.appearance.persistThemeFollowSystemDark
 import moe.ouom.neriplayer.data.settings.appearance.persistThemeForceDark
@@ -464,6 +465,12 @@ class SettingsRepository private constructor(
 
     val backgroundImageUriFlow: Flow<String?> =
         dataStoreSettingFlow { it[SettingsKeys.BACKGROUND_IMAGE_URI] }
+
+    val customFontPathFlow: Flow<String?> =
+        dataStoreSettingFlow { it[SettingsKeys.CUSTOM_FONT_PATH]?.takeIf { value -> value.isNotBlank() } }
+
+    val customFontNameFlow: Flow<String?> =
+        dataStoreSettingFlow { it[SettingsKeys.CUSTOM_FONT_NAME]?.takeIf { value -> value.isNotBlank() } }
 
     val downloadDirectoryUriFlow: Flow<String?> =
         dataStoreSettingFlow { it[SettingsKeys.DOWNLOAD_DIRECTORY_URI] }
@@ -1143,6 +1150,25 @@ class SettingsRepository private constructor(
                 it[SettingsKeys.BACKGROUND_IMAGE_URI] = uri
             }
         }
+    }
+
+    suspend fun setCustomFont(path: String?, displayName: String?) {
+        val normalizedPath = path?.takeIf { it.isNotBlank() }
+        val normalizedName = displayName?.takeIf { it.isNotBlank() }
+        context.dataStore.edit {
+            if (normalizedPath == null) {
+                it.remove(SettingsKeys.CUSTOM_FONT_PATH)
+                it.remove(SettingsKeys.CUSTOM_FONT_NAME)
+            } else {
+                it[SettingsKeys.CUSTOM_FONT_PATH] = normalizedPath
+                if (normalizedName == null) {
+                    it.remove(SettingsKeys.CUSTOM_FONT_NAME)
+                } else {
+                    it[SettingsKeys.CUSTOM_FONT_NAME] = normalizedName
+                }
+            }
+        }
+        persistThemeCustomFont(context, normalizedPath, normalizedName)
     }
 
     suspend fun setDownloadDirectoryUri(uri: String?) {

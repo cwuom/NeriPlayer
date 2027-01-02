@@ -101,4 +101,16 @@
     <string name="settings_favorite_heart_source_local">Local</string>
     <string name="settings_favorite_heart_source_netease">NetEase</string>
     <string name="settings_favorite_heart_source_both">Les deux</string>
+    <string name="settings_custom_font">Police personnalisée de l\'application</string>
+    <string name="settings_custom_font_desc">Choisir un fichier de police TTF ou OTF local pour l\'interface</string>
+    <string name="settings_custom_font_default">Par défaut du système</string>
+    <string name="settings_custom_font_importing">Importation de la police…</string>
+    <string name="settings_custom_font_reset">Rétablir la police du système</string>
+    <string name="settings_custom_font_preview_sample">AaBbCc 123 · Voix ambiguë d\'un cœur qui, au zéphyr, préfère les jattes de kiwis</string>
+    <string name="settings_custom_font_applied">Police appliquée : %1$s</string>
+    <string name="settings_custom_font_reset_done">Police système par défaut rétablie</string>
+    <string name="settings_custom_font_error_format">Seuls les fichiers de police TTF et OTF sont pris en charge</string>
+    <string name="settings_custom_font_error_too_large">Le fichier de police est trop volumineux (50 Mo max.)</string>
+    <string name="settings_custom_font_error_invalid">Le fichier de police est invalide ou corrompu</string>
+    <string name="settings_custom_font_error_io">Impossible de lire le fichier de police. Veuillez réessayer.</string>
 </resources>

@@ -5,16 +5,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 
 private val PhraseLanguages = setOf("ja", "ko")
 
 @Composable
-internal fun rememberNeriTypography(uiStyle: UiStyle): Typography {
+internal fun rememberNeriTypography(
+    uiStyle: UiStyle,
+    customFontFamily: FontFamily? = LocalAppCustomFont.current.fontFamily
+): Typography {
     val language = LocalConfiguration.current.locales[0].language
-    return remember(uiStyle, language) {
-        val base = if (uiStyle == UiStyle.Clean) CleanTypography else NeriTypography
+    return remember(uiStyle, language, customFontFamily) {
+        val base = (if (uiStyle == UiStyle.Clean) CleanTypography else NeriTypography)
+            .withFontFamily(customFontFamily)
         if (breaksLinesAtPhrases(language)) base.breakingAtPhrases() else base
     }
 }

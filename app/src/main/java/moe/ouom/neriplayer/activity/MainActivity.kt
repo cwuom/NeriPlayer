@@ -178,6 +178,9 @@ import moe.ouom.neriplayer.ui.dialog.StoragePermissionPromptState
 import moe.ouom.neriplayer.ui.dialog.StoragePermissionStartupAudit
 import moe.ouom.neriplayer.ui.dialog.offerFromEvent
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.theme.LocalAppCustomFont
+import moe.ouom.neriplayer.ui.theme.rememberAppCustomFontState
+import moe.ouom.neriplayer.ui.theme.withFontFamily
 import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.ProvideLaidOutWindowInfo
@@ -320,6 +323,9 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         )
     }
     private var safeModeActive = false
+
+    /** 自定义字体读完之前不撤启动页，免得首屏先用系统字体排一遍再跳一下 */
+    private val startupFontReady = AtomicBoolean()
     private val isAutomotive by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) }
     private var hideTabletNavigationBar = false
     private var currentInterface = AppInterface.Touch
@@ -391,9 +397,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     /** 设置读取完成前继续使用系统启动页，避免再显示一个会阻塞首帧的中间页面 */
     private fun installStartupSplash(startupLoadingStartedAtMs: Long): AtomicBoolean {
         val startupContentReady = AtomicBoolean(safeModeActive)
+        startupFontReady.set(safeModeActive)
         installSplashScreen().setKeepOnScreenCondition {
             shouldKeepSystemSplash(
-                contentReady = startupContentReady.get(),
+                contentReady = startupContentReady.get() && startupFontReady.get(),
                 elapsedMillis = SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
             )
         }
@@ -504,6 +511,11 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 val followSystemDark by settingsRepository.followSystemDarkFlow.collectAsStateWithLifecycle(
                     initialValue = startupThemeSnapshot.followSystemDark
                 )
+                val customFontPath by settingsRepository.customFontPathFlow.collectAsStateWithLifecycle(
+                    initialValue = startupThemeSnapshot.customFontPath
+                )
+                val customFontState = rememberAppCustomFontState(customFontPath)
+                SideEffect { if (!customFontState.loading) startupFontReady.set(true) }
                 val startupDisclaimerFlow = remember(settingsRepository) {
                     settingsRepository.disclaimerAcceptedFlow.afterNowPlayingStyle(settingsRepository).catch { error ->
                         NPLogger.w("MainActivity", "启动免责声明状态读取失败，回退到未同意", error)
@@ -561,21 +573,23 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     }
                 }
 
-                NeriTheme(useDark = useDark, useDynamic = dynamicColor) {
-                    FocusRingRoot {
-                        StartupStageHost(
-                            startup = startup,
-                            startupLoadingStartedAtMs = startupLoadingStartedAtMs,
-                            startupContentReady = startupContentReady,
-                            disclaimerAccepted = disclaimerAccepted,
-                            startupOnboardingCompleted = startupOnboardingCompleted,
-                            startupSettingsReadTimedOut = startupSettingsReadTimedOut,
-                            pendingDisclaimerAccepted = pendingDisclaimerAccepted,
-                            onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
-                            useDark = useDark,
-                            nowPlayingVisibleState = nowPlayingVisibleState,
-                            onLanguageChanged = { selectedAppLanguage = it }
-                        )
+                CompositionLocalProvider(LocalAppCustomFont provides customFontState) {
+                    NeriTheme(useDark = useDark, useDynamic = dynamicColor) {
+                        FocusRingRoot {
+                            StartupStageHost(
+                                startup = startup,
+                                startupLoadingStartedAtMs = startupLoadingStartedAtMs,
+                                startupContentReady = startupContentReady,
+                                disclaimerAccepted = disclaimerAccepted,
+                                startupOnboardingCompleted = startupOnboardingCompleted,
+                                startupSettingsReadTimedOut = startupSettingsReadTimedOut,
+                                pendingDisclaimerAccepted = pendingDisclaimerAccepted,
+                                onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
+                                useDark = useDark,
+                                nowPlayingVisibleState = nowPlayingVisibleState,
+                                onLanguageChanged = { selectedAppLanguage = it }
+                            )
+                        }
                     }
                 }
             }
@@ -1803,9 +1817,13 @@ fun NeriTheme(
             if (useDark) darkColorScheme() else lightColorScheme()
         }
     }
+    val customFontFamily = LocalAppCustomFont.current.fontFamily
+    val typography = remember(customFontFamily) {
+        Typography().withFontFamily(customFontFamily)
+    }
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography(),
+        typography = typography,
         content = content
     )
 }
