@@ -90,6 +90,11 @@ class PlaybackAudioOffloadPolicyTest {
     }
 
     @Test
+    fun `spatial audio keeps local audio on pcm`() {
+        assertEquals(setOf(PcmAudioRequirement.SPATIAL_AUDIO), resolvePcmRequirements(spatialAudioEnabled = true))
+    }
+
+    @Test
     fun `karaoke keeps local audio on pcm`() {
         assertEquals(setOf(PcmAudioRequirement.KARAOKE), resolvePcmRequirements(karaokeActive = true))
     }
@@ -214,10 +219,12 @@ class PlaybackAudioOffloadPolicyTest {
         audioChainActive: Boolean = false,
         liveSoundActive: Boolean = false,
         compatiblePlaybackEnabled: Boolean = false,
+        spatialAudioEnabled: Boolean = false,
     ): Set<PcmAudioRequirement> {
         return pcmAudioRequirements(
             liveSoundActive = liveSoundActive,
             compatiblePlaybackEnabled = compatiblePlaybackEnabled,
+            spatialAudioEnabled = spatialAudioEnabled,
             karaokeActive = karaokeActive,
             audioChainActive = audioChainActive,
             offloadStallFallbackActive = offloadStallFallbackActive,

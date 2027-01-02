@@ -23,4 +23,11 @@
     <string name="settings_auto_prepare_nothing">先開啟逐字歌詞或歌曲分析</string>
     <string name="settings_auto_prepare_count">已處理 %1$d 首</string>
     <string name="settings_card_ai_prepare_desc">提前算好，播放時不用等</string>
+    <string name="settings_spatial_audio">空間音訊（實驗）</string>
+    <string name="settings_spatial_audio_desc">人聲在前，樂器在四周。只對預處理過的歌有效</string>
+    <string name="settings_spatial_audio_unavailable">請連接支援的耳機，並在系統設定裡開啟空間音訊</string>
+    <string name="settings_spatial_audio_remixed">與單聲道、左右互換、消除人聲衝突，已暫停</string>
+    <string name="song_prepare_spatial_desc">計算聲音的位置，最花時間</string>
+    <string name="song_prepare_spatial_model">需要先下載人聲分離模型</string>
+    <string name="song_prepare_spatial_off">空間音訊未開啟，開啟後生效</string>
 </resources>

@@ -125,6 +125,28 @@ class AutoPrepareLogTest {
     }
 
     @Test
+    fun `only the damaged item of one song is done again`() = runBlocking {
+        val log = AutoPrepareLog(file)
+        log.remember("a", both, today = 10, failed = false)
+        log.remember("b", both, today = 10, failed = false)
+        log.remember("c", mood, today = 10, failed = false)
+        listOf("a", "c", "never prepared").forEach { log.forget(it, PrepareItem.LYRICS) }
+
+        for (known in listOf(log, AutoPrepareLog(file))) {
+            assertEquals("on the same day too", lyrics, known.missing("a", both, today = 10))
+            assertEquals(emptyMap<PrepareItem, String>(), known.missing("b", both, today = 11))
+            assertEquals(emptyMap<PrepareItem, String>(), known.missing("c", mood, today = 11))
+            assertEquals("the songs still count for that day", 3, known.handledOn(10))
+        }
+
+        log.remember("a", lyrics, today = 12, failed = false)
+        assertEquals(emptyMap<PrepareItem, String>(), AutoPrepareLog(file).missing("a", both, today = 13))
+        log.forget("c", PrepareItem.MOOD)
+        assertEquals("nothing of it is left", 2, AutoPrepareLog(file).prepared.first())
+        assertEquals(mood, AutoPrepareLog(file).missing("c", mood, today = 11))
+    }
+
+    @Test
     fun `working on one item does not make the others look newer`() {
         var evictedUntil: Long? = null
         val log = { AutoPrepareLog(file) { item -> evictedUntil.takeIf { item == PrepareItem.LYRICS } } }

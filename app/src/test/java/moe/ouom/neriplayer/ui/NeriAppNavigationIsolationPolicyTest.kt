@@ -70,6 +70,7 @@ class NeriAppNavigationIsolationPolicyTest {
         val firstLevelRoutes = listOf(
             Destinations.DebugListenTogether.route,
             Destinations.DebugUsbExclusive.route,
+            Destinations.DebugSpatialAudio.route,
             Destinations.DebugYouTube.route,
             Destinations.DebugBili.route,
             Destinations.DebugNetease.route,

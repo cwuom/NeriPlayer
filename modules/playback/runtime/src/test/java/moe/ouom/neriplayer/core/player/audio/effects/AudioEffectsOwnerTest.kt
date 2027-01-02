@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsResolution
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSound
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
+import moe.ouom.neriplayer.data.model.playback.effects.NeriDspParams
 import moe.ouom.neriplayer.data.model.playback.effects.SpeakerOptimizerSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,6 +124,18 @@ class AudioEffectsOwnerTest {
         assertTrue(port.persisted.isEmpty())
     }
 
+    @Test
+    fun `reverb is published for plain songs and left out for songs that are spread out`() = runTest {
+        val publisher = RecordingPublisher()
+        val owner = AudioEffectsOwner(backgroundScope, FakePort(), publisher)
+
+        owner.restore(AudioEffectsSettings(main = AudioEffectsProfile(enabled = true, sound = AudioEffectsSound(bassDb = 4f, reverb = 0.4f))))
+
+        assertEquals(0.4f, publisher.resolutions.single().params[NeriDspParams.REVERB_AMOUNT])
+        assertEquals(0f, publisher.besideSpatialAudio.single().params[NeriDspParams.REVERB_AMOUNT])
+        assertEquals(4f, publisher.besideSpatialAudio.single().params[NeriDspParams.BASS_GAIN_DB])
+    }
+
     private class FakePort : AudioEffectsPort {
         var bitPerfect = false
         val activeChanges = mutableListOf<Boolean>()
@@ -138,9 +151,13 @@ class AudioEffectsOwnerTest {
 
     private class RecordingPublisher : AudioEffectsRuntimePublisher {
         val resolutions = mutableListOf<AudioEffectsResolution>()
+        val besideSpatialAudio = mutableListOf<AudioEffectsResolution>()
         val usbAllowed = mutableListOf<Boolean>()
-        override fun publish(resolution: AudioEffectsResolution, usbNativeAllowed: Boolean, route: AudioOutputRoute) {
+        override fun publish(
+            resolution: AudioEffectsResolution, besideSpatialAudio: AudioEffectsResolution, usbNativeAllowed: Boolean, route: AudioOutputRoute
+        ) {
             resolutions += resolution
+            this.besideSpatialAudio += besideSpatialAudio
             usbAllowed += usbNativeAllowed
         }
     }

@@ -23,4 +23,11 @@
     <string name="settings_auto_prepare_nothing">Hãy bật lời theo từng từ, điệp khúc hoặc tâm trạng trước</string>
     <string name="settings_auto_prepare_count">Đã tự chuẩn bị: %1$d</string>
     <string name="settings_card_ai_prepare_desc">Tính trước lời và tâm trạng, sẵn sàng khi phát</string>
+    <string name="settings_spatial_audio">Âm thanh không gian (thử nghiệm)</string>
+    <string name="settings_spatial_audio_desc">Khi dùng tai nghe, giọng hát ở phía trước còn các âm khác trải ra xung quanh. Chỉ áp dụng cho bài đã chuẩn bị, các bài khác phát như thường. Không phải ai cũng thấy hay hơn, hãy nghe thử cả hai.</string>
+    <string name="settings_spatial_audio_unavailable">Hiện chưa dùng được. Hãy kết nối tai nghe hỗ trợ âm thanh không gian và bật trong cài đặt hệ thống.</string>
+    <string name="settings_spatial_audio_remixed">Đang bật mono, đổi trái phải hoặc bỏ giọng hát nên hiện âm thanh không được trải ra.</string>
+    <string name="song_prepare_spatial_desc">Tính vị trí của giọng hát và nhạc cụ. Mất nhiều thời gian nhất.</string>
+    <string name="song_prepare_spatial_model">Trước tiên hãy tải một mô hình trong mục Tách giọng hát ở cài đặt.</string>
+    <string name="song_prepare_spatial_off">Âm thanh không gian đang tắt trong cài đặt. Hãy bật để nghe kết quả.</string>
 </resources>

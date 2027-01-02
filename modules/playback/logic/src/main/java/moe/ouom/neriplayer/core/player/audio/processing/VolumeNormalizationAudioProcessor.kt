@@ -11,6 +11,8 @@ class VolumeNormalizationAudioProcessor(
     // 放在 stateProvider 之前, 让既有的尾随 lambda 写法仍然绑定到 stateProvider
     private val measurementReporter: (String?, LoudnessMeasurement?) -> Unit =
         PlaybackVolumeNormalizationState::reportMeasurement,
+    /** 前面已经调过音量的，这里不再调 */
+    private val alreadyLeveled: () -> Boolean = { false },
     private val stateProvider: () -> PlaybackVolumeNormalizationSnapshot =
         PlaybackVolumeNormalizationState::current
 ) : BaseAudioProcessor() {
@@ -27,6 +29,7 @@ class VolumeNormalizationAudioProcessor(
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (
+            alreadyLeveled() ||
             inputAudioFormat.channelCount <= 0 ||
             inputAudioFormat.sampleRate <= 0
         ) {

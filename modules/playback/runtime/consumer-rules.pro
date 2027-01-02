@@ -16,6 +16,11 @@
     native <methods>;
 }
 
+# 空间音频同样使用静态 JNI 绑定
+-keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.spatial.SpatialNativeBridge {
+    native <methods>;
+}
+
 # 人声分离的前后处理同样使用静态 JNI 绑定
 -keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.VocalWindowNativeBridge {
     native <methods>;

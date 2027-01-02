@@ -13,6 +13,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 
 class LyricAlignmentStoreTest {
     @get:Rule
@@ -130,21 +132,22 @@ class LyricAlignmentStoreTest {
     fun `it is known until when results were thrown away`() {
         store.write("a", stored())
         store.write("b", stored())
-        assertEquals(0L, store.evictedUntilMs())
-        directory.listFiles()!!.forEach { it.setLastModified(if (it.name.startsWith("a")) 1_000L else 2_000L) }
+        assertNull(store.evictedUntilDay())
+        val noon = { day: Long -> LocalDate.ofEpochDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        directory.listFiles()!!.forEach { it.setLastModified(noon(if (it.name.startsWith("a")) 10L else 20L)) }
 
         store.write("c", stored())
-        assertEquals(1_000L, store.evictedUntilMs())
-        assertEquals("after a restart", 1_000L, LyricAlignmentStore(directory, limit = 2).evictedUntilMs())
+        assertEquals(10L, store.evictedUntilDay())
+        assertEquals("after a restart", 10L, LyricAlignmentStore(directory, limit = 2).evictedUntilDay())
 
         store.write("d", stored())
-        assertEquals(2_000L, store.evictedUntilMs())
+        assertEquals(20L, store.evictedUntilDay())
         assertNotNull(store.read("c"))
         assertEquals("the note itself takes no place", 2, directory.listFiles()!!.count { it.name != "evicted" })
 
         store.clear()
-        assertEquals(0L, store.evictedUntilMs())
-        assertEquals(0L, LyricAlignmentStore(directory).evictedUntilMs())
+        assertNull(store.evictedUntilDay())
+        assertNull(LyricAlignmentStore(directory).evictedUntilDay())
     }
 
     @Test
