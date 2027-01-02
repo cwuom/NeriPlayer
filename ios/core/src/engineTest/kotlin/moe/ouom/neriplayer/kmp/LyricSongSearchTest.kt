@@ -28,6 +28,8 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.SongMapping
+import moe.ouom.neriplayer.kmp.library.adoptEdits
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.lyrics.LyricIndexFile
 import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
@@ -203,6 +205,37 @@ class LyricSongSearchTest {
         }
         onPage(listed, check)
         onPage(everything(), check)
+    }
+
+    /** 两台设备的歌词版本号碰巧一样时，同步来的那份也会换上，同一句话要重新找 */
+    @Test
+    fun syncedLyricsOfTheSameRevisionAreFoundAtOnce() {
+        suspend fun receive(text: String) {
+            val sync = checkNotNull(SongMapping.toSync(boat)).copy(matchedLyric = text, lyricSyncEdited = true, lyricSyncRevision = 1)
+            device.context.edit { adoptEdits(listOf(sync to boat), onlyMissing = false) }
+        }
+        for (shelf in listOf(LyricShelf.Listed(device.context, edits), everything())) onPage(shelf) {
+            device.library.savePlaylist("常听", listOf(boat))
+            // 坏掉的一条记录不能让别的歌也搜不了
+            device.context.edit { execute("INSERT OR REPLACE INTO song_edits(song_key, payload) VALUES ('netease:404', '{')") }
+            search.setSongs(listOf(boat), isComplete = true)
+            receive("[00:01.00]平板上填的一句话")
+            assertEquals(listOf("纸船"), find("平板上填").titles)
+            receive("[00:01.00]手机上填的一句话")
+            assertTrue(find("平板上填").isEmpty, "歌词已经换掉了")
+            assertEquals(listOf("纸船"), find("手机上填").titles)
+        }
+    }
+
+    /** 后面一首新歌都没有了，列着的歌没变，也要知道已经到底：没找到时该自己去问了 */
+    @Test
+    fun reachingTheEndOfAListAsksOnline() = onPage(LyricShelf.Listed(device.context, edits)) {
+        play(boat, "[00:01.00]纸船漂过清晨的河")
+        search.setSongs(listOf(boat), isComplete = false)
+        assertEquals(LyricStage.OFFERING, find("没有载入的那首歌", isOnline = true).stage)
+        search.setSongs(listOf(boat), isComplete = true)
+        assertEquals(LyricStage.DONE, find("没有载入的那首歌", isOnline = true).stage)
+        assertEquals(listOf("没有载入的那首歌"), asked)
     }
 
     @Test

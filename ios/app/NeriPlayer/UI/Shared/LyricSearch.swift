@@ -12,8 +12,8 @@ final class LyricFinder {
     private final class Work {
         var search: LyricSongSearch?
         var watching: NeriCore.Subscription?
-        /// 核心里现在放的是哪一版列表
-        var listing: UUID?
+        /// 核心里现在放的是哪一版列表，是不是已经载入完了
+        var listing: (version: UUID, isComplete: Bool)?
 
         func stop() {
             watching?.cancel()
@@ -36,9 +36,9 @@ final class LyricFinder {
     /// 只在一张列表里找
     func find(_ words: String, in songs: [Song], version: UUID, isComplete: Bool, app: AppModel, hasOthers: Bool) {
         let search = ready { app.core.searchListedLyrics() }
-        if work.listing != version {
+        if work.listing?.version != version || work.listing?.isComplete != isComplete {
             search.setSongs(songs: songs, isComplete: isComplete)
-            work.listing = version
+            work.listing = (version, isComplete)
         }
         search.search(words: words, isOnline: !app.isOffline, asksItself: true, hasOtherMatches: hasOthers)
     }

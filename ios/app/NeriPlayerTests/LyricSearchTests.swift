@@ -98,6 +98,19 @@ struct LyricSearchTests {
         #expect(field(in: window) != nil)
     }
 
+    /// 最后一页没有新歌时列表没变，也要告诉核心已经载入完了，同一句话才会接着往下找
+    @Test func reachingTheEndSearchesAgain() async throws {
+        let app = AppModel.shared, finder = LyricFinder(), version = UUID()
+        // 两个字不会去联网
+        func find(isComplete: Bool) { finder.find("孤帆", in: Self.songs, version: version, isComplete: isComplete, app: app, hasOthers: false) }
+        find(isComplete: false)
+        #expect(try await wait(for: finder) { $0.words == "孤帆" && $0.stage == .done }.stage == .done)
+        find(isComplete: true)
+        #expect(try await wait(for: finder) { $0.stage == .reading }.stage == .reading)
+        #expect(try await wait(for: finder) { $0.stage == .done }.stage == .done)
+        finder.clear()
+    }
+
     /// 前面有表情和少见的汉字时，标出来的位置也不能错
     @Test func theMatchIsMarkedInsideTheLine() {
         func marked(_ finding: LyricFinding) -> String {

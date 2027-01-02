@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.library
 
 import androidx.sqlite.SQLiteStatement
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
@@ -143,6 +144,10 @@ internal class SongEditStore(private val context: LibraryContext) {
     /** 每记一次改动加一 */
     private val changes = MutableStateFlow(0)
 
+    /** 曲库在哪一版时算的 [lyricsDigest] */
+    @Volatile
+    private var digested: Pair<Long, Int>? = null
+
     /** 改过歌词的一千首就有好几兆，所以只挑出歌名、歌手和封面，也不让别的读取等着。读的时候用户又改了歌，读到的就可能是旧的，要再读一次 */
     suspend fun loadRenamed() {
         while (true) {
@@ -192,12 +197,22 @@ internal class SongEditStore(private val context: LibraryContext) {
 
     suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.takeUnless { it.isUntouched }?.edit
 
-    /** 改过歌词的有哪些、各改到第几版，合成一个数。歌词没动时不变 */
-    suspend fun lyricsDigest(): Int = context.database.use {
-        query("SELECT song_key, json_extract(payload, '$.lyricRevision') FROM song_edits WHERE json_valid(payload) ORDER BY song_key") { row ->
-            if (row.isNull(1) || row.getLong(1) <= 0L) null else row.getText(0) to row.getLong(1)
-        }
-    }.filterNotNull().hashCode()
+    /**
+     * 哪些歌改过歌词、改成了什么，合成一个数。歌词没动时不变。
+     * 只看版本号不够：从别的设备同步来的歌词，版本号可以和本机的一样。全部歌词可能有好几兆，所以曲库没动过就用上次算好的
+     */
+    suspend fun lyricsDigest(): Int {
+        val revision = context.revision.value
+        digested?.takeIf { it.first == revision }?.let { return it.second }
+        val digest = context.database.readAside {
+            query(
+                "SELECT song_key, json_extract(payload, '$.lyricRevision'), json_extract(payload, '$.edit.lyric', '$.edit.translation', '$.edit.romanization', " +
+                    "'$.edit.lyricSource', '$.edit.lyricSongId', '$.lyricRevision') FROM song_edits WHERE json_valid(payload) ORDER BY song_key"
+            ) { row -> if (row.isNull(1) || row.getLong(1) <= 0L) null else 31 * row.getText(0).hashCode() + row.getText(2).hashCode() }
+        }.value.filterNotNull().hashCode()
+        digested = revision to digest
+        return digest
+    }
 
     /** 歌词改到第几版了，没改过是 0 */
     suspend fun lyricRevision(key: String): Long = context.database.use { storedEdit(key) }?.lyricRevision ?: 0L
