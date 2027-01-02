@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.bilibili.api.http
 
 import java.io.IOException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliHttpStatusException
 import okhttp3.Call
 import okhttp3.Request
@@ -22,6 +23,16 @@ internal fun Map<String, String>.toBiliCookieHeader(): String? =
 
 internal fun Request.Builder.biliCookie(value: String?): Request.Builder =
     if (value.isNullOrBlank()) this else header("Cookie", value)
+
+/**
+ * 在当前线程上等回复，没人要结果时立刻断开
+ *
+ * 不用 enqueue：它对每个主机最多放行 5 个请求，搜索卡住时播放的请求也得排队
+ */
+internal suspend fun Call.readBiliText(): String = suspendCancellableCoroutine { waiting ->
+    waiting.invokeOnCancellation { cancel() }
+    waiting.resumeWith(runCatching { executeBiliOrThrow().use { it.body.string() } })
+}
 
 @Throws(IOException::class)
 internal fun Call.executeBiliOrThrow(): Response {

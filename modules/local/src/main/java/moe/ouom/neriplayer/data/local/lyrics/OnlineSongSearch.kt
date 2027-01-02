@@ -19,8 +19,9 @@ class OnlineSongSearch(private val names: OnlineNameSearch, private val lyrics: 
             // 有一样没问到就不能说都没有，要能重试
             return sung.copy(failed = !found && (named.failed || sung.failed))
         }
-        // 译名已经对上了，歌词没核对过的那些多半不相干
-        return OnlineLyricResult((named.hits + sung.hits.filter { it.isCertain }).withoutRepeats(everyVersion))
+        // 同一首歌只留先给出的那条，所以只有歌名一样的排在最后；译名已经对上了，歌词没核对过的那些多半不相干
+        val (sameSongs, sameTitles) = named.hits.partition { it.sameSong }
+        return OnlineLyricResult((sameSongs + sung.hits.filter { it.isCertain } + sameTitles).withoutRepeats(everyVersion))
     }
 
     private companion object {

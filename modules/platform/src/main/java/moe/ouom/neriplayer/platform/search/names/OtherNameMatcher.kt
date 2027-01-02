@@ -2,11 +2,10 @@ package moe.ouom.neriplayer.platform.search.names
 
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.completion.Script
+import moe.ouom.neriplayer.platform.completion.key
 import moe.ouom.neriplayer.platform.completion.readVideoTitle
 import moe.ouom.neriplayer.platform.completion.script
-import moe.ouom.neriplayer.platform.netease.insight.NeteaseTrackInsightSource
 import moe.ouom.neriplayer.platform.playlistimport.match.importTitleCore
-import moe.ouom.neriplayer.platform.playlistimport.match.importVersionMarkers
 import moe.ouom.neriplayer.platform.playlistimport.match.splitImportArtists
 
 /** 曲库里的这首歌还叫 [name]；[sameSinger] 为 false 时只有歌名一样，可能是翻唱 */
@@ -26,9 +25,12 @@ class OtherNameMatcher(candidates: List<OtherNameCandidate>, private val words: 
     val isEmpty: Boolean get() = songs.isEmpty() && videos.isEmpty()
     private val songsById = songs.mapNotNull { song -> song.candidate.neteaseId?.let { it to song } }.toMap()
     val neteaseIds: Set<Long> = songsById.keys
-    val titles: Set<String> = songs.mapTo(LinkedHashSet()) { it.candidate.title }
 
-    fun match(song: SongItem, neteaseId: Long? = NeteaseTrackInsightSource.subjectOf(song)): OtherNameMatch? {
+    /** 这些歌可能叫的原名，用来去缓存的歌单里找 */
+    val titles: Set<String> = songs.mapTo(LinkedHashSet()) { it.candidate.title } + videos.flatMap { it.originalTitles }
+
+    /** [neteaseId] 要是这首歌自己的编号；只是歌词从那里来的不行，翻唱也会配原唱的歌词 */
+    fun match(song: SongItem, neteaseId: Long? = null): OtherNameMatch? {
         neteaseId?.let(songsById::get)?.let { return OtherNameMatch(it.otherName, sameSinger = true) }
         val name = LibrarySongName(song)
         return matchSong(name) ?: if (videos.any { it.names(name) }) OtherNameMatch(words, sameSinger = true) else null
@@ -50,7 +52,7 @@ class OtherNameMatcher(candidates: List<OtherNameCandidate>, private val words: 
 
     /** 名字没输完也算，但至少要有一半：别名里还会写「电影《……》主题曲」这种话 */
     private fun otherNameOf(candidate: OtherNameCandidate): String? {
-        val names = candidate.otherNames.filter { importVersionMarkers("($it)").isEmpty() }.map { it to compactKey(it) }
+        val names = candidate.otherNames.map { it to compactKey(it) }
         val found = names.find { it.second == key } ?: names.find { (_, name) -> key in name && key.length * 2 >= name.length }
         return found?.first
     }
@@ -68,10 +70,20 @@ private class VideoOfSong(private val candidate: OtherNameCandidate, private val
     /** 一个视频里有好几首歌时，写在一起的名字不是同一首 */
     val isNamed: Boolean = !severalSongs.containsMatchIn(candidate.title) && reading.names(words)
 
+    /** 标题里用另一种文字写的几段，里面可能有原名 */
+    val originalTitles: List<String> get() = reading.titles.filter { it.length >= 2 && mainScript(it) != wordsScript }
+
     fun names(song: LibrarySongName): Boolean = song.titles.any { title ->
         val key = compactKey(importTitleCore(title))
         // 便宜的比较先做：曲库可能有上万首
-        key.length >= 2 && key in titleKey && mainScript(title) != wordsScript && reading.names(title) && hasSinger(song, key)
+        key.length >= 2 && key in titleKey && mainScript(title) != wordsScript && reading.names(title) && hasSinger(song, key) &&
+            !isMedley(title, song)
+    }
+
+    /** 「幻昼 × River Flows In You」是连着弹两首，不是一首歌的两个名字 */
+    private fun isMedley(title: String, song: LibrarySongName): Boolean {
+        val singers = song.artists.flatMap(::splitImportArtists).map { it.key() }
+        return listOf(words, importTitleCore(title)).any { reading.joinsAnother(it.key(), singers) }
     }
 
     /** 歌名和歌手同名时，标题里那几个字只能算歌名 */

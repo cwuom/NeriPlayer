@@ -33,6 +33,15 @@ class OtherNameSourceTest {
     }
 
     @Test
+    fun `an alias that only names a version is no title, a stated translation always is`() {
+        val song = parseNeteaseOtherNames(
+            """{"result":{"songs":[{"id":7,"name":"Piano Man","tns":["现场"],"alia":["钢琴人","钢琴版","Live","Single Version","feat. 某人"]}]}}"""
+        ).single()
+
+        assertEquals(listOf("现场", "钢琴人"), song.otherNames)
+    }
+
+    @Test
     fun `clients without an account are only created when they are needed`() {
         val created = mutableListOf<String>()
         val netease = NeteaseOtherNameSource { created += "NetEase"; error("no network here") }
@@ -44,10 +53,10 @@ class OtherNameSourceTest {
     }
 
     @Test
-    fun `QQ Music hands on the titles it found`() {
+    fun `QQ Music hands on the titles it found without the versions`() {
         val api = object : SearchApi {
             override suspend fun search(keyword: String, page: Int) = listOf(
-                SongSearchInfo(keyword, "Paper Boat", "某人", "3:00", MusicPlatform.QQ_MUSIC, null, null, otherNames = listOf("纸船"))
+                SongSearchInfo(keyword, "Paper Boat", "某人", "3:00", MusicPlatform.QQ_MUSIC, null, null, otherNames = listOf("纸船", "完整版", "Live"))
             )
 
             override suspend fun getSongInfo(id: String): SongDetails = error("not needed")

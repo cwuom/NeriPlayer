@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.common.json.mapObjectsNotNull
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistsFromSongJson
+import moe.ouom.neriplayer.platform.playlistimport.match.isImportVersionNote
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 import org.json.JSONObject
 
@@ -29,9 +30,10 @@ class NeteaseOtherNameSource(client: () -> NeteaseClient) : OtherNameSource {
         parseNeteaseOtherNames(client.searchSongsCancellable(words, usePersistedCookies = false))
 }
 
+/** 歌名后面的括号里可能是译名，也可能只是版本 */
 class QQMusicOtherNameSource(private val api: SearchApi) : OtherNameSource {
     override suspend fun search(words: String): List<OtherNameCandidate> =
-        api.search(words, page = 1).map { OtherNameCandidate(it.songName, it.singer, it.otherNames) }
+        api.search(words, page = 1).map { OtherNameCandidate(it.songName, it.singer, it.otherNames.filterNot(::isImportVersionNote)) }
 }
 
 /** 视频标题常把译名和原名写在一起。[client] 同样要给没登录的 */
@@ -52,7 +54,7 @@ private fun JSONObject.toCandidate(): OtherNameCandidate? {
     return OtherNameCandidate(
         title = title,
         artist = parseNeteaseArtistsFromSongJson(this).joinToString(" / ") { it.name },
-        otherNames = NAME_FIELDS.flatMap(::textsOf),
+        otherNames = TRANSLATION_FIELDS.flatMap(::textsOf) + ALIAS_FIELDS.flatMap(::textsOf).filterNot(::isImportVersionNote),
         neteaseId = id
     )
 }
@@ -62,5 +64,8 @@ private fun JSONObject.textsOf(field: String): List<String> {
     return (0 until values.length()).mapNotNull { (values.opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty) }
 }
 
-/** 译名和别名在新旧接口里的字段 */
-private val NAME_FIELDS = listOf("tns", "transNames", "alia", "alias")
+/** 译名在新旧接口里的字段 */
+private val TRANSLATION_FIELDS = listOf("tns", "transNames")
+
+/** 别名在新旧接口里的字段，里面也会写版本 */
+private val ALIAS_FIELDS = listOf("alia", "alias")

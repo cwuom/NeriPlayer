@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.data.local.lyrics
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.data.identity.neteaseSongIdOfLocalCopyOrNull
+import moe.ouom.neriplayer.data.identity.remoteNeteaseSongIdOrNull
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.search.names.OtherNameMatcher
 import moe.ouom.neriplayer.platform.search.names.OtherNameSource
 
@@ -29,11 +32,13 @@ class OnlineNameSearch(
     private suspend fun OtherNameMatcher.hitsIn(library: LyricLibrary): List<LyricHit> {
         if (isEmpty) return emptyList()
         return cachedPlaylists.entriesWith(library, neteaseIds, titles)
-            .mapNotNull { entry -> match(entry.song, entry.song.neteaseLyricId())?.let { entry.toHit(it.name, it.sameSinger) } }
+            .mapNotNull { entry -> match(entry.song, entry.song.neteaseSourceId())?.let { entry.toHit(it.name, it.sameSinger) } }
             .sortedByDescending { it.sameSong }
             .withoutRepeats(library.onlyThese)
             .take(MAX_HITS)
     }
+
+    private fun SongItem.neteaseSourceId(): Long? = remoteNeteaseSongIdOrNull() ?: neteaseSongIdOfLocalCopyOrNull()
 
     private companion object {
         const val MAX_HITS = 50
