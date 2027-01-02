@@ -297,6 +297,9 @@ void FeedbackInTransferSet::onTransferCompletion(
             }
             if (completion.status == FeedbackInCompletionStatus::TransferError) {
                 ++transferErrors_;
+                if (config_.captureFrameBytes > 0) {
+                    completion.capture.lostPackets = config_.packetsPerTransfer;
+                }
             }
             consumer = consumer_;
             mayResubmit = state_ == FeedbackInTransferSetState::Running &&

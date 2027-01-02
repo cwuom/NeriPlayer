@@ -236,6 +236,13 @@ void countsCaptureFramesWithoutExposingAudio() {
     const FakeBackend::CapturePacket lost { LIBUSB_TRANSFER_ERROR, 0 };
     backend.completeCapture(0, { lost, lost, lost, lost });
     assert(consumer.completions.back().status == FeedbackInCompletionStatus::PacketError);
+    assert(consumer.completions.back().capture.lostPackets == 4U);
+
+    // 整个传输出错时没有逐包结果，但这批包的时间同样已经过去
+    backend.complete(0, LIBUSB_TRANSFER_ERROR, LIBUSB_TRANSFER_ERROR, nullptr, 0, 0);
+    assert(consumer.completions.back().status == FeedbackInCompletionStatus::TransferError);
+    assert(consumer.completions.back().capture.measuredPackets == 0U);
+    assert(consumer.completions.back().capture.lostPackets == 4U);
 
     consumer.allowResubmit = false;
     backend.completeCapture(0, { lost, { LIBUSB_TRANSFER_NO_DEVICE, 0 }, lost, lost });

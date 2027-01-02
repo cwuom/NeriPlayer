@@ -89,6 +89,9 @@ void chargesARateChangeToThePacketsAlreadyScheduled() {
     assert(captureAhead.observe({ 192, 32, 0 }) == ImplicitFeedbackObservation::Warming);
     // 对应的包还没排入，之后会按新速率多发，这里先扣掉
     assert(captureAhead.correctionQ32({ 192, 32, 0 }, kSixFrames, kFaster) == -kOneFrame);
+    // 出错的批次没有帧数，但这段时间同样已经过去
+    captureAhead.onBatchElapsed({ 0, 0, 32 });
+    assert(captureAhead.correctionQ32({ 192, 32, 0 }, kSixFrames, kFaster) == -2 * kOneFrame);
 }
 
 } // namespace

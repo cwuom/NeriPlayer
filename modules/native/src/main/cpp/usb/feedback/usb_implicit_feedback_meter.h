@@ -45,6 +45,9 @@ public:
 
     ImplicitFeedbackObservation observe(const FeedbackCaptureCount& count);
 
+    /** 记录一批录音的时间已经过去；整批出错、无法交给 observe 时单独调用 */
+    void onBatchElapsed(const FeedbackCaptureCount& count);
+
     /** 统计窗口内的平均速率，单位为每个播放间隔的帧数 */
     [[nodiscard]] FeedbackRateQ32 rateQ32() const;
 
