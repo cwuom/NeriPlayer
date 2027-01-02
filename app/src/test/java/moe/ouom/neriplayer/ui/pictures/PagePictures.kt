@@ -2,7 +2,11 @@ package moe.ouom.neriplayer.ui.pictures
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.IOException
@@ -13,11 +17,15 @@ import java.io.IOException
  */
 internal object PagePictures {
     private val folder = File("build/outputs/page-pictures")
+    private val covered = Paint().apply { color = Color.GRAY }
 
     /** 图片只给人看，写不进磁盘时不能让测试失败；页面画不出来仍然算失败 */
-    fun save(name: String, view: View, into: File = folder) {
+    fun save(name: String, view: View, changing: List<Rect> = emptyList(), into: File = folder) {
         val whole = createBitmap(view.width, view.height)
-        view.draw(Canvas(whole))
+        val canvas = Canvas(whole)
+        view.draw(canvas)
+        // 日期这类每天都变的地方盖成灰块，不然没改界面也会报有变化
+        changing.forEach { canvas.drawRect(it.toAndroidRectF(), covered) }
         val page = Bitmap.createBitmap(whole, 0, 0, whole.width, contentHeight(whole))
         val file = File(into, "$name.png")
         if (!write(page, file)) {

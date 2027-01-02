@@ -275,10 +275,6 @@ jobs:
     name: Gradle tests
     needs: ci-tooling
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # 下载主线上一次的页面图片
-      actions: read
     timeout-minutes: 90
     if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
     env:
@@ -351,36 +347,119 @@ jobs:
             build/ci/failures.json
           if-no-files-found: ignore
 
-      # 测试全部通过时图片才完整；只有默认分支的图片会被拿来比较
+      # 测试全部通过时图片才完整；只有默认分支上叫 page-pictures 的会被别的改动拿来比较
       - name: Upload page pictures
-        if: ${{ github.event_name != 'pull_request' }}
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
-          name: page-pictures
+          name: ${{ github.event_name == 'pull_request' && 'page-pictures-drawn' || 'page-pictures' }}
           path: app/build/outputs/page-pictures/*.png
           if-no-files-found: ignore
 
-      # 只把有变化的页面列给审查的人看，不拦截合并
-      - name: Compare page pictures with the default branch
-        if: ${{ github.event_name == 'pull_request' }}
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: >-
-          python3 -B .github/scripts/page_pictures.py
-          --after app/build/outputs/page-pictures --output build/reports/page-pictures
-
-      - name: Upload changed page pictures
-        if: ${{ github.event_name == 'pull_request' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@v6
+  # 只把有变化的页面列给审查的人看，不拦截合并
+  page-pictures:
+    name: Page pictures
+    needs: [ci-tooling, gradle-tests]
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 下载主线上一次的页面图片
+      actions: read
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
+      ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
+      ORG_GRADLE_PROJECT_buildVersionTimestamp: ${{ needs.ci-tooling.outputs.build_version_timestamp }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
         with:
-          name: page-pictures-changes
-          path: build/reports/page-pictures
+          fetch-depth: 2
+
+      - name: Download the pictures of this change
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: page-pictures-drawn
+          path: ${{ runner.temp }}/after
+
+      # CI 测的是合并后的提交，它的第一个父提交才是真正的起点；PR 事件里记的起点可能更旧
+      - name: Compare page pictures with the default branch
+        id: compare
+        continue-on-error: true
+        run: |
+          cp .github/scripts/page_pictures.py "$RUNNER_TEMP/page_pictures.py"
+          base="$(git rev-parse HEAD^1)"
+          echo "BASE_SHA=$base" >> "$GITHUB_ENV"
+          BASE_SHA="$base" python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" --output "$RUNNER_TEMP/report"
+
+      # 主线连续合并时，起点那次的检查会被取消，没留下图片。拿更旧的比会把别人的改动算进来，所以现画一份
+      - name: Go back to where the change starts
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        run: |
+          git checkout --quiet --detach "$BASE_SHA"
+          git submodule update --init --recursive --depth 1
+
+      - name: Set up JDK 21
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle cache
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Restore Robolectric Android SDKs
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-sdks-v1-
+
+      - name: Install Android NDK
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/android-ndk
+
+      - name: Draw the pages of that commit
+        id: draw
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        continue-on-error: true
+        env:
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+          tests=()
+          while IFS= read -r name; do tests+=(--tests "*.$name"); done < <(python3 -B "$RUNNER_TEMP/page_pictures.py" --tests-in app/src/test)
+          ./gradlew :app:testDebugUnitTest "${tests[@]}" --parallel --max-workers=3 "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
+
+      - name: Compare with the pages of that commit
+        if: ${{ steps.compare.outputs.draw_base == 'true' }}
+        continue-on-error: true
+        env:
+          DRAWN: ${{ steps.draw.outcome }}
+        run: |
+          # 中途失败会只留下一部分图，缺的那些会被当成新页面，不如退回更旧的那份并写明
+          [ "$DRAWN" = success ] || rm -rf app/build/outputs/page-pictures
+          python3 -B "$RUNNER_TEMP/page_pictures.py" --after "$RUNNER_TEMP/after" \
+            --drawn-base app/build/outputs/page-pictures --output "$RUNNER_TEMP/report"
+
+      # 不压缩，登录后点开就能看
+      - name: Upload changed page pictures
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/report/page-pictures-changes.html
+          archive: false
           if-no-files-found: ignore
 
   # 和单元测试分开跑：两边的失败都能看到，也缩短最慢的一项
