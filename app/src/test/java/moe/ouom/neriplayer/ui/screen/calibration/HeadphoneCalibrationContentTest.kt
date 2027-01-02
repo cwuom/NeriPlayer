@@ -122,7 +122,7 @@ class HeadphoneCalibrationContentTest {
         rule.setContent { CompositionLocalProvider(LocalMiniPlayerHeight provides mini) { Page() } }
         val last = rule.onNodeWithText(text(CoreCommonR.string.calibration_again)).assertIsDisplayed().getUnclippedBoundsInRoot()
         val page = rule.onRoot().getUnclippedBoundsInRoot()
-        assertTrue("${last.top}..${last.bottom} is above ${page.bottom - mini} in ${page.size}", last.bottom <= page.bottom - mini)
+        assertTrue("${last.top}..${last.bottom} is above ${page.bottom - mini} of ${page.bottom}", last.bottom <= page.bottom - mini)
     }
 
     @Test

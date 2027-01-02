@@ -23,7 +23,7 @@ class PhoneMicrophoneTest {
     fun `how far along is counted from the left and from the top`() {
         assertEquals(0.05f / width, requireNotNull(place(0.05f, 0f)).along, 0.001f)
         assertEquals(0.25f, requireNotNull(place(0f, height * 0.75f)).along, 0.001f)
-        assertEquals(1f, requireNotNull(place(0.075f, 0.153f)).along, 0.001f)
+        assertEquals("a little outside is still the end", MicrophonePlace(PhoneEdge.TOP, 1f), place(0.0715f, 0.153f))
     }
 
     /** 不少手机没填，或者填成了毫米 */
