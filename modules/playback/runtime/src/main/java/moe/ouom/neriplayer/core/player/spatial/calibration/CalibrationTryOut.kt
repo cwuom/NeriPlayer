@@ -80,6 +80,13 @@ internal class TryOutEars(private val left: FloatArray, private val right: Float
         return TryOutRound(place, clearOf(up, place), clearOf(down, place + TryOutSound.SLOT / 2), recorded.peakOf(from, from + NEEDED))
     }
 
+    /** [from] 起的 [within] 帧里，左耳机那一声最像是在哪、比底噪高多少分贝 */
+    fun find(recorded: FloatArray, from: Int, within: Int): Pair<Int, Double> {
+        val response = CalibrationSweep.response(recorded, from, within + WIDTH + TryOutSound.LENGTH, left)
+        val place = response.peak(0, within)
+        return from + place to clearOf(response, place)
+    }
+
     private fun clearOf(response: DoubleArray, place: Int): Double = decibels(response.energyAt(place)) - decibels(quiet)
 
     private fun DoubleArray.energyAt(place: Int): Double =
@@ -92,6 +99,9 @@ internal class TryOutEars(private val left: FloatArray, private val right: Float
 
         /** 安静的房间实测是 -61 到 -55，入耳式耳机六成音量时是 -33 */
         private const val NOISY = -40.0
+
+        /** 在一段里找一声，这一段后面还要多录这么多帧 */
+        const val AFTER = WIDTH + TryOutSound.LENGTH
 
         /** 听一轮要录这么多帧 */
         const val NEEDED = TryOutSound.SLOT * 3 / 2 + WIDTH + TryOutSound.LENGTH
@@ -166,7 +176,7 @@ internal class CalibrationTryOut(private val deck: CalibrationDeck, private val 
     private suspend fun play(loudness: Loudness): TryOutRound = coroutineScope {
         val live = LiveRecording(FloatArray(CalibrationSweep.RATE * SECONDS))
         val found = CompletableDeferred<TryOutRound>()
-        val playing = launch { deck.tryOut(left, right, loudness.volume, live) }
+        val playing = launch { deck.play(TryOutScore(left, right), loudness.volume, live) }
         val listening = launch(analysis) { listen(live, found) }
         found.await().also {
             playing.cancel()

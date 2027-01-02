@@ -25,11 +25,8 @@ class SystemCalibrationDeckTest {
         val deck = SystemCalibrationDeck(context, Dispatchers.Unconfined)
         val live = LiveRecording(FloatArray(CalibrationSweep.RATE))
         val sweep = CalibrationSweep.sound(0.1f)
-        assertThrows(NoMicrophoneException::class.java) {
-            runBlocking { deck.hold { deck.play(CalibrationStep.plain, sweep, 1f, live) } }
-        }
-        assertThrows(NoMicrophoneException::class.java) {
-            runBlocking { deck.hold { deck.tryOut(sweep, sweep, 1f, live) } }
+        for (sound in listOf(CalibrationScore(CalibrationStep.spread, sweep, sweep), TryOutScore(sweep, sweep))) {
+            assertThrows(NoMicrophoneException::class.java) { runBlocking { deck.hold { deck.play(sound, 1f, live) } } }
         }
         assertEquals(0, live.recorded.value)
         assertEquals(3, manager.getStreamVolume(AudioManager.STREAM_MUSIC))

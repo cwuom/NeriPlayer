@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.core.player.spatial.calibration
 
 import java.io.IOException
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_BANDS
 import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_PARTS
@@ -20,14 +22,17 @@ class HeadphoneCalibratorTest {
     private fun run(deck: CalibrationDeck, tone: CalibrationTone = AsItIs): Pair<CalibrationOutcome, HeadphoneCalibrator> = runBlocking {
         lateinit var calibrator: HeadphoneCalibrator
         val noting = object : CalibrationDeck by deck {
-            override suspend fun play(steps: List<CalibrationStep>, sweep: FloatArray, volume: Float, into: LiveRecording) {
-                rounds += calibrator.progress.value.round
-                deck.play(steps, sweep, volume, into)
+            override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) {
+                if (sound is CalibrationScore) rounds += calibrator.progress.value.round
+                deck.play(sound, volume, into)
             }
         }
-        calibrator = HeadphoneCalibrator(noting, Dispatchers.Default, tone)
+        calibrator = HeadphoneCalibrator(noting, here(), tone)
         calibrator.run() to calibrator
     }
+
+    /** 听的和放的在同一个线程里轮流来，每次跑的结果都一样 */
+    private fun CoroutineScope.here() = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
 
     /** 放过的每一段都数到了 */
     private fun assertAllPlayed(calibrator: HeadphoneCalibrator, count: Int) {
@@ -100,9 +105,31 @@ class HeadphoneCalibratorTest {
         assertEquals(listOf(0.4f), (room.tried + room.asked.map { it.first }).distinct())
     }
 
+    /** 同一副耳机每次晚多少都不同，从零点三秒到两秒多；以前超过零点七五秒就把每一段认成下一段 */
+    @Test
+    fun `it does not matter how late the headphones are`() {
+        val seconds = listOf(0.36, 0.65, 0.78, 1.42, 1.25, 2.3)
+        for (turn in seconds.indices) {
+            val (outcome, calibrator) = run(CalibrationRoom(late = { (seconds[(it + turn) % seconds.size] * CalibrationSweep.RATE).toInt() }))
+            for (band in listOf(45, 60, 75, 90)) {
+                near("centre from $turn", 0.64, centreOf(outcome, band))
+                near("side from $turn", 0.145, (outcome as CalibrationOutcome.Measured).ears[band * HEADPHONE_PARTS + 2])
+            }
+            assertAllPlayed(calibrator, EVERYTHING)
+        }
+    }
+
+    /** 有的耳机每次重新开始放，都要过好几秒才出声 */
+    @Test
+    fun `headphones that fall asleep between the rounds are waited for`() {
+        val (outcome, calibrator) = run(CalibrationRoom(sleeps = CalibrationSweep.RATE * 8))
+        near("centre", 0.64, centreOf(outcome, 60))
+        assertAllPlayed(calibrator, EVERYTHING)
+    }
+
     @Test
     fun `steps that were not played are played again`() {
-        for (missing in listOf(CalibrationStep.PLAIN_LEFT, CalibrationStep.PLAIN_LEFT_AGAIN, CalibrationStep.NEAR_SIDE)) {
+        for (missing in listOf(CalibrationStep.PLAIN_LEFT, CalibrationStep.PLAIN_LEFT_AGAIN, CalibrationStep.CENTRE, CalibrationStep.NEAR_SIDE, CalibrationStep.CENTRE_AGAIN)) {
             val room = CalibrationRoom(swallows = setOf(missing.ordinal))
             val (outcome, calibrator) = run(room)
             for (band in listOf(45, 60, 75, 90)) {
@@ -132,7 +159,7 @@ class HeadphoneCalibratorTest {
         val hints = mutableListOf<CalibrationHint>()
         suspend fun hintsIn(room: CalibrationRoom): List<CalibrationHint> {
             hints.clear()
-            CalibrationTryOut(room, Dispatchers.Default) { hints += it }.run()
+            CalibrationTryOut(room, here()) { hints += it }.run()
             return hints.distinct()
         }
         assertEquals(listOf(CalibrationHint.TRYING), hintsIn(CalibrationRoom()))
@@ -268,15 +295,14 @@ class HeadphoneCalibratorTest {
 
     @Test
     fun `a second run starts over`() = runBlocking {
-        val calibrator = HeadphoneCalibrator(CalibrationRoom(), Dispatchers.Default, AsItIs)
+        val calibrator = HeadphoneCalibrator(CalibrationRoom(), here(), AsItIs)
         repeat(2) { assertTrue(calibrator.run() is CalibrationOutcome.Measured) }
         assertEquals(CalibrationStep.entries.size, calibrator.progress.value.curves.size)
     }
 
     private fun failing(error: IOException) = object : CalibrationDeck {
         override suspend fun hold(block: suspend () -> Unit) = block()
-        override suspend fun play(steps: List<CalibrationStep>, sweep: FloatArray, volume: Float, into: LiveRecording) = throw error
-        override suspend fun tryOut(left: FloatArray, right: FloatArray, volume: Float, into: LiveRecording) = throw error
+        override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) = throw error
     }
 
     private companion object {

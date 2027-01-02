@@ -59,10 +59,11 @@ internal class CalibrationTakes {
         return listOf(ends.first()) + (again - ends.toSet()) + ends.last()
     }
 
-    /** 没被吵到的几次正中，补录前后都算 */
+    /** 放出来了、也没被吵到的几次正中，补录前后都算 */
     fun centres(): List<HeardStep> {
         val usual = usual(spatial = true)
-        return listOf(CalibrationStep.CENTRE, CalibrationStep.CENTRE_AGAIN).flatMap(heard::getValue).filter { disturbedBands(it, usual) <= FEW_BANDS }
+        val silent = silentBelow(spatial = true)
+        return listOf(CalibrationStep.CENTRE, CalibrationStep.CENTRE_AGAIN).flatMap(heard::getValue).filter { it.clear >= silent && disturbedBands(it, usual) <= FEW_BANDS }
     }
 
     /** 杂音一直忽大忽小，是旁边有人说话或放着电视，补录也没有用 */
@@ -86,6 +87,8 @@ internal class CalibrationTakes {
         const val FEW_BANDS = 3
         const val SILENT = 15.0
         const val MOST_SILENT = 20.0
-        const val RESTLESS = 3.0
+
+        /** 安静的房间里，耳机自己的余音也有 2.6 */
+        const val RESTLESS = 4.0
     }
 }

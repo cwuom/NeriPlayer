@@ -2,8 +2,8 @@ package moe.ouom.neriplayer.core.player.spatial.calibration
 
 import java.util.Random
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlinx.coroutines.yield
@@ -24,13 +24,15 @@ import kotlinx.coroutines.yield
  * @param oneChannel 左右合成一路，直到试音放过这么多次
  * @param plainLater 试完音以后，左右耳机各有多响
  * @param noiseLater 试完音以后，周围有多吵
+ * @param late 第几次放，晚多少帧才到耳机；试音是第 0 次
+ * @param sleeps 每次一开始放的这么多帧都不出声
  */
 internal class CalibrationRoom(
     private val plain: List<Double> = listOf(0.5, 0.01),
     private val spread: List<Double> = listOf(0.5, 0.15, 0.4, 0.0, 0.25, 0.1),
     private val noise: Double = 2e-4,
     private val slow: Double = 0.002,
-    private val delay: Int = 11_040,
+    private val late: (Int) -> Int = { 11_040 },
     private val stopsAfter: Int = Int.MAX_VALUE,
     private val shiftsAt: Int = Int.MAX_VALUE,
     private val shift: Double = 1.0,
@@ -44,7 +46,8 @@ internal class CalibrationRoom(
     private val swallows: Set<Int> = emptySet(),
     private val oneChannel: Int = 0,
     private val plainLater: List<Double> = plain,
-    private val noiseLater: Double = noise
+    private val noiseLater: Double = noise,
+    private val sleeps: Int = 0
 ) : CalibrationDeck {
     private val random = Random(1)
     private var played = 0
@@ -57,42 +60,66 @@ internal class CalibrationRoom(
 
     override suspend fun hold(block: suspend () -> Unit) = block()
 
-    override suspend fun tryOut(left: FloatArray, right: FloatArray, volume: Float, into: LiveRecording) {
-        surround(into.samples, noise)
-        val start = CalibrationSweep.RATE
-        val merged = tried.size < oneChannel
-        val asleep = if (tried.isEmpty()) start + wakesAfter else 0
-        val (near, far) = plain.map { it * gain(volume) * if (stopsAfter == 0) 0.0 else 1.0 }
-        tried += volume
-        for (at in start until into.samples.size - TryOutSound.SLOT * 2 step TryOutSound.SLOT) {
-            val begin = (at + delay).toDouble()
-            add(into.samples, left, begin, near, asleep)
-            add(into.samples, right, begin + TryOutSound.SLOT / 2, if (merged) near else far, asleep)
+    override suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording) {
+        val score = sound as? CalibrationScore
+        val air = Air(sound, if (score == null) asked.size else asked.size + 1)
+        if (score == null) tried += volume else asked += volume to score.steps
+        surround(into.samples, if (score == null) noise else noiseLater)
+        into.start = LiveSound.LEAD * 2
+        var at = 0
+        // 一小块一小块地录到，和真的一样。听的那边和这边在同一个线程里，让一让它就听到这一块为止
+        while (at < into.until) {
+            val until = minOf(at + CHUNK, into.until)
+            air.write(until)
+            for (i in at until until) into.samples[i] += (gain(volume) * air.heardAt(i - into.start)).toFloat()
+            score?.steps?.indices?.filter { played + it in knocks }?.forEach { index ->
+                val knock = into.begins + index * CalibrationSweep.SLOT + CalibrationSweep.LENGTH * 3 / 5
+                if (into.begins >= 0 && knock in at until until) knock(into.samples, knock)
+            }
+            at = until
+            into.recorded.value = at
+            repeat(3) { yield() }
         }
-        record(into, start)
+        played += score?.steps?.size ?: 0
     }
 
-    override suspend fun play(steps: List<CalibrationStep>, sweep: FloatArray, volume: Float, into: LiveRecording) {
-        asked += volume to steps
-        surround(into.samples, noiseLater)
-        val start = CalibrationSweep.RATE
-        val coloured = FloatArray(sweep.size) { sweep[it] + echo * sweep.getOrElse(it - ECHO_AFTER) { 0f } }
-        steps.forEachIndexed { index, step ->
-            val begin = start + delay + index * CalibrationSweep.SLOT * (1 + slow)
-            if (played in knocks) knock(into.samples, begin.toInt() + CalibrationSweep.LENGTH * 3 / 5)
-            if (played !in swallows && played < stopsAfter) add(into.samples, if (step.spatial) coloured else sweep, begin, levelOf(step) * gain(volume))
-            played++
-        }
-        record(into, start)
-    }
+    /** 耳机放出来、左耳机那边听到的。放音那边比耳机早写一小段 */
+    private inner class Air(private val sound: LiveSound, private val turn: Int) {
+        private val score = sound as? CalibrationScore
+        private val heard = ArrayList<FloatArray>()
+        private val asleep = (if (score == null && tried.isEmpty()) wakesAfter else 0) + sleeps
+        private val merged = score == null && tried.size < oneChannel
 
-    private suspend fun record(into: LiveRecording, start: Int) {
-        into.start = start
-        // 一小块一小块地录到，和真的一样
-        for (count in 0..into.samples.size step CHUNK) into.recorded.value = count
-        into.recorded.value = into.samples.size
-        // 真的放音要等，不会一口气放完
-        yield()
+        /** 录到第 [recorded] 帧时，该写到哪里 */
+        fun write(recorded: Int) {
+            while (heard.size * CHUNK < recorded + AHEAD) {
+                val from = heard.size * CHUNK - LiveSound.LEAD
+                val block = sound.next(CHUNK)
+                heard += FloatArray(CHUNK) { i -> if (from + i < asleep) 0f else (0 until sound.width).sumOf { channel -> block[i * sound.width + channel] / 32_767.0 * levelAt(from + i, channel) }.toFloat() }
+            }
+        }
+
+        private fun levelAt(frame: Int, channel: Int): Double {
+            if (score == null) return if (stopsAfter == 0) 0.0 else plain[if (merged) 0 else channel]
+            val gain = (if (sound.spatial) spread else plainLater)[channel]
+            if (score.first < 0 || frame < score.first) return if (played < stopsAfter) gain else 0.0
+            val index = ((frame - score.first) / CalibrationSweep.SLOT).coerceAtMost(score.steps.lastIndex)
+            val number = played + index
+            return if (number in swallows || number >= stopsAfter) 0.0
+            else gain * (if (score.steps[index].ordinal >= shiftsAt) shift else 1.0) * (if (number >= movesAfter) 0.6 else 1.0)
+        }
+
+        private fun sampleAt(frame: Int): Float {
+            val at = frame + LiveSound.LEAD
+            return if (at < 0) 0f else heard[at / CHUNK][at % CHUNK]
+        }
+
+        fun heardAt(frame: Int): Double {
+            val at = (frame - late(turn)) / (1 + slow)
+            val before = floor(at).toInt()
+            fun colouredAt(k: Int) = sampleAt(k) + if (sound.spatial) echo * sampleAt(k - ECHO_AFTER) else 0f
+            return colouredAt(before) + (at - before) * (colouredAt(before + 1) - colouredAt(before))
+        }
     }
 
     /** 说话一个字一个字的，忽大忽小 */
@@ -108,21 +135,6 @@ internal class CalibrationRoom(
         for (i in 0 until KNOCK) samples[at + i] += (0.1 * random.nextGaussian() * exp(-i * 5.0 / KNOCK)).toFloat()
     }
 
-    private fun levelOf(step: CalibrationStep): Double {
-        val gains = if (step.spatial) spread else plainLater
-        return step.channels.sumOf { gains[it] } * (if (step.ordinal >= shiftsAt) shift else 1.0) * if (played > movesAfter) 0.6 else 1.0
-    }
-
-    /** [from] 之前的还没醒，放不出来 */
-    private fun add(to: FloatArray, sweep: FloatArray, begin: Double, level: Double, from: Int = 0) {
-        for (i in maxOf(from, ceil(begin).toInt()) until to.size) {
-            val at = (i - begin) / (1 + slow)
-            val k = at.toInt()
-            if (k + 1 >= sweep.size) return
-            to[i] += (level * (sweep[k] + (at - k) * (sweep[k + 1] - sweep[k]))).toFloat()
-        }
-    }
-
     companion object {
         private const val ECHO_AFTER = 3
 
@@ -132,6 +144,7 @@ internal class CalibrationRoom(
         }
 
         private const val CHUNK = 12_000
+        private const val AHEAD = CHUNK
         private const val WORD = CalibrationSweep.RATE / 5
         private const val KNOCK = CalibrationSweep.RATE / 20
     }

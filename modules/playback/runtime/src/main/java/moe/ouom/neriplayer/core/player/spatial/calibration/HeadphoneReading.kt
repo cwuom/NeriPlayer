@@ -60,29 +60,25 @@ internal class HeardStep(private val sound: DoubleArray, val noise: DoubleArray)
 }
 
 /**
- * 一段录音里依次有 [steps]。蓝牙放出来的快慢会变，所以每段各自找位置，只有一段和下一段的间隔大致已知
+ * 一段录音里从第 [begins] 帧起依次有 [steps]。蓝牙放出来的快慢会变，所以每段各自找位置，只有一段和下一段的间隔大致已知
  *
  * 听不清的那几段不找，位置取前后两段的中间，不然会跟着杂音跑。没放出来的也一样，后面的都从最近听清的那一段往后数
  */
-internal class StepFinder(private val steps: List<CalibrationStep>, private val sweep: FloatArray) {
-    /** 最近听清的是第几段、在哪里；还没听清过时是负数 */
-    private var anchor = -1
-    private var anchorPlace = 0
+internal class StepFinder(private val steps: List<CalibrationStep>, private val sweep: FloatArray, begins: Int) {
+    /** 最近听清的是第几段、在哪里；还没听清过时按探路音算出来的 */
+    private var anchor = 0
+    private var anchorPlace = begins
 
     /** 第 [index] 段放完、连尾巴也录到以后，最晚要录到第几帧 */
-    fun neededFor(index: Int, start: Int): Int {
+    fun neededFor(index: Int): Int {
         val last = (index until steps.size).firstOrNull { steps[it].strong } ?: index
-        return start + (last + 1) * CalibrationSweep.SLOT + FIRST_WITHIN
+        return expected(last) + CalibrationSweep.SLOT
     }
 
-    /** 按次序一段一段来；[start] 是第一段大概从第几帧开始放 */
-    fun hear(recorded: FloatArray, start: Int, index: Int): HeardStep {
-        val searched = anchor < 0 || steps[index].strong
-        val place = when {
-            anchor < 0 -> locate(recorded, start + index * CalibrationSweep.SLOT + FIRST_WITHIN / 2, FIRST_WITHIN / 2)
-            searched -> locate(recorded, expected(index), WANDER)
-            else -> between(recorded, index)
-        }
+    /** 按次序一段一段来 */
+    fun hear(recorded: FloatArray, index: Int): HeardStep {
+        val searched = steps[index].strong
+        val place = if (searched) locate(recorded, expected(index), WANDER) else between(recorded, index)
         val heard = measure(recorded, place)
         if (searched && heard.clear >= FOUND) {
             anchor = index
@@ -114,8 +110,6 @@ internal class StepFinder(private val steps: List<CalibrationStep>, private val 
     }
 
     private companion object {
-        /** 放音和录音都要一会儿才真正开始，第一段在这么久以内找 */
-        const val FIRST_WITHIN = CalibrationSweep.RATE * 3 / 4
         const val WANDER = CalibrationSweep.RATE / 20
         const val FOUND = 10.0
 

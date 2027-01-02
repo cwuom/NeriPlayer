@@ -16,9 +16,25 @@ import kotlinx.coroutines.withContext
 internal class LiveRecording(val samples: FloatArray) {
     val recorded = MutableStateFlow(0)
 
-    /** 第一段大概从第几帧开始放；开始放之前是负数 */
+    /** 从第几帧开始放；开始放之前是负数。耳机还要过一会儿才出声 */
     @Volatile
     var start = -1
+
+    /** 正式的第一段录在第几帧；听出耳机晚多少之前是负数 */
+    @Volatile
+    var begins = -1
+        private set
+
+    /** 录到第几帧为止 */
+    @Volatile
+    var until = samples.size
+        private set
+
+    /** 正式的从第 [from] 帧起，一共 [length] 帧 */
+    fun expect(from: Int, length: Int) {
+        begins = from
+        until = minOf(from + length, samples.size)
+    }
 }
 
 /** 用耳机放，同时用手机的麦克风录 */
@@ -27,17 +43,16 @@ internal interface CalibrationDeck {
     @Throws(IOException::class)
     suspend fun hold(block: suspend () -> Unit)
 
-    /** 媒体音量开到 [volume] 成，依次放 [steps]，录满 [into] 才返回；[sweep] 是每一段放的声音 */
+    /** 媒体音量开到 [volume] 成，先安静地录一会儿再放 [sound]，录到 [LiveRecording.until] 或取消为止 */
     @Throws(IOException::class)
-    suspend fun play(steps: List<CalibrationStep>, sweep: FloatArray, volume: Float, into: LiveRecording)
-
-    /** 先安静地录一会儿，再一轮一轮地放：[left] 只给左耳机，隔半轮 [right] 只给右耳机；录满或取消为止 */
-    @Throws(IOException::class)
-    suspend fun tryOut(left: FloatArray, right: FloatArray, volume: Float, into: LiveRecording)
+    suspend fun play(sound: LiveSound, volume: Float, into: LiveRecording)
 }
 
 /** 录音设备用不了 */
 internal class NoMicrophoneException(message: String) : IOException(message)
+
+/** 正式放之前的探路音一直没听到 */
+private class SoundLostException(val problem: CalibrationProblem) : Exception()
 
 internal sealed interface CalibrationOutcome {
     /** 两项都见 HeadphoneProfile */
@@ -63,6 +78,7 @@ data class CalibrationProgress(
 /** 一次完整的校准：先试音，再放普通立体声当参照，再放经过空间音频的，最后按量到的校正好再放一遍核对 */
 internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private val analysis: CoroutineDispatcher, private val tone: CalibrationTone) {
     private val sweep = CalibrationSweep.sound(LEVEL)
+    private val ping = TryOutSound.left(LEVEL)
     private val mutableProgress = MutableStateFlow(CalibrationProgress())
     val progress: StateFlow<CalibrationProgress> = mutableProgress
 
@@ -77,6 +93,9 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
     private var effect: CalibrationEffect? = null
     private var played = 0
 
+    /** 最近一次耳机晚了多少毫秒 */
+    private var late = 0
+
     /** 最近一次录到的最大值 */
     private var peak = 0f
 
@@ -89,13 +108,15 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
             return CalibrationOutcome.Failed(CalibrationProblem.NO_MICROPHONE)
         } catch (_: IOException) {
             return CalibrationOutcome.Failed(CalibrationProblem.INTERRUPTED)
+        } catch (lost: SoundLostException) {
+            return CalibrationOutcome.Failed(lost.problem)
         }
         tried?.problem?.let { return CalibrationOutcome.Failed(it) }
         return withContext(analysis) { conclude(HeadphoneReading(takes)) }
     }
 
     /** 这一次听得怎么样，写进日志给人查 */
-    fun describe(): String = "volume $loudness, tried ${tryOut.last?.run { "$left $right" }}, apart ${effect?.apart}, ${takes.describe()}"
+    fun describe(): String = "volume $loudness, late $late ms, tried ${tryOut.last?.run { "$left $right" }}, apart ${effect?.apart}, ${takes.describe()}"
 
     private var loudness = Loudness.QUIET
 
@@ -156,25 +177,34 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
     }
 
     private suspend fun listen(steps: List<CalibrationStep>, sound: FloatArray = sweep, into: CalibrationTakes = takes) = coroutineScope {
-        val live = LiveRecording(FloatArray(CalibrationSweep.RATE * QUIET_SECONDS + steps.size * CalibrationSweep.SLOT))
+        val live = LiveRecording(FloatArray(PingFinder.SEARCH + CalibrationSweep.RATE * QUIET_SECONDS + steps.size * CalibrationSweep.SLOT))
+        val score = CalibrationScore(steps, sound, ping)
         val before = played
         val watching = live.recorded.onEach { mutablePosition.value = before + place(live, it, steps.size) }.launchIn(this)
         // 录音到头以后不会自己结束，算完就不用再看
-        launch(analysis) { analyse(steps, live, into) }.invokeOnCompletion { watching.cancel() }
-        deck.play(steps, sound, loudness.volume, live)
-        peak = live.samples.peakOf(0, live.samples.size)
+        launch(analysis) { analyse(score, live, into) }.invokeOnCompletion { watching.cancel() }
+        deck.play(score, loudness.volume, live)
+        peak = live.samples.peakOf(0, live.recorded.value)
         played += steps.size
+        mutablePosition.value = played.toFloat()
     }
 
     private fun place(live: LiveRecording, recorded: Int, steps: Int): Float =
-        if (live.start < 0) 0f else ((recorded - live.start).toFloat() / CalibrationSweep.SLOT).coerceIn(0f, steps.toFloat())
+        if (live.begins < 0) 0f else ((recorded - live.begins).toFloat() / CalibrationSweep.SLOT).coerceIn(0f, steps.toFloat())
 
-    /** 录够一段就算一段，界面上跟着多一条曲线 */
-    private suspend fun analyse(steps: List<CalibrationStep>, live: LiveRecording, into: CalibrationTakes) {
-        val finder = StepFinder(steps, sweep)
+    /** 先听出耳机晚多少，再放正式的。录够一段就算一段，界面上跟着多一条曲线 */
+    private suspend fun analyse(score: CalibrationScore, live: LiveRecording, into: CalibrationTakes) {
+        val steps = score.steps
+        val pings = PingFinder(ping)
+        val origin = pings.find(live) ?: throw SoundLostException(if (pings.noisy) CalibrationProblem.TOO_NOISY else CalibrationProblem.STOPPED)
+        late = (origin - live.start) * 1_000 / CalibrationSweep.RATE
+        score.goOn()
+        val begins = origin + score.begins.await()
+        live.expect(begins, steps.size * CalibrationSweep.SLOT + TAIL)
+        val finder = StepFinder(steps, sweep, begins)
         steps.forEachIndexed { index, step ->
-            live.recorded.first { live.start >= 0 && it >= minOf(finder.neededFor(index, live.start), live.samples.size) }
-            val found = finder.hear(live.samples, live.start, index)
+            live.recorded.first { it >= minOf(finder.neededFor(index), live.until) }
+            val found = finder.hear(live.samples, index)
             into.add(step, found)
             if (step.ordinal == progress.value.curves.size) draw(found)
         }
@@ -190,7 +220,10 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
         const val LEVEL = 0.2f
         const val MOST_AGAIN = 2
 
-        /** 开头等放音真正开始，结尾等最后一段的尾巴 */
-        const val QUIET_SECONDS = 2
+        /** 开头先安静一会儿，中间接着放正式的也要一会儿 */
+        const val QUIET_SECONDS = 4
+
+        /** 最后一段放完，尾巴也要录到 */
+        const val TAIL = CalibrationSweep.RATE / 4
     }
 }
