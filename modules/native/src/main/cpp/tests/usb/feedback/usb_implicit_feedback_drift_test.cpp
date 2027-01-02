@@ -28,6 +28,8 @@ struct Scenario {
     double lostCaptureRatio = 0.0;
     /** 事件线程被占用时，积压的录音回调会一次处理完，之后才补播放包 */
     uint32_t captureBatchesPerWakeup = 1;
+    /** 整批录音失败的概率 */
+    double failedBatchRatio = 0.0;
 };
 
 struct LevelRange {
@@ -158,6 +160,10 @@ LevelRange simulateImplicit(const Scenario& scenario) {
                 callbackOffsetNs += 1'000;
                 completion.sequence = ++sequence;
                 completion.capture = pendingCapture.front();
+                if (scenario.failedBatchRatio > 0.0 && chance(random) < scenario.failedBatchRatio) {
+                    completion.status = FeedbackInCompletionStatus::PacketError;
+                    completion.capture = { 0, 0, scenario.packetsPerTransfer };
+                }
                 pendingCapture.pop_front();
                 assert(runtime.onFeedbackInCompletion(completion));
             }
@@ -274,9 +280,22 @@ void queuedCaptureCallbacksDoNotBecomeDrift() {
     assertBounded(scenario, 3.0);
 }
 
+void failedCaptureBatchesDoNotBecomeDrift() {
+    Scenario scenario;
+    scenario.sampleRate = 88'200;
+    scenario.busUnitsPerSecond = 1'000;
+    scenario.packetsPerTransfer = 8;
+    scenario.clockErrorPpm = -200.0;
+    scenario.seconds = 200;
+    scenario.failedBatchRatio = 0.2;
+    // 丢失的帧数无从得知，只允许随机起伏；漏算这些批次的时长时，偏差会超过 250 帧
+    assertBounded(scenario, 180.0);
+}
+
 } // namespace
 
 int main() {
+    failedCaptureBatchesDoNotBecomeDrift();
     fullSpeedStaysLevelForTenMinutes();
     highSpeedStaysLevelAcrossRatesAndClockErrors();
     differentServiceIntervalsStayLevel();

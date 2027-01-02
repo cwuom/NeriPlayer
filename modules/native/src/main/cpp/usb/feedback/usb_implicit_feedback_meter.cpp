@@ -46,9 +46,7 @@ ImplicitFeedbackObservation ImplicitFeedbackMeter::observe(const FeedbackCapture
     if (!configured_) {
         return ImplicitFeedbackObservation::Empty;
     }
-    // 无法计数的包同样占用播放时长，这段时间就按当前速率发送
-    unsettledBusUnits_ -= (static_cast<int64_t>(count.measuredPackets) + count.lostPackets) *
-        config_.captureIntervalUnits;
+    onBatchElapsed(count);
     if (count.measuredPackets == 0 || count.frames == 0) {
         return ImplicitFeedbackObservation::Empty;
     }
@@ -64,6 +62,12 @@ ImplicitFeedbackObservation ImplicitFeedbackMeter::observe(const FeedbackCapture
     return windowBusUnits_ < warmupUnits
         ? ImplicitFeedbackObservation::Warming
         : ImplicitFeedbackObservation::Ready;
+}
+
+// 无法计数的包同样占用播放时长，这段时间就按当前速率发送
+void ImplicitFeedbackMeter::onBatchElapsed(const FeedbackCaptureCount& count) {
+    unsettledBusUnits_ -= (static_cast<int64_t>(count.measuredPackets) + count.lostPackets) *
+        config_.captureIntervalUnits;
 }
 
 void ImplicitFeedbackMeter::pushBatch(const Batch& batch) {
