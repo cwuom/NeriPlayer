@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp
 
+import androidx.sqlite.execSQL
 import java.io.File
 import java.io.IOException
 import kotlin.test.Test
@@ -27,6 +28,7 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.lyrics.LyricIndexFile
 import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
@@ -280,6 +282,12 @@ class LyricSongSearchTest {
         assertEquals(listOf("纸船"), find("清晨的").titles)
         damageIndex()
         assertEquals(listOf("纸船"), find("漂过清晨").titles)
+        // 别的版本建的索引也一样
+        changeIndex("PRAGMA user_version = 99")
+        assertEquals(listOf("纸船"), find("过清晨的").titles)
+        // 建到一半被打断，表在，版本还没写上
+        changeIndex("PRAGMA user_version = 0")
+        assertEquals(listOf("纸船"), find("清晨的河").titles)
     }
 
     /** 几千首都存过歌词：第一次整理在后台，之后每次输入都要很快 */
@@ -298,6 +306,11 @@ class LyricSongSearchTest {
         println("COST lyric search over 2000 songs: first $first, then $next including the 250 ms typing pause")
         assertTrue(next.inWholeMilliseconds < 2_000, "之后每次搜索用了 $next")
         assertNull(latest.elsewhereTitle)
+    }
+
+    private fun changeIndex(sql: String) {
+        val connection = createSqliteDriver().open(File(indexPath, "index.db").path)
+        try { connection.execSQL(sql) } finally { connection.close() }
     }
 
     private fun damageIndex() {
