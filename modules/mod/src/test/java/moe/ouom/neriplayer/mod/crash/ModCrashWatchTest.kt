@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.mod.crash
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -35,8 +34,12 @@ class ModCrashWatchTest {
     @After
     fun forget() = ModCrashWatch.reset()
 
-    private fun watching(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher()) {
-        val watch = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { ModCrashWatch.keep(directory) }
+    /**
+     * 只有写记录的协程不经调度：一有变化，它就在用例自己的线程上写完。
+     * 用例也不经调度的话，等过磁盘就会换到别的线程上接着跑，这时写记录的那边可能还没忙完
+     */
+    private fun watching(block: suspend TestScope.() -> Unit) = runTest {
+        val watch = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { ModCrashWatch.keep(directory) }
         block()
         watch.cancel()
     }
