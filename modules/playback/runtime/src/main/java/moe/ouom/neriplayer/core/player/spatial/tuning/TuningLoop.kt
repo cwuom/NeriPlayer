@@ -3,17 +3,12 @@ package moe.ouom.neriplayer.core.player.spatial.tuning
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationSweep
 import moe.ouom.neriplayer.core.player.spatial.calibration.Spectrum
-import moe.ouom.neriplayer.core.player.spatial.calibration.decibels
 import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
-import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_BANDS
-import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_PARTS
 
 /** 一段可以首尾相接、一直循环的声音，各声道交错着放 */
 internal class TuningLoop(private val samples: FloatArray, val spatial: Boolean) {
@@ -39,7 +34,7 @@ internal class TuningLoop(private val samples: FloatArray, val spatial: Boolean)
 /** 要送出去的一小块，[spatial] 时是六个声道 */
 internal class TuningBlock(val samples: ShortArray, val spatial: Boolean)
 
-/** 换一种声音时，旧的淡出、新的淡入，从同一个地方接着放 */
+/** 换一种声音时，旧的淡出、新的淡入，从同一个地方接着放。几种声音的声道要一样多 */
 internal class TuningMixer<T>(private val loopOf: (T) -> TuningLoop) {
     private var playing: TuningLoop? = null
     private var at = 0
@@ -47,20 +42,16 @@ internal class TuningMixer<T>(private val loopOf: (T) -> TuningLoop) {
     fun next(wanted: T): TuningBlock {
         val before = playing
         val after = loopOf(wanted)
-        // 两条路不能混在一起放，先把旧的收干净，下一块再开始新的
-        val loop = if (before != null && before.spatial != after.spatial) before else after
-        val mixed = FloatArray(BLOCK * loop.width)
-        when {
-            before == null -> after.addTo(mixed, at, 0f, 1f)
-            before === after -> after.addTo(mixed, at, 1f, 1f)
-            else -> {
-                before.addTo(mixed, at, 1f, 0f)
-                if (loop === after) after.addTo(mixed, at, 0f, 1f)
-            }
+        val mixed = FloatArray(BLOCK * after.width)
+        if (before === after) {
+            after.addTo(mixed, at, 1f, 1f)
+        } else {
+            before?.addTo(mixed, at, 1f, 0f)
+            after.addTo(mixed, at, 0f, 1f)
         }
-        playing = after.takeIf { loop === after }
+        playing = after
         at = (at + BLOCK) % after.frames
-        return TuningBlock(ShortArray(mixed.size) { (mixed[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).roundToInt().toShort() }, loop.spatial)
+        return TuningBlock(ShortArray(mixed.size) { (mixed[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).roundToInt().toShort() }, after.spatial)
     }
 
     companion object {
@@ -116,7 +107,7 @@ internal object TuningTone {
         return DoubleArray(PERIOD) { spectrum.re[it] / usual }
     }
 
-    /** 这一组的三种声音，到耳边差不多响；渲染器用不了时为空 */
+    /** 这一组的两种声音，到耳边差不多响；渲染器用不了时为空 */
     fun loops(ears: List<Float>, pair: TuningPair, render: (stereo: FloatArray, ears: List<Float>) -> FloatArray?): Map<TuningSound, TuningLoop>? {
         fun placed(tuning: EarTuning) = render(waves + waves + waves, ears.tunedBy(tuning))?.let { placed ->
             // 头一遍里渲染器刚开始，不稳；取中间那一遍
@@ -124,17 +115,9 @@ internal object TuningTone {
             TuningLoop(turn.scaled(sqrt(waves.loudness(TuningLoop.STEREO) / maxOf(turn.loudness(TuningLoop.SURROUND), QUIETEST))), spatial = true)
         }
         return mapOf(
-            TuningSound.ORIGINAL to TuningLoop(waves.scaled(sqrt(louder(ears))), spatial = false),
             TuningSound.FIRST to (placed(pair.first) ?: return null),
             TuningSound.SECOND to (placed(pair.second) ?: return null)
         )
-    }
-
-    /** 同样的声音，经过系统的空间音频到了耳边是原来的几倍响 */
-    private fun louder(ears: List<Float>): Double {
-        val powers = (0 until HEADPHONE_BANDS).map { ears[it * HEADPHONE_PARTS + FRONT] + SAME * ears[it * HEADPHONE_PARTS + FRONT_PAIR] }
-        val known = powers.filter { it > 0 }.map(::decibels)
-        return if (known.isEmpty()) 1.0 else 10.0.pow(min(known.average(), MOST_LOUDER) / 10)
     }
 
     /** 耳朵对低音没那么敏感，低音多少差一点，不能让别的声音跟着忽大忽小，所以低音少算一些 */
@@ -150,9 +133,6 @@ internal object TuningTone {
 
     private fun FloatArray.scaled(by: Double) = FloatArray(size) { (this[it] * by).toFloat() }
 
-    private const val FRONT = 1
-    private const val FRONT_PAIR = 3
-    private const val MOST_LOUDER = 9.0
     private const val QUIETEST = 1e-9
 
     /** 大约 150 Hz 以下慢慢少算 */

@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,7 +33,6 @@ import androidx.compose.ui.util.lerp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.spatial.tuning.TuningSound
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
@@ -49,7 +47,6 @@ internal fun TuningStage(playing: TuningSound, modifier: Modifier = Modifier) {
     // 声音用的是哪种颜色，不能暗示哪个更好
     val (shade, onShade) = with(MaterialTheme.colorScheme) {
         when (playing) {
-            TuningSound.ORIGINAL -> secondaryContainer to onSecondaryContainer
             TuningSound.FIRST -> primary to onPrimary
             TuningSound.SECOND -> tertiary to onTertiary
         }
@@ -101,9 +98,7 @@ private fun DrawScope.blob(path: Path, radius: Float, phase: Double) {
     path.close()
 }
 
-@Composable
 internal fun soundName(sound: TuningSound): String = when (sound) {
-    TuningSound.ORIGINAL -> stringResource(CoreCommonR.string.calibration_tune_original)
     TuningSound.FIRST -> "A"
     TuningSound.SECOND -> "B"
 }

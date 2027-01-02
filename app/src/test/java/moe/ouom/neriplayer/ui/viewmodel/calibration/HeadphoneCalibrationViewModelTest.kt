@@ -259,10 +259,9 @@ class HeadphoneCalibrationViewModelTest {
         assertEquals(start, model.state.value.tuning)
         advanceTimeBy(1_300)
         assertEquals(start.copy(heard = setOf(TuningSound.FIRST)), model.state.value.tuning)
-        model.hear(TuningSound.ORIGINAL)
-        assertEquals(TuningSound.ORIGINAL, port.choice?.value)
         // 一划而过的不算听过
         model.hear(TuningSound.SECOND)
+        assertEquals(TuningSound.SECOND, port.choice?.value)
         advanceTimeBy(600)
         model.hear(TuningSound.FIRST)
         advanceTimeBy(1_300)

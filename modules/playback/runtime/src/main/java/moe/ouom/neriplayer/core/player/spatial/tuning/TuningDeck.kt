@@ -10,7 +10,6 @@ import android.os.Build
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -38,28 +37,19 @@ internal class TuningDeck(context: Context, private val dispatcher: CoroutineDis
 
     private suspend fun <T> run(mixer: TuningMixer<T>, choice: StateFlow<T>) {
         var block = mixer.next(choice.value)
-        while (true) {
-            val spatial = block.spatial
-            val output = soundTrack(spatial, CalibrationSweep.RATE / 10)
-            try {
-                output.play()
-                while (block.spatial == spatial) {
-                    currentCoroutineContext().ensureActive()
-                    if (lost) throw IOException("something else is playing")
-                    val written = output.write(block.samples, 0, block.samples.size)
-                    if (written < 0) throw IOException("playback stopped: $written")
-                    block = mixer.next(choice.value)
-                }
-                // 淡出的那一截还在排队，等它放完再关
-                delay(DRAIN_MS)
-            } finally {
-                output.release()
+        val output = soundTrack(block.spatial, CalibrationSweep.RATE / 10)
+        try {
+            output.play()
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                if (lost) throw IOException("something else is playing")
+                val written = output.write(block.samples, 0, block.samples.size)
+                if (written < 0) throw IOException("playback stopped: $written")
+                block = mixer.next(choice.value)
             }
+        } finally {
+            output.release()
         }
-    }
-
-    private companion object {
-        const val DRAIN_MS = 120L
     }
 }
 

@@ -28,7 +28,7 @@ class TuningLoopTest {
 
     private fun mixer() = TuningMixer(checkNotNull(TuningTone.loops(ears, pair) { stereo, tuned -> placed(stereo, if (tuned[ears.size] < 0f) 0.5f else 2f) })::getValue)
 
-    /** 更响的总会被当成更好听，所以先调得一样响；原声也跟着系统的空间音频一起变响 */
+    /** 更响的总会被当成更好听，所以先调得一样响 */
     @Test
     fun `what is compared is equally loud`() {
         fun loudness(sound: TuningSound): Double {
@@ -37,25 +37,18 @@ class TuningLoopTest {
         }
         val first = loudness(TuningSound.FIRST)
         assertEquals(first, loudness(TuningSound.SECOND), first * 0.01)
-        assertEquals(first * sqrt(2.0), loudness(TuningSound.ORIGINAL), first * 0.02)
         assertTrue("$first", first in 0.03..0.08)
     }
 
     @Test
-    fun `switching has no click and never mixes the two routes`() {
+    fun `switching has no click`() {
         val mixer = mixer()
-        val order = listOf(TuningSound.FIRST, TuningSound.FIRST, TuningSound.SECOND, TuningSound.SECOND, TuningSound.ORIGINAL, TuningSound.ORIGINAL, TuningSound.ORIGINAL, TuningSound.FIRST, TuningSound.FIRST)
-        val blocks = order.map(mixer::next)
-        // 换到另一条路时，先有一块旧的淡出，下一块才是新的
-        assertEquals(listOf(true, true, true, true, true, false, false, false, true), blocks.map { it.spatial })
-        for ((index, silentAt) in listOf(0 to 0, 4 to TuningMixer.BLOCK - 1, 5 to 0, 7 to TuningMixer.BLOCK - 1, 8 to 0)) {
-            val block = blocks[index]
-            val width = block.samples.size / TuningMixer.BLOCK
-            assertTrue("$index", abs(block.samples[silentAt * width].toInt()) < 40)
-        }
-        // 同一条路上，前一块的结尾接得上后一块的开头
-        for (index in 1..3) {
-            val (before, after) = blocks[index - 1].samples.takeLast(6).first() to blocks[index].samples.first()
+        val blocks = listOf(TuningSound.FIRST, TuningSound.FIRST, TuningSound.SECOND, TuningSound.SECOND, TuningSound.FIRST).map(mixer::next)
+        assertTrue(blocks.all { it.spatial && it.samples.size == TuningMixer.BLOCK * TuningLoop.SURROUND })
+        assertEquals("the first block fades in", 0, blocks.first().samples.first().toInt())
+        // 前一块的结尾接得上后一块的开头
+        for (index in 1 until blocks.size) {
+            val (before, after) = blocks[index - 1].samples.takeLast(TuningLoop.SURROUND).first() to blocks[index].samples.first()
             assertTrue("$index: $before $after", abs(before - after) < 1_500)
         }
     }
@@ -64,7 +57,7 @@ class TuningLoopTest {
     @Test
     fun `the sound goes round without a seam`() {
         val mixer = mixer()
-        val left = List(TuningTone.PERIOD / TuningMixer.BLOCK + 2) { mixer.next(TuningSound.ORIGINAL).samples }.flatMap { block -> block.filterIndexed { index, _ -> index % 2 == 0 } }
+        val left = List(TuningTone.PERIOD / TuningMixer.BLOCK + 2) { mixer.next(TuningSound.FIRST).samples }.flatMap { block -> block.filterIndexed { index, _ -> index % TuningLoop.SURROUND == 0 } }
         val steps = left.zipWithNext { one, other -> abs(one - other) }
         val seam = steps.subList(TuningTone.PERIOD - 3, TuningTone.PERIOD + 3).max()
         assertTrue("$seam ${steps.max()}", seam <= steps.max() / 2)

@@ -149,11 +149,10 @@ class HeadphoneCalibrationContentTest {
         val picks = listOf("A", "B").map { rule.onNodeWithText(text(CoreCommonR.string.calibration_tune_pick, it)) } + rule.onNodeWithText(text(CoreCommonR.string.calibration_tune_same))
         picks.forEach { it.assertIsNotEnabled() }
         rule.onNodeWithText("B").performScrollTo().performClick()
-        tap(CoreCommonR.string.calibration_tune_original)
-        state = state.copy(tuning = TuningState(number = 2, all = 17, playing = TuningSound.ORIGINAL, heard = TuningSound.entries.toSet(), focus = TuningFocus.BASS))
+        state = state.copy(tuning = TuningState(number = 2, all = 17, playing = TuningSound.SECOND, heard = TuningSound.entries.toSet(), focus = TuningFocus.BASS))
         picks.forEach { it.performScrollTo().performClick() }
         tap(CoreCommonR.string.calibration_tune_skip)
-        assertEquals(listOf("tune", "hear SECOND", "hear ORIGINAL", "answer FIRST", "answer SECOND", "answer SAME", "stop"), done)
+        assertEquals(listOf("tune", "hear SECOND", "answer FIRST", "answer SECOND", "answer SAME", "stop"), done)
     }
 
     /** 只问“哪个更好”没人知道该听什么，每一组都要说清楚留意哪种声音 */

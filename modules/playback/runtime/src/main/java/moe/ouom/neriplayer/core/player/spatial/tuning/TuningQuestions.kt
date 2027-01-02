@@ -3,8 +3,8 @@ package moe.ouom.neriplayer.core.player.spatial.tuning
 import kotlin.random.Random
 import moe.ouom.neriplayer.data.model.playback.spatial.EarTuning
 
-/** 正在听哪一种；[ORIGINAL] 是没经过空间音频的，拿来对照 */
-enum class TuningSound { ORIGINAL, FIRST, SECOND }
+/** 正在听哪一种 */
+enum class TuningSound { FIRST, SECOND }
 
 enum class TuningAnswer { FIRST, SECOND, SAME }
 
