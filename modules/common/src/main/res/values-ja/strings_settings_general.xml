@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">ネイティブエンジンを利用不可</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">このビルドは従来のシステム再生を使います</string>
     <string name="settings_allow_mixed_playback">他のアプリと同時再生を許可</string>
-    <string name="settings_allow_mixed_playback_desc">音声フォーカスを取らず、他アプリも再生できます</string>
+    <string name="settings_allow_mixed_playback_desc">他のアプリが音を出しても音楽は止まりません</string>
     <string name="settings_preempt_audio_focus">音声フォーカスを先に取得</string>
     <string name="settings_preempt_audio_focus_desc">他が再生中でなければ、起動直後からヘッドセットのボタンでNeriPlayerを操作できます</string>
     <string name="settings_lyrics_cover_lyric_font_size">アートワーク画面の歌詞フォント</string>

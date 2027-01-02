@@ -46,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">위험 매우 높음</string>
     <string name="player_usb_exclusive_blocked_hint">기기를 확인하고 다시 시도하거나 USB 독점을 끄고 시스템 출력으로 재생하세요.</string>
     <string name="player_usb_exclusive_turn_off_and_play">끄고 계속 재생</string>
+    <string name="player_mixed_playback_notice_title">다른 앱도 재생 중입니다</string>
+    <string name="player_mixed_playback_notice_message">음악만 들으려면 동시 재생을 끄세요.</string>
+    <string name="player_mixed_playback_turn_off">끄기</string>
     <string name="player_shuffle_play">셔플 재생</string>
     <string name="player_play_all">모두 재생</string>
     <string name="player_play_selected">선택 항목 재생</string>

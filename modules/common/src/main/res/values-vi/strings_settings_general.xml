@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Engine native không khả dụng</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Bản dựng này giữ cách phát gốc của hệ thống</string>
     <string name="settings_allow_mixed_playback">Cho phép phát cùng ứng dụng khác</string>
-    <string name="settings_allow_mixed_playback_desc">Không chiếm tiêu điểm âm thanh để ứng dụng khác phát được</string>
+    <string name="settings_allow_mixed_playback_desc">Nhạc vẫn phát khi ứng dụng khác có âm thanh</string>
     <string name="settings_preempt_audio_focus">Chiếm tiêu điểm âm thanh</string>
     <string name="settings_preempt_audio_focus_desc">Nút tai nghe điều khiển NeriPlayer ngay khi mở, trừ khi đang có thứ khác phát</string>
     <string name="settings_lyrics_cover_lyric_font_size">Phông lời ở trang bìa</string>

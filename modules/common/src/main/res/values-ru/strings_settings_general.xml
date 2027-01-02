@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Нативный движок недоступен</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">В этой сборке остаётся системное воспроизведение</string>
     <string name="settings_allow_mixed_playback">Смешанное воспроизведение</string>
-    <string name="settings_allow_mixed_playback_desc">Не забирать аудиофокус, чтобы играли и другие приложения</string>
+    <string name="settings_allow_mixed_playback_desc">Музыка не останавливается, когда звучат другие приложения</string>
     <string name="settings_preempt_audio_focus">Захватывать аудиофокус</string>
     <string name="settings_preempt_audio_focus_desc">Кнопки гарнитуры управляют NeriPlayer сразу после открытия, если ничего не играет</string>
     <string name="settings_lyrics_cover_lyric_font_size">Шрифт текста под обложкой</string>

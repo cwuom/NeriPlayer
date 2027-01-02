@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Motore nativo non disponibile</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Questa build mantiene la riproduzione di sistema</string>
     <string name="settings_allow_mixed_playback">Consenti audio misto</string>
-    <string name="settings_allow_mixed_playback_desc">Non richiede il focus audio, così altre app possono suonare</string>
+    <string name="settings_allow_mixed_playback_desc">La musica continua quando altre app emettono suoni</string>
     <string name="settings_preempt_audio_focus">Prendi il focus audio</string>
     <string name="settings_preempt_audio_focus_desc">I tasti delle cuffie controllano NeriPlayer appena lo apri, se non suona altro</string>
     <string name="settings_lyrics_cover_lyric_font_size">Testo sulla copertina</string>

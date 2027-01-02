@@ -11,6 +11,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import kotlinx.coroutines.Job
+import moe.ouom.neriplayer.core.player.MixedPlaybackNotice
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
@@ -123,7 +124,14 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+        val mixedPlaybackFocus = PlayerManager.runtimeSession.mixedPlaybackFocus
+        if (handleFocus) {
+            mixedPlaybackFocus.release()
+            MixedPlaybackNotice.dismiss()
+        }
         PlayerManager.player.setAudioAttributes(attributes, handleFocus)
+        // 播放途中打开混音，播放器会交出焦点，要马上接过来
+        if (!handleFocus && PlayerManager.player.playWhenReady) mixedPlaybackFocus.beforePlaybackStart()
     }
 
     override fun updateForegroundFocusGuard(

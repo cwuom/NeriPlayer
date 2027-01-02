@@ -46,6 +46,9 @@
     <string name="player_loud_volume_risk_critical">Sehr hohes Risiko</string>
     <string name="player_usb_exclusive_blocked_hint">Prüfe das Gerät und versuch es erneut, oder schalte USB exklusiv aus und nutze die Systemausgabe.</string>
     <string name="player_usb_exclusive_turn_off_and_play">Ausschalten und weiterspielen</string>
+    <string name="player_mixed_playback_notice_title">Eine andere App spielt auch</string>
+    <string name="player_mixed_playback_notice_message">Schalte die gemischte Wiedergabe aus, um nur deine Musik zu hören.</string>
+    <string name="player_mixed_playback_turn_off">Ausschalten</string>
     <string name="player_shuffle_play">Zufallswiedergabe</string>
     <string name="player_play_all">Alle abspielen</string>
     <string name="player_play_selected">Auswahl abspielen</string>

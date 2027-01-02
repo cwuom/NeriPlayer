@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">네이티브 엔진을 사용할 수 없음</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">이 빌드는 기존 시스템 재생 경로를 유지합니다</string>
     <string name="settings_allow_mixed_playback">다른 앱과 동시 재생</string>
-    <string name="settings_allow_mixed_playback_desc">오디오 포커스를 가져오지 않아 다른 앱도 재생 가능</string>
+    <string name="settings_allow_mixed_playback_desc">다른 앱에서 소리가 나도 음악이 멈추지 않습니다</string>
     <string name="settings_preempt_audio_focus">오디오 포커스 선점</string>
     <string name="settings_preempt_audio_focus_desc">다른 소리가 없으면 앱을 열자마자 헤드셋 버튼으로 NeriPlayer를 조작합니다</string>
     <string name="settings_lyrics_cover_lyric_font_size">커버 가사 글꼴</string>

@@ -43,6 +43,8 @@ internal object PlayerManagerLanHostPort : LanPlayerHost {
     override fun pauseLocalPlaybackForRoom() =
         PlayerManager.pauseImpl(commandSource = PlaybackCommandSource.REMOTE_SYNC, allowFadeOut = false, debugReason = "lan_audio_owner")
 
+    override fun holdFocusForMixedPlayback() = PlayerManager.runtimeSession.mixedPlaybackFocus.beforePlaybackStart()
+
     override fun stopLocalPlayback() = PlayerManager.player.stop()
     override fun clearLocalMediaItems() = PlayerManager.player.clearMediaItems()
     override fun stopProgressUpdates() = PlayerManager.stopProgressUpdates()

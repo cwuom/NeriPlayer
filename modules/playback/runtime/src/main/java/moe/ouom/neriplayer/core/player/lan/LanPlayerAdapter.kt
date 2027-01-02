@@ -87,6 +87,7 @@ internal interface LanPlayerHost {
     fun ensureInitialized()
     fun isPlayerInitialized(): Boolean
     fun pauseLocalPlaybackForRoom()
+    fun holdFocusForMixedPlayback()
     fun stopLocalPlayback()
     fun clearLocalMediaItems()
     fun stopProgressUpdates()
@@ -643,6 +644,7 @@ class LanPlayerAdapter internal constructor(
         }
         LanPlaybackBinding.externalAudio = true
         LanPlaybackBinding.interruptAudio = { reason -> audioFailure(reason) }
+        playerHost.holdFocusForMixedPlayback()
         engine = LanMedia3AudioEngine(playerHost.application,
             !playerHost.allowMixedPlaybackEnabled,
             presentation::update, ::updateAudioFormat, { LanPlaybackBinding.ended() }, { audioFailure("SOURCE") },

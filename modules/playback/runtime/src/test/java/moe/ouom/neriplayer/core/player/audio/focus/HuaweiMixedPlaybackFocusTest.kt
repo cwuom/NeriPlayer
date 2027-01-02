@@ -14,11 +14,15 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.test.core.app.ApplicationProvider
+import moe.ouom.neriplayer.core.player.MixedPlaybackNotice
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.PlayerManagerLanHostPort
 import moe.ouom.neriplayer.core.player.policy.command.PlaybackStartPlan
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -154,6 +158,60 @@ class HuaweiMixedPlaybackFocusTest {
         assertNull(audio.lastAudioFocusRequest)
     }
 
+    @Test
+    fun `another app that starts playing is reported once and waits for the user`() = withPlayer("HUAWEI") { player ->
+        startAudibly(player)
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertFalse("a short prompt is not another player", MixedPlaybackNotice.pending.value)
+
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS)
+        assertTrue(MixedPlaybackNotice.pending.value)
+
+        MixedPlaybackNotice.dismiss()
+        restart(player)
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse("once per app start is enough", MixedPlaybackNotice.pending.value)
+    }
+
+    @Test
+    fun `a phone call is not reported as another app`() = withPlayer("HUAWEI") { player ->
+        startAudibly(player)
+        application.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_RINGTONE
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(MixedPlaybackNotice.pending.value)
+    }
+
+    @Test
+    fun `nothing is reported while the music is paused`() = withPlayer("HUAWEI") { player ->
+        start(player)
+        player.pause()
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(MixedPlaybackNotice.pending.value)
+    }
+
+    @Test
+    fun `turning mixed playback off takes back a waiting notice`() = withPlayer("HUAWEI") { player ->
+        startAudibly(player)
+        otherAppTakesFocus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(MixedPlaybackNotice.pending.value)
+
+        setMixed(false)
+        player.settle()
+        assertFalse(MixedPlaybackNotice.pending.value)
+    }
+
+    @Test
+    fun `a nearby room also gets the focus`() = withPlayer("HUAWEI") { player ->
+        PlayerManagerLanHostPort.holdFocusForMixedPlayback()
+        player.settle()
+        assertNotNull(audio.lastAudioFocusRequest)
+    }
+
+    private fun startAudibly(player: ExoPlayer) {
+        start(player)
+        PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, true)
+    }
+
     private fun start(player: ExoPlayer) {
         PlayerManager.managedStart.startPlayerPlaybackWithFade(PlaybackStartPlan(false, 0L, 1f))
         player.settle()
@@ -196,6 +254,8 @@ class HuaweiMixedPlaybackFocusTest {
             } finally {
                 setMixed(false)
                 player.release()
+                PlayerManager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
+                MixedPlaybackNotice.resetForTest()
                 PlayerManager.playerPreferences.updateOutput { previous }
             }
         }

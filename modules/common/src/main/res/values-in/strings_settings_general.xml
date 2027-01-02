@@ -294,7 +294,7 @@
     <string name="settings_usb_exclusive_status_unavailable">Engine native tidak tersedia</string>
     <string name="settings_usb_exclusive_status_unavailable_desc">Build ini tetap memakai jalur pemutaran sistem asli</string>
     <string name="settings_allow_mixed_playback">Izinkan pemutaran bersamaan</string>
-    <string name="settings_allow_mixed_playback_desc">Tidak mengambil fokus audio agar aplikasi lain bisa memutar</string>
+    <string name="settings_allow_mixed_playback_desc">Musik tetap diputar saat aplikasi lain bersuara</string>
     <string name="settings_preempt_audio_focus">Ambil fokus audio</string>
     <string name="settings_preempt_audio_focus_desc">Tombol headset mengontrol NeriPlayer begitu dibuka, kecuali ada yang lain sedang diputar</string>
     <string name="settings_lyrics_cover_lyric_font_size">Font lirik sampul</string>
