@@ -139,29 +139,33 @@ class NeteaseFavoriteSync(
                     val accounts = accountCookies()
                     if (accounts.size <= 1) return@withLock synchronize(target, retrySkipped)
                     val repository = requireLocalFavorites()
-                    val localIds = localSongs(repository).keys
+                    val local = localSongs(repository)
+                    val localIds = local.keys - podcastEpisodeIds(local)
                     val report = NeteaseFavoriteSyncReport()
                     var syncedAccounts = 0
                     for ((_, cookies) in accounts) {
                         val accountClient = newClient(cookies)
                         try {
-                            val session = accountClient.openFavoriteSession() ?: continue
-                            try {
-                                val account = session.accountId()
-                                val remote = session.likedIds(account)
-                                val toAdd = (localIds - remote).toList()
-                                if (toAdd.isNotEmpty()) {
-                                    val result = addLikedSongs(accountClient, session, toAdd)
-                                    if (result != null) {
-                                        val confirmed = toAdd.toSet() intersect result.addedIds
-                                        report.recordAdded(toAdd.toSet(), confirmed, result)
+                            val session = accountClient.openFavoriteSession()
+                            if (session != null) {
+                                try {
+                                    val account = session.accountId()
+                                    val remote = session.likedIds(account)
+                                    val toAdd = (localIds - remote).toList()
+                                    if (toAdd.isNotEmpty()) {
+                                        val result = addLikedSongs(accountClient, session, toAdd)
+                                        if (result != null) {
+                                            // 以重新读到的收藏为准，接口返回成功但云端没出现不算同步成功
+                                            val confirmed = toAdd.toSet() intersect session.likedIds(account)
+                                            report.recordAdded(toAdd.toSet(), confirmed, result)
+                                        }
                                     }
+                                    syncedAccounts++
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    NPLogger.w(TAG, "refreshAll: sync to one account failed", error)
                                 }
-                                syncedAccounts++
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                NPLogger.w(TAG, "refreshAll: sync to one account failed", error)
                             }
                         } finally {
                             accountClient.evictConnections()
@@ -339,6 +343,9 @@ class NeteaseFavoriteSync(
 
     private fun tappedSongs(): Set<Long> = waitingTaps.value.mapTo(mutableSetOf()) { it.song }
 
+    private fun podcastEpisodeIds(local: Map<Long, List<SongItem>>): Set<Long> =
+        local.filterValues { songs -> songs.any(FavoritesPlaylist::isNeteasePodcastEpisode) }.keys
+
     private suspend fun reconcile(current: Snapshot, retrySkipped: Boolean): NeteaseFavoriteSyncResult.Synced {
         val repository = requireLocalFavorites()
         val local = localSongs(repository)
@@ -349,7 +356,7 @@ class NeteaseFavoriteSync(
         val unsent = unsentTaps.filterValues { it.belongsTo(current) }.keys - waiting
         shared -= unsent intersect local.keys
         shared += unsent - local.keys
-        val episodes = local.filterValues { it.any(FavoritesPlaylist::isNeteasePodcastEpisode) }.keys
+        val episodes = podcastEpisodeIds(local)
         val planned = planNeteaseFavoriteChanges(local.keys - waiting, current.ids - waiting, shared).keptOnThisDevice(episodes)
         val ignored = skippedRequests?.takeIf { !retrySkipped && it.account == current.account }?.requests
         val changes = if (ignored == null) planned else planned.withoutRequestsIn(ignored)

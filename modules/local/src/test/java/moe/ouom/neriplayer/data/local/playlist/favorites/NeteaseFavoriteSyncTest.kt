@@ -971,6 +971,49 @@ class NeteaseFavoriteSyncTest {
         assertEquals(listOf("one", "two"), released)
     }
 
+    @Test
+    fun `refreshing all accounts skips podcast episodes and confirms uploads by reading the account`() = runBlocking {
+        songs.value = favorites(listOf(song(1L), episode(2L)))
+        add = { ids -> NeteasePlaylistBatchAddResult(ids.toSet(), emptySet()) }
+        val released = mutableListOf<String>()
+        fun tempClient(id: String) =
+            mock(NeteaseClient::class.java) { call ->
+                when (call.method.name) {
+                    "openFavoriteSession" -> session(owner = 1L)
+                    "evictConnections" -> {
+                        released += id
+                        Unit
+                    }
+                    else -> error("Unexpected call: ${call.method.name}")
+                }
+            }
+        val first = tempClient("one")
+        val second = tempClient("two")
+        val sync = NeteaseFavoriteSync(
+            settings = settings(FavoriteTarget.BOTH),
+            client = { client() },
+            addLikedSongs = { _, _, ids ->
+                addRequests += ids
+                add(ids)
+            },
+            likeSong = { _, _, id -> like(id) },
+            accountCookies = {
+                listOf(
+                    "one" to mapOf("MUSIC_U" to "one"),
+                    "two" to mapOf("MUSIC_U" to "two")
+                )
+            },
+            newClient = { cookies -> if (cookies["MUSIC_U"] == "one") first else second },
+            local = { repository() }
+        )
+
+        val result = sync.refreshAll()
+
+        assertEquals(listOf(listOf(1L), listOf(1L)), addRequests)
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1), result)
+        assertEquals(listOf("one", "two"), released)
+    }
+
     private fun sync(target: FavoriteTarget = FavoriteTarget.BOTH): NeteaseFavoriteSync {
         val client = client()
         val settings = settings(target)
