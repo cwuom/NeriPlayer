@@ -203,6 +203,8 @@ The rules of 2027-01-01 with the settings of each repository, on its newest 300 
 | NeriPlayer | 29 | 28 |
 | NeriPlayer-Desktop | 96 | 59 |
 
+Later that day, new lines that delete or overwrite something began to turn the check red (`data-at-risk`). On the 300 changes that were newest by then, those that need a decision rose from 26 to 37 in NeriPlayer and from 59 to 61 in NeriPlayer-Desktop. The 26 differs from the 28 in the table because these 300 changes are a few commits newer.
+
 The check for unreadable old data stopped none of 1,302 changes by mistake.
 
 Made-up changes, written by models that had never seen the rules; nobody opened these two sets before the rules were finished:
