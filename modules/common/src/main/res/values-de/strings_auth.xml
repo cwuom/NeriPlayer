@@ -173,6 +173,7 @@
     <string name="favorite_netease_sync_reason">NetEase meldet: %1$s</string>
     <string name="settings_account_more_platforms">Weitere Plattformen</string>
     <string name="settings_netease_accounts">NetEase-Konten</string>
+    <string name="settings_netease_account_fallback">NetEase-Konto %1$d</string>
     <string name="settings_netease_add_account">Konto hinzufügen</string>
     <string name="settings_netease_primary_badge">Hauptkonto</string>
     <string name="settings_netease_current_badge">Aktuell</string>

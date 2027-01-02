@@ -55,26 +55,52 @@ internal fun neteaseAccountId(cookies: Map<String, String>): String? =
                 .joinToString(separator = "") { byte -> "%02x".format(byte) }
         }
 
+internal data class NeteaseAccountRestoreResult(
+    val collection: NeteaseAccountCollection,
+    val dropped: Int
+)
+
 /**
- * 把备份里的账号整理成可保存的集合：重新校验 Cookie、按账号标识去重并保证只有一个主账号。
- * 没有任何可用账号时返回 null。
+ * 把备份或持久化里的账号整理成可保存的集合：重新校验 Cookie、按账号标识去重并保证只有一个主账号。
+ * 没有任何可用账号时返回 null；[dropped] 记录被丢弃或合并的无效/重复账号数。
  */
-internal fun restoredNeteaseAccountCollection(
+internal fun restoreNeteaseAccounts(
     accounts: List<NeteaseAccount>,
     activeAccountId: String?
-): NeteaseAccountCollection? {
+): NeteaseAccountRestoreResult? {
     val restored = linkedMapOf<String, NeteaseAccount>()
+    var dropped = 0
     accounts.forEach { account ->
         val validation = validateAndSanitizeNeteaseCookies(account.cookies)
-        if (!validation.isAccepted) return@forEach
-        val accountId = neteaseAccountId(validation.sanitizedCookies) ?: return@forEach
-        if (accountId in restored) return@forEach
+        if (!validation.isAccepted) {
+            dropped++
+            return@forEach
+        }
+        val accountId = neteaseAccountId(validation.sanitizedCookies)
+        if (accountId == null) {
+            dropped++
+            return@forEach
+        }
         val savedAt = account.savedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
-        restored[accountId] = account.copy(
+        val normalized = account.copy(
             accountId = accountId,
             cookies = validation.sanitizedCookies,
             savedAt = savedAt
         ).normalized(savedAt = savedAt)
+        val existing = restored[accountId]
+        if (existing == null) {
+            restored[accountId] = normalized
+        } else {
+            dropped++
+            val preferred = if (normalized.savedAt > existing.savedAt) normalized else existing
+            val fallback = if (preferred === existing) normalized else existing
+            restored[accountId] = preferred.copy(
+                userId = preferred.userId ?: fallback.userId,
+                nickname = preferred.nickname ?: fallback.nickname,
+                avatarUrl = preferred.avatarUrl ?: fallback.avatarUrl,
+                isPrimary = existing.isPrimary || normalized.isPrimary
+            ).normalized(savedAt = preferred.savedAt)
+        }
     }
     if (restored.isEmpty()) return null
     val primaryId = restored.values.firstOrNull { it.isPrimary }?.accountId
@@ -83,8 +109,16 @@ internal fun restoredNeteaseAccountCollection(
         account.copy(isPrimary = account.accountId == primaryId)
     }
     val resolvedActiveId = activeAccountId?.takeIf { it in restored } ?: primaryId
-    return NeteaseAccountCollection(normalized, resolvedActiveId)
+    return NeteaseAccountRestoreResult(
+        collection = NeteaseAccountCollection(normalized, resolvedActiveId),
+        dropped = dropped
+    )
 }
+
+internal fun restoredNeteaseAccountCollection(
+    accounts: List<NeteaseAccount>,
+    activeAccountId: String?
+): NeteaseAccountCollection? = restoreNeteaseAccounts(accounts, activeAccountId)?.collection
 
 internal fun NeteaseAccountCollection.toJson(): String {
     val root = JSONObject()
@@ -99,7 +133,7 @@ internal fun NeteaseAccountCollection.toJson(): String {
     return root.toString()
 }
 
-internal fun NeteaseAccountCollection.Companion.fromJson(json: String): NeteaseAccountCollection {
+internal fun NeteaseAccountCollection.Companion.fromJsonOrNull(json: String): NeteaseAccountCollection? {
     return runCatching {
         val root = JSONObject(json)
         val accountsJson = root.optJSONArray("accounts") ?: JSONArray()
@@ -113,8 +147,11 @@ internal fun NeteaseAccountCollection.Companion.fromJson(json: String): NeteaseA
             accounts = accounts,
             activeAccountId = root.optString("activeAccountId").takeIf { it.isNotBlank() }
         )
-    }.getOrDefault(NeteaseAccountCollection())
+    }.getOrNull()
 }
+
+internal fun NeteaseAccountCollection.Companion.fromJson(json: String): NeteaseAccountCollection =
+    fromJsonOrNull(json) ?: NeteaseAccountCollection()
 
 private fun NeteaseAccount.toJsonObject(): JSONObject = JSONObject().apply {
     put("accountId", accountId)
@@ -138,13 +175,13 @@ private fun JSONObject.toAccount(): NeteaseAccount? {
     val keys = cookiesJson.keys()
     while (keys.hasNext()) {
         val key = keys.next()
-        cookies[key] = cookiesJson.optString(key, "")
+        if (key.isNotBlank()) cookies[key] = cookiesJson.optString(key, "")
     }
     return NeteaseAccount(
         accountId = accountId,
         userId = optLong("userId").takeIf { it > 0L },
-        nickname = optString("nickname").takeIf { it.isNotBlank() },
-        avatarUrl = optString("avatarUrl").takeIf { it.isNotBlank() },
+        nickname = optString("nickname").takeIf { it.isNotBlank() && it != "null" },
+        avatarUrl = optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
         cookies = cookies,
         savedAt = optLong("savedAt", 0L),
         isPrimary = optBoolean("isPrimary", false)

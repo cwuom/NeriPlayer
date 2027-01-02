@@ -20,13 +20,15 @@ import moe.ouom.neriplayer.data.model.bilibili.auth.BiliAuthBundle
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.auth.normalizeAccountAvatarUrl
+import moe.ouom.neriplayer.platform.netease.auth.parseNeteaseAccountProfileJson
+import moe.ouom.neriplayer.platform.netease.auth.sanitizeAccountNickname
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeAccountProfileClient
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeAccountProfileResult
 import moe.ouom.neriplayer.platform.youtube.api.transport.accountSessionIdentity
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import okio.ByteString.Companion.encodeUtf8
-import org.json.JSONObject
 
 private const val TAG = "SettingsAccountProfiles"
 
@@ -63,9 +65,7 @@ internal class SettingsAccountAuthorizationSnapshot(cookies: Map<String, String>
 
     fun matches(cookies: Map<String, String>): Boolean = identity == authorizationIdentity(cookies)
 
-    fun newNeteaseProfileClient(): NeteaseClient = NeteaseClient { "" }.also {
-        it.setPersistedCookies(values)
-    }
+    fun newNeteaseProfileClient(): NeteaseClient = NeteaseClient.withCookies(values)
 
     override fun equals(other: Any?): Boolean =
         other is SettingsAccountAuthorizationSnapshot && identity == other.identity
@@ -270,25 +270,17 @@ internal suspend fun loadYouTubeAccountProfileIfCurrent(
 }
 
 internal fun parseNeteaseAccountProfile(raw: String): SettingsAccountProfile? {
-    val root = JSONObject(raw)
-    if (root.optInt("code", -1) != 200) return null
-    val profile = root.optJSONObject("profile") ?: return null
-    if (profile.optLong("userId", 0L) <= 0L) return null
+    val profile = parseNeteaseAccountProfileJson(raw) ?: return null
     return settingsAccountProfile(
-        nickname = profile.optString("nickname"),
-        avatarUrl = profile.optString("avatarUrl")
+        nickname = profile.nickname.orEmpty(),
+        avatarUrl = profile.avatarUrl.orEmpty()
     )
 }
 
 internal fun settingsAccountProfile(nickname: String, avatarUrl: String): SettingsAccountProfile? {
-    val name = nickname.trim().takeUnless { it.isEmpty() || it == "null" } ?: return null
-    val avatar = avatarUrl.trim().let { url ->
-        when {
-            url.startsWith("//") -> "https:$url"
-            url.startsWith("http://") -> "https://${url.removePrefix("http://")}"
-            url.startsWith("https://") -> url
-            else -> null
-        }
-    }
-    return SettingsAccountProfile(nickname = name, avatarUrl = avatar)
+    val name = sanitizeAccountNickname(nickname) ?: return null
+    return SettingsAccountProfile(
+        nickname = name,
+        avatarUrl = normalizeAccountAvatarUrl(avatarUrl)
+    )
 }

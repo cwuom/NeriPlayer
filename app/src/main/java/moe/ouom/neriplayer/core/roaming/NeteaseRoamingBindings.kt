@@ -26,7 +26,9 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -55,7 +57,10 @@ internal object PlayerManagerRoamingPort : RoamingPlayerPort {
 
     override val dislikes: PlaybackDislikes? get() = PlaybackDislikes.installed
 
-    override fun accountKey(): String? = AppContainer.neteaseClient.commentCacheSessionKey()
+    override fun accountKey(): String? = AppContainer.neteaseCookieRepo.getActiveAccountIdOnce()
+
+    override val accountChangeEvents: Flow<Unit>
+        get() = AppContainer.neteaseCookieRepo.activeAccountIdFlow.map { Unit }
 
     override fun turnOffHeartbeat() {
         if (PlayerManager.heartbeatModeFlow.value == HeartbeatMode.OFF) return

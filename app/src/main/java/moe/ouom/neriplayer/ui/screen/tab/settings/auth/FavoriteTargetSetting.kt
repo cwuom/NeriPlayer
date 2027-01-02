@@ -85,7 +85,7 @@ internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
                             enabled = !busy
                         )
                     }
-                    if (neteaseAccountCount > 1 && target != FavoriteTarget.LOCAL) {
+                    if (neteaseAccountCount > 1 && target == FavoriteTarget.BOTH) {
                         MiuixSettingsChoiceRow(
                             title = stringResource(CoreCommonR.string.favorite_target_all_accounts),
                             selected = false,

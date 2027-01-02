@@ -171,6 +171,7 @@
     <string name="favorite_netease_sync_reason">NetEase 응답: %1$s</string>
     <string name="settings_account_more_platforms">다른 플랫폼</string>
     <string name="settings_netease_accounts">NetEase 계정</string>
+    <string name="settings_netease_account_fallback">NetEase 계정 %1$d</string>
     <string name="settings_netease_add_account">계정 추가</string>
     <string name="settings_netease_primary_badge">기본</string>
     <string name="settings_netease_current_badge">현재</string>

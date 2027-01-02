@@ -157,6 +157,10 @@ internal class NeteaseRequestSession(
         .proxySelector(DynamicProxySelector)
         .build()
         private set
+    internal fun evictConnections() {
+        okHttpClient.connectionPool.evictAll()
+    }
+
     internal val http1RetryClient: OkHttpClient = okHttpClient.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
         .build()
@@ -322,11 +326,11 @@ internal class NeteaseRequestSession(
     }
 }
 
-internal class NeteaseRequestSessionStore {
+internal class NeteaseRequestSessionStore(initialCookies: Map<String, String> = emptyMap()) {
     private val sessionLock = Any()
 
     @Volatile
-    private var activeSession = NeteaseRequestSession(emptyMap())
+    private var activeSession = NeteaseRequestSession(normalizeNeteasePersistedCookies(initialCookies))
 
     fun currentSession(): NeteaseRequestSession = activeSession
 
@@ -338,6 +342,7 @@ internal class NeteaseRequestSessionStore {
                 return@synchronized current
             }
             if (current.authCookieFingerprint() != neteaseAuthCookieFingerprint(snapshot)) {
+                current.evictConnections()
                 NeteaseRequestSession(snapshot).also { replacement ->
                     activeSession = replacement; NPLogger.i("NERI-NeteaseClient", "login identity replaced: hasMusicU=${!snapshot["MUSIC_U"].isNullOrBlank()}, keys=${snapshot.keys}")
                 }
@@ -350,6 +355,7 @@ internal class NeteaseRequestSessionStore {
 
     fun logout() {
         synchronized(sessionLock) {
+            activeSession.evictConnections()
             activeSession = NeteaseRequestSession(emptyMap())
         }
     }

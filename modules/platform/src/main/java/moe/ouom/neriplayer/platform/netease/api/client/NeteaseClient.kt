@@ -102,16 +102,24 @@ class NeteaseClient internal constructor(
     private val sessionStore: NeteaseRequestSessionStore = NeteaseRequestSessionStore(),
     private val deviceName: () -> String = { NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME }
 ) {
-    /** [deviceName] 要和听歌打卡传的一致，网易云才会把两者当作同一台设备 */
+    /**
+     * [deviceName] 要和听歌打卡传的一致，网易云才会把两者当作同一台设备。
+     * [initialCookies] 用于直接以指定账号凭证创建独立会话，避免先建空会话再替换。
+     */
     constructor(
         deviceName: () -> String = { NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME },
+        initialCookies: Map<String, String> = emptyMap(),
         commentCheckToken: suspend () -> String
-    ) : this(commentCheckToken, NeteaseRequestSessionStore(), deviceName)
+    ) : this(commentCheckToken, NeteaseRequestSessionStore(initialCookies), deviceName)
 
-    private companion object {
+    companion object {
+        /** 以给定 Cookie 创建独立客户端会话（收藏同步、播放回退、资料读取等临时会话） */
+        fun withCookies(cookies: Map<String, String>): NeteaseClient =
+            NeteaseClient(initialCookies = cookies) { "" }
+
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
-        const val HTTP_TOO_MANY_REQUESTS = 429
-        const val PLAYLIST_TOKEN_TIMEOUT_MS = 40_000L
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val PLAYLIST_TOKEN_TIMEOUT_MS = 40_000L
     }
 
     private val neteaseMainUrl = "https://$NETEASE_MAIN_HOST/".toHttpUrl()

@@ -124,8 +124,10 @@ class NeteaseAccountCodecTest {
             NeteaseAccount(accountId = "no-login", cookies = mapOf("__csrf" to "csrf"))
         )
 
-        val collection = restoredNeteaseAccountCollection(accounts, activeAccountId = "not-found")!!
+        val restored = restoreNeteaseAccounts(accounts, activeAccountId = "not-found")!!
+        val collection = restored.collection
 
+        assertEquals(2, restored.dropped)
         assertEquals(2, collection.accounts.size)
         assertEquals(listOf<Long?>(7L, null), collection.accounts.map { it.userId })
         assertEquals(1, collection.accounts.count { it.isPrimary })
@@ -141,7 +143,7 @@ class NeteaseAccountCodecTest {
         assertEquals(collection.accounts.first().accountId, collection.activeAccountId)
         assertFalse("bad key" in collection.accounts.first().cookies)
         assertEquals("pc", collection.accounts.first().cookies["os"])
-        assertEquals(111L, collection.accounts.first().savedAt)
+        assertEquals(333L, collection.accounts.first().savedAt)
     }
 
     @Test

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.account.neteaseAccountTitle
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 import moe.ouom.neriplayer.ui.component.control.TextButton
 
@@ -117,7 +118,7 @@ private fun SettingsNeteaseAccountRow(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = account.displayName(),
+                    text = neteaseAccountTitle(account),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -136,7 +137,11 @@ private fun SettingsNeteaseAccountRow(
                     }
                 }
                 TextButton(onClick = onRemove, modifier = Modifier.testTag("settingsNeteaseRemove")) {
-                    Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = stringResource(CoreCommonR.string.settings_netease_remove_account),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
@@ -159,7 +164,7 @@ private fun NeteaseAccountAvatar(account: NeteaseAccount) {
         account.avatarUrl?.let { url ->
             AsyncImage(
                 model = url,
-                contentDescription = stringResource(CoreCommonR.string.settings_account_avatar, account.displayName()),
+                contentDescription = stringResource(CoreCommonR.string.settings_account_avatar, neteaseAccountTitle(account)),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(40.dp).clip(CircleShape)
             )

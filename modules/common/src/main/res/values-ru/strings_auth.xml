@@ -177,6 +177,7 @@
     <string name="favorite_netease_sync_reason">Ответ NetEase: %1$s</string>
     <string name="settings_account_more_platforms">Другие платформы</string>
     <string name="settings_netease_accounts">Аккаунты NetEase</string>
+    <string name="settings_netease_account_fallback">Аккаунт NetEase %1$d</string>
     <string name="settings_netease_add_account">Добавить аккаунт</string>
     <string name="settings_netease_primary_badge">Основной</string>
     <string name="settings_netease_current_badge">Текущий</string>

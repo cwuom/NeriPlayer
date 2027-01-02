@@ -171,6 +171,7 @@
     <string name="favorite_netease_sync_reason">NetEase menjawab: %1$s</string>
     <string name="settings_account_more_platforms">Platform lainnya</string>
     <string name="settings_netease_accounts">Akun NetEase</string>
+    <string name="settings_netease_account_fallback">Akun NetEase %1$d</string>
     <string name="settings_netease_add_account">Tambah akun</string>
     <string name="settings_netease_primary_badge">Utama</string>
     <string name="settings_netease_current_badge">Saat ini</string>

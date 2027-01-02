@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
+import moe.ouom.neriplayer.ui.component.account.neteaseAccountTitle
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
@@ -194,7 +195,7 @@ internal fun SettingsLoginExpandedContent(
             onDismissRequest = { pendingRemoveAccount = null },
             title = { Text(stringResource(CoreCommonR.string.settings_netease_remove_confirm_title)) },
             text = {
-                Text(stringResource(CoreCommonR.string.settings_netease_remove_confirm_message, account.displayName()))
+                Text(stringResource(CoreCommonR.string.settings_netease_remove_confirm_message, neteaseAccountTitle(account)))
             },
             confirmButton = {
                 MiuixSettingsTextButton(

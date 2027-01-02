@@ -370,11 +370,11 @@ class ConfigFileManager(
                 )
             )
         }
-        val saved = neteaseRepository.restoreAccounts(accounts, snapshot.activeAccountId)
-        if (!saved) {
+        val outcome = neteaseRepository.restoreAccountsWithOutcome(accounts, snapshot.activeAccountId)
+        if (!outcome.success || outcome.dropped > 0) {
             warnings.addConfigImportWarning(context, AppConfigImportWarning.NETEASE_COOKIE)
         }
-        return saved
+        return outcome.success
     }
 
     private fun restoreBiliAuth(snapshot: SavedCookieConfigSnapshot): Boolean {

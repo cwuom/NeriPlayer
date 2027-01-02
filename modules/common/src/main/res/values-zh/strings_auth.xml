@@ -107,7 +107,7 @@
     <string name="settings_bili_saved_cookie_title">检测到已保存的哔哩哔哩 Cookie</string>
     <string name="settings_bili_saved_cookie_message">检测到本地已保存哔哩哔哩 Cookie。你可以退出登录清空旧 Cookie，或继续登录以刷新 Cookie。</string>
     <string name="settings_netease_saved_cookie_title">检测到已保存的网易云 Cookie</string>
-    <string name="settings_netease_saved_cookie_message">检测到本地已保存网易云 Cookie。你可以退出登录清空旧 Cookie，或继续登录以刷新 Cookie。</string>
+    <string name="settings_netease_saved_cookie_message">检测到本地已保存网易云 Cookie。退出登录只会移除当前账号的 Cookie，或继续登录以刷新 Cookie。</string>
     <string name="settings_youtube_login_browser_hint">将尝试通过内置网页打开 music.youtube.com，并在登录后自动读取 Cookie。</string>
     <string name="settings_youtube_saved_cookie_title">检测到已保存的 YouTube 登录态</string>
     <string name="settings_youtube_login_browser_warning">Google 可能提示“此浏览器可能不安全”或直接拦截登录；若失败，请切换到上方的“Cookie 导入”标签。</string>
@@ -125,6 +125,7 @@
     <string name="settings_account_sign_in_again">重新登录</string>
     <string name="settings_account_avatar">%1$s 账号头像</string>
     <string name="settings_netease_accounts">网易云账号</string>
+    <string name="settings_netease_account_fallback">网易云账号 %1$d</string>
     <string name="settings_netease_add_account">添加账号</string>
     <string name="settings_netease_primary_badge">主账号</string>
     <string name="settings_netease_current_badge">当前</string>

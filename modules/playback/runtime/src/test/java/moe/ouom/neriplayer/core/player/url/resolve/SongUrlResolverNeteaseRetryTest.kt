@@ -449,7 +449,7 @@ class SongUrlResolverNeteaseRetryTest {
             listenTogetherStreams = listenTogetherStreams,
             events = events,
             mods = mods,
-            alternateAccountClients = { listOf(alternate) }
+            alternateAccountClients = { listOf({ alternate }) }
         )
 
         val result = withAlternates.getNeteaseSongUrl(SONG)

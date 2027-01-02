@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.data.model.config.GitHubSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.SyncPreferencesConfigSnapshot
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
+import moe.ouom.neriplayer.platform.netease.auth.NeteaseAccountRestoreOutcome
 import moe.ouom.neriplayer.data.model.config.WebDavSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
@@ -299,8 +300,8 @@ class ConfigFileManagerSectionImportTest {
         var rejectedAccounts = emptyList<NeteaseAccount>()
         doAnswer { invocation ->
             rejectedAccounts = invocation.getArgument(0)
-            false
-        }.`when`(netease).restoreAccounts(anyList() ?: emptyList(), any())
+            NeteaseAccountRestoreOutcome(success = false, restored = 0, dropped = 1)
+        }.`when`(netease).restoreAccountsWithOutcome(anyList(), any())
 
         val result = importSections(
             """"neteaseAuth":{"cookies":{"MUSIC_U":"bad"},"savedAt":77},""" +
@@ -327,8 +328,8 @@ class ConfigFileManagerSectionImportTest {
         doAnswer { invocation ->
             val accounts = invocation.getArgument<List<NeteaseAccount>>(0)
             savedAt += accounts.single().savedAt
-            true
-        }.`when`(netease).restoreAccounts(anyList() ?: emptyList(), any())
+            NeteaseAccountRestoreOutcome(success = true, restored = 1, dropped = 0)
+        }.`when`(netease).restoreAccountsWithOutcome(anyList(), any())
         doAnswer { savedAt += it.getArgument<Long>(1); Unit }
             .`when`(bili).saveCookies(anyMap(), anyLong())
         val before = System.currentTimeMillis()
@@ -351,7 +352,7 @@ class ConfigFileManagerSectionImportTest {
         assertFalse(result.isSuccess)
         verifyNoInteractions(listenTogether)
         verify(netease, never()).saveCookies(anyMap(), anyLong())
-        verify(netease, never()).restoreAccounts(anyList() ?: emptyList(), any())
+        verify(netease, never()).restoreAccountsWithOutcome(anyList(), any())
     }
 
     @Test
@@ -604,8 +605,8 @@ class ConfigFileManagerSectionImportTest {
         doAnswer { invocation ->
             restoredAccounts = invocation.getArgument(0)
             restoredActiveId = invocation.getArgument(1)
-            true
-        }.`when`(netease).restoreAccounts(anyList() ?: emptyList(), any())
+            NeteaseAccountRestoreOutcome(success = true, restored = restoredAccounts.size, dropped = 0)
+        }.`when`(netease).restoreAccountsWithOutcome(anyList(), any())
 
         val result = importSections(
             """"neteaseAuth":{"cookies":{"MUSIC_U":"active"},"savedAt":77,"accounts":[""" +

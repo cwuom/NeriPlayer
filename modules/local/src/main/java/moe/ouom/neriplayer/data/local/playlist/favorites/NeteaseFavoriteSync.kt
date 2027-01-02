@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.data.local.playlist.favorites
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -48,7 +50,7 @@ class NeteaseFavoriteSync(
     private val accountCookies: () -> List<Pair<String, Map<String, String>>> = { emptyList() },
     /** 用给定 Cookie 造一个独立会话，避免「同步到所有账号」时改动全局当前账号 */
     private val newClient: (Map<String, String>) -> NeteaseClient = { cookies ->
-        NeteaseClient { "" }.also { it.setPersistedCookies(cookies) }
+        NeteaseClient.withCookies(cookies)
     },
     private val local: () -> LocalPlaylistRepository
 ) {
@@ -78,6 +80,9 @@ class NeteaseFavoriteSync(
     private data class SkippedRequests(val account: Long, val requests: NeteaseFavoriteChanges)
 
     private val mutex = Mutex()
+
+    /** 多账号上传只和另一次多账号上传互斥，不占用点心/普通同步的 [mutex] */
+    private val refreshAllMutex = Mutex()
 
     /** 点红心存本机时按先后排队，和 [mutex] 分开，存本机不用等网易云 */
     private val localTaps = Mutex()
@@ -128,53 +133,102 @@ class NeteaseFavoriteSync(
      * 把本机收藏单向同步到所有已登录的网易云账号。
      *
      * 只做「本机 → 云端」的上传，不反向取消云端已有的收藏，避免不同账号或其它设备的收藏被误删。
-     * 账号不足两个时退化为普通同步。
+     * 仅收藏目标为 [FavoriteTarget.BOTH] 且账号不少于两个时可用；任何账号失败整次返回失败。
      */
     suspend fun refreshAll(retrySkipped: Boolean = false): NeteaseFavoriteSyncResult =
         reporting<NeteaseFavoriteSyncResult>({ NeteaseFavoriteSyncResult.Failed }) {
-            withContext(Dispatchers.IO) {
-                mutex.withLock {
-                    val target = settings.favoriteTargetFlow.first()
-                    if (target == FavoriteTarget.LOCAL) return@withLock NeteaseFavoriteSyncResult.Synced()
-                    val accounts = accountCookies()
-                    if (accounts.size <= 1) return@withLock synchronize(target, retrySkipped)
-                    val repository = requireLocalFavorites()
-                    val local = localSongs(repository)
-                    val localIds = local.keys - podcastEpisodeIds(local)
-                    val report = NeteaseFavoriteSyncReport()
-                    var syncedAccounts = 0
-                    for ((_, cookies) in accounts) {
-                        val accountClient = newClient(cookies)
-                        try {
-                            val session = accountClient.openFavoriteSession()
-                            if (session != null) {
-                                try {
-                                    val account = session.accountId()
-                                    val remote = session.likedIds(account)
-                                    val toAdd = (localIds - remote).toList()
-                                    if (toAdd.isNotEmpty()) {
-                                        val result = addLikedSongs(accountClient, session, toAdd)
-                                        if (result != null) {
-                                            // 以重新读到的收藏为准，接口返回成功但云端没出现不算同步成功
-                                            val confirmed = toAdd.toSet() intersect session.likedIds(account)
-                                            report.recordAdded(toAdd.toSet(), confirmed, result)
-                                        }
-                                    }
-                                    syncedAccounts++
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    NPLogger.w(TAG, "refreshAll: sync to one account failed", error)
-                                }
-                            }
-                        } finally {
-                            accountClient.evictConnections()
+            val target = settings.favoriteTargetFlow.first()
+            if (target == FavoriteTarget.LOCAL) {
+                NeteaseFavoriteSyncResult.Synced()
+            } else {
+                val accounts = accountCookies()
+                if (accounts.size <= 1) {
+                    withContext(Dispatchers.IO) {
+                        mutex.withLock { synchronize(target, retrySkipped) }
+                    }
+                } else if (target != FavoriteTarget.BOTH) {
+                    NeteaseFavoriteSyncResult.Failed
+                } else {
+                    val localIds = withContext(Dispatchers.IO) {
+                        mutex.withLock {
+                            val repository = requireLocalFavorites()
+                            val local = localSongs(repository)
+                            local.keys - podcastEpisodeIds(local)
                         }
                     }
-                    if (syncedAccounts == 0) NeteaseFavoriteSyncResult.Failed else report.toResult()
+                    refreshAllMutex.withLock {
+                        withContext(Dispatchers.IO) { syncLocalIdsToAllAccounts(accounts, localIds) }
+                    }
                 }
             }
         }
+
+    private suspend fun syncLocalIdsToAllAccounts(
+        accounts: List<Pair<String, Map<String, String>>>,
+        localIds: Set<Long>
+    ): NeteaseFavoriteSyncResult {
+        var skipped = 0
+        var pending = 0
+        var reason: String? = null
+        var syncedAccounts = 0
+        var failedAccounts = 0
+        for ((_, cookies) in accounts) {
+            currentCoroutineContext().ensureActive()
+            var accountClient: NeteaseClient? = null
+            try {
+                val clientForAccount = newClient(cookies)
+                accountClient = clientForAccount
+                val session = clientForAccount.openFavoriteSession()
+                if (session == null) {
+                    failedAccounts++
+                } else {
+                    try {
+                        val account = session.accountId()
+                        val remote = session.likedIds(account)
+                        val toAdd = (localIds - remote).toList()
+                        if (toAdd.isNotEmpty()) {
+                            val result = checkNotNull(addLikedSongs(clientForAccount, session, toAdd)) {
+                                "NetEase liked playlist unavailable"
+                            }
+                            check(result.rejections.values.none { it.code in NETEASE_LOGIN_REQUIRED_CODES }) {
+                                "NetEase login required"
+                            }
+                            // 以重新读到的收藏为准，接口返回成功但云端没出现不算同步成功
+                            val confirmed = toAdd.toSet() intersect session.likedIds(account)
+                            val accountReport = NeteaseFavoriteSyncReport()
+                            accountReport.recordAdded(toAdd.toSet(), confirmed, result)
+                            val (lost, _) = result.interruptions.entries.partition { it.value.isNetworkFailure }
+                            lost.firstOrNull { it.key !in confirmed }?.let {
+                                throw IOException("NetEase favorites upload interrupted: ${it.value.message}")
+                            }
+                            val accountResult = accountReport.toResult() as NeteaseFavoriteSyncResult.Synced
+                            skipped += accountResult.skipped
+                            pending += accountResult.pending
+                            if (reason == null) reason = accountResult.reason
+                        }
+                        syncedAccounts++
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        failedAccounts++
+                        NPLogger.w(TAG, "refreshAll: sync to one account failed", error)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failedAccounts++
+                NPLogger.w(TAG, "refreshAll: prepare account failed", error)
+            } finally {
+                accountClient?.evictConnections()
+            }
+        }
+        return if (failedAccounts > 0 || syncedAccounts == 0) {
+            NeteaseFavoriteSyncResult.Failed
+        } else {
+            NeteaseFavoriteSyncResult.Synced(skipped, pending, reason)
+        }
+    }
 
     /**
      * 点红心。两边都存时先存本机，存好红心就亮，网易云随后跟上；网易云没有收下时本机照样保留，下次同步再发。

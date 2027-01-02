@@ -173,6 +173,7 @@
     <string name="favorite_netease_sync_reason">NetEase yanıtı: %1$s</string>
     <string name="settings_account_more_platforms">Diğer platformlar</string>
     <string name="settings_netease_accounts">NetEase hesapları</string>
+    <string name="settings_netease_account_fallback">NetEase hesabı %1$d</string>
     <string name="settings_netease_add_account">Hesap ekle</string>
     <string name="settings_netease_primary_badge">Ana</string>
     <string name="settings_netease_current_badge">Geçerli</string>

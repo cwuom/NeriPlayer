@@ -173,6 +173,7 @@
     <string name="favorite_netease_sync_reason">NetEase respondió: %1$s</string>
     <string name="settings_account_more_platforms">Más plataformas</string>
     <string name="settings_netease_accounts">Cuentas de NetEase</string>
+    <string name="settings_netease_account_fallback">Cuenta de NetEase %1$d</string>
     <string name="settings_netease_add_account">Añadir cuenta</string>
     <string name="settings_netease_primary_badge">Principal</string>
     <string name="settings_netease_current_badge">Actual</string>

@@ -510,31 +510,17 @@ class NeteaseHomeRecommendationsTest {
     }
 
     @Test
-    fun initialCookieEmissionOnlySkipsTheUnchangedConstructionSnapshot() {
+    fun cookieUpdateOnlyRefreshesHomeWhenTheAccountContextChanges() {
         val accountA = mapOf("MUSIC_U" to "account-a")
+        val accountAWithNewSession = mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-2")
         val accountB = mapOf("MUSIC_U" to "account-b")
+        val signedOut = emptyMap<String, String>()
 
-        assertFalse(
-            shouldHandleInitialNeteaseHomeCookieEmission(
-                isFirstEmission = true,
-                initialCookies = accountA,
-                emittedCookies = accountA
-            )
-        )
-        assertTrue(
-            shouldHandleInitialNeteaseHomeCookieEmission(
-                isFirstEmission = true,
-                initialCookies = accountA,
-                emittedCookies = accountB
-            )
-        )
-        assertTrue(
-            shouldHandleInitialNeteaseHomeCookieEmission(
-                isFirstEmission = false,
-                initialCookies = accountA,
-                emittedCookies = accountA
-            )
-        )
+        assertFalse(neteaseAccountContextChanged(accountA, accountA))
+        assertFalse(neteaseAccountContextChanged(accountA, accountAWithNewSession))
+        assertTrue(neteaseAccountContextChanged(accountA, accountB))
+        assertTrue(neteaseAccountContextChanged(accountA, signedOut))
+        assertTrue(neteaseAccountContextChanged(signedOut, accountA))
     }
 
     @Test

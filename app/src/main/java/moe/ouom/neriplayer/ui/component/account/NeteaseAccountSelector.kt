@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
@@ -42,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -49,9 +52,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+
+/** 界面显示用的账号名：优先昵称，缺失时按当前语言格式化账号编号 */
+@Composable
+internal fun neteaseAccountTitle(account: NeteaseAccount): String {
+    val nickname = account.nickname?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+    if (nickname != null) return nickname
+    val userId = account.userId?.takeIf { it > 0L }
+    return if (userId != null) {
+        stringResource(CoreCommonR.string.settings_netease_account_fallback, userId)
+    } else {
+        stringResource(CoreCommonR.string.settings_netease_accounts)
+    }
+}
 
 /**
  * 网易云多账号选择器（胶囊形）。
@@ -71,7 +88,7 @@ internal fun NeteaseAccountSelectorChips(
     val activeId by AppContainer.neteaseCookieRepo.activeAccountIdFlow.collectAsStateWithLifecycle(initialValue = null)
     if (accounts.size <= 1) return
     FlowRow(
-        modifier = modifier,
+        modifier = modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -108,7 +125,11 @@ private fun NeteaseAccountSelectorChip(
             .heightIn(min = 36.dp)
             .clip(NeriDesign.tokens.chipShape)
             .background(if (active) colors.primary else idleContainer)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .clickable(
+                onClickLabel = stringResource(CoreCommonR.string.settings_netease_switch_account),
+                role = Role.RadioButton,
+                onClick = onClick
+            )
             .semantics { selected = active }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -122,10 +143,11 @@ private fun NeteaseAccountSelectorChip(
             )
         }
         Text(
-            text = account.displayName(),
+            text = neteaseAccountTitle(account),
             style = MaterialTheme.typography.labelLarge,
             color = content,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = if (active) 4.dp else 0.dp)
         )
     }

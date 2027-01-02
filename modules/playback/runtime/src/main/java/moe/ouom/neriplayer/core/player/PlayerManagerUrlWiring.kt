@@ -77,10 +77,18 @@ internal object PlayerManagerUrlWiring {
             engine, { PlayerManager.neteaseClient }, trafficAwarePlaybackQuality,
             neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort, mods,
             alternateAccountClients = {
+                val cookieRepo = PlayerDependencies.repositories.neteaseCookieRepo
+                val activeAccountId = cookieRepo.getActiveAccountIdOnce()
                 val currentMusicU = PlayerManager.neteaseClient.getCookies()["MUSIC_U"]
-                PlayerDependencies.repositories.neteaseCookieRepo.getAccountsOnce()
-                    .filterNot { it.cookies["MUSIC_U"] == currentMusicU }
-                    .map { account -> NeteaseClient { "" }.also { it.setPersistedCookies(account.cookies) } }
+                cookieRepo.getAccountsOnce()
+                    .filterNot { account ->
+                        if (activeAccountId != null) {
+                            account.accountId == activeAccountId
+                        } else {
+                            account.cookies["MUSIC_U"] == currentMusicU
+                        }
+                    }
+                    .map { account -> { NeteaseClient.withCookies(account.cookies) } }
             }
         )
         val bili = BiliPlaybackUrls(

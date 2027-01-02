@@ -133,6 +133,13 @@ fun evaluateNeteaseAuthHealth(
     )
 }
 
+/** 备份恢复结果：成功恢复的账号数与因无效/重复被丢弃的数量 */
+data class NeteaseAccountRestoreOutcome(
+    val success: Boolean,
+    val restored: Int,
+    val dropped: Int
+)
+
 /**
  * 网易云多账号仓库。
  *
@@ -253,11 +260,23 @@ class NeteaseCookieRepository(private val context: Context) {
     }
 
     /** 从备份恢复全部账号并替换现有账号集合；没有可用账号时返回 false 且不改动现有数据 */
-    fun restoreAccounts(accounts: List<NeteaseAccount>, activeAccountId: String?): Boolean {
+    fun restoreAccounts(accounts: List<NeteaseAccount>, activeAccountId: String?): Boolean =
+        restoreAccountsWithOutcome(accounts, activeAccountId).success
+
+    /** 同 [restoreAccounts]，同时报告被丢弃的无效/重复账号数量，供导入提示 */
+    fun restoreAccountsWithOutcome(
+        accounts: List<NeteaseAccount>,
+        activeAccountId: String?
+    ): NeteaseAccountRestoreOutcome {
         return synchronized(mutationLock) {
-            val collection = restoredNeteaseAccountCollection(accounts, activeAccountId)
-                ?: return@synchronized false
-            persistLocked(collection.accounts, collection.activeAccountId)
+            val result = restoreNeteaseAccounts(accounts, activeAccountId)
+                ?: return@synchronized NeteaseAccountRestoreOutcome(false, 0, accounts.size)
+            val success = persistLocked(result.collection.accounts, result.collection.activeAccountId)
+            NeteaseAccountRestoreOutcome(
+                success = success,
+                restored = if (success) result.collection.accounts.size else 0,
+                dropped = result.dropped
+            )
         }
     }
 
@@ -275,6 +294,7 @@ class NeteaseCookieRepository(private val context: Context) {
             val validation = validateCookies(cookies)
             if (!validation.isAccepted) return@synchronized false
             val activeId = _activeAccountIdFlow.value ?: return@synchronized false
+            if (neteaseAccountId(validation.sanitizedCookies) != activeId) return@synchronized false
             val updated = _accountsFlow.value.map { account ->
                 if (account.accountId == activeId) {
                     account.copy(cookies = validation.sanitizedCookies, savedAt = savedAt).normalized(savedAt = savedAt)
@@ -286,7 +306,7 @@ class NeteaseCookieRepository(private val context: Context) {
         }
     }
 
-    /** 切换当前账号；账号不存在或已是当前账号时返回 false */
+    /** 切换当前账号；账号不存在时返回 false，已是当前账号时直接返回 true 且不重复写盘 */
     fun switchAccount(accountId: String): Boolean {
         return synchronized(mutationLock) {
             if (_accountsFlow.value.none { it.accountId == accountId }) return@synchronized false
@@ -300,6 +320,7 @@ class NeteaseCookieRepository(private val context: Context) {
     /** 移除一个账号；移除主账号时第一个剩余账号自动补位为主账号，移除当前账号时切到第一个剩余账号 */
     fun removeAccount(accountId: String) {
         synchronized(mutationLock) {
+            if (_accountsFlow.value.none { it.accountId == accountId }) return@synchronized
             val remaining = _accountsFlow.value.filterNot { it.accountId == accountId }
             val normalized = if (remaining.isNotEmpty() && remaining.none { it.isPrimary }) {
                 remaining.mapIndexed { index, account ->
@@ -316,18 +337,23 @@ class NeteaseCookieRepository(private val context: Context) {
         }
     }
 
-    /** 把一个账号设为主账号，其余账号取消主标记 */
+    /** 把一个账号设为主账号，其余账号取消主标记；已是唯一主账号时不重复写盘 */
     fun setPrimaryAccount(accountId: String): Boolean {
         return synchronized(mutationLock) {
-            if (_accountsFlow.value.none { it.accountId == accountId }) return@synchronized false
-            val accounts = _accountsFlow.value.map { account ->
+            val current = _accountsFlow.value
+            val target = current.firstOrNull { it.accountId == accountId } ?: return@synchronized false
+            if (target.isPrimary && current.count { it.isPrimary } == 1) return@synchronized true
+            val accounts = current.map { account ->
                 account.copy(isPrimary = account.accountId == accountId)
             }
             persistLocked(accounts, _activeAccountIdFlow.value)
         }
     }
 
-    /** 登录后异步回填账号资料（userId / 昵称 / 头像），只更新给定账号，不影响当前账号与登录态 */
+    /**
+     * 登录后异步回填账号资料（userId / 昵称 / 头像），只更新给定账号，不影响当前账号与登录态。
+     * 若回填的 userId 与已有账号重复（同一用户重登后 MUSIC_U 变化），合并重复账号，避免列表里出现两份。
+     */
     fun updateAccountProfile(
         accountId: String,
         userId: Long? = null,
@@ -335,21 +361,40 @@ class NeteaseCookieRepository(private val context: Context) {
         avatarUrl: String? = null
     ) {
         synchronized(mutationLock) {
-            val accounts = _accountsFlow.value.map { account ->
-                if (account.accountId == accountId) {
-                    account.copy(
-                        userId = userId ?: account.userId,
-                        nickname = nickname ?: account.nickname,
-                        avatarUrl = avatarUrl ?: account.avatarUrl
-                    )
-                } else {
-                    account
+            val current = _accountsFlow.value
+            val target = current.firstOrNull { it.accountId == accountId } ?: return
+            val updatedTarget = target.copy(
+                userId = userId ?: target.userId,
+                nickname = nickname ?: target.nickname,
+                avatarUrl = avatarUrl ?: target.avatarUrl
+            )
+            val duplicate = userId?.let { id ->
+                current.firstOrNull { it.accountId != accountId && it.userId == id }
+            }
+            var activeId = _activeAccountIdFlow.value
+            val accounts = if (duplicate != null) {
+                val mergedTarget = updatedTarget.copy(
+                    nickname = updatedTarget.nickname ?: duplicate.nickname,
+                    avatarUrl = updatedTarget.avatarUrl ?: duplicate.avatarUrl,
+                    isPrimary = updatedTarget.isPrimary || duplicate.isPrimary
+                )
+                val remaining = current.mapNotNull { account ->
+                    when (account.accountId) {
+                        accountId -> mergedTarget
+                        duplicate.accountId -> null
+                        else -> account
+                    }
                 }
+                val primaryId = remaining.firstOrNull { it.isPrimary }?.accountId
+                    ?: remaining.firstOrNull()?.accountId
+                if (activeId == duplicate.accountId) activeId = accountId
+                remaining.map { it.copy(isPrimary = it.accountId == primaryId) }
+            } else {
+                current.map { if (it.accountId == accountId) updatedTarget else it }
             }
-            if (accounts == _accountsFlow.value) return
-            if (writeAccountCollection(NeteaseAccountCollection(accounts, _activeAccountIdFlow.value))) {
-                _accountsFlow.value = accounts
-            }
+            if (accounts == current && activeId == _activeAccountIdFlow.value) return
+            val collection = NeteaseAccountCollection(accounts, activeId)
+            if (writeAccountCollection(collection)) publishLocked(collection)
         }
     }
 
@@ -397,7 +442,11 @@ class NeteaseCookieRepository(private val context: Context) {
             savedAt = savedAt,
             isPrimary = existing?.isPrimary == true || shouldBePrimary
         ).normalized(savedAt = savedAt)
-        val accounts = current.filterNot { it.accountId == accountId } + account
+        val accounts = if (existing != null) {
+            current.map { if (it.accountId == accountId) account else it }
+        } else {
+            current + account
+        }
         // 一旦有账号被设为主账号，其余账号的主标记都要取消，保证主账号唯一
         val normalized = if (account.isPrimary) {
             accounts.map { if (it.accountId == accountId) it else it.copy(isPrimary = false) }
@@ -420,12 +469,12 @@ class NeteaseCookieRepository(private val context: Context) {
     }
 
     private fun publishLocked(collection: NeteaseAccountCollection) {
-        _accountsFlow.value = collection.accounts
-        _activeAccountIdFlow.value = collection.activeAccountId
         val bundle = collection.activeAccount?.let { NeteaseAuthBundle(it.cookies, it.savedAt) }
             ?: NeteaseAuthBundle()
+        _activeAccountIdFlow.value = collection.activeAccountId
         _cookieFlow.value = bundle.cookies
         _authHealthFlow.value = evaluateNeteaseAuthHealth(bundle)
+        _accountsFlow.value = collection.accounts
     }
 
     private fun currentBundle(): NeteaseAuthBundle {
@@ -437,7 +486,28 @@ class NeteaseCookieRepository(private val context: Context) {
     private fun loadAccountCollection(): NeteaseAccountCollection {
         val raw = readPrefsString(KEY_NETEASE_ACCOUNTS)
         if (raw.isNotBlank()) {
-            return NeteaseAccountCollection.fromJson(raw)
+            val parsed = NeteaseAccountCollection.fromJsonOrNull(raw)
+            if (parsed == null) {
+                NPLogger.w("NERI-CookieRepo", "Stored NetEase account JSON is corrupted; trying legacy session migration.")
+            } else if (parsed.accounts.isEmpty()) {
+                return NeteaseAccountCollection()
+            } else {
+                val restored = restoreNeteaseAccounts(parsed.accounts, parsed.activeAccountId)
+                if (restored != null) {
+                    if (restored.dropped > 0) {
+                        NPLogger.w(
+                            "NERI-CookieRepo",
+                            "Dropped ${restored.dropped} invalid or duplicate stored NetEase account(s)."
+                        )
+                    }
+                    if (restored.collection != parsed) {
+                        writeAccountCollection(restored.collection)
+                    }
+                    return restored.collection
+                }
+                NPLogger.w("NERI-CookieRepo", "Stored NetEase accounts contain no valid login; keeping signed out.")
+                return NeteaseAccountCollection()
+            }
         }
 
         // 旧版单账号数据迁移：把单个 bundle 包装成唯一的主账号

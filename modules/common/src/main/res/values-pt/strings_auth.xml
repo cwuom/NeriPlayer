@@ -173,6 +173,7 @@
     <string name="favorite_netease_sync_reason">A NetEase retornou: %1$s</string>
     <string name="settings_account_more_platforms">Mais plataformas</string>
     <string name="settings_netease_accounts">Contas NetEase</string>
+    <string name="settings_netease_account_fallback">Conta NetEase %1$d</string>
     <string name="settings_netease_add_account">Adicionar conta</string>
     <string name="settings_netease_primary_badge">Principal</string>
     <string name="settings_netease_current_badge">Atual</string>

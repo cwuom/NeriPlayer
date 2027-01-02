@@ -107,7 +107,7 @@
     <string name="settings_bili_saved_cookie_title">Saved Bilibili cookie detected</string>
     <string name="settings_bili_saved_cookie_message">You\'re already signed in to Bilibili. Sign out, or continue to refresh your sign-in.</string>
     <string name="settings_netease_saved_cookie_title">Saved NetEase cookie detected</string>
-    <string name="settings_netease_saved_cookie_message">You\'re already signed in to NetEase. Sign out, or continue to refresh your sign-in.</string>
+    <string name="settings_netease_saved_cookie_message">You\'re already signed in to NetEase. Signing out removes only the current account\'s saved cookie, or continue to refresh your sign-in.</string>
     <string name="settings_youtube_login_browser_hint">Opens music.youtube.com and saves your sign-in automatically</string>
     <string name="settings_youtube_saved_cookie_title">Saved YouTube sign-in detected</string>
     <string name="settings_youtube_login_browser_warning">If Google says \"This browser may not be secure\", use the \"Cookie import\" tab instead.</string>
@@ -125,6 +125,7 @@
     <string name="settings_account_sign_in_again">Sign in again</string>
     <string name="settings_account_avatar">%1$s account avatar</string>
     <string name="settings_netease_accounts">NetEase accounts</string>
+    <string name="settings_netease_account_fallback">NetEase account %1$d</string>
     <string name="settings_netease_add_account">Add account</string>
     <string name="settings_netease_primary_badge">Primary</string>
     <string name="settings_netease_current_badge">Current</string>

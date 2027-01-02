@@ -171,6 +171,7 @@
     <string name="favorite_netease_sync_reason">NetEaseからの応答：%1$s</string>
     <string name="settings_account_more_platforms">その他のサービス</string>
     <string name="settings_netease_accounts">NetEaseアカウント</string>
+    <string name="settings_netease_account_fallback">NetEaseアカウント %1$d</string>
     <string name="settings_netease_add_account">アカウントを追加</string>
     <string name="settings_netease_primary_badge">メイン</string>
     <string name="settings_netease_current_badge">使用中</string>

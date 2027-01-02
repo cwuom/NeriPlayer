@@ -140,9 +140,7 @@ internal fun HomeForYouCards(sources: List<NeteaseHomeSongSource>, env: HomeMajo
             if (showDailyAccountSelector) {
                 // 平板卡片高度固定，账号胶囊放在卡片外，避免多账号时把日推内容挤扁
                 NeteaseAccountSelectorChips(
-                    modifier = Modifier.padding(bottom = ForYouCardSpacing),
-                    idleContainer = Color.White.copy(alpha = 0.14f),
-                    idleContent = Color.White
+                    modifier = Modifier.padding(bottom = ForYouCardSpacing)
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(ForYouCardSpacing)) {
@@ -175,13 +173,13 @@ private fun HomeForYouCard(
 ) {
     if (source == NeteaseHomeSongSource.DAILY_RECOMMEND) {
         val section = env.ui.radarSongSections.firstOrNull { it.source == source }?.section ?: return
-        Column(modifier) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             if (showAccountSelector) {
                 // 多账号时在卡片上方提供账号切换，切换后首页日推自动刷新到所选账号
-                NeteaseAccountSelectorChips(
-                    idleContainer = Color.White.copy(alpha = 0.14f),
-                    idleContent = Color.White
-                )
+                NeteaseAccountSelectorChips()
             }
             HomeDailyRecommendCard(
                 section = section,

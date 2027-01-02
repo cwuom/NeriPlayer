@@ -941,7 +941,7 @@ class NeteaseFavoriteSyncTest {
                     "openFavoriteSession" -> open
                     "evictConnections" -> {
                         released += id
-                        Unit
+                        null
                     }
                     else -> error("Unexpected call: ${call.method.name}")
                 }
@@ -966,8 +966,9 @@ class NeteaseFavoriteSyncTest {
             local = { repository() }
         )
 
-        sync.refreshAll()
+        val result = sync.refreshAll()
 
+        assertEquals(NeteaseFavoriteSyncResult.Failed, result)
         assertEquals(listOf("one", "two"), released)
     }
 
@@ -982,7 +983,7 @@ class NeteaseFavoriteSyncTest {
                     "openFavoriteSession" -> session(owner = 1L)
                     "evictConnections" -> {
                         released += id
-                        Unit
+                        null
                     }
                     else -> error("Unexpected call: ${call.method.name}")
                 }
@@ -1010,8 +1011,106 @@ class NeteaseFavoriteSyncTest {
         val result = sync.refreshAll()
 
         assertEquals(listOf(listOf(1L), listOf(1L)), addRequests)
-        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1), result)
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 2), result)
         assertEquals(listOf("one", "two"), released)
+    }
+
+    @Test
+    fun `refreshing all accounts reports a missing liked playlist as failed`() = runBlocking {
+        setLocal(1L)
+        val released = mutableListOf<String>()
+        fun tempClient(id: String) =
+            mock(NeteaseClient::class.java) { call ->
+                when (call.method.name) {
+                    "openFavoriteSession" -> session(owner = 1L)
+                    "evictConnections" -> {
+                        released += id
+                        null
+                    }
+                    else -> error("Unexpected call: ${call.method.name}")
+                }
+            }
+        val first = tempClient("one")
+        val second = tempClient("two")
+        val sync = NeteaseFavoriteSync(
+            settings = settings(FavoriteTarget.BOTH),
+            client = { client() },
+            addLikedSongs = { _, _, _ -> null },
+            likeSong = { _, _, id -> like(id) },
+            accountCookies = {
+                listOf(
+                    "one" to mapOf("MUSIC_U" to "one"),
+                    "two" to mapOf("MUSIC_U" to "two")
+                )
+            },
+            newClient = { cookies -> if (cookies["MUSIC_U"] == "one") first else second },
+            local = { repository() }
+        )
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refreshAll())
+        assertEquals(listOf("one", "two"), released)
+    }
+
+    @Test
+    fun `refreshing all accounts reports login rejection as failed`() = runBlocking {
+        setLocal(1L)
+        val released = mutableListOf<String>()
+        fun tempClient(id: String) =
+            mock(NeteaseClient::class.java) { call ->
+                when (call.method.name) {
+                    "openFavoriteSession" -> session(owner = 1L)
+                    "evictConnections" -> {
+                        released += id
+                        null
+                    }
+                    else -> error("Unexpected call: ${call.method.name}")
+                }
+            }
+        val first = tempClient("one")
+        val second = tempClient("two")
+        val sync = NeteaseFavoriteSync(
+            settings = settings(FavoriteTarget.BOTH),
+            client = { client() },
+            addLikedSongs = { _, _, ids ->
+                NeteasePlaylistBatchAddResult(
+                    emptySet(),
+                    ids.toSet(),
+                    ids.associateWith { NeteasePlaylistAddOutcome.Rejected(301, null) }
+                )
+            },
+            likeSong = { _, _, id -> like(id) },
+            accountCookies = {
+                listOf(
+                    "one" to mapOf("MUSIC_U" to "one"),
+                    "two" to mapOf("MUSIC_U" to "two")
+                )
+            },
+            newClient = { cookies -> if (cookies["MUSIC_U"] == "one") first else second },
+            local = { repository() }
+        )
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refreshAll())
+        assertEquals(listOf("one", "two"), released)
+    }
+
+    @Test
+    fun `refreshing all accounts is hidden when only Netease favorites are selected`() = runBlocking {
+        setLocal(1L)
+        val sync = NeteaseFavoriteSync(
+            settings = settings(FavoriteTarget.NETEASE),
+            client = { client() },
+            accountCookies = {
+                listOf(
+                    "one" to mapOf("MUSIC_U" to "one"),
+                    "two" to mapOf("MUSIC_U" to "two")
+                )
+            },
+            newClient = { error("should not create a client") },
+            local = { repository() }
+        )
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refreshAll())
+        assertEquals(emptyList<List<Long>>(), addRequests)
     }
 
     private fun sync(target: FavoriteTarget = FavoriteTarget.BOTH): NeteaseFavoriteSync {
