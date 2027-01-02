@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout
+<!-- 子视图的固定高度超过格子时，RelativeLayout 会自动收到格子的高度，卡片的上下圆角才不会被切掉 -->
+<RelativeLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -10,7 +11,7 @@
         android:id="@+id/widget_fallback_background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center"
+        android:layout_centerInParent="true"
         android:contentDescription="@null"
         android:scaleType="fitXY"
         android:visibility="gone" />
@@ -19,7 +20,7 @@
         android:id="@+id/widget_theme_background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center"
+        android:layout_centerInParent="true"
         android:contentDescription="@null"
         android:scaleType="fitXY"
         android:visibility="gone" />
@@ -28,7 +29,7 @@
         android:id="@+id/widget_main_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center"
+        android:layout_centerInParent="true"
         android:paddingStart="8dp"
         android:paddingTop="4dp"
         android:paddingEnd="8dp"
@@ -173,4 +174,4 @@
             </FrameLayout>
         </LinearLayout>
     </RelativeLayout>
-</FrameLayout>
+</RelativeLayout>

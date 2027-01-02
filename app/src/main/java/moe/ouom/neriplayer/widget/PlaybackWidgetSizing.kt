@@ -8,6 +8,7 @@ import android.util.SizeF
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 internal const val PLAYBACK_WIDGET_DEFAULT_FULL_WIDTH_DP = 250
 internal const val PLAYBACK_WIDGET_DEFAULT_COMPACT_WIDTH_DP = 110
@@ -17,6 +18,7 @@ internal const val PLAYBACK_WIDGET_FULL_CARD_MIN_HEIGHT_DP = 180
 private const val PLAYBACK_WIDGET_STRIP_MAX_HEIGHT_DP = 96
 private const val PLAYBACK_WIDGET_STRIP_WIDTH_TO_HEIGHT_RATIO = 4
 private const val PLAYBACK_WIDGET_FULL_CARD_MAX_HEIGHT_FRACTION = 0.6f
+private const val PLAYBACK_WIDGET_TIGHT_SLOT_FRACTION = 0.75f
 internal const val PLAYBACK_WIDGET_FALLBACK_RADIUS_DP = 24f
 
 internal data class PlaybackWidgetSize(
@@ -106,6 +108,22 @@ internal fun playbackWidgetSizeVariantsFromOptions(
             .takeIf { width > 0 && height > 0 }
     }.distinct().take(8).ifEmpty { boundsSizes }
 }
+
+/**
+ * 每套布局登记在哪些尺寸下。桌面给的格子可能比它上报的小，没有一套放得下时，系统会改用面积最小的那套，
+ * 竖屏上往往就是横屏的长条。所以每套再登记一个更小的尺寸，并让最窄的那套（竖屏）总是面积最小
+ */
+internal fun playbackWidgetSizeKeys(sizes: List<PlaybackWidgetSize>): Map<SizeF, PlaybackWidgetSize> {
+    val upright = sizes.minWith(compareBy({ it.widthDp }, { -it.heightDp }))
+    val keys = sizes.associateByTo(linkedMapOf()) { it.scaledBy(1f) }
+    (sizes - upright).forEach { keys.putIfAbsent(it.scaledBy(PLAYBACK_WIDGET_TIGHT_SLOT_FRACTION), it) }
+    val smallestOther = keys.filterValues { it != upright }.keys.minOfOrNull { it.width * it.height } ?: return keys
+    val belowOthers = 0.95f * sqrt(smallestOther / (upright.widthDp * upright.heightDp))
+    keys[upright.scaledBy(minOf(PLAYBACK_WIDGET_TIGHT_SLOT_FRACTION, belowOthers))] = upright
+    return keys
+}
+
+private fun PlaybackWidgetSize.scaledBy(factor: Float) = SizeF(widthDp * factor, heightDp * factor)
 
 internal fun playbackWidgetLayoutSpec(
     size: PlaybackWidgetSize,

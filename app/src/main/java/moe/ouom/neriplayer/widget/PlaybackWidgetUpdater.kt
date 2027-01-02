@@ -14,7 +14,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.SizeF
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
@@ -338,15 +337,9 @@ internal object PlaybackWidgetUpdater {
             listOf(R.id.widget_theme_background, R.id.widget_fallback_background, R.id.widget_main_content)
                 .forEach { applyViewSize(views, it, null, contentSize.heightDp) }
         }
-        if (includeBitmapPayload && !compact && !transparent) {
-            views.setImageViewBitmap(R.id.widget_theme_background,
-                playbackWidgetSurface(contentSize, cornerRadiusDp, visuals.backgroundColor,
-                    renderScale = context.resources.displayMetrics.density))
-            views.setInt(R.id.widget_theme_background, "setColorFilter", android.graphics.Color.TRANSPARENT)
-        } else {
-            views.setImageViewResource(R.id.widget_theme_background, playbackWidgetTintedBackgroundRes())
-            views.setInt(R.id.widget_theme_background, "setColorFilter", visuals.backgroundColor)
-        }
+        // 底色用形状画，格子和上报的尺寸不一样时圆角也不会被拉扁
+        views.setImageViewResource(R.id.widget_theme_background, playbackWidgetTintedBackgroundRes())
+        views.setInt(R.id.widget_theme_background, "setColorFilter", visuals.backgroundColor)
         views.setViewVisibility(R.id.widget_theme_background,
             if (includeBitmapPayload && compact) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_fallback_background, android.view.View.GONE)
@@ -374,7 +367,8 @@ internal object PlaybackWidgetUpdater {
         val albumArtwork = if (compact) compactBackdrop?.bitmap else if (includeBitmapPayload) visuals.artwork else null
         if (albumArtwork != null) {
             views.setImageViewBitmap(R.id.widget_album_art, albumArtwork)
-            views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
+            // 2x2 的外层背景是裁圆角用的轮廓，不能换掉
+            if (!compact) views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
         } else {
             views.setAppIconArtwork(context, R.id.widget_album_art)
             if (!compact) {
@@ -382,6 +376,9 @@ internal object PlaybackWidgetUpdater {
             }
         }
         if (compact) {
+            if (usesResponsivePlaybackWidgetRemoteViews()) {
+                views.setViewOutlinePreferredRadius(R.id.widget_album_shell, cornerRadiusDp, TypedValue.COMPLEX_UNIT_DIP)
+            }
             // when bitmap payloads are unavailable, use the existing paired surface and text palette
             views.setViewVisibility(R.id.widget_album_shell,
                 if (compactBackdrop == null) android.view.View.GONE else android.view.View.VISIBLE)
@@ -580,9 +577,9 @@ internal object PlaybackWidgetUpdater {
         if (!usesResponsivePlaybackWidgetRemoteViews()) {
             return RemoteViews(build(sizes.last()), build(sizes.first()))
         }
-        return RemoteViews(sizes.associate { size ->
-            SizeF(size.widthDp.toFloat(), size.heightDp.toFloat()) to build(size)
-        })
+        val variants = sizes.associateWith(build)
+        // RemoteViews 会记住自己登记的尺寸，同一套要用在几个尺寸上就得各给一份副本，图片仍然共用
+        return RemoteViews(playbackWidgetSizeKeys(sizes).mapValues { (_, size) -> RemoteViews(variants.getValue(size)) })
     }
 
     private fun applyPlaybackWidgetLayout(
