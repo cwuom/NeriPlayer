@@ -108,6 +108,7 @@ private:
     bool shouldReacquireAfterLongGapLocked(int64_t receivedAtNs) const;
     bool restartAcquisitionLocked(int64_t startedAtNs);
     bool resetAcquisitionLocked(int64_t startedAtNs);
+    bool restartGateLocked(int64_t startedAtNs);
     void forgetMeasurementsLocked();
     bool rateSwitchExpiredLocked(int64_t nowNs) const;
     /** 估计值稳定后调用，返回 DAC 是否还没有换到请求的采样率 */
