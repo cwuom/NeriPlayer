@@ -257,7 +257,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             checkPlaying()
         }
         .task(id: words.isEmpty ? nil : listing.id) { await buildTable() }
-        .task(id: Search(words: words, table: table?.listing, isOffline: app.isOffline)) { await find() }
+        .task(id: Search(words: words, table: table?.listing, revision: app.libraryRevision, isOffline: app.isOffline)) { await find() }
         .onChange(of: lyrics.findings) { addSung() }
     }
 
@@ -267,7 +267,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         let lines: [Listing.Line]
     }
 
-    private struct Search: Equatable { let words: String; let table: UUID?; let isOffline: Bool }
+    /// 只改了歌词时列表还是那些歌，所以也看曲库是哪一版
+    private struct Search: Equatable { let words: String; let table: UUID?; let revision: Int64; let isOffline: Bool }
 
     private func buildTable() async {
         guard !words.isEmpty, table?.listing != listing.id else { return }

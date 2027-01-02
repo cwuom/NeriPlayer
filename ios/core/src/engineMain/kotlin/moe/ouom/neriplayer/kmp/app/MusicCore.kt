@@ -297,7 +297,7 @@ class MusicCore internal constructor(
     fun searchLibraryLyrics(): LyricSongSearch = LyricSongSearch(scope, lyricSearch, LyricShelf.Everything(libraryContext, library, collections, edits))
 
     /** 只在一张列表里按歌词找歌，列着哪些歌由 [LyricSongSearch.setSongs] 告诉它 */
-    fun searchListedLyrics(): LyricSongSearch = LyricSongSearch(scope, lyricSearch, LyricShelf.Listed(edits))
+    fun searchListedLyrics(): LyricSongSearch = LyricSongSearch(scope, lyricSearch, LyricShelf.Listed(libraryContext, edits))
 
     private val neteaseComments = NeteaseComments(neteaseTransport, episodes) { neteaseLogin.value }
     val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))

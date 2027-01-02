@@ -152,7 +152,7 @@ class LyricSongSearchTest {
     /** 一张列表里列着几首就是几首，别处的歌不掺进来 */
     @Test
     fun aListOnlyFindsItsOwnSongs() {
-        val listed = LyricShelf.Listed(edits)
+        val listed = LyricShelf.Listed(device.context, edits)
         onPage(listed) {
             device.library.savePlaylist("常听", listOf(boat, tower))
             val copy = boat.copy(id = "9")
@@ -172,6 +172,37 @@ class LyricSongSearchTest {
             assertEquals(LyricStage.OFFERING, find("没有载入的那首歌", isOnline = true).stage)
             assertEquals(emptyList(), asked)
         }
+    }
+
+    /** 搜着的时候改了歌词或者恢复原样，同一句话要重新找；只改歌名、又下载了一首，不用再搜 */
+    @Test
+    fun lyricsEditedDuringASearchAreFoundAtOnce() {
+        val listed = LyricShelf.Listed(device.context, edits)
+        val check: suspend Page.() -> Unit = {
+            device.library.savePlaylist("常听", listOf(boat, tower))
+            search.setSongs(listOf(boat, tower), isComplete = true)
+            play(boat, "[00:01.00]纸船漂过清晨的河")
+            assertEquals(listOf("纸船"), find("清晨的").titles)
+
+            edits.save(boat, SongEdit(lyric = "[00:01.00]自己填的一句话"))
+            assertTrue(find("清晨的").isEmpty, "歌词已经改掉了")
+            assertEquals(listOf("纸船"), find("自己填的").titles)
+            edits.save(tower, SongEdit(lyric = "[00:01.00]也是自己填的"))
+            assertEquals(setOf("纸船", "灯塔"), find("自己填的").titles.toSet())
+
+            stages.clear()
+            edits.save(tower, SongEdit(title = "新名字", lyric = "[00:01.00]也是自己填的"))
+            device.library.saveDownload(DownloadRecord(kite, "风筝.mp3", 10, "audio/mpeg", null))
+            search.search("自己填的", isOnline = false, asksItself = true, hasOtherMatches = false)
+            delay(600)
+            assertEquals(emptyList(), stages, "歌词没变，结果不用跟着闪")
+
+            edits.save(boat, SongEdit())
+            edits.save(tower, SongEdit())
+            assertEquals(listOf("纸船"), find("清晨的").titles)
+        }
+        onPage(listed, check)
+        onPage(everything(), check)
     }
 
     @Test

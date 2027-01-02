@@ -35,20 +35,6 @@ struct SongListTests {
         func sizeThatFits(_ size: ProposedViewSize, uiView: Mark, context: Context) -> CGSize? { CGSize(width: 40, height: 40) }
     }
 
-    private func search(_ text: String, in window: UIWindow) async throws {
-        // 搜索框没拉下来时不在画面里，从导航栏上找
-        var owners = [try #require(window.rootViewController)], pages: [UINavigationController] = []
-        while let next = owners.popLast() {
-            if let page = next as? UINavigationController { pages.append(page) }
-            owners += next.children
-        }
-        let search = pages.compactMap { $0.topViewController?.navigationItem.searchController }.first
-        let field = try #require(search).searchBar.searchTextField
-        field.text = text
-        field.sendActions(for: .editingChanged)
-        try await Task.sleep(for: .milliseconds(100))
-    }
-
     /// 找到歌以后先列歌，下载进度这些排到后面，不能就此不见；没找到时留在原处
     @Test func theRestOfThePageStaysReachableWhileSearching() async throws {
         let (window, list) = try await show(
@@ -71,11 +57,11 @@ struct SongListTests {
         }
         #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
         // “没有这首”够长，歌后面多一行“联网查找这句歌词”；“第 199 首”太短，没有
-        try await search("第 199 首", in: window)
+        try await window.search("第 199 首")
         #expect(try await settles(at: [2 + top, 3 + top]))
-        try await search("没有这首", in: window)
+        try await window.search("没有这首")
         #expect(try await settles(at: [top, 2 + top + offers("没有这首")]))
-        try await search("", in: window)
+        try await window.search("")
         #expect(try await settles(at: [top, Self.songs.count + 2 + top]))
     }
 
@@ -110,7 +96,7 @@ struct SongListTests {
         }
         #expect(try await settles(at: 7))
         for (text, count) in [("qingtian", 2), ("zjl", 3), ("zjl ye", 2), ("ye", 3), ("quet", 2), ("", 7), ("zhoujielun", 3)] {
-            try await search(text, in: window)
+            try await window.search(text)
             #expect(try await settles(at: count + offers(text)), "\(text)")
         }
         shelf.songs.removeFirst()
@@ -209,5 +195,21 @@ struct SongListTests {
         list.delegate?.scrollViewDidEndDragging?(list, willDecelerate: false)
         for _ in 0..<40 where menus(list) < list.visibleCells.count { try await Task.sleep(for: .milliseconds(50)) }
         #expect(menus(list) == list.visibleCells.count)
+    }
+}
+
+extension UIWindow {
+    /// 在页面顶上的搜索框里输入。搜索框没拉下来时不在画面里，从导航栏上找
+    func search(_ text: String) async throws {
+        var owners = [try #require(rootViewController)], pages: [UINavigationController] = []
+        while let next = owners.popLast() {
+            if let page = next as? UINavigationController { pages.append(page) }
+            owners += next.children
+        }
+        let search = pages.compactMap { $0.topViewController?.navigationItem.searchController }.first
+        let field = try #require(search).searchBar.searchTextField
+        field.text = text
+        field.sendActions(for: .editingChanged)
+        try await Task.sleep(for: .milliseconds(100))
     }
 }

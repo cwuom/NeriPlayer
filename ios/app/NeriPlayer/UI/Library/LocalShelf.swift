@@ -315,8 +315,8 @@ private struct LocalPlaylists: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            // 和歌手、专辑、文件夹三栏放在同一个位置。一首歌都没有时没什么可找的
-            if !filter.isEmpty || app.playlists.contains(where: { !$0.isSystem || $0.songCount > 0 }) { FilterField(text: $filter, prompt: "搜索歌单 / 歌曲 / 歌词").padding(.horizontal, 20) }
+            // 和歌手、专辑、文件夹三栏放在同一个位置。歌单都空着也留着它：下载的、听过的和收藏的也能按歌词找到
+            FilterField(text: $filter, prompt: "搜索歌单 / 歌曲 / 歌词").padding(.horizontal, 20)
             if found == nil { tools }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 0)], spacing: 14) {
                 ForEach(found ?? app.playlists, id: \.id) { playlist in row(playlist) }

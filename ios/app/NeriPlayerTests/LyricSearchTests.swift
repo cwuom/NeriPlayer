@@ -68,6 +68,36 @@ struct LyricSearchTests {
         try await app.core.lyrics.reset(song: boat)
     }
 
+    /// 搜着的时候改了歌词，列着的结果马上跟着变，不用清空了再搜
+    @Test func editingLyricsUpdatesTheResultsOnThePage() async throws {
+        let lyrics = AppModel.shared.core.lyrics, edited = Array(Self.songs[20..<22])
+        for song in edited { _ = try await lyrics.save(song: song, texts: LyricTexts(lyric: "[00:01.00]山那边有一盏灯"), opened: nil) }
+        let (window, list) = try await show(Self.songs)
+        defer { close(window) }
+        let top = list.numberOfItems(inSection: 0) - Self.songs.count
+        func settles(at songs: Int) async throws -> Bool {
+            for _ in 0..<100 where list.numberOfItems(inSection: 0) != songs + top { try await Task.sleep(for: .milliseconds(50)) }
+            return list.numberOfItems(inSection: 0) == songs + top
+        }
+        // 三个字不会去联网
+        try await window.search("一盏灯")
+        #expect(try await settles(at: 2))
+        try await lyrics.reset(song: edited[0])
+        #expect(try await settles(at: 1))
+        try await lyrics.reset(song: edited[1])
+    }
+
+    /// 歌单都空着时，下载的、听过的歌也能按歌词找到，所以搜索框一直都在
+    @Test func anEmptyLibraryStillHasItsSearchField() async throws {
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.rootViewController = UIHostingController(rootView: NavigationStack { ScrollView { LocalShelf() } }.environment(AppModel.shared).environment(Router.shared))
+        window.isHidden = false
+        defer { close(window) }
+        func field(in view: UIView) -> UITextField? { view as? UITextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first }
+        for _ in 0..<60 where field(in: window) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(field(in: window) != nil)
+    }
+
     /// 前面有表情和少见的汉字时，标出来的位置也不能错
     @Test func theMatchIsMarkedInsideTheLine() {
         func marked(_ finding: LyricFinding) -> String {

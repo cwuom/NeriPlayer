@@ -46,17 +46,20 @@ internal class LyricSearchEngine(val cached: CachedLyricSearch, val online: Onli
 internal class LyricSongs(val library: LyricLibrary, val songs: Map<String, Song>, val spots: Map<LyricPlace, LyricSpot>)
 
 /** 搜歌词时在哪些歌里找 */
-internal sealed class LyricShelf(private val edits: SongEditStore) {
-    /** 变了就要重新整理 */
-    abstract fun version(): Any
+internal sealed class LyricShelf(protected val context: LibraryContext, private val edits: SongEditStore) {
+    /** 列着哪些歌。变了就要把同一句话再搜一遍 */
+    protected abstract suspend fun members(): Any
 
-    /** 变了就要把同一句话再搜一遍 */
-    abstract suspend fun contents(): Any
+    /** 变了就要重新整理。改过的歌名和歌词跟着整理好的走，所以曲库动过就不能再用旧的 */
+    open fun version(): Any = context.revision.value
+
+    /** 列着的歌或者改过的歌词变了，同一句话要再搜一遍 */
+    suspend fun contents(): Any = members() to edits.lyricsDigest()
 
     abstract suspend fun read(): LyricSongs
 
     /** 一页里列着的那些歌 */
-    class Listed(edits: SongEditStore) : LyricShelf(edits) {
+    class Listed(context: LibraryContext, edits: SongEditStore) : LyricShelf(context, edits) {
         private data class Shown(val songs: List<Song>, val isComplete: Boolean, val version: Int)
 
         @Volatile
@@ -66,24 +69,24 @@ internal sealed class LyricShelf(private val edits: SongEditStore) {
             if (shown.songs != songs || shown.isComplete != isComplete) shown = Shown(songs, isComplete, shown.version + 1)
         }
 
-        override fun version(): Any = shown.version
+        override fun version(): Any = shown.version to super.version()
 
-        override suspend fun contents(): Any = shown.version
+        override suspend fun members(): Any = shown.version
 
         override suspend fun read(): LyricSongs = shown.let { arrange(sequenceOf(null to it.songs), it.isComplete, onlyThese = true) }
     }
 
     /** 整个媒体库。先给出的歌单写在结果里，所以用户自己的歌单排在最前，播放历史排在最后 */
     class Everything(
-        private val context: LibraryContext,
+        context: LibraryContext,
         private val library: LibraryStore,
         private val collections: CollectionStore,
         edits: SongEditStore
-    ) : LyricShelf(edits) {
-        override fun version(): Any = context.revision.value to context.visits.value
+    ) : LyricShelf(context, edits) {
+        override fun version(): Any = context.visits.value to super.version()
 
         /** 又放了一首歌、又下载了一首，列着的结果不用跟着闪 */
-        override suspend fun contents(): Any = library.playlistsDigest()
+        override suspend fun members(): Any = library.playlistsDigest()
 
         override suspend fun read(): LyricSongs {
             val groups = ArrayList<Pair<LyricSpot?, List<Song>>>()

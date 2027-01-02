@@ -192,6 +192,13 @@ internal class SongEditStore(private val context: LibraryContext) {
 
     suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.takeUnless { it.isUntouched }?.edit
 
+    /** 改过歌词的有哪些、各改到第几版，合成一个数。歌词没动时不变 */
+    suspend fun lyricsDigest(): Int = context.database.use {
+        query("SELECT song_key, json_extract(payload, '$.lyricRevision') FROM song_edits WHERE json_valid(payload) ORDER BY song_key") { row ->
+            if (row.isNull(1) || row.getLong(1) <= 0L) null else row.getText(0) to row.getLong(1)
+        }
+    }.filterNotNull().hashCode()
+
     /** 歌词改到第几版了，没改过是 0 */
     suspend fun lyricRevision(key: String): Long = context.database.use { storedEdit(key) }?.lyricRevision ?: 0L
 
