@@ -42,6 +42,7 @@ class FavoriteHeartSettingsTest {
                 Column {
                     FavoriteHeartSettings(
                         look,
+                        onEnabledChange = { look = look.copy(enabled = it) },
                         onFilledChange = { look = look.copy(filled = it) },
                         onColorChange = { look = look.copy(color = it) },
                         onSourceChange = { look = look.copy(source = it) }
@@ -79,6 +80,19 @@ class FavoriteHeartSettingsTest {
         rule.onNodeWithText("OK").performClick()
         rule.onNodeWithContentDescription("Custom color").assertIsSelected()
         rule.runOnIdle { assertEquals("3366CC", look.color) }
+    }
+
+    @Test
+    fun `turning the hearts off folds the choices away and keeps them`() {
+        rule.onNodeWithText("Outlined").performClick()
+        rule.onNodeWithText("Favorite heart").performClick()
+        rule.runOnIdle { assertEquals(FavoriteHeartLook(enabled = false, filled = false), look) }
+        rule.onNodeWithText("Outlined").assertDoesNotExist()
+        rule.onNodeWithText("Liked source").assertDoesNotExist()
+
+        rule.onNodeWithText("Favorite heart").performClick()
+        rule.onNodeWithText("Outlined").assertIsDisplayed()
+        rule.runOnIdle { assertEquals(FavoriteHeartLook(filled = false), look) }
     }
 
     @Test

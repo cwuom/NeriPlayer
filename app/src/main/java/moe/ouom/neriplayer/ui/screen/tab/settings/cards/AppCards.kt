@@ -13,12 +13,10 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.DeviceRegion
-import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.model.settings.appearance.FavoriteHeartSource
 import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.component.settings.LanguageSettingItem
-import moe.ouom.neriplayer.ui.component.song.rememberFavoriteHeartLook
+import moe.ouom.neriplayer.ui.component.song.LocalFavoriteHeartLook
 import moe.ouom.neriplayer.ui.region.contentRegionLabel
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.FavoriteHeartSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationExploreCard
@@ -70,17 +68,13 @@ internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
 @Composable
 private fun FavoriteHeartCard(context: SettingsCardContext) {
     val repository = context.bindings.repository
-    val sync = AppContainer.neteaseFavoriteSync
     FavoriteHeartSettings(
-        look = rememberFavoriteHeartLook(repository, sync.favorites),
+        // 用主界面已经读好的那份，自己重新读会先按“打开”画一帧再收起来
+        look = LocalFavoriteHeartLook.current,
+        onEnabledChange = { context.scope.launch { repository.setFavoriteHeartEnabled(it) } },
         onFilledChange = { context.scope.launch { repository.setFavoriteHeartFilled(it) } },
         onColorChange = { context.scope.launch { repository.setFavoriteHeartColor(it) } },
-        onSourceChange = { source ->
-            context.scope.launch {
-                repository.setFavoriteHeartSource(source)
-                if (source != FavoriteHeartSource.LOCAL) sync.loadForHearts()
-            }
-        }
+        onSourceChange = { context.scope.launch { repository.setFavoriteHeartSource(it) } }
     )
 }
 

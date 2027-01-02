@@ -216,6 +216,24 @@ class NeteasePlaylistCachedFailureTest {
     }
 
     @Test
+    fun `a reused copy still learns whose liked songs it holds`() = runBlocking {
+        `when`(cacheRepo.read(41L, null)).thenReturn(cached().copy(recentTrackSignature = "v2:1#0:7|"))
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"specialType":5,"creator":{"userId":9},"trackCount":1,"tracks":[{"id":7,"name":"Song"}]}}"""
+        )
+        suspend fun opened(offline: Boolean) = viewModel().run {
+            startPlaylist(playlist(), offlineMode = offline)
+            withTimeout(5_000L) { uiState.first { !it.loading } }
+        }
+
+        assertNull(opened(offline = true).header?.likedSongsOf)
+
+        val confirmed = opened(offline = false)
+        assertEquals("Cached song", confirmed.tracks.single().name)
+        assertEquals(9L, confirmed.header?.likedSongsOf)
+    }
+
+    @Test
     fun `a partial refresh fills the gaps from the offline copy and saves the result`() = runBlocking {
         val old = cached().tracks.single()
         `when`(cacheRepo.read(41L, null)).thenReturn(cached().copy(

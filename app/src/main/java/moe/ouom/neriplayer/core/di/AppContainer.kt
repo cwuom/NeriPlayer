@@ -541,7 +541,7 @@ object AppContainer {
     internal val neteaseFavoriteSync by lazy {
         moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
             LocalPlaylistRepository.getInstance(application)
-        }
+        }.also { scope.launch { it.readWhenHeartsNeedIt() } }
     }
 
     internal val serverFavoriteSync by lazy {

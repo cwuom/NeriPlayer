@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -37,16 +38,18 @@ import moe.ouom.neriplayer.ui.component.settings.ThemeColorPickerColor
 private val SoftRedOnDark = Color(0xFFD9797B)
 private val SoftRedOnLight = Color(0xFFC75A5E)
 
-/** 红心的样子，和网易云账号里收藏了哪些歌。[neteaseIds] 为 null 表示没登录或者还没读到 */
+/** 红心的样子，和网易云账号 [neteaseAccount] 里收藏了哪些歌。[neteaseIds] 为 null 表示没登录或者还没读到 */
 @Immutable
 internal data class FavoriteHeartLook(
+    val enabled: Boolean = true,
     val filled: Boolean = true,
     val color: String = FavoriteHeartColors.DEFAULT,
     val source: FavoriteHeartSource = FavoriteHeartSource.BOTH,
-    val neteaseIds: Set<Long>? = null
+    val neteaseIds: Set<Long>? = null,
+    val neteaseAccount: Long? = null
 ) {
     /** [localLiked] 是这首歌在不在本机的收藏里 */
-    fun marks(song: SongItem, localLiked: Boolean): Boolean = when (source) {
+    fun marks(song: SongItem, localLiked: Boolean): Boolean = enabled && when (source) {
         FavoriteHeartSource.LOCAL -> localLiked
         FavoriteHeartSource.NETEASE -> likedOnNetease(song)
         FavoriteHeartSource.BOTH -> localLiked || likedOnNetease(song)
@@ -59,16 +62,26 @@ internal data class FavoriteHeartLook(
 /** 由主界面统一订阅一次，歌曲行只取用，不用每一行各读一遍设置 */
 internal val LocalFavoriteHeartLook = compositionLocalOf { FavoriteHeartLook() }
 
+/** [allLiked] 表示这一页列的就是收藏，每行都有红心等于没标，所以不标 */
+@Composable
+internal fun FavoriteHeartScope(allLiked: Boolean, content: @Composable () -> Unit) {
+    val look = LocalFavoriteHeartLook.current
+    CompositionLocalProvider(LocalFavoriteHeartLook provides look.copy(enabled = look.enabled && !allLiked), content)
+}
+
 @Composable
 internal fun rememberFavoriteHeartLook(
     settings: SettingsRepository,
     neteaseFavorites: Flow<NeteaseFavoriteSync.FavoriteState?>
 ): FavoriteHeartLook {
+    val enabled by settings.favoriteHeartEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     val filled by settings.favoriteHeartFilledFlow.collectAsStateWithLifecycle(initialValue = true)
     val color by settings.favoriteHeartColorFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartColors.DEFAULT)
     val source by settings.favoriteHeartSourceFlow.collectAsStateWithLifecycle(initialValue = FavoriteHeartSource.BOTH)
     val favorites by neteaseFavorites.collectAsStateWithLifecycle(initialValue = null)
-    return remember(filled, color, source, favorites) { FavoriteHeartLook(filled, color, source, favorites?.ids) }
+    return remember(enabled, filled, color, source, favorites) {
+        FavoriteHeartLook(enabled, filled, color, source, favorites?.ids, favorites?.account)
+    }
 }
 
 @Composable

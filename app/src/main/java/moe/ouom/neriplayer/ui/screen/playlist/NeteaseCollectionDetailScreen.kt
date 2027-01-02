@@ -81,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -126,6 +127,8 @@ import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
+import moe.ouom.neriplayer.ui.component.song.FavoriteHeartScope
+import moe.ouom.neriplayer.ui.component.song.LocalFavoriteHeartLook
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
@@ -165,6 +168,34 @@ internal fun isNeteaseCollectionHeaderForRoute(
 ): Boolean {
     return header?.id == playlistId &&
         header.isAlbum == (playlistSource == "neteaseAlbum")
+}
+
+/**
+ * 账号 [account] 自己的「我喜欢的音乐」，别人的不算。0 是没登录，null 是还不知道，不知道时先当作自己的
+ *
+ * 网易云把它命名为“昵称喜欢的音乐”。只读到缓存时按名字认，免得红心亮一下又消失
+ */
+internal fun isOwnNeteaseLikedPlaylist(header: NeteaseCollectionHeader?, account: Long?): Boolean {
+    val owner = header?.likedSongsOf
+    return when {
+        owner == 0L || account == 0L -> false
+        owner == null -> header?.name.orEmpty().endsWith("喜欢的音乐")
+        else -> account == null || owner == account
+    }
+}
+
+/** 收藏没读过时不知道登录的是谁，打开的是「喜欢的音乐」才用 [askAccount] 联网问一次；离线或者红心关着就不问 */
+@Composable
+internal fun rememberIsOwnLikedPlaylist(
+    header: NeteaseCollectionHeader?,
+    offlineMode: Boolean,
+    askAccount: suspend () -> Long?
+): Boolean {
+    val look = LocalFavoriteHeartLook.current
+    val unknown = look.neteaseAccount == null && isOwnNeteaseLikedPlaylist(header, account = null)
+    val ask = unknown && look.enabled && !offlineMode
+    val asked by produceState<Long?>(initialValue = null, ask) { value = if (ask) askAccount() else null }
+    return isOwnNeteaseLikedPlaylist(header, look.neteaseAccount ?: asked)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -216,25 +247,29 @@ fun NeteasePlaylistDetailScreen(
         }
     }
 
-    DetailScreen(
-        loaded = ui,
-        playlistId = playlist.id,
-        playlistSource = "netease",
-        initialCoverUrl = playlist.picUrl,
-        onRetry = {
-            if (isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
-                vm.retry(offlineMode = offlineMode, owner = pageOwner)
-            }
-        },
-        onRefresh = {
-            if (!offlineMode && isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
-                vm.retry(offlineMode = offlineMode, owner = pageOwner)
-            }
-        },
-        onBack = { vm.stop(pageOwner); onBack() },
-        onSongClick = onSongClick,
-        offlineMode = offlineMode
-    )
+    FavoriteHeartScope(
+        allLiked = rememberIsOwnLikedPlaylist(ui.header, offlineMode, AppContainer.neteaseFavoriteSync::signedInAccount)
+    ) {
+        DetailScreen(
+            loaded = ui,
+            playlistId = playlist.id,
+            playlistSource = "netease",
+            initialCoverUrl = playlist.picUrl,
+            onRetry = {
+                if (isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
+                    vm.retry(offlineMode = offlineMode, owner = pageOwner)
+                }
+            },
+            onRefresh = {
+                if (!offlineMode && isNeteaseCollectionHeaderForRoute(vm.uiState.value.header, playlist.id, "netease")) {
+                    vm.retry(offlineMode = offlineMode, owner = pageOwner)
+                }
+            },
+            onBack = { vm.stop(pageOwner); onBack() },
+            onSongClick = onSongClick,
+            offlineMode = offlineMode
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
