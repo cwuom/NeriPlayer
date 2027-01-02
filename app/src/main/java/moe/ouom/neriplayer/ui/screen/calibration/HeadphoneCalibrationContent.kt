@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
 import moe.ouom.neriplayer.core.player.spatial.calibration.TuningAnswer
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningFocus
 import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
@@ -101,7 +102,7 @@ internal fun HeadphoneCalibrationContent(
 private fun CalibrationWords(state: HeadphoneCalibrationState, headphones: HeadphoneStatus?, progress: State<CalibrationProgress>, position: StateFlow<Float>) = AnimatedContent(
     targetState = state to (headphones == null),
     // 同一步里只有数字在变时不用淡出淡入
-    contentKey = { (now, absent) -> listOf(now.phase, now.problem, absent, now.tuning != null, now.tuned) },
+    contentKey = { (now, absent) -> listOf(now.phase, now.problem, absent, now.tuning?.focus, now.tuned, now.next) },
     transitionSpec = { (fadeIn(tween(240, delayMillis = 90)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = false)) },
     contentAlignment = Alignment.TopCenter,
     label = "calibration-words",
@@ -125,8 +126,9 @@ private fun DoneWords(title: String, state: HeadphoneCalibrationState) {
         when (state.tuned) {
             TuningEnd.TUNED -> CoreCommonR.string.calibration_tune_done
             TuningEnd.SAME -> CoreCommonR.string.calibration_tune_kept
+            TuningEnd.UNSURE -> CoreCommonR.string.calibration_tune_unsure
             TuningEnd.STOPPED -> CoreCommonR.string.calibration_tune_stopped
-            null -> CoreCommonR.string.calibration_done_text
+            null -> if (state.next) CoreCommonR.string.calibration_tune_next_text else CoreCommonR.string.calibration_done_text
         }
     )
     // 校准前后各偏了多少分贝
@@ -136,10 +138,24 @@ private fun DoneWords(title: String, state: HeadphoneCalibrationState) {
 }
 
 @Composable
-private fun TuningWords(now: TuningState) = Words(
-    stringResource(CoreCommonR.string.calibration_tune_title), stringResource(CoreCommonR.string.calibration_tune_text),
-    stringResource(CoreCommonR.string.calibration_tune_round, now.number, now.all)
-)
+private fun TuningWords(now: TuningState) =
+    Words(stringResource(now.focus.title), stringResource(now.focus.advice), stringResource(CoreCommonR.string.calibration_tune_round, now.number, now.all))
+
+private val TuningFocus.title: Int
+    get() = when (this) {
+        TuningFocus.BASS -> CoreCommonR.string.calibration_tune_bass
+        TuningFocus.HARSH -> CoreCommonR.string.calibration_tune_harsh
+        TuningFocus.HISS -> CoreCommonR.string.calibration_tune_hiss
+        TuningFocus.LAST -> CoreCommonR.string.calibration_tune_last
+    }
+
+private val TuningFocus.advice: Int
+    get() = when (this) {
+        TuningFocus.BASS -> CoreCommonR.string.calibration_tune_bass_text
+        TuningFocus.HARSH -> CoreCommonR.string.calibration_tune_harsh_text
+        TuningFocus.HISS -> CoreCommonR.string.calibration_tune_hiss_text
+        TuningFocus.LAST -> CoreCommonR.string.calibration_tune_last_text
+    }
 
 /** 不校准也行的那个按钮。已经先用着别的耳机的结果时，说清楚用的是哪一副；说过不再提示的就没有可说的了 */
 @Composable
@@ -245,7 +261,7 @@ private val CalibrationProblem.advice: Int
 @Composable
 private fun CalibrationControls(state: HeadphoneCalibrationState, headphones: HeadphoneStatus?, actions: HeadphoneCalibrationActions) = AnimatedContent(
     targetState = state,
-    contentKey = { it.phase to (it.tuning != null) },
+    contentKey = { Triple(it.phase, it.tuning != null, it.next) },
     transitionSpec = { (fadeIn(tween(240, delayMillis = 90)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = false)) },
     contentAlignment = Alignment.BottomCenter,
     label = "calibration-controls",
@@ -256,6 +272,7 @@ private fun CalibrationControls(state: HeadphoneCalibrationState, headphones: He
             now.tuning != null -> TuningControls(now.tuning, actions.tuning)
             now.phase == CalibrationPhase.READY -> ReadyControls(now, headphones, actions)
             now.phase == CalibrationPhase.MEASURING -> HapticTextButton(onClick = actions.onCancel) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+            now.next -> NextControls(actions)
             else -> DoneControls(now.comparing, actions)
         }
     }
@@ -266,6 +283,16 @@ private fun ReadyControls(state: HeadphoneCalibrationState, headphones: Headphon
     MainButton(if (state.problem == null) CoreCommonR.string.calibration_start else CoreCommonR.string.spatial_model_retry, headphones != null, actions.onStart)
     val skip = headphones?.let { skipTitle(it) } ?: return
     HapticTextButton(onClick = actions.onSkip) { Text(skip) }
+}
+
+/** 刚量完，耳机还在手里：戴好了才出声 */
+@Composable
+private fun NextControls(actions: HeadphoneCalibrationActions) {
+    MainButton(CoreCommonR.string.calibration_tune_next, enabled = true, actions.tuning.onStart)
+    SmallButtons {
+        HapticTextButton(onClick = actions.tuning.onSkip) { Text(stringResource(CoreCommonR.string.calibration_tune_skip)) }
+        HapticTextButton(onClick = actions.onAgain) { Text(stringResource(CoreCommonR.string.calibration_again)) }
+    }
 }
 
 @Composable
@@ -281,7 +308,7 @@ private fun DoneControls(comparing: Boolean, actions: HeadphoneCalibrationAction
     }
 }
 
-/** 先来回听，两种都听过了才选 */
+/** 先来回听，两种都听够了才选 */
 @Composable
 private fun TuningControls(now: TuningState, actions: TuningActions) {
     Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

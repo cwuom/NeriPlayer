@@ -33,9 +33,9 @@ class HeadphoneProfileTest {
         val plain = HeadphoneProfileCodec.encode(profile)
         assertFalse(plain.contains("tuned"))
         assertEquals(EarTuning(), HeadphoneProfileCodec.decode(plain)?.tuned)
-        val tuned = profile.copy(tuned = EarTuning(presence = -3f, treble = 1f))
+        val tuned = profile.copy(tuned = EarTuning(presence = -3f, treble = 1f, bass = 2f))
         assertEquals(tuned, HeadphoneProfileCodec.decode(HeadphoneProfileCodec.encode(tuned)))
-        for (wild in listOf(EarTuning(presence = 7f), EarTuning(treble = -7f))) assertNull(HeadphoneProfileCodec.decode(HeadphoneProfileCodec.encode(profile.copy(tuned = wild))))
+        for (wild in listOf(EarTuning(presence = 7f), EarTuning(treble = -7f), EarTuning(bass = 7f))) assertNull(HeadphoneProfileCodec.decode(HeadphoneProfileCodec.encode(profile.copy(tuned = wild))))
     }
 
     @Test

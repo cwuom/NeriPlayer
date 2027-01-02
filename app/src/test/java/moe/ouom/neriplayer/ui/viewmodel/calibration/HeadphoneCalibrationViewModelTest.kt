@@ -83,7 +83,8 @@ class HeadphoneCalibrationViewModelTest {
                 done += "quiet"
             }
         }
-        override suspend fun tune(profile: HeadphoneProfile, tuning: EarTuning): HeadphoneProfile? = profile.copy(tuned = tuning).takeUnless { full }
+        var kept = 0
+        override suspend fun tune(profile: HeadphoneProfile, tuning: EarTuning): HeadphoneProfile? = profile.copy(tuned = tuning).takeUnless { full }.also { kept++ }
     }
 
     private val port = Port()
@@ -106,6 +107,7 @@ class HeadphoneCalibrationViewModelTest {
         runCurrent()
         assertEquals(CalibrationPhase.DONE, model.state.value.phase)
         assertNotNull(model.state.value.effect)
+        assertTrue("tuning by ear comes next", model.state.value.next)
         model.compare(uncorrected = true)
         assertTrue(model.state.value.comparing)
         model.again()
@@ -222,12 +224,22 @@ class HeadphoneCalibrationViewModelTest {
         assertEquals(CalibrationPhase.READY to 0, model.state.value.phase to model.saved.value.size)
     }
 
-    /** 从已经校准过的开始，一直选更柔和的那个 */
+    /** 一直选更柔和的那个 */
     private fun TestScope.softer(model: HeadphoneCalibrationViewModel) {
         while (model.state.value.tuning != null) {
             val pair = port.pairs.last()
-            fun bright(it: EarTuning) = it.presence + it.treble
+            fun bright(it: EarTuning) = it.presence + it.treble + it.bass
             model.answer(if (bright(pair.first) < bright(pair.second)) TuningAnswer.FIRST else TuningAnswer.SECOND)
+            runCurrent()
+        }
+    }
+
+    /** 除了答案明摆着的那几组，都说差不多 */
+    private fun TestScope.same(model: HeadphoneCalibrationViewModel) {
+        while (model.state.value.tuning != null) {
+            val pair = port.pairs.last()
+            val plain = listOf(pair.first, pair.second).any { it.presence == 6f }
+            model.answer(if (!plain) TuningAnswer.SAME else if (pair.first == EarTuning()) TuningAnswer.FIRST else TuningAnswer.SECOND)
             runCurrent()
         }
     }
@@ -243,31 +255,85 @@ class HeadphoneCalibrationViewModelTest {
     fun `comparing by ear keeps what was picked`() = run { model ->
         tuning(model)
         model.tune()
-        assertEquals(TuningState(number = 1, all = 5, playing = TuningSound.FIRST, heard = setOf(TuningSound.FIRST)), model.state.value.tuning)
+        val start = TuningState(number = 1, all = 17, playing = TuningSound.FIRST, heard = emptySet(), focus = port.pairs.single().focus)
+        assertEquals(start, model.state.value.tuning)
+        advanceTimeBy(1_300)
+        assertEquals(start.copy(heard = setOf(TuningSound.FIRST)), model.state.value.tuning)
         model.hear(TuningSound.ORIGINAL)
         assertEquals(TuningSound.ORIGINAL, port.choice?.value)
+        // 一划而过的不算听过
+        model.hear(TuningSound.SECOND)
+        advanceTimeBy(600)
+        model.hear(TuningSound.FIRST)
+        advanceTimeBy(1_300)
         assertEquals(false, model.state.value.tuning?.ready)
         model.hear(TuningSound.SECOND)
+        advanceTimeBy(1_300)
         assertEquals(true, model.state.value.tuning?.ready)
         softer(model)
-        assertEquals(5, port.pairs.size)
-        assertEquals("every pair is silenced before the next", 5, port.done.count { it == "quiet" })
+        assertEquals(17, port.pairs.size)
+        assertEquals("every pair is silenced before the next", 17, port.done.count { it == "quiet" })
         assertEquals(CalibrationPhase.DONE to TuningEnd.TUNED, model.state.value.phase to model.state.value.tuned)
     }
 
     @Test
     fun `hearing no difference or not being able to save is told`() = run { model ->
         tuning(model)
-        repeat(2) {
-            model.answer(TuningAnswer.SAME)
-            runCurrent()
-        }
+        same(model)
         assertEquals(TuningEnd.SAME, model.state.value.tuned)
         port.full = true
         model.tune()
         runCurrent()
         softer(model)
         assertEquals(TuningEnd.STOPPED, model.state.value.tuned)
+    }
+
+    /** 一直点同一个，迟早会选错那组明摆着的；以前调过的要留着 */
+    @Test
+    fun `clicking without listening changes nothing`() = run { model ->
+        tuning(model, sampleProfile().copy(tuned = EarTuning(presence = -1f)))
+        while (model.state.value.tuning != null) {
+            val pair = port.pairs.last()
+            model.answer(if (pair.first.presence > pair.second.presence) TuningAnswer.FIRST else TuningAnswer.SECOND)
+            runCurrent()
+        }
+        assertEquals(CalibrationPhase.DONE to TuningEnd.UNSURE, model.state.value.phase to model.state.value.tuned)
+        assertEquals(0, port.kept)
+    }
+
+    /** 刚量完就接着微调；没听准还留在这一步，调好了或者跳过才往下走 */
+    @Test
+    fun `tuning by ear follows a measurement until it is done or skipped`() = run { model ->
+        fun measure() {
+            port.answer = CompletableDeferred(HeadphoneResult.Done(sampleProfile()))
+            model.start()
+            runCurrent()
+            port.headphones.value = sampleHeadphones().copy(profile = sampleProfile())
+            runCurrent()
+        }
+        measure()
+        assertTrue(model.state.value.next)
+        model.tune()
+        runCurrent()
+        port.broken.complete(Unit)
+        runCurrent()
+        assertEquals("it can be tried again", TuningEnd.STOPPED to true, model.state.value.tuned to model.state.value.next)
+        port.broken = CompletableDeferred()
+        model.tune()
+        runCurrent()
+        softer(model)
+        assertEquals(TuningEnd.TUNED to false, model.state.value.tuned to model.state.value.next)
+        for (started in listOf(false, true)) {
+            measure()
+            if (started) model.tune()
+            runCurrent()
+            model.skipTuning()
+            runCurrent()
+            assertEquals(CalibrationPhase.DONE to false, model.state.value.phase to model.state.value.next)
+            assertNull(model.state.value.tuning)
+            model.cancel()
+            assertEquals("it does not ask again", false, model.state.value.next)
+        }
     }
 
     /** 来电把声音抢走了 */
@@ -284,7 +350,7 @@ class HeadphoneCalibrationViewModelTest {
     @Test
     fun `skipping, leaving and changing headphones stop the sound`() = run { model ->
         val before = sampleProfile().copy(tuned = EarTuning(presence = -1f))
-        for (stop in listOf(model::stopTuning, model::cancel)) {
+        for (stop in listOf(model::skipTuning, model::cancel)) {
             tuning(model, before)
             stop()
             runCurrent()
@@ -305,6 +371,7 @@ class HeadphoneCalibrationViewModelTest {
 
     @Test
     fun `calibrated headphones show their last result`() = run { model ->
+        assertEquals(false, model.state.value.next)
         assertEquals(CalibrationPhase.READY, model.state.value.phase)
         port.headphones.value = HeadphoneStatus("AirPods", sampleProfile("AirPods"), skipped = false)
         runCurrent()

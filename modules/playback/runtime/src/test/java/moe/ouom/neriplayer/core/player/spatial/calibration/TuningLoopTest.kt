@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TuningLoopTest {
-    private val pair = TuningPair(EarTuning(presence = -2f), EarTuning(presence = 2f), number = 1, all = 5)
+    private val pair = TuningPair(EarTuning(presence = -2f), EarTuning(presence = 2f), number = 1, all = 17, focus = TuningFocus.HARSH)
     private val ears = List(HEADPHONE_BANDS * HEADPHONE_PARTS) { if (it % HEADPHONE_PARTS == 1) 2f else 0f }
 
     /** 左右各去前面和侧面，[loud] 倍响 */
@@ -26,7 +26,7 @@ class TuningLoopTest {
 
     private fun heard(block: TuningBlock): Double = sqrt(block.samples.sumOf { (it.toDouble() / Short.MAX_VALUE).let { value -> value * value } } / TuningMixer.BLOCK)
 
-    private fun mixer() = TuningMixer(checkNotNull(TuningTone.loops(ears, pair) { stereo, tuned -> placed(stereo, if (tuned.last() < 0f || tuned[tuned.size - 2] < 0f) 0.5f else 2f) })::getValue)
+    private fun mixer() = TuningMixer(checkNotNull(TuningTone.loops(ears, pair) { stereo, tuned -> placed(stereo, if (tuned[ears.size] < 0f) 0.5f else 2f) })::getValue)
 
     /** 更响的总会被当成更好听，所以先调得一样响；原声也跟着系统的空间音频一起变响 */
     @Test

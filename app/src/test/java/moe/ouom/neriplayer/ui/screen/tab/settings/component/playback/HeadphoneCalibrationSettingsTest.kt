@@ -7,10 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationCurve
@@ -23,6 +26,7 @@ import moe.ouom.neriplayer.ui.screen.calibration.profileFileName
 import moe.ouom.neriplayer.ui.screen.calibration.sampleHeadphones
 import moe.ouom.neriplayer.ui.screen.calibration.sampleProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,11 +82,13 @@ class HeadphoneCalibrationSettingsTest {
         rule.onNodeWithText(text(CoreCommonR.string.settings_backup_action_export)).performClick()
         rule.onNodeWithText(text(CoreCommonR.string.action_close)).performClick()
         rule.onNodeWithText("AirPods Pro").performClick()
-        rule.onNodeWithText(text(CoreCommonR.string.action_delete)).performClick()
+        val bin = rule.onNodeWithContentDescription(text(CoreCommonR.string.action_delete))
+        assertTrue("删除不能挨着关闭", bin.getBoundsInRoot().bottom < rule.onNodeWithText(text(CoreCommonR.string.action_close)).getBoundsInRoot().top - 100.dp)
+        bin.performClick()
         // 删除要再确认一次
         rule.onNodeWithText(text(CoreCommonR.string.headphone_calibration_remove)).assertExists()
         rule.onNodeWithText(text(CoreCommonR.string.action_cancel)).performClick()
-        rule.onNodeWithText(text(CoreCommonR.string.action_delete)).performClick()
+        bin.performClick()
         assertEquals(listOf("export wired as $wired"), done)
         rule.onNodeWithText(text(CoreCommonR.string.action_delete)).performClick()
         assertEquals("remove AirPods Pro", done.last())

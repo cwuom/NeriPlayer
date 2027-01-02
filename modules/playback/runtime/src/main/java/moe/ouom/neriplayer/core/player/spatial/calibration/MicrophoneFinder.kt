@@ -226,7 +226,7 @@ internal class MicrophoneFinder(
         return hint == CalibrationHint.FOUND && !wrong
     }
 
-    /** 一直听不清楚就边放边调响，不用停下来；已经最响了，再等一阵才放弃 */
+    /** 一直听不清楚才边放边调响，不用停下来；已经最响了，再等一阵才放弃 */
     private fun keepGoing(): Boolean {
         val louder = loudness.next()
         if (louder == null || wrong) return idle < if (heard) GIVE_UP else ASLEEP
@@ -248,8 +248,8 @@ internal class MicrophoneFinder(
         const val SECONDS = 60
         const val MOST_PLAYS = 2
 
-        /** 听得到却不够清楚，这么久以后调响一档 */
-        const val PATIENT = SECOND * 5 / 2
+        /** 听得到却不够清楚，多半只是还没贴准，先等用户挪；这么久还不行，才调响一档 */
+        const val PATIENT = SECOND * 10
 
         /** 有的耳机醒过来要三四秒；再等一会儿还没声音，才调响一档 */
         const val SILENT = SECOND * 4

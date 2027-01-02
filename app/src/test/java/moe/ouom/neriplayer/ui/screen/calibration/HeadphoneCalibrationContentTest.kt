@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningFocus
 import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
@@ -142,18 +143,51 @@ class HeadphoneCalibrationContentTest {
         anySaved = true
         show()
         tap(CoreCommonR.string.calibration_tune)
-        state = state.copy(tuning = TuningState(number = 2, all = 5, playing = TuningSound.FIRST, heard = setOf(TuningSound.FIRST)))
-        see(CoreCommonR.string.calibration_tune_title)
-        see(CoreCommonR.string.calibration_tune_round, 2, 5)
+        state = state.copy(tuning = TuningState(number = 2, all = 17, playing = TuningSound.FIRST, heard = setOf(TuningSound.FIRST), focus = TuningFocus.BASS))
+        see(CoreCommonR.string.calibration_tune_round, 2, 17)
         rule.onNodeWithContentDescription(text(CoreCommonR.string.calibration_saved)).assertDoesNotExist()
         val picks = listOf("A", "B").map { rule.onNodeWithText(text(CoreCommonR.string.calibration_tune_pick, it)) } + rule.onNodeWithText(text(CoreCommonR.string.calibration_tune_same))
         picks.forEach { it.assertIsNotEnabled() }
         rule.onNodeWithText("B").performScrollTo().performClick()
         tap(CoreCommonR.string.calibration_tune_original)
-        state = state.copy(tuning = TuningState(number = 2, all = 5, playing = TuningSound.ORIGINAL, heard = TuningSound.entries.toSet()))
+        state = state.copy(tuning = TuningState(number = 2, all = 17, playing = TuningSound.ORIGINAL, heard = TuningSound.entries.toSet(), focus = TuningFocus.BASS))
         picks.forEach { it.performScrollTo().performClick() }
         tap(CoreCommonR.string.calibration_tune_skip)
         assertEquals(listOf("tune", "hear SECOND", "hear ORIGINAL", "answer FIRST", "answer SECOND", "answer SAME", "stop"), done)
+    }
+
+    /** 只问“哪个更好”没人知道该听什么，每一组都要说清楚留意哪种声音 */
+    @Test
+    fun `every pair says what to listen for`() {
+        show()
+        for ((focus, words) in mapOf(
+            TuningFocus.BASS to (CoreCommonR.string.calibration_tune_bass to CoreCommonR.string.calibration_tune_bass_text),
+            TuningFocus.HARSH to (CoreCommonR.string.calibration_tune_harsh to CoreCommonR.string.calibration_tune_harsh_text),
+            TuningFocus.HISS to (CoreCommonR.string.calibration_tune_hiss to CoreCommonR.string.calibration_tune_hiss_text),
+            TuningFocus.LAST to (CoreCommonR.string.calibration_tune_last to CoreCommonR.string.calibration_tune_last_text)
+        )) {
+            state = HeadphoneCalibrationState(CalibrationPhase.DONE, tuning = TuningState(1, 17, TuningSound.FIRST, emptySet(), focus))
+            see(words.first)
+            see(words.second)
+        }
+    }
+
+    /** 刚量完，最显眼的按钮是接着微调；不想做可以跳过 */
+    @Test
+    fun `tuning by ear is the next step after measuring`() {
+        state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect, next = true)
+        show()
+        see(CoreCommonR.string.calibration_done, "OPPO Enco X3")
+        see(CoreCommonR.string.calibration_tune_next_text)
+        rule.onNodeWithText(text(CoreCommonR.string.action_done)).assertDoesNotExist()
+        tap(CoreCommonR.string.calibration_tune_next)
+        tap(CoreCommonR.string.calibration_tune_skip)
+        tap(CoreCommonR.string.calibration_again)
+        assertEquals(listOf("tune", "stop", "again"), done)
+        state = state.copy(tuned = TuningEnd.UNSURE)
+        see(CoreCommonR.string.calibration_tune_unsure)
+        state = state.copy(next = false, tuned = null)
+        see(CoreCommonR.string.action_done)
     }
 
     @Test
@@ -161,7 +195,8 @@ class HeadphoneCalibrationContentTest {
         show()
         for ((end, words) in mapOf(
             null to CoreCommonR.string.calibration_done_text, TuningEnd.TUNED to CoreCommonR.string.calibration_tune_done,
-            TuningEnd.SAME to CoreCommonR.string.calibration_tune_kept, TuningEnd.STOPPED to CoreCommonR.string.calibration_tune_stopped
+            TuningEnd.SAME to CoreCommonR.string.calibration_tune_kept, TuningEnd.UNSURE to CoreCommonR.string.calibration_tune_unsure,
+            TuningEnd.STOPPED to CoreCommonR.string.calibration_tune_stopped
         )) {
             state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect, tuned = end)
             see(words)

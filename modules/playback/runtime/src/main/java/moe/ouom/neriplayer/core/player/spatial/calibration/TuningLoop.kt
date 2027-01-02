@@ -74,7 +74,7 @@ internal class TuningMixer<T>(private val loopOf: (T) -> TuningLoop) {
 internal object TuningTone {
     /** 约 2.7 秒一遍，正好是渲染器一帧的整数倍，接缝才对得上 */
     const val PERIOD = 131_072
-    private const val LOW = 120.0
+    private const val LOW = 40.0
     private const val HIGH = 14_000.0
 
     /** 比歌轻一些，戴着听不会吓一跳 */
@@ -118,7 +118,7 @@ internal object TuningTone {
         fun placed(tuning: EarTuning) = render(waves + waves + waves, ears.tunedBy(tuning))?.let { placed ->
             // 头一遍里渲染器刚开始，不稳；取中间那一遍
             val turn = placed.copyOfRange(PERIOD * TuningLoop.SURROUND, 2 * PERIOD * TuningLoop.SURROUND)
-            TuningLoop(turn.scaled(sqrt(waves.energy() / maxOf(turn.energy(), QUIETEST))), spatial = true)
+            TuningLoop(turn.scaled(sqrt(waves.loudness(TuningLoop.STEREO) / maxOf(turn.loudness(TuningLoop.SURROUND), QUIETEST))), spatial = true)
         }
         return mapOf(
             TuningSound.ORIGINAL to TuningLoop(waves.scaled(sqrt(louder(ears))), spatial = false),
@@ -134,7 +134,16 @@ internal object TuningTone {
         return if (known.isEmpty()) 1.0 else 10.0.pow(min(known.average(), MOST_LOUDER) / 10)
     }
 
-    private fun FloatArray.energy(): Double = sumOf { it.toDouble() * it }
+    /** 耳朵对低音没那么敏感，低音多少差一点，不能让别的声音跟着忽大忽小，所以低音少算一些 */
+    private fun FloatArray.loudness(width: Int): Double = (0 until width).sumOf { channel ->
+        var low = 0.0
+        var sum = 0.0
+        for (at in channel until size step width) {
+            low += (this[at] - low) * DEEP
+            sum += (this[at] - low).let { it * it }
+        }
+        sum
+    }
 
     private fun FloatArray.scaled(by: Double) = FloatArray(size) { (this[it] * by).toFloat() }
 
@@ -142,4 +151,7 @@ internal object TuningTone {
     private const val FRONT_PAIR = 3
     private const val MOST_LOUDER = 9.0
     private const val QUIETEST = 1e-9
+
+    /** 大约 150 Hz 以下慢慢少算 */
+    private const val DEEP = 2 * PI * 150 / CalibrationSweep.RATE
 }

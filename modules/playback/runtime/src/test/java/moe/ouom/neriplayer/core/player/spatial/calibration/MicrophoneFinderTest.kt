@@ -59,7 +59,7 @@ class MicrophoneFinderTest {
         assertTrue(near.min() < 0.1f)
     }
 
-    /** 听得到却不够清楚：先请用户左右挪、贴近，再边放边调响 */
+    /** 听得到却不够清楚：先请用户左右挪、贴近，过了很久还不行才边放边调响 */
     @Test
     fun `quiet headphones are turned up while they play`() {
         val room = CalibrationRoom(hand = { 0.0 }, gain = { if (it < 0.7f) 0.003 else 0.03 })
@@ -69,7 +69,18 @@ class MicrophoneFinderTest {
         assertEquals(CalibrationHint.CLOSER, told[1])
         assertEquals(CalibrationHint.FOUND, told.last())
         assertEquals(listOf(0.6f, 0.8f), room.searched)
-        assertTrue("${room.searchedFor}", room.searchedFor < 9)
+        assertTrue("${room.searchedFor}", room.searchedFor in 10.0..15.0)
+    }
+
+    /** 还在慢慢找的时候不能越来越响 */
+    @Test
+    fun `taking a while to get there does not make it louder`() {
+        val room = CalibrationRoom(gain = ordinary, hand = { t -> if (t < 9) 6.0 else 0.0 })
+
+        assertNull(search(room))
+
+        assertTrue(CalibrationHint.CLOSER in told)
+        assertEquals(listOf(0.6f), room.searched)
     }
 
     /** 刚才有更响的地方时先请人回去，还是停在附近不走也算，离得太远的不算 */

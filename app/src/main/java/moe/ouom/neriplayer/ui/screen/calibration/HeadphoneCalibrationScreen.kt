@@ -72,7 +72,7 @@ internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
                 onAgain = viewModel::again,
                 onCompare = viewModel::compare,
                 onSaved = { listing = true },
-                tuning = TuningActions(onStart = viewModel::tune, onHear = viewModel::hear, onAnswer = viewModel::answer, onSkip = viewModel::stopTuning)
+                tuning = TuningActions(onStart = viewModel::tune, onHear = viewModel::hear, onAnswer = viewModel::answer, onSkip = viewModel::skipTuning)
             )
         }
     )

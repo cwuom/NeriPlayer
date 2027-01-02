@@ -78,11 +78,11 @@ class HeadphoneCalibratorTest {
     /** 有的耳机离开耳朵以后小得多，音量要自己调上去 */
     @Test
     fun `quiet headphones are turned up`() {
-        val room = CalibrationRoom(gain = { volume -> 10.0.pow(-(1 - volume) * 5.0) }, noise = 1.2e-3)
+        val room = CalibrationRoom(gain = { volume -> 10.0.pow(-(0.8 - volume) * 5.0) }, noise = 1.2e-3)
         val (outcome, calibrator) = run(room)
         for (band in listOf(45, 60, 75, 90)) near("centre", 0.64, centreOf(outcome, band))
-        assertEquals(listOf(0.4f, 0.6f, 0.8f, 1f), (room.tried + room.asked.map { it.first }).distinct())
-        assertEquals("the loudest is kept", 1f, room.asked.last().first)
+        assertEquals(listOf(0.4f, 0.6f, 0.8f), (room.tried + room.asked.map { it.first }).distinct())
+        assertEquals("the loudest is kept", 0.8f, room.asked.last().first)
         assertAllPlayed(calibrator, EVERYTHING)
     }
 
@@ -176,7 +176,7 @@ class HeadphoneCalibratorTest {
         val room = CalibrationRoom(gain = { 1e-4 })
         assertEquals(CalibrationProblem.TOO_QUIET, problemOf(room))
         assertTrue("nothing is measured", room.asked.isEmpty())
-        assertEquals(listOf(0.6f, 0.8f, 1f), room.searched)
+        assertEquals(listOf(0.6f, 0.8f), room.searched)
     }
 
     @Test

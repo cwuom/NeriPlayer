@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
 import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
 import moe.ouom.neriplayer.core.player.spatial.calibration.MicrophonePlace
 import moe.ouom.neriplayer.core.player.spatial.calibration.PhoneEdge
+import moe.ouom.neriplayer.core.player.spatial.calibration.TuningFocus
 import moe.ouom.neriplayer.core.player.spatial.calibration.TuningSound
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.pictures.PagePictures
@@ -162,11 +163,13 @@ class HeadphoneCalibrationPicturesTest {
         save("$name-measuring", CoreCommonR.string.calibration_measuring)
         turnTo(HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect), 4_000)
         save("$name-done", CoreCommonR.string.calibration_after)
-        val tuning = TuningState(number = 2, all = 5, playing = TuningSound.FIRST, heard = setOf(TuningSound.FIRST))
+        turnTo(state.copy(next = true), 1_200)
+        save("$name-next", CoreCommonR.string.calibration_tune_next)
+        val tuning = TuningState(number = 2, all = 17, playing = TuningSound.FIRST, heard = setOf(TuningSound.FIRST), focus = TuningFocus.BASS)
         turnTo(state.copy(tuning = tuning), 1_200)
-        save("$name-tuning", CoreCommonR.string.calibration_tune_title)
-        turnTo(state.copy(tuning = tuning.copy(playing = TuningSound.SECOND, heard = setOf(TuningSound.FIRST, TuningSound.SECOND))), 300)
-        save("$name-tuning-other", CoreCommonR.string.calibration_tune_title)
+        save("$name-tuning", CoreCommonR.string.calibration_tune_bass)
+        turnTo(state.copy(tuning = tuning.copy(number = 3, playing = TuningSound.SECOND, heard = setOf(TuningSound.FIRST, TuningSound.SECOND), focus = TuningFocus.HARSH)), 1_200)
+        save("$name-tuning-other", CoreCommonR.string.calibration_tune_harsh)
     }
 
     private fun save(name: String, shown: Int) {

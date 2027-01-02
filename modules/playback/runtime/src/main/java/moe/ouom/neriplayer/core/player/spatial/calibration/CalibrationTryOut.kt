@@ -11,9 +11,13 @@ import kotlinx.coroutines.withContext
 /** 找麦克风和试音时告诉用户怎么做，照着做就会自动往下走。前五个依次是绕一圈、绕回最响的地方、停住、拿开再贴一次、找到了 */
 enum class CalibrationHint { LOOP, CLOSER, BACK, HOLD, FOUND, TRYING, NOT_HEARD, WRONG_SIDE, ONE_CHANNEL }
 
-/** 放多响。耳机离开耳朵以后，有的比别的小得多，不够响就换下一档 */
+/**
+ * 放多响。耳机离开耳朵以后，有的比别的小得多，不够响就换下一档
+ *
+ * 到八成为止：声音小的 AirPods 贴准以后六成就量得出来，再响只会吵人，离得远也会被当成找到了
+ */
 internal enum class Loudness(val volume: Float) {
-    QUIET(0.4f), USUAL(0.6f), LOUD(0.8f), LOUDEST(1f);
+    QUIET(0.4f), USUAL(0.6f), LOUD(0.8f);
 
     fun next(): Loudness? = entries.getOrNull(ordinal + 1)
 }
@@ -136,7 +140,7 @@ internal class CalibrationTryOut(private val deck: CalibrationDeck, private val 
 
     suspend fun run(): TryOutResult {
         last = null
-        var volume = Volume(Loudness.QUIET, Loudness.LOUDEST)
+        var volume = Volume(Loudness.QUIET, Loudness.LOUD)
         repeat(MOST_PLAYS) {
             val found = play(volume.now)
             if (found.settles(volume)) return TryOutResult(volume.now, volume.most, found.hint.problem)

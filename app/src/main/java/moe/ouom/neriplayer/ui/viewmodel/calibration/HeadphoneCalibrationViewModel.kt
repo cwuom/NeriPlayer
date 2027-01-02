@@ -39,6 +39,8 @@ internal data class HeadphoneCalibrationState(
     val effect: CalibrationEffect? = null,
     /** 正在听没校准时的样子，离开页面就恢复 */
     val comparing: Boolean = false,
+    /** 刚量完，接着就该戴上耳机微调；跳过或者调完以后才算全部做完 */
+    val next: Boolean = false,
     /** 量完以后正在凭耳朵微调 */
     val tuning: TuningState? = null,
     val tuned: TuningEnd? = null
@@ -88,6 +90,9 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     private var listening: Job? = null
     private var session: TuningSession? = null
 
+    /** 在这一页刚量完、还没微调的耳机 */
+    private var fresh: String? = null
+
     init {
         // 校准过的耳机，打开就是上次的结果；在这一页上换了耳机，或者把它的结果删了，也跟着换
         headphones.distinctUntilChangedBy { it?.name to (it?.profile != null) }.onEach { showLast(it) }.launchIn(viewModelScope)
@@ -105,6 +110,7 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     private fun done(profile: HeadphoneProfile) =
         HeadphoneCalibrationState(
             CalibrationPhase.DONE, effect = CalibrationEffect(profile.ears, profile.checked.ifEmpty { null }),
+            next = profile.headphones == fresh,
             tuned = TuningEnd.TUNED.takeIf { profile.tuned != EarTuning() }
         )
 
@@ -132,7 +138,10 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
     }
 
     private fun conclude(result: HeadphoneResult) = when (result) {
-        is HeadphoneResult.Done -> mutableState.value = done(result.profile)
+        is HeadphoneResult.Done -> {
+            fresh = result.profile.headphones
+            mutableState.value = done(result.profile)
+        }
         is HeadphoneResult.Failed -> fail(result.problem)
     }
 
@@ -171,7 +180,7 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
         mutableState.value = state.value.copy(comparing = uncorrected)
     }
 
-    /** 量完以后戴上耳机，凭耳朵再调一点；不做也可以 */
+    /** 量完以后戴上耳机，凭耳朵再调一点 */
     fun tune() {
         val profile = headphones.value?.profile ?: return
         if (state.value.tuning != null) return
@@ -181,8 +190,10 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
         session = asking
         listening = viewModelScope.launch {
             before?.join()
-            val kept = asking.run()?.let { port.tune(profile, it) }
-            mutableState.value = done(kept ?: profile).copy(tuned = endOf(kept))
+            val asked = asking.run()
+            val kept = asked?.takeUnless { it.unsure }?.let { port.tune(profile, it.found) }
+            if (kept != null) fresh = null
+            mutableState.value = done(kept ?: profile).copy(tuned = if (asked?.unsure == true) TuningEnd.UNSURE else endOf(kept))
         }
     }
 
@@ -199,7 +210,14 @@ internal class HeadphoneCalibrationViewModel(private val port: HeadphoneCalibrat
 
     fun answer(answer: TuningAnswer) { session?.answer(answer) }
 
-    /** 跳过，或者离开了这一页：调到一半的不算，以前调过的还在 */
+    /** 不微调也行，这次不再问 */
+    fun skipTuning() {
+        fresh = null
+        stopTuning()
+        mutableState.value = state.value.copy(next = false)
+    }
+
+    /** 离开了这一页，或者换了耳机：调到一半的不算，以前调过的还在 */
     fun stopTuning() {
         listening?.cancel()
         if (state.value.tuning == null) return

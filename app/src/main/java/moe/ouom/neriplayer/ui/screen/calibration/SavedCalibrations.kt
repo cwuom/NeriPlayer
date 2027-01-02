@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,6 +55,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.format.formatDate
@@ -113,7 +116,7 @@ private fun SavedDialog(profile: HeadphoneProfile, actions: SavedCalibrationActi
     val effect = remember(profile) { profile.effect() }
     DensityScaledAlertDialog(
         onDismissRequest = onClose,
-        title = { Text(title) },
+        title = { SavedTitle(title) { removing = true } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CalibrationChart(effect, Modifier.fillMaxWidth().aspectRatio(1.5f))
@@ -121,9 +124,18 @@ private fun SavedDialog(profile: HeadphoneProfile, actions: SavedCalibrationActi
             }
         },
         confirmButton = { HapticTextButton(onClick = onClose) { Text(stringResource(CoreCommonR.string.action_close)) } },
-        dismissButton = { HapticTextButton(onClick = { actions.export(profile, title) }) { Text(stringResource(CoreCommonR.string.settings_backup_action_export)) } },
-        neutralButton = { HapticTextButton(onClick = { removing = true }) { Text(stringResource(CoreCommonR.string.action_delete)) } }
+        dismissButton = { HapticTextButton(onClick = { actions.export(profile, title) }) { Text(stringResource(CoreCommonR.string.settings_backup_action_export)) } }
     )
+}
+
+/** 删除放在标题旁边，右下角留给关闭，顺手一点不会点错 */
+@Composable
+private fun SavedTitle(title: String, onRemove: () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(title, Modifier.weight(1f))
+    // 图标的右边和下面的图对齐
+    HapticIconButton(onClick = onRemove, modifier = Modifier.offset(x = 12.dp)) {
+        Icon(Icons.Outlined.DeleteOutline, stringResource(CoreCommonR.string.action_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

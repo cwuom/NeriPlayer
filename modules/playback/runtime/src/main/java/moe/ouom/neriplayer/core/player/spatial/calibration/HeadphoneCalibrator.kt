@@ -145,7 +145,7 @@ internal class HeadphoneCalibrator(private val deck: CalibrationDeck, private va
     }
 
     private suspend fun measure() {
-        val ready = finder.run()?.let { TryOutResult(Loudness.QUIET, Loudness.LOUDEST, it) } ?: tryOut.run()
+        val ready = finder.run()?.let { TryOutResult(Loudness.QUIET, Loudness.LOUD, it) } ?: tryOut.run()
         tried = ready
         if (ready.problem != null) return
         loudness = ready.loudness
