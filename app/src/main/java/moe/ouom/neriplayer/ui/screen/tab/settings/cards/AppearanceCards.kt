@@ -144,8 +144,7 @@ private fun DisplayCard(context: SettingsCardContext) {
     SettingsCustomFontSection(
         fontPath = visual.customFontPath,
         fontName = visual.customFontName,
-        onPick = context.customFont.onPick,
-        onClear = context.customFont.onClear
+        controls = context.customFont
     )
     AutoSettingsSwitchItems(
         context.preferences,

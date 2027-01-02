@@ -90,6 +90,7 @@
     <string name="settings_custom_font">사용자 지정 앱 글꼴</string>
     <string name="settings_custom_font_desc">기기의 TTF 또는 OTF 글꼴 파일을 앱 화면에 적용합니다</string>
     <string name="settings_custom_font_default">시스템 기본값</string>
+    <string name="settings_custom_font_importing">글꼴 가져오는 중…</string>
     <string name="settings_custom_font_reset">시스템 기본 글꼴로 복원</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · 다람쥐 헌 쳇바퀴에 타고파</string>
     <string name="settings_custom_font_applied">글꼴 적용됨: %1$s</string>

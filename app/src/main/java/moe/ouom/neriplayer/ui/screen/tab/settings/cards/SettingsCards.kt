@@ -45,6 +45,7 @@ internal class SettingsBackgroundImageControls(
 )
 
 internal class SettingsCustomFontControls(
+    val importing: Boolean,
     val onPick: () -> Unit,
     val onClear: () -> Unit
 )

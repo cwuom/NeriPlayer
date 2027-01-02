@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Font aplikasi kustom</string>
     <string name="settings_custom_font_desc">Pilih file font TTF atau OTF lokal untuk tampilan aplikasi</string>
     <string name="settings_custom_font_default">Bawaan sistem</string>
+    <string name="settings_custom_font_importing">Mengimpor font…</string>
     <string name="settings_custom_font_reset">Kembalikan ke font sistem</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Musik dan teks sesuai gaya pilihanmu</string>
     <string name="settings_custom_font_applied">Font diterapkan: %1$s</string>

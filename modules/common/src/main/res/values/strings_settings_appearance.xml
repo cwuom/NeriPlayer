@@ -91,6 +91,7 @@
     <string name="settings_custom_font">Custom app font</string>
     <string name="settings_custom_font_desc">Choose a local TTF or OTF font file for the app UI</string>
     <string name="settings_custom_font_default">System default</string>
+    <string name="settings_custom_font_importing">Importing font…</string>
     <string name="settings_custom_font_reset">Reset to system default</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · The quick brown fox jumps over the lazy dog</string>
     <string name="settings_custom_font_applied">Applied font: %1$s</string>

@@ -6,11 +6,13 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontLoadingStrategy
@@ -33,12 +35,13 @@ private val VariableFontWeights = listOf(
     FontWeight.Bold
 )
 
+/** [loading] 为 true 时字体文件还没读完，界面暂时用的是系统字体 */
 @Immutable
 internal data class AppCustomFontState(
     val fontFamily: FontFamily? = null,
-    val typeface: Typeface? = null,
-    val normalTypeface: Typeface? = typeface,
-    val mediumTypeface: Typeface? = typeface
+    val normalTypeface: Typeface? = null,
+    val mediumTypeface: Typeface? = normalTypeface,
+    val loading: Boolean = false
 )
 
 internal val LocalAppCustomFont = staticCompositionLocalOf { AppCustomFontState() }
@@ -197,7 +200,6 @@ internal object AppFontLoader {
                         cacheKey = cacheToken
                     )
                 ),
-                typeface = baseTypeface,
                 normalTypeface = normal,
                 mediumTypeface = medium
             )
@@ -214,7 +216,6 @@ internal object AppFontLoader {
         }
         return AppCustomFontState(
             fontFamily = FontFamily(fonts),
-            typeface = baseTypeface,
             normalTypeface = weightedTypefaces[FontWeight.Normal] ?: baseTypeface,
             mediumTypeface = weightedTypefaces[FontWeight.Medium] ?: baseTypeface
         )
@@ -234,7 +235,7 @@ internal object AppFontLoader {
 @Composable
 internal fun rememberAppCustomFontState(fontPath: String?): AppCustomFontState {
     val context = LocalContext.current
-    val initial = AppFontLoader.peekCached(fontPath) ?: AppCustomFontState()
+    val initial = AppFontLoader.peekCached(fontPath) ?: AppCustomFontState(loading = true)
     val fontState by produceState(initialValue = initial, key1 = fontPath) {
         if (fontPath.isNullOrBlank()) {
             AppFontLoader.invalidateCache()
@@ -246,9 +247,17 @@ internal fun rememberAppCustomFontState(fontPath: String?): AppCustomFontState {
         }
     }
     SideEffect {
-        AppFontLoader.updateActiveTypeface(fontState.typeface)
+        AppFontLoader.updateActiveTypeface(fontState.normalTypeface)
     }
     return fontState
+}
+
+/** 自己写死字号、不从主题取样式的文字也要跟着应用字体走；没有自定义字体时原样返回 */
+@Composable
+@ReadOnlyComposable
+internal fun TextStyle.inAppFont(): TextStyle {
+    val fontFamily = LocalAppCustomFont.current.fontFamily ?: return this
+    return copy(fontFamily = fontFamily)
 }
 
 internal fun Typography.withFontFamily(fontFamily: FontFamily?): Typography {

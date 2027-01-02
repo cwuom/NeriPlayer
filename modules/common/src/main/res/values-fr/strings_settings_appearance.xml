@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Police personnalisée de l\'application</string>
     <string name="settings_custom_font_desc">Choisir un fichier de police TTF ou OTF local pour l\'interface</string>
     <string name="settings_custom_font_default">Par défaut du système</string>
+    <string name="settings_custom_font_importing">Importation de la police…</string>
     <string name="settings_custom_font_reset">Rétablir la police du système</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Voix ambiguë d\'un cœur qui, au zéphyr, préfère les jattes de kiwis</string>
     <string name="settings_custom_font_applied">Police appliquée : %1$s</string>

@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Fonte personalizada do app</string>
     <string name="settings_custom_font_desc">Escolha um arquivo de fonte TTF ou OTF local para a interface do app</string>
     <string name="settings_custom_font_default">Padrão do sistema</string>
+    <string name="settings_custom_font_importing">Importando fonte…</string>
     <string name="settings_custom_font_reset">Restaurar fonte do sistema</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Bancos fúteis pagavam-lhe queijo, whisky e xadrez</string>
     <string name="settings_custom_font_applied">Fonte aplicada: %1$s</string>

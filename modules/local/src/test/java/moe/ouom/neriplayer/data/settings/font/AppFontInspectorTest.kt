@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.data.settings.font
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -118,17 +117,7 @@ class AppFontInspectorTest {
     }
 
     @Test
-    fun `validates supported extensions rejects known non-font extensions and normalizes display names`() {
-        assertTrue(AppFontInspector.isSupportedExtension("TTF"))
-        assertTrue(AppFontInspector.isSupportedExtension("otf"))
-        assertFalse(AppFontInspector.isSupportedExtension("ttc"))
-        assertFalse(AppFontInspector.isSupportedExtension(null))
-
-        assertEquals("ttf", AppFontInspector.extensionOfFontName("LXGWWenKai.TTF"))
-        assertEquals("otf", AppFontInspector.extensionOfFontName("SourceHanSans.otf"))
-        assertNull(AppFontInspector.extensionOfFontName("Archive.zip"))
-        assertNull(AppFontInspector.extensionOfFontName("NoExtension"))
-
+    fun `rejects known non-font extensions and normalizes display names`() {
         assertTrue(AppFontInspector.hasRejectedExtension("collection.ttc"))
         assertTrue(AppFontInspector.hasRejectedExtension("webfont.woff2"))
         assertTrue(AppFontInspector.hasRejectedExtension("archive.zip"))

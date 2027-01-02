@@ -45,14 +45,6 @@ private data class SfntTableRecord(
 )
 
 object AppFontInspector {
-    fun isSupportedExtension(extension: String?): Boolean =
-        extension?.lowercase() in SUPPORTED_FONT_EXTENSIONS
-
-    fun extensionOfFontName(displayName: String?): String? {
-        val candidate = displayName?.substringAfterLast('.', "")?.lowercase()
-        return candidate?.takeIf { it in SUPPORTED_FONT_EXTENSIONS }
-    }
-
     /**
      * 仅拦截明显属于其他文件类型的扩展名（以字母开头，如 .ttc/.woff2/.zip），
      * 避免把无扩展名但带版本号点号的名称（如 "Source Han Sans v1.2"）误判为不支持格式。

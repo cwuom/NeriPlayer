@@ -323,6 +323,9 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         )
     }
     private var safeModeActive = false
+
+    /** 自定义字体读完之前不撤启动页，免得首屏先用系统字体排一遍再跳一下 */
+    private val startupFontReady = AtomicBoolean()
     private val isAutomotive by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) }
     private var hideTabletNavigationBar = false
     private var currentInterface = AppInterface.Touch
@@ -394,9 +397,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     /** 设置读取完成前继续使用系统启动页，避免再显示一个会阻塞首帧的中间页面 */
     private fun installStartupSplash(startupLoadingStartedAtMs: Long): AtomicBoolean {
         val startupContentReady = AtomicBoolean(safeModeActive)
+        startupFontReady.set(safeModeActive)
         installSplashScreen().setKeepOnScreenCondition {
             shouldKeepSystemSplash(
-                contentReady = startupContentReady.get(),
+                contentReady = startupContentReady.get() && startupFontReady.get(),
                 elapsedMillis = SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
             )
         }
@@ -511,6 +515,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     initialValue = startupThemeSnapshot.customFontPath
                 )
                 val customFontState = rememberAppCustomFontState(customFontPath)
+                SideEffect { if (!customFontState.loading) startupFontReady.set(true) }
                 val startupDisclaimerFlow = remember(settingsRepository) {
                     settingsRepository.disclaimerAcceptedFlow.afterNowPlayingStyle(settingsRepository).catch { error ->
                         NPLogger.w("MainActivity", "启动免责声明状态读取失败，回退到未同意", error)

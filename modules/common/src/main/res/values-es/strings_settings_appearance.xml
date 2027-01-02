@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Fuente personalizada de la app</string>
     <string name="settings_custom_font_desc">Elige un archivo TTF u OTF local para la interfaz de la app</string>
     <string name="settings_custom_font_default">Predeterminada del sistema</string>
+    <string name="settings_custom_font_importing">Importando fuente…</string>
     <string name="settings_custom_font_reset">Restablecer fuente del sistema</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · El veloz murciélago hindú comía feliz cardillo y kiwi</string>
     <string name="settings_custom_font_applied">Fuente aplicada: %1$s</string>

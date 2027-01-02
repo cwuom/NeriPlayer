@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Benutzerdefinierte App-Schriftart</string>
     <string name="settings_custom_font_desc">Lokale TTF- oder OTF-Schriftdatei für die App-Oberfläche auswählen</string>
     <string name="settings_custom_font_default">Systemstandard</string>
+    <string name="settings_custom_font_importing">Schriftart wird importiert…</string>
     <string name="settings_custom_font_reset">Auf Systemstandard zurücksetzen</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich</string>
     <string name="settings_custom_font_applied">Schriftart angewendet: %1$s</string>

@@ -29,6 +29,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import moe.ouom.neriplayer.ui.theme.LocalAppCustomFont
+import moe.ouom.neriplayer.ui.theme.inAppFont
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -498,7 +499,7 @@ private fun LyricTranslationText(
                         LYRIC_TRANSLATION_LINE_HEIGHT_MULTIPLIER, LocalLyricLineSpacingScale.current
                     )
                 )
-            ),
+            ).inAppFont(),
             maxLines = Int.MAX_VALUE,
             softWrap = true
         )
@@ -749,7 +750,7 @@ fun SyncedLyricsActiveLine(
         lineHeight = resolveLyricLineHeight(
             fontSize, spacedLyricLineHeight(LYRIC_LINE_HEIGHT_MULTIPLIER, LocalLyricLineSpacingScale.current)
         )
-    )
+    ).inAppFont()
 
     val effectiveFadeWidth = if (line.words.isNullOrEmpty()) fadeWidth else 0.dp
     val revealHorizontalPadding = resolveActiveLyricRevealHorizontalPadding()

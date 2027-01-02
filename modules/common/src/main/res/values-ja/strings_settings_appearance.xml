@@ -90,6 +90,7 @@
     <string name="settings_custom_font">カスタムアプリフォント</string>
     <string name="settings_custom_font_desc">端末内の TTF または OTF フォントファイルをアプリの表示に適用します</string>
     <string name="settings_custom_font_default">システム標準</string>
+    <string name="settings_custom_font_importing">フォントをインポート中…</string>
     <string name="settings_custom_font_reset">システム標準フォントに戻す</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 ・ 音楽と文字を好みの書体で</string>
     <string name="settings_custom_font_applied">フォントを適用しました：%1$s</string>

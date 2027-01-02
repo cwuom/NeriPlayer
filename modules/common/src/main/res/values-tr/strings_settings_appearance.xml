@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Özel uygulama yazı tipi</string>
     <string name="settings_custom_font_desc">Uygulama arayüzü için yerel bir TTF veya OTF yazı tipi dosyası seçin</string>
     <string name="settings_custom_font_default">Sistem varsayılanı</string>
+    <string name="settings_custom_font_importing">Yazı tipi içe aktarılıyor…</string>
     <string name="settings_custom_font_reset">Sistem varsayılanına sıfırla</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Pijamalı hasta yağız şoföre çabucak güvendi</string>
     <string name="settings_custom_font_applied">Yazı tipi uygulandı: %1$s</string>

@@ -44,6 +44,7 @@ import com.mocharealm.accompanist.lyrics.core.parser.AutoParser
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.movesWithEveryFrame
 import moe.ouom.neriplayer.data.settings.lyrics.scaledLyricFontSize
+import moe.ouom.neriplayer.ui.theme.LocalAppCustomFont
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -194,8 +195,8 @@ private fun AdvancedLyricsList(
     onSeekTo: (Long) -> Unit
 ) {
     val lineSpacingScale = LocalLyricLineSpacingScale.current
-    val baseTranslationTextStyle = LocalTextStyle.current
-    val lyricFontFamily = baseTranslationTextStyle.fontFamily
+    // 没有自定义字体时保持为空，歌词继续用系统默认字体，而不是主题里写明的无衬线体
+    val lyricFontFamily = LocalAppCustomFont.current.fontFamily
     val normalFontSize = scaledLyricFontSize(baseFontSizeSp, lyricFontScale).sp
     val accompanimentFontSize = scaledLyricFontSize(baseFontSizeSp * 0.62f, lyricFontScale).sp
     val normalTextStyle = remember(normalFontSize, lyricFontFamily) {
@@ -216,6 +217,7 @@ private fun AdvancedLyricsList(
             lineHeight = (accompanimentFontSize.value * 1.12f).sp
         )
     }
+    val baseTranslationTextStyle = LocalTextStyle.current
     val translationTextStyle = remember(
         baseTranslationTextStyle,
         baseFontSizeSp,

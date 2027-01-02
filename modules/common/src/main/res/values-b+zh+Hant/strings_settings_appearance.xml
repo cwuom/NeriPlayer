@@ -90,6 +90,7 @@
     <string name="settings_custom_font">自訂應用程式字型</string>
     <string name="settings_custom_font_desc">選擇本機 TTF 或 OTF 字型檔案套用於介面顯示</string>
     <string name="settings_custom_font_default">系統預設</string>
+    <string name="settings_custom_font_importing">正在匯入字型…</string>
     <string name="settings_custom_font_reset">恢復系統預設字型</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · 音樂與文字，皆可自訂</string>
     <string name="settings_custom_font_applied">已套用字型：%1$s</string>

@@ -187,16 +187,12 @@ private fun rememberBackgroundImageControls(
 private fun rememberCustomFontControls(
     bindings: AppSettingsHostBindings,
     onShowMessage: (String) -> Unit
-): SettingsCustomFontControls {
-    val visual = bindings.state.appearance.visualBackground
-    return rememberSettingsCustomFontControls(
-        CustomFontPickerPort(
-            previousPath = visual.customFontPath,
-            onCustomFontChange = bindings.appearanceActions.onCustomFontChange,
-            onShowMessage = onShowMessage
-        )
+): SettingsCustomFontControls = rememberSettingsCustomFontControls(
+    CustomFontPickerPort(
+        onCustomFontChange = bindings.appearanceActions.onCustomFontChange,
+        onShowMessage = onShowMessage
     )
-}
+)
 
 /** Pages that lay themselves out come from [ownLayoutPages]; every other page is its list of cards. */
 internal fun LazyListScope.settingsDetailPageItems(page: SettingsPage, pages: SettingsDetailPages) {

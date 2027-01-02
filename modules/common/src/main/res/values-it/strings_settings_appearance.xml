@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Font personalizzato dell\'app</string>
     <string name="settings_custom_font_desc">Scegli un file di font TTF o OTF locale per l\'interfaccia dell\'app</string>
     <string name="settings_custom_font_default">Predefinito di sistema</string>
+    <string name="settings_custom_font_importing">Importazione del font…</string>
     <string name="settings_custom_font_reset">Ripristina font di sistema</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Ma la volpe col suo balzo ha raggiunto il quieto Fido</string>
     <string name="settings_custom_font_applied">Font applicato: %1$s</string>

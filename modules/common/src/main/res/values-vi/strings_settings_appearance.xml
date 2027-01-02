@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Phông chữ tùy chỉnh của ứng dụng</string>
     <string name="settings_custom_font_desc">Chọn tệp phông chữ TTF hoặc OTF trên thiết bị để hiển thị trong ứng dụng</string>
     <string name="settings_custom_font_default">Mặc định hệ thống</string>
+    <string name="settings_custom_font_importing">Đang nhập phông chữ…</string>
     <string name="settings_custom_font_reset">Khôi phục phông chữ hệ thống</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Âm nhạc và con chữ theo phong cách của bạn</string>
     <string name="settings_custom_font_applied">Đã áp dụng phông chữ: %1$s</string>

@@ -90,6 +90,7 @@
     <string name="settings_custom_font">Пользовательский шрифт приложения</string>
     <string name="settings_custom_font_desc">Выберите локальный файл шрифта TTF или OTF для интерфейса приложения</string>
     <string name="settings_custom_font_default">Системный по умолчанию</string>
+    <string name="settings_custom_font_importing">Импорт шрифта…</string>
     <string name="settings_custom_font_reset">Сбросить на системный шрифт</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · Съешь же ещё этих мягких французских булок, да выпей чаю</string>
     <string name="settings_custom_font_applied">Применён шрифт: %1$s</string>

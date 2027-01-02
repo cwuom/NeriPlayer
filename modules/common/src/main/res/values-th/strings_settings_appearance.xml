@@ -90,6 +90,7 @@
     <string name="settings_custom_font">ฟอนต์แอปแบบกำหนดเอง</string>
     <string name="settings_custom_font_desc">เลือกไฟล์ฟอนต์ TTF หรือ OTF ในเครื่องเพื่อใช้แสดงผลในแอป</string>
     <string name="settings_custom_font_default">ค่าเริ่มต้นของระบบ</string>
+    <string name="settings_custom_font_importing">กำลังนำเข้าฟอนต์…</string>
     <string name="settings_custom_font_reset">รีเซ็ตเป็นฟอนต์ระบบ</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · ดนตรีและตัวอักษรในสไตล์ของคุณ</string>
     <string name="settings_custom_font_applied">ใช้ฟอนต์แล้ว: %1$s</string>

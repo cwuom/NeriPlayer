@@ -91,6 +91,7 @@
     <string name="settings_custom_font">自定义应用字体</string>
     <string name="settings_custom_font_desc">选择本地 TTF 或 OTF 字体文件应用于界面显示</string>
     <string name="settings_custom_font_default">系统默认</string>
+    <string name="settings_custom_font_importing">正在导入字体…</string>
     <string name="settings_custom_font_reset">恢复系统默认字体</string>
     <string name="settings_custom_font_preview_sample">AaBbCc 123 · 音乐与文字，皆可自定义</string>
     <string name="settings_custom_font_applied">已应用字体：%1$s</string>
