@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.lyrics.parser
 
+import kotlin.random.Random
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +31,19 @@ class LyricCreditFilterTest {
         val texts = parseNeteaseLrc(lrc).map { it.text }
 
         assertEquals(listOf("第一句歌词", "第二句歌词"), texts)
+    }
+
+    @Test
+    fun `a text is only credits when nothing is left without them`() {
+        val lines = listOf("", "晴天 - 周杰伦", "作词：某某", "人声监修：某某", "他说：再见", "未经许可，不得翻唱", "纯音乐，请欣赏", "故事的小黄花", "la la la")
+        val random = Random(7)
+        repeat(5_000) {
+            val text = List(random.nextInt(9)) { lines.random(random) }
+            val kinds = classifyLyricCreditLines(text)
+            val removed = lyricCreditRemovalMask(kinds)
+            val left = text.filterIndexed { index, _ -> !removed[index] && kinds[index] != LyricCreditLineKind.BLANK }
+            assertEquals("$text", left.isEmpty(), text.isOnlyLyricCredits())
+        }
     }
 
     @Test

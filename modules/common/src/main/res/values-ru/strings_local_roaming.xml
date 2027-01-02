@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_roaming_tab">Радио</string>
+    <string name="local_roaming_title">Локальное радио</string>
+    <string name="local_roaming_mood">Какое сегодня настроение?</string>
+    <string name="local_roaming_kind">Тип</string>
+    <string name="local_roaming_any">Неважно</string>
+    <string name="local_roaming_study">Учёба</string>
+    <string name="local_roaming_instrumental">Инструментал</string>
+    <string name="local_roaming_pop">Поп</string>
+    <string name="local_roaming_chinese">Китайские</string>
+    <string name="local_roaming_korean">Корейские</string>
+    <string name="local_roaming_scope">Откуда играть</string>
+    <string name="local_roaming_scope_all">Все песни</string>
+    <string name="local_roaming_scope_count">Плейлисты: %1$d</string>
+    <string name="local_roaming_matches">Подходит песен: %1$d</string>
+    <string name="local_roaming_empty">Подходящих песен нет. Выберите другое.</string>
+    <string name="local_roaming_failed">Не удалось запустить радио. Повторите попытку.</string>
+    <string name="local_roaming_locked">Проанализировано слишком мало песен</string>
+    <string name="local_roaming_too_small">Слишком мало песен. Нужно не меньше %1$d.</string>
+    <string name="local_roaming_analyzed">Проанализировано: %1$d/%2$d</string>
+    <string name="local_roaming_prepare">Выбрать плейлисты для подготовки</string>
+    <string name="local_roaming_mixes">Автоплейлисты</string>
+    <string name="local_roaming_save">Сохранить как локальный плейлист</string>
+    <plurals name="local_roaming_saved">
+        <item quantity="one">Сохранён %d плейлист</item>
+        <item quantity="few">Сохранено %d плейлиста</item>
+        <item quantity="many">Сохранено %d плейлистов</item>
+        <item quantity="other">Сохранено %d плейлиста</item>
+    </plurals>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_roaming_tab">Radio</string>
+    <string name="local_roaming_title">Radio cục bộ</string>
+    <string name="local_roaming_mood">Hôm nay bạn thấy thế nào?</string>
+    <string name="local_roaming_kind">Loại</string>
+    <string name="local_roaming_any">Gì cũng được</string>
+    <string name="local_roaming_study">Học bài</string>
+    <string name="local_roaming_instrumental">Nhạc không lời</string>
+    <string name="local_roaming_pop">Pop</string>
+    <string name="local_roaming_chinese">Tiếng Trung</string>
+    <string name="local_roaming_korean">Tiếng Hàn</string>
+    <string name="local_roaming_scope">Phát từ</string>
+    <string name="local_roaming_scope_all">Tất cả bài hát</string>
+    <string name="local_roaming_scope_count">Danh sách phát: %1$d</string>
+    <string name="local_roaming_matches">Bài hát phù hợp: %1$d</string>
+    <string name="local_roaming_empty">Không có bài hát phù hợp. Hãy chọn khác.</string>
+    <string name="local_roaming_failed">Không thể bật radio. Hãy thử lại.</string>
+    <string name="local_roaming_locked">Chưa đủ bài hát đã phân tích</string>
+    <string name="local_roaming_too_small">Quá ít bài hát. Cần ít nhất %1$d bài.</string>
+    <string name="local_roaming_analyzed">Đã phân tích: %1$d/%2$d</string>
+    <string name="local_roaming_prepare">Chọn danh sách phát để chuẩn bị</string>
+    <string name="local_roaming_mixes">Danh sách phát tự động</string>
+    <string name="local_roaming_save">Lưu thành danh sách phát cục bộ</string>
+    <plurals name="local_roaming_saved">
+        <item quantity="other">Đã lưu %d danh sách phát</item>
+    </plurals>
+</resources>

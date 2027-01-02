@@ -62,6 +62,9 @@ private fun LyricCreditLineKind.isUnsureCredit(): Boolean = this == LyricCreditL
 
 /** 去掉制作信息和声明以后一句不剩，这时 [withoutLyricCredits] 会原样返回 */
 fun List<String>.isOnlyLyricCredits(): Boolean {
+    // 制作信息都在两头，中间有一句能唱的就不用再看其余几十行
+    val middle = size / 2
+    if (middle > 0 && classifyLyricCreditLine(this[middle]) == LyricCreditLineKind.LYRIC) return false
     val kinds = classifyLyricCreditLines(this)
     return !hasRemainingLyric(kinds, lyricCreditRemovalMask(kinds))
 }

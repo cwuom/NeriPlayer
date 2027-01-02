@@ -57,6 +57,29 @@ class PlaylistBatchExportFeedbackSnackbarTest {
     }
 
     @Test
+    fun `several new playlists are undone together`() = runTest {
+        val playlists = List(3) { LocalPlaylist(id = it.toLong(), name = "Mix $it", songs = mutableListOf(song(1L))) }
+        for (playlist in playlists) doAnswer { true }.`when`(repository).undoCreatedPlaylist(playlist)
+
+        backgroundScope.showPlaylistsCreatedResult(context, host, repository, Result.success(playlists))
+        runCurrent()
+        assertEquals("saved:3", host.currentSnackbarData!!.visuals.message)
+        host.currentSnackbarData!!.performAction()
+        runCurrent()
+
+        for (playlist in playlists) verify(repository).undoCreatedPlaylist(playlist)
+        assertEquals("Undone", host.currentSnackbarData?.visuals?.message)
+    }
+
+    @Test
+    fun `a single one of several is announced by its name`() = runTest {
+        val playlist = LocalPlaylist(id = 9L, name = "Calm", songs = mutableListOf(song(1L)))
+        backgroundScope.showPlaylistsCreatedResult(context, host, repository, Result.success(listOf(playlist)))
+        runCurrent()
+        assertEquals("exported:1,Calm", host.currentSnackbarData?.visuals?.message)
+    }
+
+    @Test
     fun `failed undo of a new playlist is reported`() = runTest {
         val playlist = LocalPlaylist(id = 9L, name = "Road trip", songs = mutableListOf(song(1L)))
         doAnswer { false }.`when`(repository).undoCreatedPlaylist(playlist)
@@ -186,10 +209,14 @@ class PlaylistBatchExportFeedbackSnackbarTest {
             )
         ).thenAnswer { invocation -> "exported:${invocation.arguments.drop(2).joinToString(",")}" }
 
+        `when`(resources.getQuantityString(eq(CoreCommonR.plurals.local_roaming_saved), anyInt(), anyInt()))
+            .thenAnswer { invocation -> "saved:${invocation.getArgument<Int>(2)}" }
+
         val context = mock(Context::class.java)
         `when`(context.resources).thenReturn(resources)
         `when`(context.getString(CoreCommonR.string.playlist_batch_export_undo)).thenReturn("Undo")
         `when`(context.getString(CoreCommonR.string.playlist_export_failed)).thenReturn("Export failed")
+        `when`(context.getString(AppR.string.playlist_history_result_done)).thenReturn("Undone")
         `when`(context.getString(CoreCommonR.string.playlist_batch_export_undo_failed))
             .thenReturn("Could not undo export")
         `when`(context.getString(eq(CoreCommonR.string.playlist_batch_export_undone), anyString()))

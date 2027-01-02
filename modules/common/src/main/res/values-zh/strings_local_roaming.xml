@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_roaming_tab">漫游</string>
+    <string name="local_roaming_title">本地漫游</string>
+    <string name="local_roaming_mood">今天是什么心情</string>
+    <string name="local_roaming_kind">类型</string>
+    <string name="local_roaming_any">都可以</string>
+    <string name="local_roaming_study">学习</string>
+    <string name="local_roaming_instrumental">纯音乐</string>
+    <string name="local_roaming_pop">流行</string>
+    <string name="local_roaming_chinese">中文</string>
+    <string name="local_roaming_korean">韩语</string>
+    <string name="local_roaming_scope">漫游范围</string>
+    <string name="local_roaming_scope_all">全部歌曲</string>
+    <string name="local_roaming_scope_count">%1$d 个歌单</string>
+    <string name="local_roaming_matches">%1$d 首符合</string>
+    <string name="local_roaming_empty">没有符合的歌，换个选择试试</string>
+    <string name="local_roaming_failed">没能开始漫游，请重试</string>
+    <string name="local_roaming_locked">分析过的歌还不够</string>
+    <string name="local_roaming_too_small">歌太少了，至少要 %1$d 首</string>
+    <string name="local_roaming_analyzed">已分析 %1$d/%2$d 首</string>
+    <string name="local_roaming_prepare">选歌单预处理</string>
+    <string name="local_roaming_mixes">自动歌单</string>
+    <string name="local_roaming_save">存为本地歌单</string>
+    <plurals name="local_roaming_saved">
+        <item quantity="other">已存为 %d 个本地歌单</item>
+    </plurals>
+</resources>

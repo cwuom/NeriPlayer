@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_roaming_tab">라디오</string>
+    <string name="local_roaming_title">로컬 라디오</string>
+    <string name="local_roaming_mood">오늘 기분은 어때요?</string>
+    <string name="local_roaming_kind">종류</string>
+    <string name="local_roaming_any">상관없음</string>
+    <string name="local_roaming_study">공부</string>
+    <string name="local_roaming_instrumental">연주곡</string>
+    <string name="local_roaming_pop">팝</string>
+    <string name="local_roaming_chinese">중국어</string>
+    <string name="local_roaming_korean">한국어</string>
+    <string name="local_roaming_scope">재생 범위</string>
+    <string name="local_roaming_scope_all">모든 곡</string>
+    <string name="local_roaming_scope_count">재생목록 %1$d개</string>
+    <string name="local_roaming_matches">맞는 곡 %1$d개</string>
+    <string name="local_roaming_empty">맞는 곡이 없습니다. 다른 것을 골라 보세요</string>
+    <string name="local_roaming_failed">라디오를 시작하지 못했습니다. 다시 시도하세요</string>
+    <string name="local_roaming_locked">분석된 곡이 아직 부족합니다</string>
+    <string name="local_roaming_too_small">곡이 너무 적습니다. 최소 %1$d곡이 필요합니다</string>
+    <string name="local_roaming_analyzed">분석됨 %1$d/%2$d곡</string>
+    <string name="local_roaming_prepare">미리 처리할 재생목록 선택</string>
+    <string name="local_roaming_mixes">자동 재생목록</string>
+    <string name="local_roaming_save">로컬 재생목록으로 저장</string>
+    <plurals name="local_roaming_saved">
+        <item quantity="other">재생목록 %d개를 저장했습니다</item>
+    </plurals>
+</resources>

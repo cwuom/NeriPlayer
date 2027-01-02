@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,6 +128,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabStates
 import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LocalLyricPlaceOpener
 import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LyricPlacePages
 import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.rememberLyricPlaceOpener
+import moe.ouom.neriplayer.ui.screen.tab.library.roaming.LocalRoamingTab
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
 internal const val NETEASE_CATEGORY_ALBUM = 1
@@ -353,10 +355,12 @@ fun LibraryScreen(
     var serverListState by remember { mutableStateOf<LazyListState?>(null) }
     val modTabs = rememberModTabStates()
     val podcasts = rememberPodcastTabState(offlineMode)
+    val roamingListState = rememberLazyListState()
     // 顶部栏折叠判定和重复点击回顶共用同一份「当前列表」
     fun activeListState(): LazyListState? = when (val tab = orderedTabs.getOrNull(pagerState.currentPage)) {
         LibraryTab.LOCAL -> localListState
         LibraryTab.FAVORITE -> favoriteListState
+        LibraryTab.ROAMING -> roamingListState
         LibraryTab.NETEASE,
         LibraryTab.NETEASEALBUM -> if (selectedNeteaseCategory == NETEASE_CATEGORY_ALBUM) {
             neteaseAlbumState
@@ -497,6 +501,8 @@ fun LibraryScreen(
                             onBiliUploaderClick = { stay(); onBiliUploaderClick(it) },
                             offlineMode = offlineMode
                         )
+
+                        LibraryTab.ROAMING -> LocalRoamingTab(roamingListState)
 
                         LibraryTab.NETEASE,
                         LibraryTab.NETEASEALBUM -> LibraryPullToRefresh(

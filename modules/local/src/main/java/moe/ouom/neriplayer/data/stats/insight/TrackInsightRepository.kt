@@ -10,6 +10,8 @@ import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.TrackInsightDao
 import moe.ouom.neriplayer.data.local.database.entity.TrackInsightEntity
 import moe.ouom.neriplayer.data.local.database.store.stats.readMoodListening
+import moe.ouom.neriplayer.data.local.database.store.stats.toDomain
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightFusion
 import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.insight.InsightSource
@@ -18,6 +20,7 @@ import moe.ouom.neriplayer.data.model.insight.TrackInsight
 import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.data.stats.PlaybackStatsQuery
+import moe.ouom.neriplayer.data.stats.toPlaybackStatsSongItem
 
 /** 问过之后得到的答案；[value] 为 null 表示该来源确认没有。 */
 data class InsightAnswer<out T>(val value: T?)
@@ -141,6 +144,17 @@ class TrackInsightRepository internal constructor(
             }
         }.distinctUntilChanged()
     }
+
+    /** 所有分析过的歌的情绪与曲风，键是歌曲身份 */
+    suspend fun readAllMoods(preferred: InsightSource): Map<String, TrackMood> = buildMap {
+        for ((key, rows) in dao.findAllMoods().groupBy(TrackInsightEntity::identityKey)) {
+            InsightFusion.mood(rows.mapNotNull { it.moodOrNull() }, preferred)?.let { put(key, it) }
+        }
+    }
+
+    /** 听过又分析过的歌，连同各自的身份，最近听的在前 */
+    suspend fun readPlayedWithMood(): List<Pair<String, SongItem>> =
+        dao.findPlayedWithMood().map { it.identityKey to it.toDomain().toPlaybackStatsSongItem() }
 
     /** 订阅时发出一次，之后记录库每次写入都再发一次；值本身没有含义。 */
     fun observeChanges(): Flow<Int> = dao.observeChanges()

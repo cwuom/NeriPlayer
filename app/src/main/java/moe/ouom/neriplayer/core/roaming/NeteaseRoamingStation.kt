@@ -112,7 +112,9 @@ internal class RoamingStation<Mode : Any>(
     private val fetchBatch: suspend (Mode) -> List<SongItem>,
     /** 出了问题的是哪个模式：新场景没开起来，旧场景还在补歌时，说的可能是旧的那个 */
     private val onFailure: (Mode, NeteaseRoamingFailure, Throwable?) -> Unit = { _, _, _ -> },
-    private val accountOf: (Mode) -> String? = { port.accountKey() }
+    private val accountOf: (Mode) -> String? = { port.accountKey() },
+    /** 一次最多往队列里放几首；本机选歌时 [fetchBatch] 会把能放的全给出来 */
+    private val batchSize: Int = Int.MAX_VALUE
 ) {
     private val stateFlow = MutableStateFlow(RoamingState<Mode>())
     val state: StateFlow<RoamingState<Mode>> = stateFlow.asStateFlow()
@@ -306,7 +308,10 @@ internal class RoamingStation<Mode : Any>(
             // 这批反正要作废时不必再问
             if (batch.songs.size >= target || isOutdated(session, queueAtRequest)) return batch
             val fresh = fetchBatch(session.mode).filter { it.id !in session.songIds }.distinctBy { it.id }
-            fresh.forEach { if (batch.offer(it)) session.songIds.add(it.id) }
+            for (song in fresh) {
+                if (batch.songs.size >= batchSize) break
+                if (batch.offer(song)) session.songIds.add(song.id)
+            }
             // 没放过的又和上一次一样，都被名单拦着：有的音源每次都给同一批，再取也没有别的
             val ids = fresh.mapTo(HashSet()) { it.id }
             if (batch.disliked && ids.isNotEmpty() && ids == lastIds) return batch

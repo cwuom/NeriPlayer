@@ -499,7 +499,7 @@ private fun ContinueCardSurface(
 }
 
 @Composable
-private fun ContinueCardDetails(displayName: String, countText: String, modifier: Modifier) {
+internal fun ContinueCardDetails(displayName: String, countText: String, modifier: Modifier) {
     Column(modifier) {
         Text(
             text = displayName,
