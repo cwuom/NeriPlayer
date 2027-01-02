@@ -8,9 +8,11 @@
 #include <string>
 #include <vector>
 
+#include "usb/exclusive/usb_exclusive_clock_source.h"
 #include "usb/exclusive/usb_streaming_sync_policy.h"
 #include "usb/feedback/usb_feedback_rate_math.h"
 #include "usb/iso/usb_iso_transfer_window.h"
+#include "usb/uac2/usb_uac2_clock_fallback.h"
 #include "usb/uac2/usb_uac2_clock_graph.h"
 
 #define LOG_TAG "NeriUsbExclusive"
@@ -569,57 +571,21 @@ struct Uac2ClockPath {
         neri::usb::uac2::ControlCapability::None;
 };
 
-int readUac2ClockSelectorPin(
-    libusb_device_handle* deviceHandle,
-    int audioControlInterface,
-    int selectorId,
-    int pinCount
-) {
-    if (deviceHandle == nullptr) {
-        return -1;
-    }
-    constexpr uint8_t kCurRequest = 0x01;
-    constexpr uint16_t kClockSelectorControl = 0x0100;
-    constexpr unsigned int kControlTimeoutMs = 1000;
-    uint8_t pin = 0;
-    const int result = libusb_control_transfer(
-        deviceHandle,
-        makeClassInterfaceRequestType(kLibusbEndpointIn),
-        kCurRequest,
-        kClockSelectorControl,
-        makeClockEntityIndex(selectorId, audioControlInterface),
-        &pin,
-        1,
-        kControlTimeoutMs
-    );
-    if (result != 1 || pin < 1 || pin > pinCount) {
-        LOGW(
-            "UAC2 clock selector %d pin unreadable rc=%d pin=%u, using pin 1",
-            selectorId,
-            result,
-            static_cast<unsigned int>(pin)
-        );
-        return -1;
-    }
-    return pin - 1;
-}
-
 // 终端直连时钟源时原样返回；经选择器/倍频器时按选择器当前输入脚走到最终时钟源
 int resolveUac2FinalClockId(
     libusb_device_handle* deviceHandle,
     int audioControlInterface,
     int terminalLink,
-    int terminalClockId,
-    const std::vector<neri::usb::uac2::ClockSource>& clockSources,
-    const std::vector<neri::usb::uac2::ClockRouting>& clockRoutings,
+    const neri::usb::uac2::ClockTopology& topology,
     std::string* failureReason
 ) {
+    const int terminalClockId = topology.terminalClockId;
     std::vector<int> sourceIds;
-    for (const auto& source : clockSources) {
+    for (const auto& source : topology.sources) {
         sourceIds.push_back(source.id);
     }
     const bool direct = std::find(sourceIds.begin(), sourceIds.end(), terminalClockId) != sourceIds.end();
-    if (direct || clockRoutings.empty()) {
+    if (direct || topology.routings.empty()) {
         return terminalClockId;
     }
     const auto route = neri::usb::uac2::resolveTerminalClockSource(
@@ -627,7 +593,7 @@ int resolveUac2FinalClockId(
         terminalLink,
         terminalClockId,
         sourceIds,
-        clockRoutings,
+        topology.routings,
         [deviceHandle, audioControlInterface](int selectorId, int pinCount) {
             return readUac2ClockSelectorPin(deviceHandle, audioControlInterface, selectorId, pinCount);
         }
@@ -679,71 +645,26 @@ bool findUac2ClockPath(
                 continue;
             }
 
-            int terminalClockSourceId = 0;
-            std::vector<neri::usb::uac2::ClockSource> clockSources;
-            std::vector<neri::usb::uac2::ClockRouting> clockRoutings;
-            int offset = 0;
-            while (offset + 2 <= alt.extra_length) {
-                const int descriptorLength = alt.extra[offset];
-                if (descriptorLength < 2 || offset + descriptorLength > alt.extra_length) {
-                    break;
-                }
-                const uint8_t* descriptor = alt.extra + offset;
-                if (descriptorLength >= 3 &&
-                    descriptor[1] == kUsbDescriptorTypeClassSpecificInterface) {
-                    neri::usb::uac2::TerminalClockSource terminal;
-                    std::string parseError;
-                    if (neri::usb::uac2::parseTerminalClockSourceDescriptor(
-                            descriptor,
-                            descriptorLength,
-                            &terminal,
-                            &parseError
-                        ) && terminal.terminalId == terminalLink) {
-                        terminalClockSourceId = terminal.clockSourceId;
-                    }
-
-                    neri::usb::uac2::ClockSource clock;
-                    if (neri::usb::uac2::parseClockSourceDescriptor(
-                            descriptor,
-                            descriptorLength,
-                            &clock,
-                            &parseError
-                        )) {
-                        clockSources.push_back(clock);
-                    }
-                    neri::usb::uac2::ClockRouting routing;
-                    if (neri::usb::uac2::parseClockRoutingDescriptor(
-                            descriptor,
-                            descriptorLength,
-                            &routing,
-                            &parseError
-                        )) {
-                        clockRoutings.push_back(routing);
-                    }
-                }
-                offset += descriptorLength;
-            }
-
-            if (terminalClockSourceId <= 0) {
+            const neri::usb::uac2::ClockTopology topology =
+                neri::usb::uac2::parseClockTopology(alt.extra, alt.extra_length, terminalLink);
+            if (topology.terminalClockId <= 0) {
                 continue;
             }
             const int finalClockId = resolveUac2FinalClockId(
                 deviceHandle,
                 alt.bInterfaceNumber,
                 terminalLink,
-                terminalClockSourceId,
-                clockSources,
-                clockRoutings,
+                topology,
                 &routingFailure
             );
             const auto clock = std::find_if(
-                clockSources.begin(),
-                clockSources.end(),
+                topology.sources.begin(),
+                topology.sources.end(),
                 [finalClockId](const neri::usb::uac2::ClockSource& candidate) {
                     return candidate.id == finalClockId;
                 }
             );
-            if (clock == clockSources.end()) {
+            if (clock == topology.sources.end()) {
                 continue;
             }
             if (result.audioControlInterface >= 0 &&

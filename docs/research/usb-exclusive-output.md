@@ -261,7 +261,26 @@ find_clock_source(terminal ID):
 
 倍频器的处理存在一项简化。图遍历代码能够按最大公约数约分倍频比并检查溢出，测试亦覆盖该部分；但生产路径不读取倍频器的分子与分母，二者保持默认值 1/1。因此，对于经过倍频器的设备，目标采样率被原样发往源时钟；倍频比不为 1 时，设置后的回读将发现不一致并拒绝该格式。截至 2026-12-21，项目未收到此类设备的报告。
 
-若选择器指向无信号的外部时钟，驱动不会代替用户切回内部时钟，此为 [#502](https://github.com/cwuom/NeriPlayer/pull/502) 记录的已知限制。
+#### 外部时钟无信号
+
+选择器可能停留于光纤、同轴等外部输入，而该输入并无信号，此时 DAC 没有可用的时钟。[#502](https://github.com/cwuom/NeriPlayer/pull/502) 曾将此记为已知限制；现由 [`usb_uac2_clock_fallback.cpp`](../../modules/native/src/main/cpp/usb/uac2/usb_uac2_clock_fallback.cpp) 改接内部时钟，规则如下：
+
+```text
+settle_clock(terminal):                      # once after the claim, and before each reconfiguration
+  pin unreadable                             -> keep everything as it is
+  current source is internal                 -> keep   # some internal clocks always report "invalid"
+  validity of the external source:
+    no validity control, or read fails       -> keep
+    valid now, or valid 50 ms later          -> keep
+  for each writable selector on the route, for each of its pins:
+    the pin leads to an internal source that does not report "invalid"
+                                             -> SET_CUR the pin, read it back, done
+  none found                                 -> keep, log a warning
+```
+
+该步骤必须在认领音频控制接口之后执行。认领之前接口可能仍由内核驱动持有，控制请求会失败，选择阶段只能假定引脚 1（推断，依据为内核 usbfs 的接口检查，未经实体设备验证）。因此，认领后若能读到引脚，即按真实的时钟路由重新选择一次输出格式；选出的接口与已认领的不一致时，放弃打开。
+
+切换只在设备明确答复无效时发生，且仅切往内部时钟：改接另一个外部输入等于替用户猜测信号来源。关闭设备时不恢复原引脚，与 Linux `snd-usb-audio` 一致。切换结果写入运行报告的 `formatSelection`，形如 `clockFallback=42->41`。[`usb_uac2_clock_fallback_test.cpp`](../../modules/native/src/main/cpp/tests/usb/uac2/usb_uac2_clock_fallback_test.cpp) 以模拟的 DAC 断言了切换、保持与写入失败等情形。
 
 ### 4.3 采样率设置与回读
 
@@ -1043,7 +1062,7 @@ otherwise there is no matching system output
 
 ## 9. 局限与对有效性的威胁
 
-功能方面，本驱动不支持 UAC1 的隐式反馈、Type II/III 格式与 DSD，也不支持超高速总线或未知速度下依赖反馈的异步端点，遇到这些设备时回退至系统输出。设备标为异步却没有任何可用的反馈端点时，主机无从测量其时钟，偏差无法校正。时钟倍频比不参与计算，时钟选择器指向无信号的外部输入时不会自动切换。
+功能方面，本驱动不支持 UAC1 的隐式反馈、Type II/III 格式与 DSD，也不支持超高速总线或未知速度下依赖反馈的异步端点，遇到这些设备时回退至系统输出。设备标为异步却没有任何可用的反馈端点时，主机无从测量其时钟，偏差无法校正。时钟倍频比不参与计算。时钟选择器的自动切换（见 4.2 节）要求设备提供可读的时钟有效性控制，且未经实体 DAC 验证；在两个内部时钟之间按采样率选择的设备不受支持。
 
 速率族检查（见 4.7 节）依赖反馈。异步 DAC 没有反馈端点、没有可靠的采样率回读、又未按请求切换时钟时，声音仍将以错误的速度播放而程序不报错，只能从界面的“未验证”状态看出风险。显式反馈无法区分相差 2 的整数次幂的速率；该检查亦未经实体 DAC 验证。
 

@@ -83,6 +83,7 @@ struct UsbDeviceState {
     bool completeAudioFunctionClaim = false;
     int uacVersion = 0;
     int uacClockSourceId = 0;
+    int uac2TerminalLink = 0;
     neri::usb::uac1::TypeIFormat uac1Format;
     neri::usb::uac1::EndpointControls uac1EndpointControls;
     neri::usb::uac2::ControlCapability uac2SampleRateControl =

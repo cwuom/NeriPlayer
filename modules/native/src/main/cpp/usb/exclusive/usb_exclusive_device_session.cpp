@@ -15,6 +15,7 @@
 
 #include "usb/control/usb_sample_rate_readback.h"
 #include "usb/exclusive/usb_exclusive_bus_speed_probe.h"
+#include "usb/exclusive/usb_exclusive_clock_source.h"
 #include "usb/exclusive/usb_streaming_interface_lifecycle.h"
 #include "usb/feedback/usb_feedback_rate_math.h"
 
@@ -520,6 +521,79 @@ void applyFeedbackSelection(UsbDeviceState* device, const StreamingAltSelection&
     device->implicitFeedback = selection.implicitFeedback;
 }
 
+/** 调用前先更新采样率、声道数和位深 */
+void applyOutputSelection(UsbDeviceState* device, const StreamingAltSelection& selection) {
+    device->audioStreamingInterface = selection.interfaceNumber;
+    device->audioControlInterface = selection.audioControlInterface;
+    device->alternateSetting = selection.alternateSetting;
+    device->outEndpoint = selection.outEndpoint;
+    device->endpointMaxPacketBytes = selection.endpointMaxPacketBytes;
+    device->endpointInterval = selection.endpointInterval;
+    applyFeedbackSelection(device, selection);
+    device->uacVersion = selection.uacVersion;
+    device->subslotBytes = selection.uacVersion == 1
+        ? selection.uac1.format.subslotBytes
+        : selection.uac2.format.subslotBytes;
+    device->frameBytes.store(device->channelCount * device->subslotBytes, std::memory_order_release);
+    device->uacClockSourceId = selection.uac2.clockSourceId;
+    device->uac2TerminalLink = selection.uac2.format.terminalLink;
+    device->uac1Format = selection.uac1.format;
+    device->uac1EndpointControls = selection.uac1.endpointControls;
+    device->uac2SampleRateControl = selection.uac2.sampleRateControl;
+    device->descriptorSampleRates = selection.uacVersion == 1
+        ? selection.uac1.format.sampleRateSummary()
+        : "uac2_clock_source";
+    device->formatSelectionReason = selection.reason;
+    device->endpointSyncType = selection.syncType;
+    device->endpointFeedback = selection.feedback;
+    device->completeAudioFunctionClaim = selection.completeClaimPlan;
+}
+
+Uac2ClockSettlement settleClaimedClockSource(const UsbDeviceState& device) {
+    return device.uacVersion == 2
+        ? settleUac2ClockSource(device.devh, device.audioControlInterface, device.uac2TerminalLink)
+        : Uac2ClockSettlement {};
+}
+
+bool matchesClaimedFunction(const UsbDeviceState& device, const StreamingAltSelection& selection) {
+    return selection.interfaceNumber == device.audioStreamingInterface &&
+        selection.audioControlInterface == device.audioControlInterface &&
+        sameClaimPlan(device.claimedAudioInterfaces, selection.claimPlan);
+}
+
+/** 认领之后才能读到选择器的真实引脚，经过选择器的设备按它重新选择一次 */
+bool refreshClaimedClockRoute(
+    UsbExclusiveHandle* handle,
+    StreamingAltSelection* selection,
+    std::string* failureReason
+) {
+    const Uac2ClockSettlement clock = settleClaimedClockSource(handle->device);
+    if (!clock.selectorReadable) {
+        return true;
+    }
+    StreamingAltSelection refreshed;
+    if (!findStreamingAlt(
+            handle->device.devh,
+            handle->device.sampleRate,
+            handle->device.channelCount,
+            handle->device.bitsPerSample,
+            handle->device.subslotBytes,
+            handle->device.usbSpeed,
+            &refreshed,
+            failureReason
+        )) {
+        return false;
+    }
+    if (!matchesClaimedFunction(handle->device, refreshed)) {
+        *failureReason = "clock_route_changed_interface";
+        return false;
+    }
+    refreshed.reason += clock.note;
+    applyOutputSelection(&handle->device, refreshed);
+    *selection = refreshed;
+    return true;
+}
+
 /** 隐式反馈的录音接口只在播放期间打开；没有使用隐式反馈时什么都不做 */
 int setImplicitFeedbackAlternateLocked(UsbExclusiveHandle* handle, bool active) {
     const neri::usb::ImplicitFeedbackSource& source = handle->device.implicitFeedback;
@@ -757,6 +831,7 @@ bool reconfigureOpenedPlayerPcmOutput(
         return false;
     }
 
+    const Uac2ClockSettlement clock = settleClaimedClockSource(handle->device);
     StreamingAltSelection selection;
     std::string selectionFailure;
     if (!findStreamingAlt(
@@ -774,14 +849,13 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
         return false;
     }
-    if (selection.interfaceNumber != handle->device.audioStreamingInterface ||
-        selection.audioControlInterface != handle->device.audioControlInterface ||
-        !sameClaimPlan(handle->device.claimedAudioInterfaces, selection.claimPlan)) {
+    if (!matchesClaimedFunction(handle->device, selection)) {
         if (error != nullptr) {
             *error = "reconfigure_requires_reopen:claim_or_interface_changed";
         }
         return false;
     }
+    selection.reason += clock.note;
     if (!parkStreamingAlternate(handle, "reconfigure_idle")) {
         if (error != nullptr) {
             *error = "reconfigure_idle_alt_failed:LIBUSB_ERROR_NO_DEVICE";
@@ -879,32 +953,8 @@ bool reconfigureOpenedPlayerPcmOutput(
     handle->device.sampleRate = sampleRate;
     handle->device.channelCount = channelCount;
     handle->device.bitsPerSample = bitsPerSample;
-    handle->device.subslotBytes = selection.uacVersion == 1
-        ? selection.uac1.format.subslotBytes
-        : selection.uac2.format.subslotBytes;
-    handle->device.frameBytes.store(
-        handle->device.channelCount * handle->device.subslotBytes, std::memory_order_release
-    );
-    handle->device.audioStreamingInterface = selection.interfaceNumber;
-    handle->device.audioControlInterface = selection.audioControlInterface;
-    handle->device.alternateSetting = selection.alternateSetting;
-    handle->device.outEndpoint = selection.outEndpoint;
-    handle->device.endpointMaxPacketBytes = selection.endpointMaxPacketBytes;
-    handle->device.endpointInterval = selection.endpointInterval;
-    applyFeedbackSelection(&handle->device, selection);
-    handle->device.uacVersion = selection.uacVersion;
-    handle->device.uacClockSourceId = selection.uac2.clockSourceId;
-    handle->device.uac1Format = selection.uac1.format;
-    handle->device.uac1EndpointControls = selection.uac1.endpointControls;
-    handle->device.uac2SampleRateControl = selection.uac2.sampleRateControl;
-    handle->device.descriptorSampleRates = selection.uacVersion == 1
-        ? selection.uac1.format.sampleRateSummary()
-        : "uac2_clock_source";
-    handle->device.formatSelectionReason = selection.reason;
+    applyOutputSelection(&handle->device, selection);
     handle->device.sampleRateControlStatus = negotiationStatus;
-    handle->device.endpointSyncType = selection.syncType;
-    handle->device.endpointFeedback = selection.feedback;
-    handle->device.completeAudioFunctionClaim = selection.completeClaimPlan;
     handle->device.negotiatedSampleRate = negotiatedSampleRate;
     if (!configureTransferPlan(handle)) {
         parkStreamingAlternate(handle, "reconfigure_capacity_failed");
@@ -1219,31 +1269,7 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
             closeHandleInternal(handle);
             return 0L;
         }
-        handle->device.audioStreamingInterface = selection.interfaceNumber;
-        handle->device.audioControlInterface = selection.audioControlInterface;
-        handle->device.alternateSetting = selection.alternateSetting;
-        handle->device.outEndpoint = selection.outEndpoint;
-        handle->device.endpointMaxPacketBytes = selection.endpointMaxPacketBytes;
-        handle->device.endpointInterval = selection.endpointInterval;
-        applyFeedbackSelection(&handle->device, selection);
-        handle->device.uacVersion = selection.uacVersion;
-        handle->device.subslotBytes = selection.uacVersion == 1
-            ? selection.uac1.format.subslotBytes
-            : selection.uac2.format.subslotBytes;
-        handle->device.frameBytes.store(
-            handle->device.channelCount * handle->device.subslotBytes, std::memory_order_release
-        );
-        handle->device.uacClockSourceId = selection.uac2.clockSourceId;
-        handle->device.uac1Format = selection.uac1.format;
-        handle->device.uac1EndpointControls = selection.uac1.endpointControls;
-        handle->device.uac2SampleRateControl = selection.uac2.sampleRateControl;
-        handle->device.descriptorSampleRates = selection.uacVersion == 1
-            ? selection.uac1.format.sampleRateSummary()
-            : "uac2_clock_source";
-        handle->device.formatSelectionReason = selection.reason;
-        handle->device.endpointSyncType = selection.syncType;
-        handle->device.endpointFeedback = selection.feedback;
-        handle->device.completeAudioFunctionClaim = selection.completeClaimPlan;
+        applyOutputSelection(&handle->device, selection);
 
         std::string claimFailure;
         if (!claimAudioFunction(handle.get(), selection.claimPlan, &claimFailure)) {
@@ -1251,6 +1277,17 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
             const std::string error = claimFailure.empty()
                 ? "claim_audio_function_failed"
                 : claimFailure;
+            rememberLastOpenError(error);
+            setError(handle.get(), error);
+            closeHandleInternal(handle);
+            return 0L;
+        }
+        if (!refreshClaimedClockRoute(handle.get(), &selection, &selectionFailure)) {
+            if (selectionFailure.find("LIBUSB_ERROR_NO_DEVICE") != std::string::npos) {
+                requestNoDeviceStop(handle.get());
+            }
+            const std::string error = "no_compatible_usb_audio_format:" + selectionFailure;
+            LOGE("nativeOpen clock route unusable: %s", selectionFailure.c_str());
             rememberLastOpenError(error);
             setError(handle.get(), error);
             closeHandleInternal(handle);

@@ -174,6 +174,10 @@ add_neri_usb_host_test(
     uac2/usb_uac2_clock_graph_test.cpp
 )
 add_neri_usb_host_test(
+    usb_uac2_clock_fallback_test
+    uac2/usb_uac2_clock_fallback_test.cpp
+)
+add_neri_usb_host_test(
     usb_uac2_feedback_model_test
     uac2/usb_uac2_feedback_model_test.cpp
 )
