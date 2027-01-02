@@ -25,6 +25,28 @@ struct PickedFileTests {
         #expect(FileManager.default.fileExists(atPath: scratch.folder.path))
     }
 
+    /// 前一批还在排队，又选了同名的文件夹：系统会拷到同一个地方，两批不能互相换掉、删掉
+    @Test func picksOfTheSameNameStayApart() throws {
+        let scratch = Scratch(), manager = FileManager.default, place = scratch.folder.appending(path: "Disc 1", directoryHint: .isDirectory)
+        func pick(_ words: String) throws -> [URL] {
+            try manager.createDirectory(at: place, withIntermediateDirectories: true)
+            try Data(words.utf8).write(to: place.appending(path: "a.mp3"))
+            let single = scratch.folder.appending(path: "b.mp3")
+            try Data(words.utf8).write(to: single)
+            return PickedFile.claim([place, single])
+        }
+        let first = try pick("first"), second = try pick("second")
+        #expect(first.map(\.lastPathComponent) == ["Disc 1", "b.mp3"] && !manager.fileExists(atPath: place.path))
+        second.forEach(PickedFile.discard)
+        #expect(try String(contentsOf: first[0].appending(path: "a.mp3"), encoding: .utf8) == "first")
+        // 一起选的还有没读完的，不能提前删
+        PickedFile.discard(first[0])
+        #expect(try String(contentsOf: first[1], encoding: .utf8) == "first")
+        PickedFile.discard(first[1])
+        #expect(!manager.fileExists(atPath: first[1].deletingLastPathComponent().path))
+        #expect(!manager.fileExists(atPath: second[0].deletingLastPathComponent().path))
+    }
+
     @Test func filesOutsideStay() throws {
         let own = URL.documentsDirectory.appending(path: "keep-\(UUID().uuidString).js")
         try Data("/* */".utf8).write(to: own)

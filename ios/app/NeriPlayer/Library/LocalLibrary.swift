@@ -19,7 +19,8 @@ final class LocalLibrary {
     nonisolated static let documents = URL.documentsDirectory
     nonisolated static let covers = URL.applicationSupportDirectory.appending(path: "covers", directoryHint: .isDirectory)
     nonisolated static let coverScheme = "local-cover:"
-    static let importTypes: [UTType] = [.audio, .folder]
+    /// 单独选一首歌时，旁边的歌词不会跟着拷进来，要能和歌一起选
+    static let importTypes: [UTType] = [.audio, .folder] + [UTType(filenameExtension: "lrc")].compactMap(\.self)
 
     init(core: MusicCore, root: URL = LocalLibrary.documents) {
         self.core = core
@@ -50,18 +51,19 @@ final class LocalLibrary {
     }
 
     /// 把选中的文件或文件夹拷进文稿目录，再扫描一次，返回新增数量和这次选中的歌。
-    /// `arePicked` 表示是选择器拷到临时目录的，进了文稿目录就不用再留
-    func importFiles(_ urls: [URL], arePicked: Bool = false) async throws -> (added: Int, songs: [Song]) {
-        let target = root.appending(path: "Music", directoryHint: .isDirectory)
+    /// `arePicked` 表示是选择器拷到临时目录的，进了文稿目录就不用再留。一起选的歌词跟着同名的歌走
+    func importFiles(_ picked: [URL], arePicked: Bool = false) async throws -> (added: Int, songs: [Song]) {
+        let target = root.appending(path: "Music", directoryHint: .isDirectory), urls = picked.filter { $0.pathExtension.lowercased() != "lrc" }
         importing = (0, urls.count)
         defer { importing = nil }
         var paths: [String] = []
         // 有一个没拷全，别的照样拷，拷进来的也要出现在曲库里，最后再说缺了
         var failure: (any Error)?
         for (index, url) in urls.enumerated() {
-            do { paths += try await LocalScanner.copy(url, into: target, isPicked: arePicked) } catch { failure = failure ?? error }
+            do { paths += try await LocalScanner.copy(url, into: target) } catch { failure = failure ?? error }
             importing = (index + 1, urls.count)
         }
+        if arePicked { await PickedFile.discard(picked) }
         // 正在跑的扫描可能已经走过了这个文件夹，等它结束再扫一遍
         _ = try? await scanTask?.value
         let added = try await scan()
@@ -326,11 +328,9 @@ nonisolated enum LocalScanner {
         }
     }
 
-    /// 返回拷进来的音频相对 folder 的路径。选择器给的那一份拷完马上删：系统总是放在同一个地方，
-    /// 等扫描完再删的话，这时又选了同名的文件夹，删掉的就是新选的
+    /// 返回拷进来的音频相对 folder 的路径
     @concurrent
-    static func copy(_ url: URL, into folder: URL, isPicked: Bool = false) async throws -> [String] {
-        defer { if isPicked { PickedFile.discard(url) } }
+    static func copy(_ url: URL, into folder: URL) async throws -> [String] {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let manager = FileManager.default

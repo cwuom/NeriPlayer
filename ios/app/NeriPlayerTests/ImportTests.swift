@@ -313,6 +313,13 @@ struct ImportTests {
         try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.appending(path: "d.wav").path)
         await #expect(throws: CocoaError.self) { try await local.importFiles([locked], arePicked: true) }
         #expect(!manager.fileExists(atPath: locked.path))
+        // 歌词和歌一起选，要跟着同名的那首走
+        let loose = try album("散的", ["f.lrc": "sung", "g.lrc": "nobody"]), song = loose.appending(path: "f.wav")
+        try sound(1500).write(to: song)
+        let picked = PickedFile.claim([loose.appending(path: "f.lrc"), loose.appending(path: "g.lrc"), song])
+        #expect(try await local.importFiles(picked, arePicked: true).added == 1)
+        #expect(read("Music/f.lrc") == "sung" && read("Music/g.lrc") == nil)
+        #expect(!manager.fileExists(atPath: picked[0].deletingLastPathComponent().path))
         let opened = try album("别处", [:]).appending(path: "e.wav")
         try sound(1400).write(to: opened)
         #expect(try await local.importFiles([opened]).added == 1)
