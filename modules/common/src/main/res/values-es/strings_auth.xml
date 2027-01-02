@@ -172,4 +172,15 @@
     </plurals>
     <string name="favorite_netease_sync_reason">NetEase respondió: %1$s</string>
     <string name="settings_account_more_platforms">Más plataformas</string>
+    <string name="settings_netease_accounts">Cuentas de NetEase</string>
+    <string name="settings_netease_add_account">Añadir cuenta</string>
+    <string name="settings_netease_primary_badge">Principal</string>
+    <string name="settings_netease_current_badge">Actual</string>
+    <string name="settings_netease_set_primary">Establecer como principal</string>
+    <string name="settings_netease_remove_account">Quitar</string>
+    <string name="settings_netease_switch_account">Cambiar de cuenta</string>
+    <string name="settings_netease_account_switch_success">Cambiado a %1$s</string>
+    <string name="settings_netease_remove_confirm_title">¿Quitar cuenta?</string>
+    <string name="settings_netease_remove_confirm_message">¿Quitar %1$s de este dispositivo? Se eliminarán las cookies guardadas de esta cuenta.</string>
+    <string name="favorite_target_all_accounts">Sincronizar en todas las cuentas de NetEase</string>
 </resources>

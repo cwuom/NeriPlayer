@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankPeriod
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankSong
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankType
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeCursor
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
@@ -113,6 +114,8 @@ class HomeBilibiliInternationalizationTest {
         }
         `when`(cookieRepo.getCookiesOnce()).thenReturn(emptyMap())
         `when`(cookieRepo.cookieFlow).thenReturn(MutableStateFlow(emptyMap()))
+        `when`(cookieRepo.accountsFlow).thenReturn(MutableStateFlow(emptyList<NeteaseAccount>()))
+        `when`(cookieRepo.getAccountsOnce()).thenReturn(emptyList())
         val settingsRepo = mock(SettingsRepository::class.java)
         `when`(settingsRepo.homeCardBilibiliFlow).thenReturn(savedBilibiliEnabled)
         `when`(settingsRepo.internationalHomeLayoutFlow).thenReturn(internationalLayout)

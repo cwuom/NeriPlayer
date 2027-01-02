@@ -170,4 +170,15 @@
     </plurals>
     <string name="favorite_netease_sync_reason">NetEase menjawab: %1$s</string>
     <string name="settings_account_more_platforms">Platform lainnya</string>
+    <string name="settings_netease_accounts">Akun NetEase</string>
+    <string name="settings_netease_add_account">Tambah akun</string>
+    <string name="settings_netease_primary_badge">Utama</string>
+    <string name="settings_netease_current_badge">Saat ini</string>
+    <string name="settings_netease_set_primary">Jadikan utama</string>
+    <string name="settings_netease_remove_account">Hapus</string>
+    <string name="settings_netease_switch_account">Ganti akun</string>
+    <string name="settings_netease_account_switch_success">Beralih ke %1$s</string>
+    <string name="settings_netease_remove_confirm_title">Hapus akun?</string>
+    <string name="settings_netease_remove_confirm_message">Hapus %1$s dari perangkat ini? Cookie yang tersimpan untuk akun ini akan dihapus.</string>
+    <string name="favorite_target_all_accounts">Sinkronkan ke semua akun NetEase</string>
 </resources>

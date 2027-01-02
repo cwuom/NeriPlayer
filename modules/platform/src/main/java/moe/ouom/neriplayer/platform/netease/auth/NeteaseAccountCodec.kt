@@ -23,9 +23,9 @@ package moe.ouom.neriplayer.platform.netease.auth
  */
 
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
-import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * 多账号集合的持久化形态。
@@ -49,9 +49,11 @@ internal data class NeteaseAccountCollection(
 internal fun neteaseAccountId(cookies: Map<String, String>): String? =
     cookies["MUSIC_U"]
         ?.takeIf { it.isNotBlank() }
-        ?.encodeUtf8()
-        ?.sha256()
-        ?.hex()
+        ?.let { value ->
+            MessageDigest.getInstance("SHA-256")
+                .digest(value.toByteArray(Charsets.UTF_8))
+                .joinToString(separator = "") { byte -> "%02x".format(byte) }
+        }
 
 internal fun NeteaseAccountCollection.toJson(): String {
     val root = JSONObject()

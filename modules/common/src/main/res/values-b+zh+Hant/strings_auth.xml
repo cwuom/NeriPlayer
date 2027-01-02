@@ -170,4 +170,15 @@
     </plurals>
     <string name="favorite_netease_sync_reason">網易雲傳回：%1$s</string>
     <string name="settings_account_more_platforms">更多平台</string>
+    <string name="settings_netease_accounts">網易雲帳號</string>
+    <string name="settings_netease_add_account">新增帳號</string>
+    <string name="settings_netease_primary_badge">主帳號</string>
+    <string name="settings_netease_current_badge">目前使用</string>
+    <string name="settings_netease_set_primary">設為主帳號</string>
+    <string name="settings_netease_remove_account">移除</string>
+    <string name="settings_netease_switch_account">切換帳號</string>
+    <string name="settings_netease_account_switch_success">已切換至 %1$s</string>
+    <string name="settings_netease_remove_confirm_title">移除帳號？</string>
+    <string name="settings_netease_remove_confirm_message">要從本裝置移除 %1$s 嗎？此帳號儲存的登入憑證將被刪除。</string>
+    <string name="favorite_target_all_accounts">同步至所有網易雲帳號</string>
 </resources>

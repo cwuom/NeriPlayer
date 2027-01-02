@@ -1859,6 +1859,7 @@
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthHealth",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState",
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
+      "moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount",
       "moe.ouom.neriplayer.data.model.netease.auth.NeteaseAuthBundle",
       "moe.ouom.neriplayer.data.model.netease.auth.NeteaseAuthBundle$Companion",
       "moe.ouom.neriplayer.data.model.netease.auth.NeteaseAuthBundleKt",
@@ -1880,7 +1881,10 @@
       "moe.ouom.neriplayer.common.storage.AccountPreferencesOpener"
     ],
     "bridges": {},
-    "descriptor_only": []
+    "descriptor_only": [],
+    "reasons": {
+      "moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount": "多账号仓库对外给出的账号模型：账号列表、当前账号与主账号都返回它"
+    }
   },
   {
     "name": "platform-youtube-repository",
