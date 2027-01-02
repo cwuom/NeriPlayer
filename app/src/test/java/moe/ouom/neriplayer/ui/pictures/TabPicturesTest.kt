@@ -4,13 +4,11 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -20,16 +18,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.media3.common.Player
 import androidx.navigation.NavDestination
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,11 +33,9 @@ import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.appMainTabItems
-import moe.ouom.neriplayer.ui.component.navigation.NeriBottomBar
-import moe.ouom.neriplayer.ui.component.playback.MiniPlayerTabletControls
-import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayer
-import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayerDefaults
-import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
+import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
+import moe.ouom.neriplayer.ui.navigation.AppNavigationScaffold
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModTextResources
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeScreen
@@ -74,7 +67,6 @@ class TabPicturesTest {
 
     private var tab by mutableStateOf<Destinations>(Destinations.Home)
     private var style by mutableStateOf(UiStyle.Material)
-    private var tabletControls: MiniPlayerTabletControls? = null
 
     @Test
     fun `the tabs of a phone are drawn for comparison`() = draw("phone")
@@ -82,12 +74,9 @@ class TabPicturesTest {
     @Test
     @Config(qualifiers = "sw800dp-w1280dp-h800dp-land-hdpi")
     fun `the tabs of a tablet are drawn for comparison`() {
-        tabletControls = MiniPlayerTabletControls(
-            trackKey = "track", positionMs = { 60_000L }, durationMs = 180_000L, seekEnabled = true,
-            shuffleEnabled = true, repeatMode = Player.REPEAT_MODE_ONE,
-            onSeek = {}, onShuffle = {}, onRepeat = {}, onVolume = {}, onListenTogether = {}, onQueue = {}
-        )
         draw("tablet")
+        rule.onNodeWithTag("appNavigationRail").assertExists()
+        rule.onNodeWithTag("appBottomNavigation").assertDoesNotExist()
     }
 
     private fun draw(screen: String) {
@@ -122,19 +111,14 @@ class TabPicturesTest {
         CompositionLocalProvider(LocalActivity provides rule.activity, LocalActivityResultRegistryOwner provides rule.activity) {
             LocalizedAppContent(if (clean) LanguageManager.Language.ENGLISH else LanguageManager.Language.CHINESE) {
                 val resources = LocalResources.current
-                CompositionLocalProvider(
-                    LocalResources provides remember(resources) { ModTextResources(resources, SAME_EVERY_TIME) },
-                    LocalMiniPlayerHeight provides if (tabletControls == null) 64.dp else NeriMiniPlayerDefaults.TabletHeight
-                ) {
+                CompositionLocalProvider(LocalResources provides remember(resources) { ModTextResources(resources, SAME_EVERY_TIME) }) {
                     NeriTheme(
                         followSystemDark = false, forceDark = clean, dynamicColor = false, seedColorHex = "885522",
                         uiStyle = style, animateColors = false
                     ) {
                         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
-                            Box(Modifier.fillMaxSize()) {
-                                key(tab, style) { Page() }
-                                Bars(Modifier.align(Alignment.BottomCenter))
-                            }
+                            // 用应用自己的外框，底栏、侧栏和播放条放在哪里由它决定
+                            Frame { key(tab, style) { Page() } }
                         }
                     }
                 }
@@ -175,18 +159,20 @@ class TabPicturesTest {
     }
 
     @Composable
-    private fun Bars(modifier: Modifier) = Column(modifier) {
-        val song = TabSamples.songs.first()
-        NeriMiniPlayer(
-            title = song.name, artist = song.artist, coverUrl = null, isPlaying = true,
-            onPlayPause = {}, onPrevious = {}, onNext = {}, onExpand = {}, enableBlur = false,
-            tabletControls = tabletControls
-        )
-        NeriBottomBar(
-            items = appMainTabItems(showHomeTab = true, devModeEnabled = false),
-            currentDestination = remember(tab) { NavDestination("tab").apply { route = tab.route } },
-            onItemSelected = {}
-        )
+    private fun Frame(page: @Composable () -> Unit) {
+        val items = appMainTabItems(showHomeTab = true, devModeEnabled = false)
+        val destination = remember(tab) { NavDestination("tab").apply { route = tab.route } }
+        AppNavigationScaffold(
+            bottomBar = AppBottomBarPresentation(
+                items = items, currentDestination = { destination }, showNowPlaying = { false },
+                offlineMode = false, alwaysUseNewTabStyle = true, backgroundImageUri = null
+            ),
+            miniPlayer = { AppMiniPlayerPresentation(TabSamples.songs.first(), null, null, "song", "song", enableBlur = false) },
+            baseBlurRequested = false,
+            snackbarHostState = remember { SnackbarHostState() },
+            onMainTabSelected = {},
+            onExpandNowPlaying = {}
+        ) { page() }
     }
 
     /** 只替换会联网的数据来源，页面本身是真的 */
