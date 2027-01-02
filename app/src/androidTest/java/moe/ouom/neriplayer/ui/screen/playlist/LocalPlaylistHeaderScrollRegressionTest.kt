@@ -247,7 +247,12 @@ class LocalPlaylistHeaderScrollRegressionTest {
         searchToggle().performClick()
         composeRule.waitUntil(UiTimeoutMs) { imeVisible() == true }
         composeRule.onNode(searchFieldMatcher()).performTextInput("song")
+        playlistList().performScrollToIndex(SongCount / 2)
+        composeRule.waitForIdle()
+        composeRule.onNode(searchFieldMatcher()).assertIsFocused()
+        assertEquals("scrolling closed the keyboard while typing", true, imeVisible())
         hideIme()
+        scrollSongsAndWatch(0, expectedFields = 1)
 
         scrollSongsAndWatch(SongCount / 2, expectedFields = 1)
         scrollSongsAndWatch(0, expectedFields = 1)

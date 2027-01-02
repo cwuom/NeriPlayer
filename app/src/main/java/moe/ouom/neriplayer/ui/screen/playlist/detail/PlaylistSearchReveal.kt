@@ -1,8 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.playlist.detail
 
-import android.content.res.Configuration
-import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,10 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernDockedSearchSlotHeight
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistDockedSearchRevealProgress
@@ -116,11 +114,12 @@ internal fun rememberPlaylistSearchReveal(
 /**
  * 搜索框的焦点和键盘
  *
- * 只有用户点开搜索才主动弹键盘；滚动让搜索框换位置时，正在打字才把焦点接过去
+ * 只有用户点开搜索才主动弹键盘；滚动让搜索框换位置时，键盘还开着才把焦点接过去
  *
  * @param inputFocused 头部或顶栏下的搜索框当前是否持有焦点
  * @param onClose 没有输入内容的搜索框被滚走，页面应当收起搜索
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlaylistSearchFocusEffects(
     reveal: PlaylistSearchReveal,
@@ -131,9 +130,9 @@ internal fun PlaylistSearchFocusEffects(
     focusRequester: FocusRequester,
     onClose: () -> Unit
 ) {
-    val view = LocalView.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val keyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
     val autoKeyboard by rememberUpdatedState(autoShowKeyboard)
     val currentInputFocused by rememberUpdatedState(inputFocused)
     val currentOnClose by rememberUpdatedState(onClose)
@@ -158,13 +157,9 @@ internal fun PlaylistSearchFocusEffects(
         }
     }
     LaunchedEffect(reveal.focusInHeader) {
-        if (!currentInputFocused() || !view.isTyping()) return@LaunchedEffect
+        // 键盘已经收起时再请求焦点，系统会把它重新弹出来
+        if (!currentInputFocused() || !keyboardVisible) return@LaunchedEffect
         focusRequester.requestFocus()
         keyboard?.show()
     }
 }
-
-/** 键盘已经被收起时再请求焦点，系统会把它重新弹出来 */
-private fun View.isTyping(): Boolean =
-    ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true ||
-        resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO

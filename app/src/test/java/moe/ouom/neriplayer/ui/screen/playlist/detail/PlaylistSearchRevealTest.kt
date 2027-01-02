@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist.detail
 
 import android.content.Context
-import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +30,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -117,10 +119,15 @@ class PlaylistSearchRevealTest {
     @Test
     fun `typing goes on in the box below the top bar`() {
         showPage()
-        // Robolectric 没有软键盘，用展开的实体键盘表示正在打字
+        // Robolectric 没有软键盘，直接告诉页面它开着
         composeRule.runOnUiThread {
-            view.resources.configuration.hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_NO
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 1))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(view, insets)
         }
+        composeRule.waitForIdle()
         tapSearch()
         type("song")
 
