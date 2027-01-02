@@ -1,0 +1,71 @@
+package moe.ouom.neriplayer.core.player.spatial.calibration
+
+import java.io.File
+import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_BANDS
+import moe.ouom.neriplayer.data.model.playback.spatial.HEADPHONE_PARTS
+import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class HeadphoneProfileStoreTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val directory get() = File(folder.root, "headphones")
+
+    private fun profile(headphones: String, level: Float = 1f, phone: String = "A", measuredAt: Long = 1L) =
+        HeadphoneProfile(phone, headphones, measuredAt, List(HEADPHONE_BANDS * HEADPHONE_PARTS) { level })
+
+    /** 改掉音色的是手机，所以还没校准过的那副先用别的耳机最近一次的 */
+    @Test
+    fun `other headphones lend their newest result`() {
+        val store = HeadphoneProfileStore(directory, "A")
+        assertNull(store.known.value.borrowedFor("AirPods"))
+        val newest = profile("X3", 2f, measuredAt = 5L)
+        store.save(newest)
+        store.save(profile("old", 3f, measuredAt = 4L))
+        store.save(profile("other phone", phone = "B", measuredAt = 9L))
+        val known = HeadphoneProfileStore(directory, "A").known.value
+        assertEquals(newest, known.borrowedFor("AirPods"))
+        assertNull("its own result comes first", known.borrowedFor("X3"))
+    }
+
+    @Test
+    fun `each pair of headphones keeps its own result`() {
+        val store = HeadphoneProfileStore(directory, "A")
+        assertTrue(store.known.value.profiles.isEmpty())
+        val odd = "../耳机/ \uD83C\uDFA7"
+        store.save(profile("X3"))
+        store.save(profile(odd, 2f))
+        store.save(profile("X3", 3f))
+        store.remove("nothing")
+        for (known in listOf(store.known.value, HeadphoneProfileStore(directory, "A").known.value)) {
+            assertEquals(mapOf("X3" to profile("X3", 3f), odd to profile(odd, 2f)), known.profiles)
+        }
+        // 名字里有什么都不会写到别处去
+        assertEquals(listOf("headphones"), folder.root.list()?.toList())
+        store.remove("X3")
+        assertEquals(setOf(odd), HeadphoneProfileStore(directory, "A").known.value.profiles.keys)
+    }
+
+    @Test
+    fun `skipped headphones are asked again only after a reset`() {
+        val store = HeadphoneProfileStore(directory, "A")
+        store.skip("X3")
+        assertEquals(setOf("X3"), HeadphoneProfileStore(directory, "A").known.value.skipped)
+        store.save(profile("X3"))
+        for (known in listOf(store.known.value, HeadphoneProfileStore(directory, "A").known.value)) assertTrue(known.skipped.isEmpty())
+    }
+
+    @Test
+    fun `damaged files and files of another phone are ignored`() {
+        HeadphoneProfileStore(directory, "A").save(profile("X3"))
+        assertTrue(HeadphoneProfileStore(directory, "B").known.value.profiles.isEmpty())
+        directory.listFiles().orEmpty().single().writeText("{")
+        assertTrue(HeadphoneProfileStore(directory, "A").known.value.profiles.isEmpty())
+    }
+}

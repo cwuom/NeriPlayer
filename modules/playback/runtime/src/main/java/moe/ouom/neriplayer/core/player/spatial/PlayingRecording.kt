@@ -7,11 +7,11 @@ import moe.ouom.neriplayer.core.player.lyrics.align.recordingIdentity
 internal data class PlayingRecording(
     /** 本机文件的地址 */
     val localUrl: String? = null,
-    /** 自己平台上的那份录音，不分音质；换了源的为空 */
-    val own: String? = null,
+    /** 自己平台上的那份录音，不分音质；换了源的是缓存键。试听片段为空 */
+    val stream: String? = null,
     /** 哪首歌；结果坏了的时候，靠它让自动预处理重做这一首 */
     val song: String? = null
 ) {
     /** 和预处理时存结果用的名字相同 */
-    suspend fun identity(): String? = localUrl?.let { localAudioIdentity(it) } ?: own?.let(::recordingIdentity)
+    suspend fun identity(): String? = localUrl?.let { localAudioIdentity(it) } ?: stream?.let(::recordingIdentity)
 }

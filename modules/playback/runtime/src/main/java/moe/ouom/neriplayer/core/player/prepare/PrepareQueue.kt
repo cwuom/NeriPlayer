@@ -97,11 +97,14 @@ internal class PrepareQueue(private val files: PrepareQueueFiles, private val li
             failed = at.failed,
             waitingForNetwork = at.deferred.size,
             song = song,
-            hold = hold
+            hold = hold,
+            upcoming = tasks.drop(if (song == null) at.next else at.next + 1).take(UPCOMING).map(PrepareTask::song)
         )
     }
 
     companion object {
+        private const val UPCOMING = 3
+
         /** 对齐结果最多存这么多份，再多就会把前面刚算好的挤掉 */
         const val MAX_SONGS = 2_000
     }

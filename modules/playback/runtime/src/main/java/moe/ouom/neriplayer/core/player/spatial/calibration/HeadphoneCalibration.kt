@@ -1,0 +1,152 @@
+package moe.ouom.neriplayer.core.player.spatial.calibration
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
+import moe.ouom.neriplayer.core.player.spatial.SpatialNativeBridge
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
+import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfile
+import moe.ouom.neriplayer.data.model.playback.spatial.HeadphoneProfileCodec
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+
+/** 现在接着的耳机 */
+data class HeadphoneStatus(
+    /** 认耳机用的；有线耳机认不出型号，都算同一副 */
+    val name: String,
+    val profile: HeadphoneProfile?,
+    val skipped: Boolean,
+    /** 给人看的名字，认不出型号时为空 */
+    val title: String? = name,
+    /** 自己没校准过时，先用的是哪一副的 */
+    val borrowed: HeadphoneProfile? = null
+)
+
+sealed interface HeadphoneResult {
+    data class Done(val profile: HeadphoneProfile) : HeadphoneResult
+    data class Failed(val problem: CalibrationProblem) : HeadphoneResult
+}
+
+/** 导入一份校准文件的结果 */
+enum class HeadphoneImport { DONE, UNREADABLE, OTHER_PHONE, NOT_SAVED }
+
+/**
+ * 每家手机、每副耳机的空间音频会把音色改成不同的样子。用麦克风量一次，播放时按量出来的补回去
+ *
+ * 由应用渲染时本来就知道音色会变成什么样，不用校准
+ */
+object HeadphoneCalibration {
+    private const val TAG = "HeadphoneCalibration"
+    private const val DIRECTORY = "headphones"
+
+    private val context: Context get() = PlayerDependencies.applicationContext
+    private val store by lazy { HeadphoneProfileStore(File(context.noBackupFilesDir, DIRECTORY), Build.MODEL) }
+
+    /** 这台手机能不能校准：要有系统的空间音频和麦克风 */
+    fun supported(): Boolean = SpatialAudio.systemSupported() && context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
+
+    /** 现在接着能用空间音频的耳机，没有时为空 */
+    val headphones: Flow<HeadphoneStatus?> by lazy {
+        combine(PlayerManager.audioEffectsOutputFlow, SpatialAudio.playable, store.known) { output, playable, known ->
+            if (playable) statusOf(output, known) else null
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }
+
+    /** 该提示校准的耳机：空间音频开着、交给系统渲染，而这副既没校准过，也没说过先不校准 */
+    val waiting: Flow<HeadphoneStatus?> by lazy {
+        val settings = PlayerDependencies.repositories.settingsRepo
+        val enabled = settings.settingFlow(AutoSettingsSchema.playback.spatialAudioEnabled)
+        val inApp = settings.settingFlow(AutoSettingsSchema.playback.spatialAppRenderEnabled)
+        combine(enabled, inApp, headphones) { on, app, now -> now?.takeIf { on && !app && it.profile == null && !it.skipped } }.distinctUntilChanged()
+    }
+
+    private fun statusOf(output: AudioEffectsOutput, known: KnownHeadphones): HeadphoneStatus {
+        val name = nameOf(output)
+        return HeadphoneStatus(name, known.profiles[name], name in known.skipped, output.displayName, known.borrowedFor(name))
+    }
+
+    private fun nameOf(output: AudioEffectsOutput): String = output.displayName ?: output.route.storageValue
+
+    /** 声音正送到哪副耳机，和 [HeadphoneStatus.name] 是同一个 */
+    internal fun nameNow(): String = nameOf(PlayerManager.audioEffectsOutputFlow.value)
+
+    /** 正在听没校准时的样子，只在校准页上开着 */
+    @Volatile
+    var comparing = false
+
+    /** 播放线程经常问；没校准过时为空，同一份结果每次都是同一个 */
+    internal fun earsNow(): List<Float>? {
+        if (comparing) return null
+        val name = nameNow()
+        return store.known.value.run { profiles[name] ?: borrowedFor(name) }?.ears
+    }
+
+    /** 在界面打开之前先从磁盘读好，播放线程就不会碰到磁盘 */
+    internal fun warmUp() {
+        store.known.value
+    }
+
+    fun skip(headphones: String) = PlayerDependencies.launchBackgroundIo { store.skip(headphones) }
+
+    fun remove(headphones: String) = PlayerDependencies.launchBackgroundIo { store.remove(headphones) }
+
+    private val calibrator by lazy { HeadphoneCalibrator(SystemCalibrationDeck(context, Dispatchers.IO), Dispatchers.Default, PlayerTone) }
+
+    /** 校准走到哪了，[calibrate] 一开始就清空 */
+    val progress: StateFlow<CalibrationProgress> get() = calibrator.progress
+
+    /** 正放到第几段，小数是这一段放了几成 */
+    val position: StateFlow<Float> get() = calibrator.position
+
+    /** 约 30 秒，不够响或被吵到会久一点；先停掉正在放的歌。要先有录音权限，中途取消就什么都不留 */
+    suspend fun calibrate(headphones: String): HeadphoneResult {
+        if (PlayerManager.isPlayingFlow.value) PlayerManager.pause()
+        return when (val outcome = calibrator.run()) {
+            is CalibrationOutcome.Failed -> HeadphoneResult.Failed(outcome.problem)
+            is CalibrationOutcome.Measured -> keep(HeadphoneProfile(Build.MODEL, headphones, System.currentTimeMillis(), outcome.ears, outcome.checked))
+        }.also { NPLogger.i(TAG, "calibration ended: ${(it as? HeadphoneResult.Failed)?.problem ?: "done"}, ${calibrator.describe()}") }
+    }
+
+    private suspend fun keep(profile: HeadphoneProfile): HeadphoneResult = withContext(Dispatchers.IO) {
+        when {
+            !usable(profile.ears) -> HeadphoneResult.Failed(CalibrationProblem.MOVED)
+            save(profile) -> HeadphoneResult.Done(profile)
+            else -> HeadphoneResult.Failed(CalibrationProblem.NOT_SAVED)
+        }
+    }
+
+    private fun save(profile: HeadphoneProfile): Boolean = try {
+        store.save(profile)
+        true
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "headphone profile is not saved", error)
+        false
+    }
+
+    fun encode(profile: HeadphoneProfile): String = HeadphoneProfileCodec.encode(profile)
+
+    /** 文件是用户自己选的，内容当作不可信的来核对 */
+    suspend fun import(text: String): HeadphoneImport = withContext(Dispatchers.IO) {
+        val profile = HeadphoneProfileCodec.decode(text)?.takeIf { usable(it.ears) }
+        when {
+            profile == null -> HeadphoneImport.UNREADABLE
+            profile.phone != Build.MODEL -> HeadphoneImport.OTHER_PHONE
+            save(profile) -> HeadphoneImport.DONE
+            else -> HeadphoneImport.NOT_SAVED
+        }
+    }
+
+    private fun usable(ears: List<Float>): Boolean = SpatialNativeBridge.available && SpatialNativeBridge.nativeEarsUsable(ears.toFloatArray())
+}

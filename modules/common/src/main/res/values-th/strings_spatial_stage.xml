@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">ลากเพื่อหมุน ดึงเข้าใกล้เพื่อให้ดังขึ้น</string>
+    <string name="spatial_stage_voice">เสียงร้อง</string>
+    <string name="spatial_stage_others">เครื่องดนตรี</string>
+    <string name="spatial_stage_left">ซ้าย</string>
+    <string name="spatial_stage_right">ขวา</string>
+    <string name="spatial_stage_front">ด้านหน้า</string>
+    <string name="spatial_stage_sides">ด้านข้าง</string>
+    <string name="spatial_stage_behind">ด้านหลัง</string>
+    <string name="spatial_kept_for">เฉพาะ %1$s</string>
+    <string name="spatial_centre_desc">ยิ่งน้อยยิ่งใกล้ตำแหน่งในต้นฉบับ</string>
+    <string name="spatial_behind_desc">ยิ่งมาก เครื่องดนตรียิ่งไปด้านหลัง</string>
+    <string name="spatial_drums_behind_desc">ย้ายกลองจากด้านหน้าไปด้านหลัง</string>
+    <string name="spatial_open_desc">แยกเสียงที่แออัดตรงกลางออกไปสองข้าง</string>
+    <string name="spatial_voice_backing_desc">ขวาเสียงร้องมากขึ้น ซ้ายดนตรีมากขึ้น</string>
+    <string name="spatial_drums_desc">ความดังของกลองและฉาบ</string>
+    <string name="spatial_bass_desc">ความดังของเบส</string>
+    <string name="spatial_others_desc">ความดังของกีตาร์ เปียโน เครื่องสาย และอื่นๆ</string>
+    <string name="spatial_low_desc">เสียงทุ้มที่สุดของทั้งเพลง</string>
+    <string name="spatial_high_desc">ความใสของทั้งเพลง มากไปจะแสบหู</string>
+    <string name="spatial_balance_desc">ใช้เมื่อสองข้างดังไม่เท่ากัน</string>
+    <string name="spatial_tone_desc">ชดเชยโทนเสียงที่หูฟังเปลี่ยนไป ถ้าอู้ให้ลดลง</string>
+    <string name="spatial_room_desc">เหมือนฟังในห้อง มากไปจะฟังดูไกล</string>
+</resources>

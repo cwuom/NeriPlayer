@@ -1,0 +1,211 @@
+package moe.ouom.neriplayer.ui.screen.calibration
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationCurve
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationEffect
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProblem
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
+import moe.ouom.neriplayer.core.player.spatial.calibration.HeadphoneStatus
+import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
+import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class, sdk = [35], qualifiers = "w400dp-h900dp")
+class HeadphoneCalibrationContentTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var state by mutableStateOf(HeadphoneCalibrationState())
+    private var headphones by mutableStateOf<HeadphoneStatus?>(sampleHeadphones())
+    private val measurement = SampleMeasurement()
+    private val done = mutableListOf<String>()
+
+    private fun show() = rule.setContent {
+        MaterialTheme {
+            HeadphoneCalibrationContent(
+                state, headphones, measurement.progress, measurement.position,
+                HeadphoneCalibrationActions(
+                    onBack = { done += "back" }, onStart = { done += "start" }, onCancel = { done += "cancel" },
+                    onSkip = { done += "skip" }, onAgain = { done += "again" }, onCompare = { done += "compare $it" }
+                )
+            )
+        }
+    }
+
+    private fun text(id: Int, vararg with: Any): String = rule.activity.getString(id, *with)
+    private fun see(id: Int, vararg with: Any) = rule.onNodeWithText(text(id, *with)).performScrollTo().assertIsDisplayed()
+    private fun tap(id: Int) = rule.onNodeWithText(text(id)).performScrollTo().performClick()
+
+    /** 开始之前必须看得到先摘耳机的提醒 */
+    @Test
+    fun `it warns before anything is played`() {
+        show()
+        see(CoreCommonR.string.calibration_take_off)
+        see(CoreCommonR.string.calibration_place)
+        tap(CoreCommonR.string.calibration_start)
+        tap(CoreCommonR.string.calibration_skip)
+        assertEquals(listOf("start", "skip"), done)
+    }
+
+    @Test
+    fun `it needs headphones`() {
+        headphones = null
+        show()
+        see(CoreCommonR.string.calibration_connect)
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_start)).assertIsNotEnabled()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_skip)).assertDoesNotExist()
+        headphones = sampleHeadphones(calibrated = true)
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_start)).assertIsEnabled()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_skip)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `it counts down and can be stopped`() {
+        state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
+        show()
+        see(CoreCommonR.string.calibration_keep_still, 26)
+        measurement.at(9f)
+        see(CoreCommonR.string.calibration_keep_still, 15)
+        tap(CoreCommonR.string.action_cancel)
+        assertEquals(listOf("cancel"), done)
+    }
+
+    @Test
+    fun `the result can be compared and repeated`() {
+        state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect)
+        show()
+        see(CoreCommonR.string.calibration_done, "OPPO Enco X3")
+        tap(CoreCommonR.string.calibration_before)
+        state = state.copy(comparing = true)
+        tap(CoreCommonR.string.calibration_after)
+        tap(CoreCommonR.string.calibration_again)
+        tap(CoreCommonR.string.action_done)
+        assertEquals(listOf("compare true", "compare false", "again", "back"), done)
+    }
+
+    @Test
+    fun `it says how much better the sound got`() {
+        val measured = CalibrationEffect(sampleEars(), List(CalibrationCurve.POINTS) { if (it % 2 == 0) 0.5f else -0.5f })
+        state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = measured)
+        show()
+        val (before, after) = requireNotNull(measured.apart)
+        assertEquals(0.5f, after, 0.001f)
+        see(CoreCommonR.string.calibration_apart, before, after)
+    }
+
+    @Test
+    fun `it says why measuring takes longer`() {
+        show()
+        state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
+        for ((round, title) in listOf(
+            CalibrationRound.FIRST to CoreCommonR.string.calibration_measuring, CalibrationRound.LOUDER to CoreCommonR.string.calibration_louder,
+            CalibrationRound.AGAIN to CoreCommonR.string.calibration_repeating, CalibrationRound.CHECK to CoreCommonR.string.calibration_checking
+        )) {
+            measurement.progress.value = CalibrationProgress(round = round)
+            see(title)
+        }
+    }
+
+    /** 试音时照着提示做就会自动继续，所以每一种都要看得到 */
+    @Test
+    fun `it says what to do while trying the sound`() {
+        show()
+        state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
+        for ((hint, words) in mapOf(
+            CalibrationHint.QUIET_PLEASE to (CoreCommonR.string.calibration_listening to CoreCommonR.string.calibration_listening_text),
+            CalibrationHint.TRYING to (CoreCommonR.string.calibration_trying to CoreCommonR.string.calibration_place),
+            CalibrationHint.NOT_HEARD to (CoreCommonR.string.calibration_not_heard to CoreCommonR.string.calibration_place),
+            CalibrationHint.WRONG_SIDE to (CoreCommonR.string.calibration_wrong_side to CoreCommonR.string.calibration_wrong_side_text),
+            CalibrationHint.ONE_CHANNEL to (CoreCommonR.string.calibration_one_channel to CoreCommonR.string.calibration_one_channel_text)
+        )) {
+            measurement.progress.value = CalibrationProgress(round = CalibrationRound.TRY, hint = hint)
+            see(words.first)
+            see(words.second)
+        }
+    }
+
+    @Test
+    fun `headphones that borrow a result say whose it is`() {
+        headphones = sampleHeadphones(title = "AirPods Pro", borrowed = sampleProfile())
+        show()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_keep_borrowed, "OPPO Enco X3")).performScrollTo().performClick()
+        headphones = sampleHeadphones(title = "AirPods Pro", borrowed = sampleProfile("wired"))
+        see(CoreCommonR.string.calibration_keep_borrowed, text(CoreCommonR.string.device_wired_headset))
+        assertEquals(listOf("skip"), done)
+    }
+
+    @Test
+    fun `every problem is explained`() {
+        show()
+        for (problem in CalibrationProblem.entries) {
+            state = HeadphoneCalibrationState(problem = problem)
+            rule.onNodeWithText(text(CoreCommonR.string.calibration_take_off)).assertDoesNotExist()
+            rule.onNodeWithText(text(CoreCommonR.string.spatial_model_retry)).performScrollTo().assertIsEnabled()
+        }
+        see(CoreCommonR.string.calibration_not_saved)
+    }
+
+    /** 横屏、小窗和特大字体下，按钮都够得着 */
+    @Test
+    @Config(qualifiers = "w820dp-h380dp-land")
+    fun `it fits beside the picture on a wide screen`() {
+        show()
+        see(CoreCommonR.string.calibration_take_off)
+        tap(CoreCommonR.string.calibration_start)
+        assertEquals(listOf("start"), done)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h480dp", fontScale = 2f)
+    fun `it can be scrolled on a small screen`() {
+        show()
+        tap(CoreCommonR.string.calibration_start)
+        assertEquals(listOf("start"), done)
+    }
+
+    @Test
+    fun `the prompt warns and offers both ways`() {
+        rule.setContent {
+            MaterialTheme {
+                HeadphoneCalibrationPromptDialog(sampleHeadphones(title = null), { done += "calibrate" }, { done += "skip" }, { done += "later" })
+            }
+        }
+        val wired = text(CoreCommonR.string.device_wired_headset)
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_prompt_title, wired)).assertIsDisplayed()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_prompt_text)).assertIsDisplayed()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_now)).performClick()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_skip)).performClick()
+        assertEquals(listOf("calibrate", "skip"), done)
+    }
+
+    @Test
+    fun `the prompt says when another result is already in use`() {
+        rule.setContent {
+            MaterialTheme { HeadphoneCalibrationPromptDialog(sampleHeadphones(title = "AirPods Pro", borrowed = sampleProfile()), {}, { done += "skip" }, {}) }
+        }
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_prompt_borrowed)).assertIsDisplayed()
+        rule.onNodeWithText(text(CoreCommonR.string.calibration_keep_borrowed, "OPPO Enco X3")).performClick()
+        assertEquals(listOf("skip"), done)
+    }
+}

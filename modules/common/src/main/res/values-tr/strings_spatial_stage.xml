@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Döndürmek için sürükle, yaklaştırınca ses artar</string>
+    <string name="spatial_stage_voice">Vokal</string>
+    <string name="spatial_stage_others">Çalgılar</string>
+    <string name="spatial_stage_left">Sol</string>
+    <string name="spatial_stage_right">Sağ</string>
+    <string name="spatial_stage_front">önde</string>
+    <string name="spatial_stage_sides">yanlarda</string>
+    <string name="spatial_stage_behind">arkada</string>
+    <string name="spatial_kept_for">Yalnızca %1$s için</string>
+    <string name="spatial_centre_desc">Azaldıkça kayıttaki yerine yaklaşır</string>
+    <string name="spatial_behind_desc">Arttıkça çalgılar arkaya gider</string>
+    <string name="spatial_drums_behind_desc">Davulu önden arkaya taşır</string>
+    <string name="spatial_open_desc">Ortada sıkışan sesleri iki yana açar</string>
+    <string name="spatial_voice_backing_desc">Sağda vokal, solda altyapı artar</string>
+    <string name="spatial_drums_desc">Davul ve zillerin sesi</string>
+    <string name="spatial_bass_desc">Bas çizgisinin sesi</string>
+    <string name="spatial_others_desc">Gitar, piyano, yaylılar ve diğerlerinin sesi</string>
+    <string name="spatial_low_desc">Şarkının en derin sesleri</string>
+    <string name="spatial_high_desc">Şarkının parlaklığı, fazlası rahatsız eder</string>
+    <string name="spatial_balance_desc">Bir taraf daha yüksek geliyorsa</string>
+    <string name="spatial_tone_desc">Kulaklığın değiştirdiği tınıyı geri alır, boğuksa azaltın</string>
+    <string name="spatial_room_desc">Odada dinler gibi, fazlası uzak duyulur</string>
+</resources>

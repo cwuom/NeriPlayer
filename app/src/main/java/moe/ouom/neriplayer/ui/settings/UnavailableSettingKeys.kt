@@ -41,7 +41,10 @@ internal fun unavailableSettingKeysForDevice(
     if (!tabletNavigationBarHidingSupported) add(AutoSettingsSchema.general.hideTabletNavigationBar.key)
     // 系统语言里没有中文时，不知道歌词该转成简体还是繁体
     if (!readsChinese) add(AutoSettingsSchema.display.lyricChineseConversionEnabled.key)
-    if (!spatialAudioSupported) add(AutoSettingsSchema.playback.spatialAudioEnabled.key)
+    if (!spatialAudioSupported) {
+        add(AutoSettingsSchema.playback.spatialAudioEnabled.key)
+        add(AutoSettingsSchema.playback.spatialAppRenderEnabled.key)
+    }
 }
 
 @Composable

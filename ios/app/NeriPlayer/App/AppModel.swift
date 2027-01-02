@@ -200,7 +200,7 @@ final class AppModel {
         aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache, wakeup: wakeup) { [bridge] in bridge.sound(of: $0) }
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
-        spatial = SpatialModel(settings: settings, bridge: bridge)
+        spatial = SpatialModel(settings: settings, bridge: bridge, player: player, cache: cache, wakeup: wakeup)
         together = TogetherModel(core: core.together)
         lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache, local: local), player: player)
         recognition = RecognitionModel(core: core.recognition, bridge: bridge)
@@ -208,6 +208,8 @@ final class AppModel {
         servers = ServersModel(core: core)
         mods.app = self
         servers.app = self
+        spatial.isFree = { [weak self] in self?.wifi != nil }
+        spatial.fetching = { [weak self] in self?.preparer.sound(of: $0) }
         ModMediaProtocol.start(core.mods)
         wallpaper.load(blur: settings.look.wallpaperBlur)
         mods.onScene = { [sound] scene in sound.modsListen = scene.followsMusic }

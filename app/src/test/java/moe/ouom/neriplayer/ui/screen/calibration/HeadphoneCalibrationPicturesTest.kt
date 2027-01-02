@@ -1,0 +1,77 @@
+package moe.ouom.neriplayer.ui.screen.calibration
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationHint
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationRound
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.ui.pictures.PagePictures
+import moe.ouom.neriplayer.ui.theme.NeriTheme
+import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
+import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationState
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 两种外观各留四张图：准备、试音时的提示、正在量、量完 */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, sdk = [35], qualifiers = "zh-w400dp-h860dp-port-xhdpi")
+class HeadphoneCalibrationPicturesTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var state by mutableStateOf(HeadphoneCalibrationState())
+    private val measurement = SampleMeasurement()
+
+    @Test
+    fun `the page in the clean look is drawn for comparison`() = draw("clean", UiStyle.Clean, dark = false)
+
+    @Test
+    fun `the page in the material look is drawn for comparison`() = draw("material", UiStyle.Material, dark = true)
+
+    private fun draw(name: String, style: UiStyle, dark: Boolean) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            NeriTheme(followSystemDark = false, forceDark = dark, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
+                Box(Modifier.background(MaterialTheme.colorScheme.background)) {
+                    HeadphoneCalibrationContent(
+                        state, sampleHeadphones(), measurement.progress, measurement.position, HeadphoneCalibrationActions({}, {}, {}, {}, {}, {})
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_200)
+        save("$name-ready", CoreCommonR.string.calibration_take_off)
+        state = HeadphoneCalibrationState(CalibrationPhase.MEASURING)
+        measurement.progress.value = CalibrationProgress(round = CalibrationRound.TRY, hint = CalibrationHint.ONE_CHANNEL)
+        rule.mainClock.advanceTimeBy(1_500)
+        save("$name-hint", CoreCommonR.string.calibration_one_channel)
+        measurement.at(9.6f)
+        rule.mainClock.advanceTimeBy(1_500)
+        save("$name-measuring", CoreCommonR.string.calibration_measuring)
+        state = HeadphoneCalibrationState(CalibrationPhase.DONE, effect = sampleEffect)
+        rule.mainClock.advanceTimeBy(4_000)
+        save("$name-done", CoreCommonR.string.calibration_after)
+    }
+
+    private fun save(name: String, shown: Int) {
+        rule.onNodeWithText(rule.activity.getString(shown)).assertIsDisplayed()
+        rule.runOnUiThread { PagePictures.save("headphone-calibration-$name", rule.activity.window.decorView) }
+    }
+}

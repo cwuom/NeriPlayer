@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 设置里的每一页。能从搜索、链接直接打开
 enum SettingsPage: String, CaseIterable, Hashable {
-    case look, home, tabs, mods, playback, sound, lyrics, recommend, prepare, together, reporting, storage, network, traffic, content, backup, general, about
+    case look, home, tabs, mods, playback, sound, lyrics, recommend, prepare, spatial, together, reporting, storage, network, traffic, content, backup, general, about
 
     var title: LocalizedStringResource {
         switch self {
@@ -15,6 +15,7 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .lyrics: "歌词"
         case .recommend: "推荐与情绪"
         case .prepare: "预处理"
+        case .spatial: "空间音频"
         case .together: "一起听"
         case .reporting: "听歌记录传给平台"
         case .storage: "下载与缓存"
@@ -38,6 +39,7 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .lyrics: "quote.bubble"
         case .recommend: "waveform.path.ecg"
         case .prepare: "clock.badge.checkmark"
+        case .spatial: "headphones"
         case .together: "person.2"
         case .reporting: "clock.arrow.circlepath"
         case .storage: "arrow.down.circle"
@@ -65,6 +67,7 @@ struct SettingsPageView: View {
         case .lyrics: LyricSettingsPage()
         case .recommend: RecommendPage()
         case .prepare: PreparePage()
+        case .spatial: SpatialPage()
         case .together: TogetherSettingsPage(opensPanel: true)
         case .reporting: ReportingPage()
         case .storage: StorageSettingsPage()
@@ -115,7 +118,7 @@ struct SettingEntry: Identifiable {
         .init("均衡器", .sound), .init("耳机校正", .sound), .init("音量平衡", .sound),
         .init("歌词翻译", .lyrics), .init("歌词大小", .lyrics), .init("歌名位置显示歌词", .lyrics), .init("锁屏和灵动岛歌词", .lyrics), .init("看歌词时屏幕常亮", .lyrics), .init("歌词来源", .lyrics), .init("自动对齐逐字歌词", .lyrics), .init("始终校准逐字歌词", .lyrics), .init("默认提前显示", .lyrics),
         .init("情绪优先用本机分析", .recommend), .init("不喜欢名单", .dislikes, in: SettingsPage.recommend.title),
-        .init("充电时自动预处理", .prepare), .init("空间音频（实验）", .prepare),
+        .init("充电时自动预处理", .prepare), .init("由应用渲染", .spatial), .init("摆位", .spatial), .init("按歌校准", .spatial),
         .init("允许听众操作", .together), .init("一起听服务器", .together), .init("朋友看到的名字", .together), .init("重置身份", .together), .init("同一个 Wi-Fi 一起听", .together), .init("微调这台设备的快慢", .together),
         .init("下载音质", .storage), .init("允许用移动网络下载", .storage), .init("同时下载几首", .storage), .init("自动下载喜欢的音乐", .storage), .init("文件名", .storage),
         .init("把歌名、歌词和封面写进文件", .storage), .init("缓存上限", .storage), .init("清除缓存", .storage),

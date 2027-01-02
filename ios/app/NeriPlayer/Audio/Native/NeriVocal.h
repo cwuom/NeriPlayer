@@ -26,16 +26,6 @@ void neri_vocal_codec_analyze(NeriVocalCodec *codec, const float *stereo, int va
 /// 网络的输出 [特征数][384] 变回人声。必须紧跟在对应的 analyze 之后调用
 void neri_vocal_codec_synthesize(NeriVocalCodec *codec, const uint16_t *masks, float *stereo);
 
-typedef struct NeriVoiceCodec NeriVoiceCodec;
-
-/// 找人声用的小网络的前后处理，只认 44100。进出都是半精度的频谱，[4][2048][256]，依次是左右的实部、左右的虚部
-NeriVoiceCodec *_Nullable neri_voice_codec_create(void);
-void neri_voice_codec_destroy(NeriVoiceCodec *codec);
-int neri_voice_codec_window(const NeriVoiceCodec *codec);
-void neri_voice_codec_analyze(NeriVoiceCodec *codec, const float *stereo, uint16_t *spectrum);
-/// 必须紧跟在对应的 analyze 之后调用
-void neri_voice_codec_synthesize(NeriVoiceCodec *codec, const uint16_t *voice, float *stereo);
-
 /// 整数倍降采样，前后没有延迟。source 从目标第一帧之前 neri_vocal_reach(ratio) 帧开始，末尾也多给这么多
 void neri_vocal_decimate(int ratio, const float *source, float *target, int frames);
 int neri_vocal_reach(int ratio);

@@ -40,6 +40,20 @@ class PrepareQueueTest {
     }
 
     @Test
+    fun `the next few songs can be looked at`() {
+        val queue = queue().apply { add(tasks(1, 2, 3, 4, 5)) }
+        fun upcoming() = queue.progress.value.upcoming.map { it.id }
+
+        assertEquals("nothing runs yet", listOf(1L, 2L, 3L), upcoming())
+        queue.next()
+        assertEquals(listOf(2L, 3L, 4L), upcoming())
+        queue.pass(1, PrepareOutcome.READY)
+        assertEquals(listOf(3L, 4L, 5L), upcoming())
+        queue.clear()
+        assertEquals(emptyList<Long>(), upcoming())
+    }
+
+    @Test
     fun `a new process carries on with the first song that is not done`() {
         queue().apply {
             add(tasks(1, 2, 3, 4))

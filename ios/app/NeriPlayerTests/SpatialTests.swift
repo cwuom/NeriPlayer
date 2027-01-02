@@ -5,13 +5,13 @@ import Testing
 
 /// 立体声铺到四周放：摆法怎么算、怎么放、和音效一起开着时对不对
 struct SpatialTests {
-    private nonisolated static let rate = 44_100, seconds = 8, frames = rate * seconds
+    nonisolated static let rate = 44_100, seconds = 8, frames = rate * seconds
     private static let block = 1_024
     /// 铺开以后整体低 2 dB，给耳机渲染留余地
     private static let headroom: Float = 0.794
 
     /// 人声在正中，一把吉他偏左，镲片两边相反
-    private nonisolated static func vocal(_ frame: Int) -> Float {
+    nonisolated static func vocal(_ frame: Int) -> Float {
         let time = Double(frame) / Double(rate), isSinging = time.truncatingRemainder(dividingBy: 2) < 1.4
         let phase = 2 * .pi * 220 * time + 1.5 * sin(2 * .pi * 5 * time)
         return isSinging ? Float(0.16 * sin(phase) + 0.1 * sin(2 * phase) + 0.07 * sin(5 * phase)) : 0
@@ -25,45 +25,53 @@ struct SpatialTests {
         return Float(guitar + cymbal + kick)
     }
 
-    private nonisolated static func mix(_ frame: Int, _ channel: Int) -> Float { vocal(frame) + music(frame, channel) }
+    nonisolated static func mix(_ frame: Int, _ channel: Int) -> Float { vocal(frame) + music(frame, channel) }
 
-    private static let map = map(frames: frames)
+    static let map = map(frames: frames)
+    /// 核心仓库里的那份，和发布页上的一样。测试不联网
+    nonisolated static let network = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../np-submodule/NeriPlayer-Core/spatial/assets/spatial/shares.bin").standardizedFileURL
 
-    private static func map(frames: Int) -> Data {
-        let core = neri_spatial_analysis_create(Double(rate))!
+    static func map(frames: Int, of mix: (Int, Int) -> Float = mix) -> Data {
+        let network = try! Data(contentsOf: network)
+        let core = network.withUnsafeBytes { neri_spatial_analysis_create(Double(rate), $0.bindMemory(to: UInt8.self).baseAddress!, Int32($0.count), 2) }!
         defer { neri_spatial_analysis_destroy(core) }
-        let song = (0..<frames).flatMap { [mix($0, 0), mix($0, 1)] }, vocals = (0..<frames).flatMap { [vocal($0), vocal($0)] }
-        neri_spatial_analysis_push(core, song, vocals, Int32(frames))
-        var keeps = false
-        let count = neri_spatial_analysis_finish(core, &keeps)
+        #expect(neri_spatial_analysis_push(core, (0..<frames).flatMap { [mix($0, 0), mix($0, 1)] }, Int32(frames)))
+        let count = neri_spatial_analysis_finish(core, { true })
         return Data(bytes: neri_spatial_analysis_data(core), count: Int(count))
     }
 
-    private func song(in folder: URL, isFlac: Bool = false) throws -> URL {
+    static func song(in folder: URL, isFlac: Bool = false, rate: Int = Self.rate, frames: Int = Self.frames) throws -> URL {
         let url = folder.appending(path: isFlac ? "song.flac" : "song.wav")
-        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Self.rate), channels: 2, interleaved: false))
-        let file = try AVAudioFile(forWriting: url, settings: isFlac ? [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2] : [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(rate), channels: 2, interleaved: false))
+        let file = try AVAudioFile(forWriting: url, settings: isFlac ? [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2] : [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true
         ])
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Self.frames)))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
         buffer.frameLength = buffer.frameCapacity
-        for channel in 0..<2 { for frame in 0..<Self.frames { buffer.floatChannelData![channel][frame] = Self.mix(frame, channel) } }
+        for channel in 0..<2 { for frame in 0..<frames { buffer.floatChannelData![channel][frame] = mix(frame, channel) } }
         try file.write(from: buffer)
         return url
     }
 
+    /// 一份摆法，放到一半才给也行
+    private nonisolated final class Held: Sendable {
+        let map: Mutex<Data?>
+        init(_ map: Data?) { self.map = .init(map) }
+    }
+
+    private func stage(_ file: URL, _ held: Held = Held(Self.map), _ taste: SpatialTaste = .init(), feed: VocalFeed) throws -> SpatialStage {
+        let knobs = SpatialKnobs()
+        knobs.set(taste)
+        return try #require(SpatialStage(source: .file(file), rate: Self.rate, seconds: Double(Self.seconds), feed: feed, knobs: knobs, placement: { held.map.withLock { $0 } }) { Issue.record("gave up") })
+    }
+
     /// 像播放时那样一块一块地放，返回两只耳朵听到的。`input` 是空的就放上面那首歌
-    private func play(_ values: SoundTarget.Values = .init(), spreads: Bool, isAllowed: Bool = true, turnsOffHalfway: Bool = false, from first: Int = 0, count: Int = frames, input: [[Float]]? = nil) throws -> [[Float]] {
+    private func play(_ values: SoundTarget.Values = .init(), spreads: Bool, isAllowed: Bool = true, turnsOffHalfway: Bool = false, map: Data? = Self.map, lateMap: Data? = nil, taste: SpatialTaste = .init(), from first: Int = 0, count: Int = frames, input: [[Float]]? = nil) throws -> [[Float]] {
         let scratch = Scratch(), target = SoundTarget(), feed = VocalFeed(target: VocalTarget())
         defer { withExtendedLifetime(scratch) {} }
         target.set(values)
         feed.watch()
-        var stage: SpatialStage?
-        if spreads {
-            let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
-            #expect(made != nil)
-            stage = made
-        }
+        let held = Held(map), stage = spreads ? try stage(try Self.song(in: scratch.folder), held, taste, feed: feed) : nil
         stage?.set(isAllowed: isAllowed)
         let processor = SoundProcessor(target: target, origin: .other, shiftsPitch: false)
         processor.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block, prior: .init())
@@ -71,10 +79,15 @@ struct SpatialTests {
         feed.pin(Int64(first * 1000 / Self.rate))
         stage?.wake()
         stage?.settle()
-        guard turnsOffHalfway else { return try roll(feed, processor, stage, from: first, count: count, input: input) }
-        let half = count / 2 / Self.block * Self.block
+        guard turnsOffHalfway || lateMap != nil else { return try roll(feed, processor, stage, from: first, count: count, input: input) }
+        // 摆法早一点给，已经备好的几秒放完以后还要看一会儿
+        let half = count / (lateMap == nil ? 2 : 8) / Self.block * Self.block
         let begin = try roll(feed, processor, stage, from: first, count: half + Self.block, input: input)
-        stage?.set(isAllowed: false)
+        if turnsOffHalfway { stage?.set(isAllowed: false) }
+        if let lateMap {
+            held.map.withLock { $0 = lateMap }
+            stage?.place()
+        }
         let rest = try roll(feed, processor, stage, from: first + half, count: count - half, input: input)
         return zip(begin, rest).map { $0 + $1 }
     }
@@ -131,51 +144,11 @@ struct SpatialTests {
     @Test func spreadingChangesTheSpaceNotTheLoudness() throws {
         let ears = try play(spreads: true), plain = try play(spreads: false)
         #expect(difference(ears, plain) > -12)
-        for channel in 0..<2 {
-            let louder = level(ears[channel]) - level(plain[channel]) - 20 * log10(Double(Self.headroom))
-            #expect(abs(louder) < 2.5, "第 \(channel) 只耳朵响了 \(louder) dB")
-            #expect(ears[channel].allSatisfy { abs($0) < 1 })
-        }
-    }
-
-    /// 六个方向分别放同一段沙沙声
-    @Test func everyDirectionReachesTheEarsDifferently() throws {
-        let count = 16_384
-        var random = SystemRandomNumberGenerator()
-        let noise = (0..<count).map { _ in Float.random(in: -0.1...0.1, using: &random) }, silence = [Float](repeating: 0, count: count)
-        func ears(_ speaker: Int) throws -> [[Float]] {
-            let bed = (0..<Int(NeriSpatialChannels)).map { $0 == speaker ? noise : silence }
-            var out = [silence, silence]
-            let isMade = out.withUnsafeMutableBufferPointer { out in
-                out[0].withUnsafeMutableBufferPointer { left in
-                    out[1].withUnsafeMutableBufferPointer { right in
-                        withPointers(bed) { neri_spatial_listen(Double(Self.rate), $0, [left.baseAddress!, right.baseAddress!], Int32(count)) }
-                    }
-                }
-            }
-            try #require(isMade)
-            return out
-        }
-        let heard = try [0, 1, 2, 4, 5].reduce(into: [Int: [[Float]]]()) { $0[$1] = try ears($1) }
-        // 左前、左后在左耳更响，右边反过来，中间两边一样
-        for (speaker, side) in [(0, 1.0), (4, 1), (1, -1), (5, -1)] { #expect(side * (level(heard[speaker]![0]) - level(heard[speaker]![1])) > 3) }
-        #expect(abs(level(heard[2]![0]) - level(heard[2]![1])) < 1)
-        #expect(abs(level(heard[2]![0]) - level(noise)) < 3)
-        // 前面和后面不是只有响度不一样
-        for (front, back) in [(0, 4), (1, 5)] {
-            let ratio = Float(pow(10, (level(heard[front]!.joined()) - level(heard[back]!.joined())) / 20))
-            #expect(difference(heard[back]!.map { $0.map { $0 * ratio } }, heard[front]!, skipping: 2_048) > -10)
-        }
-    }
-
-    private func withPointers<Result>(_ arrays: [[Float]], _ body: (UnsafePointer<UnsafePointer<Float>>) -> Result) -> Result {
-        let copies = arrays.map { array in
-            let copy = UnsafeMutablePointer<Float>.allocate(capacity: array.count)
-            copy.initialize(from: array, count: array.count)
-            return copy
-        }
-        defer { copies.forEach { $0.deallocate() } }
-        return body(copies.map { UnsafePointer($0) })
+        // 吉他偏左，放到左前方以后右耳也会多听到一点，所以看两只耳朵加起来
+        func louder(_ ears: [[Float]]) -> Double { level(ears.joined().map(\.self)) - level(plain.joined().map(\.self)) - 20 * log10(Double(Self.headroom)) }
+        let balanced = louder(ears), raw = louder(try play(spreads: true, taste: SpatialTaste(calibrates: false)))
+        #expect(abs(raw) < 2 && abs(balanced) < 2, "响了 \(balanced) dB，不校准时 \(raw) dB")
+        #expect(ears.joined().allSatisfy { abs($0) < 1 })
     }
 
     /// 应用里的音效开着时，铺开的声音也要是同样的音效
@@ -225,8 +198,7 @@ struct SpatialTests {
     @Test func jumpingBackPreparesThatPlaceAgain() throws {
         let scratch = Scratch(), feed = VocalFeed(target: VocalTarget())
         defer { withExtendedLifetime(scratch) {} }
-        let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
-        let stage = try #require(made)
+        let stage = try stage(try Self.song(in: scratch.folder), feed: feed)
         feed.watch()
         feed.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block)
         for second in 0...5 {
@@ -244,8 +216,7 @@ struct SpatialTests {
     @Test func aJumpPlaysTheOriginalUntilThePositionIsChecked() throws {
         let scratch = Scratch(), feed = VocalFeed(target: VocalTarget())
         defer { withExtendedLifetime(scratch) {} }
-        let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder, isFlac: true)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
-        let stage = try #require(made), processor = SoundProcessor(target: SoundTarget(), origin: .other, shiftsPitch: false)
+        let stage = try stage(try Self.song(in: scratch.folder, isFlac: true), feed: feed), processor = SoundProcessor(target: SoundTarget(), origin: .other, shiftsPitch: false)
         processor.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block, prior: .init())
         feed.watch()
         feed.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block)
@@ -273,8 +244,7 @@ struct SpatialTests {
     @Test func aShiftFoundAfterTheEndIsPrepared() throws {
         let scratch = Scratch(), feed = VocalFeed(target: VocalTarget()), shift = 1_500, first = 6 * Self.rate
         defer { withExtendedLifetime(scratch) {} }
-        let made = SpatialStage(map: Self.map, source: .file(try song(in: scratch.folder)), rate: Self.rate, seconds: Double(Self.seconds), feed: feed) { Issue.record("gave up") }
-        let stage = try #require(made)
+        let stage = try stage(try Self.song(in: scratch.folder), feed: feed)
         feed.watch()
         feed.prepare(sampleRate: Double(Self.rate), maxFrames: Self.block)
         feed.pin(6_000)
@@ -296,63 +266,214 @@ struct SpatialTests {
         #expect((end..<end + 2_048).contains(stage.endForTesting), "\(stage.endForTesting)")
     }
 
-    @Test func aMapOfAnotherSongIsRefused() throws {
-        let feed = VocalFeed(target: VocalTarget()), source = SongSource.file(URL(filePath: "/nowhere.wav"))
-        #expect(SpatialStage(map: Self.map, source: source, rate: Self.rate, seconds: 60, feed: feed, onUnfit: {}) == nil)
-        #expect(SpatialStage(map: Self.map.prefix(40), source: source, rate: Self.rate, seconds: 8, feed: feed, onUnfit: {}) == nil)
-        #expect(SpatialStage(map: Self.map, source: source, rate: 192_000, seconds: 8, feed: feed, onUnfit: {}) == nil)
+    @Test func aMapOfAnotherSongIsRefused() {
+        #expect(SpatialFacts.usable(Self.map, for: 8.5) == Self.map && SpatialFacts.usable(Self.map, for: 60) == nil)
+        #expect(SpatialFacts.usable(Self.map.prefix(40), for: 8) == nil && SpatialFacts.usable(Data(), for: 8) == nil && SpatialFacts.usable(nil, for: 8) == nil)
+        let source = SongSource.file(URL(filePath: "/nowhere.wav"))
+        #expect(SpatialStage(source: source, rate: 192_000, seconds: 8, feed: VocalFeed(target: VocalTarget()), knobs: SpatialKnobs(), placement: { nil }, onUnfit: {}) == nil)
     }
 
-    /// 坏了的要删掉，不然这首歌再也不会重新算；只是和这一份对不上的留着
-    @MainActor @Test func onlyADamagedMapIsThrownAway() async throws {
+    /// 左右正好相反的歌已经宽到头了，再拆只会变糟。自动时原样铺开
+    @Test func aWideSongIsPlain() throws {
+        let facts = try #require(SpatialFacts(Self.map)), wide = try #require(SpatialFacts(Self.map(frames: Self.frames / 2) { Self.music($0, 0) * ($1 == 0 ? 1 : -1) }))
+        #expect(!facts.isPlain && abs(facts.seconds - Double(Self.seconds)) < 0.1)
+        #expect(wide.isPlain && abs(wide.seconds - Double(Self.seconds) / 2) < 0.1)
+    }
+
+    /// 应用自己渲染时才有房间感，能关掉，也能加重
+    @Test func theRoomCanBeTurnedDown() throws {
+        let usual = try play(spreads: true), dry = try play(spreads: true, taste: SpatialTaste(room: 0)), wet = try play(spreads: true, taste: SpatialTaste(room: 2))
+        #expect((-40 ..< -5).contains(difference(dry, usual)) && (-40 ..< -5).contains(difference(wet, usual)))
+    }
+
+    /// 放到一半才算好的：已经备好的照放，然后半秒里换过去，和从头就有的一样。中间不断，也不跳
+    @Test func aMapThatComesLateIsBlendedIn() throws {
+        let placed = try play(spreads: true), plain = try play(spreads: true, map: nil), late = try play(spreads: true, map: nil, lateMap: Self.map)
+        func apart(_ other: [[Float]], _ range: Range<Double>) -> Float {
+            let range = Int(range.lowerBound * Double(Self.rate))..<Int(range.upperBound * Double(Self.rate))
+            return (0..<2).flatMap { ear in range.map { abs(late[ear][$0] - other[ear][$0]) } }.max()!
+        }
+        #expect(apart(plain, 0..<1) == 0)
+        #expect(apart(placed, 5..<7.5) < 0.01 && apart(plain, 5..<7.5) > 0.02)
+        func jump(_ sound: [[Float]]) -> Float { (0..<2).flatMap { ear in (Self.rate..<5 * Self.rate).map { abs(sound[ear][$0] - sound[ear][$0 - 1]) } }.max()! }
+        #expect(jump(late) <= 1.05 * max(jump(plain), jump(placed)))
+    }
+
+    @MainActor private func engine(in scratch: Scratch, _ store: SpatialStore, _ renderer: SpatialRenderer = .app) -> QueueEngine {
+        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20), placements: store)
+        engine.setMutedForTesting()
+        engine.apply(renderer: renderer)
+        return engine
+    }
+
+    private static func track(_ token: Int64, _ file: URL, recording: String? = "song") -> EngineTrack {
+        EngineTrack(token: token, songKey: recording ?? "song", recording: recording, location: .file(file))
+    }
+
+    /// 坏了的、和这一份对不上的都原样铺开，没有预处理过的也一样
+    @MainActor @Test func aSongWithoutAUsableMapIsSpreadAsItIs() async throws {
         let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
         defer { withExtendedLifetime(scratch) {} }
-        try store.write("damaged", .map(Self.map.prefix(40)))
-        try store.write("other", .map(Self.map(frames: Self.frames / 2)))
-        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20)), file = try song(in: scratch.folder)
-        engine.setMutedForTesting()
-        engine.apply(placements: store)
-        for (token, name) in ["damaged", "other"].enumerated() {
-            engine.load(EngineTrack(token: Int64(token + 1), songKey: name, recording: name, location: .file(file)), startMs: 0, autoplay: true)
-            try await wait("放起来") { engine.positionMs > 500 }
-            #expect(engine.stageForTesting == nil)
+        try store.write("damaged", Self.map.prefix(40))
+        try store.write("other", Self.map(frames: Self.frames / 2))
+        let engine = engine(in: scratch, store), file = try Self.song(in: scratch.folder)
+        for (token, name) in ["damaged", "other", "new", nil].enumerated() {
+            engine.load(Self.track(Int64(token + 1), file, recording: name), startMs: 0, autoplay: true)
+            try await wait("放起来") { engine.positionMs > 500 && engine.stageForTesting != nil }
+            #expect(engine.stageForTesting?.hasMapForTesting == false)
         }
-        #expect(!store.contains("damaged") && store.contains("other"))
+        // 坏了的要删掉，不然这首歌再也不会重新算；只是对不上的留着
+        #expect(await SpatialMaker.facts("damaged", in: store) == nil && !store.contains("damaged"))
+        #expect(await SpatialMaker.facts("other", in: store)?.fits(Double(Self.seconds)) == false && store.contains("other"))
+    }
+
+    /// 采样率太高、应用铺不开的放原来的声音，也不算正在铺开，不然会白白替它算。下一首还是要算
+    @MainActor @Test func aSongThatCannotBeSpreadDoesNotCount() async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps")), engine = engine(in: scratch, store)
+        defer { withExtendedLifetime(scratch) {} }
+        var changes = 0
+        engine.onSpreadingChanged = { changes += 1 }
+        #expect(engine.isSpreading)
+        let wide = try Self.song(in: scratch.folder, rate: 192_000), file = scratch.folder.appending(path: "next.wav")
+        try FileManager.default.copyItem(at: wide, to: scratch.folder.appending(path: "wide.wav"))
+        try FileManager.default.moveItem(at: try Self.song(in: scratch.folder, rate: Self.rate), to: file)
+        engine.load(Self.track(1, scratch.folder.appending(path: "wide.wav")), startMs: 0, autoplay: true)
+        engine.enqueueNext(Self.track(2, file))
+        try await wait("铺不开") { !engine.isSpreading }
+        #expect(engine.spreadsNext && engine.stageForTesting == nil && changes == 1)
     }
 
     /// 真的用系统播放器放，全程静音：接上处理环节，换地方以后重新备好，关掉开关再拆下来
     @MainActor @Test func theSystemPlayerSpreadsTheSong() async throws {
         let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
         defer { withExtendedLifetime(scratch) {} }
-        try store.write("song", .map(Self.map))
-        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20))
-        engine.setMutedForTesting()
-        engine.apply(placements: store)
-        engine.load(EngineTrack(token: 1, songKey: "song", recording: "song", location: .file(try song(in: scratch.folder))), startMs: 0, autoplay: true)
+        try store.write("song", Self.map)
+        let engine = engine(in: scratch, store)
+        engine.load(Self.track(1, try Self.song(in: scratch.folder)), startMs: 0, autoplay: true)
         try await wait("接上空间音频") { engine.stageForTesting != nil }
         try await wait("放起来") { engine.positionMs > 900 }
         let stage = try #require(engine.stageForTesting)
-        #expect(stage.settle() > 0.8)
+        #expect(stage.hasMapForTesting && stage.settle() > 0.8)
         engine.seek(5_000)
         try await wait("跳过去") { engine.positionMs > 5_300 }
         #expect(stage.settle() > 0.8)
-        engine.apply(placements: nil)
+        engine.apply(renderer: .none)
         try await wait("拆下来") { engine.stageForTesting == nil }
         try await wait("接着放") { engine.positionMs > 6_300 }
+    }
+
+    /// 放到一半才算好的，接着就用上
+    @MainActor @Test(arguments: [SpatialRenderer.app, .system]) func aMapMadeDuringTheSongIsUsedAtOnce(_ renderer: SpatialRenderer) async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        let engine = engine(in: scratch, store, renderer)
+        engine.load(Self.track(1, try Self.song(in: scratch.folder)), startMs: 0, autoplay: true)
+        try await wait("放起来") { engine.positionMs > 500 && (engine.stageForTesting ?? engine.bedForTesting as AnyObject?) != nil }
+        let stage = engine.stageForTesting, bed = engine.bedForTesting
+        try store.write("song", Self.map)
+        engine.placed("song")
+        #expect((stage?.hasMapForTesting ?? bed?.hasMapForTesting) == true)
+        try await wait("接着放") { engine.positionMs > 2_000 }
+        #expect(stage === engine.stageForTesting && bed === engine.bedForTesting && (bed != nil) == (renderer == .system), "还是原来那一份，没有重新接")
+    }
+
+    /// 交给系统时从头就是六声道，应用渲染时不许系统再来一遍，都不用时照系统自己的
+    @MainActor @Test func onlyOneSideSpreadsTheSong() async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        try store.write("song", Self.map)
+        let engine = engine(in: scratch, store, .none), file = try Self.song(in: scratch.folder)
+        engine.load(Self.track(1, file), startMs: 0, autoplay: true)
+        try await wait("放起来") { engine.positionMs > 300 }
+        let usual = try #require(engine.spatializationForTesting)
+        #expect(!usual.contains(.monoAndStereo) && engine.bedForTesting == nil && engine.stageForTesting == nil)
+        engine.apply(renderer: .system)
+        #expect(engine.bedForTesting != nil && engine.spatializationForTesting == .multichannel)
+        // 从刚才的地方接着放
+        try await wait("接着放") { engine.positionMs > 900 }
+        #expect(engine.positionMs < 4_000)
+        engine.load(Self.track(2, file), startMs: 0, autoplay: true)
+        #expect(engine.bedForTesting != nil && engine.spatializationForTesting == .multichannel, "换了一首也一样")
+        engine.apply(renderer: .app)
+        #expect(engine.bedForTesting == nil)
+        try await wait("改由应用渲染") { engine.stageForTesting != nil && engine.spatializationForTesting == [] }
+        engine.apply(renderer: .none)
+        try await wait("拆下来") { engine.stageForTesting == nil && engine.spatializationForTesting == usual }
+    }
+
+    /// 六声道的一样能暂停、跳转、接下一首，显示的是歌本来的格式
+    @MainActor @Test func aSixChannelSongPlaysLikeAnyOther() async throws {
+        final class Listener: QueueEngineDelegate {
+            var details: [AudioDetails] = [], advanced: [Int64] = [], failures: [String] = [], durations: Set<Int64> = []
+            func engine(_ engine: QueueEngine, token: Int64, playing: Bool, buffering: Bool) {}
+            func engine(_ engine: QueueEngine, token: Int64, position: Int64, duration: Int64) { durations.insert(duration) }
+            func engine(_ engine: QueueEngine, didEnd token: Int64) {}
+            func engine(_ engine: QueueEngine, didAdvanceTo token: Int64) { advanced.append(token) }
+            func engine(_ engine: QueueEngine, didFail token: Int64, message: String, isNetwork: Bool) { failures.append(message) }
+            func engine(_ engine: QueueEngine, token: Int64, didRead details: AudioDetails) { self.details.append(details) }
+        }
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps")), listener = Listener()
+        defer { withExtendedLifetime(scratch) {} }
+        try store.write("song", Self.map)
+        let engine = engine(in: scratch, store, .system), file = try Self.song(in: scratch.folder, isFlac: true)
+        engine.delegate = listener
+        engine.load(Self.track(1, file), startMs: 2_000, autoplay: true)
+        try await wait("从断点放起来") { engine.positionMs > 2_500 }
+        #expect(listener.details.first?.codec == "FLAC" && listener.details.first?.channels == 2)
+        #expect(listener.durations.contains { abs($0 - Int64(Self.seconds * 1000)) < 50 })
+        engine.pause()
+        let paused = engine.positionMs
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(abs(engine.positionMs - paused) < 300)
+        engine.play()
+        engine.enqueueNext(Self.track(2, file))
+        engine.seek(Int64(Self.seconds * 1000) - 700)
+        try await wait("接上下一首") { listener.advanced == [2] && engine.positionMs > 400 && engine.positionMs < 4_000 }
+        #expect(engine.bedForTesting != nil && listener.failures.isEmpty)
+    }
+
+    /// 变调、卡拉 OK 这些开着时换回普通的，关掉再换回来，都从正在放的地方接着
+    @MainActor @Test func aSixChannelSongStepsAsideForOtherEffects() async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        let engine = engine(in: scratch, store, .system), file = try Self.song(in: scratch.folder)
+        engine.load(Self.track(1, file), startMs: 0, autoplay: true)
+        engine.enqueueNext(Self.track(2, file))
+        try await wait("放起来") { engine.positionMs > 600 }
+        var mono = SoundShape()
+        mono.mono = true
+        engine.apply(try SoundTests.values(mono))
+        #expect(engine.bedForTesting == nil && engine.spatializationForTesting == .monoStereoAndMultichannel)
+        try await wait("接着放") { engine.positionMs > 900 }
+        engine.apply(try SoundTests.values(SoundShape()))
+        #expect(engine.bedForTesting != nil)
+        try await wait("又铺开") { engine.positionMs > 1_300 }
+        #expect(engine.positionMs < 5_000)
+    }
+
+    /// 打不开的文件退回普通的条目，由系统播放器自己说放不了
+    @MainActor @Test func aSongThatCannotBeUnpackedGoesBackToStereo() async throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        let file = scratch.folder.appending(path: "broken.mp3")
+        try Data((0..<4_096).map { UInt8(truncatingIfNeeded: $0 &* 7) }).write(to: file)
+        let engine = engine(in: scratch, store, .system)
+        engine.load(Self.track(1, file), startMs: 0, autoplay: true)
+        #expect(engine.bedForTesting != nil)
+        try await wait("退回普通的") { engine.bedForTesting == nil }
     }
 
     /// 正在接的时候关掉：接上一个用不了的，这首歌会一直低 2 dB
     @MainActor @Test func turningItOffWhileItIsBeingAttachedLeavesTheSongAlone() async throws {
         let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
         defer { withExtendedLifetime(scratch) {} }
-        try store.write("song", .map(Self.map))
-        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20)), file = try song(in: scratch.folder)
-        engine.setMutedForTesting()
+        try store.write("song", Self.map)
+        let engine = engine(in: scratch, store), file = try Self.song(in: scratch.folder)
         for turn in 0..<12 {
-            engine.apply(placements: store)
-            engine.load(EngineTrack(token: Int64(turn + 1), songKey: "song", recording: "song", location: .file(file)), startMs: 0, autoplay: true)
+            engine.apply(renderer: .app)
+            engine.load(Self.track(Int64(turn + 1), file), startMs: 0, autoplay: true)
             try await Task.sleep(for: .milliseconds(turn * 8))
-            engine.apply(placements: nil)
+            engine.apply(renderer: .none)
             try await wait("放起来") { engine.positionMs > 300 }
             #expect(engine.stageForTesting == nil, "第 \(turn) 次")
         }
@@ -365,106 +486,37 @@ struct SpatialTests {
 
     // MARK: 算摆法
 
-    /// 假装分离：正中间那份就是人声
-    private nonisolated static func middle(_ window: Int, _ music: UnsafePointer<Float>, _ vocals: UnsafeMutablePointer<Float>) {
-        for frame in 0..<window { (vocals[2 * frame], vocals[2 * frame + 1]) = ((music[2 * frame] + music[2 * frame + 1]) / 2, (music[2 * frame] + music[2 * frame + 1]) / 2) }
+    @Test func aSongIsPlacedFromItsFile() async throws {
+        let scratch = Scratch(), source = SongSource.file(try Self.song(in: scratch.folder))
+        defer { withExtendedLifetime(scratch) {} }
+        #expect(try await SpatialAnalyst.analyze(source, seconds: Double(Self.seconds), network: Self.network) == Self.map)
+        // 文件比标的时长短，多半没下完；只差一点的是编码时补的
+        #expect(try await SpatialAnalyst.analyze(source, seconds: Double(Self.seconds) + 0.5, network: Self.network) == Self.map)
+        await #expect(throws: SpatialAnalyst.Trouble.incomplete) { try await SpatialAnalyst.analyze(source, seconds: Double(Self.seconds) * 1.2, network: Self.network) }
+        // 没有结果就要说没有，不能当成做好了
+        await #expect(throws: SpatialAnalyst.Trouble.tooLong) { try await SpatialAnalyst.analyze(source, seconds: 30 * 60, network: Self.network) }
     }
 
-    /// 几条线一起算，哪条快哪条慢都不能影响结果
-    @Test func severalLanesGiveTheSameResultAsOne() throws {
-        let scratch = Scratch(), window = 30_000, source = SongSource.file(try song(in: scratch.folder))
+    /// 用户点了暂停，或者系统不让在后台算了，要马上停，不能当成算好了
+    @Test func cancellingStopsTheAnalysis() async throws {
+        let scratch = Scratch(), source = SongSource.file(try Self.song(in: scratch.folder))
         defer { withExtendedLifetime(scratch) {} }
-        let one = try SpatialAnalyst(window: window, lanes: [{ Self.middle(window, $0, $1) }]).analyze(source, seconds: Double(Self.seconds)) {}
-        let lanes = [0.0, 0.004, 0.011].map { wait -> SpatialAnalyst.Separate in
-            {
-                Thread.sleep(forTimeInterval: wait)
-                Self.middle(window, $0, $1)
+        for delay in [0, 20, 60] {
+            let work = Task { try await SpatialAnalyst.analyze(source, seconds: Double(Self.seconds), network: Self.network) }
+            try await Task.sleep(for: .milliseconds(delay))
+            work.cancel()
+            switch await work.result {
+            case .success(let made): #expect(made == Self.map, "来不及停的，结果也要完整")
+            case .failure(let error): #expect(error is CancellationError)
             }
         }
-        #expect(try SpatialAnalyst(window: window, lanes: lanes).analyze(source, seconds: Double(Self.seconds)) {} == one)
-        if case .map = one {} else { Issue.record("没有算出摆法") }
     }
 
-    /// 一条线等芯片的时候，另一条要接着干
-    @Test func lanesWorkAtTheSameTime() throws {
-        let scratch = Scratch(), window = 60_000, source = SongSource.file(try song(in: scratch.folder)), busy = Mutex((now: 0, most: 0))
-        defer { withExtendedLifetime(scratch) {} }
-        let lane: SpatialAnalyst.Separate = {
-            busy.withLock { $0 = ($0.now + 1, max($0.most, $0.now + 1)) }
-            Thread.sleep(forTimeInterval: 0.02)
-            Self.middle(window, $0, $1)
-            busy.withLock { $0.now -= 1 }
-        }
-        _ = try SpatialAnalyst(window: window, lanes: [lane, lane]).analyze(source, seconds: Double(Self.seconds)) {}
-        #expect(busy.withLock { $0.most } == 2)
-    }
-
-    /// 任何一条线出错、或者条件变了，几条都要停下，不能互相等着不放
-    @Test(.timeLimit(.minutes(1))) func anErrorStopsEveryLane() throws {
-        struct Broken: Error {}
-        let scratch = Scratch(), window = 30_000, source = SongSource.file(try song(in: scratch.folder)), calls = Mutex(0)
-        defer { withExtendedLifetime(scratch) {} }
-        let good: SpatialAnalyst.Separate = { Self.middle(window, $0, $1) }
-        let bad: SpatialAnalyst.Separate = { _, _ in
-            Thread.sleep(forTimeInterval: 0.01)
-            throw Broken()
-        }
-        #expect(throws: Broken.self) { try SpatialAnalyst(window: window, lanes: [good, bad]).analyze(source, seconds: Double(Self.seconds)) {} }
-        #expect(throws: CancellationError.self) {
-            try SpatialAnalyst(window: window, lanes: [good, good]).analyze(source, seconds: Double(Self.seconds)) {
-                calls.withLock { $0 += 1 }
-                if calls.withLock({ $0 }) > 3 { throw CancellationError() }
-            }
-        }
-        #expect(calls.withLock { $0 } < 8)
-        // 文件比标的时长短很多，多半没下完
-        #expect(throws: SpatialAnalyst.Trouble.self) { try SpatialAnalyst(window: window, lanes: [good]).analyze(source, seconds: 20) {} }
-    }
-
-    /// 频谱原样放回去就是原来的声音，说明前后处理没有接错
-    @Test func theVoiceCodecGivesTheSongBack() throws {
-        let codec = try #require(neri_voice_codec_create())
-        defer { neri_voice_codec_destroy(codec) }
-        let window = Int(neri_voice_codec_window(codec)), song = (0..<window).flatMap { [Self.mix($0, 0), Self.mix($0, 1)] }
-        #expect(window == 255 * 1_024)
-        var spectrum = [UInt16](repeating: 0, count: 4 * 2_048 * 256), back = [Float](repeating: 0, count: song.count)
-        neri_voice_codec_analyze(codec, song, &spectrum)
-        neri_voice_codec_synthesize(codec, spectrum, &back)
-        let gap = (8_192..<song.count - 8_192).map { abs(back[$0] - song[$0]) }.max() ?? 1
-        #expect(gap < 2e-3, "差 \(gap)")
-    }
-
-    @Test func theRecipeOfTheVoiceNetworkIsComplete() throws {
-        let recipe = try PropertyListDecoder().decode(ModelRecipe.self, from: ModelRecipe.data("VoiceNetwork", in: .main))
-        #expect(recipe.sources.map(\.name) == ["nvs-m-v1.pte"] && recipe.sources[0].size == 26_636_672)
-    }
-
-    @Test func aModelNoChipRunsIsRemovedButNotItsDownload() throws {
-        let scratch = Scratch(), files = FileManager.default
-        defer { withExtendedLifetime(scratch) {} }
-        let built = scratch.folder.appending(path: "network.mlmodelc", directoryHint: .isDirectory)
-        try files.createDirectory(at: built, withIntermediateDirectories: true)
-        for (name, text) in [("network.mlmodelc/coremldata.bin", "model"), ("weights.pte", "download"), ("model.json", "older note")] {
-            try Data(text.utf8).write(to: scratch.folder.appending(path: name))
-        }
-        #expect(throws: CocoaError.self) { try VoicePackage.fastest(built) { _ in throw CocoaError(.featureUnsupported) } }
-        #expect(try files.contentsOfDirectory(atPath: scratch.folder.path).sorted() == ["model.json", "weights.pte"])
-        #expect(try String(contentsOf: scratch.folder.appending(path: "weights.pte"), encoding: .utf8) == "download")
-    }
-
-    @Test func theModelStaysWhenOneChipRunsIt() throws {
-        let scratch = Scratch(), files = FileManager.default
-        defer { withExtendedLifetime(scratch) {} }
-        let built = scratch.folder.appending(path: "network.mlmodelc", directoryHint: .isDirectory)
-        try files.createDirectory(at: built, withIntermediateDirectories: true)
-        let onlyGraphics = try VoicePackage.fastest(built) { chip in
-            guard chip == .graphics else { throw CocoaError(.featureUnsupported) }
-            return 0.3
-        }
-        #expect(onlyGraphics.chip == .graphics && onlyGraphics.cost == 0.3)
-        #expect(try VoicePackage.fastest(built) { $0 == .neural ? 0.5 : 0.2 }.chip == .graphics, "慢的时候挑快的那种")
-        #expect(try VoicePackage.fastest(built) { $0 == .neural ? 0.05 : 0.01 }.chip == .neural, "够快就用最省电的")
-        #expect(files.fileExists(atPath: built.path))
+    /// 坏了一点也不能用，不然摆得乱七八糟也看不出来
+    @Test func aDamagedNetworkIsRefused() throws {
+        var network = try Data(contentsOf: Self.network)
+        network[network.count / 2] ^= 1
+        #expect(network.withUnsafeBytes { neri_spatial_analysis_create(Double(Self.rate), $0.bindMemory(to: UInt8.self).baseAddress!, Int32($0.count), 2) } == nil)
     }
 
     // MARK: 接的是不是耳机
@@ -494,19 +546,31 @@ struct SpatialTests {
         defer { withExtendedLifetime(scratch) {} }
         let store = SpatialStore(folder: scratch.folder.appending(path: "maps"), limit: 1_000)
         #expect(store.read("a") == nil && !store.contains("a") && store.hasRoom)
-        try store.write("a", .map(Data(count: 400)))
-        try store.write("b", .keepsOriginal)
-        #expect(store.read("a") == .map(Data(count: 400)) && store.read("b") == .keepsOriginal && store.contains("b"))
-        try store.write("c", .map(Data(count: 550)))
+        try store.write("a", Data(count: 400))
+        try store.write("b", Data(count: 8))
+        #expect(store.read("a") == Data(count: 400) && store.read("b") == Data(count: 8) && store.contains("b"))
+        try store.write("c", Data(count: 550))
         #expect(!store.hasRoom)
         // a 刚听过，最久没用的是 c
         for (name, age) in [("a", 10.0), ("b", 30), ("c", 20)] {
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: store.file(name).path)
         }
-        try store.write("d", .map(Data(count: 200)))
+        try store.write("d", Data(count: 200))
         #expect(store.contains("a") && store.contains("d") && !store.contains("c"))
         store.forget("a")
         #expect(store.read("a") == nil)
+    }
+
+    /// 写到一半断掉会剩下空文件，这时要重新算，不能当成“放原曲”
+    @Test func anEmptyPlacementIsMadeAgain() throws {
+        let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
+        defer { withExtendedLifetime(scratch) {} }
+        let map = Data(count: 400)
+        try store.write("a", map)
+        try Data().write(to: store.file("a"))
+        #expect(store.read("a") == nil && !store.contains("a") && store.name("a") == nil)
+        try store.write("a", map)
+        #expect(store.read("a") == map)
     }
 
     /// 算法改了以后，以前存的不再使用，也不再占地方；同一版的重启以后还在
@@ -514,35 +578,39 @@ struct SpatialTests {
         let scratch = Scratch(), folder = scratch.folder.appending(path: "maps")
         defer { withExtendedLifetime(scratch) {} }
         let old = SpatialStore(folder: folder, revision: 1)
-        try old.write("a", .map(Data(count: 400)))
-        try old.write("b", .keepsOriginal)
+        try old.write("a", Data(count: 400))
+        try old.write("b", Data(count: 8))
+        // 最早的版本没有把版本号写进文件名
+        let first = folder.appending(path: "0123.map")
+        try Data(count: 9).write(to: first)
         old.dropOutdated()
+        #expect(!FileManager.default.fileExists(atPath: first.path))
         #expect(old.contains("a") && old.contains("b"))
 
         let store = SpatialStore(folder: folder, revision: 2)
         #expect(store.read("a") == nil, "没清以前也不能用")
         store.dropOutdated()
         #expect(store.usedBytes == 0 && !old.contains("a") && !old.contains("b"))
-        try store.write("a", .map(Data(count: 7)))
+        try store.write("a", Data(count: 7))
         store.dropOutdated()
-        #expect(store.read("a") == .map(Data(count: 7)))
+        #expect(store.read("a") == Data(count: 7))
 
         let fresh = SpatialStore(folder: scratch.folder.appending(path: "new"), revision: 2)
         fresh.dropOutdated()
-        try fresh.write("a", .keepsOriginal)
+        try fresh.write("a", Data(count: 8))
         fresh.dropOutdated()
         #expect(fresh.contains("a"), "新装的应用第一次存的也要留住")
     }
 
-    /// 铺开时不再叠加宽度、环绕和混响，均衡器照旧；不铺开的歌照用户调的来
+    /// 铺开时不再叠加宽度、环绕、混响和低音，高音照旧；不铺开的歌照用户调的来
     @Test func widthAndReverbStepBackWhileTheSongIsSpread() throws {
         var shape = SoundShape()
-        (shape.stereoWidth, shape.surround, shape.reverb) = (1.8, 0.8, 0.5)
+        (shape.stereoWidth, shape.surround, shape.reverb, shape.bassDb) = (1.8, 0.8, 0.5, 9)
         let plain = try play(spreads: true), paused = try play(SoundTests.values(shape), spreads: true)
         #expect(difference(paused, plain) < -60)
         #expect(difference(try play(SoundTests.values(shape), spreads: false), try play(spreads: false)) > -20)
 
-        shape.bassDb = 9
+        shape.trebleDb = 9
         #expect(difference(try play(SoundTests.values(shape), spreads: true), plain) > -20)
     }
 
@@ -559,11 +627,9 @@ struct SpatialTests {
     @MainActor @Test func monoSwappedAndKaraokeSoundIsNotSpread() async throws {
         let scratch = Scratch(), store = SpatialStore(folder: scratch.folder.appending(path: "maps"))
         defer { withExtendedLifetime(scratch) {} }
-        try store.write("song", .map(Self.map))
-        let engine = QueueEngine(cache: StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20))
-        engine.setMutedForTesting()
-        engine.apply(placements: store)
-        engine.load(EngineTrack(token: 1, songKey: "song", recording: "song", location: .file(try song(in: scratch.folder))), startMs: 0, autoplay: true)
+        try store.write("song", Self.map)
+        let engine = engine(in: scratch, store)
+        engine.load(Self.track(1, try Self.song(in: scratch.folder)), startMs: 0, autoplay: true)
         try await wait("接上空间音频") { engine.stageForTesting != nil }
         var mono = SoundShape()
         mono.mono = true

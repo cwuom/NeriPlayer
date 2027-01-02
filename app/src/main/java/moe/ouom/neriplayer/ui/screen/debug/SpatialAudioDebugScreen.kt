@@ -138,7 +138,6 @@ private val SpatialSongState.label: Int
     get() = when (this) {
         SpatialSongState.NO_SONG -> AppR.string.debug_spatial_song_none
         SpatialSongState.NOT_PREPARED -> AppR.string.debug_spatial_song_unprepared
-        SpatialSongState.KEEPS_ORIGINAL -> AppR.string.debug_spatial_song_original
         SpatialSongState.PLACED -> AppR.string.debug_spatial_song_placed
     }
 
@@ -205,8 +204,7 @@ private fun SpatialSpeed.describe(): String {
     val name = when (step) {
         SpatialStep.DECODE -> stringResource(AppR.string.debug_spatial_step_decode)
         SpatialStep.FEATURES -> stringResource(AppR.string.debug_spatial_step_features)
-        SpatialStep.PROCESSOR -> stringResource(AppR.string.debug_spatial_step_processor, model, threads)
-        SpatialStep.ACCELERATOR -> stringResource(AppR.string.debug_spatial_step_accelerator, model)
+        SpatialStep.PLACEMENT -> stringResource(AppR.string.debug_spatial_step_placement, threads)
     }
     val taken = seconds?.takeIf { it > 0 } ?: return stringResource(AppR.string.debug_spatial_step_failed, name)
     return stringResource(AppR.string.debug_spatial_step_result, name, String.format(Locale.ROOT, "%.2f", taken), (songSeconds / taken).toInt())

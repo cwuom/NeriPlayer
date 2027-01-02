@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Ziehen ändert die Richtung, näher heißt lauter</string>
+    <string name="spatial_stage_voice">Gesang</string>
+    <string name="spatial_stage_others">Instrumente</string>
+    <string name="spatial_stage_left">Links</string>
+    <string name="spatial_stage_right">Rechts</string>
+    <string name="spatial_stage_front">vorn</string>
+    <string name="spatial_stage_sides">seitlich</string>
+    <string name="spatial_stage_behind">hinter dir</string>
+    <string name="spatial_kept_for">Nur für %1$s</string>
+    <string name="spatial_centre_desc">Weniger bleibt näher an der Aufnahme</string>
+    <string name="spatial_behind_desc">Mehr rückt die Instrumente weiter hinter dich</string>
+    <string name="spatial_drums_behind_desc">Rückt das Schlagzeug von vorn nach hinten</string>
+    <string name="spatial_open_desc">Zieht auseinander, was sich in der Mitte drängt</string>
+    <string name="spatial_voice_backing_desc">Rechts mehr Gesang, links mehr Begleitung</string>
+    <string name="spatial_drums_desc">Lautstärke von Trommeln und Becken</string>
+    <string name="spatial_bass_desc">Lautstärke der Basslinie</string>
+    <string name="spatial_others_desc">Lautstärke von Gitarre, Klavier, Streichern und Übrigem</string>
+    <string name="spatial_low_desc">Die tiefsten Töne des ganzen Songs</string>
+    <string name="spatial_high_desc">Helligkeit des ganzen Songs, zu viel klingt scharf</string>
+    <string name="spatial_balance_desc">Falls eine Seite lauter klingt</string>
+    <string name="spatial_tone_desc">Gleicht die Klangänderung der Kopfhörer aus, bei dumpfem Klang senken</string>
+    <string name="spatial_room_desc">Wie in einem Zimmer, zu viel klingt entfernt</string>
+</resources>

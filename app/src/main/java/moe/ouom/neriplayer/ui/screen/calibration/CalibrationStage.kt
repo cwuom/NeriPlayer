@@ -1,0 +1,253 @@
+package moe.ouom.neriplayer.ui.screen.calibration
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import kotlin.math.PI
+import kotlin.math.ln
+import kotlin.math.sin
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationCurve
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationEffect
+import moe.ouom.neriplayer.core.player.spatial.calibration.CalibrationProgress
+
+/** 画面用到的颜色，全部来自主题 */
+private class StageColors(val body: Color, val screen: Color, val line: Color, val accent: Color, val quiet: Color, val onAccent: Color)
+
+@Composable
+private fun stageColors(): StageColors = with(MaterialTheme.colorScheme) {
+    StageColors(body = surfaceContainerHighest, screen = surfaceContainerLow, line = onSurface, accent = primary, quiet = onSurfaceVariant, onAccent = onPrimary)
+}
+
+/**
+ * 从头到尾只有一幅画：耳机贴到手机底部，声波传进去，屏幕上一行一行长出真正量到的曲线；
+ * 量完以后手机的外框长成卡片，那些曲线合成一条，再被压平
+ */
+@Composable
+internal fun CalibrationStage(motion: CalibrationMotion, progress: State<CalibrationProgress>, effect: CalibrationEffect?, modifier: Modifier = Modifier) {
+    val colors = stageColors()
+    val text = rememberTextMeasurer()
+    val paths = remember { StagePaths() }
+    Canvas(modifier.clearAndSetSemantics {}.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        val open = motion.open.value
+        val geometry = CalibrationGeometry(size, open.coerceIn(0f, 1.1f))
+        phone(geometry, colors, paths, open) {
+            waves(geometry, colors, motion)
+            ridges(geometry, colors, paths, motion, progress.value)
+            if (effect != null) chart(geometry, colors, paths, motion, effect, text)
+        }
+        microphone(geometry, colors, motion)
+        fadeTop(open)
+        buds(geometry, colors, motion, text)
+    }
+}
+
+/** 每一帧都重新填，不重新创建 */
+private class StagePaths {
+    val body = Path()
+    val screen = Path()
+    val curve = Path()
+    val area = Path()
+}
+
+private fun Path.round(rect: Rect, corner: Float) {
+    reset()
+    addRoundRect(RoundRect(rect, CornerRadius(corner.coerceAtLeast(0f))))
+}
+
+private fun DrawScope.phone(geometry: CalibrationGeometry, colors: StageColors, paths: StagePaths, open: Float, screen: DrawScope.() -> Unit) {
+    val bezel = lerp(size.width * 0.018f, 1.dp.toPx(), open.coerceIn(0f, 1f))
+    paths.body.round(geometry.phone, geometry.corner)
+    drawPath(paths.body, colors.body)
+    paths.screen.round(geometry.phone.deflate(bezel), geometry.corner - bezel)
+    drawPath(paths.screen, colors.screen)
+    clipPath(paths.screen) { screen() }
+}
+
+/** 手机的上半截看不见，往上渐渐淡掉；长成卡片后整张都在画面里 */
+private fun DrawScope.fadeTop(open: Float) {
+    val hidden = Color.Black.copy(alpha = open.coerceIn(0f, 1f))
+    drawRect(Brush.verticalGradient(0f to hidden, 0.2f to Color.Black, startY = 0f, endY = size.height), blendMode = BlendMode.DstIn)
+}
+
+private fun DrawScope.microphone(geometry: CalibrationGeometry, colors: StageColors, motion: CalibrationMotion) {
+    val shown = (1 - motion.open.value * 2).coerceIn(0f, 1f)
+    if (shown == 0f) return
+    val lit = maxOf(motion.sounding.value, motion.dock.value.coerceIn(0f, 1f))
+    val half = size.width * lerp(0.022f, 0.03f, lit)
+    val thick = size.width * 0.018f
+    drawLine(
+        lerp(colors.quiet, colors.accent, lit).copy(alpha = shown),
+        geometry.microphone + Offset(-half, -thick / 2), geometry.microphone + Offset(half, -thick / 2), thick, StrokeCap.Round
+    )
+}
+
+private const val LONGEST_WAVE = 0.95
+
+/** 圈从麦克风往里走，越走越淡；圈有多密跟着正在放的音高 */
+private fun DrawScope.waves(geometry: CalibrationGeometry, colors: StageColors, motion: CalibrationMotion) {
+    val strength = motion.sounding.value
+    if (strength == 0f) return
+    val length = STEP_SECONDS * CalibrationWaves.SOUNDING
+    val seconds = (motion.step.floatValue % 1f) * STEP_SECONDS
+    for (age in CalibrationWaves.ages(seconds, length, LONGEST_WAVE)) {
+        val way = (age / LONGEST_WAVE).toFloat()
+        drawCircle(
+            colors.accent.copy(alpha = strength * 0.42f * (1 - way) * (1 - way)),
+            radius = size.width * (0.03f + 0.5f * way), center = geometry.microphone, style = Stroke(lerp(2.4f, 0.8f, way).dp.toPx())
+        )
+    }
+}
+
+private const val LOUDEST = 9f
+
+/** 一行是一段：先随着声音从左到右画一条平线，算完就按量到的样子鼓起来 */
+private fun DrawScope.ridges(geometry: CalibrationGeometry, colors: StageColors, paths: StagePaths, motion: CalibrationMotion, progress: CalibrationProgress) {
+    val open = motion.open.value.coerceIn(0f, 1f)
+    val shown = 1 - (open * 1.6f).coerceAtMost(1f)
+    if (shown == 0f) return
+    val pitch = geometry.plot.height / (progress.total + 1)
+    val step = motion.step.floatValue
+    for (row in 0 until progress.total) {
+        val curve = progress.curves.getOrNull(row)
+        val part = if (curve != null) 1f else ((step - row) / CalibrationWaves.SOUNDING.toFloat()).coerceIn(0f, 1f)
+        if (part == 0f) return
+        val grown = if (row == progress.curves.lastIndex) motion.drawn.value else 1f
+        // 合成一条时，每一行都往中间收
+        val y = lerp(geometry.plot.top + pitch * (row + 1), geometry.plot.center.y, open)
+        val place = Rect(geometry.plot.left, y - pitch * 2.4f, geometry.plot.right, y + pitch * 2.4f)
+        val end = curvePath(paths.curve, place, CalibrationCurve.POINTS, part) { point -> if (curve == null) 0f else heightOf(curve, point) * grown }
+        val fresh = if (curve == null || row == progress.curves.lastIndex) 1f else 0.42f + 0.34f * row / progress.total
+        ridge(paths, place, colors, end, fresh * shown)
+        if (curve == null) drawCircle(colors.accent.copy(alpha = shown * motion.sounding.value), 2.6.dp.toPx(), end)
+    }
+}
+
+/** 前面的一行挡住后面的，看起来有远近 */
+private fun DrawScope.ridge(paths: StagePaths, place: Rect, colors: StageColors, end: Offset, alpha: Float) {
+    paths.area.reset()
+    paths.area.addPath(paths.curve)
+    paths.area.lineTo(end.x, place.bottom)
+    paths.area.lineTo(place.left, place.bottom)
+    paths.area.close()
+    drawPath(paths.area, colors.screen.copy(alpha = 0.72f * alpha))
+    drawPath(paths.curve, colors.accent.copy(alpha = alpha), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** 只看起伏，整体响度去掉 */
+private fun heightOf(curve: List<Float>, point: Int): Float = ((curve[point] - curve.average().toFloat()) / LOUDEST).coerceIn(-1f, 1f)
+
+private val marks = listOf(2_000f to "2k", 4_000f to "4k", 8_000f to "8k")
+
+private fun DrawScope.chart(
+    geometry: CalibrationGeometry, colors: StageColors, paths: StagePaths, motion: CalibrationMotion, effect: CalibrationEffect, text: TextMeasurer
+) {
+    val shown = ((motion.open.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
+    if (shown == 0f) return
+    val plot = geometry.plot
+    scale(plot, colors, text, shown)
+    curvePath(paths.curve, plot, effect.before.size, 1f) { (effect.before[it] / LOUDEST).coerceIn(-1f, 1f) * shown }
+    drawPath(
+        paths.curve, colors.quiet.copy(alpha = 0.45f * shown),
+        style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())))
+    )
+    val fix = motion.fix.value
+    val end = curvePath(paths.curve, plot, effect.before.size, 1f) { (lerp(effect.before[it], effect.after[it], fix) / LOUDEST).coerceIn(-1f, 1f) * shown }
+    paths.area.reset()
+    paths.area.addPath(paths.curve)
+    paths.area.lineTo(end.x, plot.center.y)
+    paths.area.lineTo(plot.left, plot.center.y)
+    paths.area.close()
+    drawPath(paths.area, colors.accent.copy(alpha = 0.16f * shown))
+    drawPath(paths.curve, colors.accent.copy(alpha = shown), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+private fun DrawScope.scale(plot: Rect, colors: StageColors, text: TextMeasurer, shown: Float) {
+    val faint = colors.quiet.copy(alpha = 0.22f * shown)
+    drawLine(faint, Offset(plot.left, plot.center.y), Offset(plot.right, plot.center.y), 1.dp.toPx())
+    for ((hertz, name) in marks) {
+        val x = lerp(plot.left, plot.right, ln(hertz / CalibrationCurve.LOWEST.toFloat()) / ln((CalibrationCurve.HIGHEST / CalibrationCurve.LOWEST).toFloat()))
+        drawLine(faint, Offset(x, plot.top), Offset(x, plot.bottom), 1.dp.toPx())
+        val label = text.measure(name, TextStyle(fontSize = 11.sp))
+        drawText(label, colors.quiet.copy(alpha = 0.8f * shown), Offset(x - label.size.width / 2f, plot.bottom + 5.dp.toPx()))
+    }
+}
+
+/** 左耳机贴上去，右耳机用不到，放在一边 */
+private fun DrawScope.buds(geometry: CalibrationGeometry, colors: StageColors, motion: CalibrationMotion, text: TextMeasurer) {
+    val shown = (1 - motion.open.value * 1.7f).coerceIn(0f, 1f)
+    if (shown == 0f) return
+    val dock = motion.dock.value
+    val away = (1 - dock).coerceIn(0f, 1f)
+    val seconds = motion.seconds.doubleValue
+    fun drift(rate: Double, shift: Double) = sin(seconds * 2 * PI / rate + shift).toFloat() * size.height * 0.012f
+    // 沿弧线靠过去，不是直直地滑
+    val straight = Offset(lerp(geometry.leftAway.x, geometry.microphone.x, dock), lerp(geometry.leftAway.y, geometry.microphone.y, dock))
+    val arc = Offset(0f, size.height * 0.09f * sin(PI * dock.coerceIn(0f, 1f)).toFloat() + drift(3.6, 0.0) * away)
+    bud(straight + arc, geometry.bud, tilt = lerp(-30f, 0f, dock), mirrored = false, shade = colors.accent, letter = "L" to colors.onAccent, alpha = shown, text)
+    val right = geometry.rightAway + Offset(0f, drift(4.3, 1.7))
+    bud(right, geometry.bud * 0.92f, tilt = 26f, mirrored = true, shade = colors.quiet.copy(alpha = 0.3f), letter = "R" to colors.screen, alpha = shown, text)
+}
+
+private fun DrawScope.bud(
+    at: Offset, long: Float, tilt: Float, mirrored: Boolean, shade: Color, letter: Pair<String, Color>, alpha: Float, text: TextMeasurer
+) {
+    val side = if (mirrored) -1f else 1f
+    drawContext.canvas.saveLayer(Rect(at - Offset(long * 1.4f, long * 1.4f), Size(long * 2.8f, long * 2.8f)), Paint().apply { this.alpha = alpha * shade.alpha })
+    withTransform({
+        translate(at.x, at.y)
+        rotate(tilt, Offset.Zero)
+        scale(long * side, long, Offset.Zero)
+    }) {
+        val solid = shade.copy(alpha = 1f)
+        drawPath(EarbudShape.neck, solid)
+        drawPath(EarbudShape.tip, lerp(solid, Color.Black, 0.25f))
+        withTransform({
+            translate(EarbudShape.middle.x, EarbudShape.middle.y)
+            rotate(EarbudShape.STEM_TILT, Offset.Zero)
+        }) {
+            drawPath(EarbudShape.body, solid)
+            drawPath(EarbudShape.stem, solid)
+            drawPath(EarbudShape.slit, letter.second.copy(alpha = 0.3f))
+        }
+    }
+    withTransform({
+        translate(at.x, at.y)
+        rotate(tilt, Offset.Zero)
+    }) {
+        val mark = text.measure(letter.first, TextStyle(fontSize = (long * 0.19f).toSp(), fontWeight = FontWeight.Bold))
+        drawText(mark, letter.second, EarbudShape.middle * long - Offset(mark.size.width / 2f, mark.size.height / 2f))
+    }
+    drawContext.canvas.restore()
+}

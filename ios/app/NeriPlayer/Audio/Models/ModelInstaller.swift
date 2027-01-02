@@ -40,6 +40,8 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
         /// 发布页地址，文件名接在后面
         var address: URL
         var files: [ModelRecipe.Source]
+        /// 要编译的在后台没有时间做，测出来的速度也不准，等回到前台再装
+        var needsForeground = true
         /// 已经装好的直接读出来
         var load: (URL) -> Model?
         /// 核对下载的文件并装到文件夹里
@@ -153,7 +155,7 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
     private func assemble() {
         guard state != .preparing else { return }
         state = .preparing
-        let build = package.build, load = package.load, folder = folder, unfinished = unfinished, before = work
+        let build = package.build, load = package.load, needsForeground = package.needsForeground, folder = folder, unfinished = unfinished, before = work
         round += 1
         let turn = round
         work = Task {
@@ -161,8 +163,8 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
             // 编译停不下来。取消后又点了下载，要等上一次收场，它要是装好了就直接用
             await before?.value
             guard !Task.isCancelled else { return }
-            // 在后台没有时间编译，测出来的速度也不准，等回到前台再装。等的时候不能占着后台时间，占到头应用会被系统结束
-            if UIApplication.shared.applicationState == .background {
+            // 等的时候不能占着后台时间，占到头应用会被系统结束
+            if needsForeground, UIApplication.shared.applicationState == .background {
                 for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification).map({ _ in true }) { break }
             }
             guard !Task.isCancelled else { return }

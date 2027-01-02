@@ -65,6 +65,16 @@ struct SoundTests {
         #expect(try !Self.values(shape).isNeutral)
     }
 
+    @Test func bassIsLeftToSpatialAudio() throws {
+        var shape = SoundShape()
+        (shape.bassDb, shape.virtualBass) = (6, 0.4)
+        let bassOnly = try Self.values(shape)
+        #expect(bassOnly.usesEffects)
+        #expect(!bassOnly.usesEffectsWhenSpread, "只调了低音的歌，铺开时不该再过一遍音效")
+        shape.trebleDb = 3
+        #expect(try Self.values(shape).usesEffectsWhenSpread, "高音照常")
+    }
+
     @Test func androidPresetsAllLoad() throws {
         let presets = Self.studio.presets
         #expect(presets.count == 29)

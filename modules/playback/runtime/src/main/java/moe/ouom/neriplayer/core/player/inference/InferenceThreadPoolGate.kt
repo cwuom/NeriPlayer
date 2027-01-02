@@ -18,9 +18,6 @@ internal class InferenceThreadPoolGate {
     private var playbackThreads = 0
     private var backgroundThreads = 0
 
-    /** 后台同时载入了几个模型：歌词对齐和给别的歌分离人声可能碰在一起 */
-    private var backgroundModels = 0
-
     /** 播放侧正等着换线程数，后台任务应尽快释放模型 */
     @Volatile
     var backgroundShouldYield = false
@@ -46,16 +43,12 @@ internal class InferenceThreadPoolGate {
     /** 播放侧正等着时先让它载入；[load] 收到的是必须使用的线程数，不一定是 [preferredThreads] */
     fun <T : Any> loadForBackground(preferredThreads: Int, load: (threads: Int) -> T?): T? = lock.withLock {
         while (backgroundShouldYield) changed.awaitUninterruptibly()
-        val threads = playbackThreads.takeIf { it > 0 } ?: backgroundThreads.takeIf { it > 0 } ?: preferredThreads
-        load(threads)?.also {
-            backgroundThreads = threads
-            backgroundModels++
-        }
+        val threads = playbackThreads.takeIf { it > 0 } ?: preferredThreads
+        load(threads)?.also { backgroundThreads = threads }
     }
 
     fun releaseForBackground() = lock.withLock {
-        backgroundModels--
-        if (backgroundModels == 0) backgroundThreads = 0
+        backgroundThreads = 0
         changed.signalAll()
     }
 

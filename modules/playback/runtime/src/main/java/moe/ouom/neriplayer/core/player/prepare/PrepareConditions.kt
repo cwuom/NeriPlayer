@@ -19,12 +19,22 @@ internal class PrepareConditions(private val read: () -> KaraokePowerCondition) 
 
     fun hold(): PrepareHold? {
         val condition = read()
-        heat = heat.next(condition)
+        val hot = isHot(condition)
         return when {
             condition.powerSave -> PrepareHold.POWER_SAVER
-            heat.forced -> PrepareHold.HOT
+            hot -> PrepareHold.HOT
             else -> null
         }
+    }
+
+    /** 听的人正等着用的，省电时也做，发热时才停 */
+    suspend fun awaitCool() {
+        while (isHot(read())) delay(CHECK_MS)
+    }
+
+    private fun isHot(condition: KaraokePowerCondition): Boolean {
+        heat = heat.next(condition)
+        return heat.forced
     }
 }
 

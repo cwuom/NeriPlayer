@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lyrics.align
 
+import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,15 +77,6 @@ object LyricWordAlignment {
         val always = AutoSettingsSchema.lyricSource.wordAlignmentAlwaysCalibrate
         val profile = readKaraokeDeviceProfile(context)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val fetcher = { directory: String, resolve: suspend (SongItem, String) -> List<String> ->
-            LowestQualityFetcher(
-                directory = File(context.cacheDir, directory),
-                calls = repositories.sharedOkHttpClient,
-                unmetered = context::isOnUnmeteredNetwork,
-                resolve = resolve,
-                sources = { PlayerManager.conditionalHttpFactory?.forMediaPrefetch(it) }
-            )
-        }
         val background = BackgroundDownload(
             ModelDownload.WORD_ALIGNMENT, ModelDownloadWorker.work(context), context::isOnUnmeteredNetwork
         )
@@ -112,7 +104,7 @@ object LyricWordAlignment {
         val aligner = LyricAligner(
             port = PlayerLyricAlignPort(
                 controller = controller,
-                fetcher = fetcher(FETCHED_DIRECTORY) { song, key -> PlayerManager.songUrlResolver.lowestQualityUrls(song, key) }
+                fetcher = playingFetcher(context, FETCHED_DIRECTORY)
             ),
             // 和人声分离用同样的线程数，两边同时开着时不用重建推理线程池
             engine = OnDeviceLyricAlignEngine(context, adviseKaraoke(profile).balanced.threads),
@@ -125,7 +117,7 @@ object LyricWordAlignment {
             dispatcher = Dispatchers.IO.limitedParallelism(1, "lyric-align"),
             onTimesChanged = ::reloadExternalLyrics
         ).also(LyricAligner::followAvailability)
-        val libraryFetcher = fetcher(LIBRARY_DIRECTORY) { song, _ -> PlayerManager.songUrlResolver.lowestQualityUrls(song) }
+        val libraryFetcher = lowestQualityFetcher(context, LIBRARY_DIRECTORY) { song, _ -> PlayerManager.songUrlResolver.lowestQualityUrls(song) }
         val library = LibraryLyricAligner(
             aligner = aligner,
             assets = controller.installedAssets,
@@ -140,6 +132,20 @@ object LyricWordAlignment {
         return Parts(controller, aligner, library, preparer, libraryFetcher)
     }
 }
+
+/** 给正在放的那份录音另取最低音质；[directory] 只能给一个用处，里面的文件不互相覆盖 */
+internal fun playingFetcher(context: Context, directory: String): LowestQualityFetcher =
+    lowestQualityFetcher(context, directory) { song, key -> PlayerManager.songUrlResolver.lowestQualityUrls(song, key) }
+
+private fun lowestQualityFetcher(
+    context: Context, directory: String, resolve: suspend (song: SongItem, playingKey: String) -> List<String>
+) = LowestQualityFetcher(
+    directory = File(context.cacheDir, directory),
+    calls = PlayerDependencies.repositories.sharedOkHttpClient,
+    unmetered = context::isOnUnmeteredNetwork,
+    resolve = resolve,
+    sources = { PlayerManager.conditionalHttpFactory?.forMediaPrefetch(it) }
+)
 
 /** 蓝牙、悬浮歌词和词幕各自存着一份歌词 */
 internal fun reloadExternalLyrics() {

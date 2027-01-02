@@ -28,7 +28,9 @@ data class PrepareProgress(
     val waitingForNetwork: Int = 0,
     /** 正在处理的歌，停着时为空 */
     val song: SongItem? = null,
-    val hold: PrepareHold? = null
+    val hold: PrepareHold? = null,
+    /** 排在后面的几首，给人看一眼用 */
+    val upcoming: List<SongItem> = emptyList()
 ) {
     val active: Boolean get() = finished < total
     val working: Boolean get() = song != null || hold != null

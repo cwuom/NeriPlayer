@@ -31,12 +31,13 @@ class SpatialAudioRowTest {
     private var enabled by mutableStateOf(false)
     private var playable by mutableStateOf(false)
     private var remixed by mutableStateOf(false)
+    private var inApp by mutableStateOf(false)
     private val changes = mutableListOf<Boolean>()
 
     private fun render() = rule.setContent {
         MaterialTheme {
             Column {
-                SpatialAudioRow(SpatialAudioUse(enabled, playable, remixed)) {
+                SpatialAudioRow(SpatialAudioUse(enabled, playable, remixed, inApp)) {
                     changes += it
                     enabled = it
                 }
@@ -64,6 +65,17 @@ class SpatialAudioRowTest {
         text(CoreCommonR.string.settings_spatial_audio_unavailable).assertExists()
         rule.runOnIdle { playable = true }
         text(CoreCommonR.string.settings_spatial_audio_unavailable).assertDoesNotExist()
+    }
+
+    @Test
+    fun whenTheAppRendersItOnlyAsksForHeadphones() {
+        enabled = true
+        inApp = true
+        render()
+        text(CoreCommonR.string.spatial_needs_headphones).assertExists()
+        text(CoreCommonR.string.settings_spatial_audio_unavailable).assertDoesNotExist()
+        rule.runOnIdle { playable = true }
+        text(CoreCommonR.string.spatial_needs_headphones).assertDoesNotExist()
     }
 
     @Test

@@ -185,6 +185,34 @@ internal fun manualSettingsSearchEntries(resources: Resources, internationalEnab
             aliases = listOf("dark", "light", "system", "auto", "shense", "qianse", "zidong")
         ),
         entry(
+            page = SettingsPage.Ai,
+            titleRes = CoreCommonR.string.song_prepare_title,
+            descriptionRes = CoreCommonR.string.settings_card_ai_prepare_desc,
+            id = "song_prepare_queue",
+            aliases = listOf("预处理", "队列", "进度", "prepare", "queue", "progress", "yuchuli", "duilie", "jindu")
+        ),
+        entry(
+            page = SettingsPage.SpatialAudio,
+            titleRes = CoreCommonR.string.headphone_calibration,
+            descriptionRes = CoreCommonR.string.headphone_calibration_desc,
+            id = "headphone_calibration",
+            aliases = listOf("校准", "麦克风", "音色", "刺耳", "calibrate", "microphone", "tone", "jiaozhun", "erji")
+        ),
+        entry(
+            page = SettingsPage.SpatialAudio,
+            titleRes = CoreCommonR.string.spatial_placement,
+            descriptionRes = CoreCommonR.string.spatial_way_placed_desc,
+            id = "spatial_placement",
+            aliases = listOf("六轨", "原样铺开", "人声居中", "包围感", "placement", "surround", "baiwei", "liugui")
+        ),
+        entry(
+            page = SettingsPage.SpatialAudio,
+            titleRes = CoreCommonR.string.spatial_strength,
+            descriptionRes = CoreCommonR.string.spatial_strength_desc,
+            id = "spatial_strength",
+            aliases = listOf("人声", "鼓", "贝斯", "低音", "高音", "校准", "vocals", "drums", "bass", "treble", "rensheng", "diyin", "gaoyin")
+        ),
+        entry(
             page = SettingsPage.ThemePalette,
             titleRes = CoreCommonR.string.settings_theme_palette_style,
             descriptionRes = CoreCommonR.string.settings_theme_palette_style_desc,

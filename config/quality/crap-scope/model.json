@@ -1,5 +1,6 @@
 {
   "source_patterns": [
+    "moe/ouom/neriplayer/data/model/playback/spatial/HeadphoneProfile.kt",
     "moe/ouom/neriplayer/data/model/download/execution/**/*.kt",
     "moe/ouom/neriplayer/data/model/ltw/track/ListenTogetherStreamResolution.kt",
     "moe/ouom/neriplayer/data/model/playback/queue/PlayerQueueSessionSnapshot.kt",

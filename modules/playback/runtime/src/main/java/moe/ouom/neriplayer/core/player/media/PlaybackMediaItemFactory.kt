@@ -16,6 +16,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import java.security.MessageDigest
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.insight.PlayingAudioLookup
 import moe.ouom.neriplayer.core.player.spatial.PlayingRecording
 import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -156,8 +157,9 @@ internal object PlaybackMediaItemFactory {
 
     private fun playingRecording(song: SongItem, url: String, cacheKey: String) = when {
         isLocalMediaUrl(url) -> PlayingRecording(localUrl = url, song = song.stableKey())
-        isOwnPlatformKey(song, cacheKey) -> PlayingRecording(own = ownRecording(song), song = song.stableKey())
-        else -> PlayingRecording()
+        isOwnPlatformKey(song, cacheKey) -> PlayingRecording(stream = ownRecording(song), song = song.stableKey())
+        PlayingAudioLookup.isPreviewCacheKey(cacheKey) -> PlayingRecording()
+        else -> PlayingRecording(stream = cacheKey, song = song.stableKey())
     }
 
     private fun MediaItem.Builder.applyMimeType(mimeType: String?) {

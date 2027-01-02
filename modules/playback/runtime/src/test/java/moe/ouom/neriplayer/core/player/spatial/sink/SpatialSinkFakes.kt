@@ -14,7 +14,14 @@ internal const val HELD = 100
 /** 哪些歌有摆法、现在要不要铺开，都由测试说了算 */
 @UnstableApi
 internal class FakeHost : SpatialSinkHost {
-    override var wanted = true
+    override var route: SpatialRoute? = SpatialRoute.SYSTEM
+
+    /** 要不要交给系统铺开 */
+    var wanted: Boolean
+        get() = route != null
+        set(value) {
+            route = SpatialRoute.SYSTEM.takeIf { value }
+        }
     var playable = true
     var instant = true
     var failure: IOException? = null
@@ -30,7 +37,8 @@ internal class FakeHost : SpatialSinkHost {
 
     override fun canPlay(format: PcmFormat): Boolean = playable
 
-    override fun prepare(item: MediaItem, format: PcmFormat): CompletableFuture<SurroundRenderer?> {
+    override fun prepare(item: MediaItem, format: PcmFormat, route: SpatialRoute): CompletableFuture<SurroundRenderer?> {
+        channels = route.channels
         val future = CompletableFuture<SurroundRenderer?>()
         failure?.let(future::completeExceptionally)
         waiting = future
@@ -40,18 +48,18 @@ internal class FakeHost : SpatialSinkHost {
     }
 
     private var name = ""
+    private var channels = 0
 
     fun finishLoading() {
-        waiting?.complete(if (name in known) FakeRenderer(name).also { renderers += it } else null)
+        waiting?.complete(if (name in known) FakeRenderer(name, channels).also { renderers += it } else null)
     }
 }
 
 /** 和真的一样：先攒 [HELD] 帧才有输出，攒满了就不再收 */
 @UnstableApi
-internal class FakeRenderer(val name: String) : SurroundRenderer {
+internal class FakeRenderer(val name: String, override val channels: Int) : SurroundRenderer {
     val starts = mutableListOf<Double>()
     var released = false
-    override var fits = true
     private val held = ArrayDeque<Short>()
     private var ended = false
 
@@ -77,14 +85,16 @@ internal class FakeRenderer(val name: String) : SurroundRenderer {
     override fun pull(): ByteBuffer? {
         val count = minOf(if (ended) held.size else held.size - HELD, 64)
         if (count <= 0) return null
-        val out = ByteBuffer.allocate(count * SURROUND_CHANNELS * 2).order(ByteOrder.nativeOrder())
+        val out = ByteBuffer.allocate(count * channels * 2).order(ByteOrder.nativeOrder())
         repeat(count) {
             out.putShort(held.removeFirst())
-            repeat(SURROUND_CHANNELS - 1) { out.putShort(0) }
+            repeat(channels - 1) { out.putShort(0) }
         }
         out.flip()
         return out
     }
+
+    override fun place(map: ByteArray) = Unit
 
     override fun release() {
         check(!released) { "released twice" }

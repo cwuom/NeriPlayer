@@ -125,7 +125,7 @@ struct PrepareTests {
         let both: [PrepareItem: String] = [.mood: "1", .spatial: "1"]
         func log() -> PrepareLog { PrepareLog(file: file) { store.holds($0) } }
         #expect(store.name("a") == nil)
-        for name in ["a", "b"] { try store.write(name, .map(Data(count: 9))) }
+        for name in ["a", "b"] { try store.write(name, Data(count: 9)) }
 
         var first = log()
         first.remember("a", items: both, placement: store.name("a"), today: 10, failed: false)
@@ -165,7 +165,7 @@ struct PrepareTests {
         func round() -> AutomaticRound {
             AutomaticRound(today: 10) { log } remember: { log.remember($0, items: $1, today: 10, failed: $2) } wanted: {
                 stored < 3 ? both : [.mood: "1"]
-            } mayStart: { _ in true } prepare: { _, items in
+            } mayStart: { true } prepare: { _, items in
                 made.append(items)
                 if items.contains(.lyrics) { stored += 1 }
                 return .ready
@@ -192,7 +192,7 @@ struct PrepareTests {
         let songs = (0..<4).map(song)
         let round = AutomaticRound(today: 10) { log } remember: { log.remember($0, items: $1, today: 10, failed: $2) } wanted: {
             await app.preparer.automaticItems()
-        } mayStart: { _ in true } prepare: { song, _ in
+        } mayStart: { true } prepare: { song, _ in
             made.append(song.id)
             if made.count == 2 { app.settings.preparing.isAutomatic = false }
             return .ready
@@ -207,7 +207,7 @@ struct PrepareTests {
         defer { withExtendedLifetime(scratch) {} }
         var log = PrepareLog(file: scratch.folder.appending(path: "automatic.json")), outcomes: [PrepareOutcome?] = [.ready, .failed, .needsNetwork], made: [String] = []
         let songs = (0..<4).map(song) + [song(0)]
-        let round = AutomaticRound(today: 10) { log } remember: { log.remember($0, items: $1, today: 10, failed: $2) } wanted: { [.mood: "1"] } mayStart: { _ in made.count < 6 } prepare: { song, _ in
+        let round = AutomaticRound(today: 10) { log } remember: { log.remember($0, items: $1, today: 10, failed: $2) } wanted: { [.mood: "1"] } mayStart: { made.count < 6 } prepare: { song, _ in
             made.append(song.id)
             return outcomes.isEmpty ? .ready : outcomes.removeFirst()
         }
@@ -253,5 +253,151 @@ struct PrepareTests {
         #expect(PrepareSettings() == PrepareSettings(spreadsSound: false, isAutomatic: false, chosen: PrepareItem.allCases))
         let saved = try JSONEncoder().encode(PrepareSettings(spreadsSound: true, isAutomatic: true, chosen: [.mood]))
         #expect(try JSONDecoder().decode(PrepareSettings.self, from: saved).chosen == [.mood])
+        // 后来才加的几项，以前存的里面没有；没有的、这一版不认识的摆法都当成六轨
+        for way in ["", #""way":"somewhere","#, #""way":null,"#, #""way":3,"#] {
+            let old = SettingsCoder.decode(Data(#"{"spreadsSound":true,"isAutomatic":false,"chosen":["mood"],"taste":{\#(way)"voice":2}}"#.utf8), fallback: PrepareSettings())
+            #expect(old == PrepareSettings(spreadsSound: true, rendersInApp: false, taste: SpatialTaste(way: .placed, voice: 2), isAutomatic: false, chosen: [.mood]))
+        }
+    }
+
+    /// 上一版存下来的整份设置，没有房间感。自己调过的都要留着
+    @Test func theTasteFromTheLastVersionIsKept() {
+        func saved(_ way: String) -> Data {
+            Data(#"{"spreadsSound":true,"rendersInApp":true,"taste":{"way":"\#(way)","calibrates":false,"voice":-3,"drums":1.5,"bass":0,"others":0.5,"low":2,"high":-1,"centre":0.8,"behind":1.4,"drumsBehind":0.3,"open":0.6,"tone":0.9,"balance":-0.5},"isAutomatic":true,"chosen":["mood","spatial"]}"#.utf8)
+        }
+        for way in SpatialTaste.Way.allCases {
+            let old = SettingsCoder.decode(saved(way.rawValue), fallback: PrepareSettings())
+            #expect(old.taste == SpatialTaste(
+                way: way, calibrates: false, voice: -3, drums: 1.5, bass: 0, others: 0.5, low: 2, high: -1, centre: 0.8, behind: 1.4, drumsBehind: 0.3, open: 0.6, tone: 0.9, balance: -0.5, room: 1
+            ))
+            #expect(old.spreadsSound && old.rendersInApp && old.isAutomatic && old.chosen == [.mood, .spatial])
+        }
+        #expect(SpatialTaste().way == .placed && SpatialTaste.Way.allCases == [.placed, .auto, .plain] && SpatialTaste().native.room == 1)
+    }
+
+    /// 每副耳机各记一套，没单独调过的用大家共用的；以后再多一项，存过的也不会丢
+    @Test func everyPairOfHeadphonesKeepsItsOwnTaste() throws {
+        var settings = PrepareSettings(taste: SpatialTaste(voice: 1))
+        #expect(settings.taste(for: "pods") == SpatialTaste(voice: 1))
+        settings.set(SpatialTaste(voice: 1, high: -2), for: "pods")
+        settings.set(SpatialTaste(low: 3), for: nil)
+        #expect(settings.taste(for: "pods").high == -2 && settings.taste(for: "wired") == SpatialTaste(low: 3) && settings.taste(for: nil) == SpatialTaste(low: 3))
+        #expect(SettingsCoder.decode(try JSONEncoder().encode(settings), fallback: PrepareSettings()) == settings)
+
+        let partial = SettingsCoder.decode(Data(#"{"spreadsSound":true,"ownTastes":{"pods":{"way":"auto","high":-2,"drums":"loud"}}}"#.utf8), fallback: PrepareSettings())
+        #expect(partial.spreadsSound && partial.ownTastes == ["pods": SpatialTaste(way: .auto, high: -2)])
+        #expect(EarRoute.none.key == nil && EarRoute.headphones.key == "wired" && EarRoute.bluetooth(id: "pods", isSpatial: false).key == "pods")
+    }
+
+    /// 没有模型的和没有 Wi-Fi 的一样，先跳过去，以后再来
+    @Test func songsWithoutAModelComeBackLater() {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        var queue = PrepareQueue(folder: scratch.folder)
+        queue.add([task("a", [.spatial]), task("b"), task("c", [.spatial])])
+        for outcome in [PrepareOutcome.needsModel, .ready, .needsNetwork] { queue.finish(outcome) }
+        #expect(queue.deferred == ["a", "c"] && queue.finished == 1 && queue.failed == 0)
+        queue.retryDeferred()
+        #expect(queue.next?.key == "a" && queue.deferred.isEmpty)
+    }
+
+    /// 假的模型，要的时候变成什么由测试说了算
+    @MainActor private final class Model: InstallableModel {
+        let wakeup = Wakeup()
+        var state = ModelInstallState.none { didSet { wakeup.ring() } }
+        var isInstalled: Bool { state == .ready }
+        let downloadBytes: Int64 = 1, bytes: Int64 = 1, isDownloaded = false
+        var asked = 0
+        /// 每次要的时候变成什么，过一会儿又变成什么
+        var answer = (now: ModelInstallState.failed(.network), later: ModelInstallState?.none)
+
+        static let downloading = ModelInstallState.downloading(received: 0, total: 1)
+
+        func install() {
+            asked += 1
+            state = answer.now
+            guard let later = answer.later else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(100))
+                state = later
+            }
+        }
+        func cancel() { if state.isBusy { state = .none } }
+        func remove() {}
+    }
+
+    /// 正在下的等它一会儿，没下成的隔一阵才再要一次，不是每首歌都去要。用户点了重试的马上就用上
+    @MainActor @Test func theModelIsAskedForOnceInAWhile() async {
+        let model = Model(), errand = ModelErrand(model, wakeup: model.wakeup, patience: .seconds(5), pause: .milliseconds(400)) { true }
+        for _ in 0..<3 { #expect(await !errand.run()) }
+        #expect(model.asked == 1)
+        try? await Task.sleep(for: .milliseconds(450))
+        model.answer = (Model.downloading, .ready)
+        #expect(await errand.run() && model.asked == 2)
+        #expect(await errand.run() && model.asked == 2)
+        let slow = ModelErrand(model, wakeup: model.wakeup) { true }
+        (model.state, model.answer) = (.none, (.failed(.network), nil))
+        for _ in 0..<3 { #expect(await !slow.run()) }
+        #expect(model.asked == 3)
+        model.answer = (.ready, nil)
+        model.install()
+        #expect(await slow.run() && model.asked == 4)
+    }
+
+    /// 下到一半离开了 Wi-Fi 就停下，接上以后马上接着下。用户自己在下的不拦
+    @MainActor @Test func theModelIsNotFinishedOnAPaidNetwork() async {
+        let model = Model()
+        var mayDownload = true
+        let errand = ModelErrand(model, wakeup: model.wakeup, patience: .milliseconds(300), pause: .seconds(300)) { mayDownload }
+        model.answer = (Model.downloading, nil)
+        #expect(await !errand.run() && model.state.isBusy)
+        mayDownload = false
+        model.wakeup.ring()
+        for _ in 0..<100 where model.state.isBusy { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.state == .none && model.asked == 1)
+        for _ in 0..<3 { #expect(await !errand.run()) }
+        #expect(model.asked == 1, "不让下的时候一次也不去要")
+        (mayDownload, model.answer) = (true, (Model.downloading, .ready))
+        #expect(await errand.run() && model.asked == 2)
+
+        (model.state, mayDownload) = (Model.downloading, false)
+        let other = ModelErrand(model, wakeup: model.wakeup, patience: .milliseconds(100)) { mayDownload }
+        #expect(await !other.run())
+        model.wakeup.ring()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(model.state.isBusy && model.asked == 2)
+    }
+
+    /// 一直下不完的不能拦着别的几项
+    @MainActor @Test func aSlowModelDoesNotHoldUpTheRest() async {
+        let model = Model(), errand = ModelErrand(model, wakeup: model.wakeup, patience: .milliseconds(300), pause: .seconds(60)) { true }, began = ContinuousClock.now
+        model.answer = (Model.downloading, nil)
+        for _ in 0..<5 { #expect(await !errand.run()) }
+        #expect(began.duration(to: .now) < .seconds(1.5))
+    }
+
+    /// 应用和系统同时铺开会发虚；系统的没开时，交给它六声道会被折回两个
+    @Test func onlyOneSideRendersSpatialAudio() {
+        #expect(PrepareSettings(spreadsSound: true).renderer(hasHeadphones: true, isSystemOn: true) == .system)
+        #expect(PrepareSettings(spreadsSound: true).renderer(hasHeadphones: true, isSystemOn: false) == .none)
+        for isSystemOn in [true, false] {
+            #expect(PrepareSettings(spreadsSound: true, rendersInApp: true).renderer(hasHeadphones: true, isSystemOn: isSystemOn) == .app)
+            for isInApp in [true, false] {
+                #expect(PrepareSettings(spreadsSound: true, rendersInApp: isInApp).renderer(hasHeadphones: false, isSystemOn: isSystemOn) == .none)
+                #expect(PrepareSettings(spreadsSound: false, rendersInApp: isInApp).renderer(hasHeadphones: true, isSystemOn: isSystemOn) == .none)
+            }
+        }
+    }
+
+    /// 名单里接下来是哪几首，正在做的那首不算
+    @Test func theNextFewSongsCanBeLookedAt() {
+        let scratch = Scratch()
+        defer { withExtendedLifetime(scratch) {} }
+        var queue = PrepareQueue(folder: scratch.folder)
+        #expect(queue.upcoming(3).isEmpty)
+        queue.add(["a", "b", "c", "d", "e"].map { .init(song: $0, key: $0, items: [.mood]) })
+        #expect(queue.upcoming(3).map(\.key) == ["b", "c", "d"])
+        for _ in 0..<3 { queue.finish(.ready) }
+        #expect(queue.upcoming(3).map(\.key) == ["e"])
     }
 }

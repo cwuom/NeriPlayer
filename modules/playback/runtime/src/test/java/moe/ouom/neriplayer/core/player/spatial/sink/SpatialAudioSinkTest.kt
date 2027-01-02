@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.spatial.sink
 
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -49,7 +50,62 @@ class SpatialAudioSinkTest {
     }
 
     @Test
-    fun `songs without a result, and everything while it is off, stay untouched`() {
+    fun `sound rendered by the app stays in two channels and the system is told to leave it alone`() {
+        val music = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).build()
+        sink.setAudioAttributes(music)
+        host.route = SpatialRoute.APP
+        host.playable = false
+        play(song("a"))
+        feed(0, 1_000)
+        assertEquals("phones without spatial audio can do this too", listOf(2, 2), output.channels)
+        assertTrue(surround)
+        assertEquals(C.SPATIALIZATION_BEHAVIOR_NEVER, output.attributes.last().spatializationBehavior)
+        assertTrue(output.attributes.last().isContentSpatialized)
+
+        val louder = music.buildUpon().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
+        sink.setAudioAttributes(louder)
+        assertEquals("a change in between does not undo it", C.SPATIALIZATION_BEHAVIOR_NEVER, output.attributes.last().spatializationBehavior)
+
+        host.route = null
+        feed(1_000, 1_000)
+        assertEquals(louder, output.attributes.last())
+        assertFalse(surround)
+        assertEquals((0 until 2_000).toList(), output.lefts())
+    }
+
+    @Test
+    fun `who renders can change in the middle of a song without losing anything`() {
+        sink.setAudioAttributes(AudioAttributes.DEFAULT)
+        play(song("a"))
+        feed(0, 1_000)
+        host.route = SpatialRoute.APP
+        feed(1_000, 1_000)
+        host.route = SpatialRoute.SYSTEM
+        feed(2_000, 1_000)
+        sink.playToEndOfStream()
+
+        assertEquals(listOf(6, 2, 6), host.renderers.map { it.channels })
+        assertEquals(listOf(true, true, false), host.renderers.map { it.released })
+        assertEquals((0 until 3_000).toList(), output.lefts())
+        assertEquals(6, output.channels.last())
+        assertEquals(AudioAttributes.DEFAULT, output.attributes.last())
+    }
+
+    @Test
+    fun `a renderer that was loaded for the other way is not used`() {
+        host.instant = false
+        play(song("a"))
+        host.route = SpatialRoute.APP
+        val first = buffer(0, 100)
+        assertFalse(sink.handleBuffer(first, 0L, 1))
+        host.finishLoading()
+        assertTrue(sink.handleBuffer(first, 0L, 1))
+        assertEquals(listOf(2), host.renderers.map { it.channels })
+        assertEquals(listOf(2, 2), output.channels)
+    }
+
+    @Test
+    fun `songs that cannot be rendered now, and everything while it is off, stay untouched`() {
         host.known.clear()
         play(song("a"))
         feed(0, 500)
@@ -219,23 +275,6 @@ class SpatialAudioSinkTest {
     }
 
     @Test
-    fun `a placement of another recording is given up for the rest of the song`() {
-        play(song("a"))
-        feed(0, 1_000)
-        host.renderers.single().fits = false
-        feed(1_000, 1_000)
-        feed(2_000, 1_000)
-
-        assertEquals(listOf(2, 6, 2), output.channels)
-        assertEquals((0 until 3_000).toList(), output.lefts())
-        assertTrue(host.renderers.single().released)
-
-        play(song("b"))
-        feed(3_000, 1_000)
-        assertEquals("the next song has its own", 6, output.channels.last())
-    }
-
-    @Test
     fun `an output that cannot be opened lets the player start the song again in stereo`() {
         output.broken = 6
         play(song("a"))
@@ -389,6 +428,7 @@ class SpatialAudioSinkTest {
         val channels = mutableListOf<Int>()
         val delays = mutableListOf<Int>()
         val times = mutableListOf<Long>()
+        val attributes = mutableListOf<AudioAttributes>()
         var flushes = 0
         var discontinuities = 0
 
@@ -418,6 +458,10 @@ class SpatialAudioSinkTest {
                 repeat(channels.last() - 1) { buffer.getShort() }
             }
             return true
+        }
+
+        override fun setAudioAttributes(audioAttributes: AudioAttributes) {
+            attributes += audioAttributes
         }
 
         override fun handleDiscontinuity() {

@@ -10,6 +10,15 @@ nonisolated enum EarRoute: Equatable {
     case headphones
     /// 系统不说蓝牙连的是耳机还是音箱。`isSpatial` 为真的一定是耳机，用户可以在控制中心把它关掉
     case bluetooth(id: String, isSpatial: Bool)
+
+    /// 每副耳机各记一套调整时用来认它的，改了名字也还是它
+    var key: String? {
+        switch self {
+        case .none: nil
+        case .headphones: "wired"
+        case .bluetooth(let id, _): id
+        }
+    }
 }
 
 /// 把 Kotlin 播放状态机和 AVFoundation 接起来，并处理来电、拔耳机这些系统事件
@@ -29,6 +38,11 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     private(set) var output = SoundOutput()
     private var mixesWithOthers = false
 
+    /// 已经接好的下一首
+    private(set) var enqueued: EngineItem?
+    /// 换了正在放的或者下一首、正在放的打开了，或者空间音频给别的音效让开了
+    var onSongsChanged: (() -> Void)?
+
     private let engine: QueueEngine
     private nonisolated let chains: ChainRoom
     private weak var controller: PlayerController?
@@ -42,11 +56,12 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     private var startedToken: Int64 = -1
     private var observers: [any NSObjectProtocol] = []
 
-    init(cache: StreamCache, controller: PlayerController) {
-        engine = QueueEngine(cache: cache)
+    init(cache: StreamCache, controller: PlayerController, placements: SpatialStore = SpatialStore()) {
+        engine = QueueEngine(cache: cache, placements: placements)
         chains = engine.sound.chains
         self.controller = controller
         engine.delegate = self
+        engine.onSpreadingChanged = { [weak self] in self?.onSongsChanged?() }
         configureSession()
         observeSystemEvents()
         controller.attach(engine: self)
@@ -62,11 +77,17 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
 
     func load(item: EngineItem, startMs: Int64, autoplay: Bool) {
         if autoplay { activateSession() }
+        enqueued = nil
         engine.load(track(item), startMs: startMs, autoplay: autoplay)
+        onSongsChanged?()
         if !autoplay { endBackgroundTask() }
     }
 
-    func enqueueNext(item: EngineItem?) { engine.enqueueNext(item.map(track)) }
+    func enqueueNext(item: EngineItem?) {
+        engine.enqueueNext(item.map(track))
+        enqueued = item
+        onSongsChanged?()
+    }
     func skipToEnqueued() { engine.skipToEnqueued() }
 
     func play() {
@@ -101,8 +122,17 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     func attach(vocals: VocalWorker) { engine.attach(vocals: vocals) }
     func apply(vocals gains: NeriVocalGains, waits: Bool) { engine.apply(vocals: gains, waits: waits) }
 
-    func apply(placements: SpatialStore?) { engine.apply(placements: placements) }
+    func apply(renderer: SpatialRenderer, taste: SpatialTaste) {
+        // 不先说好，系统会把六声道折成两个再送出去
+        try? AVAudioSession.sharedInstance().setSupportsMultichannelContent(renderer == .system)
+        engine.apply(taste: taste)
+        engine.apply(renderer: renderer)
+    }
     func placed(_ recording: String) { engine.placed(recording) }
+    /// 正在放的这首是不是真的铺开了
+    var isSpreading: Bool { engine.isSpreading }
+    /// 接好的下一首会不会铺开
+    var spreadsNext: Bool { engine.spreadsNext }
 
     func follow(music: Bool) { engine.follow(music: music) }
     func listen(_ wanted: Bool) { engine.listen(wanted) }
@@ -111,6 +141,8 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     var meter: NeriSoundMeter { engine.sound.meter }
     func pulse() -> SoundPulse.Moment { engine.pulse() }
     func sound(of song: Song) -> PlayingSound? { engine.sound(of: song.key) }
+    /// 自动化检查时不出声
+    func setMutedForTesting() { engine.setMutedForTesting() }
     func positionMs() -> Int64 { engine.positionMs }
 
     private func track(_ item: EngineItem) -> EngineTrack {
@@ -156,7 +188,10 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         controller?.onFailed(token: token, message: message, network: isNetwork)
     }
 
-    func engine(_ engine: QueueEngine, token: Int64, didRead details: AudioDetails) { onDetails?(details) }
+    func engine(_ engine: QueueEngine, token: Int64, didRead details: AudioDetails) {
+        onDetails?(details)
+        onSongsChanged?()
+    }
 
     // MARK: 系统事件
 
@@ -206,6 +241,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         default: .none
         }
     }
+
+    /// 声音现在送到哪个设备，只给界面看
+    static var outputName: String? { AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName }
 
     private func earsMayHaveChanged() {
         let now = Self.ears

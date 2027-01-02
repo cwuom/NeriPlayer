@@ -58,29 +58,9 @@ class InferenceThreadPoolGateTest {
         val playback = thread { gate.loadForPlayback(threads = 4) { "separator" } }
         waitUntil { gate.backgroundShouldYield }
 
-        // 后台任务先排上队再释放，播放侧还没载入时它一定要等
-        var backgroundThreads = 0
-        val background = thread { gate.loadForBackground(preferredThreads = 2) { backgroundThreads = it } }
-        waitUntil { background.state == Thread.State.WAITING }
+        // 释放之后马上重新载入，中间不等播放侧
         gate.releaseForBackground()
-        playback.join()
-        background.join()
-        assertEquals(4, backgroundThreads)
-    }
-
-    @Test
-    fun `two background models share the thread count until both are gone`() {
-        gate.loadForBackground(preferredThreads = 2) { "aligner" }
-        assertEquals("the second one adapts", 2, gate.loadForBackground(preferredThreads = 5) { it })
-        val loaded = CountDownLatch(1)
-        val playback = thread { gate.loadForPlayback(threads = 4) { loaded.countDown() } }
-        waitUntil { gate.backgroundShouldYield }
-
-        gate.releaseForBackground()
-        assertFalse("the other one still uses the pool", loaded.await(200, TimeUnit.MILLISECONDS))
-        gate.releaseForBackground()
-
-        assertTrue(loaded.await(10, TimeUnit.SECONDS))
+        assertEquals(4, gate.loadForBackground(preferredThreads = 2) { it })
         playback.join()
     }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertAll
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isToggleable
@@ -56,5 +57,27 @@ class AudioEffectsSpaceCardTest {
         reason.assertExists()
         rule.onAllNodes(sliders).assertAll(isNotEnabled())
         rule.onAllNodes(isToggleable()).assertAll(isEnabled())
+    }
+
+    @Test
+    fun theBassPausesWithAReasonWhileTheTrebleStaysUsable() {
+        val editor = AudioEffectsEditor(AudioOutputRoute.BLUETOOTH, update = {}, changeSpeed = { _, _ -> })
+        rule.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AudioEffectsToneCard(AudioEffectsSound(bassDb = 6f, virtualBass = 0.4f), editor, replaced)
+                }
+            }
+        }
+        val reason = rule.onNodeWithText(context.getString(R.string.audio_effects_space_replaced))
+        rule.onAllNodes(sliders).assertCountEquals(6).assertAll(isEnabled())
+        reason.assertDoesNotExist()
+
+        rule.runOnIdle { replaced = true }
+
+        // 说明只出现一次；六个滑块里低音两个、虚拟低音两个停用，高音两个照常
+        reason.assertExists()
+        rule.onAllNodes(sliders and isNotEnabled()).assertCountEquals(4)
+        rule.onAllNodes(sliders and isEnabled()).assertCountEquals(2)
     }
 }

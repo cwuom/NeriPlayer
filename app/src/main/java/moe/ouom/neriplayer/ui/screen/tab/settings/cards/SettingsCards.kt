@@ -70,7 +70,7 @@ internal typealias SettingsCardContent = @Composable (SettingsCardContext) -> Un
 
 /** How each card is drawn. Pages that lay themselves out (accounts, backup, about…) are not listed. */
 internal val SettingsCardContents: Map<SettingsCard, SettingsCardContent> =
-    PlaybackCards + AudioQualityCards + UsbExclusiveCards + LyricsCards + ExternalLyricsCards + AiCards +
+    PlaybackCards + AudioQualityCards + UsbExclusiveCards + SpatialCards + LyricsCards + ExternalLyricsCards + AiCards +
         ThemeCards + NowPlayingCards + HomeCards + MotionCards + DownloadCards + StorageCards + NetworkCards +
         GeneralCards + LanguageCards
 

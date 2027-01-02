@@ -1,0 +1,98 @@
+package moe.ouom.neriplayer.ui.screen.calibration
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
+import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import moe.ouom.neriplayer.ui.screen.recognition.UnderFullPlayer
+import moe.ouom.neriplayer.ui.viewmodel.calibration.CalibrationPhase
+import moe.ouom.neriplayer.ui.viewmodel.calibration.HeadphoneCalibrationViewModel
+
+/** 耳机校准页：这里只管权限和页面的来去，画面在 [HeadphoneCalibrationContent] */
+@Composable
+internal fun HeadphoneCalibrationScreen(onBack: () -> Unit) {
+    val viewModel: HeadphoneCalibrationViewModel = viewModel { HeadphoneCalibrationViewModel() }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val headphones by viewModel.headphones.collectAsStateWithLifecycle()
+    val start = rememberCalibrationStarter(viewModel)
+    val activity = LocalActivity.current
+    LifecycleStartEffect(viewModel) {
+        // 转屏幕不算离开；真的到了后台就录不到音了
+        onStopOrDispose { if (activity?.isChangingConfigurations != true) viewModel.cancel() }
+    }
+    UnderFullPlayer(onCovered = viewModel::cancel, onUncovered = {})
+    MiniPlayerRevealOnPageChange { state.phase }
+    KeepScreenOn(state.phase == CalibrationPhase.MEASURING)
+    EndHaptic(state.phase, failed = state.problem != null)
+    HeadphoneCalibrationContent(
+        state = state,
+        headphones = headphones,
+        progress = viewModel.progress,
+        position = viewModel.position,
+        actions = remember(viewModel, start, onBack) {
+            HeadphoneCalibrationActions(
+                onBack = onBack,
+                onStart = start,
+                onCancel = viewModel::cancel,
+                onSkip = {
+                    viewModel.skip()
+                    onBack()
+                },
+                onAgain = viewModel::again,
+                onCompare = viewModel::compare
+            )
+        }
+    )
+}
+
+@Composable
+private fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** 手机放在桌上，量完时震一下 */
+@Composable
+private fun EndHaptic(phase: CalibrationPhase, failed: Boolean) {
+    val context = LocalContext.current
+    var before by remember { mutableStateOf(phase) }
+    LaunchedEffect(phase) {
+        val ended = before == CalibrationPhase.MEASURING && (phase == CalibrationPhase.DONE || failed)
+        if (ended) context.performHapticFeedback(HapticFeedbackEffect.Confirm)
+        before = phase
+    }
+}
+
+@Composable
+private fun rememberCalibrationStarter(viewModel: HeadphoneCalibrationViewModel): () -> Unit {
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.start() else viewModel.refuse()
+    }
+    return remember(viewModel, permission) {
+        {
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (granted) viewModel.start() else permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+}

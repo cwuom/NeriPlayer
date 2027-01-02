@@ -93,20 +93,23 @@ class AudioEffectsSoundSectionsTest {
     }
 
     @Test
-    fun `next to spatial audio only the space section steps back`() {
+    fun `next to spatial audio only the space section and the bass step back`() {
         val settings = AudioEffectsSettings(
-            main = AudioEffectsProfile(enabled = true, sound = tuned.copy(surround = 0.5f, crossfeed = 0.3f, monoBassHz = 120f))
+            main = AudioEffectsProfile(enabled = true, sound = tuned.copy(surround = 0.5f, crossfeed = 0.3f, monoBassHz = 120f, trebleDb = 3f, virtualBass = 0.4f))
         )
         val alone = settings.resolveDsp(AudioEffectsRuntimeContext(AudioOutputRoute.BLUETOOTH)).params
         val beside = settings.resolveDsp(AudioEffectsRuntimeContext(AudioOutputRoute.BLUETOOTH, spatialAudio = true)).params
 
-        val space = setOf(
-            NeriDspParams.STEREO_WIDTH, NeriDspParams.SURROUND_AMOUNT, NeriDspParams.CROSSFEED_AMOUNT, NeriDspParams.REVERB_AMOUNT, NeriDspParams.MONO_BASS_FREQUENCY_HZ
+        val replaced = setOf(
+            NeriDspParams.STEREO_WIDTH, NeriDspParams.SURROUND_AMOUNT, NeriDspParams.CROSSFEED_AMOUNT, NeriDspParams.REVERB_AMOUNT, NeriDspParams.MONO_BASS_FREQUENCY_HZ,
+            NeriDspParams.BASS_GAIN_DB, NeriDspParams.VIRTUAL_BASS_AMOUNT
         )
         val neutral = neutralDspParams()
-        space.forEach { assertEquals("parameter $it", neutral[it], beside[it]) }
-        alone.indices.filter { alone[it] != beside[it] }.forEach { assertTrue("parameter $it changed", it in space) }
+        replaced.forEach { assertEquals("parameter $it", neutral[it], beside[it]) }
+        alone.indices.filter { alone[it] != beside[it] }.forEach { assertTrue("parameter $it changed", it in replaced) }
+        assertEquals("the treble stays", 3f, beside[NeriDspParams.TREBLE_GAIN_DB])
         assertEquals("the stored settings stay", 1.6f, settings.main.sound.stereoWidth)
+        assertEquals("the stored settings stay", 4f, settings.main.sound.bassDb)
     }
 
     @Test

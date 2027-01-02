@@ -25,12 +25,9 @@ import moe.ouom.neriplayer.core.player.lyrics.align.LyricPreparer
 import moe.ouom.neriplayer.core.player.lyrics.align.MarkedLyrics
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.core.player.lyrics.align.assetsOf
-import moe.ouom.neriplayer.core.player.spatial.OpenVocals
 import moe.ouom.neriplayer.core.player.spatial.SongListener
 import moe.ouom.neriplayer.core.player.spatial.SpatialMapStore
 import moe.ouom.neriplayer.core.player.spatial.SpatialPreparer
-import moe.ouom.neriplayer.core.player.spatial.SpatialResult
-import moe.ouom.neriplayer.core.player.spatial.VocalWindows
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightSource
@@ -44,7 +41,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.mockito.Mockito.mock
 import java.io.File
 import java.io.IOException
 
@@ -60,7 +56,8 @@ class SongPreparerTest {
     private val both = setOf(PrepareItem.LYRICS, PrepareItem.MOOD)
     private val placements by lazy { SpatialMapStore(File(folder.root, "maps")) }
     private val placed = mutableListOf<TrackAudio>()
-    private var separation = true
+    private var audible = true
+    private var model: ByteArray? = byteArrayOf(1)
 
     @Test
     fun `both items share one download and one listen`() = preparerTest { preparer ->
@@ -80,10 +77,23 @@ class SongPreparerTest {
         assertTrue(placements.contains("recording|1"))
         assertFalse(port.copy.exists())
 
-        separation = false
+        audible = false
         placements.forget("recording|1")
         assertEquals(PrepareOutcome.FAILED, preparer.prepare(PrepareTask(song, setOf(PrepareItem.SPATIAL))))
-        assertEquals("nothing is fetched without a model", 1, port.fetches)
+        assertFalse("nothing to place without sound", placements.contains("recording|1"))
+    }
+
+    @Test
+    fun `without the model the placement waits, and nothing is downloaded in vain`() = preparerTest { preparer ->
+        val task = PrepareTask(song, setOf(PrepareItem.SPATIAL))
+        port.online = false
+        assertEquals(PrepareOutcome.NEEDS_NETWORK, preparer.prepare(task))
+        port.online = true
+        model = null
+        assertEquals("the song is not to blame", PrepareOutcome.NEEDS_NETWORK, preparer.prepare(task))
+        assertEquals(0, port.fetches)
+        placements.write("recording|1", byteArrayOf(1))
+        assertEquals("a finished song needs no model", PrepareOutcome.READY, preparer.prepare(task))
     }
 
     @Test
@@ -210,18 +220,19 @@ class SongPreparerTest {
         body(SongPreparer(port, LyricPreparer(aligner, store, installed, MutableStateFlow(false)), insight, dispatcher, spatial(dispatcher)))
     }
 
-    /** 假的分离和分析：只看有没有听、听的是哪一份 */
+    /** 假的分析：只看有没有听、听的是哪一份 */
     private fun spatial(dispatcher: CoroutineDispatcher) = SpatialPreparer(
         store = placements,
-        openVocals = { if (separation) OpenVocals(mock(VocalWindows::class.java)) {} else null },
         listener = object : SongListener {
             @Suppress("UNCHECKED_CAST")
-            override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R {
+            override fun <R : Any> listen(audio: TrackAudio, consumer: (Int) -> PcmConsumer<R?>, mayContinue: () -> Boolean): R? {
                 placed += audio
-                return SpatialResult.KeepOriginal as R
+                return if (audible) byteArrayOf(1) as R else null
             }
         },
-        dispatcher = dispatcher
+        dispatcher = dispatcher,
+        model = { permitted -> if (permitted()) model else null },
+        builder = { _, _ -> error("the fake listener opens nothing") }
     )
 
     private inner class FakePort : SongPreparePort {

@@ -338,11 +338,9 @@ class KaraokeEngineTest {
     fun `a model unloaded while idle is loaded again only when there is a window to separate`() {
         attachWithAudio(frames = 2 * layout.windowFrames)
         drainWindows()
-        assertTrue(engine.holdsModel)
         clock += 60_000_000_000L
         engine.unloadIfIdle()
         assertTrue(factory.created.single().closed)
-        assertFalse("others may use the accelerator now, although separation is still switched on", engine.holdsModel)
 
         repeat(3) { assertFalse(engine.step()) }
         assertEquals(1, factory.created.size)
@@ -968,7 +966,7 @@ class KaraokeEngineTest {
         }
     }
 
-    private class FakeSeparator(private val spectrumFrames: Int, override val threads: Int) : VocalSeparator {
+    private class FakeSeparator(private val spectrumFrames: Int, val threads: Int) : VocalSeparator {
         val layouts = ArrayList<KaraokeStftLayout>()
         var closed = false
         var onClose: () -> Unit = {}

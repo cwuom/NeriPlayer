@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spatial_stage_hint">Kéo để xoay hướng, kéo lại gần để to hơn</string>
+    <string name="spatial_stage_voice">Giọng hát</string>
+    <string name="spatial_stage_others">Nhạc cụ</string>
+    <string name="spatial_stage_left">Trái</string>
+    <string name="spatial_stage_right">Phải</string>
+    <string name="spatial_stage_front">phía trước</string>
+    <string name="spatial_stage_sides">hai bên</string>
+    <string name="spatial_stage_behind">phía sau</string>
+    <string name="spatial_kept_for">Chỉ cho %1$s</string>
+    <string name="spatial_centre_desc">Càng nhỏ càng gần vị trí trong bản gốc</string>
+    <string name="spatial_behind_desc">Càng lớn, nhạc cụ càng lùi ra sau</string>
+    <string name="spatial_drums_behind_desc">Chuyển trống từ trước ra sau</string>
+    <string name="spatial_open_desc">Tách những âm chen chúc ở giữa sang hai bên</string>
+    <string name="spatial_voice_backing_desc">Phải nhiều giọng hát, trái nhiều nhạc nền</string>
+    <string name="spatial_drums_desc">Độ lớn của trống và chũm chọe</string>
+    <string name="spatial_bass_desc">Độ lớn của bass</string>
+    <string name="spatial_others_desc">Độ lớn của guitar, piano, đàn dây và phần còn lại</string>
+    <string name="spatial_low_desc">Âm trầm nhất của cả bài</string>
+    <string name="spatial_high_desc">Độ sáng của cả bài, quá nhiều sẽ chói</string>
+    <string name="spatial_balance_desc">Khi hai bên nghe không đều</string>
+    <string name="spatial_tone_desc">Bù âm sắc bị tai nghe thay đổi, thấy đục thì giảm</string>
+    <string name="spatial_room_desc">Như nghe trong phòng, quá nhiều sẽ nghe xa</string>
+</resources>

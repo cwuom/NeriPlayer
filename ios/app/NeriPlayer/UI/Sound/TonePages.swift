@@ -6,18 +6,23 @@ struct TonePage: View {
     var body: some View {
         @Bindable var sound = app.sound
         let shape = sound.shape
+        let isReplaced = app.isReplacedBySpatialAudio
         Form {
             Section { Toggle("启用音色调节", isOn: $sound.shape.toneEnabled) } footer: { SectionSwitchNote() }
             SoundSection(isOn: shape.toneEnabled) {
-                Section("低音与高音") {
-                    SoundSlider(title: "低音量感", value: $sound.shape.bassDb, range: -12...12, step: 0.5, format: SoundFormat.decibels)
-                    SoundSlider(title: "低音范围", note: "数值越低越偏向下潜的“轰”，越高越偏向鼓点的“咚”", value: $sound.shape.bassFrequencyHz, range: 40...250, step: 5, standard: 100, format: SoundFormat.frequency)
+                Section {
+                    SoundSection(isOn: !isReplaced) {
+                        SoundSlider(title: "低音量感", value: $sound.shape.bassDb, range: -12...12, step: 0.5, format: SoundFormat.decibels)
+                        SoundSlider(title: "低音范围", note: "数值越低越偏向下潜的“轰”，越高越偏向鼓点的“咚”", value: $sound.shape.bassFrequencyHz, range: 40...250, step: 5, standard: 100, format: SoundFormat.frequency)
+                        SoundSlider(title: "虚拟低音", note: "用谐波让耳朵“脑补”出低音，小耳机和手机外放也能听出下潜", value: $sound.shape.virtualBass)
+                        if shape.virtualBass > 0 {
+                            SoundSlider(title: "虚拟低音频率", value: $sound.shape.virtualBassFrequencyHz, range: 50...200, step: 5, standard: 100, format: SoundFormat.frequency)
+                        }
+                    }
+                } header: { Text("低音") } footer: { if isReplaced { Text("空间音频播放时暂停使用") } }
+                Section("高音") {
                     SoundSlider(title: "高音亮度", value: $sound.shape.trebleDb, range: -12...12, step: 0.5, format: SoundFormat.decibels)
                     SoundSlider(title: "高音范围", value: $sound.shape.trebleFrequencyHz, range: 2000...14_000, step: 250, standard: 8000, format: SoundFormat.frequency)
-                    SoundSlider(title: "虚拟低音", note: "用谐波让耳朵“脑补”出低音，小耳机和手机外放也能听出下潜", value: $sound.shape.virtualBass)
-                    if shape.virtualBass > 0 {
-                        SoundSlider(title: "虚拟低音频率", value: $sound.shape.virtualBassFrequencyHz, range: 50...200, step: 5, standard: 100, format: SoundFormat.frequency)
-                    }
                 }
                 Section("音色润色") {
                     SoundSlider(title: "温暖度", note: "模拟电子管和黑胶的柔和厚实感，减少刺耳", value: $sound.shape.warmth)
@@ -43,6 +48,7 @@ struct SpacePage: View {
     var body: some View {
         @Bindable var sound = app.sound
         let shape = sound.shape
+        let isReplaced = app.isReplacedBySpatialAudio
         Form {
             Section { Toggle("启用空间效果", isOn: $sound.shape.spaceEnabled) } footer: {
                 if isReplaced { Text("空间音频播放时暂停使用") } else { SectionSwitchNote() }
@@ -79,9 +85,11 @@ struct SpacePage: View {
         .navigationBarTitleDisplayMode(.inline)
         .animation(Motion.gentle, value: shape.reverb > 0)
     }
+}
 
-    /// 单声道和左右互换优先于空间音频，一直能用
-    private var isReplaced: Bool { app.settings.preparing.spreadsSound && app.spatial.isPlayable && !app.sound.remixesChannels }
+private extension AppModel {
+    /// 宽度、环绕、混响和低音都由空间音频决定。单声道和左右互换优先于空间音频，打开时不算
+    var isReplacedBySpatialAudio: Bool { spatial.isSpreading && !sound.remixesChannels }
 }
 
 struct DynamicsPage: View {

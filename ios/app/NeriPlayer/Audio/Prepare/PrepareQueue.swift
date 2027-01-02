@@ -15,7 +15,7 @@ nonisolated struct PrepareQueue {
         /// 之前几批已经做完的，进度接着往上数
         var before = 0
         var failed = 0
-        /// 没有 Wi-Fi 跳过去的
+        /// 没有 Wi-Fi 或者没有模型，跳过去的
         var deferred: [Int] = []
     }
 
@@ -46,9 +46,13 @@ nonisolated struct PrepareQueue {
     var finished: Int { at.before + at.next - at.deferred.count }
     var failed: Int { at.failed }
     var waiting: Int { at.deferred.count }
+    /// 跳过去的是哪几首
+    var deferred: [String] { at.deferred.map { tasks[$0].key } }
     var next: Task? { tasks.indices.contains(at.next) ? tasks[at.next] : nil }
     /// 排在 `next` 后面的那首
     var following: Task? { tasks.indices.contains(at.next + 1) ? tasks[at.next + 1] : nil }
+    /// 再往后的几首，给人看名单用
+    func upcoming(_ count: Int) -> ArraySlice<Task> { tasks.dropFirst(at.next + 1).prefix(count) }
     var isDone: Bool { next == nil && at.deferred.isEmpty }
 
     /// 接在没做完的后面；已经在排队的歌只补上新选的项目。返回 `added` 里有几首排上了，名单满了的不算
@@ -78,7 +82,7 @@ nonisolated struct PrepareQueue {
 
     mutating func finish(_ outcome: PrepareOutcome) {
         guard next != nil else { return }
-        if outcome == .needsNetwork { at.deferred.append(at.next) }
+        if outcome.isLater { at.deferred.append(at.next) }
         if outcome == .failed { at.failed += 1 }
         at.next += 1
         mark()
@@ -97,4 +101,10 @@ nonisolated struct PrepareQueue {
     private static func read<Value: Decodable>(_ url: URL) -> Value? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Value.self, from: $0) } }
 }
 
-nonisolated enum PrepareOutcome: Sendable { case ready, failed, needsNetwork }
+/// 排在后面的先算：几项里有一项要重来，整首就重来
+nonisolated enum PrepareOutcome: Int, Sendable {
+    case ready, failed, needsModel, needsNetwork
+
+    /// 条件好了还要再来
+    var isLater: Bool { self == .needsModel || self == .needsNetwork }
+}
