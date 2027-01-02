@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidat
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.lyrics.LyricIndexFile
 import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
@@ -44,7 +45,9 @@ class SongLyrics internal constructor(
     /** 跟着别人听的歌，用房间里传来的那份 */
     private val fromRoom: suspend (Song) -> Lyrics? = { null },
     /** 模组改写显示出来的样子 */
-    private val change: suspend (Song, Lyrics) -> Lyrics = { _, lyrics -> lyrics }
+    private val change: suspend (Song, Lyrics) -> Lyrics = { _, lyrics -> lyrics },
+    /** 按歌词找歌用的索引，跟着缓存的歌词一起算占用、一起清除 */
+    private val index: LyricIndexFile? = null
 ) {
     fun setPreferences(preferences: LyricPreferences) { repository.preferences = preferences }
 
@@ -125,11 +128,14 @@ class SongLyrics internal constructor(
     fun lrcFile(lyrics: Lyrics, offsetMs: Long): String? = wordTimedLrc(lyrics, offsetMs)
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun cachedBytes(): Long = guarded { repository.cachedBytes() }
+    suspend fun cachedBytes(): Long = guarded { repository.cachedBytes() + withContext(Dispatchers.Default) { index?.bytes() ?: 0L } }
 
     /** 只清从网上取来的，自己改过或选过的不动 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun clearCache() = guarded { repository.clearCache() }
+    suspend fun clearCache() = guarded {
+        repository.clearCache()
+        withContext(Dispatchers.Default) { index?.clear() }
+    }
 
     /** 照写的那一刻存着的改，读和写之间同步来的不会被盖掉 */
     private suspend fun change(song: Song, transform: (SongEdit) -> SongEdit): SongEdit = guarded {

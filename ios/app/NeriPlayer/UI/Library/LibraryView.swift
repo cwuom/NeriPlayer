@@ -547,11 +547,12 @@ extension [CollectionRef] {
 /// 列表顶上的筛选框
 struct FilterField: View {
     @Binding var text: String
+    var prompt: LocalizedStringKey = "筛选"
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("筛选", text: $text).autocorrectionDisabled().submitLabel(.done)
+            TextField(prompt, text: $text).autocorrectionDisabled().submitLabel(.done)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary).frame(width: 38, height: 38).contentShape(.rect) }
                     .padding(.trailing, -10)

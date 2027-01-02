@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.search.lyrics
 
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
 import org.junit.Assert.assertEquals
@@ -127,8 +128,12 @@ class LyricSongMatcherTest {
     }
 
     @Test
-    fun `the anonymous client is only created for a search`() {
-        NeteaseLyricSongSource { error("must not be created before it is needed") }
+    fun `the platform is asked for lyrics, not for titles`() = runBlocking {
+        val asked = mutableListOf<Triple<String, Int, Int>>()
+        val source = NeteaseLyricSongSource { words, type, limit -> asked += Triple(words, type, limit); "{}" }
+
+        assertEquals(emptyList<LyricSongCandidate>(), source.search("漂过清晨"))
+        assertEquals(listOf(Triple("漂过清晨", 1006, 30)), asked)
     }
 
     @Test

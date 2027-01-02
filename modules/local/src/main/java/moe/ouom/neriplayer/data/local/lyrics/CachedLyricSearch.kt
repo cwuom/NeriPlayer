@@ -1,11 +1,9 @@
 package moe.ouom.neriplayer.data.local.lyrics
 
 import android.database.sqlite.SQLiteException
-import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -30,15 +28,15 @@ data class CachedLyricResult(val hits: List<LyricHit>, val finished: Boolean, va
  * 平时什么都不做：第一次搜索时才整理索引，之后只整理有变化的那几首。整理到一半被打断也不白做，
  * 下次接着来；内存里不留歌词
  */
-class CachedLyricSearch(
-    private val lyricsDirectory: File,
+class CachedLyricSearch internal constructor(
+    private val saved: SavedLyrics,
+    private val openIndex: () -> LyricIndex,
     private val cachedPlaylistSongs: suspend (List<Long>) -> List<LyricLibrarySong>,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val dispatcher: CoroutineDispatcher
 ) {
-    private val cache = NeteaseLyricCache(lyricsDirectory)
     private val turn = Mutex()
 
-    /** 上次整理完时的曲库和缓存目录。不能留住曲库，里面的歌曲换过一批后旧的就该回收 */
+    /** 上次整理完时的曲库和存着的歌词。不能留住曲库，里面的歌曲换过一批后旧的就该回收 */
     private var indexedLibrary = WeakReference<LyricLibrary>(null)
     private var indexedRevision = 0L
 
@@ -47,7 +45,7 @@ class CachedLyricSearch(
         turn.withLock {
             val hits = Hits(library, key)
             val complete = try {
-                LyricSearchIndex.open(File(lyricsDirectory, INDEX_DIRECTORY)).use { index -> search(index, library, key, hits) }
+                openIndex().use { index -> search(index, library, key, hits) }
             } catch (error: SQLiteException) {
                 NPLogger.w(TAG, "Lyric search stopped before every lyric was read", error)
                 false
@@ -58,14 +56,14 @@ class CachedLyricSearch(
 
     /** 返回歌词是不是都读到了 */
     private suspend fun FlowCollector<CachedLyricResult>.search(
-        index: LyricSearchIndex,
+        index: LyricIndex,
         library: LyricLibrary,
         key: String,
         hits: Hits
     ): Boolean {
         hits.add(index.find(key))
-        // 先取时间再读文件：整理期间写入的歌词，下次还会再看一遍
-        val revision = cache.revision()
+        // 先取版本再读歌词：整理期间写入的歌词，下次还会再看一遍
+        val revision = saved.revision()
         if (!index.isNew && indexedLibrary.get() === library && indexedRevision == revision) return true
         emit(CachedLyricResult(hits.shown(), finished = false))
         val everyLyric = refresh(index, library) { rows ->
@@ -77,14 +75,14 @@ class CachedLyricSearch(
     }
 
     private suspend fun refresh(
-        index: LyricSearchIndex,
+        index: LyricIndex,
         library: LyricLibrary,
         onRows: suspend (List<LyricIndexRow>) -> Unit
     ): Boolean {
-        val files = cache.files()
-        var everyLyric = files != null
+        val lyrics = saved.all()
+        var everyLyric = lyrics != null
         val stored = index.stamps()
-        val sources = library.storedLyrics() + files.orEmpty().map(::cachedFile)
+        val sources = library.storedLyrics() + lyrics.orEmpty()
         sources.filter { stored[it.key] != it.stamp }.sortedByDescending { it.stamp }.chunked(BATCH_SIZE).forEach { batch ->
             val rows = batch.mapNotNull { source ->
                 currentCoroutineContext().ensureActive()
@@ -98,25 +96,21 @@ class CachedLyricSearch(
         val live = sources.mapTo(HashSet()) { it.key }
         val gone = stored.keys.filterNot(live::contains)
         // 临时看不见的歌单会让一些歌词暂时没有主人，删了又要重算；多到占地方时才清
-        if (files != null && !library.onlyThese && gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
+        if (lyrics != null && !library.onlyThese && gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
         return everyLyric
     }
 
-    private class Source(val key: String, val stamp: Long, val read: () -> List<List<String>>) {
-        fun toRow(): LyricIndexRow? = try {
-            LyricIndexRow(key, stamp, read().joinToString("\n") { lyricSearchKey(it.joinToString("\n")) })
-        } catch (error: IOException) {
-            NPLogger.w(TAG, "A cached lyric file could not be read", error)
-            null
-        }
+    private suspend fun SavedLyric.toRow(): LyricIndexRow? = try {
+        LyricIndexRow(key, stamp, read().joinToString("\n") { lyricSearchKey(it.joinToString("\n")) })
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "A cached lyric could not be read", error)
+        null
     }
 
-    private fun LyricLibrary.storedLyrics(): List<Source> = entries
-        .flatMap { entry -> entry.lyrics.entries.filter { neteaseIdOfKey(it.key) == null } }
+    private fun LyricLibrary.storedLyrics(): List<SavedLyric> = entries
+        .flatMap { entry -> entry.lyrics.entries.filter { isStoredLyricKey(it.key) } }
         .distinctBy { it.key }
-        .map { (key, song) -> Source(key, Long.MAX_VALUE, song::storedLyricTracks) }
-
-    private fun cachedFile(file: File): Source = Source(cache.keyOf(file), file.lastModified()) { cache.tracks(file) }
+        .map { (key, song) -> SavedLyric(key, Long.MAX_VALUE, song::storedLyricTracks) }
 
     /** 已经找到的歌。要显示的那句现读原来的歌词，读不到或对不上的就不要 */
     private inner class Hits(private val library: LyricLibrary, private val key: String) {
@@ -183,15 +177,14 @@ class CachedLyricSearch(
         private fun hasRoomFor(song: SongItem): Boolean =
             hits.size < MAX_HITS || !library.onlyThese && song.shownAs() in songIds
 
-        private fun excerptOf(lyricKey: String, song: SongItem): LyricExcerpt? {
-            val tracks = neteaseIdOfKey(lyricKey)?.let { cache.tracksFor(song, it) } ?: song.storedLyricTracks()
+        private suspend fun excerptOf(lyricKey: String, song: SongItem): LyricExcerpt? {
+            val tracks = if (isStoredLyricKey(lyricKey)) song.storedLyricTracks() else saved.tracksFor(song, lyricKey)
             return tracks.firstNotNullOfOrNull { findLyricExcerpt(it, key) }
         }
     }
 
     private companion object {
         const val TAG = "CachedLyricSearch"
-        const val INDEX_DIRECTORY = "search"
         const val BATCH_SIZE = 64
         const val LOOKUP_SIZE = 200
         const val MIN_ROWS_TO_PRUNE = 200

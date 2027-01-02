@@ -90,3 +90,7 @@ modules/local/src/test/java/moe/ouom/neriplayer/data/local/library/LocalLibraryT
 
 # 听歌识曲：指纹在两边要逐字节一样，流程和排序也是同一份
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/recognition/**/*.kt
+
+# 按歌词找歌
+modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/search/*.kt
+modules/platform/src/test/java/moe/ouom/neriplayer/platform/search/lyrics/LyricSongMatcherTest.kt

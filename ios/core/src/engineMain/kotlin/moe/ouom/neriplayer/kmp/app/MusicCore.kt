@@ -70,7 +70,9 @@ import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.library.filterGroups
 import moe.ouom.neriplayer.kmp.library.platformPage
+import moe.ouom.neriplayer.kmp.lyrics.LyricIndexFile
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
+import moe.ouom.neriplayer.kmp.lyrics.PlayedLyrics
 import moe.ouom.neriplayer.kmp.lyrics.WordTimings
 import moe.ouom.neriplayer.kmp.mod.LibraryEdits
 import moe.ouom.neriplayer.kmp.mod.Mods
@@ -286,11 +288,23 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
+    private val lyricIndex = LyricIndexFile("${config.syncCachePath}-lyrics")
+    private val lyricSearch by lazy {
+        LyricSearchEngine.create(PlayedLyrics(database) { lyricsRepository.cacheChanges.value }, lyricIndex, NeteaseApi(NeteaseTransport(http)))
+    }
+
+    /** 在整个媒体库里按歌词找歌，一个页面用一个 */
+    fun searchLibraryLyrics(): LyricSongSearch = LyricSongSearch(scope, lyricSearch, LyricShelf.Everything(libraryContext, library, collections, edits))
+
+    /** 只在一张列表里按歌词找歌，列着哪些歌由 [LyricSongSearch.setSongs] 告诉它 */
+    fun searchListedLyrics(): LyricSongSearch = LyricSongSearch(scope, lyricSearch, LyricShelf.Listed(libraryContext, edits))
+
     private val neteaseComments = NeteaseComments(neteaseTransport, episodes) { neteaseLogin.value }
     val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
-        lyricsRepository, edits, fromRoom = { song -> withContext(mainDispatcher) { lan.lyrics(song) } }, change = { song, found -> mods.lyrics.changed(song, found) }
+        lyricsRepository, edits, fromRoom = { song -> withContext(mainDispatcher) { lan.lyrics(song) } }, change = { song, found -> mods.lyrics.changed(song, found) },
+        index = lyricIndex
     )
     val files: SongFiles = SongFiles(lyricsRepository)
 

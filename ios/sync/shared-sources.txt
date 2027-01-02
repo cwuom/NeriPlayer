@@ -182,3 +182,9 @@ modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/request/
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/mapping/NeteaseArtistJson.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/mapping/NeteaseAudioMatchMapping.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/mapping/NeteaseSongMapping.kt
+
+# 按歌词找歌：怎么比、怎么认出平台给的歌，两端一样
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/search/*.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/search/lyrics/LyricSongMatcher.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/search/names/PlatformSongName.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/search/lyrics/LyricSongSource.kt

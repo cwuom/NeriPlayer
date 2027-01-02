@@ -198,6 +198,13 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var found: Found?
     /// 搜索表和它是给哪一版列表建的。几千首要建好一会儿，所以每版只建一次，打字不会从头再来
     @State private var table: (listing: UUID, index: SongIndex)?
+    @State private var lyrics = LyricFinder()
+    /// 名字对不上、只有歌词对得上的歌，接在 `found` 后面
+    @State private var sung: [Listing.Line] = []
+    /// 要在行里写出来的那句歌词，键是歌曲标识
+    @State private var sungLines: [String: LyricFinding] = [:]
+    /// 从媒体库的歌词结果过来时要滑到的那首。只在页面第一次出现时有
+    @State private var located = Router.shared.locating
     /// 正在列表里找歌。键盘占去半屏，封面和歌名让开，找到的才看得见
     private var isFiltering: Bool { found != nil }
     /// 打了字，第一次的结果还没出来。这时列着的是没筛过的歌，“全选”“全部下载”不能用在它们身上
@@ -229,6 +236,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             list.overlay(alignment: .bottomTrailing) {
                 if isPlayingHidden, !isSelecting { LocateButton { locate(scroller) } }
             }
+            .task(id: listing.id) { await reach(scroller) }
         }
         // 列表一直是同一个，旋转、开合侧栏时滑到哪里、搜着什么都还在
         .padding(.leading, panelWidth)
@@ -239,15 +247,18 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             Color.clear.onGeometryChange(for: TrackListLayout.self) { [isPad] in TrackListLayout($0.size, isPad: isPad) } action: { measured = $0 }.ignoresSafeArea(edges: .vertical)
         }
         .animation(Motion.gentle, value: isPlayingHidden)
+        .onAppear { router.locating = nil }
+        .onDisappear { lyrics.pause() }
         .onChange(of: app.player.song?.key) { checkPlaying() }
         .onChange(of: songs.count) { checkPlaying() }
         .onChange(of: filter) { old, _ in
             if old.isEmpty { searchedFrom = more?.page ?? 0 }
-            if words.isEmpty, isFiltering { withAnimation(Motion.gentle) { found = nil } }
+            if words.isEmpty, isFiltering { withAnimation(Motion.gentle) { stopFinding() } }
             checkPlaying()
         }
         .task(id: words.isEmpty ? nil : listing.id) { await buildTable() }
-        .task(id: Search(words: words, table: table?.listing)) { await find() }
+        .task(id: Search(words: words, table: table?.listing, isComplete: more == nil, revision: app.libraryRevision, isOffline: app.isOffline)) { await find() }
+        .onChange(of: lyrics.findings) { addSung() }
     }
 
     private struct Found {
@@ -256,7 +267,14 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         let lines: [Listing.Line]
     }
 
-    private struct Search: Equatable { let words: String; let table: UUID? }
+    /// 只改了歌词，或者最后一页没有新歌时，列表还是那些歌，所以也看曲库是哪一版、载入完了没有
+    private struct Search: Equatable {
+        let words: String
+        let table: UUID?
+        let isComplete: Bool
+        let revision: Int64
+        let isOffline: Bool
+    }
 
     private func buildTable() async {
         guard !words.isEmpty, table?.listing != listing.id else { return }
@@ -272,6 +290,24 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         guard self.listing.id == listing.id else { return }
         let next = Found(listing: listing.id, lines: places.map { listing.lines[$0.intValue] })
         if isFiltering { found = next } else { withAnimation(Motion.gentle) { found = next } }
+        addSung()
+        guard !header.listsEpisodes else { return }
+        lyrics.find(words, in: listing.songs, version: listing.id, isComplete: more == nil, app: app, hasOthers: !next.lines.isEmpty)
+    }
+
+    private func stopFinding() {
+        found = nil
+        lyrics.clear()
+        addSung()
+    }
+
+    /// 歌词找到的接在名字找到的后面，播放、菜单和多选不用分开处理
+    private func addSung() {
+        let findings = found == nil ? [] : lyrics.findings.songs
+        guard !findings.isEmpty else { return (sung, sungLines) = ([], [:]) }
+        let named = Set(found?.lines.map(\.id) ?? []), ranks = Dictionary(findings.enumerated().map { ($1.song.key, $0) }) { first, _ in first }
+        sung = listing.lines.filter { ranks[$0.id] != nil && !named.contains($0.id) }.sorted { ranks[$0.id, default: 0] < ranks[$1.id, default: 0] }
+        sungLines = Dictionary(sung.map { ($0.id, findings[ranks[$0.id, default: 0]]) }) { first, _ in first }
     }
 
     /// 换一批歌或者换了排法。新的结果还没找好时先用旧的，不在了的去掉，行号跟着新的走
@@ -280,6 +316,18 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         guard let found else { return }
         let lines = Dictionary(listing.lines.map { ($0.id, $0) }) { first, _ in first }
         self.found = Found(listing: found.listing, lines: found.lines.compactMap { lines[$0.id] })
+        addSung()
+    }
+
+    /// 从歌词结果过来时滑到那首歌，只滑一次。先认同一首；歌单里放的可能是别的版本，再看歌名和歌手
+    private func reach(_ scroller: ScrollViewProxy) async {
+        guard let target = located?.song, sungLines.isEmpty, !listing.lines.isEmpty else { return }
+        let row = listing.lines.first { $0.id == target.key } ?? listing.lines.first { $0.song.title == target.title && $0.song.artist == target.artist }
+        // 行刚交给列表时还没排好，马上滑会停在原处
+        guard let row, (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }
+        sungLines = [row.id: located].compactMapValues { $0 }
+        located = nil
+        scroller.scrollTo(row.id, anchor: .center)
     }
 
     private func locate(_ scroller: ScrollViewProxy) {
@@ -303,7 +351,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         // 搜到歌时先列歌，下载进度、专辑这些排到后面；一首都没找到时留在原处，页面不会整个空掉
         let extraIsLast = extraFollowsSongs || isFiltering && !shown.isEmpty
         // 歌刚载入、还没在里面找过时不能说没有
-        let isMissing = found?.listing == listing.id && shown.isEmpty && more == nil && hasNothingElseToSay
+        let isMissing = found?.listing == listing.id && shown.isEmpty && more == nil && hasNothingElseToSay && (header.listsEpisodes || lyrics.hasNothing(for: words))
         return List(selection: $selection) {
             if !isSplit {
                 VStack(spacing: 18) {
@@ -341,6 +389,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
                 rows(shown)
+                if isFiltering, LyricSearchStatus.isShown(lyrics.findings, hasOthers: !shown.isEmpty) { lyricStatus }
                 if let more { footer(more).listRowBackground(Color.clear) }
             }
             if !isSelecting, extraIsLast { extra.listRowBackground(Color.clear) }
@@ -354,7 +403,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isSelecting)
         // 分栏时列表不占满整页，系统不会在往下拉时把搜索框带出来，直接放在顶栏里
-        .searchable(text: $filter, placement: isSplit ? .toolbar : .navigationBarDrawer(displayMode: .automatic), prompt: "在列表里找")
+        .searchable(text: $filter, placement: isSplit ? .toolbar : .navigationBarDrawer(displayMode: .automatic), prompt: header.listsEpisodes ? "在列表里找" : "歌名、歌手或歌词")
         // 默认搜索时会把顶栏收起来，多选的“全选”和“完成”就按不到了
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .toolbar { if isSelecting { selectionToolbar } }
@@ -648,7 +697,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 
     private var words: String { filter.trimmingCharacters(in: .whitespaces) }
 
-    private var shown: [Listing.Line] { found?.lines ?? listing.lines }
+    private var shown: [Listing.Line] { found.map { $0.lines + sung } ?? listing.lines }
 
     /// 载入好了，也没有自己的一句“这里是空的”
     private var hasNothingElseToSay: Bool {
@@ -676,7 +725,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private func row(_ line: Listing.Line, isFirst: Bool = false) -> some View {
         SongRow(
             song: line.song, number: line.index + 1, showsCover: showsCovers, detail: details[line.id], showsDuration: true,
-            isEpisode: header.listsEpisodes, note: notes[line.id], isSelecting: isSelecting
+            isEpisode: header.listsEpisodes, note: notes[line.id], lyric: sungLines[line.id], isSelecting: isSelecting
         ) {
             app.player.play(songs, at: line.index, playlist: playlist, from: source)
         }
@@ -690,6 +739,15 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             // 不标成 destructive：那样系统会先把行抹掉，删文件还要确认一次，取消后行会跳回来
             if let editing { Button(editing.removeTitle, systemImage: "minus.circle") { editing.remove(Removal(songs: [line.song])) }.tint(.red) }
         }
+    }
+
+    private var lyricStatus: some View {
+        LyricSearchStatus(finder: lyrics, isListed: true)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+            .moveDisabled(true)
+            .deleteDisabled(true)
     }
 
     private func titleRow(_ title: SongsTitle) -> some View {

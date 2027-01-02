@@ -404,6 +404,10 @@ internal class Database(
                     PRIMARY KEY (song_key, cache_key)
                 ) WITHOUT ROWID""",
                 "CREATE INDEX kept_audio_recent ON kept_audio(used_at)"
+            ),
+            listOf(
+                // 按歌词找歌时要列出存过哪些。时间排在几十 KB 的歌词后面，没有索引就得把每份歌词整个翻过去
+                "CREATE INDEX lyrics_cache_recent ON lyrics_cache(saved_at)"
             )
         )
     }

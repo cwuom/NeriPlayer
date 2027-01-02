@@ -308,14 +308,15 @@ private struct LocalPlaylists: View {
     @State private var filter = ""
     /// 正在找的时候，找到的歌单
     @State private var found: [LocalPlaylist]?
+    @State private var lyrics = LyricFinder()
 
     /// 里面的歌改了名时，歌单本身的数字可能都没变，所以也看曲库是哪一版
-    private struct Search: Equatable { let words: String; let playlists: [LocalPlaylist]; let revision: Int64 }
+    private struct Search: Equatable { let words: String; let playlists: [LocalPlaylist]; let revision: Int64; let isOffline: Bool }
 
     var body: some View {
         VStack(spacing: 14) {
-            // 和歌手、专辑、文件夹三栏放在同一个位置。只有两张系统歌单时没什么可找的
-            if !filter.isEmpty || app.playlists.contains(where: { !$0.isSystem }) { FilterField(text: $filter).padding(.horizontal, 20) }
+            // 和歌手、专辑、文件夹三栏放在同一个位置。歌单都空着也留着它：下载的、听过的和收藏的也能按歌词找到
+            FilterField(text: $filter, prompt: "搜索歌单 / 歌曲 / 歌词").padding(.horizontal, 20)
             if found == nil { tools }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 0)], spacing: 14) {
                 ForEach(found ?? app.playlists, id: \.id) { playlist in row(playlist) }
@@ -326,9 +327,11 @@ private struct LocalPlaylists: View {
                     .buttonStyle(.plain)
                 }
             }
-            if found?.isEmpty == true { ContentUnavailableView.search(text: filter).padding(.top, 30) }
+            if let found { LyricShelfResults(finder: lyrics, hasPlaylists: !found.isEmpty) }
+            if found?.isEmpty == true, lyrics.hasNothing(for: filter.trimmed) { ContentUnavailableView.search(text: filter).padding(.top, 30) }
         }
-        .task(id: Search(words: filter.trimmed, playlists: app.playlists, revision: app.libraryRevision)) { await find() }
+        .task(id: Search(words: filter.trimmed, playlists: app.playlists, revision: app.libraryRevision, isOffline: app.isOffline)) { await find() }
+        .onDisappear { lyrics.pause() }
         .sheet(isPresented: $isManaging) { ManagePlaylistsSheet(playlists: app.playlists.filter { !$0.isSystem }) }
         .sheet(isPresented: $isImporting) { ImportSheet(app: app) }
         .sheet(isPresented: $showsHistory) { PlaylistHistorySheet() }
@@ -363,9 +366,13 @@ private struct LocalPlaylists: View {
     /// 歌单名对得上的在前，只是里面有这首歌的在后
     private func find() async {
         let words = filter.trimmed, all = app.playlists
-        guard !words.isEmpty else { return found = nil }
+        guard !words.isEmpty else {
+            lyrics.clear()
+            return found = nil
+        }
         guard let places = try? await app.core.findPlaylists(query: words, ids: all.map(\.kotlinId), names: all.map(\.displayName)), !Task.isCancelled else { return }
         found = places.map { all[$0.intValue] }
+        lyrics.find(words, app: app, hasOthers: !places.isEmpty)
     }
 
     private func row(_ playlist: LocalPlaylist) -> some View {

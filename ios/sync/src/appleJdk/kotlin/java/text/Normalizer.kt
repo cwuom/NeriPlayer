@@ -6,7 +6,6 @@ import platform.Foundation.NSString
 import platform.Foundation.decomposedStringWithCanonicalMapping
 import platform.Foundation.decomposedStringWithCompatibilityMapping
 import platform.Foundation.precomposedStringWithCanonicalMapping
-import platform.Foundation.precomposedStringWithCompatibilityMapping
 
 object Normalizer {
     enum class Form { NFC, NFD, NFKC, NFKD }
@@ -20,7 +19,8 @@ object Normalizer {
         return when (form) {
             Form.NFC -> native.precomposedStringWithCanonicalMapping
             Form.NFD -> native.decomposedStringWithCanonicalMapping
-            Form.NFKC -> native.precomposedStringWithCompatibilityMapping
+            // 系统的兼容合成不会把半角假名和后面的浊点合成一个字，先拆开再合成就对了
+            Form.NFKC -> (native.decomposedStringWithCompatibilityMapping as NSString).precomposedStringWithCanonicalMapping
             Form.NFKD -> native.decomposedStringWithCompatibilityMapping
         }
     }

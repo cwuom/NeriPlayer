@@ -11,8 +11,8 @@ import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.NeteasePlaylistCacheRepository
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.search.api.SearchApi
-import moe.ouom.neriplayer.platform.search.lyrics.NeteaseLyricSongSource
 import moe.ouom.neriplayer.platform.search.lyrics.QQMusicLyricSongSource
+import moe.ouom.neriplayer.platform.search.lyrics.anonymousNeteaseLyrics
 import moe.ouom.neriplayer.platform.search.names.BiliOtherNameSource
 import moe.ouom.neriplayer.platform.search.names.NeteaseOtherNameSource
 import moe.ouom.neriplayer.platform.search.names.QQMusicOtherNameSource
@@ -39,7 +39,7 @@ internal fun createLibraryLyrics(
     val netease by lazy { NeteaseClient { error("Library search never posts comments") } }
     val bilibili = BiliOtherNameSource { BiliClient({ emptyMap() }, httpClient) }
     val names = listOf(NeteaseOtherNameSource { netease }, QQMusicOtherNameSource(qqMusic), bilibili)
-    val lyrics = listOf(NeteaseLyricSongSource { netease }, QQMusicLyricSongSource(qqMusic))
+    val lyrics = listOf(anonymousNeteaseLyrics { netease }, QQMusicLyricSongSource(qqMusic))
     return LibraryLyrics(
         cached = CachedLyricSearch(lyricsDirectory, { ids -> cachedSongs(ids, emptyList()) }),
         online = OnlineSongSearch(OnlineNameSearch(names, cachedSongs), OnlineLyricSearch(lyrics, cachedSongs))

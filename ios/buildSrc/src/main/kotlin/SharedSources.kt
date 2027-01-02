@@ -102,7 +102,7 @@ private class SynchronizedFunctions : (String) -> String {
 }
 
 /** 只有别的 Kotlin 代码才用的共用代码。交给 Swift 的话，它们用到的网络和 JSON 替身也会一起写进头文件 */
-private val hiddenPackages = Regex("moe\\.ouom\\.neriplayer\\.(?:platform\\.subsonic\\..+|data\\.local\\.playlist(?:\\.favorites|\\.system)?)")
+private val hiddenPackages = Regex("moe\\.ouom\\.neriplayer\\.(?:platform\\.subsonic\\..+|data\\.local\\.(?:lyrics|playlist(?:\\.favorites|\\.system)?))")
 private val publicDeclaration = Regex("^(?:(?:data|enum|sealed|abstract|open|suspend|inline) )*(?:class|interface|object|fun|val) ")
 
 /** 注解接在声明前面, 行数不变 */
