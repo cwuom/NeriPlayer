@@ -1110,6 +1110,7 @@ tools_pub/usb-async-lab host-test \
 | 2026-12-16 | [#954](https://github.com/cwuom/NeriPlayer/pull/954)、[#956](https://github.com/cwuom/NeriPlayer/pull/956)：审阅修正 |
 | 2026-12-18 | [#986](https://github.com/cwuom/NeriPlayer/pull/986)、[#988](https://github.com/cwuom/NeriPlayer/pull/988)、[#989](https://github.com/cwuom/NeriPlayer/pull/989)、[#1020](https://github.com/cwuom/NeriPlayer/pull/1020) 至 [#1023](https://github.com/cwuom/NeriPlayer/pull/1023)、[#1031](https://github.com/cwuom/NeriPlayer/pull/1031) |
 | 2027-01-01 | [#1394](https://github.com/cwuom/NeriPlayer/pull/1394)、[#1398](https://github.com/cwuom/NeriPlayer/pull/1398)：无反馈端点的异步 DAC 按标称速率播放、UAC2 隐式反馈 |
+| 2027-01-02 | [#1409](https://github.com/cwuom/NeriPlayer/pull/1409)：由反馈识别停留于另一采样率族的 DAC |
 
 [#698](https://github.com/cwuom/NeriPlayer/pull/698)（2026-11-21）调整的是系统 AudioTrack 的缓冲，不属于独占输出。
 
