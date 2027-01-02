@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">Preparazione dei brani</string>
+    <string name="song_prepare_progress">Preparazione dei brani %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">In attesa che il risparmio energetico si disattivi</string>
+    <string name="song_prepare_hold_hot">In attesa che il telefono si raffreddi</string>
+    <string name="song_prepare_title">Prepara i brani</string>
+    <string name="song_prepare_intro">Calcola tutto ora, così è pronto quando ascolti. Vengono salvati solo i risultati, non copie dei brani. I brani che non sono sul dispositivo vengono letti alla qualità più bassa, mai con i dati mobili.</string>
+    <string name="song_prepare_lyrics_desc">Adatta ogni parola al canto</string>
+    <string name="song_prepare_mood">Atmosfera e ritornello</string>
+    <string name="song_prepare_mood_desc">Trova l\'atmosfera e il ritornello</string>
+    <string name="song_prepare_start">Inizia</string>
+    <string name="song_prepare_resume">Continua</string>
+    <string name="song_prepare_clear">Svuota elenco</string>
+    <string name="song_prepare_waiting_wifi">In attesa del Wi-Fi: %1$d</string>
+    <string name="song_prepare_failed">Non leggibili: %1$d</string>
+    <string name="song_prepare_limit">Vengono aggiunti solo i primi %1$d brani</string>
+    <string name="song_prepare_partly_added">L’elenco è pieno. Brani aggiunti: %1$d</string>
+    <string name="song_prepare_full">L’elenco è pieno. Riprova quando alcuni brani saranno finiti</string>
+    <string name="song_prepare_alignment_off">I testi parola per parola sono disattivati nelle impostazioni. Attivali per vedere il risultato.</string>
+    <string name="settings_auto_prepare">Prepara i brani durante la ricarica</string>
+    <string name="settings_auto_prepare_desc">In carica e con il Wi-Fi, prepara i brani ascoltati di recente, i preferiti e quelli delle playlist. Una parte ogni giorno, non tutto insieme.</string>
+    <string name="settings_auto_prepare_nothing">Attiva prima i testi parola per parola, il ritornello o l\'atmosfera</string>
+    <string name="settings_auto_prepare_count">Preparati automaticamente: %1$d</string>
+    <string name="settings_card_ai_prepare_desc">Calcola testi e atmosfera in anticipo, pronti quando ascolti</string>
+    <string name="settings_spatial_audio">Audio spaziale (sperimentale)</string>
+    <string name="settings_spatial_audio_desc">In cuffia lascia la voce davanti e distribuisce il resto intorno a te. Vale solo per i brani già preparati, gli altri suonano come sempre. Non a tutti piace di più, quindi confronta.</string>
+    <string name="settings_spatial_audio_unavailable">Ora non si può usare. Collega cuffie che supportano l\'audio spaziale e attivalo nelle impostazioni di sistema.</string>
+    <string name="settings_spatial_audio_remixed">Mono, canali invertiti o rimozione della voce è attivo, quindi ora il suono non viene distribuito.</string>
+    <string name="song_prepare_spatial_desc">Calcola dove vanno la voce e gli strumenti. È la parte più lunga.</string>
+    <string name="song_prepare_spatial_model">Prima scarica un modello in Separazione vocale nelle impostazioni.</string>
+    <string name="song_prepare_spatial_off">L\'audio spaziale è disattivato nelle impostazioni. Attivalo per sentire il risultato.</string>
+</resources>

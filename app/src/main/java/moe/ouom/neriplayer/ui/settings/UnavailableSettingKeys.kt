@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricSupport
+import moe.ouom.neriplayer.core.player.spatial.SpatialAudio
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.lyrics.script.ChineseScript
 import moe.ouom.neriplayer.util.platform.supportsTabletNavigationBarHiding
@@ -33,12 +34,14 @@ private val staticUnavailableSettingKeys: Set<String> =
 
 internal fun unavailableSettingKeysForDevice(
     tabletNavigationBarHidingSupported: Boolean,
-    readsChinese: Boolean = true
+    readsChinese: Boolean = true,
+    spatialAudioSupported: Boolean = true
 ): Set<String> = buildSet {
     addAll(staticUnavailableSettingKeys)
     if (!tabletNavigationBarHidingSupported) add(AutoSettingsSchema.general.hideTabletNavigationBar.key)
     // 系统语言里没有中文时，不知道歌词该转成简体还是繁体
     if (!readsChinese) add(AutoSettingsSchema.display.lyricChineseConversionEnabled.key)
+    if (!spatialAudioSupported) add(AutoSettingsSchema.playback.spatialAudioEnabled.key)
 }
 
 @Composable
@@ -53,5 +56,6 @@ internal fun rememberUnavailableSettingKeys(): Set<String> {
         configuration.smallestScreenWidthDp, configuration.uiMode, isAutomotive
     )
     val readsChinese = remember(context, configuration) { ChineseScript.forReader(context) != null }
-    return remember(supported, readsChinese) { unavailableSettingKeysForDevice(supported, readsChinese) }
+    val spatialAudio = remember { SpatialAudio.supported() }
+    return remember(supported, readsChinese) { unavailableSettingKeysForDevice(supported, readsChinese, spatialAudio) }
 }

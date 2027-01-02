@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.platform.lyrics.api.client
 
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlLyrics
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -14,6 +16,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 class AmllTtmlClient(
@@ -36,12 +39,12 @@ class AmllTtmlClient(
             .build()
 
         val body = executeString(request) ?: return@withContext emptyList()
-        val results = runCatching {
+        try {
             parseSearchResults(body)
-        }.onFailure { error ->
+        } catch (error: JSONException) {
             NPLogger.fallback(TAG, "AMLL search response parse failed, chars=${body.length}", error)
-        }.getOrDefault(emptyList())
-        results
+            LoadFailure.note(instead = emptyList())
+        }
     }
 
     suspend fun getLyrics(searchResult: AmllTtmlSearchResult): AmllTtmlLyrics? {
@@ -69,6 +72,7 @@ class AmllTtmlClient(
     private suspend fun executeString(request: Request): String? {
         return try {
             okHttpClient.newCall(request).awaitResponse { response ->
+                if (LoadFailure.isUnanswered(response.code)) throw IOException("AMLL request returned ${response.code}")
                 if (!response.isSuccessful) {
                     NPLogger.d(TAG, "AMLL request returned ${response.code} for ${request.url.redactedForLog()}")
                     return@awaitResponse null
@@ -79,7 +83,7 @@ class AmllTtmlClient(
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "AMLL request failed: ${request.url.redactedForLog()}", error)
-            null
+            LoadFailure.note(instead = null)
         }
     }
 

@@ -339,6 +339,7 @@
     <string name="settings_download_file_name_format_preview">Xem trước: %1$s</string>
     <string name="settings_auto_download_favorites">Tự động tải bài yêu thích</string>
     <string name="settings_auto_download_favorites_desc">Tải bài yêu thích mới thêm qua Wi-Fi</string>
+    <string name="download_automatic_paused_space">Tạm dừng: còn trống dưới %1$d GB. Bài bạn tự tải vẫn tiếp tục.</string>
     <string name="settings_auto_download_favorites_existing_title">Tải các bài đã có</string>
     <plurals name="settings_auto_download_favorites_existing_message">
         <item quantity="other">Còn %1$d bài yêu thích chưa tải. Tải luôn qua Wi-Fi?</item>

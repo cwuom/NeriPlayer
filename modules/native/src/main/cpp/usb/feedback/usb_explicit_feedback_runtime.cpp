@@ -7,7 +7,11 @@ namespace neri::usb::feedback {
 namespace {
 
 constexpr uint32_t kMaximumConsecutiveTransferErrors = 8;
+// 录音每批只有几毫秒，短时丢包交给时钟保持处理
+constexpr uint32_t kMaximumConsecutiveCaptureErrors = 64;
 constexpr int64_t kMinimumAcquireTimeoutNs = 250'000'000;
+// 录音端要先启动转换器，第一批数据比反馈值来得晚
+constexpr int64_t kMinimumImplicitAcquireTimeoutNs = 1'000'000'000;
 constexpr uint16_t kMinimumAcquireTimeoutPeriods = 64;
 constexpr int64_t kMinimumSoftMissNs = 32'000'000;
 constexpr uint16_t kMinimumSoftMissPeriods = 8;
@@ -45,12 +49,15 @@ FeedbackEstimatorConfig estimatorConfig() {
     };
 }
 
-FeedbackClockConfig clockConfig(int64_t expectedReportPeriodNs) {
+FeedbackClockConfig clockConfig(const ExplicitFeedbackRuntimeConfig& config) {
+    const int64_t expectedReportPeriodNs = config.expectedReportPeriodNs;
     return FeedbackClockConfig {
         expectedReportPeriodNs,
         periodsForMinimumDuration(
             expectedReportPeriodNs,
-            kMinimumAcquireTimeoutNs,
+            config.implicitFeedback
+                ? kMinimumImplicitAcquireTimeoutNs
+                : kMinimumAcquireTimeoutNs,
             kMinimumAcquireTimeoutPeriods
         ),
         periodsForMinimumDuration(
@@ -69,11 +76,12 @@ FeedbackClockConfig clockConfig(int64_t expectedReportPeriodNs) {
     };
 }
 
-int64_t longGapReacquisitionThresholdNs(int64_t expectedReportPeriodNs) {
+int64_t longGapReacquisitionThresholdNs(const ExplicitFeedbackRuntimeConfig& runtimeConfig) {
+    const int64_t expectedReportPeriodNs = runtimeConfig.expectedReportPeriodNs;
     if (expectedReportPeriodNs <= 0) {
         return std::numeric_limits<int64_t>::max();
     }
-    const FeedbackClockConfig config = clockConfig(expectedReportPeriodNs);
+    const FeedbackClockConfig config = clockConfig(runtimeConfig);
     // 重获阈值必须严格小于硬保持超时(softMiss+hardHoldover),否则事件循环每 1-10ms 的
     // 周期 tick 会先在同一时刻判定 HoldoverTimeout 拆流,使原地重获形同虚设(#U1)
     // 取 hardHoldover 的一半,保证阈值仍大于 softMiss(落在保持窗口内),且余量远大于 tick 周期
@@ -89,7 +97,7 @@ int64_t longGapReacquisitionThresholdNs(int64_t expectedReportPeriodNs) {
 
 bool configurationValid(const ExplicitFeedbackRuntimeConfig& config) {
     return config.generation > 0 &&
-        isFeedbackDecodeProfileSupported(config.decodeProfile) &&
+        (config.implicitFeedback || isFeedbackDecodeProfileSupported(config.decodeProfile)) &&
         config.nominalRateQ32 > 0 &&
         config.nominalRateQ32 <= kMaxSupportedRateQ32 &&
         config.expectedReportPeriodNs > 0 &&
@@ -124,8 +132,10 @@ bool ExplicitFeedbackRuntime::configure(
 
     if (!configurationValid(config) ||
         !estimator_.configure(estimatorConfig(), config.nominalRateQ32) ||
+        (config.implicitFeedback &&
+            !implicitMeter_.configure(config.implicitMeter, config.nominalRateQ32)) ||
         !gate_.configure(
-            clockConfig(config.expectedReportPeriodNs),
+            clockConfig(config),
             config.nominalRateQ32,
             config.frameBytes,
             config.endpointCapacityBytes,
@@ -182,6 +192,9 @@ StreamGatePacket ExplicitFeedbackRuntime::nextPacket(bool playerPcmAvailable) {
         return result;
     }
     StreamGatePacket result = gate_.next(playerPcmAvailable);
+    if (config_.implicitFeedback && result.packet.status == FeedbackMathStatus::Ok) {
+        implicitMeter_.onPacketScheduled();
+    }
     if (result.status == StreamGatePacketStatus::TerminalFailure) {
         failLocked(
             result.packet.status == FeedbackMathStatus::CapacityExceeded
@@ -223,68 +236,11 @@ bool ExplicitFeedbackRuntime::onFeedbackInCompletion(
     }
 
     switch (completion.status) {
-        case FeedbackInCompletionStatus::Completed: {
+        case FeedbackInCompletionStatus::Completed:
             consecutiveTransferErrors_ = 0;
-            if (completion.payloadBytes == 0 && config_.zeroLengthFeedbackPermitted) {
-                incrementSaturated(&zeroLengthPackets_);
-                lastPayloadBytes_ = 0;
-                const FeedbackMathStatus status = gate_.onTick(completion.receivedAtNs);
-                if (gate_.snapshot().terminalFailure ||
-                    status == FeedbackMathStatus::NotReady) {
-                    return failLocked(ExplicitFeedbackRuntimeFailure::FeedbackClock);
-                }
-                updateStateLocked();
-                return true;
-            }
-
-            const FeedbackDecodeResult decoded = decodeFeedbackSample(
-                config_.decodeProfile,
-                FeedbackDecodeInput {
-                    completion.payload,
-                    completion.payloadBytes,
-                    completion.receivedAtNs,
-                    completion.sequence
-                }
-            );
-            if (decoded.status != FeedbackMathStatus::Ok) {
-                incrementSaturated(&invalidPackets_);
-                return handleRejectedSampleLocked(completion.receivedAtNs);
-            }
-
-            lastRawValue_ = decoded.sample.rawValue;
-            lastPayloadBytes_ = static_cast<uint32_t>(
-                decoded.sample.payloadBytesActual
-            );
-
-            if (shouldReacquireAfterLongGapLocked(completion.receivedAtNs) &&
-                !restartAcquisitionLocked(completion.receivedAtNs)) {
-                return failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
-            }
-
-            NormalizedFeedbackSample sample = decoded.sample.normalized;
-            sample.rateQ32 = formatShift_.apply(sample.rateQ32, config_.nominalRateQ32);
-            if (sample.rateQ32 == 0) {
-                incrementSaturated(&invalidPackets_);
-                return handleRejectedSampleLocked(completion.receivedAtNs);
-            }
-            const FeedbackEstimateResult estimate = estimator_.ingest(sample);
-            if (estimate.status != FeedbackEstimateStatus::Accepted) {
-                incrementSaturated(&invalidPackets_);
-                return handleRejectedSampleLocked(completion.receivedAtNs);
-            }
-            incrementSaturated(&validPackets_);
-            const FeedbackMathStatus status = gate_.onEstimate(
-                estimate,
-                completion.receivedAtNs
-            );
-            if (gate_.snapshot().terminalFailure ||
-                (status != FeedbackMathStatus::Ok &&
-                 status != FeedbackMathStatus::NotReady)) {
-                return failLocked(ExplicitFeedbackRuntimeFailure::FeedbackClock);
-            }
-            updateStateLocked();
-            return true;
-        }
+            return config_.implicitFeedback
+                ? handleCaptureLocked(completion)
+                : handleReportLocked(completion);
         case FeedbackInCompletionStatus::Cancelled:
             return failLocked(ExplicitFeedbackRuntimeFailure::TransferCancelled);
         case FeedbackInCompletionStatus::NoDevice:
@@ -296,14 +252,127 @@ bool ExplicitFeedbackRuntime::onFeedbackInCompletion(
             if (consecutiveTransferErrors_ != std::numeric_limits<uint32_t>::max()) {
                 ++consecutiveTransferErrors_;
             }
-            if (consecutiveTransferErrors_ >= kMaximumConsecutiveTransferErrors) {
+            if (consecutiveTransferErrors_ >= (config_.implicitFeedback
+                    ? kMaximumConsecutiveCaptureErrors
+                    : kMaximumConsecutiveTransferErrors)) {
                 return failLocked(ExplicitFeedbackRuntimeFailure::TransferFailed);
+            }
+            if (config_.implicitFeedback) {
+                implicitMeter_.onBatchElapsed(completion.capture);
             }
             return handleRejectedSampleLocked(completion.receivedAtNs);
         case FeedbackInCompletionStatus::StaleGeneration:
             return false;
     }
     return failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
+}
+
+bool ExplicitFeedbackRuntime::handleIdleReportLocked(int64_t receivedAtNs) {
+    const FeedbackMathStatus status = gate_.onTick(receivedAtNs);
+    if (gate_.snapshot().terminalFailure || status == FeedbackMathStatus::NotReady) {
+        return failLocked(ExplicitFeedbackRuntimeFailure::FeedbackClock);
+    }
+    updateStateLocked();
+    return true;
+}
+
+bool ExplicitFeedbackRuntime::handleReportLocked(const FeedbackInCompletion& completion) {
+    if (completion.payloadBytes == 0 && config_.zeroLengthFeedbackPermitted) {
+        incrementSaturated(&zeroLengthPackets_);
+        lastPayloadBytes_ = 0;
+        return handleIdleReportLocked(completion.receivedAtNs);
+    }
+
+    const FeedbackDecodeResult decoded = decodeFeedbackSample(
+        config_.decodeProfile,
+        FeedbackDecodeInput {
+            completion.payload,
+            completion.payloadBytes,
+            completion.receivedAtNs,
+            completion.sequence
+        }
+    );
+    if (decoded.status != FeedbackMathStatus::Ok) {
+        incrementSaturated(&invalidPackets_);
+        return handleRejectedSampleLocked(completion.receivedAtNs);
+    }
+
+    lastRawValue_ = decoded.sample.rawValue;
+    lastPayloadBytes_ = static_cast<uint32_t>(decoded.sample.payloadBytesActual);
+
+    if (shouldReacquireAfterLongGapLocked(completion.receivedAtNs) &&
+        !restartAcquisitionLocked(completion.receivedAtNs)) {
+        return failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
+    }
+
+    NormalizedFeedbackSample sample = decoded.sample.normalized;
+    sample.rateQ32 = formatShift_.apply(sample.rateQ32, config_.nominalRateQ32);
+    if (sample.rateQ32 == 0) {
+        incrementSaturated(&invalidPackets_);
+        return handleRejectedSampleLocked(completion.receivedAtNs);
+    }
+    return acceptSampleLocked(sample);
+}
+
+bool ExplicitFeedbackRuntime::handleCaptureLocked(const FeedbackInCompletion& completion) {
+    const FeedbackCaptureCount& capture = completion.capture;
+    if (capture.frames > 0 && shouldReacquireAfterLongGapLocked(completion.receivedAtNs) &&
+        !restartAcquisitionLocked(completion.receivedAtNs)) {
+        return failLocked(ExplicitFeedbackRuntimeFailure::InternalInvariant);
+    }
+    switch (implicitMeter_.observe(capture)) {
+        case ImplicitFeedbackObservation::Empty:
+            incrementSaturated(&zeroLengthPackets_);
+            return handleIdleReportLocked(completion.receivedAtNs);
+        case ImplicitFeedbackObservation::Implausible:
+            incrementSaturated(&invalidPackets_);
+            return handleRejectedSampleLocked(completion.receivedAtNs);
+        case ImplicitFeedbackObservation::Warming:
+            return handleIdleReportLocked(completion.receivedAtNs);
+        case ImplicitFeedbackObservation::Ready:
+            break;
+    }
+    lastRawValue_ = capture.frames;
+    const FeedbackRateQ32 previousRateQ32 = gate_.snapshot().scheduler.rateQ32;
+    if (!acceptSampleLocked(NormalizedFeedbackSample {
+            implicitMeter_.rateQ32(),
+            completion.receivedAtNs,
+            completion.sequence
+        })) {
+        return false;
+    }
+    settleCaptureLocked(capture, previousRateQ32);
+    return true;
+}
+
+bool ExplicitFeedbackRuntime::acceptSampleLocked(const NormalizedFeedbackSample& sample) {
+    const FeedbackEstimateResult estimate = estimator_.ingest(sample);
+    if (estimate.status != FeedbackEstimateStatus::Accepted) {
+        incrementSaturated(&invalidPackets_);
+        return handleRejectedSampleLocked(sample.receivedAtNs);
+    }
+    incrementSaturated(&validPackets_);
+    const FeedbackMathStatus status = gate_.onEstimate(estimate, sample.receivedAtNs);
+    if (gate_.snapshot().terminalFailure ||
+        (status != FeedbackMathStatus::Ok && status != FeedbackMathStatus::NotReady)) {
+        return failLocked(ExplicitFeedbackRuntimeFailure::FeedbackClock);
+    }
+    updateStateLocked();
+    return true;
+}
+
+void ExplicitFeedbackRuntime::settleCaptureLocked(
+    const FeedbackCaptureCount& capture,
+    FeedbackRateQ32 previousRateQ32
+) {
+    const FeedbackStreamGateSnapshot gate = gate_.snapshot();
+    // 锁定前只发静音，此时的差值不影响之后的播放
+    if (gate.clock.state == FeedbackClockState::Acquiring) {
+        return;
+    }
+    gate_.addCorrection(implicitMeter_.correctionQ32(
+        capture, previousRateQ32, gate.scheduler.rateQ32
+    ));
 }
 
 ExplicitFeedbackRuntimeSnapshot ExplicitFeedbackRuntime::snapshot() const {
@@ -362,17 +431,16 @@ bool ExplicitFeedbackRuntime::shouldReacquireAfterLongGapLocked(
         lastValidSampleNs < 0 || receivedAtNs < lastValidSampleNs) {
         return false;
     }
-    const int64_t thresholdNs = longGapReacquisitionThresholdNs(
-        config_.expectedReportPeriodNs
-    );
+    const int64_t thresholdNs = longGapReacquisitionThresholdNs(config_);
     return receivedAtNs - lastValidSampleNs >= thresholdNs;
 }
 
 bool ExplicitFeedbackRuntime::restartAcquisitionLocked(int64_t startedAtNs) {
     estimator_.reset();
+    implicitMeter_.reset();
     gate_.stop();
     if (!gate_.configure(
-            clockConfig(config_.expectedReportPeriodNs),
+            clockConfig(config_),
             config_.nominalRateQ32,
             config_.frameBytes,
             config_.endpointCapacityBytes,

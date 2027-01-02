@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.lyrics.repository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.platform.lyrics.api.client.KugouLyricsClient
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouLyricCandidate
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouLyricsPayload
@@ -40,7 +41,7 @@ class KugouLyricsRepository(private val client: KugouLyricsClient) {
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "Kugou lyric lookup failed: song=${song.id}", error)
-            null
+            LoadFailure.note<KugouLyricsPayload?>(instead = null)
         }
     }
 

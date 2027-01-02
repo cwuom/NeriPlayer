@@ -65,6 +65,16 @@ internal class OutputSettingsObservers(
             }
         }
         observeCompatiblePlayback()
+        observeSpatialAudio()
+    }
+
+    private fun observeSpatialAudio() {
+        runtimeSession.ioScope.launch {
+            settingsRepo().settingFlow(AutoSettingsSchema.playback.spatialAudioEnabled).collect { enabled ->
+                val previous = playerPreferences.updateOutput { it.copy(spatialAudioEnabled = enabled) }
+                if (previous.spatialAudioEnabled != enabled) runtimeSession.mainScope.launch { port.applySpatialAudio() }
+            }
+        }
     }
 
     private fun observeCompatiblePlayback() {
@@ -86,4 +96,5 @@ internal interface OutputSettingsObserversPort {
     fun isUsbExclusiveNativePlaybackStable(): Boolean
     fun applyAudioFocusPolicy()
     fun applyCompatiblePlayback()
+    fun applySpatialAudio()
 }

@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,6 +93,85 @@ class LyricAlignerTest {
         runCurrent()
 
         assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+    }
+
+    @Test
+    fun `a song prepared ahead shows its words without being listened to`() = alignerTest { aligner ->
+        val prepared = recordingIdentity("netease|1")
+        assertEquals(LyricPreparation.READY, preparer(aligner).prepare(prepared, entries) { TrackAudio.Local("/lowest") })
+        port.recording = prepared
+
+        val updates = aligner.align(song, entries) { 0L }.toListUntilDone()
+
+        assertTrue(updates.single() is LyricAlignUpdate.Aligned)
+        assertEquals(listOf("/lowest"), engine.heardAudio.map { it.identity })
+    }
+
+    @Test
+    fun `lyrics that do not match are done but a calculation that failed is tried again later`() = alignerTest { aligner ->
+        engine.trusted = false
+        assertEquals(LyricPreparation.NOT_NEEDED, preparer(aligner).prepare("other song", entries) { TrackAudio.Local("/other") })
+        assertEquals("known after a restart", LyricPreparation.NOT_NEEDED, preparer(aligner).prepare("other song", entries) { null })
+
+        engine.trusted = true
+        engine.alignable = false
+        val busy = preparer(aligner)
+        assertEquals(LyricPreparation.UNAVAILABLE, busy.prepare("a", entries) { TrackAudio.Local("/a") })
+        assertEquals("not listened to again right away", LyricPreparation.UNAVAILABLE, busy.prepare("a", entries) { TrackAudio.Local("/a") })
+        assertEquals(listOf("/other", "/a"), engine.heardAudio.map { it.identity })
+
+        engine.alignable = true
+        assertEquals(LyricPreparation.READY, preparer(aligner).prepare("a", entries) { TrackAudio.Local("/a") })
+    }
+
+    @Test
+    fun `a result prepared for another recording is not used`() = alignerTest { aligner ->
+        preparer(aligner).prepare(recordingIdentity("netease|2"), entries) { TrackAudio.Local("/lowest") }
+        port.recording = recordingIdentity("netease|1")
+
+        aligner.align(song, entries) { 0L }.toListUntilDone()
+
+        assertEquals(listOf("/lowest", "file:///a"), engine.heardAudio.map { it.identity })
+    }
+
+    @Test
+    fun `preparing keeps the offset that playback stored in the meantime`() = alignerTest { aligner ->
+        val prepared = preparer(aligner).prepare("a", entries) {
+            aligner.align(song, entries) { 250L }.toListUntilDone()
+            TrackAudio.Local("/lowest")
+        }
+
+        assertEquals(LyricPreparation.READY, prepared)
+        val stored = LyricAlignmentStore(File(folder.root, "alignments")).read(alignmentKey("a", lyricFingerprint(entries), assets("m1").version))
+        assertEquals(250L, stored?.lyricOffsetMs)
+    }
+
+    @Test
+    fun `lyrics have to be looked at again after results are cleared or calibration changes`() = alignerTest { aligner ->
+        val before = preparer(aligner).revision()
+        assertEquals(before, preparer(aligner).revision())
+
+        port.alwaysCalibrate.value = true
+        val calibrated = preparer(aligner).revision()
+        LyricAlignmentStore(File(folder.root, "alignments")).clear()
+
+        assertEquals(3, setOf(before, calibrated, preparer(aligner).revision()).size)
+    }
+
+    @Test
+    fun `preparing gives way to the song that is playing and then starts over`() = alignerTest { aligner ->
+        engine.gate = CompletableDeferred()
+        val preparing = backgroundScope.async { preparer(aligner).prepare("later", entries) { TrackAudio.Local("/later") } }
+        runCurrent()
+        val updates = collect(aligner)
+        runCurrent()
+        engine.gate.complete(Unit)
+        advanceTimeBy(LyricPreparer.RETRY_MS + 1)
+        runCurrent()
+
+        assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+        assertEquals(LyricPreparation.READY, preparing.await())
+        assertEquals(listOf("/later", "file:///a", "/later"), engine.heardAudio.map { it.identity })
     }
 
     @Test
@@ -654,6 +734,9 @@ class LyricAlignerTest {
         body(LyricAligner(port, engine, store, choices, backgroundScope, StandardTestDispatcher(testScheduler)) { refreshes++ })
     }
 
+    private fun preparer(aligner: LyricAligner) =
+        LyricPreparer(aligner, LyricAlignmentStore(File(folder.root, "alignments")), port.installedAssets, port.alwaysCalibrate)
+
     private var refreshes = 0
 
     private fun TestScope.collect(aligner: LyricAligner, lyrics: List<LyricEntry> = entries): List<LyricAlignUpdate> {
@@ -692,6 +775,9 @@ class LyricAlignerTest {
         val copy by lazy { File(folder.root, "copy") }
         var fetchable = true
         var fetches = 0
+        var recording: String? = null
+
+        override fun recordingOf(song: SongItem, playing: PlayingAudio): String? = recording
 
         override suspend fun playingAudio(song: SongItem): PlayingAudio? = playing
 

@@ -20,6 +20,19 @@ internal interface PcmConsumer<out R> {
     fun finish(): R
 }
 
+/** 同一次解码给两边用；[second] 可能就地改写数组，所以总是后给它 */
+internal class SharedPcm<R>(private val first: PcmConsumer<R>, private val second: PcmConsumer<*>) : PcmConsumer<R> {
+    override fun push(mid: FloatArray, side: FloatArray, count: Int) {
+        first.push(mid, side, count)
+        second.push(mid, side, count)
+    }
+
+    override fun finish(): R {
+        second.finish()
+        return first.finish()
+    }
+}
+
 internal class FeatureConsumer(sampleRate: Int) : PcmConsumer<TrackFeatures> {
     private val extractor = TrackFeatureExtractor(sampleRate)
 

@@ -26,6 +26,7 @@ struct RecordedCompletion {
     FeedbackInCompletionStatus status = FeedbackInCompletionStatus::TransferError;
     std::vector<uint8_t> payload;
     uint64_t sequence = 0;
+    neri::usb::feedback::FeedbackCaptureCount capture;
 };
 
 class RecordingConsumer final : public FeedbackInCompletionConsumer {
@@ -36,6 +37,7 @@ public:
         record.slot = completion.slot;
         record.status = completion.status;
         record.sequence = completion.sequence;
+        record.capture = completion.capture;
         if (completion.payload != nullptr && completion.payloadBytes > 0) {
             record.payload.assign(
                 completion.payload,
@@ -142,6 +144,24 @@ public:
         transfer->callback(transfer);
     }
 
+    struct CapturePacket {
+        libusb_transfer_status status = LIBUSB_TRANSFER_COMPLETED;
+        unsigned int actualLength = 0;
+    };
+
+    void completeCapture(size_t slot, const std::vector<CapturePacket>& packets) {
+        libusb_transfer* transfer = allocated.at(slot);
+        assert(transfer->num_iso_packets == static_cast<int>(packets.size()));
+        beginDelivery(slot);
+        erase(&callbackOwed, transfer);
+        transfer->status = LIBUSB_TRANSFER_COMPLETED;
+        for (size_t index = 0; index < packets.size(); ++index) {
+            transfer->iso_packet_desc[index].status = packets[index].status;
+            transfer->iso_packet_desc[index].actual_length = packets[index].actualLength;
+        }
+        transfer->callback(transfer);
+    }
+
     int failAllocationAt = -1;
     int failSubmitAt = -1;
     int allocateCalls = 0;
@@ -166,8 +186,89 @@ FeedbackInTransferConfig config(uint32_t transferCount = 2) {
         0x84,
         4,
         transferCount,
-        9
+        9,
+        1,
+        0
     };
+}
+
+FeedbackInTransferConfig captureConfig() {
+    FeedbackInTransferConfig capture = config(1);
+    capture.packetCapacityBytes = 56;
+    capture.packetsPerTransfer = 4;
+    capture.captureFrameBytes = 8;
+    return capture;
+}
+
+void countsCaptureFramesWithoutExposingAudio() {
+    FakeBackend backend;
+    RecordingConsumer consumer;
+    FeedbackInTransferSet transfers(&backend);
+    std::string error;
+    assert(transfers.allocate(captureConfig(), &consumer, &error));
+    assert(transfers.submitAll(&error));
+    assert(backend.allocated.front()->length == 4 * 56);
+    for (int packet = 0; packet < 4; ++packet) {
+        assert(backend.allocated.front()->iso_packet_desc[packet].length == 56U);
+    }
+
+    backend.completeCapture(0, {
+        { LIBUSB_TRANSFER_COMPLETED, 48 },
+        { LIBUSB_TRANSFER_ERROR, 0 },
+        { LIBUSB_TRANSFER_COMPLETED, 56 },
+        { LIBUSB_TRANSFER_COMPLETED, 0 }
+    });
+    const RecordedCompletion& partial = consumer.completions.back();
+    assert(partial.status == FeedbackInCompletionStatus::Completed);
+    assert(partial.payload.empty());
+    assert(partial.capture.frames == 13U);
+    assert(partial.capture.measuredPackets == 3U);
+    assert(partial.capture.lostPackets == 1U);
+    assert(transfers.snapshot().inFlight == 1U);
+    assert(transfers.snapshot().packetErrors == 1U);
+
+    // 不是整帧的长度说明声道数或位宽判断有误，不能拿来计数
+    const FakeBackend::CapturePacket misaligned { LIBUSB_TRANSFER_COMPLETED, 50 };
+    backend.completeCapture(0, { misaligned, misaligned, misaligned, misaligned });
+    assert(consumer.completions.back().status == FeedbackInCompletionStatus::InvalidLength);
+    assert(consumer.completions.back().capture.lostPackets == 4U);
+
+    const FakeBackend::CapturePacket lost { LIBUSB_TRANSFER_ERROR, 0 };
+    backend.completeCapture(0, { lost, lost, lost, lost });
+    assert(consumer.completions.back().status == FeedbackInCompletionStatus::PacketError);
+    assert(consumer.completions.back().capture.lostPackets == 4U);
+
+    // 整个传输出错时没有逐包结果，但这批包的时间同样已经过去
+    backend.complete(0, LIBUSB_TRANSFER_ERROR, LIBUSB_TRANSFER_ERROR, nullptr, 0, 0);
+    assert(consumer.completions.back().status == FeedbackInCompletionStatus::TransferError);
+    assert(consumer.completions.back().capture.measuredPackets == 0U);
+    assert(consumer.completions.back().capture.lostPackets == 4U);
+
+    consumer.allowResubmit = false;
+    backend.completeCapture(0, { lost, { LIBUSB_TRANSFER_NO_DEVICE, 0 }, lost, lost });
+    assert(consumer.completions.back().status == FeedbackInCompletionStatus::NoDevice);
+    assert(transfers.beginStop(&error));
+    assert(transfers.freeDrained(&error));
+}
+
+void rejectsInvalidCaptureConfiguration() {
+    FakeBackend backend;
+    RecordingConsumer consumer;
+    FeedbackInTransferSet transfers(&backend);
+    std::string error;
+    auto invalid = captureConfig();
+    invalid.captureFrameBytes = 0;
+    assert(!transfers.allocate(invalid, &consumer, &error));
+    invalid = captureConfig();
+    invalid.packetsPerTransfer = 0;
+    assert(!transfers.allocate(invalid, &consumer, &error));
+    invalid = captureConfig();
+    invalid.packetsPerTransfer = 129;
+    assert(!transfers.allocate(invalid, &consumer, &error));
+    invalid = captureConfig();
+    invalid.captureFrameBytes = 57;
+    assert(!transfers.allocate(invalid, &consumer, &error));
+    assert(backend.allocateCalls == 0);
 }
 
 void submitsCompletesAndResubmitsIndependently() {
@@ -487,5 +588,7 @@ int main() {
     partialSubmitFailureRemainsDrainable();
     callbackResubmitFailureRemainsDrainable();
     rejectsInvalidConfigurationAndExposesNames();
+    countsCaptureFramesWithoutExposingAudio();
+    rejectsInvalidCaptureConfiguration();
     return 0;
 }

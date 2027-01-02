@@ -4,6 +4,7 @@
 #include "usb/feedback/usb_feedback_format_shift.h"
 #include "usb/feedback/usb_feedback_in_transfer_set.h"
 #include "usb/feedback/usb_feedback_stream_gate.h"
+#include "usb/feedback/usb_implicit_feedback_meter.h"
 
 #include <cstdint>
 #include <mutex>
@@ -39,6 +40,9 @@ struct ExplicitFeedbackRuntimeConfig {
     uint32_t endpointCapacityBytes = 0;
     uint32_t bootstrapPacketLimit = 0;
     bool zeroLengthFeedbackPermitted = true;
+    /** 为真时不解码反馈值，改用录音端的帧数作为时钟 */
+    bool implicitFeedback = false;
+    ImplicitFeedbackMeterConfig implicitMeter;
 };
 
 struct ExplicitFeedbackRuntimeSnapshot {
@@ -65,6 +69,7 @@ struct ExplicitFeedbackRuntimeSnapshot {
     FeedbackStreamGateSnapshot gate;
 };
 
+/** 两种反馈来源共用同一套时钟状态机和首次锁定前的静音门控 */
 class ExplicitFeedbackRuntime final : public FeedbackInCompletionConsumer {
 public:
     bool configure(const ExplicitFeedbackRuntimeConfig& config);
@@ -81,6 +86,11 @@ public:
 
 private:
     bool failLocked(ExplicitFeedbackRuntimeFailure failure);
+    bool handleReportLocked(const FeedbackInCompletion& completion);
+    bool handleCaptureLocked(const FeedbackInCompletion& completion);
+    bool handleIdleReportLocked(int64_t receivedAtNs);
+    bool acceptSampleLocked(const NormalizedFeedbackSample& sample);
+    void settleCaptureLocked(const FeedbackCaptureCount& capture, FeedbackRateQ32 previousRateQ32);
     bool shouldReacquireAfterLongGapLocked(int64_t receivedAtNs) const;
     bool restartAcquisitionLocked(int64_t startedAtNs);
     void updateStateLocked();
@@ -91,6 +101,7 @@ private:
     ExplicitFeedbackRuntimeConfig config_;
     FeedbackEstimator estimator_;
     FeedbackFormatShift formatShift_;
+    ImplicitFeedbackMeter implicitMeter_;
     FeedbackStreamGate gate_;
     ExplicitFeedbackRuntimeState state_ = ExplicitFeedbackRuntimeState::Disabled;
     ExplicitFeedbackRuntimeFailure failure_ = ExplicitFeedbackRuntimeFailure::None;

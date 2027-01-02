@@ -13,7 +13,7 @@
 - [5. 用户看得到什么](#5-用户看得到什么)
 - [6. 限制](#6-限制)
 
-完整的例子见 [quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/quick-notes.js)：给歌曲、歌单、专辑和歌手写一句话，打开它们时就能看到。
+完整的例子见 [quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/quick-notes.js)：给歌曲、歌单、专辑和歌手写一句话，打开它们时就能看到。
 
 ## 1. 卡片
 

@@ -120,7 +120,7 @@
 
 ## 安全模板
 
-新模组请从 [safe-template.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/safe-template.js) 开始。它不联网，只要三项低风险权限，并且带着几个可以原样保留的工具函数：
+新模组请从 [safe-template.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/safe-template.js) 开始。它不联网，只要三项低风险权限，并且带着几个可以原样保留的工具函数：
 
 | 函数 | 解决的问题 |
 |---|---|
@@ -131,11 +131,11 @@
 
 ### 常见情况的安全写法
 
-**改动用户的歌单以前先问一句。** 移出歌曲、换掉播放队列这类事，用 `neri.ui.dialog` 说清楚会动到哪些，用户点了确认再做；一次动很多首时，用 `choice` 让用户自己挑。写法见 [playlist-helper.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/playlist-helper.js) 里的整理重复。
+**改动用户的歌单以前先问一句。** 移出歌曲、换掉播放队列这类事，用 `neri.ui.dialog` 说清楚会动到哪些，用户点了确认再做；一次动很多首时，用 `choice` 让用户自己挑。写法见 [playlist-helper.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/playlist-helper.js) 里的整理重复。
 
-**写平台账号时只补差别。** 先读两边，算出缺哪几首，列给用户看，同意以后再写。写完重新读一次确认，出错时不要整批重来。移出歌曲默认不做，让用户自己打开。写法见 [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/playlist-sync.js)。
+**写平台账号时只补差别。** 先读两边，算出缺哪几首，列给用户看，同意以后再写。写完重新读一次确认，出错时不要整批重来。移出歌曲默认不做，让用户自己打开。写法见 [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/playlist-sync.js)。
 
-**看得到隐私的模组不要联网。** 做统计、整理下载这类模组，不申请 `network` 就能做完，用户也一眼看得出记录发不出去。写法见 [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/listening-report.js)。
+**看得到隐私的模组不要联网。** 做统计、整理下载这类模组，不申请 `network` 就能做完，用户也一眼看得出记录发不出去。写法见 [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/listening-report.js)。
 
 **联网只写需要的主机。** 域名可以带端口，`*.example.com` 匹配所有子域名但不包括 `example.com` 本身。
 
@@ -159,7 +159,7 @@ login: {
 
 **续期，不要存密码。** 凭证会过期的平台，写上 `refresh`，用续期凭证换新的，见[开发手册](./guide.md#自动续期)。为了自动登录把密码留在 `session` 里，一旦泄露就收不回来。平台支持网页或扫码登录时优先用它们，用户不用把密码交给模组。
 
-有些服务只支持每次请求都带用户名和密码（例如 WebDAV 的 Basic 认证）。这时 `session` 里只能放由密码算出来的内容，请在 `hint` 里告诉用户使用专门的应用密码，写法见 [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/webdav.js)。
+有些服务只支持每次请求都带用户名和密码（例如 WebDAV 的 Basic 认证）。这时 `session` 里只能放由密码算出来的内容，请在 `hint` 里告诉用户使用专门的应用密码，写法见 [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/webdav.js)。
 
 **自建服务器的地址由用户填写。** 不要为了支持自建服务器写 `network *`。`@permission network` 后面什么都不写，再在登录表单里放一个 `type: 'server'` 的字段，应用只放行用户亲手填的那个主机和端口。
 

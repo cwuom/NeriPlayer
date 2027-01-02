@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">歌曲預處理</string>
+    <string name="song_prepare_progress">預處理 %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">省電模式關閉後繼續</string>
+    <string name="song_prepare_hold_hot">手機降溫後繼續</string>
+    <string name="song_prepare_title">預處理</string>
+    <string name="song_prepare_intro">只儲存結果，佔用很少。沒下載的歌用最低音質，只走 Wi-Fi。</string>
+    <string name="song_prepare_lyrics_desc">補上逐字時間</string>
+    <string name="song_prepare_mood">情緒和高潮</string>
+    <string name="song_prepare_mood_desc">辨識情緒和副歌位置</string>
+    <string name="song_prepare_start">開始</string>
+    <string name="song_prepare_resume">繼續</string>
+    <string name="song_prepare_clear">清空名單</string>
+    <string name="song_prepare_waiting_wifi">等待 Wi-Fi：%1$d 首</string>
+    <string name="song_prepare_failed">讀取失敗：%1$d 首</string>
+    <string name="song_prepare_limit">最多加入前 %1$d 首</string>
+    <string name="song_prepare_partly_added">名單已滿，只加了 %1$d 首</string>
+    <string name="song_prepare_full">名單已滿，稍後再加</string>
+    <string name="song_prepare_alignment_off">逐字歌詞未開啟，開啟後生效</string>
+    <string name="settings_auto_prepare">充電時自動預處理</string>
+    <string name="settings_auto_prepare_desc">連上 Wi-Fi 時進行，每天一部分</string>
+    <string name="settings_auto_prepare_nothing">先開啟逐字歌詞或歌曲分析</string>
+    <string name="settings_auto_prepare_count">已處理 %1$d 首</string>
+    <string name="settings_card_ai_prepare_desc">提前算好，播放時不用等</string>
+    <string name="settings_spatial_audio">空間音訊（實驗）</string>
+    <string name="settings_spatial_audio_desc">人聲在前，樂器在四周。只對預處理過的歌有效</string>
+    <string name="settings_spatial_audio_unavailable">請連接支援的耳機，並在系統設定裡開啟空間音訊</string>
+    <string name="settings_spatial_audio_remixed">與單聲道、左右互換、消除人聲衝突，已暫停</string>
+    <string name="song_prepare_spatial_desc">計算聲音的位置，最花時間</string>
+    <string name="song_prepare_spatial_model">需要先下載人聲分離模型</string>
+    <string name="song_prepare_spatial_off">空間音訊未開啟，開啟後生效</string>
+</resources>

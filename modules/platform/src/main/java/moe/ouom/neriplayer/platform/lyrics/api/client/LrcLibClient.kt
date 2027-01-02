@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.lyrics.api.client
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.lrclib.LrcLibRecord
 import moe.ouom.neriplayer.common.logging.NPLogger
 import okhttp3.OkHttpClient
@@ -35,12 +36,12 @@ class LrcLibClient(private val okHttpClient: OkHttpClient) {
         }
     }
 
-    private fun executeString(url: String): String? {
+    private suspend fun executeString(url: String): String? {
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).get().build()
         return okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 NPLogger.d(TAG, "LRCLIB request returned ${response.code} for ${request.url.encodedPath}")
-                null
+                if (LoadFailure.isUnanswered(response.code)) LoadFailure.note<String?>(instead = null) else null
             } else {
                 response.body.string()
             }

@@ -82,6 +82,9 @@ internal object DownloadExecutionRoomStore {
     suspend fun countByStates(context: Context, states: List<String>, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         reads.countByStates(context, states, database)
 
+    suspend fun listQueuedAutomaticSongKeys(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
+        reads.listQueuedAutomaticSongKeys(context, database)
+
     suspend fun listSchedulableForPumpPage(context: Context, afterCursor: DownloadExecutionPumpCursor?, limit: Int, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context), nowMs: Long = System.currentTimeMillis()) =
         reads.listSchedulableForPumpPage(context, afterCursor, limit, database, nowMs)
 

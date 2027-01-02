@@ -161,6 +161,28 @@ void rejectsInvalidConfigurationAndCounterOverflowProjection() {
     assert(projection.status == FeedbackMathStatus::Overflow);
 }
 
+void spreadsCorrectionsOneFramePerPacket() {
+    FeedbackPacketScheduler scheduler;
+    constexpr auto kOneFrame = static_cast<int64_t>(kQ32One);
+    assert(scheduler.configure(UINT64_C(6) * kQ32One, 8, 56) == FeedbackMathStatus::Ok);
+    scheduler.addCorrection(2 * kOneFrame + kOneFrame / 2);
+    assert(scheduler.next().frames == 7U);
+    assert(scheduler.next().frames == 7U);
+    assert(scheduler.next().frames == 6U);
+    assert(scheduler.snapshot().correctionQ32 == kOneFrame / 2);
+    scheduler.addCorrection(-2 * kOneFrame);
+    assert(scheduler.next().frames == 5U);
+    assert(scheduler.next().frames == 6U);
+    assert(scheduler.snapshot().scheduledFrames == 31U);
+
+    // 端点容量已满时先欠着，不能排出装不下的包
+    assert(scheduler.configure(UINT64_C(7) * kQ32One, 8, 56) == FeedbackMathStatus::Ok);
+    assert(scheduler.snapshot().correctionQ32 == 0);
+    scheduler.addCorrection(kOneFrame);
+    assert(scheduler.next().frames == 7U);
+    assert(scheduler.snapshot().correctionQ32 == kOneFrame);
+}
+
 } // namespace
 
 int main() {
@@ -169,5 +191,6 @@ int main() {
     projectsSeventyTwoHoursInConstantTime();
     fixedSeedStressMatchesExactQ32Accumulation();
     rejectsInvalidConfigurationAndCounterOverflowProjection();
+    spreadsCorrectionsOneFramePerPacket();
     return 0;
 }

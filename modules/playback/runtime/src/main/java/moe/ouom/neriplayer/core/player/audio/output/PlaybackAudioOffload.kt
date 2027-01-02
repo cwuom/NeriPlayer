@@ -98,6 +98,7 @@ internal class PlaybackAudioOffload(
             audioChainActive = AudioChain.needsPcm,
             liveSoundActive = LiveSound.wanted,
             compatiblePlaybackEnabled = playerPreferences.output.compatiblePlaybackEnabled,
+            spatialAudioEnabled = playerPreferences.output.spatialAudioEnabled,
         )
         val requiresPcmProcessing = pcmRequirements.isNotEmpty()
         if (!engine.recordPcmAudioProcessingRequirement(requiresPcmProcessing)) return

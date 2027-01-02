@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.platform.lyrics.api.codec.decodeKugouKrcDownloadPayload
 import moe.ouom.neriplayer.platform.lyrics.api.codec.decodeKugouLyricDownload
 import moe.ouom.neriplayer.platform.lyrics.api.codec.isKugouSearchAnswer
@@ -30,7 +31,7 @@ class KugouLyricsClient(private val okHttpClient: OkHttpClient) {
                 throw error
             } catch (error: Exception) {
                 NPLogger.fallback(TAG, "Kugou search failed: keyword=$keyword", error)
-                emptyList()
+                LoadFailure.note(instead = emptyList())
             }
         }
 
@@ -102,6 +103,7 @@ class KugouLyricsClient(private val okHttpClient: OkHttpClient) {
         return okHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 NPLogger.d(TAG, "Kugou request returned ${response.code} for ${request.url.host}")
+                if (LoadFailure.isUnanswered(response.code)) LoadFailure.note(Unit)
                 return null
             }
             response.body.string().takeIf { it.isNotBlank() }

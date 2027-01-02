@@ -242,4 +242,9 @@
     <string name="onboarding_ai_hint">ดาวน์โหลดต่อในเบื้องหลัง จัดการได้ในการตั้งค่า → ฟีเจอร์ AI</string>
     <string name="onboarding_ai_downloading_title">ยังดาวน์โหลดอยู่</string>
     <string name="onboarding_ai_downloading_desc">ดำเนินการต่อในเบื้องหลัง</string>
+    <string name="onboarding_prepare_title">เตรียมเพลงไว้ล่วงหน้า</string>
+    <string name="onboarding_prepare_desc">ดาวน์โหลดและคำนวณไว้ก่อนเล่น ไม่ต้องรอ</string>
+    <string name="onboarding_prepare_space_ample">เหลือพื้นที่ %1$s แนะนำให้เปิด</string>
+    <string name="onboarding_prepare_space_low">เหลือพื้นที่ %1$s ระบบจะไม่ดาวน์โหลดอัตโนมัติเมื่อเหลือน้อยกว่า %2$d GB</string>
+    <string name="onboarding_prepare_auto_desc">วิเคราะห์อารมณ์เพลงขณะชาร์จและเชื่อมต่อ Wi-Fi รวมถึงเนื้อเพลงแบบทีละคำและเสียงรอบทิศทางหากเปิดไว้ แทบไม่ใช้พื้นที่</string>
 </resources>

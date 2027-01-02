@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_prepare_channel">曲の事前処理</string>
+    <string name="song_prepare_progress">曲を事前処理中 %1$d/%2$d</string>
+    <string name="song_prepare_hold_power_saver">バッテリーセーバーがオフになったら再開します</string>
+    <string name="song_prepare_hold_hot">端末の温度が下がったら再開します</string>
+    <string name="song_prepare_title">事前処理</string>
+    <string name="song_prepare_intro">先に計算しておき、再生時にすぐ使えるようにします。保存するのは結果だけで、曲のコピーは作りません。端末にない曲は最低音質で読み込み、モバイルデータは使いません。</string>
+    <string name="song_prepare_lyrics_desc">一語ずつ歌声に合わせます</string>
+    <string name="song_prepare_mood">雰囲気とサビ</string>
+    <string name="song_prepare_mood_desc">曲の雰囲気とサビの位置を調べます</string>
+    <string name="song_prepare_start">開始</string>
+    <string name="song_prepare_resume">再開</string>
+    <string name="song_prepare_clear">リストを消去</string>
+    <string name="song_prepare_waiting_wifi">Wi-Fi 待ち：%1$d 曲</string>
+    <string name="song_prepare_failed">読み込めない曲：%1$d 曲</string>
+    <string name="song_prepare_limit">一度に追加できるのは先頭の %1$d 曲までです</string>
+    <string name="song_prepare_partly_added">リストがいっぱいです。追加できたのは %1$d 曲です</string>
+    <string name="song_prepare_full">リストがいっぱいです。いくつか終わってからもう一度お試しください</string>
+    <string name="song_prepare_alignment_off">設定で単語ごとの歌詞がオフです。オンにすると結果が表示されます。</string>
+    <string name="settings_auto_prepare">充電中に自動で事前処理</string>
+    <string name="settings_auto_prepare_desc">充電中で Wi-Fi に接続しているとき、最近聴いた曲、お気に入り、プレイリストの曲を自動で処理します。毎日少しずつ進めます。</string>
+    <string name="settings_auto_prepare_nothing">先に単語ごとの歌詞、サビ、雰囲気のいずれかをオンにしてください</string>
+    <string name="settings_auto_prepare_count">自動で処理済み：%1$d 曲</string>
+    <string name="settings_card_ai_prepare_desc">歌詞と雰囲気を先に計算し、再生時にすぐ使えます</string>
+    <string name="settings_spatial_audio">空間オーディオ（試験的）</string>
+    <string name="settings_spatial_audio_desc">ヘッドホンで聴くとき、ボーカルは正面に残し、ほかの音を周りに広げます。事前処理した曲だけが対象で、ほかの曲は通常どおり再生します。好みが分かれるので、聴き比べてください。</string>
+    <string name="settings_spatial_audio_unavailable">今は使えません。空間オーディオ対応のヘッドホンを接続し、システム設定でオンにしてください。</string>
+    <string name="settings_spatial_audio_remixed">モノラル、左右の入れ替え、またはボーカル除去がオンなので、今は音を広げません。</string>
+    <string name="song_prepare_spatial_desc">ボーカルと楽器の位置を計算します。いちばん時間がかかります</string>
+    <string name="song_prepare_spatial_model">先に設定の「ボーカル分離」でモデルをダウンロードしてください。</string>
+    <string name="song_prepare_spatial_off">設定で空間オーディオがオフです。オンにすると効果が聞こえます。</string>
+</resources>

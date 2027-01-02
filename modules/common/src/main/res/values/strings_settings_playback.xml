@@ -307,5 +307,5 @@
     <string name="settings_track_insight_source_netease">NetEase Cloud Music</string>
     <string name="settings_track_insight_source_netease_desc">Platform tags first, checked on this device</string>
     <string name="settings_track_insight_source_local">On-device analysis</string>
-    <string name="settings_track_insight_source_local_desc">Only songs stored on this device, with nothing looked up online</string>
+    <string name="settings_track_insight_source_local_desc">Only songs stored on this device, nothing online</string>
 </resources>

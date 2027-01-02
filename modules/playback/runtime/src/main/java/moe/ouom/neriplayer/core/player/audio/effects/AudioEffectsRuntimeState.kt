@@ -18,8 +18,13 @@ internal class AudioEffectsRuntimeSnapshot(
     val params: FloatArray,
     val usbNativeAllowed: Boolean,
     val route: AudioOutputRoute,
-    val inactiveReason: AudioEffectsInactiveReason?
+    val inactiveReason: AudioEffectsInactiveReason?,
+    /** 空间音频正在铺开时改用这一份；代次不同，切换时播放线程会重新下发参数 */
+    val besideSpatialAudio: AudioEffectsRuntimeSnapshot? = null
 ) {
+    /** 见 [moe.ouom.neriplayer.data.model.playback.effects.remixesChannels] */
+    val remixesChannels: Boolean = active && RemixParams.any { params[it] != 0f }
+
     val disabledParams: FloatArray by lazy(LazyThreadSafetyMode.NONE) {
         params.copyOf().also { it[NeriDspParams.MASTER_ENABLED] = 0f }
     }
@@ -41,8 +46,15 @@ internal data class AudioEffectsEngineStats(
 }
 
 internal interface AudioEffectsRuntimePublisher {
-    fun publish(resolution: AudioEffectsResolution, usbNativeAllowed: Boolean, route: AudioOutputRoute)
+    fun publish(
+        resolution: AudioEffectsResolution, besideSpatialAudio: AudioEffectsResolution, usbNativeAllowed: Boolean, route: AudioOutputRoute
+    )
 }
+
+private val RemixParams = intArrayOf(NeriDspParams.MONO_MIX, NeriDspParams.CHANNEL_SWAP, NeriDspParams.VOCAL_REMOVAL_AMOUNT)
+
+/** 每次发布两份，各占一个代次 */
+private const val GENERATION_STEP = 2L
 
 /** 设置侧发布最新参数，播放线程只读快照；按代次判断是否需要重新下发到 native */
 internal object AudioEffectsRuntimeState : AudioEffectsRuntimePublisher {
@@ -62,16 +74,27 @@ internal object AudioEffectsRuntimeState : AudioEffectsRuntimePublisher {
 
     fun current(): AudioEffectsRuntimeSnapshot = snapshot.get()
 
-    override fun publish(resolution: AudioEffectsResolution, usbNativeAllowed: Boolean, route: AudioOutputRoute) {
+    override fun publish(
+        resolution: AudioEffectsResolution, besideSpatialAudio: AudioEffectsResolution, usbNativeAllowed: Boolean, route: AudioOutputRoute
+    ) {
         while (true) {
             val previous = snapshot.get()
+            val beside = AudioEffectsRuntimeSnapshot(
+                generation = previous.generation + GENERATION_STEP + 1L,
+                active = besideSpatialAudio.active,
+                params = besideSpatialAudio.params,
+                usbNativeAllowed = usbNativeAllowed,
+                route = route,
+                inactiveReason = besideSpatialAudio.inactiveReason
+            )
             val next = AudioEffectsRuntimeSnapshot(
-                generation = previous.generation + 1L,
+                generation = previous.generation + GENERATION_STEP,
                 active = resolution.active,
                 params = resolution.params,
                 usbNativeAllowed = usbNativeAllowed,
                 route = route,
-                inactiveReason = resolution.inactiveReason
+                inactiveReason = resolution.inactiveReason,
+                besideSpatialAudio = beside
             )
             if (snapshot.compareAndSet(previous, next)) break
         }

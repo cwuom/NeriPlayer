@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.lyrics.repository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import moe.ouom.neriplayer.common.coroutines.LoadFailure
 import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouSongSearchResult
 import moe.ouom.neriplayer.platform.search.api.NativeLyricSearchApi
@@ -264,6 +265,7 @@ class EditableLyricsMatcher(
                             throw error
                         } catch (error: Exception) {
                             NPLogger.fallback(TAG, "Editable lyric detail failed for $label: id=${searchInfo.id}", error)
+                            LoadFailure.note(Unit)
                             return@forEach
                         }
                         val lyric = details.lyric?.takeIf { it.isNotBlank() } ?: return@forEach
@@ -378,7 +380,7 @@ class EditableLyricsMatcher(
                             throw error
                         } catch (error: Exception) {
                             NPLogger.fallback(TAG, "YouTube lyric detail failed: videoId=${result.videoId}", error)
-                            null
+                            LoadFailure.note(instead = null)
                         } ?: return@forEach
                         val editableLyric = if (looksLikeTimedLyric(lyrics)) {
                             lyrics
@@ -417,7 +419,7 @@ class EditableLyricsMatcher(
             throw error
         } catch (error: Exception) {
             NPLogger.fallback(TAG, "Editable lyric match failed for $label", error)
-            emptyList()
+            LoadFailure.note(instead = emptyList())
         }
     }
 
@@ -440,7 +442,7 @@ class EditableLyricsMatcher(
                 throw error
             } catch (error: Exception) {
                 NPLogger.fallback(TAG, "Editable lyric query failed for $label: query=$query", error)
-                emptyList()
+                LoadFailure.note(instead = emptyList())
             }
             items.take(MAX_SOURCE_RESULTS).forEach { item ->
                 val resultKey = key(item).ifBlank { "$query:${item.hashCode()}" }

@@ -6,7 +6,7 @@
 
 这篇教程把这些地方一个一个讲过来：每个方法出现在应用的哪里，为什么要这样写，出了问题应用会替你做什么、哪些要你自己做。最后有一张发布前的检查清单。
 
-全部代码在 [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/77f7e39593b46e907be76b43606bf61ab9ebddc0/mod/examples/native-platform.js)，可以对照着看，也可以在手机上 **设置 → 模组 → 新建模组** 里选 **完整的音乐平台** 当作起点。例子里的服务器是虚构的，换成你自己的才能放歌。每个字段的完整说明在[开发手册第 6 节](./guide.md#6-音源)。
+全部代码在 [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/a1e67fc627213427b98fff36e27df415ddc43dc2/mod/examples/native-platform.js)，可以对照着看，也可以在手机上 **设置 → 模组 → 新建模组** 里选 **完整的音乐平台** 当作起点。例子里的服务器是虚构的，换成你自己的才能放歌。每个字段的完整说明在[开发手册第 6 节](./guide.md#6-音源)。
 
 - [先记住三件事](#先记住三件事)
 - [哪个方法出现在哪里](#哪个方法出现在哪里)

@@ -190,7 +190,7 @@ private fun notificationFor(context: Context, model: ModelDownload, download: Ka
 
 private const val PROGRESS_STEPS = 1_000
 
-private fun openApp(context: Context): PendingIntent? =
+internal fun openApp(context: Context): PendingIntent? =
     context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
         PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

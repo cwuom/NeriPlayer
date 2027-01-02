@@ -71,7 +71,7 @@ bool configureTransferPlan(UsbExclusiveHandle* handle) {
         device.endpointInterval
     );
     const neri::usb::IsoTransferWindowPlan transferWindow =
-        device.explicitFeedbackEnabled
+        device.feedbackSchedulerEnabled
             ? neri::usb::planIsoTransferWindow(
                 transfer.intervalsPerSecond,
                 neri::usb::explicitFeedbackPacketsPerTransfer(transfer.intervalsPerSecond),
@@ -80,10 +80,10 @@ bool configureTransferPlan(UsbExclusiveHandle* handle) {
             )
             : isoTransferWindowPlan(transfer.intervalsPerSecond);
     transfer.packetsPerTransfer = transferWindow.packetsPerTransfer;
-    transfer.baseTransferCount = device.explicitFeedbackEnabled
+    transfer.baseTransferCount = device.feedbackSchedulerEnabled
         ? kExplicitFeedbackAudioTransferCount
         : transferWindow.baselineTransferCount;
-    transfer.transferCount = device.explicitFeedbackEnabled
+    transfer.transferCount = device.feedbackSchedulerEnabled
         ? transfer.baseTransferCount
         : transferWindow.reserveTransferCount;
     transfer.targetTransferCount.store(transfer.baseTransferCount);
@@ -97,7 +97,7 @@ bool configureTransferPlan(UsbExclusiveHandle* handle) {
     if (transfer.bytesPerUsbFrame <= 0) {
         return false;
     }
-    transfer.transferBytes = (device.explicitFeedbackEnabled
+    transfer.transferBytes = (device.feedbackSchedulerEnabled
         ? device.endpointMaxPacketBytes
         : transfer.bytesPerUsbFrame) * transfer.packetsPerTransfer;
     transfer.packetScheduler.configure(
@@ -183,7 +183,7 @@ const char* sourceName(StreamSource source) {
 }
 
 bool feedbackTransfersOutstanding(const UsbExclusiveHandle* handle) {
-    if (handle == nullptr || !handle->device.explicitFeedbackEnabled) {
+    if (handle == nullptr || !handle->device.feedbackSchedulerEnabled) {
         return false;
     }
     const auto snapshot = handle->transfer.feedbackInTransferSet.snapshot();
@@ -197,7 +197,7 @@ bool streamTransfersOutstanding(const UsbExclusiveHandle* handle) {
 }
 
 bool feedbackTransferSetActive(const UsbExclusiveHandle* handle) {
-    if (handle == nullptr || !handle->device.explicitFeedbackEnabled) {
+    if (handle == nullptr || !handle->device.feedbackSchedulerEnabled) {
         return false;
     }
     return handle->transfer.feedbackInTransferSet.snapshot().state !=
@@ -211,11 +211,27 @@ bool streamResourcesPending(const UsbExclusiveHandle* handle) {
             feedbackTransferSetActive(handle));
 }
 
+neri::usb::feedback::ImplicitFeedbackMeterConfig implicitFeedbackMeterConfig(
+    const UsbDeviceState& device
+) {
+    const int busUnitsPerSecond = computeIntervalsPerSecond(device.usbSpeed, 1);
+    return neri::usb::feedback::ImplicitFeedbackMeterConfig {
+        static_cast<uint32_t>(busUnitsPerSecond),
+        static_cast<uint32_t>(
+            busUnitsPerSecond /
+                computeIntervalsPerSecond(device.usbSpeed, device.implicitFeedback.interval)
+        ),
+        static_cast<uint32_t>(
+            busUnitsPerSecond / computeIntervalsPerSecond(device.usbSpeed, device.endpointInterval)
+        )
+    };
+}
+
 bool configureExplicitFeedbackRuntime(
     UsbExclusiveHandle* handle,
     std::string* error
 ) {
-    if (handle == nullptr || !handle->device.explicitFeedbackEnabled) {
+    if (handle == nullptr || !handle->device.feedbackSchedulerEnabled) {
         if (error != nullptr) {
             error->clear();
         }
@@ -259,6 +275,15 @@ bool configureExplicitFeedbackRuntime(
     const auto generation = static_cast<uint64_t>(
         handle->recovery.nativeStreamGeneration.load(std::memory_order_acquire)
     );
+    const neri::usb::ImplicitFeedbackSource& implicitFeedback = handle->device.implicitFeedback;
+    const bool usesImplicitFeedback = implicitFeedback.valid();
+    // 引导包上限按时间计，加上首批在途请求，较长请求不会压缩时钟锁定窗口
+    const uint32_t bootstrapPacketLimit = (usesImplicitFeedback
+        ? static_cast<uint32_t>(handle->transfer.intervalsPerSecond) *
+            kImplicitFeedbackBootstrapMs / 1000U
+        : kExplicitFeedbackBootstrapPacketLimit) + static_cast<uint32_t>(
+            std::max(0, handle->transfer.packetsPerTransfer * handle->transfer.baseTransferCount)
+        );
     const neri::usb::feedback::ExplicitFeedbackRuntimeConfig config {
         generation,
         handle->device.feedbackTimingProfile.decodeProfile,
@@ -268,11 +293,12 @@ bool configureExplicitFeedbackRuntime(
         ),
         static_cast<uint32_t>(std::max(1, handle->device.frameBytes.load(std::memory_order_acquire))),
         static_cast<uint32_t>(std::max(1, handle->device.endpointMaxPacketBytes)),
-        // 引导包上限按时间计，加上首批在途请求，较长请求不会压缩时钟锁定窗口
-        kExplicitFeedbackBootstrapPacketLimit + static_cast<uint32_t>(
-            std::max(0, handle->transfer.packetsPerTransfer * handle->transfer.baseTransferCount)
-        ),
-        handle->device.feedbackTimingProfile.zeroLengthReportPermitted
+        bootstrapPacketLimit,
+        handle->device.feedbackTimingProfile.zeroLengthReportPermitted,
+        usesImplicitFeedback,
+        usesImplicitFeedback
+            ? implicitFeedbackMeterConfig(handle->device)
+            : neri::usb::feedback::ImplicitFeedbackMeterConfig {}
     };
     if (!handle->transfer.feedbackRuntime.configure(config)) {
         if (error != nullptr) {
@@ -284,8 +310,14 @@ bool configureExplicitFeedbackRuntime(
         handle->device.devh,
         handle->device.feedbackEndpoint,
         static_cast<uint32_t>(std::max(1, handle->device.feedbackEndpointMaxPacketBytes)),
-        kExplicitFeedbackTransferCount,
-        generation
+        usesImplicitFeedback ? kImplicitFeedbackTransferCount : kExplicitFeedbackTransferCount,
+        generation,
+        usesImplicitFeedback
+            ? static_cast<uint32_t>(neri::usb::explicitFeedbackPacketsPerTransfer(
+                computeIntervalsPerSecond(handle->device.usbSpeed, implicitFeedback.interval)
+            ))
+            : 1U,
+        usesImplicitFeedback ? static_cast<uint32_t>(implicitFeedback.frameBytes) : 0U
     };
     std::string transferError;
     if (!handle->transfer.feedbackInTransferSet.allocate(
@@ -317,7 +349,7 @@ bool configureExplicitFeedbackRuntime(
 }
 
 bool stopExplicitFeedbackRuntime(UsbExclusiveHandle* handle) {
-    if (handle == nullptr || !handle->device.explicitFeedbackEnabled) {
+    if (handle == nullptr || !handle->device.feedbackSchedulerEnabled) {
         return true;
     }
     handle->transfer.feedbackRuntime.stop();
@@ -330,7 +362,7 @@ bool stopExplicitFeedbackRuntime(UsbExclusiveHandle* handle) {
 }
 
 bool freeExplicitFeedbackTransfers(UsbExclusiveHandle* handle) {
-    if (handle == nullptr || !handle->device.explicitFeedbackEnabled) {
+    if (handle == nullptr || !handle->device.feedbackSchedulerEnabled) {
         return true;
     }
     const auto snapshot = handle->transfer.feedbackInTransferSet.snapshot();
@@ -464,7 +496,7 @@ bool startStreamingInternal(
         return false;
     }
     assignNewNativeStreamGeneration(handle);
-    if (handle->device.explicitFeedbackEnabled) {
+    if (handle->device.feedbackSchedulerEnabled) {
         std::string feedbackError;
         if (!configureExplicitFeedbackRuntime(handle, &feedbackError)) {
             setError(
@@ -504,7 +536,7 @@ bool startStreamingInternal(
         }
         return false;
     }
-    if (handle->device.explicitFeedbackEnabled) {
+    if (handle->device.feedbackSchedulerEnabled) {
         std::string feedbackError;
         if (!handle->transfer.feedbackInTransferSet.submitAll(&feedbackError)) {
             setError(
@@ -673,7 +705,7 @@ const char* explicitFeedbackFailureError(
 }
 
 void failForExplicitFeedbackRuntime(UsbExclusiveHandle* handle) {
-    if (handle == nullptr || !handle->device.explicitFeedbackEnabled) {
+    if (handle == nullptr || !handle->device.feedbackSchedulerEnabled) {
         return;
     }
     const auto snapshot = handle->transfer.feedbackRuntime.snapshot();
@@ -707,9 +739,9 @@ int applyIsoPacketLengths(
     }
     const int packetCount = transfer->num_iso_packets;
     int totalAssigned = 0;
-    const bool explicitFeedback = handle->device.explicitFeedbackEnabled;
+    const bool feedbackActive = handle->device.feedbackSchedulerEnabled;
     bool allowRealPayload = false;
-    if (explicitFeedback) {
+    if (feedbackActive) {
         const auto snapshot = handle->transfer.feedbackRuntime.snapshot();
         const auto clockState = snapshot.gate.clock.state;
         const bool feedbackUsable =
@@ -729,7 +761,7 @@ int applyIsoPacketLengths(
     for (int packetIndex = 0; packetIndex < packetCount; ++packetIndex) {
         int packetBytes = 0;
         int packetFrames = 0;
-        if (explicitFeedback) {
+        if (feedbackActive) {
             const auto plan = handle->transfer.feedbackRuntime.nextPacket(allowRealPayload);
             if (plan.status ==
                     neri::usb::feedback::StreamGatePacketStatus::TerminalFailure ||
@@ -1136,7 +1168,7 @@ void eventLoopThread(UsbExclusiveHandle* handle) noexcept {
         LOGI("USB event loop entered");
         while (handle->recovery.deviceOnline.load() && !handle->recovery.stopRequested.load()) {
             int eventWaitTimeoutMs = kEventLoopWaitTimeoutMs;
-            if (handle->device.explicitFeedbackEnabled &&
+            if (handle->device.feedbackSchedulerEnabled &&
                 handle->device.feedbackTimingProfile.feedbackExpectedPeriodNanoseconds > 0) {
                 const uint64_t expectedPeriodMs =
                     (handle->device.feedbackTimingProfile.feedbackExpectedPeriodNanoseconds +
@@ -1193,13 +1225,13 @@ void eventLoopThread(UsbExclusiveHandle* handle) noexcept {
             } else {
                 consecutiveErrors = 0;
             }
-            if (handle->device.explicitFeedbackEnabled &&
+            if (handle->device.feedbackSchedulerEnabled &&
                 !handle->transfer.feedbackRuntime.tick(steadyClockNanoseconds())) {
                 failForExplicitFeedbackRuntime(handle);
                 handle->transfer.running.store(false);
                 handle->recovery.stopRequested.store(true);
                 LOGE(
-                    "USB explicit feedback runtime failed: state=%s failure=%s",
+                    "USB feedback runtime failed: state=%s failure=%s",
                     neri::usb::feedback::explicitFeedbackRuntimeStateName(
                         handle->transfer.feedbackRuntime.snapshot().state
                     ),
@@ -1339,7 +1371,7 @@ bool drainCancelledTransfers(
                 consecutiveErrors,
                 backoffMs,
                 handle->transfer.inFlightTransfers.load(),
-                handle->device.explicitFeedbackEnabled
+                handle->device.feedbackSchedulerEnabled
                     ? static_cast<int>(
                         handle->transfer.feedbackInTransferSet.snapshot().inFlight
                     )
@@ -1370,7 +1402,7 @@ bool drainCancelledTransfers(
                 "waiting for cancelled USB transfers before close: audioInFlight=%d "
                 "feedbackInFlight=%d",
                 handle->transfer.inFlightTransfers.load(),
-                handle->device.explicitFeedbackEnabled
+                handle->device.feedbackSchedulerEnabled
                     ? static_cast<int>(
                         handle->transfer.feedbackInTransferSet.snapshot().inFlight
                     )
@@ -1390,7 +1422,7 @@ bool drainCancelledTransfers(
                 "cancel drain timed out: audioInFlight=%d feedbackInFlight=%d "
                 "completed=%d errors=%d",
                 handle->transfer.inFlightTransfers.load(),
-                handle->device.explicitFeedbackEnabled
+                handle->device.feedbackSchedulerEnabled
                     ? static_cast<int>(
                         handle->transfer.feedbackInTransferSet.snapshot().inFlight
                     )

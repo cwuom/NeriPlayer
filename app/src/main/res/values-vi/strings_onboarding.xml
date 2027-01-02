@@ -242,4 +242,9 @@
     <string name="onboarding_ai_hint">Việc tải tiếp tục trong nền. Quản lý trong Cài đặt → Tính năng AI.</string>
     <string name="onboarding_ai_downloading_title">Vẫn đang tải</string>
     <string name="onboarding_ai_downloading_desc">Tiếp tục tải trong nền</string>
+    <string name="onboarding_prepare_title">Chuẩn bị bài hát trước</string>
+    <string name="onboarding_prepare_desc">Tải và tính sẵn trước khi phát</string>
+    <string name="onboarding_prepare_space_ample">Còn trống %1$s. Nên bật.</string>
+    <string name="onboarding_prepare_space_low">Còn trống %1$s. Tự động tải cần ít nhất %2$d GB.</string>
+    <string name="onboarding_prepare_auto_desc">Phân tích tâm trạng bài hát khi đang sạc và có kết nối Wi-Fi, kèm lời theo từng từ và âm thanh không gian nếu đang bật. Gần như không tốn dung lượng.</string>
 </resources>

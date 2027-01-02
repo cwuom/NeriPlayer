@@ -1,11 +1,20 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.download
 
 import android.app.Application
+import android.os.Environment
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
@@ -21,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowStatFs
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w360dp-h800dp")
@@ -78,6 +88,46 @@ class AutoDownloadFavoritesSettingTest {
         composeRule.waitForIdle()
         assertEquals(1, loads)
         assertEquals(emptyList<List<Long>>(), downloads)
+    }
+
+    @Test
+    fun `it says why nothing is downloaded while the phone is short of space`() {
+        var short by mutableStateOf(false)
+        composeRule.setContent { MaterialTheme { AutoDownloadFavoritesStatus(short) } }
+        val paused = application.getString(CoreCommonR.string.download_automatic_paused_space, 32)
+
+        composeRule.onNodeWithText(text(CoreCommonR.string.settings_auto_download_favorites_desc)).assertExists()
+        composeRule.onNodeWithText(paused).assertDoesNotExist()
+        composeRule.runOnIdle { short = true }
+        composeRule.onNodeWithText(paused).assertExists()
+    }
+
+    @Test
+    fun `space freed in another app shows up on return`() {
+        runBlocking { repository.setSetting(setting, true) }
+        reportFreeSpace(gigabytes = 31)
+        val owner = Page()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { MaterialTheme { AutoDownloadFavoritesSetting({ emptyList() }) } }
+        }
+        val paused = application.getString(CoreCommonR.string.download_automatic_paused_space, 32)
+        fun shown() = composeRule.onAllNodesWithText(paused).fetchSemanticsNodes().size
+        composeRule.waitUntil(TIMEOUT_MS) { shown() == 1 }
+
+        composeRule.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.STARTED }
+        reportFreeSpace(gigabytes = 32)
+        composeRule.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+
+        composeRule.waitUntil(TIMEOUT_MS) { shown() == 0 }
+    }
+
+    private class Page : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+    }
+
+    private fun reportFreeSpace(gigabytes: Int) {
+        val blocks = gigabytes * ((1 shl 30) / ShadowStatFs.BLOCK_SIZE)
+        ShadowStatFs.registerStats(Environment.getDataDirectory().path, 2 * blocks, blocks, blocks)
     }
 
     private fun setContent(existing: List<SongItem>, onLoad: () -> Unit = {}) {

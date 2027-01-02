@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
@@ -148,25 +149,35 @@ internal class LocalPlaybackUrls(
         )
     }
 
+    /** 现在播放会用的本机文件，没有或暂时读不到就为空；只查看，不重试，也不提示 */
+    internal suspend fun fileUrl(song: SongItem): String? {
+        if (LocalSongSupport.isLocalSong(song, engine.application)) return libraryFileUrl(song)
+        val indexed = downloads().resolveIndexedLocalPlaybackReference(engine.application, song)
+        return (indexed as? LocalPlaybackReferenceResolution.Playable)?.reference ?: libraryCopyReference(song)
+    }
+
     /**
      * 下载目录里没有这首歌时，再看本地音乐库里有没有它的副本。
      * 副本读不到就当作没有，照常走在线音源，不提示错误
      */
     private suspend fun libraryCopyReference(song: SongItem): String? {
-        val copy = libraryCopy(song) ?: return null
-        val sourceContext = LocalPlaybackMediaResolver.sourceContext(copy, engine.application)
+        val url = libraryFileUrl(libraryCopy(song) ?: return null)
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "checkLocalCache: local library copy for song=${song.name}: reference=${playbackLogReference(url)}"
+        )
+        return url
+    }
+
+    private suspend fun libraryFileUrl(song: SongItem): String? {
+        val sourceContext = LocalPlaybackMediaResolver.sourceContext(song, engine.application)
         val resolution = downloads().resolvePermittedLocalPlayback(
             context = engine.application,
-            song = copy,
+            song = song,
             rawLocalReference = sourceContext?.reference,
             sourceContext = sourceContext
         )
         val reference = (resolution as? LocalPlaybackReferenceResolution.Playable)?.reference
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "checkLocalCache: local library copy for song=${song.name}: " +
-                "result=${resolution.javaClass.simpleName}, reference=${playbackLogReference(reference)}"
-        )
         return reference?.let { LocalPlaybackMediaResolver.playableUrl(it) ?: it }
     }
 

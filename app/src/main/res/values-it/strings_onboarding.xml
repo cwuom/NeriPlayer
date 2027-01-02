@@ -243,4 +243,9 @@
     <string name="onboarding_ai_hint">I download continuano in background. Gestiscili in Impostazioni → Funzioni IA.</string>
     <string name="onboarding_ai_downloading_title">Download in corso</string>
     <string name="onboarding_ai_downloading_desc">Continua in background</string>
+    <string name="onboarding_prepare_title">Brani pronti in anticipo</string>
+    <string name="onboarding_prepare_desc">Scaricati e calcolati prima dell\'ascolto</string>
+    <string name="onboarding_prepare_space_ample">%1$s liberi. Consigliato.</string>
+    <string name="onboarding_prepare_space_low">%1$s liberi. I download automatici richiedono almeno %2$d GB.</string>
+    <string name="onboarding_prepare_auto_desc">Analizza l’atmosfera dei brani quando il telefono è in carica e connesso al Wi-Fi, e anche i testi parola per parola e l’audio spaziale se attivi. Occupa pochissimo spazio.</string>
 </resources>
