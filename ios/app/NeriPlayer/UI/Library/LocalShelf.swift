@@ -316,7 +316,7 @@ private struct LocalPlaylists: View {
                     .buttonStyle(.plain)
                 }
             }
-            if found != nil { LyricShelfResults(finder: lyrics) }
+            if let found { LyricShelfResults(finder: lyrics, hasPlaylists: !found.isEmpty) }
             if found?.isEmpty == true, lyrics.hasNothing(for: filter.trimmed) { ContentUnavailableView.search(text: filter).padding(.top, 30) }
         }
         .task(id: Search(words: filter.trimmed, playlists: app.playlists, isOffline: app.isOffline)) { await find() }

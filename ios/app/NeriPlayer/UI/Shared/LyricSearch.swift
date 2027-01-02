@@ -106,11 +106,11 @@ struct LyricSearchStatus: View {
         }
     }
 
-    /// 有没有话要说。没有时列表里不留空行
-    static func isShown(_ findings: LyricFindings) -> Bool {
+    /// 有没有话要说。没有时列表里不留空行；[hasOthers] 是按名字找到了别的，页面上什么都没有时另有“未找到”，不再说没有更多
+    static func isShown(_ findings: LyricFindings, hasOthers: Bool) -> Bool {
         switch findings.stage {
         case .idle: false
-        case .done: findings.elsewhereTitle != nil || findings.foundNoMore
+        case .done: findings.elsewhereTitle != nil || findings.foundNoMore && (hasOthers || !findings.songs.isEmpty)
         default: true
         }
     }
@@ -204,6 +204,8 @@ extension Router {
 /// 媒体库里歌单下面的歌词结果，点一首就从它开始放搜到的这些
 struct LyricShelfResults: View {
     let finder: LyricFinder
+    /// 上面按名字找到了歌单
+    let hasPlaylists: Bool
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -222,7 +224,7 @@ struct LyricShelfResults: View {
                 .padding(.leading, 20)
                 .padding(.trailing, 10)
             }
-            if LyricSearchStatus.isShown(finder.findings) { LyricSearchStatus(finder: finder).padding(.horizontal, 20) }
+            if LyricSearchStatus.isShown(finder.findings, hasOthers: hasPlaylists) { LyricSearchStatus(finder: finder).padding(.horizontal, 20) }
         }
     }
 }

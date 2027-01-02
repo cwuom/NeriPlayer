@@ -108,11 +108,13 @@ struct LyricSearchTests {
 
     /// 没有话要说时不留空行
     @Test func theStatusRowOnlyShowsWhenItHasSomethingToSay() {
-        func isShown(_ stage: LyricStage, title: String? = nil, noMore: Bool = false) -> Bool {
-            LyricSearchStatus.isShown(LyricFindings(words: "", stage: stage, songs: [], elsewhereTitle: title, elsewhereArtist: "", foundNoMore: noMore))
+        func isShown(_ stage: LyricStage, title: String? = nil, noMore: Bool = false, hasOthers: Bool = true) -> Bool {
+            LyricSearchStatus.isShown(LyricFindings(words: "", stage: stage, songs: [], elsewhereTitle: title, elsewhereArtist: "", foundNoMore: noMore), hasOthers: hasOthers)
         }
         #expect(!isShown(.idle) && !isShown(.done))
         #expect(isShown(.reading) && isShown(.offering) && isShown(.asking) && isShown(.failed))
         #expect(isShown(.done, title: "远方的列车") && isShown(.done, noMore: true))
+        // 页面上什么都没有时只留“未找到”那一句
+        #expect(!isShown(.done, noMore: true, hasOthers: false) && isShown(.done, title: "远方的列车", hasOthers: false))
     }
 }

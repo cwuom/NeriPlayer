@@ -378,7 +378,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
                 rows(shown)
-                if isFiltering, LyricSearchStatus.isShown(lyrics.findings) { lyricStatus }
+                if isFiltering, LyricSearchStatus.isShown(lyrics.findings, hasOthers: !shown.isEmpty) { lyricStatus }
                 if let more { footer(more).listRowBackground(Color.clear) }
             }
             if !isSelecting, extraIsLast { extra.listRowBackground(Color.clear) }
