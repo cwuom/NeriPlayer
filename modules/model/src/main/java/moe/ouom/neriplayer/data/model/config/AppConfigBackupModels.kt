@@ -47,11 +47,25 @@ data class LanguageConfigSnapshot(
 }
 
 @Serializable
+data class NeteaseAccountConfigSnapshot(
+    val accountId: String = "",
+    val userId: Long? = null,
+    val nickname: String? = null,
+    val avatarUrl: String? = null,
+    val cookies: Map<String, String> = emptyMap(),
+    val savedAt: Long = 0L,
+    val isPrimary: Boolean = false
+)
+
+@Serializable
 data class SavedCookieConfigSnapshot(
     val cookies: Map<String, String> = emptyMap(),
-    val savedAt: Long = 0L
+    val savedAt: Long = 0L,
+    /** 网易云多账号备份；旧备份没有该字段，恢复时回退到 [cookies] */
+    val accounts: List<NeteaseAccountConfigSnapshot> = emptyList(),
+    val activeAccountId: String? = null
 ) {
-    fun hasData(): Boolean = cookies.isNotEmpty()
+    fun hasData(): Boolean = cookies.isNotEmpty() || accounts.isNotEmpty()
 }
 
 @Serializable

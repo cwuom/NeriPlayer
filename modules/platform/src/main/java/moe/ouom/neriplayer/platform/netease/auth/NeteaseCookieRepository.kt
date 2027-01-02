@@ -252,6 +252,15 @@ class NeteaseCookieRepository(private val context: Context) {
         }
     }
 
+    /** 从备份恢复全部账号并替换现有账号集合；没有可用账号时返回 false 且不改动现有数据 */
+    fun restoreAccounts(accounts: List<NeteaseAccount>, activeAccountId: String?): Boolean {
+        return synchronized(mutationLock) {
+            val collection = restoredNeteaseAccountCollection(accounts, activeAccountId)
+                ?: return@synchronized false
+            persistLocked(collection.accounts, collection.activeAccountId)
+        }
+    }
+
     /** only applies a session update when the account snapshot is still current */
     fun saveCookiesIfCurrent(
         expectedCookies: Map<String, String>,

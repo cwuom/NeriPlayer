@@ -134,12 +134,26 @@ private fun homeForYouCardShape(): Shape =
 @Composable
 internal fun HomeForYouCards(sources: List<NeteaseHomeSongSource>, env: HomeMajorSectionEnv) {
     if (isHomeTabletLayout(currentWindowWidthDp()) && sources.size > 1) {
-        Row(
-            modifier = Modifier.padding(top = ForYouBlockTopPadding),
-            horizontalArrangement = Arrangement.spacedBy(ForYouCardSpacing)
-        ) {
-            sources.forEach { source ->
-                HomeForYouCard(source, env, Modifier.weight(1f).height(ForYouTabletCardHeight))
+        val showDailyAccountSelector = sources.any { it == NeteaseHomeSongSource.DAILY_RECOMMEND } &&
+            env.ui.radarSongSections.any { it.source == NeteaseHomeSongSource.DAILY_RECOMMEND }
+        Column(modifier = Modifier.padding(top = ForYouBlockTopPadding)) {
+            if (showDailyAccountSelector) {
+                // 平板卡片高度固定，账号胶囊放在卡片外，避免多账号时把日推内容挤扁
+                NeteaseAccountSelectorChips(
+                    modifier = Modifier.padding(bottom = ForYouCardSpacing),
+                    idleContainer = Color.White.copy(alpha = 0.14f),
+                    idleContent = Color.White
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(ForYouCardSpacing)) {
+                sources.forEach { source ->
+                    HomeForYouCard(
+                        source,
+                        env,
+                        Modifier.weight(1f).height(ForYouTabletCardHeight),
+                        showAccountSelector = false
+                    )
+                }
             }
         }
     } else {
@@ -153,15 +167,22 @@ internal fun HomeForYouCards(sources: List<NeteaseHomeSongSource>, env: HomeMajo
 }
 
 @Composable
-private fun HomeForYouCard(source: NeteaseHomeSongSource, env: HomeMajorSectionEnv, modifier: Modifier) {
+private fun HomeForYouCard(
+    source: NeteaseHomeSongSource,
+    env: HomeMajorSectionEnv,
+    modifier: Modifier,
+    showAccountSelector: Boolean = true
+) {
     if (source == NeteaseHomeSongSource.DAILY_RECOMMEND) {
         val section = env.ui.radarSongSections.firstOrNull { it.source == source }?.section ?: return
         Column(modifier) {
-            // 多账号时在卡片上方提供账号切换，切换后首页日推自动刷新到所选账号
-            NeteaseAccountSelectorChips(
-                idleContainer = Color.White.copy(alpha = 0.14f),
-                idleContent = Color.White
-            )
+            if (showAccountSelector) {
+                // 多账号时在卡片上方提供账号切换，切换后首页日推自动刷新到所选账号
+                NeteaseAccountSelectorChips(
+                    idleContainer = Color.White.copy(alpha = 0.14f),
+                    idleContent = Color.White
+                )
+            }
             HomeDailyRecommendCard(
                 section = section,
                 onOpen = { env.onSongSectionMore(source) },

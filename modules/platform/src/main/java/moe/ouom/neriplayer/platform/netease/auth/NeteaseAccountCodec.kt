@@ -55,6 +55,37 @@ internal fun neteaseAccountId(cookies: Map<String, String>): String? =
                 .joinToString(separator = "") { byte -> "%02x".format(byte) }
         }
 
+/**
+ * 把备份里的账号整理成可保存的集合：重新校验 Cookie、按账号标识去重并保证只有一个主账号。
+ * 没有任何可用账号时返回 null。
+ */
+internal fun restoredNeteaseAccountCollection(
+    accounts: List<NeteaseAccount>,
+    activeAccountId: String?
+): NeteaseAccountCollection? {
+    val restored = linkedMapOf<String, NeteaseAccount>()
+    accounts.forEach { account ->
+        val validation = validateAndSanitizeNeteaseCookies(account.cookies)
+        if (!validation.isAccepted) return@forEach
+        val accountId = neteaseAccountId(validation.sanitizedCookies) ?: return@forEach
+        if (accountId in restored) return@forEach
+        val savedAt = account.savedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+        restored[accountId] = account.copy(
+            accountId = accountId,
+            cookies = validation.sanitizedCookies,
+            savedAt = savedAt
+        ).normalized(savedAt = savedAt)
+    }
+    if (restored.isEmpty()) return null
+    val primaryId = restored.values.firstOrNull { it.isPrimary }?.accountId
+        ?: restored.values.first().accountId
+    val normalized = restored.values.map { account ->
+        account.copy(isPrimary = account.accountId == primaryId)
+    }
+    val resolvedActiveId = activeAccountId?.takeIf { it in restored } ?: primaryId
+    return NeteaseAccountCollection(normalized, resolvedActiveId)
+}
+
 internal fun NeteaseAccountCollection.toJson(): String {
     val root = JSONObject()
     root.put("version", 1)

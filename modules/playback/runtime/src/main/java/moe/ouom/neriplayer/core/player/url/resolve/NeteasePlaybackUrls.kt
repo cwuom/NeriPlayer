@@ -5,6 +5,8 @@ package moe.ouom.neriplayer.core.player.url.resolve
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -139,9 +141,10 @@ internal class NeteasePlaybackUrls(
             val askedMods = allowAutoBiliFallback && mods.canRescue(song)
             var searchedAutoBiliSource = false
             if (previewFallback != null ||
+                requiresLogin ||
                 lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
             ) {
-                // 当前账号没有整首权限时，先试其它已登录账号，再走本地 / 模组 / B 站换源
+                // 当前账号无版权、无权限或登录失效时，先试其它已登录账号，再走本地 / 模组 / B 站换源
                 resolveNeteaseOtherAccountSource(song, qualityCandidates) { previewFallback = it }
                     ?.let { return@withContext it }
                 resolveNeteaseAlternateSource(song, allowLocalFallback, allowAutoBiliFallback, deferAutoBiliAlternates)
@@ -229,38 +232,44 @@ internal class NeteasePlaybackUrls(
     }
 
     /**
-     * 当前账号无版权或无权限时，依次尝试其它已登录账号。
+     * 当前账号无版权、无权限或登录失效时，依次尝试其它已登录账号。
      *
      * 只对「整首播放」的地址立即返回；只有试听片段时通过 [onPreview] 留作兜底，
-     * 让本地 / 模组 / B 站换源先有机会提供完整歌曲。
+     * 让本地 / 模组 / B 站换源先有机会提供完整歌曲。临时客户端查完统一释放连接池。
      */
     private suspend fun resolveNeteaseOtherAccountSource(
         song: SongItem,
         qualityCandidates: List<String>,
         onPreview: (SongUrlResult.Success) -> Unit
     ): SongUrlResult.Success? {
-        for (client in alternateAccountClients()) {
-            for (quality in qualityCandidates) {
-                val parsed = try {
-                    NeteasePlaybackResponseParser.parsePlayback(
-                        client.getSongDownloadUrl(song.id, level = quality),
-                        song.durationMs
-                    )
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    NPLogger.d("NERI-PlayerManager", "Netease alternate account request failed: id=${song.id}", error)
-                    break
-                }
-                if (parsed is NeteasePlaybackResponseParser.PlaybackResult.Success) {
-                    val success = buildNeteaseResolutionSuccess(song, parsed, quality)
-                    if (parsed.notice != NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
-                        NPLogger.d("NERI-PlayerManager", "Netease alternate account resolved full audio: id=${song.id}, level=$quality")
-                        return success
+        val clients = alternateAccountClients()
+        try {
+            for (client in clients) {
+                for (quality in qualityCandidates) {
+                    currentCoroutineContext().ensureActive()
+                    val parsed = try {
+                        NeteasePlaybackResponseParser.parsePlayback(
+                            client.getSongDownloadUrl(song.id, level = quality),
+                            song.durationMs
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        NPLogger.d("NERI-PlayerManager", "Netease alternate account request failed: id=${song.id}", error)
+                        break
                     }
-                    onPreview(success)
+                    if (parsed is NeteasePlaybackResponseParser.PlaybackResult.Success) {
+                        val success = buildNeteaseResolutionSuccess(song, parsed, quality)
+                        if (parsed.notice != NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
+                            NPLogger.d("NERI-PlayerManager", "Netease alternate account resolved full audio: id=${song.id}, level=$quality")
+                            return success
+                        }
+                        onPreview(success)
+                    }
                 }
             }
+        } finally {
+            clients.forEach { client -> client.evictConnections() }
         }
         return null
     }

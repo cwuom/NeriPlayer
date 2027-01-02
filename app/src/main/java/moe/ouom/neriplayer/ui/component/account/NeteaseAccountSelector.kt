@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +47,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -63,6 +66,7 @@ internal fun NeteaseAccountSelectorChips(
     idleContainer: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     idleContent: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val scope = rememberCoroutineScope()
     val accounts by AppContainer.neteaseCookieRepo.accountsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeId by AppContainer.neteaseCookieRepo.activeAccountIdFlow.collectAsStateWithLifecycle(initialValue = null)
     if (accounts.size <= 1) return
@@ -77,7 +81,13 @@ internal fun NeteaseAccountSelectorChips(
                 active = account.accountId == activeId,
                 idleContainer = idleContainer,
                 idleContent = idleContent,
-                onClick = { AppContainer.neteaseCookieRepo.switchAccount(account.accountId) }
+                onClick = {
+                    val accountId = account.accountId
+                    // 切换账号会同步落盘整份账号集合，放到 IO 线程避免卡住界面
+                    scope.launch(Dispatchers.IO) {
+                        AppContainer.neteaseCookieRepo.switchAccount(accountId)
+                    }
+                }
             )
         }
     }

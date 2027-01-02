@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.config.AppConfigImportWarning
 import moe.ouom.neriplayer.data.model.config.GitHubSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.SyncPreferencesConfigSnapshot
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAccount
 import moe.ouom.neriplayer.data.model.config.WebDavSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
@@ -42,6 +43,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyMap
 import org.mockito.ArgumentMatchers.anyString
@@ -583,6 +585,31 @@ class ConfigFileManagerSectionImportTest {
             """{"kind":"moe.ouom.neriplayer.config","formatVersion":1,$sections}""",
             "fixture password".toCharArray()
         )
+
+    @Test
+    fun `multi account netease backup restores every account and the active id`() = runTest {
+        var restoredAccounts: List<NeteaseAccount> = emptyList()
+        var restoredActiveId: String? = null
+        doAnswer { invocation ->
+            restoredAccounts = invocation.getArgument(0)
+            restoredActiveId = invocation.getArgument(1)
+            true
+        }.`when`(netease).restoreAccounts(anyList() ?: emptyList(), any())
+
+        val result = importSections(
+            """"neteaseAuth":{"cookies":{"MUSIC_U":"active"},"savedAt":77,"accounts":[""" +
+                """{"accountId":"id-a","userId":11,"nickname":"甲","cookies":{"MUSIC_U":"token-a"},"savedAt":11,"isPrimary":true},""" +
+                """{"accountId":"id-b","cookies":{"MUSIC_U":"token-b"},"savedAt":22}],"activeAccountId":"id-b"}"""
+        )
+
+        assertEquals(1, result.restoredAuthCount)
+        assertEquals(listOf("id-a", "id-b"), restoredAccounts.map { it.accountId })
+        assertEquals("id-b", restoredActiveId)
+        assertEquals(11L, restoredAccounts.first().userId)
+        assertEquals(mapOf("MUSIC_U" to "token-b"), restoredAccounts.last().cookies)
+        verify(netease, never()).saveCookies(anyMap(), anyLong())
+        verifyNoInteractions(youtube)
+    }
 
     private suspend fun TestScope.importSections(sections: String): AppConfigImportResult {
         return importResult(sections).getOrThrow()

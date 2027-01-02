@@ -335,7 +335,10 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
     /** 登录后异步回填账号资料，让多账号列表能显示昵称与头像 */
     private fun refreshAccountProfile(accountId: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val cookies = cookieRepo.getCookiesOnce()
+            val cookies = cookieRepo.getAccountsOnce()
+                .firstOrNull { it.accountId == accountId }
+                ?.cookies
+                .orEmpty()
             if (cookies.isEmpty()) return@launch
             // 独立只读会话避免共享客户端尚未切换授权时读到旧账号
             val client = NeteaseClient { "" }.also { it.setPersistedCookies(cookies) }

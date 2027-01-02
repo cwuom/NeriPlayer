@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.model.config.CONFIG_KIND
 import moe.ouom.neriplayer.data.model.config.GitHubSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.LanguageConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
+import moe.ouom.neriplayer.data.model.config.NeteaseAccountConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.SavedCookieConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.SyncPreferencesConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.TypedPreferenceSnapshot
@@ -249,5 +250,41 @@ class AppConfigBackupCodecTest {
 
         assertTrue(decoded.gitHubSync.autoSyncEnabled)
         assertTrue(decoded.webDavSync.autoSyncEnabled)
+    }
+
+    @Test
+    fun `multi account netease snapshot roundtrips and legacy snapshots keep empty accounts`() {
+        val payload = AppConfigBackup(
+            formatVersion = 1,
+            neteaseAuth = SavedCookieConfigSnapshot(
+                cookies = linkedMapOf("MUSIC_U" to "active"),
+                savedAt = 123L,
+                accounts = listOf(
+                    NeteaseAccountConfigSnapshot(
+                        accountId = "id-a",
+                        userId = 11L,
+                        nickname = "甲",
+                        avatarUrl = "https://example.com/a.png",
+                        cookies = linkedMapOf("MUSIC_U" to "token-a"),
+                        savedAt = 111L,
+                        isPrimary = true
+                    ),
+                    NeteaseAccountConfigSnapshot(
+                        accountId = "id-b",
+                        cookies = linkedMapOf("MUSIC_U" to "token-b"),
+                        savedAt = 222L
+                    )
+                ),
+                activeAccountId = "id-b"
+            )
+        )
+
+        val decoded = AppConfigBackupCodec.decode(AppConfigBackupCodec.encode(payload))
+
+        assertEquals(payload, decoded)
+        assertEquals(2, decoded.neteaseAuth.accounts.size)
+        assertEquals("id-b", decoded.neteaseAuth.activeAccountId)
+        assertTrue(decoded.neteaseAuth.hasData())
+        assertFalse(SavedCookieConfigSnapshot().hasData())
     }
 }

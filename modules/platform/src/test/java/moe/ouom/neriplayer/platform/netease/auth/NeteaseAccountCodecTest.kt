@@ -99,4 +99,73 @@ class NeteaseAccountCodecTest {
         assertFalse(NeteaseAccount("id", cookies = mapOf("__csrf" to "x")).hasLoginCookies())
         assertFalse(NeteaseAccount("id", cookies = emptyMap()).hasLoginCookies())
     }
+
+    @Test
+    fun restoredCollection_sanitizesCookies_deduplicatesAndKeepsSinglePrimary() {
+        val accounts = listOf(
+            NeteaseAccount(
+                accountId = "stale-id",
+                userId = 7L,
+                cookies = mapOf("MUSIC_U" to "token-a", "bad key" to "x"),
+                savedAt = 111L,
+                isPrimary = true
+            ),
+            NeteaseAccount(
+                accountId = "other-id",
+                cookies = mapOf("MUSIC_U" to "token-b"),
+                savedAt = 222L,
+                isPrimary = true
+            ),
+            NeteaseAccount(
+                accountId = "duplicate-id",
+                cookies = mapOf("MUSIC_U" to "token-a"),
+                savedAt = 333L
+            ),
+            NeteaseAccount(accountId = "no-login", cookies = mapOf("__csrf" to "csrf"))
+        )
+
+        val collection = restoredNeteaseAccountCollection(accounts, activeAccountId = "not-found")!!
+
+        assertEquals(2, collection.accounts.size)
+        assertEquals(listOf<Long?>(7L, null), collection.accounts.map { it.userId })
+        assertEquals(1, collection.accounts.count { it.isPrimary })
+        assertTrue(collection.accounts.first().isPrimary)
+        assertEquals(
+            neteaseAccountId(mapOf("MUSIC_U" to "token-a")),
+            collection.accounts.first().accountId
+        )
+        assertEquals(
+            neteaseAccountId(mapOf("MUSIC_U" to "token-b")),
+            collection.accounts[1].accountId
+        )
+        assertEquals(collection.accounts.first().accountId, collection.activeAccountId)
+        assertFalse("bad key" in collection.accounts.first().cookies)
+        assertEquals("pc", collection.accounts.first().cookies["os"])
+        assertEquals(111L, collection.accounts.first().savedAt)
+    }
+
+    @Test
+    fun restoredCollection_keepsRequestedActiveAccountAndDropsUnknownPrimary() {
+        val accounts = listOf(
+            NeteaseAccount(accountId = "a", cookies = mapOf("MUSIC_U" to "token-a"), savedAt = 10L, isPrimary = true),
+            NeteaseAccount(accountId = "b", cookies = mapOf("MUSIC_U" to "token-b"), savedAt = 20L)
+        )
+        val target = neteaseAccountId(mapOf("MUSIC_U" to "token-b"))!!
+
+        val collection = restoredNeteaseAccountCollection(accounts, activeAccountId = target)!!
+
+        assertEquals(target, collection.activeAccountId)
+        assertEquals(neteaseAccountId(mapOf("MUSIC_U" to "token-a")), collection.primaryAccount?.accountId)
+    }
+
+    @Test
+    fun restoredCollection_returnsNullWithoutValidAccounts() {
+        assertNull(restoredNeteaseAccountCollection(emptyList(), activeAccountId = null))
+        assertNull(
+            restoredNeteaseAccountCollection(
+                listOf(NeteaseAccount(accountId = "x", cookies = mapOf("__csrf" to "csrf"))),
+                activeAccountId = "x"
+            )
+        )
+    }
 }
